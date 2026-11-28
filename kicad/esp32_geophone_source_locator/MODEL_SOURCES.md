@@ -63,3 +63,5 @@ Added separate full-size SD and microSD cards with standardized overall dimensio
 ## Photo-based module corrections
 
 GY-BMI160 now has 7+5 pads and two approximate holes; KS0466 now has one isolated key plus four navigation keys and four 3mm holes. The actual PCB mounting locations are not measured. Source photographs and dimensions are recorded in the manifest.
+
+Added official 2x18 male/female and 1x22 female STEP connector samples (PocketBeagle/DevKit connector lengths); actual fitted part heights still unverified.

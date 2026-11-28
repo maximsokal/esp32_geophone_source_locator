@@ -582,6 +582,66 @@
       "kind": "compound",
       "quality": "detail_candidate",
       "bodyCount": 9
+    },
+    {
+      "id": "PinHeader_2x18_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        6.08,
+        46.72,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_2x18_P2.54mm_Vertical.step",
+      "sourceBlob": "4845d8e54d495e13d4bd80d511d405133e645f1b",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        -1.27,
+        21.59,
+        0
+      ],
+      "note": "Original KiCad 2x18 male pin header; connector origin checked from STEP coordinate convention. Loose assembly sample; height and installed variant not verified."
+    },
+    {
+      "id": "PinSocket_1x22_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        56.88,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x22_P2.54mm_Vertical.step",
+      "sourceBlob": "19822998aa29483d955127e9f981151be8c35fd8",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        26.67,
+        0
+      ],
+      "note": "Original KiCad 1x22 female socket; connector origin checked from STEP coordinate convention. Loose assembly sample; height and installed variant not verified."
+    },
+    {
+      "id": "PinSocket_2x18_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        6.08,
+        46.72,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinSocket_2.54mm.3dshapes/PinSocket_2x18_P2.54mm_Vertical.step",
+      "sourceBlob": "d5fd0cb7fa3e67e4dc2c0437a582d9027825c6c7",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        1.27,
+        21.59,
+        0
+      ],
+      "note": "Original KiCad 2x18 female socket; connector origin checked from STEP coordinate convention. Loose assembly sample; height and installed variant not verified."
     }
   ],
   "instances": [
@@ -1511,6 +1571,30 @@
       "y": 570,
       "schematic": [],
       "group": "REMOVABLE_MEDIA_SAMPLE"
+    },
+    {
+      "id": "PinHeader_2x18_P2.54mm_Vertical",
+      "ref": "ME94",
+      "x": 254,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinSocket_1x22_P2.54mm_Vertical",
+      "ref": "ME95",
+      "x": 286,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinSocket_2x18_P2.54mm_Vertical",
+      "ref": "ME96",
+      "x": 318,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
     }
   ],
   "blocked": [
