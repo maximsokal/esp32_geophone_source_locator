@@ -51,3 +51,7 @@ Added unmodified official KiCad STEP models with upstream blob IDs and license: 
 ## Original vendor STEP handoff
 
 See [local STEP instructions](3dmodels/vendor/README.md). Generated fallbacks remain intact until activation. ESP32 base retains 54 bodies without three RF placeholders. EVT is approved for visual use, not exact A1 fit. Initial offsets are provisional.
+
+## Connector accessories
+
+Added 7 original KiCad male/female 2.54 mm connector STEP files with upstream source SHA and license in manifest. Catalog sample row; not asserted installed quantities.

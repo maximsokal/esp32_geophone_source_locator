@@ -413,6 +413,146 @@
         0
       ],
       "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "PinHeader_1x03_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        8.620000000000001,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x03_P2.54mm_Vertical.step",
+      "sourceBlob": "a6c73f21c7e11c061330fe7424bb3ff1293344d1",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        2.54,
+        0
+      ],
+      "note": "Official 1x3 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinHeader_1x04_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        11.16,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x04_P2.54mm_Vertical.step",
+      "sourceBlob": "8fc3394e7852e45045613e2e671cccf1ee461924",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        3.81,
+        0
+      ],
+      "note": "Official 1x4 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinHeader_1x06_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        16.240000000000002,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x06_P2.54mm_Vertical.step",
+      "sourceBlob": "fbd6c6e37252b326f7a5b46004fd563e5b242036",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        6.35,
+        0
+      ],
+      "note": "Official 1x6 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinHeader_1x08_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        21.32,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x08_P2.54mm_Vertical.step",
+      "sourceBlob": "74ab7a87285299ef11e6c13180384cd69046213f",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        8.89,
+        0
+      ],
+      "note": "Official 1x8 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinHeader_1x09_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        23.86,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x09_P2.54mm_Vertical.step",
+      "sourceBlob": "1f1becd7cf7938f6620fd07572e353994462c372",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        10.16,
+        0
+      ],
+      "note": "Official 1x9 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinHeader_1x22_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        56.88,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinHeader_2.54mm.3dshapes/PinHeader_1x22_P2.54mm_Vertical.step",
+      "sourceBlob": "9c38182fa7f172479065941c5c3e47d18c1da0ca",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        26.67,
+        0
+      ],
+      "note": "Official 1x22 male pin header, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "PinSocket_1x06_P2.54mm_Vertical",
+      "category": "connectors",
+      "dims": [
+        3.54,
+        16.240000000000002,
+        15
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Connector_PinSocket_2.54mm.3dshapes/PinSocket_1x06_P2.54mm_Vertical.step",
+      "sourceBlob": "a41e169ae43686bbd246c517cd84b1b6312a38dd",
+      "license": "CC-BY-SA-4.0 with KiCad exception",
+      "quality": "library_package_sample",
+      "kind": "library_step",
+      "offset": [
+        0,
+        6.35,
+        0
+      ],
+      "note": "Official 1x6 female socket, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
     }
   ],
   "instances": [
@@ -1270,6 +1410,62 @@
         "D1"
       ],
       "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x03_P2.54mm_Vertical",
+      "ref": "ME85",
+      "x": 30,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x04_P2.54mm_Vertical",
+      "ref": "ME86",
+      "x": 62,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x06_P2.54mm_Vertical",
+      "ref": "ME87",
+      "x": 94,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x08_P2.54mm_Vertical",
+      "ref": "ME88",
+      "x": 126,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x09_P2.54mm_Vertical",
+      "ref": "ME89",
+      "x": 158,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinHeader_1x22_P2.54mm_Vertical",
+      "ref": "ME90",
+      "x": 190,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "PinSocket_1x06_P2.54mm_Vertical",
+      "ref": "ME91",
+      "x": 222,
+      "y": 530,
+      "schematic": [],
+      "group": "CONNECTOR_LIBRARY_SAMPLE"
     }
   ],
   "blocked": [
@@ -1316,13 +1512,14 @@
     "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",
     "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs.",
     "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance.",
-    "Local vendor activation via activate_vendor_models.py. EVT approved for visual substitution, not A1 clearance. ESP32 base has 54 bodies; original RF module overlays base instead of generated RF placeholders."
+    "Local vendor activation via activate_vendor_models.py. EVT approved for visual substitution, not A1 clearance. ESP32 base has 54 bodies; original RF module overlays base instead of generated RF placeholders.",
+    "Original KiCad connector STEP samples in connectors/; loose samples do not duplicate the installed BOM."
   ],
   "carrier": {
     "xmin": 10,
     "ymin": 10,
     "xmax": 365,
-    "ymax": 480
+    "ymax": 590
   },
   "cadSources": [
     {

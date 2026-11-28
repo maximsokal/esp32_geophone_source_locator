@@ -1,7 +1,7 @@
 name: KiCad 10 mechanical catalog verification
 on:
   push:
-    branches: [fix/kicad-pcb-3d-models]
+    branches: [fix/kicad-pcb-3d-models, fix/kicad-pcb-3d-accessories]
     paths:
       - 'kicad/**'
       - '.github/workflows/kicad-3d-models-verify.yml'
