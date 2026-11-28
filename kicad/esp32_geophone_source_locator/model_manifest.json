@@ -1,0 +1,507 @@
+{
+  "schema": 1,
+  "base": "a4e181e6da300fe4a3c2f8b6b9204828a226ca78",
+  "mode": "mechanical_catalog_not_routable",
+  "units": "mm",
+  "types": [
+    {
+      "id": "ESP32_S3_DevKitC",
+      "category": "controllers",
+      "dims": [
+        25.4,
+        62.74,
+        1.6
+      ],
+      "source": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html",
+      "note": "Official PCB XY; thickness nominal, not verified actual DevKit revision or assembled height.",
+      "kind": "box",
+      "quality": "outline_only"
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "category": "controllers",
+      "dims": [
+        56,
+        35,
+        1.6
+      ],
+      "source": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/03-design-and-specifications.html",
+      "note": "Official board dimensions; PCB only, populated height and connector positions not modeled.",
+      "kind": "box",
+      "quality": "outline_only"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "category": "controllers",
+      "dims": [
+        17.8,
+        21,
+        1.6
+      ],
+      "source": "https://www.seeedstudio.com/blog/2025/07/30/meet-seeed-studio-xiao-nrf54l15-sense-the-ultra-low-power-platform-with-multi-protocol-connectivity/",
+      "note": "Official XY; thickness nominal, detailed component geometry pending. Existing manufacturer PCB in repository.",
+      "kind": "box",
+      "quality": "outline_only"
+    },
+    {
+      "id": "Pololu_2808_LV",
+      "category": "power",
+      "dims": [
+        15.24,
+        17.78,
+        3.048
+      ],
+      "source": "https://www.pololu.com/product/2808/specs",
+      "note": "Manufacturer overall size 0.6 x 0.7 x 0.12 inches; bounding solid only.",
+      "kind": "box",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "KS0466_Keypad",
+      "category": "mechanical",
+      "dims": [
+        68,
+        37,
+        16
+      ],
+      "source": "https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html",
+      "note": "Manufacturer overall dimensions; bounding solid only.",
+      "kind": "box",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "ZF24HP",
+      "category": "sensors",
+      "dims": [
+        25.4,
+        25.4,
+        33.3
+      ],
+      "source": "https://www.eceurope.com/mining-and-well-drilling-machinery/oil-and-gas-drilling-and-exploration-equipment/geophone-zf-24hp-part-no-1z2102-i7815.html",
+      "note": "Manufacturer listing diameter 25.4 and axial length 33.3 mm, 48-sided approximation; bare element only.",
+      "kind": "cylinder",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "GY_BMI160",
+      "category": "sensors",
+      "dims": [
+        13,
+        18,
+        1.6
+      ],
+      "source": "https://digipurk.ee/en/product/angular-velocity-gyroscope-sensor-gy-bmi160",
+      "note": "Retailer XY 13 x 18 mm; board thickness nominal and actual breakout revision not confirmed.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "CJMCU_9548",
+      "category": "controllers",
+      "dims": [
+        31,
+        21,
+        1.6
+      ],
+      "source": "https://makerlab.ph/products/tca9548a-i2c-8-ch-multiplexer-module",
+      "note": "Candidate module PCB XY, thickness nominal; verify actual purchased revision.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "category": "amplifiers",
+      "dims": [
+        32,
+        22,
+        1.6
+      ],
+      "source": "https://www.hestore.hu/prod_10044037.html",
+      "note": "Similar AD620 module, not exact DAT378 SKU proof; alternate sizes exist. Nominal thickness; verify before fitting.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "PROD589_SD_candidate",
+      "category": "controllers",
+      "dims": [
+        50,
+        33,
+        1.6
+      ],
+      "source": "https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi",
+      "note": "Exact URL currently lists AOC233 SD module 50 x 33 mm; original PROD589 SKU identity and populated height pending.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "ILI9341_28_candidate",
+      "category": "display",
+      "dims": [
+        50,
+        86,
+        1.6
+      ],
+      "source": "https://arduino.ua/prod4582-2-8quot-240x320-tft-lcd-spi-modyl",
+      "note": "Candidate MSP2806 PCB; actual TFT SKU and assembled height not confirmed.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    }
+  ],
+  "instances": [
+    {
+      "id": "ESP32_S3_DevKitC",
+      "ref": "ME1",
+      "x": 35,
+      "y": 49,
+      "schematic": [
+        "U22"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "ref": "ME2",
+      "x": 90,
+      "y": 35,
+      "schematic": [
+        "J101",
+        "J102"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME3",
+      "x": 135,
+      "y": 35,
+      "schematic": [],
+      "group": "MAIN"
+    },
+    {
+      "id": "Pololu_2808_LV",
+      "ref": "ME4",
+      "x": 165,
+      "y": 35,
+      "schematic": [
+        "U302"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "KS0466_Keypad",
+      "ref": "ME5",
+      "x": 232,
+      "y": 40,
+      "schematic": [
+        "SW8",
+        "SW9",
+        "SW10",
+        "SW11",
+        "SW12",
+        "SW13"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "CJMCU_9548",
+      "ref": "ME6",
+      "x": 95,
+      "y": 81,
+      "schematic": [
+        "U19"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "PROD589_SD_candidate",
+      "ref": "ME7",
+      "x": 145,
+      "y": 83,
+      "schematic": [
+        "U303"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ILI9341_28_candidate",
+      "ref": "ME8",
+      "x": 232,
+      "y": 109,
+      "schematic": [
+        "U24"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME9",
+      "x": 37,
+      "y": 123,
+      "schematic": [
+        "U6",
+        "U7",
+        "U8"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME13",
+      "x": 39,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME17",
+      "x": 26,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME21",
+      "x": 51,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME10",
+      "x": 84,
+      "y": 123,
+      "schematic": [
+        "U9",
+        "U10",
+        "U11"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME14",
+      "x": 108,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME18",
+      "x": 95,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME22",
+      "x": 120,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME11",
+      "x": 131,
+      "y": 123,
+      "schematic": [
+        "U12",
+        "U13",
+        "U14"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME15",
+      "x": 177,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME19",
+      "x": 164,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME23",
+      "x": 189,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME12",
+      "x": 178,
+      "y": 123,
+      "schematic": [
+        "U15",
+        "U16",
+        "U17"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME16",
+      "x": 246,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME20",
+      "x": 233,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME24",
+      "x": 258,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE4"
+    }
+  ],
+  "blocked": [
+    {
+      "item": "AD7606 8-channel module",
+      "qty": 1,
+      "refs": [
+        "U5"
+      ],
+      "reason": "Actual module PCB variant/outline not identified; 50x48 and 50x50 variants exist."
+    },
+    {
+      "item": "INA3221 current measurement module",
+      "qty": 1,
+      "refs": [
+        "U21"
+      ],
+      "reason": "Actual board outline, connectors and revision not confirmed."
+    },
+    {
+      "item": "BMP280/BME280 breakout",
+      "qty": 5,
+      "refs": [
+        "U305",
+        "U120"
+      ],
+      "reason": "Main BMP280 and four remote sensor breakout versions and PCB dimensions unconfirmed."
+    },
+    {
+      "item": "KLS12-108-8P8C-1x4-2-G/Y-01",
+      "qty": 1,
+      "refs": [
+        "J2",
+        "J3",
+        "J4",
+        "J5"
+      ],
+      "reason": "Exact 4-port mechanical drawing/pin geometry needs verification; do not substitute four separate jacks."
+    },
+    {
+      "item": "REMOTE single RJ45 jack",
+      "qty": 4,
+      "refs": [
+        "J6"
+      ],
+      "reason": "Exact jack part number and outline unconfirmed."
+    },
+    {
+      "item": "UPS 2x18650 5V 15W module and battery holder",
+      "qty": 1,
+      "refs": [
+        "BT1"
+      ],
+      "reason": "Actual UPS/holder variant and assembled dimensions not confirmed."
+    },
+    {
+      "item": "EVE INR18650 30P cells",
+      "qty": 2,
+      "refs": [
+        "BT1"
+      ],
+      "reason": "Need exact manufacturer's dimensions rather than nominal designation."
+    },
+    {
+      "item": "AD7606 power filter module",
+      "qty": 1,
+      "refs": [
+        "U304"
+      ],
+      "reason": "Unknown module geometry."
+    },
+    {
+      "item": "LD1117V33 TO-220 and external passives",
+      "qty": null,
+      "refs": [
+        "U4",
+        "C9",
+        "C10",
+        "C11",
+        "R6"
+      ],
+      "reason": "Existing footprint for regulator; physical assembly and which passives are external require as-built verification."
+    },
+    {
+      "item": "Status LEDs, resistors, wiring, antenna, enclosure and switches",
+      "qty": null,
+      "refs": [
+        "D201",
+        "D202",
+        "D203",
+        "R201",
+        "R202",
+        "R203",
+        "AE1"
+      ],
+      "reason": "Physical package, dimensions and quantities must be reconciled against purchased hardware; don't render fictitious loose components."
+    }
+  ],
+  "notes": [
+    "Layout is a synthetic catalog, not measured enclosure placement or production PCB.",
+    "No pads, tracks or electrical schematic footprint assignments are fabricated for unverified purchased modules.",
+    "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
+    "A model marked outline_only or candidate_outline must not be used for final clearance checking."
+  ]
+}
