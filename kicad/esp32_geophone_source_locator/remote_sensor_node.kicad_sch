@@ -3259,16 +3259,7 @@
 		)
 		(uuid "1b2890ab-e9ff-43da-a1d4-8c323239456b")
 	)
-	(wire
-		(pts
-			(xy 208.28 24.13) (xy 208.28 25.4)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1be881a6-0e26-41bc-b9d0-3f2d439c70ae")
-	)
+	
 	(wire
 		(pts
 			(xy 182.88 90.17) (xy 185.42 90.17)
@@ -3403,16 +3394,7 @@
 		)
 		(uuid "473e1acc-6527-48e8-935f-f3e58d48cafa")
 	)
-	(wire
-		(pts
-			(xy 213.36 24.13) (xy 213.36 25.4)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "496d947c-e4ac-4c3b-a7ac-c87b036f56e7")
-	)
+	
 	(wire
 		(pts
 			(xy 35.56 171.45) (xy 48.26 171.45)
@@ -4137,8 +4119,8 @@
 			)
 		)
 	)
-	(label "REMOTE_USB_D+" (at 213.36 24.13 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "800b20d9-31d6-4519-8f59-a3bb97a3bd03"))
-	(label "REMOTE_USB_D-" (at 208.28 24.13 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "abb360f3-7642-4b6e-aded-343021e510c9"))
+	(no_connect (at 213.36 25.4) (uuid "800b20d9-31d6-4519-8f59-a3bb97a3bd03"))
+	(no_connect (at 208.28 25.4) (uuid "abb360f3-7642-4b6e-aded-343021e510c9"))
 	(global_label "GEO1_N"
 		(shape passive)
 		(at 38.1 30.48 0)
@@ -4350,7 +4332,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "0c100528-42eb-40e3-a666-5c798ba56c4a")
-		(property "Reference" "C_BMI1603"
+		(property "Reference" "C303"
 			(at 36.576 149.86 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4414,17 +4396,17 @@
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C_BMI1603")
+					(reference "C303")
 					(unit 1)
 				)
 			)
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C_BMI1603")
+					(reference "C303")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C_BMI1603")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C303")
 					(unit 1)
 				)
 			)
@@ -4623,7 +4605,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "24266313-b0a5-4a40-9a0f-08e53629a319")
-		(property "Reference" "C_BMI1604"
+		(property "Reference" "C304"
 			(at 22.606 149.86 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4687,17 +4669,17 @@
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C_BMI1604")
+					(reference "C304")
 					(unit 1)
 				)
 			)
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C_BMI1604")
+					(reference "C304")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C_BMI1604")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C304")
 					(unit 1)
 				)
 			)
@@ -5006,7 +4988,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "52a4f324-be9a-4656-8d1c-f8cc387bd8f9")
-		(property "Reference" "C_BMI1602"
+		(property "Reference" "C305"
 			(at 49.276 149.86 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5070,17 +5052,17 @@
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C_BMI1602")
+					(reference "C305")
 					(unit 1)
 				)
 			)
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C_BMI1602")
+					(reference "C305")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C_BMI1602")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C305")
 					(unit 1)
 				)
 			)
@@ -5651,7 +5633,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "956f2735-70e2-4a10-93b6-6520a3eb74f9")
-		(property "Reference" "XIAO_nRF54L01"
+		(property "Reference" "U301"
 			(at 219.3133 25.4 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5828,17 +5810,17 @@
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "XIAO_nRF54L01")
+					(reference "U301")
 					(unit 1)
 				)
 			)
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "XIAO_nRF54L01")
+					(reference "U301")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "XIAO_nRF54L01")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "U301")
 					(unit 1)
 				)
 			)
@@ -7115,6 +7097,8 @@
 	(no_connect (at 38.1 43.18) (uuid "a1b72700-4e68-4ed2-9aa1-000000000026"))
 	(text "RJ45 pin 2 reserved; remote 5V and GND remain separate. Verify actual cable before energizing." (at 15.24 57.15 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000027"))
 
-	(symbol (lib_id "power:PWR_FLAG") (at 40.64 45.72 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000201") (property "Reference" "#FLG201" (at 40.64 45.72 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 45.72 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001201")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG201") (unit 1)))))
-	(symbol (lib_id "power:PWR_FLAG") (at 40.64 40.64 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000202") (property "Reference" "#FLG202" (at 40.64 40.64 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 40.64 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001202")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG202") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 40.64 45.72 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000201") (property "Reference" "#FLG301" (at 40.64 45.72 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 45.72 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001201")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG301") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 40.64 40.64 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000202") (property "Reference" "#FLG302" (at 40.64 40.64 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 40.64 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001202")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG302") (unit 1)))))
+
+	(text "USB D+/D- are onboard service signals; no external USB data wiring in REMOTE harness." (at 180.34 20.32 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
 )

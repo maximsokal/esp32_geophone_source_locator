@@ -1941,7 +1941,16 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+	(symbol "Diploma_Custom:External_TEMP_ADC" (pin_names (offset 0.508)) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
+ (property "Reference" "X" (at 3.81 5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Value" "External_TEMP_ADC" (at 3.81 -5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Existing external temporary geophone ADC divider; internal topology not verified; schematic interface only" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (symbol "External_TEMP_ADC_0_1" (rectangle (start -2.54 3.81) (end 17.78 -3.81) (stroke (width 0.254) (type default)) (fill (type background))))
+ (symbol "External_TEMP_ADC_1_1" (pin passive line (at -5.08 1.27 0) (length 2.54) (name "ADC_OUT" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at -5.08 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+)
 	(text "TEMPORARY BENCH ADC DIVIDER\nRESERVED - values/wiring must be measured before removal"
 		(exclude_from_sim no)
 		(at 212.09 73.152 0)
@@ -2335,42 +2344,8 @@
 			)
 		)
 	)
-	(global_label "BOOT"
-		(shape input)
-		(at 163.83 72.39 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "02454d79-1fde-4823-8f25-35f45453bb62")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 171.7138 72.39 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "BOOT" ""
-			(at 163.83 76.2318 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 72.39) (uuid "02454d79-1fde-4823-8f25-35f45453bb62"))
+	(text "BOOT (onboard / optional service)" (at 166.37 72.39 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "02454d79-1fde-4823-8f25-35f45453bb6f"))
 	(global_label "I2C_SCL"
 		(shape bidirectional)
 		(at 163.83 97.79 0)
@@ -2408,42 +2383,8 @@
 		)
 	)
 	(no_connect (at 113.03 54.61) (uuid "a1b72700-4e68-4ed2-9aa1-000000000028"))
-	(global_label "USB_D-"
-		(shape bidirectional)
-		(at 163.83 64.77 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "26217308-fb9f-4417-b0a2-14d6f0578022")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 175.5465 64.77 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D-" ""
-			(at 163.83 68.6118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 64.77) (uuid "26217308-fb9f-4417-b0a2-14d6f0578022"))
+	(text "USB_D- (onboard / optional service)" (at 166.37 64.77 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "26217308-fb9f-4417-b0a2-14d6f057802f"))
 	(global_label "SPI_MOSI"
 		(shape output)
 		(at 163.83 100.33 0)
@@ -2578,79 +2519,11 @@
 			)
 		)
 	)
-	(global_label "USB_D+"
-		(shape bidirectional)
-		(at 163.83 62.23 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9c5")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 175.5465 62.23 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D+" ""
-			(at 163.83 66.0718 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 62.23) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9c5"))
+	(text "USB_D+ (onboard / optional service)" (at 166.37 62.23 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9cf"))
 	(no_connect (at 163.83 133.35) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000a"))
-	(global_label "UART_LOG_RX"
-		(shape input)
-		(at 163.83 57.15 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5d484b8a-b050-4516-aca5-bb61759cac4b")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 179.5152 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "UART_LOG_RX" ""
-			(at 163.83 60.9918 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 57.15) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4b"))
+	(text "UART_LOG_RX (onboard / optional service)" (at 166.37 57.15 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4f"))
 	(no_connect (at 113.03 72.39) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000b"))
 	(global_label "+3.3V"
 		(shape output)
@@ -2688,42 +2561,8 @@
 			)
 		)
 	)
-	(global_label "UART_LOG_TX"
-		(shape output)
-		(at 163.83 54.61 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a366")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 179.2128 54.61 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "UART_LOG_TX" ""
-			(at 163.83 58.4518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 54.61) (uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a366"))
+	(text "UART_LOG_TX (onboard / optional service)" (at 166.37 54.61 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a36f"))
 	(global_label "POWER_BUTTON"
 		(shape input)
 		(at 163.83 115.57 0)
@@ -3760,7 +3599,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "36a26904-32a1-4ea2-8264-2a1e3d169e29")
-		(property "Reference" "C_WIFI2"
+		(property "Reference" "C301"
 			(at 68.58 175.514 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3822,7 +3661,7 @@
 			(uuid "08ac88f0-75ab-48cf-b474-dbf26d81a99c")
 		)
 		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C_WIFI2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C301")
 					(unit 1)
 				)
 			)
@@ -4224,7 +4063,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "7f276880-a0ba-41a9-b09c-aad901406b09")
-		(property "Reference" "C_WIFI1"
+		(property "Reference" "C302"
 			(at 52.07 175.2599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4286,7 +4125,7 @@
 			(uuid "f616b587-13ca-4868-a35f-cafc89e7708e")
 		)
 		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C_WIFI1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C302")
 					(unit 1)
 				)
 			)
@@ -5322,4 +5161,9 @@
 	(symbol (lib_id "Device:LED") (at 63.5 100.33 90) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-000000000030") (property "Reference" "D203" (at 66.04 99.06 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "LED_GREEN" (at 66.04 101.6 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-000000000031")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-000000000032")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D203") (unit 1)))))
 	(wire (pts (xy 63.5 104.14) (xy 63.5 109.22)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000033"))
 	(global_label "GND" (shape passive) (at 63.5 109.22 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000034") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 63.5 109.22 0) (hide yes) (effects (font (size 1.27 1.27)))))
+
+	(wire (pts (xy 163.83 74.93) (xy 187.96 74.93)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
+ (global_label "GND" (shape passive) (at 187.96 77.47 180) (effects (font (size 1.02 1.02)) (justify right)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 187.96 77.47 0) (hide yes) (effects (font (size 1.02 1.02)))))
+ (symbol (lib_id "Diploma_Custom:External_TEMP_ADC") (at 193.04 76.2 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (dnp no) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003") (property "Reference" "X301" (at 201.93 71.12 0) (effects (font (size 1.02 1.02)))) (property "Value" "External_TEMP_ADC" (at 201.93 81.28 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73100-4e68-4ed2-9aa1-000000000004")) (pin "2" (uuid "a1b73100-4e68-4ed2-9aa1-000000000005")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "X301") (unit 1)))))
+ (text "Existing bench divider: interface only; internal values/source pending physical verification." (at 190.5 83.82 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
 )

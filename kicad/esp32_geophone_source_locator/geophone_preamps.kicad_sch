@@ -5659,7 +5659,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "04cf7495-f998-4748-bff5-dcc928ca7b42")
-		(property "Reference" "C_V-3"
+		(property "Reference" "C306"
 			(at 213.36 83.8199 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5723,11 +5723,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-3")
+					(reference "C306")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C306")
 					(unit 1)
 				)
 			)
@@ -5745,7 +5745,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "08249632-c619-4775-b8e9-c3be2ffe1f9a")
-		(property "Reference" "POT_OFFSET2"
+		(property "Reference" "RV301"
 			(at 116.84 129.54 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5843,11 +5843,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_OFFSET2")
+					(reference "RV301")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_OFFSET2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV301")
 					(unit 1)
 				)
 			)
@@ -5948,7 +5948,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "14e98128-6e63-4690-a8b0-42508eff294a")
-		(property "Reference" "C_V+6"
+		(property "Reference" "C307"
 			(at 246.38 175.2599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6012,11 +6012,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+6")
+					(reference "C307")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+6")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C307")
 					(unit 1)
 				)
 			)
@@ -6034,7 +6034,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "197f9492-a1ef-4470-a0fd-f9e9563863e8")
-		(property "Reference" "R_OFFSET_BOTTOM"
+		(property "Reference" "R301"
 			(at 125.73 25.4 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6096,11 +6096,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_BOTTOM")
+					(reference "R301")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_BOTTOM")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R301")
 					(unit 1)
 				)
 			)
@@ -6118,7 +6118,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "1a2ddd29-026e-4243-93e0-6c534118dffe")
-		(property "Reference" "C_V-2"
+		(property "Reference" "C308"
 			(at 201.93 82.9309 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6182,11 +6182,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-2")
+					(reference "C308")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C308")
 					(unit 1)
 				)
 			)
@@ -6286,7 +6286,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "1bc4e345-b89f-4674-9ac7-7f5d82d41a0a")
-		(property "Reference" "C_pump2"
+		(property "Reference" "C309"
 			(at 182.88 128.6509 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6350,11 +6350,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_pump2")
+					(reference "C309")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_pump2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C309")
 					(unit 1)
 				)
 			)
@@ -6456,7 +6456,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "1f02990e-f30f-4be4-92bb-5256dc81d789")
-		(property "Reference" "RIN-"
+		(property "Reference" "R302"
 			(at 31.75 24.13 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6518,11 +6518,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN-")
+					(reference "R302")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN-")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R302")
 					(unit 1)
 				)
 			)
@@ -6724,7 +6724,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "24f19266-3bf6-4e17-87d8-e40f3478700b")
-		(property "Reference" "C_pump"
+		(property "Reference" "C310"
 			(at 182.88 34.6709 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6788,11 +6788,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_pump")
+					(reference "C310")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_pump")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C310")
 					(unit 1)
 				)
 			)
@@ -6810,7 +6810,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "26aa3e9b-452d-4d37-b898-f1cb72e45aae")
-		(property "Reference" "C_V+3"
+		(property "Reference" "C311"
 			(at 257.81 81.2799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6874,11 +6874,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+3")
+					(reference "C311")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C311")
 					(unit 1)
 				)
 			)
@@ -6896,7 +6896,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "2b570727-414d-431b-94e7-3c9f32cb6800")
-		(property "Reference" "RIN-3"
+		(property "Reference" "R303"
 			(at 31.75 165.1 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6958,11 +6958,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN-3")
+					(reference "R303")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN-3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R303")
 					(unit 1)
 				)
 			)
@@ -7166,7 +7166,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "3930ba3e-921a-459f-b726-4994f2b71348")
-		(property "Reference" "R_BUFFER1"
+		(property "Reference" "R304"
 			(at 64.77 76.2 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7228,11 +7228,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_BUFFER1")
+					(reference "R304")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_BUFFER1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R304")
 					(unit 1)
 				)
 			)
@@ -7250,7 +7250,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "395d0b0f-6c37-454e-b352-9973aaedd5f8")
-		(property "Reference" "C_V+4"
+		(property "Reference" "C312"
 			(at 246.38 128.2699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7314,11 +7314,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+4")
+					(reference "C312")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+4")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C312")
 					(unit 1)
 				)
 			)
@@ -7417,7 +7417,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "447e9501-207f-4ca0-8ceb-87dee9152882")
-		(property "Reference" "RIN+1"
+		(property "Reference" "R305"
 			(at 32.258 97.79 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7479,11 +7479,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN+1")
+					(reference "R305")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN+1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R305")
 					(unit 1)
 				)
 			)
@@ -7583,7 +7583,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "47c23ede-b5f5-4de7-b9d5-c9aac8d0c00b")
-		(property "Reference" "POT_OFFSET1"
+		(property "Reference" "RV302"
 			(at 116.84 82.55 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7681,11 +7681,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_OFFSET1")
+					(reference "RV302")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_OFFSET1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV302")
 					(unit 1)
 				)
 			)
@@ -7703,7 +7703,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "480198e3-987b-4c94-b496-211dd1ebb394")
-		(property "Reference" "C_V+"
+		(property "Reference" "C313"
 			(at 246.38 34.2899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7767,11 +7767,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+")
+					(reference "C313")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C313")
 					(unit 1)
 				)
 			)
@@ -7790,7 +7790,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "4e27e25c-711a-4ec4-be34-ae647d8df70f")
-		(property "Reference" "C_V-6"
+		(property "Reference" "C314"
 			(at 201.93 176.9109 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7854,11 +7854,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-6")
+					(reference "C314")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-6")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C314")
 					(unit 1)
 				)
 			)
@@ -7977,7 +7977,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "50041b97-4667-4113-b97b-f17db125f31c")
-		(property "Reference" "POT_GAIN1"
+		(property "Reference" "RV303"
 			(at 27.94 88.9 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8075,11 +8075,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_GAIN1")
+					(reference "RV303")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_GAIN1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV303")
 					(unit 1)
 				)
 			)
@@ -8198,7 +8198,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5181a360-02dc-4e66-a273-b1a5b70ad0c4")
-		(property "Reference" "C_V-1"
+		(property "Reference" "C315"
 			(at 213.36 36.8299 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8262,11 +8262,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-1")
+					(reference "C315")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C315")
 					(unit 1)
 				)
 			)
@@ -8284,7 +8284,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5d07d369-1594-45f7-a56d-6dc14b0770f9")
-		(property "Reference" "C_bypass_6"
+		(property "Reference" "C316"
 			(at 228.6 133.3499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8348,11 +8348,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_6")
+					(reference "C316")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_6")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C316")
 					(unit 1)
 				)
 			)
@@ -8370,7 +8370,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5e4f50d2-fee9-4c8e-8f3b-794108187ba7")
-		(property "Reference" "C_V-7"
+		(property "Reference" "C317"
 			(at 213.36 177.7999 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8434,11 +8434,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-7")
+					(reference "C317")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-7")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C317")
 					(unit 1)
 				)
 			)
@@ -8640,7 +8640,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "64a96dd6-3aee-43a0-acff-2b06dc20e3f7")
-		(property "Reference" "R_BUFFER2"
+		(property "Reference" "R306"
 			(at 64.77 123.19 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8702,11 +8702,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_BUFFER2")
+					(reference "R306")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_BUFFER2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R306")
 					(unit 1)
 				)
 			)
@@ -8826,7 +8826,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "6cf69f43-917e-4aff-b5d4-cb80e78ab203")
-		(property "Reference" "C_V+7"
+		(property "Reference" "C318"
 			(at 257.81 175.2599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8890,11 +8890,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+7")
+					(reference "C318")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+7")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C318")
 					(unit 1)
 				)
 			)
@@ -9117,7 +9117,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "7564a981-fff1-45cd-869b-3edc44e6916e")
-		(property "Reference" "RIN+"
+		(property "Reference" "R307"
 			(at 32.258 50.8 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9179,11 +9179,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN+")
+					(reference "R307")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN+")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R307")
 					(unit 1)
 				)
 			)
@@ -9201,7 +9201,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "75f373f2-c75e-488c-be36-c07deef42960")
-		(property "Reference" "POT_OFFSET"
+		(property "Reference" "RV304"
 			(at 116.84 35.56 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9299,11 +9299,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_OFFSET")
+					(reference "RV304")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_OFFSET")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV304")
 					(unit 1)
 				)
 			)
@@ -9321,7 +9321,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "77a55c0e-7b3a-4da9-8b83-f8dec7c7ac6c")
-		(property "Reference" "C_bypass_2"
+		(property "Reference" "C319"
 			(at 228.6 22.8599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9385,11 +9385,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_2")
+					(reference "C319")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C319")
 					(unit 1)
 				)
 			)
@@ -9509,7 +9509,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "7d00e085-cc5c-443d-a794-b731425a5c28")
-		(property "Reference" "C_bypass_1"
+		(property "Reference" "C320"
 			(at 228.6 39.3699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9573,11 +9573,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_1")
+					(reference "C320")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C320")
 					(unit 1)
 				)
 			)
@@ -9697,7 +9697,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "817fe2b8-63fd-4dec-bc98-149034c54730")
-		(property "Reference" "C_bypass_4"
+		(property "Reference" "C321"
 			(at 228.6 86.3599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9761,11 +9761,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_4")
+					(reference "C321")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_4")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C321")
 					(unit 1)
 				)
 			)
@@ -9966,7 +9966,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "89190dba-ee7e-4463-b12b-8ab69ec6c899")
-		(property "Reference" "RPOWER"
+		(property "Reference" "R308"
 			(at 44.45 17.78 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10028,11 +10028,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RPOWER")
+					(reference "R308")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RPOWER")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R308")
 					(unit 1)
 				)
 			)
@@ -10050,7 +10050,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "89ecf510-c4ae-4c5e-9d76-cda7154d89e8")
-		(property "Reference" "C_V-4"
+		(property "Reference" "C322"
 			(at 201.93 129.9209 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10114,11 +10114,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-4")
+					(reference "C322")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-4")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C322")
 					(unit 1)
 				)
 			)
@@ -10136,7 +10136,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8d000446-f0d0-4631-acf9-9f7147998257")
-		(property "Reference" "RIN-2"
+		(property "Reference" "R309"
 			(at 31.75 118.11 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10198,11 +10198,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN-2")
+					(reference "R309")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN-2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R309")
 					(unit 1)
 				)
 			)
@@ -10221,7 +10221,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8f29f8a3-c100-4a54-94aa-0ee234fb1f01")
-		(property "Reference" "POT_GAIN"
+		(property "Reference" "RV305"
 			(at 27.94 41.91 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10319,11 +10319,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_GAIN")
+					(reference "RV305")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_GAIN")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV305")
 					(unit 1)
 				)
 			)
@@ -10442,7 +10442,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8f8ab2f6-e6c0-4746-81a5-f8351903bd4c")
-		(property "Reference" "R_OFFSET_TOP"
+		(property "Reference" "R310"
 			(at 106.68 25.4 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10504,11 +10504,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_TOP")
+					(reference "R310")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_TOP")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R310")
 					(unit 1)
 				)
 			)
@@ -10526,7 +10526,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8ff5890f-86d3-41de-8be7-89c53758096e")
-		(property "Reference" "C_bypass_5"
+		(property "Reference" "C323"
 			(at 228.6 116.8399 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10590,11 +10590,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_5")
+					(reference "C323")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_5")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C323")
 					(unit 1)
 				)
 			)
@@ -10612,7 +10612,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "94b43c36-1948-4d10-83ce-126a22033fa7")
-		(property "Reference" "C_bypass_3"
+		(property "Reference" "C324"
 			(at 228.6 69.8499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10676,11 +10676,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_3")
+					(reference "C324")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C324")
 					(unit 1)
 				)
 			)
@@ -10863,7 +10863,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "98342012-351e-48df-951e-73b437b66b87")
-		(property "Reference" "RIN-1"
+		(property "Reference" "R311"
 			(at 31.75 71.12 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10925,11 +10925,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN-1")
+					(reference "R311")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN-1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R311")
 					(unit 1)
 				)
 			)
@@ -11130,7 +11130,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a3941796-05c6-4158-a245-6bc97811b0d6")
-		(property "Reference" "C_V+2"
+		(property "Reference" "C325"
 			(at 246.38 81.2799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11194,11 +11194,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+2")
+					(reference "C325")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C325")
 					(unit 1)
 				)
 			)
@@ -11216,7 +11216,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a4079735-21f4-4e09-afdc-eeaa13f61bac")
-		(property "Reference" "R_OFFSET_BOTTOM3"
+		(property "Reference" "R312"
 			(at 125.73 166.37 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11278,11 +11278,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_BOTTOM3")
+					(reference "R312")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_BOTTOM3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R312")
 					(unit 1)
 				)
 			)
@@ -11300,7 +11300,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a4c566b0-009a-423b-99a7-c210dd506b13")
-		(property "Reference" "R_OFFSET_TOP1"
+		(property "Reference" "R313"
 			(at 106.68 72.39 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11362,11 +11362,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_TOP1")
+					(reference "R313")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_TOP1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R313")
 					(unit 1)
 				)
 			)
@@ -11384,7 +11384,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a4f62bf2-82ba-4178-9b01-764a3845b832")
-		(property "Reference" "R_OFFSET_TOP2"
+		(property "Reference" "R314"
 			(at 106.68 119.38 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11446,11 +11446,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_TOP2")
+					(reference "R314")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_TOP2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R314")
 					(unit 1)
 				)
 			)
@@ -11468,7 +11468,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a6103d02-8d63-4fb5-b822-07ec42d256c3")
-		(property "Reference" "POT_GAIN3"
+		(property "Reference" "RV306"
 			(at 27.94 182.88 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11566,11 +11566,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_GAIN3")
+					(reference "RV306")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_GAIN3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV306")
 					(unit 1)
 				)
 			)
@@ -11587,7 +11587,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "a9dcf9c5-3030-4aee-a7e4-c1148ea18655")
-		(property "Reference" "RIN+3"
+		(property "Reference" "R315"
 			(at 32.258 191.77 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11649,11 +11649,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN+3")
+					(reference "R315")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN+3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R315")
 					(unit 1)
 				)
 			)
@@ -11773,7 +11773,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "aa372d8c-d5be-41ce-a6e5-6437ae1e4c03")
-		(property "Reference" "C_bypass_7"
+		(property "Reference" "C326"
 			(at 228.6 163.8299 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11837,11 +11837,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_7")
+					(reference "C326")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_7")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C326")
 					(unit 1)
 				)
 			)
@@ -11859,7 +11859,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "ab3bc8a6-ca15-4a9c-ad47-1205d8fb86bd")
-		(property "Reference" "R_OFFSET_TOP3"
+		(property "Reference" "R316"
 			(at 106.68 166.37 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -11921,11 +11921,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_TOP3")
+					(reference "R316")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_TOP3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R316")
 					(unit 1)
 				)
 			)
@@ -11942,7 +11942,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "acaa3140-e782-4091-9b2e-2802caadbca3")
-		(property "Reference" "RIN+2"
+		(property "Reference" "R317"
 			(at 32.258 144.78 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12004,11 +12004,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "RIN+2")
+					(reference "R317")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RIN+2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R317")
 					(unit 1)
 				)
 			)
@@ -12026,7 +12026,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "b2ce4a1e-6bf4-4e27-8ea7-986e5043d98b")
-		(property "Reference" "R_OFFSET_BOTTOM2"
+		(property "Reference" "R318"
 			(at 125.73 119.38 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12088,11 +12088,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_BOTTOM2")
+					(reference "R318")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_BOTTOM2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R318")
 					(unit 1)
 				)
 			)
@@ -12192,7 +12192,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "b74f5060-4fa7-40bf-9dc8-ea0fe423c718")
-		(property "Reference" "POT_GAIN2"
+		(property "Reference" "RV307"
 			(at 27.94 135.89 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12290,11 +12290,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_GAIN2")
+					(reference "RV307")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_GAIN2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV307")
 					(unit 1)
 				)
 			)
@@ -12312,7 +12312,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "bd3c853e-5204-4b49-9165-0238f048f04a")
-		(property "Reference" "R_BUFFER3"
+		(property "Reference" "R319"
 			(at 64.77 170.18 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12374,11 +12374,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_BUFFER3")
+					(reference "R319")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_BUFFER3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R319")
 					(unit 1)
 				)
 			)
@@ -12396,7 +12396,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "bd9711d3-a053-46c0-9e77-75a85dbd648e")
-		(property "Reference" "R_BUFFER"
+		(property "Reference" "R320"
 			(at 64.77 29.21 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12458,11 +12458,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_BUFFER")
+					(reference "R320")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_BUFFER")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R320")
 					(unit 1)
 				)
 			)
@@ -12685,7 +12685,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "c92f2d97-7660-4e5c-b5e2-993a46ece5cd")
-		(property "Reference" "C_pump1"
+		(property "Reference" "C327"
 			(at 182.88 81.6609 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12749,11 +12749,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_pump1")
+					(reference "C327")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_pump1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C327")
 					(unit 1)
 				)
 			)
@@ -12855,7 +12855,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "d5baecbc-e979-49ac-b2cf-d83db96b5408")
-		(property "Reference" "C_bypass_8"
+		(property "Reference" "C328"
 			(at 228.6 180.3399 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12919,11 +12919,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_bypass_8")
+					(reference "C328")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_bypass_8")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C328")
 					(unit 1)
 				)
 			)
@@ -13225,7 +13225,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "db900d4c-da83-4527-8616-646745f676ad")
-		(property "Reference" "C_pump3"
+		(property "Reference" "C329"
 			(at 182.88 175.6409 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13289,11 +13289,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_pump3")
+					(reference "C329")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_pump3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C329")
 					(unit 1)
 				)
 			)
@@ -13311,7 +13311,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "df9ecec4-df0a-4396-b3bf-1f9ac309e0dd")
-		(property "Reference" "C_V-5"
+		(property "Reference" "C330"
 			(at 213.36 130.8099 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13375,11 +13375,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-5")
+					(reference "C330")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-5")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C330")
 					(unit 1)
 				)
 			)
@@ -13397,7 +13397,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "e1968271-d8db-465d-9236-ead683febb09")
-		(property "Reference" "C_V+5"
+		(property "Reference" "C331"
 			(at 257.81 128.2699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13461,11 +13461,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+5")
+					(reference "C331")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+5")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C331")
 					(unit 1)
 				)
 			)
@@ -13587,7 +13587,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "e4a7f1af-1460-40c2-8a97-03a772997a15")
-		(property "Reference" "POT_OFFSET3"
+		(property "Reference" "RV308"
 			(at 116.84 176.53 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13685,11 +13685,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "POT_OFFSET3")
+					(reference "RV308")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "POT_OFFSET3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "RV308")
 					(unit 1)
 				)
 			)
@@ -14139,7 +14139,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "f79338d2-9b4d-4ff5-b81a-4a4d7b6a71f2")
-		(property "Reference" "R_OFFSET_BOTTOM1"
+		(property "Reference" "R321"
 			(at 125.73 72.39 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14201,11 +14201,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "R_OFFSET_BOTTOM1")
+					(reference "R321")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R_OFFSET_BOTTOM1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "R321")
 					(unit 1)
 				)
 			)
@@ -14223,7 +14223,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "f7b76f9c-3cd2-4f57-9b00-ee9091da15af")
-		(property "Reference" "C_V+1"
+		(property "Reference" "C332"
 			(at 257.81 34.2899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14287,11 +14287,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V+1")
+					(reference "C332")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V+1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C332")
 					(unit 1)
 				)
 			)
@@ -14309,7 +14309,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "fd08e514-9b7c-46b8-ae1c-1d0a037095ec")
-		(property "Reference" "C_V-"
+		(property "Reference" "C333"
 			(at 201.93 35.9409 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14373,11 +14373,11 @@
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323"
-					(reference "C_V-")
+					(reference "C333")
 					(unit 1)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C_V-")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323" (reference "C333")
 					(unit 1)
 				)
 			)

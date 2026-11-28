@@ -3950,4 +3950,13 @@
 			)
 			(embedded_fonts no)
 		)
+
+	(symbol "External_TEMP_ADC" (pin_names (offset 0.508)) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
+ (property "Reference" "X" (at 3.81 5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Value" "External_TEMP_ADC" (at 3.81 -5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Existing external temporary geophone ADC divider; internal topology not verified; schematic interface only" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (symbol "External_TEMP_ADC_0_1" (rectangle (start -2.54 3.81) (end 17.78 -3.81) (stroke (width 0.254) (type default)) (fill (type background))))
+ (symbol "External_TEMP_ADC_1_1" (pin passive line (at -5.08 1.27 0) (length 2.54) (name "ADC_OUT" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at -5.08 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
 )

@@ -70,7 +70,7 @@ jobs:
                   print(name, members)
           for n in root.findall("./nets/net"):
               members = [(p.get("ref"), p.get("pin"), p.get("pinfunction")) for p in n.findall("node")]
-              if any(m[0] in {"J6", "XIAO_nRF54L01", "R13", "R15", "R25", "R26", "R9", "R10", "R11", "R12"} for m in members):
+              if any(m[0] in {"J6", "U301", "R13", "R15", "R25", "R26", "R9", "R10", "R11", "R12"} for m in members):
                   print("REMOTE NET:", n.get("name"), members)
           # Fail closed on the approved switched supply and remote rail separation.
           nets = root.findall("./nets/net")
@@ -89,11 +89,11 @@ jobs:
           def require(condition, message):
               if not condition:
                   raise SystemExit(message)
-          supply = pin_net("POLOLU2808LV1", "VOUT")
+          supply = pin_net("U302", "VOUT")
           require(supply.lstrip("/") == "SYS_5V_SW", f"Wrong switched supply: {supply}")
           for ref in ("J2", "J3", "J4", "J5"):
               require(pin_net(ref, 1) == supply, f"{ref}.1 is not on Pololu VOUT")
-          remote = "XIAO_nRF54L01"
+          remote = "U301"
           vbus = pin_net(remote, 14)
           v3 = pin_net(remote, 12)
           gnd = pin_net(remote, 13)
