@@ -70,10 +70,10 @@
         16
       ],
       "source": "https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html",
-      "note": "Five switches and connector, approximate placement/cap geometry; overall envelope 68 x 37 x 16 mm from manufacturer.",
+      "note": "Rebuilt 68x37x16 mm KS0466: one isolated button and four navigation buttons in diamond, four 3mm mounting holes, yellow caps and 3-pin header; exact button and hole locations inferred from photos.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 12
+      "bodyCount": 94
     },
     {
       "id": "ZF24HP",
@@ -97,11 +97,11 @@
         18,
         2.6
       ],
-      "source": "https://digipurk.ee/en/product/angular-velocity-gyroscope-sensor-gy-bmi160",
-      "note": "Candidate 13 x 18 breakout outline; sensor body and nominal header positions; actual GY-BMI160 revision not measured.",
+      "source": "https://www.haljia.com/products/haljia-bmi160-module-6dof-6-axis-rate-angular-velocity-gyroscope-gravity-acceleration-sensor-6-axis-inertial-motion-sensor-purple",
+      "note": "Rebuilt 13x18 mm HW-661-style PCB from product photo: two mounting holes, 7+5 contact rows, BMI160 and regulator/passives. Hole locations and pad/component details approximate.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 9
+      "bodyCount": 71
     },
     {
       "id": "CJMCU_9548",

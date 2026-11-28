@@ -59,3 +59,7 @@ Added 7 original KiCad male/female 2.54 mm connector STEP files with upstream so
 ## Removable storage and geophone
 
 Added separate full-size SD and microSD cards with standardized overall dimensions; contacts and notches approximate. Replaced bare geophone cylinder with a seven-body model of can, cap, terminal insulator and contacts (four existing placements use it). No additional fitted media count asserted. U304 is the existing LC EMI filter; a separate RC filter is not identified in the approved schematic.
+
+## Photo-based module corrections
+
+GY-BMI160 now has 7+5 pads and two approximate holes; KS0466 now has one isolated key plus four navigation keys and four 3mm holes. The actual PCB mounting locations are not measured. Source photographs and dimensions are recorded in the manifest.
