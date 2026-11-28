@@ -1,4 +1,5 @@
 import { captureWebGlDrawState, restoreWebGlDrawState } from './webGlStateGuard';
+import { WebGlStateTracker } from './webGlStateTracker';
 import {
   compileShader, isWebGl2, multiplyMat4, rigidInverse,
   type CoverageRenderLayer, type CoverageRenderView,
@@ -68,6 +69,8 @@ export class LiveMeshRenderer {
   private readonly viewMatrix = new Float32Array(16);
   private readonly viewProjection = new Float32Array(16);
   private vertexCount = 0;
+  /** CPU time of the last render(): saving, setting and restoring state, and apart from it handing over the draw calls. */
+  readonly lastTiming = { stateMs: 0, drawMs: 0 };
 
   readonly style: LiveMeshStyle;
 
@@ -91,7 +94,7 @@ export class LiveMeshRenderer {
   update(trianglesXr: Float32Array, triangleCount: number): void {
     this.vertexCount = triangleCount * 3;
     const gl = this.gl;
-    const previous = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null;
+    const previous = WebGlStateTracker.of(gl).arrayBuffer;
     try {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
       gl.bufferData(gl.ARRAY_BUFFER, trianglesXr.subarray(0, this.vertexCount * 3), gl.DYNAMIC_DRAW);
@@ -104,6 +107,8 @@ export class LiveMeshRenderer {
     /* Drawn in EVERY XR frame, whatever the pressure: the framebuffer is cleared each frame, so a skipped frame would show no mesh and flicker. */
     if (this.vertexCount <= 0) return;
     const gl = this.gl;
+    const started = performance.now();
+    let drawStarted = started, drawEnded = started;
     const previous = captureWebGlDrawState(gl, [this.positionLocation]);
     try {
       gl.useProgram(this.program);
@@ -115,6 +120,7 @@ export class LiveMeshRenderer {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
       gl.enableVertexAttribArray(this.positionLocation);
       gl.vertexAttribPointer(this.positionLocation, 3, gl.FLOAT, false, 0, 0);
+      drawStarted = performance.now();
       for (const view of views) {
         const viewport = layer.getViewport(view);
         gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -123,7 +129,12 @@ export class LiveMeshRenderer {
         gl.uniformMatrix4fv(this.matrixLocation, false, this.viewProjection);
         gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
       }
-    } finally { restoreWebGlDrawState(gl, previous); }
+      drawEnded = performance.now();
+    } finally {
+      restoreWebGlDrawState(gl, previous);
+      this.lastTiming.drawMs = Math.max(0, drawEnded - drawStarted);
+      this.lastTiming.stateMs = Math.max(0, performance.now() - started - this.lastTiming.drawMs);
+    }
   }
 
   dispose(): void {

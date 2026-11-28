@@ -1,3 +1,5 @@
+import { WebGlStateTracker } from './webGlStateTracker';
+
 export interface PixelReadbackResult<T> {
   pixels: Uint8Array;
   metadata: T;
@@ -20,8 +22,8 @@ interface ReadbackSlot<T> {
  * Physical XR depth/fusion is therefore never delayed by camera guidance.
  *
  * PIXEL_PACK_BUFFER binding is preserved internally only around operations that
- * actually bind a PBO. An unsignalled poll performs no getParameter()/bindBuffer
- * calls, which keeps the every-RAF readiness check free of avoidable GL stalls.
+ * actually bind a PBO (the previous one comes from the state tracker, not from a
+ * blocking query). An unsignalled poll performs no bindBuffer calls.
  */
 export class NonBlockingRgbaReadback<T> {
   private readonly slots: ReadbackSlot<T>[] = [];
@@ -41,7 +43,7 @@ export class NonBlockingRgbaReadback<T> {
     this.output = new Uint8Array(byteLength);
     const requestedSlots = Number.isFinite(slotCount) ? Math.floor(slotCount) : 3;
     const count = Math.max(2, Math.min(4, requestedSlots));
-    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
+    const previous = WebGlStateTracker.of(gl).pixelPackBuffer;
     try {
       for (let index = 0; index < count; index += 1) {
         const buffer = gl.createBuffer();
@@ -79,7 +81,7 @@ export class NonBlockingRgbaReadback<T> {
     if (slot === undefined) return false;
 
     const gl = this.gl;
-    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
+    const previous = WebGlStateTracker.of(gl).pixelPackBuffer;
     let sync: WebGLSync | null = null;
     try {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.buffer);
@@ -120,7 +122,7 @@ export class NonBlockingRgbaReadback<T> {
     if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) return null;
 
     const metadata = oldest.metadata;
-    const previous = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null;
+    const previous = WebGlStateTracker.of(gl).pixelPackBuffer;
     try {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, oldest.buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.output);

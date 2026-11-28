@@ -58,6 +58,7 @@ import {
   type XrWebGlBindingLike,
 } from './rawCameraGuidance';
 import { webGl2Context } from './webGlStateGuard';
+import { WebGlStateTracker } from './webGlStateTracker';
 import { tagCaptureSizeFor } from './tagCaptureSize';
 import type { TagCameraFrame } from './fiducial/tagDetectorClient';
 import { detectVisualLines } from './visualLineEvidence';
@@ -277,8 +278,8 @@ function clamp01(value:number):number{return Math.max(0,Math.min(1,value));}
 function createWebGlContext():XrCompatibleGl|null{
   const canvas=document.createElement('canvas');
   const attributes:WebGLContextAttributes={alpha:true,antialias:false,depth:true,stencil:false,premultipliedAlpha:true,preserveDrawingBuffer:false};
-  const gl2=canvas.getContext('webgl2',attributes);if(gl2!==null)return gl2 as XrCompatibleGl;
-  const gl=canvas.getContext('webgl',attributes);return gl===null?null:gl as XrCompatibleGl;
+  const gl2=canvas.getContext('webgl2',attributes);if(gl2!==null){WebGlStateTracker.of(gl2);return gl2 as XrCompatibleGl;}
+  const gl=canvas.getContext('webgl',attributes);if(gl===null)return null;WebGlStateTracker.of(gl);return gl as XrCompatibleGl;
 }
 function releaseWebGlContext(context:XrCompatibleGl|null):void{context?.getExtension('WEBGL_lose_context')?.loseContext();}
 function hasWebGl():boolean{const c=createWebGlContext();if(c===null)return false;releaseWebGlContext(c);return true;}
@@ -945,6 +946,7 @@ export class WebXrRuntime{
       if(this.referenceMeshRenderer===null)this.referenceMeshRenderer=new LiveMeshRenderer(this.gl,{style:REFERENCE_MESH_STYLE});
       if(this.referenceMeshDirty){this.referenceMeshRenderer.update(mesh.trianglesXr,mesh.triangleCount);this.referenceMeshDirty=false;}
       this.referenceMeshRenderer.render(layer as never,views);
+      if(this.referenceMeshRenderer.triangleCount>0){this.liveMeshStats.recordReferenceFrame(this.referenceMeshRenderer.lastTiming);this.liveMeshStats.maybeFlush(performance.now(),{mode:this.liveMeshMode});}
     }catch(error){
       this.referenceMesh=null;try{this.referenceMeshRenderer?.dispose();}catch{/* already unusable */}this.referenceMeshRenderer=null;clientDiagnostics.warn('XR_REFERENCE_MESH_FAILED',error);
     }
@@ -978,7 +980,7 @@ export class WebXrRuntime{
       if(pending!==null){this.liveMeshPending=null;const uploadStarted=performance.now();renderer.update(pending.trianglesXr,pending.triangleCount);this.liveMeshStats.recordUpload(performance.now()-uploadStarted);}
       const renderStarted=performance.now();
       renderer.render(layer as never,views);
-      if(renderer.triangleCount>0){const done=performance.now();this.liveMeshStats.recordFrame(done-renderStarted);this.liveMeshStats.maybeFlush(done,{mode:this.liveMeshMode});}
+      if(renderer.triangleCount>0){const done=performance.now();this.liveMeshStats.recordFrame(done-renderStarted,renderer.lastTiming);this.liveMeshStats.maybeFlush(done,{mode:this.liveMeshMode});}
     }catch(error){
       this.liveMeshOff=true;this.disposeLiveMesh();clientDiagnostics.warn('XR_LIVE_MESH_FAILED',error);
     }

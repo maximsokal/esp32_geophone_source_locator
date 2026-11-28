@@ -794,7 +794,7 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     const internals=r.runtime as unknown as{coverageRenderer:unknown;referenceMeshRenderer:unknown;referenceMesh:unknown;referenceMeshDirty:boolean};
     internals.coverageRenderer={render:()=>order.push('guide'),update:()=>undefined,clear:()=>undefined,dispose:()=>undefined};
     internals.referenceMesh={trianglesXr:new Float32Array(9),triangleCount:1};internals.referenceMeshDirty=false;
-    internals.referenceMeshRenderer={render:()=>order.push('saved'),update:()=>undefined,clear:()=>undefined,dispose:()=>undefined,triangleCount:1};
+    internals.referenceMeshRenderer={render:()=>order.push('saved'),update:()=>undefined,clear:()=>undefined,dispose:()=>undefined,triangleCount:1,lastTiming:{stateMs:0,drawMs:0}};
     r.renderer.render.mockImplementation(()=>{order.push('live');});
     await run(r,300);
     expect(order.length).toBeGreaterThanOrEqual(6);

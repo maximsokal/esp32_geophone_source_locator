@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { captureWebGlRasterState, captureWebGlState, restoreWebGlRasterState, restoreWebGlState, setWebGlCopyRasterState } from '../../src/xr/webGlStateGuard';
+import { captureWebGlDrawState, captureWebGlRasterState, captureWebGlState, restoreWebGlDrawState, restoreWebGlRasterState, restoreWebGlState, setWebGlCopyRasterState } from '../../src/xr/webGlStateGuard';
+import { WebGlStateTracker } from '../../src/xr/webGlStateTracker';
 
 interface FakeState {
   activeTexture: number;
@@ -81,7 +82,7 @@ function fakeGl(webgl2: boolean) {
       switch (parameter) {
         case constants.ACTIVE_TEXTURE: return state.activeTexture;
         case constants.TEXTURE_BINDING_2D: return state.textures.get(state.activeTexture) ?? null;
-        case constants.FRAMEBUFFER_BINDING: return state.framebuffer;
+        case constants.FRAMEBUFFER_BINDING: return webgl2 ? state.drawFramebuffer : state.framebuffer;
         case constants.READ_FRAMEBUFFER_BINDING: return state.readFramebuffer;
         case constants.DRAW_FRAMEBUFFER_BINDING: return state.drawFramebuffer;
         case constants.VIEWPORT: return state.viewport;
@@ -107,6 +108,7 @@ function fakeGl(webgl2: boolean) {
     bindFramebuffer(target: number, framebuffer: object | null) {
       if (webgl2 && target === constants.READ_FRAMEBUFFER) state.readFramebuffer = framebuffer;
       else if (webgl2 && target === constants.DRAW_FRAMEBUFFER) state.drawFramebuffer = framebuffer;
+      else if (webgl2) { state.readFramebuffer = framebuffer; state.drawFramebuffer = framebuffer; }
       else state.framebuffer = framebuffer;
     },
     bindBuffer(target: number, buffer: object | null) {
@@ -221,5 +223,90 @@ describe('raw-camera WebGL state guard', () => {
     expect((state.drawFramebuffer as { id: string }).id).toBe('draw');
     expect((state.vao as { id: string }).id).toBe('vao');
     expect((state.pixelPackBuffer as { id: string }).id).toBe('pack');
+  });
+});
+
+/* Every blocking query of the context, counted. Installed BEFORE the tracker watches the context. */
+function countQueries(gl: WebGLRenderingContext): { count: number } {
+  const counter = { count: 0 };
+  const target = gl as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const name of ['getParameter', 'isEnabled', 'getVertexAttrib', 'getVertexAttribOffset']) {
+    const original = target[name];
+    target[name] = (...args) => { counter.count += 1; return original.apply(gl, args); };
+  }
+  return counter;
+}
+
+describe('the tracked state behind the guard', () => {
+  for (const webgl2 of [false, true]) {
+    it(`WebGL${webgl2 ? 2 : 1}: after the first pass no pass asks the context anything, and each puts back what was set last`, () => {
+      const { gl, state, constants } = fakeGl(webgl2);
+      const queries = countQueries(gl);
+      const pass = (): void => {
+        const previous = captureWebGlDrawState(gl, [0]);
+        setWebGlCopyRasterState(gl);
+        gl.useProgram({ id: 'pass' } as never); gl.bindBuffer(constants.ARRAY_BUFFER, { id: 'pass-buffer' } as never);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, 5126, false, 0, 0);
+        gl.viewport(0, 0, 10, 10); gl.depthFunc(513);
+        restoreWebGlDrawState(gl, previous);
+      };
+      pass();
+      expect(queries.count, 'the first pass has to ask').toBeGreaterThan(0);
+      queries.count = 0;
+      for (let frame = 0; frame < 50; frame += 1) pass();
+      expect(queries.count).toBe(0);
+
+      /* another module changes the context: through its methods, which is the only way */
+      const other = { id: 'other-program' }, otherBuffer = { id: 'other-array' };
+      gl.useProgram(other as never); gl.bindBuffer(constants.ARRAY_BUFFER, otherBuffer as never);
+      gl.disable(constants.BLEND); gl.depthFunc(519); gl.depthMask(true); gl.colorMask(false, true, true, false);
+      gl.blendFuncSeparate(1, 2, 3, 4); gl.blendEquationSeparate(5, 6); gl.viewport(1, 2, 3, 4);
+      gl.vertexAttribPointer(0, 4, 5126, true, 32, 16); gl.enableVertexAttribArray(0);
+      queries.count = 0;
+      pass();
+      expect(queries.count).toBe(0);
+      expect(state.program).toBe(other);
+      expect(state.arrayBuffer).toBe(otherBuffer);
+      expect(state.enabled.has(constants.BLEND)).toBe(false);
+      expect([state.depthFunc, state.depthMask]).toEqual([519, true]);
+      expect(state.colorMask).toEqual([false, true, true, false]);
+      expect(state.blendFactors).toEqual([1, 2, 3, 4]);
+      expect(state.blendEquations).toEqual([5, 6]);
+      expect(Array.from(state.viewport)).toEqual([1, 2, 3, 4]);
+      expect(state.attribPointer).toEqual({ size: 4, type: 5126, normalized: true, stride: 32, offset: 16 });
+      expect([state.attribEnabled, state.attribBuffer]).toEqual([true, otherBuffer]);
+    });
+  }
+
+  it('deleting a bound object unbinds it, so a restore never binds a deleted one', () => {
+    const { gl, constants } = fakeGl(true);
+    const target = gl as unknown as Record<string, unknown>;
+    for (const name of ['deleteBuffer', 'deleteTexture', 'deleteFramebuffer', 'deleteVertexArray', 'deleteProgram']) target[name] = () => undefined;
+    const tracker = WebGlStateTracker.of(gl);
+    const [buffer, texture, framebuffer, vertexArray, program] = ['b', 't', 'f', 'v', 'p'].map((id) => ({ id }) as never);
+    const gl2 = gl as WebGL2RenderingContext;
+    gl2.bindVertexArray(vertexArray);
+    gl.bindBuffer(constants.ARRAY_BUFFER, buffer); gl.vertexAttribPointer(0, 3, 5126, false, 0, 0);
+    gl.activeTexture(constants.TEXTURE0); gl.bindTexture(constants.TEXTURE_2D, texture);
+    gl.bindFramebuffer(constants.FRAMEBUFFER, framebuffer); gl.useProgram(program);
+    expect(tracker.attribute(0).buffer).toBe(buffer);
+    gl.deleteBuffer(buffer);
+    expect([tracker.arrayBuffer, tracker.attribute(0).buffer]).toEqual([null, null]);
+    gl.deleteTexture(texture); gl.deleteFramebuffer(framebuffer); gl.deleteProgram(program); gl2.deleteVertexArray(vertexArray);
+    expect([tracker.texture2D(constants.TEXTURE0), tracker.drawFramebuffer, tracker.readFramebuffer, tracker.program, tracker.vertexArray]).toEqual([null, null, null, null, null]);
+  });
+
+  it('a lost or restored context forgets everything: what is needed next is asked again', () => {
+    const { gl, state } = fakeGl(false);
+    const listeners = new Map<string, () => void>();
+    (gl as unknown as { canvas: unknown }).canvas = { addEventListener: (type: string, listener: () => void) => listeners.set(type, listener) };
+    const tracker = WebGlStateTracker.of(gl);
+    for (const event of ['webglcontextlost', 'webglcontextrestored']) {
+      const before = tracker.program;
+      state.program = { id: `after ${event}` };                  /* a new context: its state did not come through any method */
+      expect(tracker.program).toBe(before);
+      listeners.get(event)!();
+      expect(tracker.program).toBe(state.program);
+    }
   });
 });

@@ -68,7 +68,8 @@ function fakeWebGl2() {
     syncs,
     setNextPixels(values: readonly number[]) { nextPixels = Uint8Array.from(values); },
     setThrowOnReadback(value: boolean) { throwOnReadback = value; },
-    setExternalBinding(buffer: FakeBuffer | null) { bound = buffer; },
+    /* another module's bind: through the context, the only way a real binding changes */
+    setExternalBinding(buffer: FakeBuffer | null) { (gl as unknown as { bindBuffer(target: number, value: FakeBuffer | null): void }).bindBuffer(constants.PIXEL_PACK_BUFFER, buffer); },
     signal(index: number) { syncs[index].status = constants.ALREADY_SIGNALED; },
     fail(index: number) { syncs[index].status = constants.WAIT_FAILED; },
     get readbackCalls() { return readbackCalls; },
@@ -89,6 +90,17 @@ describe('NonBlockingRgbaReadback', () => {
     expect(ring.poll()).toBeNull();
     expect(fake.readbackCalls).toBe(0);
     expect(fake.getParameterCalls).toBe(queriesBeforePoll);
+  });
+
+  it('asks the context for the binding once, however many frames are captured and read back', () => {
+    const fake = fakeWebGl2();
+    const ring = new NonBlockingRgbaReadback<{ frame: number }>(fake.gl, 2, 1, 2);
+    for (let frame = 0; frame < 20; frame += 1) {
+      expect(ring.enqueue({ frame })).toBe(true);
+      fake.signal(fake.syncs.length - 1);
+      expect(ring.poll()).not.toBeNull();
+    }
+    expect(fake.getParameterCalls).toBe(1);
   });
 
   it('returns pixels only after the matching fence signals and preserves frame metadata', () => {

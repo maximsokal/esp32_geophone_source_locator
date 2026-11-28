@@ -1,13 +1,7 @@
-export interface VertexAttribSnapshot {
-  enabled: boolean;
-  buffer: WebGLBuffer | null;
-  size: number;
-  type: number;
-  normalized: boolean;
-  stride: number;
-  offset: number;
-  divisor: number | null;
-}
+import { WebGlStateTracker, type VertexAttribState } from './webGlStateTracker';
+
+/* Saving and restoring around a pass reads the tracked state: no blocking query of the context is made here. */
+export type VertexAttribSnapshot = VertexAttribState;
 
 export interface WebGlStateSnapshot {
   framebuffer: WebGLFramebuffer | null;
@@ -31,60 +25,23 @@ function isWebGl2(gl: Gl): gl is WebGL2RenderingContext {
     typeof (gl as WebGL2RenderingContext).READ_FRAMEBUFFER_BINDING === 'number';
 }
 
-function cloneViewport(value: unknown): Int32Array {
-  if (value instanceof Int32Array && value.length >= 4) return new Int32Array(value.subarray(0, 4));
-  const array = value as ArrayLike<number> | null;
-  return new Int32Array([
-    Number(array?.[0] ?? 0),
-    Number(array?.[1] ?? 0),
-    Number(array?.[2] ?? 1),
-    Number(array?.[3] ?? 1),
-  ]);
-}
-
-function captureAttrib(gl: WebGLRenderingContext, location: number): VertexAttribSnapshot | null {
-  if (location < 0) return null;
-  return {
-    enabled: Boolean(gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_ENABLED)),
-    buffer: gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING) as WebGLBuffer | null,
-    size: Number(gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_SIZE)),
-    type: Number(gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_TYPE)),
-    normalized: Boolean(gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_NORMALIZED)),
-    stride: Number(gl.getVertexAttrib(location, gl.VERTEX_ATTRIB_ARRAY_STRIDE)),
-    offset: Number(gl.getVertexAttribOffset(location, gl.VERTEX_ATTRIB_ARRAY_POINTER)),
-    divisor: null,
-  };
-}
-
 /** Capture only state modified by RawCameraGuidanceCapture. */
 export function captureWebGlState(gl: Gl, vertexAttribLocation: number): WebGlStateSnapshot {
-  const activeTexture = Number(gl.getParameter(gl.ACTIVE_TEXTURE));
-  const activeTextureBinding2D = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-  gl.activeTexture(gl.TEXTURE0);
-  const texture0Binding2D = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
-  gl.activeTexture(activeTexture);
-
-  const gl2 = isWebGl2(gl) ? gl : null;
-  const vertexArray = gl2 === null
-    ? null
-    : gl2.getParameter(gl2.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
-  const vertexAttrib = gl2 === null ? captureAttrib(gl, vertexAttribLocation) : null;
-
+  const state = WebGlStateTracker.of(gl);
+  const activeTexture = state.activeTexture;
   return {
-    framebuffer: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
-    readFramebuffer: gl2 === null ? null : gl2.getParameter(gl2.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
-    drawFramebuffer: gl2 === null ? null : gl2.getParameter(gl2.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
-    viewport: cloneViewport(gl.getParameter(gl.VIEWPORT)),
-    program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null,
-    arrayBuffer: gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null,
-    pixelPackBuffer: gl2 === null
-      ? null
-      : gl2.getParameter(gl2.PIXEL_PACK_BUFFER_BINDING) as WebGLBuffer | null,
+    framebuffer: state.framebuffer,
+    readFramebuffer: state.readFramebuffer,
+    drawFramebuffer: state.drawFramebuffer,
+    viewport: state.viewport,
+    program: state.program,
+    arrayBuffer: state.arrayBuffer,
+    pixelPackBuffer: state.pixelPackBuffer,
     activeTexture,
-    activeTextureBinding2D,
-    texture0Binding2D,
-    vertexArray,
-    vertexAttrib,
+    activeTextureBinding2D: state.texture2D(activeTexture),
+    texture0Binding2D: state.texture2D(gl.TEXTURE0),
+    vertexArray: state.vertexArray,
+    vertexAttrib: isWebGl2(gl) || vertexAttribLocation < 0 ? null : state.attribute(vertexAttribLocation),
   };
 }
 
@@ -100,15 +57,15 @@ export interface WebGlRasterStateSnapshot {
 
 /** Capture the raster bits changed by the camera-copy pass. */
 export function captureWebGlRasterState(gl: Gl): WebGlRasterStateSnapshot {
-  const mask = gl.getParameter(gl.COLOR_WRITEMASK) as ArrayLike<boolean> | null;
+  const state = WebGlStateTracker.of(gl);
   return {
-    blendEnabled: gl.isEnabled(gl.BLEND),
-    depthTestEnabled: gl.isEnabled(gl.DEPTH_TEST),
-    depthMask: Boolean(gl.getParameter(gl.DEPTH_WRITEMASK)),
-    scissorEnabled: gl.isEnabled(gl.SCISSOR_TEST),
-    cullFaceEnabled: gl.isEnabled(gl.CULL_FACE),
-    stencilTestEnabled: gl.isEnabled(gl.STENCIL_TEST),
-    colorMask: [Boolean(mask?.[0] ?? true), Boolean(mask?.[1] ?? true), Boolean(mask?.[2] ?? true), Boolean(mask?.[3] ?? true)],
+    blendEnabled: state.capability(gl.BLEND),
+    depthTestEnabled: state.capability(gl.DEPTH_TEST),
+    depthMask: state.depthMask,
+    scissorEnabled: state.capability(gl.SCISSOR_TEST),
+    cullFaceEnabled: state.capability(gl.CULL_FACE),
+    stencilTestEnabled: state.capability(gl.STENCIL_TEST),
+    colorMask: state.colorMask,
   };
 }
 
@@ -148,17 +105,19 @@ export interface WebGlDrawStateSnapshot {
 
 /** Capture vertex attributes as well as the shared draw state the coverage renderer mutates. */
 export function captureWebGlDrawState(gl: Gl, locations: readonly number[]): WebGlDrawStateSnapshot {
+  const tracker = WebGlStateTracker.of(gl);
+  const blend = tracker.blend;
   return {
     state: captureWebGlState(gl, -1),
     raster: captureWebGlRasterState(gl),
-    blendSrcRgb: Number(gl.getParameter(gl.BLEND_SRC_RGB)),
-    blendDstRgb: Number(gl.getParameter(gl.BLEND_DST_RGB)),
-    blendSrcAlpha: Number(gl.getParameter(gl.BLEND_SRC_ALPHA)),
-    blendDstAlpha: Number(gl.getParameter(gl.BLEND_DST_ALPHA)),
-    blendEquationRgb: Number(gl.getParameter(gl.BLEND_EQUATION_RGB)),
-    blendEquationAlpha: Number(gl.getParameter(gl.BLEND_EQUATION_ALPHA)),
-    depthFunc: Number(gl.getParameter(gl.DEPTH_FUNC)),
-    attributes: locations.map((location) => ({ location, snapshot: captureAttrib(gl, location) })),
+    blendSrcRgb: blend.srcRgb,
+    blendDstRgb: blend.dstRgb,
+    blendSrcAlpha: blend.srcAlpha,
+    blendDstAlpha: blend.dstAlpha,
+    blendEquationRgb: blend.equationRgb,
+    blendEquationAlpha: blend.equationAlpha,
+    depthFunc: tracker.depthFunc,
+    attributes: locations.map((location) => ({ location, snapshot: location < 0 ? null : tracker.attribute(location) })),
   };
 }
 

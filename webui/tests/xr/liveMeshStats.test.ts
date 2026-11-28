@@ -52,6 +52,27 @@ describe('aggregated live mesh statistics (TASK 11)', () => {
     expect(events[0].fields.buildMsP50).toBe(100);                                          /* only the last 512 (all 100 ms) remain */
   });
 
+  it('keeps the time of the GL state work apart from the draw calls, and reports the saved scan mesh in its own columns', () => {
+    const { events, stats } = collect();
+    stats.maybeFlush(0, context);
+    for (let i = 1; i <= 100; i += 1) stats.recordFrame(i / 10, { stateMs: i / 50, drawMs: i / 25 });
+    for (let i = 1; i <= 10; i += 1) stats.recordReferenceFrame({ stateMs: i, drawMs: i * 2 });
+    stats.maybeFlush(10_000, context);
+    expect(events[0].fields).toMatchObject({ stateMsP50: 1, stateMsP95: 1.9, drawMsP50: 2, drawMsP95: 3.8, referenceFrames: 10, referenceStateMsP95: 10, referenceDrawMsP95: 20 });
+  });
+
+  it('a Continue with the live mesh off still reports the saved scan mesh, and a session without one has no such columns', () => {
+    const { events, stats } = collect();
+    stats.maybeFlush(0, context);
+    stats.recordReferenceFrame({ stateMs: 1, drawMs: 2 });
+    stats.maybeFlush(10_000, context);
+    expect(events.map((e) => e.event)).toEqual(['XR_LIVE_MESH_RENDER_STATS']);
+    expect(events[0].fields).toMatchObject({ frames: 0, referenceFrames: 1 });
+    stats.recordFrame(1, { stateMs: 0.2, drawMs: 0.8 });
+    stats.maybeFlush(20_000, context);
+    expect(Object.keys(events[1].fields)).not.toContain('referenceFrames');
+  });
+
   it('an explicit flush at the end of a session reports what is left', () => {
     const { events, stats } = collect();
     stats.maybeFlush(0, context);

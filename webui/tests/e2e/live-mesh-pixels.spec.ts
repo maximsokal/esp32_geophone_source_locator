@@ -37,7 +37,7 @@ const SCENES: Array<{ name: string; triangles: () => number[]; count: number }> 
 ];
 const PROBES: Array<[number, number]> = [[5, 5], [32, 32], [20, 44], [44, 20], [60, 60]];
 
-const call = <T>(page: Page, name: 'run' | 'bench', spec: unknown): Promise<T> =>
+const call = <T>(page: Page, name: 'run' | 'bench' | 'trackedState', spec: unknown): Promise<T> =>
   page.evaluate(([fn, s]) => (window as unknown as { __liveMeshPixels: Record<string, (x: unknown) => unknown> }).__liveMeshPixels[fn as string](s), [name, spec] as const) as Promise<T>;
 const draw = (page: Page, spec: Record<string, unknown>): Promise<RunResult> => call<RunResult>(page, 'run', spec);
 const near = (pixel: Rgba, expected: Rgba, label: string): void => { pixel.forEach((value, channel) => expect(Math.abs(value - expected[channel]), `${label}: channel ${channel} is ${value}, expected ${expected[channel]}`).toBeLessThanOrEqual(1)); };
@@ -110,6 +110,13 @@ test.describe('live mesh on a transparent XR-like framebuffer', () => {
     for (let i = 0; i < 40; i += 1) last = await draw(page, { meshes: [{ triangles: layers(3), style: 'live' }], probes: [[32, 32]] });
     near(last.pixels[0], PIXEL.live, 'after forty cycles');
     expect([last.contexts, last.glError]).toEqual([1, 0]);
+  });
+
+  test('on a real context, with another module changing the state between frames, every pass puts back exactly what it found and asks the context nothing', async ({ page }) => {
+    const result = await call<{ queriesAfterFirstFrame: number; differences: string[]; glError: number }>(page, 'trackedState', { frames: 60 });
+    expect(result.differences).toEqual([]);
+    expect(result.queriesAfterFirstFrame).toBe(0);
+    expect(result.glError).toBe(0);
   });
 
   test('cost at the 20,000-triangle limit (software WebGL, relative numbers, not a phone benchmark)', async ({ page }, info) => {

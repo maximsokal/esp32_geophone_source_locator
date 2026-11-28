@@ -442,7 +442,7 @@ export function XrRuntimePanel({
         cells:`${s.coverageReadyCells}/${s.coverageVisibleCells}/${s.coverageTotalCells}`,weak:s.coverageWeakPoints,imp:s.coverageImprovingPoints,stb:s.coverageStablePoints,
         rgb:s.rgbGuidanceAvailable?`${s.rgbGuidanceWidth}x${s.rgbGuidanceHeight}`:'off',vis:s.visualEvidenceFrames,light:s.lightingEstimateAvailable,wake:s.wakeLockActive,man:`${s.manualPointCount}/${s.manualEdgeCount}`});
       clientDiagnostics.info('XR_PERF_STATE',{f:s.frameCount,p50:r(p.frameDeltaP50Ms,1),p95:r(p.frameDeltaP95Ms,1),max:r(p.frameDeltaMaxMs,1),work95:r(p.frameWorkP95Ms,1),depth95:r(p.depthAccessP95Ms,1),handoff50:r(p.fusionP50Ms,1),handoff95:r(p.fusionP95Ms,1),
-        cov95:r(p.coverageP95Ms,1),l33:p.longFrames33Ms,l50:p.longFrames50Ms,n:p.sampleCount,press:p.pressure,cpu:`${sch.active}/${sch.effectiveBudget}/${sch.maximumBudget}`,sched:sch.pressure,degr:sch.degraded,
+        cov95:r(p.coverageP95Ms,1),covState95:r(p.coverageStateP95Ms,1),covDraw95:r(p.coverageSubmitP95Ms,1),l33:p.longFrames33Ms,l50:p.longFrames50Ms,n:p.sampleCount,press:p.pressure,cpu:`${sch.active}/${sch.effectiveBudget}/${sch.maximumBudget}`,sched:sch.pressure,degr:sch.degraded,
         struct:sch.structural,vis:sch.visual,covInt:p.adaptiveCoverageIntervalMs,covPts:p.adaptiveCoveragePointBudget,heapMb:memory===undefined?null:r(memory.usedJSHeapSize/1048576,1),heapCoarse:globalThis.crossOriginIsolated!==true});
     },5000);
     return()=>window.clearInterval(timer);

@@ -104,6 +104,95 @@ function run(spec: Spec): { pixels: number[][]; triangles: number[]; before: Rec
   return { pixels, triangles, before, after, contexts: document.querySelectorAll('canvas').length, glError };
 }
 
+/*
+ * The renderers on a REAL context, frame after frame: between the frames "another module" changes the state through the context. Every pass must put back
+ * exactly what the context reports (asked here with the untouched queries), and after the first frame no pass may ask the context anything itself.
+ */
+function trackedState(spec: { frames: number }): { queriesAfterFirstFrame: number; differences: string[]; glError: number } {
+  canvas.width = SIZE; canvas.height = SIZE;
+  const raw = Object.getPrototypeOf(gl) as WebGL2RenderingContext;
+  const ask = (parameter: number): unknown => raw.getParameter.call(gl, parameter);
+  const attributeCount = 2;
+  const read = (): Record<string, unknown> => {
+    const values: Record<string, unknown> = {};
+    for (const name of ['BLEND', 'DEPTH_TEST', 'CULL_FACE', 'STENCIL_TEST', 'SCISSOR_TEST'] as const) values[name] = raw.isEnabled.call(gl, gl[name]);
+    for (const name of ['DEPTH_WRITEMASK', 'DEPTH_FUNC', 'COLOR_WRITEMASK', 'BLEND_SRC_RGB', 'BLEND_DST_RGB', 'BLEND_SRC_ALPHA', 'BLEND_DST_ALPHA', 'BLEND_EQUATION_RGB', 'BLEND_EQUATION_ALPHA',
+      'CURRENT_PROGRAM', 'ARRAY_BUFFER_BINDING', 'PIXEL_PACK_BUFFER_BINDING', 'VERTEX_ARRAY_BINDING', 'DRAW_FRAMEBUFFER_BINDING', 'READ_FRAMEBUFFER_BINDING', 'ACTIVE_TEXTURE', 'TEXTURE_BINDING_2D', 'VIEWPORT'] as const) values[name] = ask(gl[name]);
+    for (let location = 0; location < attributeCount; location += 1) {
+      for (const name of ['VERTEX_ATTRIB_ARRAY_ENABLED', 'VERTEX_ATTRIB_ARRAY_BUFFER_BINDING', 'VERTEX_ATTRIB_ARRAY_SIZE', 'VERTEX_ATTRIB_ARRAY_STRIDE'] as const) values[`${name}:${location}`] = raw.getVertexAttrib.call(gl, location, gl[name]);
+      values[`offset:${location}`] = raw.getVertexAttribOffset.call(gl, location, gl.VERTEX_ATTRIB_ARRAY_POINTER);
+    }
+    return values;
+  };
+  const same = (a: unknown, b: unknown): boolean => a === b || (typeof a === 'object' && a !== null && 'length' in a && typeof b === 'object' && b !== null && String(Array.from(a as ArrayLike<unknown>)) === String(Array.from(b as ArrayLike<unknown>)));
+
+  const mesh = new LiveMeshRenderer(gl);
+  mesh.update(Float32Array.from([-1, -1, 0.5, 1, -1, 0.5, 0, 1, 0.5]), 1);
+  const points = new LiveCoveragePointRenderer(gl);
+  const cloud = { positions: Float32Array.from([0, 0, 0.4, 0.5, 0.5, 0.4]), confidence: Float32Array.from([1, 1]), pointCount: 2 };
+  points.update(cloud);
+
+  let queries = 0, counting = false;
+  const target = gl as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>;
+  const restore: Array<() => void> = [];
+  for (const name of ['getParameter', 'isEnabled', 'getVertexAttrib', 'getVertexAttribOffset']) {
+    const own = Object.prototype.hasOwnProperty.call(gl, name) ? target[name] : undefined;
+    const original = target[name]!;
+    target[name] = (...args: unknown[]) => { if (counting) queries += 1; return original.apply(gl, args); };
+    restore.push(() => { if (own === undefined) delete target[name]; else target[name] = own; });
+  }
+
+  const textures = [gl.createTexture()!, gl.createTexture()!];
+  const framebuffer = gl.createFramebuffer()!;
+  const arrays = [null, gl.createVertexArray()!];
+  const buffers = [gl.createBuffer()!, gl.createBuffer()!];
+  for (const buffer of buffers) { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, 256, gl.STATIC_DRAW); }
+  const program = (() => {
+    const shader = (type: number, source: string): WebGLShader => { const s = gl.createShader(type)!; gl.shaderSource(s, source); gl.compileShader(s); return s; };
+    const linked = gl.createProgram()!;
+    gl.attachShader(linked, shader(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ gl_Position = vec4(0.0); }'));
+    gl.attachShader(linked, shader(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; out vec4 c; void main(){ c = vec4(0.0); }'));
+    gl.linkProgram(linked);
+    return linked;
+  })();
+  const otherModule = (frame: number): void => {
+    const odd = frame % 2 === 1;
+    for (const capability of [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.STENCIL_TEST, gl.SCISSOR_TEST]) if ((frame >> (capability % 3)) % 2 === 1) gl.enable(capability); else gl.disable(capability);
+    gl.depthMask(odd); gl.depthFunc(odd ? gl.GREATER : gl.NOTEQUAL); gl.colorMask(odd, true, !odd, true);
+    gl.blendFuncSeparate(odd ? gl.ONE : gl.ZERO, gl.ONE, gl.SRC_ALPHA, odd ? gl.ZERO : gl.ONE); gl.blendEquationSeparate(odd ? gl.FUNC_SUBTRACT : gl.MAX, gl.FUNC_ADD);
+    gl.bindVertexArray(arrays[frame % 2]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[frame % 2]);
+    for (let location = 0; location < attributeCount; location += 1) { gl.vertexAttribPointer(location, 2 + ((frame + location) % 3), gl.FLOAT, false, 16 + 4 * location, 4 * (frame % 3)); if ((frame + location) % 2 === 0) gl.enableVertexAttribArray(location); else gl.disableVertexAttribArray(location); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, frame % 3 === 0 ? null : buffers[(frame + 1) % 2]);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, frame % 3 === 1 ? buffers[0] : null);
+    if (buffers[0] !== buffers[1] && frame % 3 === 1) gl.bindBuffer(gl.ARRAY_BUFFER, buffers[1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (frame % 4 === 2) gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+    gl.activeTexture(gl.TEXTURE0 + (frame % 2)); gl.bindTexture(gl.TEXTURE_2D, textures[(frame >> 1) % 2]);
+    gl.useProgram(odd ? program : null);
+    gl.viewport(frame % 5, frame % 7, 20 + (frame % 3), 30);
+  };
+
+  const differences: string[] = [];
+  try {
+    for (let frame = 0; frame < spec.frames; frame += 1) {
+      otherModule(frame);
+      const before = read();
+      counting = frame >= 2;                                      /* one frame per vertex array to learn the state */
+      points.update(cloud);
+      mesh.render(layer, views);
+      points.render(layer, views);
+      counting = false;
+      const after = read();
+      for (const [name, value] of Object.entries(before)) if (!same(value, after[name]) && differences.length < 12) differences.push(`frame ${frame} ${name}: ${String(value)} -> ${String(after[name])}`);
+    }
+  } finally { for (const undo of restore) undo(); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null);
+  const glError = gl.getError();
+  mesh.dispose(); points.dispose();
+  return { queriesAfterFirstFrame: queries, differences, glError };
+}
+
 /** Wall-clock cost of drawing one mesh per frame, GPU (SwiftShader: software) finished before the clock stops. Relative numbers only. */
 function bench(spec: { triangles: number[]; frames: number }): { triangles: number; msPerFrame: number; p95: number } {
   canvas.width = 256; canvas.height = 256;
@@ -124,4 +213,4 @@ function bench(spec: { triangles: number[]; frames: number }): { triangles: numb
   return { triangles, msPerFrame: samples.reduce((x, y) => x + y, 0) / samples.length, p95: samples[Math.min(samples.length - 1, Math.ceil(0.95 * samples.length) - 1)] };
 }
 
-(window as unknown as { __liveMeshPixels: { run: typeof run; bench: typeof bench; ready: boolean } }).__liveMeshPixels = { run, bench, ready: gl !== null };
+(window as unknown as { __liveMeshPixels: { run: typeof run; bench: typeof bench; trackedState: typeof trackedState; ready: boolean } }).__liveMeshPixels = { run, bench, trackedState, ready: gl !== null };

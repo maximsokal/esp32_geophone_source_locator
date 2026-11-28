@@ -1,5 +1,6 @@
 import { activeXrRenderPolicy, recordActiveXrPerformanceMetric } from './xrPerformanceProfiler';
 import { captureWebGlDrawState, restoreWebGlDrawState } from './webGlStateGuard';
+import { WebGlStateTracker } from './webGlStateTracker';
 
 export interface CoverageRenderView {
   projectionMatrix: ArrayLike<number>;
@@ -271,7 +272,7 @@ export class LiveCoveragePointRenderer {
     this.pointCount = bounded.pointCount;
     this.manualPointCount = bounded.manualPointCount ?? 0;
     const gl = this.gl;
-    const previousArrayBuffer = gl.getParameter(gl.ARRAY_BUFFER_BINDING) as WebGLBuffer | null;
+    const previousArrayBuffer = WebGlStateTracker.of(gl).arrayBuffer;
     try {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
       // WebGL bufferData copies the typed-array bytes into GPU storage before it
@@ -301,6 +302,7 @@ export class LiveCoveragePointRenderer {
     const started = now;
     const gl = this.gl;
     const regularCount = this.pointCount - this.manualPointCount;
+    let drawStarted = started, drawEnded = started;
     const previous = captureWebGlDrawState(gl, [this.positionLocation, this.confidenceLocation]);
     try {
       gl.useProgram(this.program);
@@ -318,6 +320,7 @@ export class LiveCoveragePointRenderer {
       gl.enableVertexAttribArray(this.confidenceLocation);
       gl.vertexAttribPointer(this.confidenceLocation, 1, gl.FLOAT, false, 0, 0);
 
+      drawStarted = performance.now();
       for (const view of views) {
         const viewport = layer.getViewport(view);
         gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -334,9 +337,14 @@ export class LiveCoveragePointRenderer {
           gl.drawArrays(gl.POINTS, regularCount, this.manualPointCount);
         }
       }
+      drawEnded = performance.now();
     } finally {
       restoreWebGlDrawState(gl, previous);
-      recordActiveXrPerformanceMetric('coverageDraw', performance.now() - started);
+      const total = performance.now() - started;
+      const submit = Math.max(0, drawEnded - drawStarted);
+      recordActiveXrPerformanceMetric('coverageDraw', total);
+      recordActiveXrPerformanceMetric('coverageSubmit', submit);
+      recordActiveXrPerformanceMetric('coverageState', Math.max(0, total - submit));
     }
   }
 
