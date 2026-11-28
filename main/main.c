@@ -109,17 +109,121 @@ static void app_main_report_topology_inventory(esp_err_t topology_start_err)
 
 
 #if CONFIG_PB2_UART_BRIDGE_ENABLE
+#include "localization_run_record.h"
+#include "localization_run_store.h"
+#include "seismic_recorder.h"
+#include <string.h>
+
+static char s_pb2_active_obj_id[SEISMIC_RECORDER_OBJECT_ID_SIZE] = {0};
+static char s_pb2_active_sess_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = {0};
+static uint32_t s_pb2_last_geom_rev = 0U;
+
+static uint32_t pb2_fnv1a_u32(const char *s)
+{
+    uint32_t h = 2166136261U;
+    if (s == NULL) return 2U;
+    while (*s != '\0') {
+        h ^= (uint8_t)(*s++);
+        h *= 16777619U;
+    }
+    return (h < 2U) ? 2U : h;
+}
+
 static void pb2_bridge_on_localization(const pb2_localization_result_t *res, void *ctx)
 {
     (void)ctx;
     if (res == NULL || res->valid == 0U) {
         return;
     }
-    /* Publish PB2 localization summary into existing device_status state provider */
-    (void)device_status_set_pod_local_position(0U, res->source_x_m, res->source_y_m, true);
-    ESP_LOGI(TAG, "PB2_LOC epoch=%lu pos=(%.2f, %.2f, %.2f)m rms=%.1fus",
+    /* Persist into existing localization_run_store state provider (NEVER overwrite pod/geophone positions!) */
+    if (s_pb2_active_obj_id[0] != '\0' && s_pb2_active_sess_id[0] != '\0') {
+        localization_run_record_t rec;
+        memset(&rec, 0, sizeof(rec));
+        rec.schema_version = LOCALIZATION_RUN_SCHEMA_VERSION;
+        snprintf(rec.object_id, sizeof(rec.object_id), "%s", s_pb2_active_obj_id);
+        snprintf(rec.session_id, sizeof(rec.session_id), "%s", s_pb2_active_sess_id);
+        snprintf(rec.method_name, sizeof(rec.method_name), "%s", "pb2_pru1_tdoa");
+        rec.method_version = 1U;
+        rec.kind = LOCALIZATION_RUN_KIND_INDIVIDUAL_METHOD;
+        rec.channel_mask_used = 0x0FU;
+        rec.dimensionality = LOCALIZATION_DIMENSIONALITY_CAPABLE_3D;
+        rec.geometry_computed_at_ms = res->geometry_revision;
+        rec.solved = true;
+        rec.converged = true;
+        rec.iterations = res->iterations;
+        rec.rms_residual_us = (double)res->rms_residual_us;
+        rec.source_position.x_m = (double)res->source_x_m;
+        rec.source_position.y_m = (double)res->source_y_m;
+        rec.source_position.z_m = (double)res->source_z_m;
+        (void)localization_run_store_write(rec.object_id, rec.session_id, &rec);
+    }
+    ESP_LOGI(TAG, "PB2_LOC epoch=%lu geom_rev=%lu pos=(%.2f, %.2f, %.2f)m rms=%.1fus",
              (unsigned long)res->session_epoch,
+             (unsigned long)res->geometry_revision,
              res->source_x_m, res->source_y_m, res->source_z_m, res->rms_residual_us);
+}
+
+static void pb2_bridge_publish_active_geometry(bool force_send)
+{
+    seismic_recorder_snapshot_t rsnap;
+    if (seismic_recorder_get_snapshot(&rsnap) != ESP_OK || rsnap.session_id[0] == '\0') {
+        return;
+    }
+
+    object_store_geometry_t ogeom;
+    seismic_recorder_localization_geometry_source_t gsrc =
+        SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING;
+    if (seismic_recorder_read_session_localization_geometry(
+            rsnap.object_id, rsnap.session_id, &ogeom, &gsrc, NULL) != ESP_OK) {
+        return;
+    }
+
+    uint64_t max_computed_ms = 0ULL;
+    for (size_t p = 0U; p < OBJECT_STORE_POD_COUNT; ++p) {
+        if (ogeom.pods[p].computed_at_ms > max_computed_ms) {
+            max_computed_ms = ogeom.pods[p].computed_at_ms;
+        }
+    }
+    const uint32_t sess_epoch = pb2_fnv1a_u32(rsnap.session_id);
+    const uint32_t geom_rev = (uint32_t)(max_computed_ms & 0xFFFFFFFFULL);
+    const bool session_changed = (strcmp(s_pb2_active_sess_id, rsnap.session_id) != 0);
+    const bool geom_changed = (geom_rev != s_pb2_last_geom_rev);
+
+    if (!force_send && !session_changed && !geom_changed) {
+        return;
+    }
+
+    snprintf(s_pb2_active_obj_id, sizeof(s_pb2_active_obj_id), "%s", rsnap.object_id);
+    snprintf(s_pb2_active_sess_id, sizeof(s_pb2_active_sess_id), "%s", rsnap.session_id);
+    s_pb2_last_geom_rev = geom_rev;
+    pb2_uart_bridge_set_epochs(0U, sess_epoch);
+
+    pb2_geometry_update_t g;
+    memset(&g, 0, sizeof(g));
+    g.session_epoch = sess_epoch;
+    g.geometry_revision = (geom_rev != 0U) ? geom_rev : 1U;
+    g.geometry_source = (gsrc == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING)
+        ? PB2_GEOMETRY_SRC_BLE_CS
+        : PB2_GEOMETRY_SRC_APRILTAG_3D;
+    g.sensor_count = 4U;
+    g.propagation_speed_mps = 1000.0f;
+
+    /* MAIN (origin 0,0,0) + 3 remote pods */
+    size_t valid_count = 1U;
+    g.channel_to_sensor[0] = 0U;
+    for (size_t p = 0U; p < 3U && p < OBJECT_STORE_POD_COUNT; ++p) {
+        g.channel_to_sensor[p + 1U] = (uint8_t)(p + 1U);
+        if (ogeom.pods[p].computed) {
+            g.sensor_positions_m[p + 1U][0] = (float)ogeom.pods[p].x_mm * 0.001f;
+            g.sensor_positions_m[p + 1U][1] = (float)ogeom.pods[p].y_mm * 0.001f;
+            g.sensor_positions_m[p + 1U][2] = (float)ogeom.pods[p].z_mm * 0.001f;
+            ++valid_count;
+        }
+    }
+    g.valid = (valid_count == 4U) ? 1U : 0U;
+    if (pb2_uart_bridge_send_geometry_update(&g) == ESP_OK) {
+        pb2_uart_bridge_clear_reconnect_flag();
+    }
 }
 
 static void pb2_uart_bridge_task(void *arg)
@@ -128,10 +232,17 @@ static void pb2_uart_bridge_task(void *arg)
     (void)pb2_uart_bridge_send_hello();
     uint32_t hb_ticks = 0U;
     for (;;) {
+        const uint64_t now_ms = (uint64_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
+        pb2_uart_bridge_tick(now_ms);
         (void)pb2_uart_bridge_poll_once();
+
+        pb2_uart_bridge_stats_t bstats;
+        pb2_uart_bridge_get_stats(&bstats);
+        pb2_bridge_publish_active_geometry(bstats.reconnect_pending_geometry);
+
         if (++hb_ticks >= 50U) {
             hb_ticks = 0U;
-            (void)pb2_uart_bridge_send_heartbeat((uint64_t)(xTaskGetTickCount() * portTICK_PERIOD_MS));
+            (void)pb2_uart_bridge_send_heartbeat(now_ms);
         }
         vTaskDelay(pdMS_TO_TICKS(20U));
     }

@@ -309,6 +309,8 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
                 report.last_localization.valid = true;
                 report.last_localization.geometry_source = active_geometry_.geometry_source;
                 report.last_localization.iterations = lres.iterations;
+                report.last_localization.session_epoch = active_session_epoch_;
+                report.last_localization.geometry_revision = active_geometry_.geometry_revision;
                 report.last_localization.source_x_m = lres.source_position.x_m;
                 report.last_localization.source_y_m = lres.source_position.y_m;
                 report.last_localization.source_z_m = lres.source_position.z_m;
@@ -320,6 +322,7 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
                 if (uart.is_open()) {
                     pb2_localization_result_t msg{};
                     msg.session_epoch = active_session_epoch_;
+                    msg.geometry_revision = active_geometry_.geometry_revision;
                     msg.valid = 1U;
                     msg.geometry_source = active_geometry_.geometry_source;
                     msg.iterations = lres.iterations;
@@ -330,7 +333,7 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
                     for (std::size_t s = 0; s < 4U; ++s) {
                         msg.tdoa_us[s] = report.last_localization.tdoa_us[s];
                     }
-                    std::uint8_t lbuf[40]{};
+                    std::uint8_t lbuf[48]{};
                     std::uint16_t llen = 0U;
                     if (pb2_encode_localization_result(&msg, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK) {
                         pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U,
@@ -361,6 +364,21 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
         }
     };
 
+    /* ESP32 is the session controller: adopt peer boot_epoch and session_epoch on HELLO/GEOMETRY_UPDATE */
+    if ((rx_hdr.msg_type == PB2_MSG_HELLO || rx_hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) &&
+        rx_hdr.session_epoch != 0U) {
+        const bool session_or_peer_changed =
+            !peer_epoch_known_ ||
+            (rx_hdr.boot_epoch != peer_boot_epoch_) ||
+            (rx_hdr.session_epoch != active_session_epoch_);
+        if (session_or_peer_changed) {
+            peer_epoch_known_ = true;
+            peer_boot_epoch_ = rx_hdr.boot_epoch;
+            active_session_epoch_ = rx_hdr.session_epoch;
+            reset_dsp_windows();
+        }
+    }
+
     if (rx_hdr.msg_type == PB2_MSG_PING) {
         pb2_frame_header_t pong_hdr{};
         pong_hdr.version = PB2_PROTO_VERSION;
@@ -388,6 +406,7 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
             gcfg.valid = (gmsg.valid != 0U) && (gmsg.sensor_count == 4U);
             gcfg.geometry_source = gmsg.geometry_source;
             gcfg.session_epoch = (gmsg.session_epoch != 0U) ? gmsg.session_epoch : active_session_epoch_;
+            gcfg.geometry_revision = gmsg.geometry_revision;
             gcfg.propagation_speed_mps = static_cast<double>(gmsg.propagation_speed_mps);
             for (std::size_t ch = 0; ch < 4U; ++ch) {
                 gcfg.channel_to_sensor[ch] = gmsg.channel_to_sensor[ch];
@@ -396,8 +415,15 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
                 }
             }
             if (is_valid_geometry(gcfg)) {
+                const bool identical_geometry =
+                    active_geometry_.valid &&
+                    (active_geometry_.session_epoch == gcfg.session_epoch) &&
+                    (active_geometry_.geometry_revision == gcfg.geometry_revision) &&
+                    (gcfg.geometry_revision != 0U);
                 active_geometry_ = gcfg;
-                reset_dsp_windows();
+                if (!identical_geometry) {
+                    reset_dsp_windows();
+                }
                 send_ack(0U);
             } else {
                 active_geometry_.valid = false;
@@ -408,6 +434,10 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
             send_ack(1U);
         }
     } else if (rx_hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
+        if (peer_epoch_known_ && rx_hdr.session_epoch != 0U && rx_hdr.session_epoch != active_session_epoch_) {
+            send_ack(1U);
+            return;
+        }
         /* Acknowledge receipt immediately; SHUTDOWN_READY is sent ONLY after STOP_PRU->DRAIN->FLUSH->FSYNC->FINALIZE */
         remote_stop.store(true, std::memory_order_release);
         shutdown_via_uart_ = true;
@@ -416,52 +446,71 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
 }
 
 void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uart,
-                                              const pb2::acquisition::SampleFrame& latest,
+                                              const pb2::acquisition::SampleFrame* frames,
+                                              std::size_t count,
                                               std::atomic<bool>& remote_stop,
                                               PipelineReport& report) {
-    if (!uart.is_open()) {
+    if (!uart.is_open() || count == 0U) {
         return;
     }
-    pb2_frame_header_t hdr{};
-    hdr.version = PB2_PROTO_VERSION;
-    hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
-    hdr.flags = 0U;
-    hdr.sequence = uart_seq_++;
-    hdr.boot_epoch = active_boot_epoch_;
-    hdr.session_epoch = active_session_epoch_;
 
-    pb2_preview_block_t msg{};
-    msg.first_sample_index = latest.source_sample_index;
-    msg.first_timestamp_us = latest.timestamp_us;
-    msg.source_sample_rate_hz = cfg_.sample_rate_hz;
-    msg.decimation_factor = 1U;
-    msg.frame_count = 1U;
-    msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
-                           ? PB2_CLOCK_PB2_LINUX_MONO_US
-                           : PB2_CLOCK_PB2_PRU_US;
-    msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
-    msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
-    if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
-        msg.channel_map[0] = 1U;
-        msg.channel_map[1] = 2U;
-        msg.channel_map[2] = 5U;
-        msg.channel_map[3] = 6U;
-    } else {
-        for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-            msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
+    const std::uint32_t target_hz = (cfg_.preview_target_hz > 0U) ? cfg_.preview_target_hz : 100U;
+    const std::uint32_t decimation = (cfg_.sample_rate_hz > target_hz)
+                                         ? (cfg_.sample_rate_hz / target_hz)
+                                         : 1U;
+
+    for (std::size_t i = 0; i < count; ++i) {
+        if ((preview_sample_accum_ % decimation) == 0U) {
+            pending_preview_frames_.push_back(frames[i]);
+        }
+        ++preview_sample_accum_;
+
+        if (pending_preview_frames_.size() >= PB2_PROTO_PREVIEW_MAX_FRAMES) {
+            pb2_frame_header_t hdr{};
+            hdr.version = PB2_PROTO_VERSION;
+            hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
+            hdr.flags = 0U;
+            hdr.sequence = uart_seq_++;
+            hdr.boot_epoch = active_boot_epoch_;
+            hdr.session_epoch = active_session_epoch_;
+
+            pb2_preview_block_t msg{};
+            msg.first_sample_index = pending_preview_frames_.front().source_sample_index;
+            msg.first_timestamp_us = pending_preview_frames_.front().timestamp_us;
+            msg.source_sample_rate_hz = cfg_.sample_rate_hz;
+            msg.decimation_factor = static_cast<std::uint16_t>(decimation);
+            msg.frame_count = static_cast<std::uint16_t>(pending_preview_frames_.size());
+            msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
+                                   ? PB2_CLOCK_PB2_LINUX_MONO_US
+                                   : PB2_CLOCK_PB2_PRU_US;
+            msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
+            msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
+            if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
+                msg.channel_map[0] = 1U;
+                msg.channel_map[1] = 2U;
+                msg.channel_map[2] = 5U;
+                msg.channel_map[3] = 6U;
+            } else {
+                for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                    msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
+                }
+            }
+            for (std::size_t f = 0; f < pending_preview_frames_.size(); ++f) {
+                for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                    msg.samples_uv[f][ch] = static_cast<float>(pending_preview_frames_[f].channels[ch]);
+                }
+            }
+
+            uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
+            uint16_t payload_len = 0U;
+            if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
+                hdr.payload_len = payload_len;
+                uart.enqueue_frame(hdr, payload_buf);
+            }
+            pending_preview_frames_.clear();
         }
     }
-    for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-        msg.samples_uv[0][ch] = static_cast<float>(latest.channels[ch]);
-    }
 
-    uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
-    uint16_t payload_len = 0U;
-    if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) != PB2_PROTO_OK) {
-        return;
-    }
-    hdr.payload_len = payload_len;
-    uart.enqueue_frame(hdr, payload_buf);
     uart.poll_once(0, [&](const pb2_frame_header_t& rx_hdr, const uint8_t* rx_payload) {
         handle_uart_rx_frame(uart, rx_hdr, rx_payload, remote_stop);
     });
@@ -554,7 +603,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         }
         push_preview(frames.data(), frames.size());
         run_dsp_window(frames.data(), frames.size(), uart, report);
-        maybe_send_uart_summary(uart, frames.back(), remote_stop, report);
+        maybe_send_uart_summary(uart, frames.data(), frames.size(), remote_stop, report);
         report.frames_processed += frames.size();
         return true;
     };
@@ -696,6 +745,55 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
     if (shutdown_fsm.state() == pb2::power::ShutdownState::Running) {
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::RequestStop);
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::AcquisitionStopped);
+    }
+
+    /* Flush any partial rate-limited preview block at end of acquisition */
+    if (uart.is_open() && !pending_preview_frames_.empty()) {
+        const std::uint32_t target_hz = (cfg_.preview_target_hz > 0U) ? cfg_.preview_target_hz : 100U;
+        const std::uint32_t decimation = (cfg_.sample_rate_hz > target_hz)
+                                             ? (cfg_.sample_rate_hz / target_hz)
+                                             : 1U;
+        pb2_frame_header_t hdr{};
+        hdr.version = PB2_PROTO_VERSION;
+        hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
+        hdr.sequence = uart_seq_++;
+        hdr.boot_epoch = active_boot_epoch_;
+        hdr.session_epoch = active_session_epoch_;
+
+        pb2_preview_block_t msg{};
+        msg.first_sample_index = pending_preview_frames_.front().source_sample_index;
+        msg.first_timestamp_us = pending_preview_frames_.front().timestamp_us;
+        msg.source_sample_rate_hz = cfg_.sample_rate_hz;
+        msg.decimation_factor = static_cast<std::uint16_t>(decimation);
+        msg.frame_count = static_cast<std::uint16_t>(pending_preview_frames_.size());
+        msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
+                               ? PB2_CLOCK_PB2_LINUX_MONO_US
+                               : PB2_CLOCK_PB2_PRU_US;
+        msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
+        msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
+        if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
+            msg.channel_map[0] = 1U;
+            msg.channel_map[1] = 2U;
+            msg.channel_map[2] = 5U;
+            msg.channel_map[3] = 6U;
+        } else {
+            for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
+            }
+        }
+        for (std::size_t f = 0; f < pending_preview_frames_.size(); ++f) {
+            for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                msg.samples_uv[f][ch] = static_cast<float>(pending_preview_frames_[f].channels[ch]);
+            }
+        }
+        uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
+        uint16_t payload_len = 0U;
+        if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
+            hdr.payload_len = payload_len;
+            uart.enqueue_frame(hdr, payload_buf);
+            (void)uart.drain_tx(50U);
+        }
+        pending_preview_frames_.clear();
     }
 
     if (recorder) {

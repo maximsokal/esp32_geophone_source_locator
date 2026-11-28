@@ -20,10 +20,14 @@ typedef struct {
     bool enabled;
     bool peer_connected;
     bool pb2_shutdown_ready;
+    bool reconnect_pending_geometry;
     pb2_adc_owner_t adc_owner;
     uint32_t baud_rate;
     uint32_t boot_epoch;
+    uint32_t peer_boot_epoch;
     uint32_t session_epoch;
+    uint32_t last_preview_rate_hz;
+    uint8_t last_preview_channel_map[PB2_PROTO_CHANNEL_COUNT];
     uint64_t preview_blocks_tx;
     uint64_t preview_frames_tx;
     uint64_t preview_blocks_rx;
@@ -32,7 +36,9 @@ typedef struct {
     uint64_t geometry_updates_tx;
     uint64_t tx_drops;
     uint64_t buffer_gaps;
+    uint64_t buffer_rx_errors;
     uint64_t stale_session_drops;
+    uint64_t heartbeat_timeouts;
 } pb2_uart_bridge_stats_t;
 
 typedef void (*pb2_localization_rx_cb_t)(const pb2_localization_result_t *result, void *user_ctx);
@@ -40,7 +46,9 @@ typedef void (*pb2_localization_rx_cb_t)(const pb2_localization_result_t *result
 esp_err_t pb2_uart_bridge_init(void);
 void pb2_uart_bridge_deinit(void);
 esp_err_t pb2_uart_bridge_poll_once(void);
+void pb2_uart_bridge_tick(uint64_t now_ms);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
+void pb2_uart_bridge_clear_reconnect_flag(void);
 
 /* Explicit single-ADC-owner control (does not auto-grab on disconnect) */
 void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner);

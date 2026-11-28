@@ -9,11 +9,14 @@ extern "C" {
 #include "pb2/transport/uart_transport.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
 #include <termios.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -123,7 +126,7 @@ int main() {
             g.channel_to_sensor[s] = static_cast<uint8_t>(s);
             for (int k = 0; k < 3; ++k) g.sensor_positions_m[s][k] = pos[s][k];
         }
-        std::uint8_t gbuf[64]{};
+        std::uint8_t gbuf[68]{};
         std::uint16_t glen = 0U;
         E2E_CHECK(pb2_encode_geometry_update(&g, gbuf, sizeof(gbuf), &glen) == PB2_PROTO_OK);
         send_raw_esp_frame(pty1.master, PB2_MSG_GEOMETRY_UPDATE, 2U, 1U, 20U, gbuf, glen);
@@ -295,7 +298,7 @@ int main() {
         tx_loc.source_y_m = 2.0f;
         tx_loc.source_z_m = 1.5f;
         tx_loc.rms_residual_us = 3.2f;
-        std::uint8_t lbuf[40]{};
+        std::uint8_t lbuf[44]{};
         std::uint16_t llen = 0U;
         E2E_CHECK(pb2_encode_localization_result(&tx_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
         pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 50U, 300U, 200U, llen};
@@ -330,6 +333,208 @@ int main() {
         pb2_uart_bridge_set_adc_owner(PB2_ADC_OWNER_ESP32);
         E2E_CHECK(!pb2_uart_bridge_is_beagle_adc_owner());
         pb2_uart_bridge_deinit();
+    }
+
+    // 9. True End-to-End: ESP32 geometry -> pb2_uart_bridge -> PTY -> PB2 RuntimePipeline
+    //    (Virtual AD7606 PBR2 v3) -> real DSP/TDOA -> LOCALIZATION_RESULT + INT16_ADC PREVIEW ->
+    //    pb2_uart_bridge_poll_once() -> localization state provider + seismic_buffer uV + heartbeat timeout
+    {
+        PtyPair pty4;
+        g_esp_pty_fd = pty4.master;
+        g_esp_tx_free_bytes = 4096U;
+
+        const std::string dump_path = "/tmp/pb2_true_e2e_shm.bin";
+        std::remove(dump_path.c_str());
+
+        const float sensors[4][3] = {
+            {0.0f, 0.0f, 0.0f},
+            {6.0f, 0.0f, 0.0f},
+            {0.0f, 6.0f, 0.0f},
+            {3.0f, 3.0f, 4.0f},
+        };
+        const float src_true[3] = {2.5f, 2.0f, 1.5f};
+        const float speed_mps = 1000.0f;
+
+        std::size_t trig_sample[4]{};
+        double min_d = 1e9;
+        double dist[4]{};
+        for (int s = 0; s < 4; ++s) {
+            const double dx = src_true[0] - sensors[s][0];
+            const double dy = src_true[1] - sensors[s][1];
+            const double dz = src_true[2] - sensors[s][2];
+            dist[s] = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist[s] < min_d) min_d = dist[s];
+        }
+        for (int s = 0; s < 4; ++s) {
+            trig_sample[s] = 120U + static_cast<std::size_t>(
+                std::llround(((dist[s] - min_d) / speed_mps) * 20000.0));
+        }
+
+        constexpr std::size_t kBlocks = 40U;
+        {
+            pb2_pru_shared_t init{};
+            init.magic = PB2_PRU_RING_MAGIC;
+            init.version = PB2_PRU_RING_VERSION;
+            init.channel_count = PB2_PRU_CHANNEL_COUNT;
+            init.state = PB2_PRU_STATE_IDLE;
+            std::ofstream ofs(dump_path, std::ios::binary);
+            ofs.write(reinterpret_cast<const char*>(&init), sizeof(init));
+        }
+
+        /* Configure ESP32 bridge as controller with session_epoch = 777U (PB2 starts with default != 777U) */
+        pb2_uart_bridge_deinit();
+        pb2_uart_bridge_set_adc_owner(PB2_ADC_OWNER_BEAGLE);
+        pb2_uart_bridge_set_epochs(888U, 777U);
+        E2E_CHECK(pb2_uart_bridge_init() == ESP_OK);
+
+        std::atomic<bool> pru_sim_done{false};
+        std::atomic<bool> push_blocks{false};
+        std::atomic<bool> blocks_pushed{false};
+        std::thread pru_sim([&]() {
+            pb2::acquisition::PruSharedMemory mem;
+            E2E_CHECK(mem.open_file(dump_path, true));
+            auto* s = mem.get();
+            std::uint32_t acked = 0U;
+            while (!pru_sim_done.load(std::memory_order_acquire)) {
+                const std::uint32_t seq = __atomic_load_n(&s->cmd_seq, __ATOMIC_ACQUIRE);
+                if (seq != acked) {
+                    const std::uint32_t cmd = s->cmd;
+                    if (cmd == PB2_PRU_CMD_CONFIGURE) {
+                        s->state = PB2_PRU_STATE_CONFIGURED;
+                    } else if (cmd == PB2_PRU_CMD_ARM) {
+                        s->state = PB2_PRU_STATE_ARMED;
+                    } else if (cmd == PB2_PRU_CMD_START) {
+                        s->state = PB2_PRU_STATE_ACQUIRING;
+                    } else if (cmd == PB2_PRU_CMD_STOP) {
+                        s->state = PB2_PRU_STATE_STOPPED;
+                    }
+                    __atomic_store_n(&s->last_cmd_ack, seq, __ATOMIC_RELEASE);
+                    acked = seq;
+                }
+                if (push_blocks.load(std::memory_order_acquire) &&
+                    !blocks_pushed.load(std::memory_order_acquire) &&
+                    s->state == PB2_PRU_STATE_ACQUIRING) {
+                    for (std::size_t b = 0; b < kBlocks; ++b) {
+                        pb2_pru_block_t blk{};
+                        blk.first_sample_index = b * PB2_PRU_BLOCK_FRAMES;
+                        blk.first_iep_ticks = blk.first_sample_index * 10000ULL;
+                        blk.sequence = static_cast<std::uint32_t>(b + 1U);
+                        blk.frame_count = PB2_PRU_BLOCK_FRAMES;
+                        for (std::size_t f = 0; f < PB2_PRU_BLOCK_FRAMES; ++f) {
+                            const std::size_t idx = blk.first_sample_index + f;
+                            for (int ch = 0; ch < 4; ++ch) {
+                                const std::int16_t base = static_cast<std::int16_t>((idx % 2 == 0) ? 5 : -5);
+                                const bool burst = (idx >= trig_sample[ch] && idx < trig_sample[ch] + 16U);
+                                blk.channels[f][ch] = burst ? static_cast<std::int16_t>(8000) : base;
+                            }
+                        }
+                        s->blocks[b % PB2_PRU_BLOCK_CAPACITY] = blk;
+                    }
+                    __atomic_store_n(&s->write_block_idx, static_cast<std::uint32_t>(kBlocks), __ATOMIC_RELEASE);
+                    s->total_frames = kBlocks * PB2_PRU_BLOCK_FRAMES;
+                    blocks_pushed.store(true, std::memory_order_release);
+                }
+                usleep(1000);
+            }
+        });
+
+        /* Run PB2 RuntimePipeline in a worker thread while ESP32 bridge drives PTY */
+        pb2::runtime::PipelineConfig pcfg{};
+        pcfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+        pcfg.pru_path = dump_path;
+        pcfg.sample_rate_hz = 20000U;
+        pcfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
+        pcfg.enable_dsp = true;
+        pcfg.uart_device = pty4.slave_name;
+        pcfg.uart_baud = 115200U;
+        pcfg.preview_target_hz = 500U;
+        pcfg.max_frames = 0U;
+        pcfg.session_epoch = 123U; /* Different initial epoch; must adopt 777U from ESP32 */
+
+        pb2::runtime::PipelineReport rep{};
+        std::atomic<bool> stop{false};
+        std::thread pb2_thr([&]() {
+            pb2::runtime::RuntimePipeline pipe(pcfg);
+            rep = pipe.run(stop);
+        });
+
+        /* Wait briefly for RuntimePipeline to open slave TTY and enter ACQUIRING, then send HELLO + GEOMETRY_UPDATE */
+        usleep(30000);
+        E2E_CHECK(pb2_uart_bridge_send_hello() == ESP_OK);
+        pb2_geometry_update_t geom{};
+        geom.session_epoch = 777U;
+        geom.geometry_revision = 55U;
+        geom.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
+        geom.sensor_count = 4U;
+        geom.valid = 1U;
+        geom.propagation_speed_mps = speed_mps;
+        for (int s = 0; s < 4; ++s) {
+            geom.channel_to_sensor[s] = static_cast<uint8_t>(s);
+            for (int k = 0; k < 3; ++k) geom.sensor_positions_m[s][k] = sensors[s][k];
+        }
+        /* Send identical geometry twice to verify DSP does NOT reset unnecessarily */
+        E2E_CHECK(pb2_uart_bridge_send_geometry_update(&geom) == ESP_OK);
+        E2E_CHECK(pb2_uart_bridge_send_geometry_update(&geom) == ESP_OK);
+        usleep(20000);
+        push_blocks.store(true, std::memory_order_release);
+
+        /* Pump ESP32 production receiver until LOCALIZATION_RESULT arrives, then request shutdown */
+        pb2_localization_result_t rx_loc{};
+        bool got_loc = false;
+        for (int i = 0; i < 60 && !got_loc; ++i) {
+            pb2_uart_bridge_tick(1000ULL + static_cast<std::uint64_t>(i) * 20ULL);
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            got_loc = pb2_uart_bridge_get_latest_localization(&rx_loc);
+            usleep(5000);
+        }
+        E2E_CHECK(got_loc);
+        E2E_CHECK(pb2_uart_bridge_send_shutdown_request() == ESP_OK);
+
+        /* Pump ESP32 production receiver concurrently so PTY drains SHUTDOWN_READY and sends ACK */
+        for (int i = 0; i < 60; ++i) {
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            pb2_uart_bridge_stats_t btmp{};
+            pb2_uart_bridge_get_stats(&btmp);
+            if (btmp.pb2_shutdown_ready) {
+                break;
+            }
+            usleep(5000);
+        }
+        pb2_thr.join();
+        pru_sim_done.store(true, std::memory_order_release);
+        pru_sim.join();
+
+        E2E_CHECK(rep.ok);
+        E2E_CHECK(rep.dsp_localizations >= 1U);
+        E2E_CHECK(rep.last_localization.valid);
+        E2E_CHECK(rep.shutdown_ready_sent);
+        E2E_CHECK(rx_loc.valid == 1U);
+        E2E_CHECK(rx_loc.session_epoch == 777U);
+        E2E_CHECK(rx_loc.geometry_revision == 55U);
+        E2E_CHECK(std::fabs(rx_loc.source_x_m - src_true[0]) < 0.25f);
+        E2E_CHECK(std::fabs(rx_loc.source_y_m - src_true[1]) < 0.25f);
+        E2E_CHECK(std::fabs(rx_loc.source_z_m - src_true[2]) < 0.25f);
+        E2E_CHECK(rx_loc.rms_residual_us < 25.0f);
+
+        /* Verify preview conversion & channel_map [1,2,5,6] & sensor coordinates invariant */
+        pb2_uart_bridge_stats_t bstats3{};
+        pb2_uart_bridge_get_stats(&bstats3);
+        E2E_CHECK(bstats3.peer_connected);
+        E2E_CHECK(bstats3.last_preview_channel_map[0] == 1U &&
+                  bstats3.last_preview_channel_map[1] == 2U &&
+                  bstats3.last_preview_channel_map[2] == 5U &&
+                  bstats3.last_preview_channel_map[3] == 6U);
+        E2E_CHECK(bstats3.buffer_rx_errors == 0ULL);
+
+        /* Verify heartbeat timeout automatically detects disconnect without manual on_disconnect() */
+        pb2_uart_bridge_tick(10000ULL);
+        pb2_uart_bridge_get_stats(&bstats3);
+        E2E_CHECK(!bstats3.peer_connected);
+        E2E_CHECK(bstats3.heartbeat_timeouts >= 1U);
+        E2E_CHECK(pb2_uart_bridge_is_beagle_adc_owner()); /* Must NOT auto-grab physical ADC */
+
+        pb2_uart_bridge_deinit();
+        std::remove(dump_path.c_str());
     }
 
     std::printf("pb2_dual_board_e2e_tests: ALL PASSED\n");

@@ -154,6 +154,7 @@ typedef enum {
 
 typedef struct {
     uint32_t session_epoch;
+    uint32_t geometry_revision;
     uint8_t geometry_source;
     uint8_t sensor_count;
     uint8_t valid;
@@ -165,6 +166,7 @@ typedef struct {
 
 typedef struct {
     uint32_t session_epoch;
+    uint32_t geometry_revision;
     uint8_t valid;
     uint8_t geometry_source;
     uint8_t iterations;

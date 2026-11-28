@@ -28,6 +28,7 @@ struct GeometryConfig {
     bool valid = false;
     std::uint8_t geometry_source = PB2_GEOMETRY_SRC_NONE;
     std::uint32_t session_epoch = 0U;
+    std::uint32_t geometry_revision = 0U;
     double propagation_speed_mps = 0.0;
     std::array<std::array<double, 3>, 4> sensor_positions_m{};
     std::array<std::uint8_t, 4> channel_to_sensor{0U, 1U, 2U, 3U};
@@ -37,6 +38,8 @@ struct LocalizationSummary {
     bool valid = false;
     std::uint8_t geometry_source = PB2_GEOMETRY_SRC_NONE;
     std::uint8_t iterations = 0U;
+    std::uint32_t session_epoch = 0U;
+    std::uint32_t geometry_revision = 0U;
     double source_x_m = 0.0;
     double source_y_m = 0.0;
     double source_z_m = 0.0;
@@ -68,6 +71,7 @@ struct PipelineConfig {
     bool enable_dsp = true;
     GeometryConfig initial_geometry{};
     std::size_t preview_capacity = 64U;
+    std::uint32_t preview_target_hz = 100U;
 
     std::string uart_device;
     std::uint32_t uart_baud = 115200U;
@@ -133,7 +137,8 @@ private:
                         pb2::transport::UartTransport& uart,
                         PipelineReport& report);
     void maybe_send_uart_summary(pb2::transport::UartTransport& uart,
-                                 const pb2::acquisition::SampleFrame& latest,
+                                 const pb2::acquisition::SampleFrame* frames,
+                                 std::size_t count,
                                  std::atomic<bool>& remote_stop,
                                  PipelineReport& report);
 
@@ -141,9 +146,13 @@ private:
     GeometryConfig active_geometry_{};
     std::uint32_t active_boot_epoch_ = 0U;
     std::uint32_t active_session_epoch_ = 0U;
+    std::uint32_t peer_boot_epoch_ = 0U;
+    bool peer_epoch_known_ = false;
     bool shutdown_via_uart_ = false;
     bool has_last_sample_idx_ = false;
     std::uint64_t expected_next_sample_idx_ = 0U;
+    std::uint64_t preview_sample_accum_ = 0U;
+    std::vector<pb2::acquisition::SampleFrame> pending_preview_frames_;
     std::deque<pb2::acquisition::SampleFrame> preview_ring_;
     std::array<std::vector<float>, 4> dsp_windows_;
     std::uint32_t uart_seq_ = 1U;

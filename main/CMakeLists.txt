@@ -72,6 +72,8 @@ idf_component_register(
         pb2_uart_bridge
         localization
         localization_job
+        localization_results
+        localization_run_store
         wifi_manager
         ranging_radio_pause
         web_server

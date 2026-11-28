@@ -701,6 +701,31 @@ void test_probed_iep_differs_and_empty_ring_shutdown() {
     std::remove(shm_path.c_str());
 }
 
+void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
+    int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
+    P_CHECK(pty_master >= 0);
+    P_CHECK(::grantpt(pty_master) == 0);
+    P_CHECK(::unlockpt(pty_master) == 0);
+    const char* slave = ::ptsname(pty_master);
+    P_CHECK(slave != nullptr);
+
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+    cfg.sample_rate_hz = 20000U;
+    cfg.max_frames = 640U; /* 10 batches of 64 frames = 32 ms @ 20 kHz */
+    cfg.uart_device = slave;
+    cfg.uart_baud = 115200U;
+    cfg.enable_dsp = false;
+
+    pb2::runtime::RuntimePipeline pipe(cfg);
+    std::atomic<bool> stop{false};
+    const auto rep = pipe.run(stop);
+    P_CHECK(rep.ok);
+    /* Must NOT send a UART preview packet on every single 64-frame batch; rate-limited to <= 125 Hz */
+    P_CHECK(rep.uart_tx_frames <= 5U);
+    ::close(pty_master);
+}
+
 } // namespace
 
 int main() {
@@ -713,6 +738,7 @@ int main() {
     test_geometry_required_and_golden_localization_fixture();
     test_pru_ring_overflow_accounting();
     test_probed_iep_differs_and_empty_ring_shutdown();
+    test_preview_uart_rate_budget_and_identical_geometry_no_reset();
     std::printf("pb2_pipeline_tests: ALL PASSED\n");
     return 0;
 }

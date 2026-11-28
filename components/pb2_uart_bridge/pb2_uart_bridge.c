@@ -17,19 +17,25 @@
 
 static const char *TAG = "PB2_UART";
 
-#define PB2_ESP_UART_PORT   UART_NUM_2
-#define PB2_ESP_UART_TX_PIN 7
+#define PB2_ESP_UART_PORT             UART_NUM_2
+#define PB2_ESP_UART_TX_PIN           7
 #if defined(CONFIG_PB2_UART_PROFILE_DEVKITC_V1_0) && CONFIG_PB2_UART_PROFILE_DEVKITC_V1_0
-#define PB2_ESP_UART_RX_PIN 38
+#define PB2_ESP_UART_RX_PIN           38
 #else
-#define PB2_ESP_UART_RX_PIN 48
+#define PB2_ESP_UART_RX_PIN           48
 #endif
+#define PB2_HEARTBEAT_TIMEOUT_MS      3000ULL
+/* AD7606 +/-5 V range: 5,000,000 uV / 32768 LSB (matches ad7606_raw_to_uv) */
+#define PB2_AD7606_UV_PER_LSB         (5000000.0f / 32768.0f)
 
 static bool s_initialized = false;
 static uint64_t s_cursor = 0ULL;
 static uint32_t s_seq = 1U;
 static uint32_t s_boot_epoch = 0U;
 static uint32_t s_session_epoch = 0U;
+static uint64_t s_last_rx_ms = 0ULL;
+static uint64_t s_now_ms = 0ULL;
+static uint32_t s_configured_preview_rate_hz = 0U;
 static pb2_adc_owner_t s_adc_owner =
 #if defined(CONFIG_PB2_ADC_OWNER_BEAGLE) && CONFIG_PB2_ADC_OWNER_BEAGLE
     PB2_ADC_OWNER_BEAGLE;
@@ -87,16 +93,32 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         return;
     }
 
-    /* Reject stale-session frames (except CAPABILITIES/ERROR/ACK during handshake) */
-    if (hdr->session_epoch != 0U && hdr->session_epoch < s_session_epoch &&
-        hdr->msg_type != PB2_MSG_CAPABILITIES && hdr->msg_type != PB2_MSG_ERROR) {
+    s_last_rx_ms = s_now_ms;
+    if (hdr->boot_epoch != 0U) {
+        if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
+            /* Peer rebooted: invalidate stale localization and request geometry re-sync */
+            s_has_latest_loc = false;
+            s_stats.reconnect_pending_geometry = true;
+        }
+        s_stats.peer_boot_epoch = hdr->boot_epoch;
+    }
+
+    /* Reject frames from any session other than the ESP32-controlled active session (except handshake/error) */
+    if (hdr->session_epoch != 0U && hdr->session_epoch != s_session_epoch &&
+        hdr->msg_type != PB2_MSG_CAPABILITIES && hdr->msg_type != PB2_MSG_ERROR &&
+        hdr->msg_type != PB2_MSG_ACK) {
         ++s_stats.stale_session_drops;
         return;
     }
 
     switch (hdr->msg_type) {
         case PB2_MSG_CAPABILITIES:
-            s_stats.peer_connected = true;
+        case PB2_MSG_HEARTBEAT:
+        case PB2_MSG_PONG:
+            if (!s_stats.peer_connected) {
+                s_stats.peer_connected = true;
+                s_stats.reconnect_pending_geometry = true;
+            }
             break;
 
         case PB2_MSG_LOCALIZATION_RESULT: {
@@ -123,15 +145,36 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                 pb2_decode_preview_block(payload, hdr->payload_len, &blk) == PB2_PROTO_OK) {
                 ++s_stats.preview_blocks_rx;
                 s_stats.preview_frames_rx += blk.frame_count;
+                const uint32_t dec = (blk.decimation_factor > 0U) ? blk.decimation_factor : 1U;
+                const uint32_t eff_rate_hz = (blk.source_sample_rate_hz >= dec && (blk.source_sample_rate_hz / dec) > 0U)
+                    ? (blk.source_sample_rate_hz / dec)
+                    : 100U;
+                s_stats.last_preview_rate_hz = eff_rate_hz;
+                for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                    s_stats.last_preview_channel_map[ch] = blk.channel_map[ch];
+                }
+
                 if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
-                    const uint64_t dt_us = (blk.source_sample_rate_hz > 0U)
-                        ? ((1000000ULL * (blk.decimation_factor > 0U ? blk.decimation_factor : 1U)) / blk.source_sample_rate_hz)
-                        : 1000ULL;
+                    if (s_configured_preview_rate_hz != eff_rate_hz) {
+                        if (seismic_buffer_configure(SEISMIC_SOURCE_AD7606, eff_rate_hz) == ESP_OK) {
+                            s_configured_preview_rate_hz = eff_rate_hz;
+                        }
+                    }
+                    const uint64_t dt_us = (eff_rate_hz > 0U) ? (1000000ULL / eff_rate_hz) : 10000ULL;
                     for (uint16_t f = 0U; f < blk.frame_count; ++f) {
-                        const uint64_t idx = blk.first_sample_index +
-                            (uint64_t)f * (blk.decimation_factor > 0U ? blk.decimation_factor : 1U);
+                        const uint64_t idx = blk.first_sample_index + (uint64_t)f * dec;
                         const int64_t ts_us = (int64_t)(blk.first_timestamp_us + (uint64_t)f * dt_us);
-                        (void)seismic_buffer_push_indexed(ts_us, idx, blk.samples_uv[f]);
+                        float ch_uv[PB2_PROTO_CHANNEL_COUNT];
+                        for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                            if (blk.sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
+                                ch_uv[ch] = blk.samples_uv[f][ch] * PB2_AD7606_UV_PER_LSB;
+                            } else {
+                                ch_uv[ch] = blk.samples_uv[f][ch];
+                            }
+                        }
+                        if (seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
+                            ++s_stats.buffer_rx_errors;
+                        }
                     }
                 }
             }
@@ -197,6 +240,9 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_stats.boot_epoch = s_boot_epoch;
     s_stats.session_epoch = s_session_epoch;
     s_has_latest_loc = false;
+    s_configured_preview_rate_hz = 0U;
+    s_last_rx_ms = 0ULL;
+    s_now_ms = 0ULL;
     s_initialized = true;
     ESP_LOGI(TAG, "UART2 bridge ready: TX=%d RX=%d baud=%d owner=%d",
              PB2_ESP_UART_TX_PIN, PB2_ESP_UART_RX_PIN, CONFIG_PB2_UART_BAUD_RATE, (int)s_adc_owner);
@@ -206,6 +252,9 @@ esp_err_t pb2_uart_bridge_init(void) {
 void pb2_uart_bridge_deinit(void) {
     s_initialized = false;
     s_has_latest_loc = false;
+    s_configured_preview_rate_hz = 0U;
+    s_loc_cb = NULL;
+    s_loc_cb_ctx = NULL;
     s_stats.peer_connected = false;
     s_stats.pb2_shutdown_ready = false;
 }
@@ -231,13 +280,27 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
     if (session_epoch >= 2U && session_epoch != s_session_epoch) {
         s_session_epoch = session_epoch;
         s_stats.session_epoch = session_epoch;
-        s_has_latest_loc = false; /* Invalidate stale session localization */
+        s_has_latest_loc = false;
     }
 }
 
 void pb2_uart_bridge_on_disconnect(void) {
     s_stats.peer_connected = false;
     /* Do NOT auto-switch adc_owner back to ESP32 on disconnect without explicit confirmation */
+}
+
+void pb2_uart_bridge_tick(uint64_t now_ms) {
+    s_now_ms = now_ms;
+    if (s_stats.peer_connected && s_last_rx_ms > 0ULL &&
+        now_ms > s_last_rx_ms && (now_ms - s_last_rx_ms) > PB2_HEARTBEAT_TIMEOUT_MS) {
+        s_stats.peer_connected = false;
+        s_has_latest_loc = false;
+        ++s_stats.heartbeat_timeouts;
+    }
+}
+
+void pb2_uart_bridge_clear_reconnect_flag(void) {
+    s_stats.reconnect_pending_geometry = false;
 }
 
 esp_err_t pb2_uart_bridge_send_hello(void) {
@@ -273,7 +336,7 @@ esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom
     if (g.session_epoch == 0U) {
         g.session_epoch = s_session_epoch;
     }
-    uint8_t buf[64];
+    uint8_t buf[68];
     uint16_t len = 0U;
     if (pb2_encode_geometry_update(&g, buf, sizeof(buf), &len) != PB2_PROTO_OK) return ESP_FAIL;
     const esp_err_t err = send_frame_nonblocking(PB2_MSG_GEOMETRY_UPDATE, buf, len);
@@ -332,7 +395,6 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
     );
 
     if (err == ESP_ERR_INVALID_STATE) {
-        /* Acquisition generation changed: reset cursor and advance session epoch. */
         s_cursor = 0ULL;
         ++s_session_epoch;
         s_stats.session_epoch = s_session_epoch;
@@ -402,9 +464,11 @@ void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {
 esp_err_t pb2_uart_bridge_init(void) { return ESP_OK; }
 void pb2_uart_bridge_deinit(void) {}
 esp_err_t pb2_uart_bridge_poll_once(void) { return ESP_OK; }
+void pb2_uart_bridge_tick(uint64_t now_ms) { (void)now_ms; }
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {
     if (out_stats != NULL) memset(out_stats, 0, sizeof(*out_stats));
 }
+void pb2_uart_bridge_clear_reconnect_flag(void) {}
 void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner) { (void)owner; }
 pb2_adc_owner_t pb2_uart_bridge_get_adc_owner(void) { return PB2_ADC_OWNER_ESP32; }
 bool pb2_uart_bridge_is_beagle_adc_owner(void) { return false; }

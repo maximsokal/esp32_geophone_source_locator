@@ -4,6 +4,7 @@
 #include "app_keypad_config.h"
 
 #include "app_poweroff.h"
+#include "pb2_uart_bridge.h"
 
 #include "display.h"
 #include "ina3221_monitor.h"
@@ -358,6 +359,21 @@ void app_shutdown_wait_and_run(void)
         TAG,
         "Cutting power"
     );
+
+#if CONFIG_PB2_UART_BRIDGE_ENABLE
+    if (pb2_uart_bridge_send_shutdown_request() == ESP_OK) {
+        for (int i = 0; i < 75; ++i) {
+            (void)pb2_uart_bridge_poll_once();
+            pb2_uart_bridge_stats_t bstats;
+            pb2_uart_bridge_get_stats(&bstats);
+            if (bstats.pb2_shutdown_ready) {
+                /* SHUTDOWN_READY confirms PB2 storage flush/fsync only, not Linux kernel halt */
+                break;
+            }
+            vTaskDelay(pdMS_TO_TICKS(20U));
+        }
+    }
+#endif
 
     power_control_shutdown();
 
