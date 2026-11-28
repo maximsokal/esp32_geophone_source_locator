@@ -416,6 +416,34 @@ esp_err_t localization_search_semblance_far(
     return ESP_OK;
 }
 
+/* --- the far passes' time ----------------------------------------------------- */
+
+void localization_search_time_init(localization_search_time_t *time, int64_t run_start_us, int64_t deadline_us)
+{
+    memset(time, 0, sizeof(*time));
+    if (deadline_us > 0 && deadline_us > run_start_us) {
+        time->allowance_us = (deadline_us - run_start_us) / 2;
+    }
+}
+
+bool localization_search_time_begin(localization_search_time_t *time, int64_t now_us, int64_t deadline_us)
+{
+    if (deadline_us > 0 && (now_us >= deadline_us || time->spent_us >= time->allowance_us)) {
+        return false;
+    }
+    time->started_us = now_us;
+    return true;
+}
+
+void localization_search_time_end(localization_search_time_t *time, int64_t now_us, int64_t *deadline_us)
+{
+    const int64_t took_us = now_us > time->started_us ? now_us - time->started_us : 0;
+    time->spent_us += took_us;
+    if (*deadline_us > 0) {
+        *deadline_us += took_us;
+    }
+}
+
 /* --- solvers that seed and then refine --------------------------------------- */
 
 size_t localization_search_shell_regions(
@@ -509,6 +537,35 @@ esp_err_t localization_search_shell_far(
     judge_outcome(&candidates->items[winner], candidates->step_m[winner], candidates, volume_box,
                   &near_bounds->min_corner, &near_bounds->max_corner, LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, outcome);
     return ESP_OK;
+}
+
+bool localization_search_judge_pair(
+    const localization_search_candidate_t *near_candidate,
+    const localization_search_candidate_t *far_candidate,
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    double step_m,
+    localization_search_candidates_t *candidates,
+    localization_search_outcome_t *outcome
+)
+{
+    if (near_candidate == NULL || far_candidate == NULL || volume_box == NULL || near_min == NULL || near_max == NULL ||
+        candidates == NULL || outcome == NULL) {
+        return false;
+    }
+    memset(candidates, 0, sizeof(*candidates));
+    memset(outcome, 0, sizeof(*outcome));
+    candidates->items[0] = *near_candidate;
+    candidates->items[1] = *far_candidate;
+    candidates->step_m[0] = candidates->step_m[1] = step_m;
+    candidates->count = 2U;
+    outcome->far_pass_run = true;
+    const bool replaces = localization_search_candidate_replaces(far_candidate, near_candidate, LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE);
+    outcome->from_far_pass = replaces;
+    judge_outcome(replaces ? far_candidate : near_candidate, step_m, candidates, volume_box, near_min, near_max,
+                  LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, outcome);
+    return replaces;
 }
 
 /* --- Bayesian posterior ----------------------------------------------------- */

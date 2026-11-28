@@ -90,6 +90,27 @@ esp_err_t localization_search_semblance_far(
     localization_search_outcome_t *outcome
 );
 
+/*
+ * The far passes' time. They must not take the near methods' time: what a far pass takes is added back to the run's deadline, so every near method is
+ * allowed exactly what it was without a volume. All far passes together get at most half of the run's time budget (the whole run stays within one and a
+ * half budgets, plus the one far pass already running when that is reached; each is bounded by its own candidate budget).
+ */
+typedef struct
+{
+    int64_t allowance_us;                                          /* 0: no deadline, no limit */
+    int64_t spent_us;
+    int64_t started_us;
+
+} localization_search_time_t;
+
+void localization_search_time_init(localization_search_time_t *time, int64_t run_start_us, int64_t deadline_us);
+
+/* Whether a far pass may start now; `deadline_us` is the run's current one (0: none). */
+bool localization_search_time_begin(localization_search_time_t *time, int64_t now_us, int64_t deadline_us);
+
+/* Ends the pass begun last and moves the run's deadline later by what it took. */
+void localization_search_time_end(localization_search_time_t *time, int64_t now_us, int64_t *deadline_us);
+
 /* The volume outside the near bounds as separate boxes: west, east, south, north of them, and below their footprint. */
 #define LOCALIZATION_SEARCH_SHELL_REGIONS 5U
 
@@ -123,6 +144,21 @@ esp_err_t localization_search_shell_far(
     void *scratch,
     void *best,
     size_t result_size,
+    localization_search_candidates_t *candidates,
+    localization_search_outcome_t *outcome
+);
+
+/*
+ * For a far pass that is one solve of its own (a grid model over the near bounds and the volume): whether `far_candidate` replaces `near_candidate`,
+ * with the same ambiguity and boundary verdicts. `step_m` is the far solve's resolution.
+ */
+bool localization_search_judge_pair(
+    const localization_search_candidate_t *near_candidate,
+    const localization_search_candidate_t *far_candidate,
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    double step_m,
     localization_search_candidates_t *candidates,
     localization_search_outcome_t *outcome
 );

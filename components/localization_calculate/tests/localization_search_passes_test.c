@@ -450,6 +450,33 @@ static void test_shell_pass_finds_a_far_source_and_keeps_a_near_one(void)
     }
 }
 
+/* A near method may start as late as without a volume; the far passes stop after half of the budget. */
+static void test_far_passes_do_not_take_the_near_methods_time(void)
+{
+    localization_search_time_t time;
+    int64_t deadline = 61000000;                                   /* a 60 s budget from t = 1 s */
+    localization_search_time_init(&time, 1000000, deadline);
+    assert(time.allowance_us == 30000000);
+    assert(localization_search_time_begin(&time, 5000000, deadline));
+    localization_search_time_end(&time, 25000000, &deadline);      /* 20 s of far pass */
+    assert(deadline == 81000000 && time.spent_us == 20000000);
+    /* a near method at 25 s has the same 56 s left it had at 5 s, before the pass */
+    assert(deadline - 25000000 == 61000000 - 5000000);
+    assert(localization_search_time_begin(&time, 26000000, deadline));
+    localization_search_time_end(&time, 41000000, &deadline);      /* 35 s in all: past the half */
+    assert(deadline == 96000000);
+    assert(!localization_search_time_begin(&time, 42000000, deadline));
+    /* past the (moved) deadline nothing starts either */
+    localization_search_time_init(&time, 1000000, 61000000);
+    assert(!localization_search_time_begin(&time, 61000000, 61000000));
+    /* no deadline: no limit, and none appears */
+    int64_t none = 0;
+    localization_search_time_init(&time, 1000000, none);
+    assert(localization_search_time_begin(&time, 999000000, none));
+    localization_search_time_end(&time, 1999000000, &none);
+    assert(none == 0 && localization_search_time_begin(&time, 2000000000, none));
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);                              /* the measured errors must survive a failed assertion */
@@ -462,6 +489,7 @@ int main(void)
     test_semblance_finds_a_far_source_and_keeps_a_near_one();
     test_bayes_keeps_near_resolution_and_reaches_the_far_source();
     test_bayes_ambiguity_widens_the_region();
+    test_far_passes_do_not_take_the_near_methods_time();
     test_shell_regions_cover_the_volume_outside_the_near_bounds_once();
     test_shell_pass_finds_a_far_source_and_keeps_a_near_one();
     puts("localization_search_passes: OK");

@@ -2447,7 +2447,9 @@ static localization_calculate_config_t volume_config(void)
 
 static void test_search_volume_reaches_a_source_beyond_the_near_box(void)
 {
-    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa" };
+    static const char *const methods[] = {
+        "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa", "suea", "eikonal_fmm",
+    };
     const localization_calculate_config_t near_config = default_test_config();
     const localization_calculate_config_t config = volume_config();
     for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
@@ -2464,6 +2466,11 @@ static void test_search_volume_reaches_a_source_beyond_the_near_box(void)
         printf("  volume, far source, %-22s near-only %.2f m, with the volume %.2f m (from_far=%d ambiguous=%d depth=%u range=%u too_high=%d)\n",
                methods[m], near_error, error, after.search.from_far_pass, after.search.ambiguous, (unsigned)after.search.depth_status,
                (unsigned)after.search.range_status, after.uncertainty_too_high);
+        if (m >= 5U) {                                             /* the coarse grid models: better than near, or the near answer kept */
+            assert(after.search.from_far_pass ? error < near_error : (!before.solved || error == near_error));
+            assert(!after.solved || error < 1.0 || after.search.ambiguous);
+            continue;
+        }
         assert(after.solved);
         assert(before.solved ? error <= near_error : true);
         if (m != 1U) {
@@ -2498,7 +2505,9 @@ static void test_search_volume_marks_what_four_arrivals_cannot_choose(void)
 
 static void test_search_volume_leaves_a_near_source_as_it_was(void)
 {
-    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa" };
+    static const char *const methods[] = {
+        "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa", "suea", "eikonal_fmm",
+    };
     const localization_calculate_config_t near_config = default_test_config();
     const localization_calculate_config_t config = volume_config();
     for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
@@ -2508,6 +2517,9 @@ static void test_search_volume_leaves_a_near_source_as_it_was(void)
         const localization_run_record_t after = run_and_take("OBJ50", "S050002", &config, methods[m]);
         printf("  volume, near source, %-22s from_far=%d ambiguous=%d moved %.4f m\n", methods[m], after.search.from_far_pass,
                after.search.ambiguous, distance_between(before.source_position, after.source_position));
+        if (m >= 5U && !before.solved) {
+            continue;
+        }
         assert(before.solved && after.solved);
         assert(after.search.far_pass_run && !after.search.from_far_pass);
         assert(memcmp(&before.source_position, &after.source_position, sizeof(before.source_position)) == 0);
