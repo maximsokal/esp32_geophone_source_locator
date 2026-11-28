@@ -90,6 +90,43 @@ esp_err_t localization_search_semblance_far(
     localization_search_outcome_t *outcome
 );
 
+/* The volume outside the near bounds as separate boxes: west, east, south, north of them, and below their footprint. */
+#define LOCALIZATION_SEARCH_SHELL_REGIONS 5U
+
+size_t localization_search_shell_regions(
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    localization_search_box_t regions[LOCALIZATION_SEARCH_SHELL_REGIONS]
+);
+
+/* One solve of a refining solver inside `bounds`, into `result_out`; `candidate_out` is its comparable solution (invalid when unsolved). */
+typedef esp_err_t (*localization_search_region_solver_t)(
+    const localization_extended_bounds_t *bounds,
+    void *context,
+    void *result_out,
+    localization_search_candidate_t *candidate_out
+);
+
+/*
+ * The far pass of a solver that seeds a lattice and then refines (cross-correlation TDOA, robust, joint P and S): each shell region is solved on its
+ * own, so each yields its own refined minimum. `near_candidate` describes the near `result`; the best far one replaces it when significantly better.
+ * `scratch` and `best` are caller buffers of `result_size` bytes, like `result`.
+ */
+esp_err_t localization_search_shell_far(
+    const localization_extended_bounds_t *near_bounds,
+    const localization_search_box_t *volume_box,
+    localization_search_region_solver_t solve,
+    void *context,
+    const localization_search_candidate_t *near_candidate,
+    void *result,
+    void *scratch,
+    void *best,
+    size_t result_size,
+    localization_search_candidates_t *candidates,
+    localization_search_outcome_t *outcome
+);
+
 /*
  * `far_candidates` are the traveltime pass's. `scratch` holds one local result. When posteriors elsewhere explain the picks as well as the chosen one,
  * the credible region grows to hold them all and the reported spread with it: the data do not choose between them.

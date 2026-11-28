@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "localization_robust.h"
 #include "localization_search_passes.h"
 
 /*
@@ -351,6 +352,104 @@ static void test_bayes_ambiguity_widens_the_region(void)
     assert(result.std_m.x_m >= (result.credible_max.x_m - result.credible_min.x_m) / 3.4);
 }
 
+/* --- the shell pass of the solvers that seed and then refine --------------- */
+
+static void test_shell_regions_cover_the_volume_outside_the_near_bounds_once(void)
+{
+    const localization_search_box_t box = volume_box();
+    localization_search_box_t regions[LOCALIZATION_SEARCH_SHELL_REGIONS];
+    const size_t count = localization_search_shell_regions(&box, &NEAR_MIN, &NEAR_MAX, regions);
+    assert(count == LOCALIZATION_SEARCH_SHELL_REGIONS);
+    double total = 0.0;
+    for (size_t i = 0U; i < count; ++i) {
+        total += (regions[i].max_corner.x_m - regions[i].min_corner.x_m) * (regions[i].max_corner.y_m - regions[i].min_corner.y_m) *
+            (regions[i].max_corner.z_m - regions[i].min_corner.z_m);
+        for (size_t j = i + 1U; j < count; ++j) {
+            const double ox = fmin(regions[i].max_corner.x_m, regions[j].max_corner.x_m) - fmax(regions[i].min_corner.x_m, regions[j].min_corner.x_m);
+            const double oy = fmin(regions[i].max_corner.y_m, regions[j].max_corner.y_m) - fmax(regions[i].min_corner.y_m, regions[j].min_corner.y_m);
+            const double oz = fmin(regions[i].max_corner.z_m, regions[j].max_corner.z_m) - fmax(regions[i].min_corner.z_m, regions[j].min_corner.z_m);
+            assert(ox < 1.0e-9 || oy < 1.0e-9 || oz < 1.0e-9);
+        }
+    }
+    const double whole = (box.max_corner.x_m - box.min_corner.x_m) * (box.max_corner.y_m - box.min_corner.y_m) * (box.max_corner.z_m - box.min_corner.z_m);
+    const double near = (NEAR_MAX.x_m - NEAR_MIN.x_m) * (NEAR_MAX.y_m - NEAR_MIN.y_m) * (NEAR_MAX.z_m - NEAR_MIN.z_m);
+    assert(fabs(total - (whole - near)) < 1.0e-6 * whole);
+    /* flat: no region below */
+    localization_search_box_t flat = box;
+    flat.min_corner.z_m = flat.max_corner.z_m = -0.08;
+    const localization_point3d_t flat_min = { NEAR_MIN.x_m, NEAR_MIN.y_m, -0.08 }, flat_max = { NEAR_MAX.x_m, NEAR_MAX.y_m, -0.08 };
+    assert(localization_search_shell_regions(&flat, &flat_min, &flat_max, regions) == LOCALIZATION_SEARCH_SHELL_REGIONS - 1U);
+}
+
+typedef struct
+{
+    localization_observation_t observations[SENSORS];
+
+} robust_context_t;
+
+static localization_search_candidate_t robust_candidate(const localization_robust_result_t *r, double sigma_us)
+{
+    const double ratio = r->rms_residual_us / sigma_us;
+    return (localization_search_candidate_t) {
+        r->status == LOCALIZATION_ROBUST_SOLVED, r->position, (double)r->observations_used * ratio * ratio, r->observations_used,
+    };
+}
+
+static localization_robust_config_t robust_config(void)
+{
+    localization_robust_config_t config = localization_robust_default_config();
+    config.propagation_speed_mps = SPEED_MPS;
+    config.timing_uncertainty_us = 60.0;
+    config.max_lattice_points = 6000U;
+    return config;
+}
+
+static esp_err_t robust_solve(const localization_extended_bounds_t *bounds, void *context, void *result, localization_search_candidate_t *candidate)
+{
+    const robust_context_t *c = (const robust_context_t *)context;
+    const localization_robust_config_t config = robust_config();
+    const esp_err_t err = localization_robust_solve(c->observations, SENSORS, bounds, &config, (localization_robust_result_t *)result);
+    if (err == ESP_OK) {
+        *candidate = robust_candidate((const localization_robust_result_t *)result, 60.0);
+    }
+    return err;
+}
+
+static void test_shell_pass_finds_a_far_source_and_keeps_a_near_one(void)
+{
+    const localization_point3d_t sources[2] = { { 1.2, -0.8, -1.5 }, { 12.0, 2.0, -3.0 } };
+    for (size_t s = 0U; s < 2U; ++s) {
+        localization_traveltime_pick_t picks[SENSORS];
+        make_picks(sources[s], 0.0, picks);
+        robust_context_t context;
+        for (size_t i = 0U; i < SENSORS; ++i) {
+            context.observations[i] = picks[i].observation;
+        }
+        const localization_extended_bounds_t near = { NEAR_MIN, NEAR_MAX, 0.1 };
+        localization_robust_result_t result, scratch, best;
+        const localization_robust_config_t config = robust_config();
+        assert(localization_robust_solve(context.observations, SENSORS, &near, &config, &result) == ESP_OK);
+        const localization_robust_result_t near_result = result;
+        const localization_search_candidate_t near_candidate = robust_candidate(&result, 60.0);
+        const localization_search_box_t box = volume_box();
+        localization_search_candidates_t candidates;
+        localization_search_outcome_t outcome;
+        assert(localization_search_shell_far(&near, &box, robust_solve, &context, &near_candidate, &result, &scratch, &best, sizeof(result),
+                                             &candidates, &outcome) == ESP_OK);
+        printf("  shell robust source %zu: near error %.2f m, final %.2f m, from_far=%d ambiguous=%d candidates=%zu\n", s,
+               distance(near_result.position, sources[s]), distance(result.position, sources[s]), outcome.from_far_pass, outcome.ambiguous,
+               candidates.count);
+        assert(outcome.far_pass_run && candidates.count >= 3U);
+        if (s == 0U) {
+            assert(!outcome.from_far_pass);
+            assert(memcmp(&result.position, &near_result.position, sizeof(result.position)) == 0);
+        } else {
+            assert(outcome.from_far_pass);
+            assert(distance(result.position, sources[s]) < 0.5);
+        }
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);                              /* the measured errors must survive a failed assertion */
@@ -363,6 +462,8 @@ int main(void)
     test_semblance_finds_a_far_source_and_keeps_a_near_one();
     test_bayes_keeps_near_resolution_and_reaches_the_far_source();
     test_bayes_ambiguity_widens_the_region();
+    test_shell_regions_cover_the_volume_outside_the_near_bounds_once();
+    test_shell_pass_finds_a_far_source_and_keeps_a_near_one();
     puts("localization_search_passes: OK");
     return 0;
 }

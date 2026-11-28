@@ -83,6 +83,15 @@ static const char *TAG = "LOCALIZATION_CALCULATE";
 #define LOCALIZATION_SCAN_IDENTITY_CHUNK_BYTES (4U * 1024U)
 
 
+/* One result of a solver whose far pass solves the shell regions one at a time. */
+typedef union
+{
+    localization_xcorr_tdoa_result_t xcorr;
+    localization_robust_result_t robust;
+    localization_psp_result_t psp;
+
+} calculate_shell_result_t;
+
 /*
  * The run's records and fusion state live on the heap, not the task stack.
  * localization_calculate_run() runs in the dedicated localization job
@@ -133,6 +142,8 @@ typedef struct
     localization_search_candidates_t far_traveltime_candidates;
     localization_search_candidates_t far_candidates;
     localization_bayes_result_t far_bayes_scratch;
+    calculate_shell_result_t far_shell_scratch;
+    calculate_shell_result_t far_shell_best;
     localization_eikonal_pick_t eikonal_picks[OBJECT_STORE_POD_COUNT];
     localization_eikonal_model_t eikonal_model;
     localization_eikonal_fields_t eikonal_fields;
@@ -232,6 +243,135 @@ static void calculate_record_search_statuses(
     record->search.range_status = (uint8_t)localization_search_range_status(
         sensors, sensor_count, &record->source_position, speed_mps, config->timing_uncertainty_us
     );
+}
+
+/*
+ * Issue #50: the far pass of the solvers that seed and then refine. Each one's solutions are compared by the chi-square of their own residuals at the
+ * run's timing uncertainty; a difference of two arrival times carries twice the variance of one.
+ */
+static localization_search_candidate_t calculate_shell_candidate(
+    bool solved,
+    localization_point3d_t position,
+    double chi_square,
+    size_t observations
+)
+{
+    return (localization_search_candidate_t) { solved && isfinite(chi_square), position, chi_square, observations };
+}
+
+static double calculate_chi_square(size_t count, double rms_us, double sigma_us)
+{
+    return (double)count * (rms_us / sigma_us) * (rms_us / sigma_us);
+}
+
+static localization_search_candidate_t calculate_robust_candidate(const localization_robust_result_t *r, double sigma_us)
+{
+    return calculate_shell_candidate(r->status == LOCALIZATION_ROBUST_SOLVED, r->position,
+                                     calculate_chi_square(r->observations_used, r->rms_residual_us, sigma_us), r->observations_used);
+}
+
+static localization_search_candidate_t calculate_psp_candidate(const localization_psp_result_t *r, double sigma_us)
+{
+    return calculate_shell_candidate(
+        r->status == LOCALIZATION_PSP_SOLVED, r->position,
+        calculate_chi_square(r->p_used, r->rms_p_residual_us, sigma_us) +
+            calculate_chi_square(r->s_used, r->rms_s_minus_p_residual_us, sigma_us * sqrt(2.0)),
+        r->p_used + r->s_used
+    );
+}
+
+static localization_search_candidate_t calculate_xcorr_candidate(const localization_xcorr_tdoa_result_t *r, double sigma_us)
+{
+    return calculate_shell_candidate(r->status == LOCALIZATION_XCORR_TDOA_SOLVED, r->position,
+                                     calculate_chi_square(r->pairs_used, r->rms_pair_residual_us, sigma_us * sqrt(2.0)), r->pairs_used);
+}
+
+typedef struct
+{
+    const localization_observation_t *observations;
+    size_t count;
+    const localization_robust_config_t *config;
+
+} calculate_robust_far_t;
+
+static esp_err_t calculate_robust_far_solve(const localization_extended_bounds_t *bounds, void *context, void *result,
+                                            localization_search_candidate_t *candidate)
+{
+    const calculate_robust_far_t *far = (const calculate_robust_far_t *)context;
+    const esp_err_t err = localization_robust_solve(far->observations, far->count, bounds, far->config, (localization_robust_result_t *)result);
+    if (err == ESP_OK) {
+        *candidate = calculate_robust_candidate((const localization_robust_result_t *)result, far->config->timing_uncertainty_us);
+    }
+    return err;
+}
+
+typedef struct
+{
+    const localization_psp_observation_t *observations;
+    size_t count;
+    const localization_psp_config_t *config;
+
+} calculate_psp_far_t;
+
+static esp_err_t calculate_psp_far_solve(const localization_extended_bounds_t *bounds, void *context, void *result,
+                                         localization_search_candidate_t *candidate)
+{
+    const calculate_psp_far_t *far = (const calculate_psp_far_t *)context;
+    const esp_err_t err = localization_psp_solve(far->observations, far->count, bounds, far->config, (localization_psp_result_t *)result);
+    if (err == ESP_OK) {
+        *candidate = calculate_psp_candidate((const localization_psp_result_t *)result, far->config->timing_uncertainty_us);
+    }
+    return err;
+}
+
+typedef struct
+{
+    const localization_xcorr_channel_t *channels;
+    size_t channel_count;
+    const localization_xcorr_pair_t *pairs;
+    size_t pair_count;
+    const localization_xcorr_tdoa_config_t *config;
+
+} calculate_xcorr_far_t;
+
+static esp_err_t calculate_xcorr_far_solve(const localization_extended_bounds_t *bounds, void *context, void *result,
+                                           localization_search_candidate_t *candidate)
+{
+    const calculate_xcorr_far_t *far = (const calculate_xcorr_far_t *)context;
+    const esp_err_t err = localization_xcorr_tdoa_locate(far->channels, far->channel_count, far->pairs, far->pair_count, bounds, far->config,
+                                                         (localization_xcorr_tdoa_result_t *)result);
+    if (err == ESP_OK) {
+        *candidate = calculate_xcorr_candidate((const localization_xcorr_tdoa_result_t *)result, far->config->timing_uncertainty_us);
+    }
+    return err;
+}
+
+/* Runs the shell far pass when it is due; a failure keeps the near result and reports no far pass. */
+static void calculate_shell_far(
+    const calculate_search_t *search,
+    const localization_calculate_config_t *config,
+    int64_t now_us,
+    const localization_extended_bounds_t *near_bounds,
+    localization_search_region_solver_t solve,
+    void *context,
+    const localization_search_candidate_t *near_candidate,
+    void *result,
+    void *scratch,
+    void *best,
+    size_t result_size,
+    localization_search_candidates_t *candidates,
+    localization_search_outcome_t *outcome
+)
+{
+    if (!calculate_far_pass_due(search, config, now_us)) {
+        return;
+    }
+    const esp_err_t err = localization_search_shell_far(near_bounds, &search->box, solve, context, near_candidate, result, scratch, best,
+                                                        result_size, candidates, outcome);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "LOC_SEARCH shell far pass failed: %s", esp_err_to_name(err));
+        memset(outcome, 0, sizeof(*outcome));
+    }
 }
 
 /* The scan filter with the volume: FREE stays excluded; what the artifact calls outside it is admitted as UNKNOWN where the volume holds it. */
@@ -2239,6 +2379,7 @@ esp_err_t localization_calculate_run(
         .min_correlation = LOCALIZATION_CALCULATE_XCORR_MIN_CORRELATION,
         .max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS,
     };
+    localization_search_outcome_t xcorr_outcome = { 0 };
     method_allowed = localization_calculate_budget_begin(&budget, "xcorr_tdoa", true);
     if (participants >= 2U && any_accepted && method_allowed) {
         size_t pair_count = 0U;
@@ -2253,6 +2394,13 @@ esp_err_t localization_calculate_run(
             );
         }
         summary_out->methods_attempted++;
+        if (xcorr_err == ESP_OK) {
+            calculate_xcorr_far_t far = { workspace->xcorr_channels, participants, workspace->xcorr_pairs, pair_count, &xcorr_config };
+            const localization_search_candidate_t near_candidate = calculate_xcorr_candidate(xcorr_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, config, monotonic_us(), &extended_bounds, calculate_xcorr_far_solve, &far, &near_candidate,
+                                xcorr_result, &workspace->far_shell_scratch.xcorr, &workspace->far_shell_best.xcorr, sizeof(*xcorr_result),
+                                &workspace->far_candidates, &xcorr_outcome);
+        }
     }
     const uint32_t xcorr_channels_used = observation_mask_to_channels(
         xcorr_err == ESP_OK ? xcorr_result->channel_mask_used : 0U, workspace->participant_channel, participants
@@ -2285,12 +2433,14 @@ esp_err_t localization_calculate_run(
         &records[record_count],
         localization_calculate_degrees_of_freedom(xcorr_result->channels_used, planar)
     );
+    calculate_record_search_pass(&records[record_count], &xcorr_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
     /* Robust M-estimator + minimal-subset consensus on the P picks. */
     localization_robust_result_t *robust_result = &workspace->robust;
     esp_err_t robust_err = ESP_ERR_INVALID_STATE;
+    localization_search_outcome_t robust_outcome = { 0 };
     if (localization_calculate_budget_begin(&budget, "robust_tdoa", true) && p_observation_count > 0U) {
         localization_robust_config_t robust_config = localization_robust_default_config();
         robust_config.propagation_speed_mps = config->propagation_speed_mps;
@@ -2300,6 +2450,13 @@ esp_err_t localization_calculate_run(
             p_observations, p_observation_count, &extended_bounds, &robust_config, robust_result
         );
         summary_out->methods_attempted++;
+        if (robust_err == ESP_OK) {
+            calculate_robust_far_t far = { p_observations, p_observation_count, &robust_config };
+            const localization_search_candidate_t near_candidate = calculate_robust_candidate(robust_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, config, monotonic_us(), &extended_bounds, calculate_robust_far_solve, &far, &near_candidate,
+                                robust_result, &workspace->far_shell_scratch.robust, &workspace->far_shell_best.robust, sizeof(*robust_result),
+                                &workspace->far_candidates, &robust_outcome);
+        }
     }
     const uint32_t robust_outliers = observation_mask_to_channels(
         robust_err == ESP_OK ? robust_result->outlier_mask : 0U, workspace->p_channel, p_observation_count
@@ -2323,6 +2480,7 @@ esp_err_t localization_calculate_run(
     localization_calculate_apply_redundancy(
         &records[record_count], robust_err == ESP_OK ? robust_result->degrees_of_freedom : -1
     );
+    calculate_record_search_pass(&records[record_count], &robust_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2343,6 +2501,7 @@ esp_err_t localization_calculate_run(
         );
         psp_s_count += o->s_valid ? 1U : 0U;
     }
+    localization_search_outcome_t psp_outcome = { 0 };
     if (localization_calculate_budget_begin(&budget, "psp_joint", true) && psp_s_count > 0U) {
         const localization_psp_config_t psp_config = {
             .timing_uncertainty_us = config->timing_uncertainty_us,
@@ -2354,6 +2513,13 @@ esp_err_t localization_calculate_run(
             workspace->psp_observations, p_observation_count, &extended_bounds, &psp_config, psp_result
         );
         summary_out->methods_attempted++;
+        if (psp_err == ESP_OK) {
+            calculate_psp_far_t far = { workspace->psp_observations, p_observation_count, &psp_config };
+            const localization_search_candidate_t near_candidate = calculate_psp_candidate(psp_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, config, monotonic_us(), &extended_bounds, calculate_psp_far_solve, &far, &near_candidate,
+                                psp_result, &workspace->far_shell_scratch.psp, &workspace->far_shell_best.psp, sizeof(*psp_result),
+                                &workspace->far_candidates, &psp_outcome);
+        }
     }
     localization_calculate_psp_to_run_record(
         &context, psp_err == ESP_OK ? psp_result : NULL, psafuvs_not_attempted,
@@ -2370,6 +2536,7 @@ esp_err_t localization_calculate_run(
     if (psp_err == ESP_OK) {
         localization_calculate_apply_redundancy(&records[record_count], psp_result->degrees_of_freedom);
     }
+    calculate_record_search_pass(&records[record_count], &psp_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 

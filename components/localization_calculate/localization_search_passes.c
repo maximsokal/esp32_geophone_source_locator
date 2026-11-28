@@ -416,6 +416,101 @@ esp_err_t localization_search_semblance_far(
     return ESP_OK;
 }
 
+/* --- solvers that seed and then refine --------------------------------------- */
+
+size_t localization_search_shell_regions(
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    localization_search_box_t regions[LOCALIZATION_SEARCH_SHELL_REGIONS]
+)
+{
+    if (volume_box == NULL || near_min == NULL || near_max == NULL || regions == NULL) {
+        return 0U;
+    }
+    const localization_point3d_t low = volume_box->min_corner, high = volume_box->max_corner;
+    const double x0 = fmin(fmax(near_min->x_m, low.x_m), high.x_m), x1 = fmax(fmin(near_max->x_m, high.x_m), low.x_m);
+    const double y0 = fmin(fmax(near_min->y_m, low.y_m), high.y_m), y1 = fmax(fmin(near_max->y_m, high.y_m), low.y_m);
+    const double z0 = fmin(fmax(near_min->z_m, low.z_m), high.z_m);
+    const localization_search_box_t shell[LOCALIZATION_SEARCH_SHELL_REGIONS] = {
+        { low, { x0, high.y_m, high.z_m } },
+        { { x1, low.y_m, low.z_m }, high },
+        { { x0, low.y_m, low.z_m }, { x1, y0, high.z_m } },
+        { { x0, y1, low.z_m }, { x1, high.y_m, high.z_m } },
+        { { x0, y0, low.z_m }, { x1, y1, z0 } },
+    };
+    size_t count = 0U;
+    for (size_t i = 0U; i < LOCALIZATION_SEARCH_SHELL_REGIONS; ++i) {
+        const bool flat = planar_box(volume_box);
+        if (shell[i].max_corner.x_m - shell[i].min_corner.x_m > 1.0e-6 && shell[i].max_corner.y_m - shell[i].min_corner.y_m > 1.0e-6 &&
+            (flat ? i != LOCALIZATION_SEARCH_SHELL_REGIONS - 1U : shell[i].max_corner.z_m - shell[i].min_corner.z_m > 1.0e-6)) {
+            regions[count++] = shell[i];
+        }
+    }
+    return count;
+}
+
+esp_err_t localization_search_shell_far(
+    const localization_extended_bounds_t *near_bounds,
+    const localization_search_box_t *volume_box,
+    localization_search_region_solver_t solve,
+    void *context,
+    const localization_search_candidate_t *near_candidate,
+    void *result,
+    void *scratch,
+    void *best,
+    size_t result_size,
+    localization_search_candidates_t *candidates,
+    localization_search_outcome_t *outcome
+)
+{
+    if (near_bounds == NULL || volume_box == NULL || solve == NULL || near_candidate == NULL || result == NULL || scratch == NULL ||
+        best == NULL || result_size == 0U || candidates == NULL || outcome == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(candidates, 0, sizeof(*candidates));
+    memset(outcome, 0, sizeof(*outcome));
+    candidates->items[0] = *near_candidate;
+    candidates->step_m[0] = near_bounds->step_m;
+    candidates->count = 1U;
+
+    localization_search_box_t regions[LOCALIZATION_SEARCH_SHELL_REGIONS];
+    const size_t region_count = localization_search_shell_regions(volume_box, &near_bounds->min_corner, &near_bounds->max_corner, regions);
+    size_t far_best = 0U;
+    for (size_t i = 0U; i < region_count; ++i) {
+        const localization_extended_bounds_t bounds = { regions[i].min_corner, regions[i].max_corner, near_bounds->step_m };
+        localization_search_candidate_t candidate = { 0 };
+        const esp_err_t err = solve(&bounds, context, scratch, &candidate);
+        if (err != ESP_OK) {
+            return err;
+        }
+        if (!candidate.valid || !isfinite(candidate.objective)) {
+            continue;
+        }
+        const size_t index = candidates->count++;
+        candidates->items[index] = candidate;
+        candidates->step_m[index] = near_bounds->step_m;
+        /* more observations explained first, then the better fit */
+        if (far_best == 0U || candidate.observations > candidates->items[far_best].observations ||
+            (candidate.observations == candidates->items[far_best].observations && candidate.objective < candidates->items[far_best].objective)) {
+            far_best = index;
+            memcpy(best, scratch, result_size);
+        }
+    }
+    outcome->far_pass_run = true;
+
+    size_t winner = 0U;
+    if (far_best != 0U && localization_search_candidate_replaces(
+            &candidates->items[far_best], &candidates->items[0], LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE)) {
+        winner = far_best;
+        memcpy(result, best, result_size);
+        outcome->from_far_pass = true;
+    }
+    judge_outcome(&candidates->items[winner], candidates->step_m[winner], candidates, volume_box,
+                  &near_bounds->min_corner, &near_bounds->max_corner, LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, outcome);
+    return ESP_OK;
+}
+
 /* --- Bayesian posterior ----------------------------------------------------- */
 
 /* 90 % of a normal axis lies within 1.645 standard deviations of its middle. */

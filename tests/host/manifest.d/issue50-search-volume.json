@@ -35,6 +35,7 @@
         "components/localization_velocity_free/localization_vf_math.c",
         "components/localization_extended/localization_ext_fit.c",
         "components/localization_extended/localization_bayes.c",
+        "components/localization_extended/localization_robust.c",
         "components/localization_calculate/tests/localization_search_passes_test.c"
       ],
       "include_dirs": [

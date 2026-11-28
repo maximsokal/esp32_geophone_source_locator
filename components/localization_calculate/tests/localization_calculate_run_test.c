@@ -2447,7 +2447,7 @@ static localization_calculate_config_t volume_config(void)
 
 static void test_search_volume_reaches_a_source_beyond_the_near_box(void)
 {
-    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian" };
+    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa" };
     const localization_calculate_config_t near_config = default_test_config();
     const localization_calculate_config_t config = volume_config();
     for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
@@ -2498,7 +2498,7 @@ static void test_search_volume_marks_what_four_arrivals_cannot_choose(void)
 
 static void test_search_volume_leaves_a_near_source_as_it_was(void)
 {
-    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian" };
+    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa" };
     const localization_calculate_config_t near_config = default_test_config();
     const localization_calculate_config_t config = volume_config();
     for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
