@@ -208,10 +208,12 @@ export function cleanMeshForDisplay(soup: Float32Array, voxelSizeMeters: number,
 export interface DisplayMesh extends DisplayCleanup {
   /** false: the cleaned mesh is drawn unthinned (the simplifier could not run, or could not thin it without a loss) */
   simplified: boolean;
+  /** why the simplifier could not run */
+  unavailable?: string;
 }
 
 export async function buildDisplayMesh(soup: Float32Array, voxelSizeMeters: number, evidence: DisplayEvidence, load?: () => Promise<SimplifierModule>): Promise<DisplayMesh> {
   const cleaned = cleanMeshForDisplay(soup, voxelSizeMeters, evidence);
   const lod = await simplifyMeshForDisplay(cleaned.trianglePositions, voxelSizeMeters, load);
-  return { ...cleaned, trianglePositions: lod.trianglePositions, simplified: lod.simplified };
+  return { ...cleaned, trianglePositions: lod.trianglePositions, simplified: lod.simplified, ...(lod.unavailable === undefined ? {} : { unavailable: lod.unavailable }) };
 }

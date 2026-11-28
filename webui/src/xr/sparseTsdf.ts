@@ -1,6 +1,7 @@
 import { sanitizeMeshTopology } from './meshTopologySanity';
 import { TSDF_BLOCK_SHIFT, TSDF_BLOCK_SIDE, TSDF_BLOCK_VOXELS, TsdfBlockGrid, type TsdfBlock } from './tsdfBlockGrid';
 import { analyzeSurfaceComponents } from './surfaceComponents';
+import type { DisplayMesh } from './meshDisplayCleanup';
 
 export type Point3 = readonly [number, number, number];
 export type Vector3 = readonly [number, number, number];
@@ -25,6 +26,10 @@ export interface SparseTsdfInput {
 }
 
 export interface SparseTsdfMesh {
+  /** The cleaned, lighter copy that is drawn, built in the reconstruction worker and cached with the reconstruction (meshDisplayCleanup.ts). */
+  display?: DisplayMesh & { buildMs: number };
+  /** Why there is no such copy although one was asked for: the reconstruction is then drawn as it is. */
+  displayError?: string;
   trianglePositions: Float32Array;
   triangleCount: number;
   rawTriangleCount: number;

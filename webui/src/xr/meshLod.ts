@@ -1,4 +1,3 @@
-import { clientDiagnostics } from '../data/clientDiagnostics';
 import { pointsFartherThan } from './meshDeviation';
 import { indexTriangleSoup } from './meshIndex';
 import { diagnoseMeshSelfIntersections, type MeshIntersectionTriangle } from './meshSelfIntersection';
@@ -24,6 +23,8 @@ export interface DisplayLod {
   trianglePositions: Float32Array;
   /** false: the input is returned as it was */
   simplified: boolean;
+  /** Why the simplifier could not run (for the caller's log: this also runs inside the reconstruction worker). */
+  unavailable?: string;
 }
 
 /** Vertices of edges used by more than two faces: they are kept where they are. */
@@ -120,7 +121,6 @@ export async function simplifyMeshForDisplay(
     }
     return unchanged;                              /* still losing something after every pass: draw the reconstruction itself */
   } catch (error) {
-    clientDiagnostics.warn('SCAN_MESH_LOD_UNAVAILABLE', error);
-    return unchanged;
+    return { ...unchanged, unavailable: error instanceof Error ? error.message : String(error) };
   }
 }

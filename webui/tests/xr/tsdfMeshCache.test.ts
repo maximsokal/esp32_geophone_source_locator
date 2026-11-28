@@ -56,6 +56,14 @@ describe('post-scan TSDF mesh cache (issue #43 and TASK 06: no second reconstruc
     expect(cache.get(decodedAgain, 'baseline')).toBe('computed by the result viewer');
   });
 
+  it('the measured points decide the cached drawn copy too, so they are part of the identity', () => {
+    const measured = Float32Array.from([0, 0, 0, 1, 1, 1, 9, 9, 9]);
+    const base = tsdfGeometryFingerprint(geometry({ positions: measured, pointCount: 2 }));
+    expect(tsdfGeometryFingerprint(geometry({ positions: measured.slice(), pointCount: 2 }))).toBe(base);
+    expect(tsdfGeometryFingerprint(geometry({ positions: Float32Array.from([0, 0, 0, 1, 1, 1.5, 9, 9, 9]), pointCount: 2 }))).not.toBe(base);
+    expect(tsdfGeometryFingerprint(geometry({ positions: Float32Array.from([0, 0, 0, 1, 1, 1, 7, 7, 7]), pointCount: 2 })), 'only the points in use count').toBe(base);
+  });
+
   it('keeps a few entries, least recently used first: a merged scan does not evict the one just looked at', () => {
     const cache = new TsdfMeshCache<string>(() => 0, { maxEntries: 2, maxBytes: 1e9 });
     cache.set('A', 's', 'meshA');

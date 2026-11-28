@@ -215,5 +215,6 @@ describe('the lighter copy for the scanner', () => {
     const result = await simplifyMeshForDisplay(input, VOXEL, load);
     expect(result.simplified).toBe(false);
     expect(result.trianglePositions).toBe(input);
+    expect(result.unavailable, 'the reason goes back to the caller, which logs it').toBeTruthy();
   });
 });

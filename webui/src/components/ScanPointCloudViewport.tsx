@@ -49,7 +49,7 @@ import {
   type ScanLayerSpec,
 } from '../xr/scanViewportScene';
 import { SparseTsdfMeshClient } from '../xr/sparseTsdfClient';
-import { buildDisplayMesh } from '../xr/meshDisplayCleanup';
+import type { DisplayEvidence } from '../xr/meshDisplayCleanup';
 import type { SparseTsdfMesh } from '../xr/sparseTsdf';
 import { TsdfMeshCache, tsdfGeometryFingerprint, tsdfSettingsKey } from '../xr/tsdfMeshCache';
 import { tsdfDiagnosticEvents, type TsdfDiagnosticsResult } from '../xr/tsdfDiagnostics';
@@ -79,8 +79,8 @@ interface ScanPointCloudViewportProps {
   sensorMarkers?: readonly SensorPlacementMarker[];
   /** The operator's choice in Layers and quality: the triangle edges over the surface. */
   meshWireframe?: boolean;
-  /** The finished mesh of `snapshot` (project frame triangle soup), reported when it is computed or served from the cache; a Continue draws it over the camera. */
-  onMeshReady?: (snapshot: ScanPointCloudSnapshot, trianglePositions: Float32Array, voxelSizeMeters: number) => void;
+  /** The drawn mesh of `snapshot` (project frame triangle soup), reported when it is computed or served from the cache; a Continue draws it over the camera. */
+  onMeshReady?: (snapshot: ScanPointCloudSnapshot, trianglePositions: Float32Array) => void;
   selectedSensorNode?: SensorPlacementNode | null;
   onSensorMarkerSelect?: (node: SensorPlacementNode) => void;
   sensorGeometry?: LocalizationSessionGeometry | null;
@@ -119,7 +119,31 @@ type TsdfRequestSnapshot = Pick<ScanPointCloudSnapshot,
 
 /** Build the exact post-scan TSDF input, keeping fine FREE spacing separate from coarsened UNKNOWN spacing. */
 /** Shared by every viewer: the same scan opened in another viewer component is a hit, not a second reconstruction (TASK 06). */
-export const sharedTsdfMeshCache = new TsdfMeshCache<SparseTsdfMesh>((mesh) => mesh.trianglePositions.byteLength * 2);
+export const sharedTsdfMeshCache = new TsdfMeshCache<SparseTsdfMesh>((mesh) => mesh.trianglePositions.byteLength * 2 + (mesh.display?.trianglePositions.byteLength ?? 0));
+
+/** The triangles to draw: the worker's cleaned, lighter copy, or the reconstruction itself when there is none. */
+const drawnTriangles = (mesh: SparseTsdfMesh): Float32Array => mesh.display?.trianglePositions ?? mesh.trianglePositions;
+
+/** What the drawn copy is judged against. Copies: the reconstruction worker takes the arrays over. */
+function displayEvidenceOf(snapshot: ScanPointCloudSnapshot): DisplayEvidence {
+  return {
+    measured: snapshot.positions.slice(0, snapshot.pointCount * 3),
+    freeAir: snapshot.freeAirPositions.slice(),
+    freeAirVoxelMeters: fineOccupancyVoxelSizeMeters(snapshot),
+  };
+}
+
+function logDisplayCopy(mesh: SparseTsdfMesh, scan: string): void {
+  if (mesh.displayError !== undefined) { clientDiagnostics.warn('SCAN_DISPLAY_MESH_FAILED', mesh.displayError); return; }
+  const copy = mesh.display;
+  if (copy === undefined) return;
+  if (copy.unavailable !== undefined) clientDiagnostics.warn('SCAN_MESH_LOD_UNAVAILABLE', copy.unavailable);
+  clientDiagnostics.info('SCAN_DISPLAY_MESH', {
+    scan, sourceTriangles: mesh.trianglePositions.length / 9, drawnTriangles: copy.trianglePositions.length / 9, simplified: copy.simplified,
+    removedIslands: copy.removedIslands, removedIslandTriangles: copy.removedIslandTriangles, filledHoles: copy.filledHoles,
+    refusedHoles: copy.refusedHoles, workerMs: Math.round(copy.buildMs),
+  });
+}
 
 export function buildTsdfRequestArgs(snapshot: TsdfRequestSnapshot) {
   return {
@@ -609,7 +633,7 @@ export function ScanPointCloudViewport({
       tsdfClient.cancel('TSDF result already held for this scan.', true);
       setTsdfMesh(cachedMesh);
       setTsdfError(null);
-      onMeshReadyRef.current?.(snapshot, cachedMesh.trianglePositions, cachedMesh.voxelSizeMeters);
+      onMeshReadyRef.current?.(snapshot, drawnTriangles(cachedMesh));
       clientDiagnostics.info('SCAN_TSDF_CACHE_HIT', { scan: fingerprint, triangles: cachedMesh.triangleCount, components: cachedMesh.meshTopologyComponentCount, settings: settingsKey });
       return () => { cancelled = true; };
     }
@@ -623,6 +647,7 @@ export function ScanPointCloudViewport({
       (input) => tsdfClient.reconstruct(input, {
         postScanWorkerBudget: admission.bytes.workerConcurrency,
         allowOptionalAi: admission.admitted.optionalAi,
+        displayEvidence: displayEvidenceOf(snapshot),
       }),
     );
     if (reconstruction === null) {
@@ -640,7 +665,8 @@ export function ScanPointCloudViewport({
       if (cancelled) return;
       tsdfCache.set(fingerprint, settingsKey, result);
       setTsdfMesh(result);
-      onMeshReadyRef.current?.(snapshot, result.trianglePositions, result.voxelSizeMeters);
+      onMeshReadyRef.current?.(snapshot, drawnTriangles(result));
+      logDisplayCopy(result, fingerprint);
       /* Several bounded events instead of one long record the client log would cut (TASK 11); the pieces share the scan fingerprint. */
       for (const { event, fields } of tsdfDiagnosticEvents(result as unknown as TsdfDiagnosticsResult, {
         scan: fingerprint, certifiedPoints: snapshot.tsdfPointCount, roundTripMs: performance.now() - started, settings: settingsKey,
@@ -659,37 +685,11 @@ export function ScanPointCloudViewport({
     };
   }, [admission.admitted.optionalAi, admission.admitted.tsdfReconstruction, admission.bytes.workerConcurrency, display.mesh, postScanGeneration, snapshot, tsdfCache, tsdfClient]);
 
-  /* What is drawn is a cleaned, lighter copy; `tsdfMesh` stays the reconstruction. Until the copy is ready the reconstruction itself is shown. */
-  const [drawnMesh, setDrawnMesh] = useState<{ source: Float32Array; positions: Float32Array } | null>(null);
-  const evidenceRef = useRef(snapshot);
-  evidenceRef.current = snapshot;
-  useEffect(() => {
-    if (tsdfMesh === null || tsdfMesh.trianglePositions.length === 0) return undefined;
-    let cancelled = false;
-    const source = tsdfMesh.trianglePositions;
-    const scan = evidenceRef.current;
-    const started = performance.now();
-    void buildDisplayMesh(source, tsdfMesh.voxelSizeMeters, {
-      measured: scan.positions.subarray(0, scan.pointCount * 3),
-      freeAir: scan.freeAirPositions,
-      freeAirVoxelMeters: fineOccupancyVoxelSizeMeters(scan),
-    }).then((drawn) => {
-      if (cancelled) return;
-      setDrawnMesh({ source, positions: drawn.trianglePositions });
-      clientDiagnostics.info('SCAN_DISPLAY_MESH', {
-        sourceTriangles: source.length / 9, drawnTriangles: drawn.trianglePositions.length / 9, simplified: drawn.simplified,
-        removedIslands: drawn.removedIslands, removedIslandTriangles: drawn.removedIslandTriangles, filledHoles: drawn.filledHoles,
-        refusedHoles: drawn.refusedHoles, buildMs: Math.round(performance.now() - started),
-      });
-    }).catch((error: unknown) => { if (!cancelled) clientDiagnostics.warn('SCAN_DISPLAY_MESH_FAILED', error); });
-    return () => { cancelled = true; };
-  }, [tsdfMesh]);
-
   const meshPositions = useMemo(
     () => tsdfMesh === null
       ? new Float32Array(0)
-      : toViewportPositions(drawnMesh?.source === tsdfMesh.trianglePositions ? drawnMesh.positions : tsdfMesh.trianglePositions, prepared.centerX, prepared.centerY, prepared.centerZ),
-    [drawnMesh, prepared.centerX, prepared.centerY, prepared.centerZ, tsdfMesh],
+      : toViewportPositions(drawnTriangles(tsdfMesh), prepared.centerX, prepared.centerY, prepared.centerZ),
+    [prepared.centerX, prepared.centerY, prepared.centerZ, tsdfMesh],
   );
 
   const fingerprint = displayFingerprint(display); const modeLabel = scanModeLabel(mode, locale);

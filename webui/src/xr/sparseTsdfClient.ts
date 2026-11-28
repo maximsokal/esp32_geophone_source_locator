@@ -1,5 +1,6 @@
 import { clientDiagnostics } from '../data/clientDiagnostics';
 import { deviceComputeProfilePromise } from './deviceComputeProfile';
+import type { DisplayEvidence } from './meshDisplayCleanup';
 import {
   assessMeshReconstructionPreflight,
   type MeshReconstructionPreflight,
@@ -21,18 +22,24 @@ export interface SparseTsdfReconstructInput {
   maxTriangles?: number;
 }
 
-interface ResultMessage {
-  type: 'result';
-  requestId: number;
-  epoch: number;
-  result: SparseTsdfMesh;
-}
+type WorkerReply = { requestId: number; epoch: number } & (
+  | { type: 'result'; result: SparseTsdfMesh }
+  | { type: 'display-result'; display: NonNullable<SparseTsdfMesh['display']> }
+  | { type: 'display-error'; error: string }
+);
 
 interface Pending {
   id: number;
   epoch: number;
-  resolve: (result: SparseTsdfMesh) => void;
+  resolve: (reply: WorkerReply) => void;
   reject: (reason?: unknown) => void;
+}
+
+export interface SparseTsdfReconstructOptions {
+  postScanWorkerBudget?: number;
+  allowOptionalAi?: boolean;
+  /** Asks for the drawn copy too (result.display). The arrays are handed over to the worker: pass copies. */
+  displayEvidence?: DisplayEvidence;
 }
 
 const MAX_AI_REJECT_FRACTION = 0.20;
@@ -174,7 +181,47 @@ export class SparseTsdfMeshClient {
 
   async reconstruct(
     input: SparseTsdfReconstructInput,
-    options: { postScanWorkerBudget?: number; allowOptionalAi?: boolean } = {},
+    options: SparseTsdfReconstructOptions = {},
+  ): Promise<SparseTsdfMesh> {
+    const reconstruction = this.reconstructMesh(input, options);
+    const generation = this.generation;                        /* taken after the call: it has just started this request's generation */
+    const mesh = await reconstruction;
+    if (options.displayEvidence === undefined || mesh.trianglePositions.length === 0) return mesh;
+    return this.withDisplayCopy(mesh, options.displayEvidence, generation);
+  }
+
+  /** The drawn copy is built in the reconstruction worker, never on this thread. Without it the mesh is still the result. */
+  private async withDisplayCopy(mesh: SparseTsdfMesh, evidence: DisplayEvidence, generation: number): Promise<SparseTsdfMesh> {
+    const superseded = (): Error => new Error('Sparse TSDF reconstruction superseded while the drawn copy was built.');
+    if (generation !== this.generation) throw superseded();
+    try {
+      const reply = await this.request(
+        (requestId) => ({ type: 'display', requestId, trianglePositions: mesh.trianglePositions, voxelSizeMeters: mesh.voxelSizeMeters, evidence }),
+        [...new Set([evidence.measured.buffer, evidence.freeAir.buffer])],          /* the mesh is copied, not transferred: it stays here */
+      );
+      if (generation !== this.generation) throw superseded();
+      if (reply.type === 'display-result') return { ...mesh, display: reply.display };
+      return { ...mesh, displayError: reply.type === 'display-error' ? reply.error : 'unexpected worker reply' };
+    } catch (error) {
+      if (generation !== this.generation) throw error;          /* cancelled or replaced */
+      this.discardWorker();                                    /* the worker itself failed */
+      return { ...mesh, displayError: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private request(message: (requestId: number) => Record<string, unknown>, transfer: Transferable[]): Promise<WorkerReply> {
+    const id = this.nextRequestId++;
+    const worker = this.ensureWorker();
+    return new Promise((resolve, reject) => {
+      this.pending = { id, epoch: this.epoch, resolve, reject };
+      try { worker.postMessage(message(id), transfer); }
+      catch (error) { this.pending = null; reject(error); }
+    });
+  }
+
+  private async reconstructMesh(
+    input: SparseTsdfReconstructInput,
+    options: SparseTsdfReconstructOptions,
   ): Promise<SparseTsdfMesh> {
     this.cancel('Sparse TSDF reconstruction superseded by a newer request.');
     const generation = ++this.generation;
@@ -320,29 +367,26 @@ export class SparseTsdfMeshClient {
       return result;
     }
 
-    const id = this.nextRequestId++;
-    const worker = this.ensureWorker();
-    return new Promise((resolve, reject) => {
-      this.pending = { id, epoch, resolve, reject };
-      const transfer: Transferable[] = [
-        reconstructionInput.positions.buffer,
-        reconstructionInput.normals.buffer,
-        reconstructionInput.confidence.buffer,
-      ];
-      if (reconstructionInput.freeSpacePositions !== undefined) transfer.push(reconstructionInput.freeSpacePositions.buffer);
-      worker.postMessage({
-        type: 'reconstruct',
-        requestId: id,
-        positions: reconstructionInput.positions,
-        normals: reconstructionInput.normals,
-        confidence: reconstructionInput.confidence,
-        voxelSizeMeters: reconstructionInput.voxelSizeMeters,
-        freeSpacePositions: reconstructionInput.freeSpacePositions,
-        freeSpaceVoxelSizeMeters: reconstructionInput.freeSpaceVoxelSizeMeters,
-        maxInputPoints: reconstructionInput.maxInputPoints,
-        maxTriangles: reconstructionInput.maxTriangles,
-      }, transfer);
-    });
+    const transfer: Transferable[] = [
+      reconstructionInput.positions.buffer,
+      reconstructionInput.normals.buffer,
+      reconstructionInput.confidence.buffer,
+    ];
+    if (reconstructionInput.freeSpacePositions !== undefined) transfer.push(reconstructionInput.freeSpacePositions.buffer);
+    const reply = await this.request((requestId) => ({
+      type: 'reconstruct',
+      requestId,
+      positions: reconstructionInput.positions,
+      normals: reconstructionInput.normals,
+      confidence: reconstructionInput.confidence,
+      voxelSizeMeters: reconstructionInput.voxelSizeMeters,
+      freeSpacePositions: reconstructionInput.freeSpacePositions,
+      freeSpaceVoxelSizeMeters: reconstructionInput.freeSpaceVoxelSizeMeters,
+      maxInputPoints: reconstructionInput.maxInputPoints,
+      maxTriangles: reconstructionInput.maxTriangles,
+    }), transfer);
+    if (reply.type !== 'result') throw new Error('Sparse TSDF worker answered a reconstruction with something else.');
+    return reply.result;
   }
 
   reset(): void {
@@ -356,12 +400,7 @@ export class SparseTsdfMeshClient {
     this.resetPending(reason);
     this.preflightClient.reset(reason);
     this.parallelDirectional.reset(reason);
-    if (this.worker !== null) {
-      this.worker.removeEventListener('message', this.handleMessage);
-      this.worker.removeEventListener('error', this.handleError);
-      this.worker.terminate();
-      this.worker = null;
-    }
+    this.discardWorker();
     if (releaseOptionalAi && optionalMonocularPrior.isEnabled) void optionalMonocularPrior.releaseMemory();
   }
 
@@ -369,12 +408,15 @@ export class SparseTsdfMeshClient {
     this.cancel('Sparse TSDF worker disposed.');
     this.preflightClient.dispose();
     this.parallelDirectional.dispose();
-    if (this.worker !== null) {
-      this.worker.removeEventListener('message', this.handleMessage);
-      this.worker.removeEventListener('error', this.handleError);
-      this.worker.terminate();
-      this.worker = null;
-    }
+    this.discardWorker();
+  }
+
+  private discardWorker(): void {
+    if (this.worker === null) return;
+    this.worker.removeEventListener('message', this.handleMessage);
+    this.worker.removeEventListener('error', this.handleError);
+    this.worker.terminate();
+    this.worker = null;
   }
 
   private ensureWorker(): Worker {
@@ -393,15 +435,15 @@ export class SparseTsdfMeshClient {
     this.pending = null;
   }
 
-  private readonly handleMessage = (event: MessageEvent<ResultMessage>): void => {
+  private readonly handleMessage = (event: MessageEvent<WorkerReply>): void => {
     const message = event.data;
     const pending = this.pending;
     if (
-      message?.type !== 'result' || pending === null ||
+      pending === null || (message?.type !== 'result' && message?.type !== 'display-result' && message?.type !== 'display-error') ||
       message.requestId !== pending.id || message.epoch !== pending.epoch || message.epoch !== this.epoch
     ) return;
     this.pending = null;
-    pending.resolve(message.result);
+    pending.resolve(message);
   };
 
   private readonly handleError = (event: ErrorEvent): void => {

@@ -6,7 +6,7 @@ export interface GraphicsJournal {
   contexts: { id: number; connected: boolean; lost: boolean; losses: number; restores: number;
     draws: number; colors: number; created: Record<string, number>; deleted: Record<string, number>;
     invalidated: Record<string, number>; live: number; listeners: number }[];
-  workers: { url: string; active: boolean; posts: number; messages: number; errors: number; requests: string[]; responses: string[]; triangles: number[] }[];
+  workers: { url: string; active: boolean; posts: number; messages: number; errors: number; requests: string[]; responses: string[]; triangles: number[]; drawn: number[] }[];
 }
 
 /** Observe native allocations/events; every wrapped call still executes in Chromium. */
@@ -108,12 +108,13 @@ export function installGraphicsProbe() {
   const NativeWorker = window.Worker;
   window.Worker = new Proxy(NativeWorker, { construct(target, args: [string | URL, WorkerOptions?]) {
     const worker = Reflect.construct(target, args) as Worker;
-    const entry = { url: String(args[0]), active: true, posts: 0, messages: 0, errors: 0, requests: [] as string[], responses: [] as string[], triangles: [] as number[] };
+    const entry = { url: String(args[0]), active: true, posts: 0, messages: 0, errors: 0, requests: [] as string[], responses: [] as string[], triangles: [] as number[], drawn: [] as number[] };
     workers.push(entry);
     add.call(worker, 'message', (event: Event) => {
       const data = (event as MessageEvent).data;
       entry.messages++; entry.responses.push(String(data?.type));
       if (typeof data?.result?.triangleCount === 'number') entry.triangles.push(data.result.triangleCount);
+      if (data?.type === 'display-result' && data.display?.simplified === true) entry.drawn.push(data.display.trianglePositions.length / 9);
     });
     add.call(worker, 'error', () => { entry.errors++; });
     const post = worker.postMessage.bind(worker);

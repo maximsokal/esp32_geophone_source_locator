@@ -9,6 +9,9 @@
  * least recently used first, so holding one more scan can never grow memory without limit (the post-scan memory budget is tight on phones).
  */
 export interface TsdfFingerprintSource {
+  /** All measured points: they decide which loose pieces the cached drawn copy keeps. */
+  positions?: Float32Array;
+  pointCount?: number;
   tsdfPositions: Float32Array;
   tsdfNormals: Float32Array;
   tsdfCoverageConfidence: Float32Array;
@@ -39,6 +42,7 @@ export function tsdfGeometryFingerprint(source: TsdfFingerprintSource): string {
   hashFloats(state, source.tsdfNormals);
   hashFloats(state, source.tsdfCoverageConfidence);
   hashFloats(state, source.freeAirPositions);
+  if (source.positions !== undefined) hashFloats(state, source.positions.subarray(0, (source.pointCount ?? source.positions.length / 3) * 3));
   hashFloats(state, new Float32Array([source.voxelSizeMeters, source.tsdfPointCount, source.occupancyVoxelSizeMeters ?? 0, source.occupancyFineVoxelSizeMeters ?? 0]));
   return `${source.tsdfPointCount}:${state[0].toString(16)}${state[1].toString(16)}`;
 }

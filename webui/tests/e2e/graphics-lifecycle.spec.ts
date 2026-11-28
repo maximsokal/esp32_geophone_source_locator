@@ -36,6 +36,8 @@ for (const locale of ['en', 'uk'] as const) test.describe(locale, () => {
         await expect.poll(async () => (await journal(page)).workers.filter(worker => worker.requests.includes('reconstruct') && worker.triangles.some(count => count > 0)).length,
           { timeout: 20_000, message: 'Actual emitted TSDF Worker finishes; no synchronous substitute' }).toBeGreaterThan(0);
         await expect(page.locator('.scan-mesh-overlay')).not.toHaveAttribute('data-mesh-quality', 'pending');
+        await expect.poll(async () => (await journal(page)).workers.some(worker => worker.requests.includes('display') && worker.drawn.some(count => count > 0)),
+          { timeout: 20_000, message: 'the drawn copy is built and thinned by meshoptimizer inside the emitted reconstruction Worker' }).toBe(true);
         const context = (await journal(page)).contexts.filter(value => value.connected).at(-1)!;
         await expect.poll(async () => (await journal(page)).contexts[context.id].draws).toBeGreaterThan(context.draws);
       }
@@ -155,6 +157,9 @@ test('switching Mesh -> Search volume -> Mesh -> Quality -> Search volume -> Sur
     { timeout: 20_000, message: 'first Mesh reconstruction finishes' }).toBeGreaterThan(0);
   const first = await reconstructs();
   expect(first, 'the first Mesh view did reconstruct (the page may already have started it on open)').toBeGreaterThanOrEqual(1);
+  const copies = async () => (await journal(page)).workers.reduce((sum, worker) => sum + worker.requests.filter(type => type === 'display').length, 0);
+  await expect.poll(copies, { timeout: 20_000, message: 'the drawn copy of the first reconstruction' }).toBeGreaterThanOrEqual(1);
+  const firstCopies = await copies();
   /* Search volume is the only mode that hides the Mesh layer (Quality and Surface keep it), so it is the switch that used to drop the result. */
   for (const mode of ['volume', 'mesh', 'quality', 'volume', 'surface', 'mesh']) {
     await page.locator(`#mode-${mode}`).click();
@@ -163,6 +168,7 @@ test('switching Mesh -> Search volume -> Mesh -> Quality -> Search volume -> Sur
   }
   await expect(page.locator('.scan-mesh-overlay')).not.toHaveAttribute('data-mesh-quality', 'pending');
   expect(await reconstructs(), 'no worker reconstruct request after the first one').toBe(first);
+  expect(await copies(), 'the drawn copy is cached with the mesh: never built again').toBe(firstCopies);
   await page.locator('#mount').click();
   await released(page);
 });
