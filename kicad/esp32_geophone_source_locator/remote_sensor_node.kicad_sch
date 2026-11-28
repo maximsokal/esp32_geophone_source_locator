@@ -1004,7 +1004,7 @@
 			(embedded_fonts no)
 		)
 		(symbol "Diploma_Custom:XIAO_nRF54L15"
-			(power local)
+			
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -4155,78 +4155,8 @@
 			)
 		)
 	)
-	(global_label "USB_D+"
-		(shape bidirectional)
-		(at 213.36 24.13 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "800b20d9-31d6-4519-8f59-a3bb97a3bd03")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 213.36 12.4135 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D+" ""
-			(at 217.2018 24.13 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "USB_D-"
-		(shape bidirectional)
-		(at 208.28 24.13 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "abb360f3-7642-4b6e-aded-343021e510c9")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 208.28 12.4135 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D-" ""
-			(at 212.1218 24.13 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(label "REMOTE_USB_D+" (at 213.36 24.13 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "800b20d9-31d6-4519-8f59-a3bb97a3bd03"))
+	(label "REMOTE_USB_D-" (at 208.28 24.13 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "abb360f3-7642-4b6e-aded-343021e510c9"))
 	(global_label "GEO1_N"
 		(shape passive)
 		(at 38.1 30.48 0)

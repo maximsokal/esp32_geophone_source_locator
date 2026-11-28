@@ -826,7 +826,7 @@
 			(embedded_fonts no)
 		)
 	(symbol "XIAO_nRF54L15"
-			(power local)
+			
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
