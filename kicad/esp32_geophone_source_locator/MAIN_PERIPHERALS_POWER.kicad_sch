@@ -3018,12 +3018,7 @@
 		)
 		(uuid "7b3e1abb-c063-47ae-a605-5a3524c9c47d")
 	)
-	(junction
-		(at 91.44 156.21)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "0342d01d-c72b-4210-a73b-c1b3414c5afe")
-	)
+	
 	(junction
 		(at 38.1 62.23)
 		(diameter 0)
@@ -3054,24 +3049,14 @@
 		(color 0 0 0 0)
 		(uuid "685e16d4-2579-4421-a92c-dec18c1a4a6e")
 	)
-	(junction
-		(at 91.44 161.29)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "863a9e56-1bd8-4c8e-a740-c73b6fcba52c")
-	)
+	
 	(junction
 		(at 54.61 85.09)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "8c5c265c-1dad-408d-8c9d-c6594eec7db5")
 	)
-	(junction
-		(at 36.83 143.51)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8fe32664-f48e-4908-a4c8-5f16d93a712a")
-	)
+	
 	(junction
 		(at 190.5 31.75)
 		(diameter 0)
@@ -3108,12 +3093,7 @@
 		(color 0 0 0 0)
 		(uuid "c73b1444-0d87-43b2-8486-f8080443638e")
 	)
-	(junction
-		(at 36.83 173.99)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "d35ae0f2-82e4-4fba-b05d-8747c8010516")
-	)
+	
 	(junction
 		(at 190.5 52.07)
 		(diameter 0)
@@ -3172,10 +3152,7 @@
 		(at 123.19 34.29)
 		(uuid "7d9b22c7-d0be-4ed3-bcde-0302595e248f")
 	)
-	(no_connect
-		(at 181.61 92.71)
-		(uuid "96462c18-9601-4a19-bdd4-e4a1768d7056")
-	)
+	
 	(no_connect
 		(at 82.55 34.29)
 		(uuid "b034940b-f45d-4c93-b229-09fe9b685e3b")
@@ -3330,16 +3307,7 @@
 	)
 	
 	
-	(wire
-		(pts
-			(xy 212.09 97.79) (xy 212.09 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "456f250e-e7b2-4fa9-a363-6eccdd0440a8")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 34.29) (xy 200.66 36.83)
@@ -3350,16 +3318,7 @@
 		)
 		(uuid "576b8b3e-5cb1-4b42-8fd3-dd059a9ad04a")
 	)
-	(wire
-		(pts
-			(xy 194.31 92.71) (xy 194.31 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5b5f2723-6492-45a2-a747-1904f615388a")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 44.45) (xy 190.5 44.45)
@@ -3401,16 +3360,7 @@
 		(uuid "781fdd08-4cb2-4228-a5c2-b647bbd3fc74")
 	)
 	
-	(wire
-		(pts
-			(xy 210.82 107.95) (xy 212.09 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7d8d324c-badd-409e-84fd-a52d9357bf45")
-	)
+	
 	(wire
 		(pts
 			(xy 54.61 85.09) (xy 54.61 97.79)
@@ -3451,16 +3401,7 @@
 		)
 		(uuid "8a992c66-9211-4382-9be9-48c907414c16")
 	)
-	(wire
-		(pts
-			(xy 196.85 97.79) (xy 212.09 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8b18e59e-29dc-48a0-9e87-9ff409600c65")
-	)
+	
 	(wire
 		(pts
 			(xy 190.5 44.45) (xy 176.53 44.45)
@@ -3545,16 +3486,7 @@
 		)
 		(uuid "c30659c5-2d0a-472a-8a12-7089752c0ae4")
 	)
-	(wire
-		(pts
-			(xy 194.31 107.95) (xy 200.66 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c522d688-6cff-4a0f-bf27-cc3689938bf7")
-	)
+	
 	(wire
 		(pts
 			(xy 38.1 60.96) (xy 38.1 62.23)
@@ -3597,16 +3529,7 @@
 		)
 		(uuid "e4b84e45-b2a4-42e7-9250-a8084051c8c6")
 	)
-	(wire
-		(pts
-			(xy 196.85 92.71) (xy 196.85 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e6fe15bc-066f-4539-b02d-595a0e6ac17c")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 41.91) (xy 190.5 41.91)
@@ -4160,42 +4083,7 @@
 			)
 		)
 	)
-	(global_label "POWER_BUTTON"
-		(shape input)
-		(at 189.23 109.22 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "8fb683d9-bb82-47dd-b1b1-e1f1d7464e5a")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 189.23 126.8404 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "POWER_BUTTON" ""
-			(at 193.0718 109.22 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+	
 	(global_label "SPI_MOSI"
 		(shape input)
 		(at 101.6 101.6 270)
@@ -7726,5 +7614,23 @@
 
 	(text "MAIN BMP280 module: ESP32 I2C GPIO9 SDA / GPIO10 SCL, 3.3V supply as shown." (at 22.86 146.05 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000004"))
 	(text "SD PROD589: VCC = ESP32_5V. DAT378 modules: SYS_5V_SW after Pololu." (at 22.86 152.4 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000005"))
-	(text "GPIO21 POWER_BUTTON: active high, internal pulls disabled. External sense wiring still requires physical confirmation." (at 166.37 116.84 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000006"))
+	
+
+	(no_connect (at 194.31 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000001"))
+	(no_connect (at 196.85 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000002"))
+	(label "BUTTON_ON_5V" (at 181.61 92.71 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000003"))
+	(label "UPS_5V_OUT" (at 200.66 107.95 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000004"))
+	(label "BUTTON_ON_5V" (at 210.82 107.95 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000005"))
+	(label "BUTTON_ON_5V" (at 237.49 97.79 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000006"))
+	(wire (pts (xy 237.49 97.79) (xy 237.49 101.6)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000007"))
+	(symbol (lib_id "Device:R") (at 237.49 105.41 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72900-4e68-4ed2-9aa1-000000000008") (property "Reference" "R205" (at 240.03 104.14 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "10k" (at 240.03 106.68 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72900-4e68-4ed2-9aa1-000000000009")) (pin "2" (uuid "a1b72900-4e68-4ed2-9aa1-00000000000a")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R205") (unit 1)))))
+	(wire (pts (xy 237.49 109.22) (xy 237.49 114.3)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000b"))
+	(wire (pts (xy 237.49 114.3) (xy 237.49 119.38)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000c"))
+	(wire (pts (xy 237.49 114.3) (xy 245.11 114.3)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000d"))
+	(junction (at 237.49 114.3) (diameter 0) (color 0 0 0 0) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000e"))
+	(global_label "POWER_BUTTON" (shape output) (at 245.11 114.3 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000f") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 245.11 114.3 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(symbol (lib_id "Device:R") (at 237.49 123.19 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72900-4e68-4ed2-9aa1-000000000010") (property "Reference" "R206" (at 240.03 121.92 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "20k" (at 240.03 124.46 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72900-4e68-4ed2-9aa1-000000000011")) (pin "2" (uuid "a1b72900-4e68-4ed2-9aa1-000000000012")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R206") (unit 1)))))
+	(wire (pts (xy 237.49 127) (xy 237.49 130.81)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000013"))
+	(global_label "GND" (shape passive) (at 237.49 130.81 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000014") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 237.49 130.81 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(text "Previously measured 2026-09-03: VIN -> button -> ON; 10k / 20k divider -> GPIO21 ~3.3V. Verify unchanged hardware; no new wiring implied." (at 166.37 137.16 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000015"))
 )
