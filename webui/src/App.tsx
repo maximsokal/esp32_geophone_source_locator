@@ -1360,19 +1360,21 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
         });
         void clientDiagnostics.flush();
         if (sessionId === null && workflowScanSettled(state)) void onScanSaved?.();
+        /* each of the voxel records names the state of BOTH derivatives */
+        const voxels = { occupancy: state.occupancy, preview: state.preview };
         if (state.occupancy === 'ready') {
-          clientDiagnostics.info('SCAN_OCCUPANCY_SAVED', { objectId, sessionId: scanSessionId });
+          clientDiagnostics.info('SCAN_OCCUPANCY_SAVED', { objectId, sessionId: scanSessionId, ...voxels });
         } else if (state.occupancy === 'failed' || state.occupancy === 'unavailable' || state.occupancy === 'stale') {
           clientDiagnostics.warn('SCAN_OCCUPANCY_SAVE_FAILED', {
-            objectId, sessionId: scanSessionId, error: state.occupancyError,
+            objectId, sessionId: scanSessionId, ...voxels, error: state.occupancyError,
           });
           void clientDiagnostics.flush();
         }
         if (state.preview === 'ready') {
-          clientDiagnostics.info('SCAN_VOXEL_PREVIEW_SAVED', { objectId, sessionId: scanSessionId });
+          clientDiagnostics.info('SCAN_VOXEL_PREVIEW_SAVED', { objectId, sessionId: scanSessionId, ...voxels });
         } else if (state.preview === 'failed' || state.preview === 'unavailable' || state.preview === 'stale') {
           clientDiagnostics.warn('SCAN_VOXEL_PREVIEW_SAVE_FAILED', {
-            objectId, sessionId: scanSessionId, error: state.previewError,
+            objectId, sessionId: scanSessionId, ...voxels, error: state.previewError,
           });
           void clientDiagnostics.flush();
         }

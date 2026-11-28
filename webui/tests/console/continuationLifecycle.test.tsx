@@ -337,6 +337,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(worker.request.options.seed).toEqual(lock.transform);
     await act(async () => { processContinuationWorkerMessage(worker.request, { postMessage: (message) => worker.send(message) }); });
     await flush();
+    const saveLog = vi.spyOn(clientDiagnostics, 'info');
     await act(async () => { h.props.onTagRegistrationResult(null, true); });
     await flush();
     expect(h.outcomes.map((o) => [o.state, o.code])).toEqual([['success', 'merged']]);
@@ -347,6 +348,12 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(stored.pointCount, 'the new area was added').toBeGreaterThan(saved.pointCount * 1.2);
     expect(stored.bounds!.max[0]).toBeGreaterThan(2.2);
     expect((h.viewportProps.snapshot as ScanPointCloudSnapshot).pointCount).toBe(stored.pointCount);
+    /* the ordinary save names the state of BOTH voxel derivatives in each of its voxel records (phone run 2026-11-28 15:17 had neither) */
+    await vi.waitFor(() => expect(saveLog.mock.calls.filter((call) => /^SCAN_(OCCUPANCY|VOXEL_PREVIEW)_SAVED$/.test(String(call[0]))).length).toBeGreaterThanOrEqual(2));
+    for (const call of saveLog.mock.calls.filter((entry) => /^SCAN_(OCCUPANCY|VOXEL_PREVIEW)_SAVED$/.test(String(entry[0])))) {
+      expect(call[1], String(call[0])).toMatchObject({ objectId: 'OBJ', occupancy: 'ready', preview: 'ready' });
+    }
+    saveLog.mockRestore();
     /* every point of the merged scan lies on one of the three surfaces: nothing was placed in the wrong frame */
     let worst = 0;
     for (let i = 0; i < stored.pointCount; i += 1) {
