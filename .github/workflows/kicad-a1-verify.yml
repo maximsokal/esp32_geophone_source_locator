@@ -15,22 +15,60 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Run official KiCad 10 CLI
+      - name: Run official KiCad 10 CLI with standard library tables
         shell: bash
         run: |
           set -eu
           mkdir -p kicad-verification
           image=ghcr.io/kicad/kicad:10.0.7-full
           docker pull "$image"
-          docker run --rm --entrypoint kicad-cli "$image" version
-          set +e
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work --entrypoint kicad-cli "$image" sch erc --severity-all --exit-code-violations --output kicad-verification/erc.rpt kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
-          erc_status=$?
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work --entrypoint kicad-cli "$image" sch export netlist --format kicadxml --output kicad-verification/project.xml kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
-          net_status=$?
-          set -e
-          if test -f kicad-verification/erc.rpt; then cat kicad-verification/erc.rpt; fi
-          echo "ERC_EXIT=$erc_status NETLIST_EXIT=$net_status"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/kicad-config -v "$PWD:/work" -w /work --entrypoint /bin/bash "$image" -c '
+            set -eu
+            mkdir -p "$XDG_CONFIG_HOME/kicad/10.0"
+            for t in sym-lib-table fp-lib-table; do
+              src=$(find /usr/share/kicad -type f -name "$t" -print -quit)
+              test -n "$src"
+              cp "$src" "$XDG_CONFIG_HOME/kicad/10.0/$t"
+              echo "Global library table: $src"
+            done
+            kicad-cli version
+            set +e
+            kicad-cli sch erc --severity-all --exit-code-violations --output kicad-verification/erc.rpt kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+            erc_status=$?
+            kicad-cli sch export netlist --format kicadxml --output kicad-verification/project.xml kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+            net_status=$?
+            set -e
+            if test -f kicad-verification/erc.rpt; then cat kicad-verification/erc.rpt; fi
+            echo "ERC_EXIT=$erc_status NETLIST_EXIT=$net_status"
+            echo "$erc_status $net_status" > kicad-verification/status.txt
+            test "$net_status" -eq 0
+          '
+      - name: Inspect actual exported netlist
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee kicad-verification/netlist-check.txt
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          file = Path("kicad-verification/project.xml")
+          if not file.exists():
+              raise SystemExit("NETLIST MISSING")
+          root = ET.parse(file).getroot()
+          comps = root.findall("./components/comp")
+          print("Components:", len(comps))
+          for c in comps:
+              lib = c.find("libsource")
+              if lib is not None and ("AD7606" in lib.get("part", "") or "ESP32-S3-DevKitC" in lib.get("part", "") or "PB2_A1" in lib.get("part", "")):
+                  print("TARGET COMPONENT:", c.get("ref"), lib.attrib)
+          for n in root.findall("./nets/net"):
+              name = n.get("name", "")
+              if name.lstrip("/").startswith(("AD7606_", "ADC_CH", "PB2_UART_")) or name == "GND":
+                  members = [(p.get("ref"), p.get("pin"), p.get("pinfunction"), p.get("pintype")) for p in n.findall("node")]
+                  if name == "GND":
+                      members = [m for m in members if m[0] in {"U5", "U22", "J101", "J102"}]
+                  print(name, members)
+          PY
+          read -r erc_status net_status < kicad-verification/status.txt
           test "$net_status" -eq 0
           test "$erc_status" -eq 0
       - uses: actions/upload-artifact@v4
