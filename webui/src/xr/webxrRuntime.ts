@@ -259,6 +259,10 @@ export const TAG_CAPTURE_WIDTH=1280;
 export const TAG_CAPTURE_HEIGHT=720;
 const TAG_CAPTURE_READBACK_REQUIRED='High-resolution tag capture requires non-blocking WebGL2 readback.';
 const VISUAL_EVIDENCE_INTERVAL_MS=760;
+/* RGB guidance is read only for depth frames to come: while one was accepted lately, or the camera has moved since the last RGB frame (a new depth frame follows movement). */
+const RGB_IDLE_AFTER_MS=1000;
+const RGB_MOVED_METERS=0.01;
+const RGB_MOVED_COSINE=Math.cos(2*Math.PI/180);
 const PLANE_GUIDANCE_INTERVAL_MS=350;
 
 const initialRuntimeState:WebXrRuntimeState={
@@ -377,6 +381,7 @@ export class WebXrRuntime{
   private readonly coverageCompositionBuffers={positions:new Float32Array(0),confidence:new Float32Array(0)};
   /* How often the periodic live tasks run: their measured cost, the scheduler's sustained pressure and the fusion's backlog (adaptiveCadence.ts). */
   private readonly computeScheduler=liveComputeScheduler;
+  private lastAcceptedDepthMs=Number.NEGATIVE_INFINITY;private lastRgbPose:Float32Array|null=null;
   /** The count of accepted depth frames when the points of the latest live mesh were asked for. */
   private liveMeshInputFrame=-1;
   private readonly meshCadence=new AdaptiveCadence(LIVE_MESH_CADENCE);private readonly coverageCadence=new AdaptiveCadence(COVERAGE_CADENCE);private readonly tagCadence=new AdaptiveCadence(TAG_CADENCE);
@@ -637,7 +642,7 @@ export class WebXrRuntime{
     this.finalSnapshot=null;this.evidenceEpoch+=1;this.evidenceFrozen=false;this.frozenVisualEvidenceFrames=0;this.frameFaultCounts.clear();this.loggedFrameFaults.clear();this.frameFaultedGeneration=null;this.pointCloud.reset();this.keyframeSelector.reset();this.manualPoints.reset();this.operatorEdges.reset();this.performanceProfiler.reset();this.meshCadence.reset();this.coverageCadence.reset();this.tagCadence.reset();this.coverageWorkerMs=0;resetXrGuidanceRegistry();resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();
     this.hasLatestProjection=false;this.explicitStopRequested=false;this.scanPaused=false;this.originResetPaused=false;this.depthSensingPausedByApp=false;this.frameCount=0;this.lastUiUpdateMs=0;this.fusionLostFrames=0;
     this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.lastLightEstimateMs=Number.NEGATIVE_INFINITY;this.lastClientTelemetryMs=Number.NEGATIVE_INFINITY;
-    this.lastRgbCaptureMs=Number.NEGATIVE_INFINITY;this.lastVisualEvidenceMs=Number.NEGATIVE_INFINITY;this.lastPlaneGuidanceMs=Number.NEGATIVE_INFINITY;this.depthFrameCount=0;this.sampledDepthFrames=0;this.pointCloudVersion=0;
+    this.lastAcceptedDepthMs=Number.NEGATIVE_INFINITY;this.lastRgbPose=null;this.lastRgbCaptureMs=Number.NEGATIVE_INFINITY;this.lastVisualEvidenceMs=Number.NEGATIVE_INFINITY;this.lastPlaneGuidanceMs=Number.NEGATIVE_INFINITY;this.depthFrameCount=0;this.sampledDepthFrames=0;this.pointCloudVersion=0;
     this.depthWidth=null;this.depthHeight=null;this.depthFailureReported=false;this.depthReadyLogged=false;this.depthEnabled=false;this.motionRejectedFrames=0;this.motionState=null;
     this.motionQuality=0;this.linearSpeedMetersPerSecond=0;this.angularSpeedRadiansPerSecond=0;this.linearAccelerationMetersPerSecond2=0;
     this.coverageGuideActive=false;this.coverageGuideRenderPoints=0;this.coverageVisibleCells=0;this.coverageReadyCells=0;this.coverageTotalCells=0;
@@ -836,13 +841,24 @@ export class WebXrRuntime{
     if(guidance===null)return;setLatestRgbGuidance(guidance);this.rgbGuidanceAvailable=true;this.rgbGuidanceWidth=guidance.width;this.rgbGuidanceHeight=guidance.height;
   }
 
-  private captureRgbGuidance(time:number,view:XrViewLike):void{
+  /** Whether a new RGB frame would have a reader: a depth frame to be fused with it. Paired by pose as before (rgbGuidanceMatchesView). */
+  private rgbGuidanceWanted(time:number,view:XrViewLike):boolean{
+    if(this.scanPaused||this.originResetPaused)return false;
+    const last=this.lastRgbPose;
+    if(last===null||time-this.lastAcceptedDepthMs<=RGB_IDLE_AFTER_MS)return true;
+    const now=view.transform.matrix;
+    if(Math.hypot(now[12]-last[12],now[13]-last[13],now[14]-last[14])>RGB_MOVED_METERS)return true;
+    return now[8]*last[8]+now[9]*last[9]+now[10]*last[10]<RGB_MOVED_COSINE;
+  }
+
+  private captureRgbGuidance(time:number,view:XrViewLike,deferred=false):void{
     const capture=this.cameraCapture;if(capture===null)return;
     // WebGL2 PBO readback is polled every RAF with timeout=0, independently of
     // the lower capture cadence. This avoids both GPU stalls and a 520 ms
     // artificial delivery delay.
     try{this.acceptRgbGuidance(capture.pollReady());}catch(error){this.disableCameraGuidance('rgb',error,'rgb-camera-readback');return;}
-    if(this.cameraBinding===null||view.camera==null||time-this.lastRgbCaptureMs<RGB_CAPTURE_INTERVAL_MS)return;this.lastRgbCaptureMs=time;
+    /* `deferred`: the tag frame was read this XR frame; RGB takes the next one, so one frame never pays for both. */
+    if(deferred||this.cameraBinding===null||view.camera==null||time-this.lastRgbCaptureMs<RGB_CAPTURE_INTERVAL_MS||!this.rgbGuidanceWanted(time,view))return;this.lastRgbCaptureMs=time;this.lastRgbPose=Float32Array.from(view.transform.matrix);
     try{this.acceptRgbGuidance(capture.capture(this.cameraBinding,view,time));}
     catch(error){this.disableCameraGuidance('rgb',error,'rgb-camera-capture');}
   }
@@ -856,11 +872,12 @@ export class WebXrRuntime{
     for(let index=0;index<listeners.length;index+=1)listeners[index](values[index]);
   }
 
-  private captureTagGuidance(time:number,view:XrViewLike):void{
-    if(this.evidenceFrozen||this.originResetPaused||!this.tagCaptureEnabled)return;
-    const capture=this.tagCameraCapture;if(capture===null)return;
-    try{this.acceptTagFrame(capture.pollReadyTag());}catch(error){this.disableCameraGuidance('tag',error,'tag-camera-readback');return;}
-    if(this.cameraBinding===null||view.camera==null||time-this.lastTagCaptureMs<this.tagCadence.intervalMs(time,this.cadenceLoad()))return;
+  /** True when a new tag frame was read from the camera in this XR frame. */
+  private captureTagGuidance(time:number,view:XrViewLike):boolean{
+    if(this.evidenceFrozen||this.originResetPaused||!this.tagCaptureEnabled)return false;
+    const capture=this.tagCameraCapture;if(capture===null)return false;
+    try{this.acceptTagFrame(capture.pollReadyTag());}catch(error){this.disableCameraGuidance('tag',error,'tag-camera-readback');return false;}
+    if(this.cameraBinding===null||view.camera==null||time-this.lastTagCaptureMs<this.tagCadence.intervalMs(time,this.cadenceLoad()))return false;
     this.lastTagCaptureMs=time;
     /* The capture target follows the camera image aspect (same pixel budget), so tags are not stretched. */
     const wanted=tagCaptureSizeFor(view.camera.width,view.camera.height);
@@ -868,12 +885,12 @@ export class WebXrRuntime{
       try{
         const gl=this.gl;if(gl===null)throw new Error('No WebGL context for the tag capture.');
         const next=new RawCameraGuidanceCapture(gl,wanted.width,wanted.height);
-        if(!isTagReadbackPerformanceSafe(next.tagReadbackMode)){next.dispose();this.disableCameraGuidance('tag',new Error('Non-blocking readback is unavailable at the camera-matched tag capture size.'),'tag-camera-resize');return;}
+        if(!isTagReadbackPerformanceSafe(next.tagReadbackMode)){next.dispose();this.disableCameraGuidance('tag',new Error('Non-blocking readback is unavailable at the camera-matched tag capture size.'),'tag-camera-resize');return false;}
         capture.dispose();this.tagCameraCapture=next;
         clientDiagnostics.info('XR_TAG_CAPTURE_RESIZED',{fromWidth:this.tagCaptureWidth,fromHeight:this.tagCaptureHeight,width:wanted.width,height:wanted.height,cameraWidth:view.camera.width,cameraHeight:view.camera.height});void clientDiagnostics.flush();
         this.tagCaptureWidth=wanted.width;this.tagCaptureHeight=wanted.height;
       }catch(error){this.disableCameraGuidance('tag',error,'tag-camera-resize');}
-      return;
+      return false;
     }
     if(!this.tagGeometryLogged){
       /* Once per session: does the camera image share the aspect/FOV of the view the pose maths assumes? A mismatch would offset anchored tags. */
@@ -886,6 +903,7 @@ export class WebXrRuntime{
     }
     try{this.acceptTagFrame(capture.captureTag(this.cameraBinding,view,time));}
     catch(error){this.disableCameraGuidance('tag',error,'tag-camera-capture');}
+    return true;
   }
 
   private captureNativePlaneGuidance(time:number,frame:XrFrameLike,referenceSpace:XrReferenceSpaceLike):void{
@@ -1015,7 +1033,7 @@ export class WebXrRuntime{
       if(step.action==='deferred')return;
       if(decision.kind==='keyframe')this.maybeRecordVisualEvidence(time,decision.keyframeId,view);
       const context:DepthFusionFrameContext={keyframeId:decision.keyframeId,evidenceKeyframe:decision.kind==='keyframe',frameWeight:decision.frameWeight,cameraProjectPosition:projectCameraPosition(pose)};
-      const fusionStarted=performance.now();const outcome=this.pointCloud.submitFrame(depth,depthGeometry(depth,view),context,this.state.depthDataFormat as WebXrDepthDataFormat,time);this.performanceProfiler.record('fusion',performance.now()-fusionStarted);if(outcome==='accepted')this.sampledDepthFrames+=1;else this.pointCloud.captureRefused(step,this.keyframeSelector);this.refreshCoverageGuide(time);
+      const fusionStarted=performance.now();const outcome=this.pointCloud.submitFrame(depth,depthGeometry(depth,view),context,this.state.depthDataFormat as WebXrDepthDataFormat,time);this.performanceProfiler.record('fusion',performance.now()-fusionStarted);if(outcome==='accepted'){this.sampledDepthFrames+=1;this.lastAcceptedDepthMs=time;}else this.pointCloud.captureRefused(step,this.keyframeSelector);this.refreshCoverageGuide(time);
     }catch(error){if(!this.depthFailureReported){this.depthFailureReported=true;const message=`Depth access failed: ${errorText(error)}`;clientDiagnostics.error('XR_DEPTH_ACCESS_FAILED',message);this.publish({depthError:message});}}
   }
 
@@ -1046,8 +1064,8 @@ export class WebXrRuntime{
       const pose=frame.getViewerPose(referenceSpace);
       faultClass='xr-frame-body';
       if(pose!==null&&pose.views.length>0){const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
-        const rgbStarted=performance.now();this.captureRgbGuidance(time,view);const tagStarted=performance.now();this.captureTagGuidance(time,view);
-        this.performanceProfiler.record('rgbCapture',tagStarted-rgbStarted);this.performanceProfiler.record('tagCapture',performance.now()-tagStarted);}
+        const tagStarted=performance.now();const tagRead=this.captureTagGuidance(time,view);const rgbStarted=performance.now();this.captureRgbGuidance(time,view,tagRead);
+        this.performanceProfiler.record('tagCapture',rgbStarted-tagStarted);this.performanceProfiler.record('rgbCapture',performance.now()-rgbStarted);}
       this.frameCount+=1;this.updateLightEstimate(time,frame);
       if(pose!==null&&!this.scanPaused){this.captureDepth(time,frame,pose);
         /* The meshes write their pixels directly (no blending), saved scan first, so the live one wins where they overlap; the guide points go on top. */

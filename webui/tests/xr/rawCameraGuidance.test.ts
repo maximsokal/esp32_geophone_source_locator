@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import * as rgbGuidance from '../../src/xr/rgbDepthGuidance';
+import { guidanceFrameOf } from '../../src/xr/depthFusionCore';
+import { flipRowsInPlace } from '../../src/xr/fiducial/tagFrameRows';
 import { RawCameraGuidanceCapture, type XrCameraViewLike } from '../../src/xr/rawCameraGuidance';
 import { TagDetectorClient } from '../../src/xr/fiducial/tagDetectorClient';
 import { TAG_CAPTURE_HEIGHT, TAG_CAPTURE_WIDTH, WebXrRuntime } from '../../src/xr/webxrRuntime';
@@ -154,10 +156,77 @@ function view(): XrCameraViewLike {
   };
 }
 
+describe('RGB guidance: maps computed where they are read', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const pixels = Uint8Array.from({ length: 32 * 18 * 4 }, (_, index) => (index * 37 + (index >> 5)) % 256);
+  const pose = { projectionMatrix: Float32Array.from({ length: 16 }, (_, index) => index), worldFromView: Float32Array.from({ length: 16 }, (_, index) => 2 * index) };
+
+  it('the XR-thread frame computes nothing until a map is read, and then exactly what was computed before', () => {
+    const before = rgbGuidance.buildRgbDepthGuidanceFrame(pixels, 32, 18, 32, 18, 'bottom-left', 5);
+    const builder = vi.spyOn(rgbGuidance, 'buildRgbDepthGuidanceFrameFromLuma');
+    const frame = rgbGuidance.lazyRgbDepthGuidanceFrame(pixels, 32, 18, 5, pose);
+    expect([frame.width, frame.height, frame.capturedAtMs, frame.sourceRgbaBottomUp, frame.worldFromView]).toEqual([32, 18, 5, pixels, pose.worldFromView]);
+    expect(rgbGuidance.rgbGuidanceMatchesView(frame, pose.worldFromView)).toBe(true);
+    expect(builder).not.toHaveBeenCalled();
+    expect({ luma: frame.luma, edgeStrength: frame.edgeStrength, gradientX: frame.gradientX, gradientY: frame.gradientY, rgba: frame.rgba })
+      .toEqual({ luma: before.luma, edgeStrength: before.edgeStrength, gradientX: before.gradientX, gradientY: before.gradientY, rgba: before.rgba });
+  });
+
+  it('the fusion computes from the pixels the very maps the XR thread used to send', () => {
+    const before = rgbGuidance.buildRgbDepthGuidanceFrame(pixels, 32, 18, 32, 18, 'bottom-left', 9);
+    const frame = guidanceFrameOf({ width: 32, height: 18, rgbaBottomUp: pixels, ...pose }, 9);
+    const { rgba: _rgba, ...maps } = before;
+    expect(frame).toEqual({ ...maps, ...pose });
+  });
+});
+
+describe('camera reads of one XR frame', () => {
+  const pose = (x: number, yawDegrees = 0): XrCameraViewLike => {
+    const yaw = (yawDegrees * Math.PI) / 180;
+    return { ...view(), transform: { matrix: new Float32Array([Math.cos(yaw), 0, -Math.sin(yaw), 0, 0, 1, 0, 0, Math.sin(yaw), 0, Math.cos(yaw), 0, x, 0, 0, 1]) } };
+  };
+  function rgbRig() {
+    const runtime = new WebXrRuntime();
+    const capture = { pollReady: vi.fn(() => null), capture: vi.fn(() => null) };
+    const internal = runtime as unknown as { cameraBinding: unknown; cameraCapture: unknown; lastAcceptedDepthMs: number; captureRgbGuidance: (time: number, view: XrCameraViewLike, deferred?: boolean) => void };
+    internal.cameraBinding = {}; internal.cameraCapture = capture;
+    return { runtime, internal, capture };
+  }
+
+  it('RGB waits one frame when the tag frame was read, and is still polled', async () => {
+    const { runtime, internal, capture } = rgbRig();
+    internal.captureRgbGuidance(1000, pose(0), true);
+    expect(capture.capture).not.toHaveBeenCalled();
+    expect(capture.pollReady).toHaveBeenCalledTimes(1);
+    internal.captureRgbGuidance(1033, pose(0), false);
+    expect(capture.capture).toHaveBeenCalledTimes(1);
+    internal.cameraCapture = null;
+    await runtime.dispose();
+  });
+
+  it('no RGB while no depth frame comes and the camera rests; it is read again as soon as the camera moves or a depth frame is accepted', async () => {
+    const { runtime, internal, capture } = rgbRig();
+    internal.captureRgbGuidance(1000, pose(0));                       /* the first one */
+    for (let time = 1600; time < 6000; time += 600) internal.captureRgbGuidance(time, pose(0.004, 1));
+    expect(capture.capture, 'resting: 4 mm and 1 degree of hand shake read nothing').toHaveBeenCalledTimes(1);
+    internal.captureRgbGuidance(6000, pose(0.02));
+    expect(capture.capture, 'moved 2 cm').toHaveBeenCalledTimes(2);
+    internal.captureRgbGuidance(6600, pose(0.02, 4));
+    expect(capture.capture, 'turned 4 degrees').toHaveBeenCalledTimes(3);
+    internal.lastAcceptedDepthMs = 7000;
+    internal.captureRgbGuidance(7200, pose(0.02, 4));
+    expect(capture.capture, 'depth frames are being fused: the pair stays fresh').toHaveBeenCalledTimes(4);
+    internal.captureRgbGuidance(9000, pose(0.02, 4));
+    expect(capture.capture).toHaveBeenCalledTimes(4);
+    internal.cameraCapture = null;
+    await runtime.dispose();
+  });
+});
+
 describe('RawCameraGuidanceCapture tag path', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('delivers top-left owned RGBA and matrices without invoking the generic guidance builder', () => {
+  it('delivers the readback rows as they are, with the matrices, without the guidance builder; the worker flip gives the same bytes as before', () => {
     const width = 960; const height = 540; const source = new Uint8Array(width * height * 4);
     for (let index = 0; index < source.length; index += 1) source[index] = index % 251;
     const fake = fakeGl(source); const capture = new RawCameraGuidanceCapture(fake.gl, width, height);
@@ -168,12 +237,21 @@ describe('RawCameraGuidanceCapture tag path', () => {
 
     expect(builder).not.toHaveBeenCalled();
     expect(frame).not.toBeNull();
-    expect(frame).toMatchObject({ width, height, capturedAtMs: 441, rgbaOwnership: 'owned' });
+    expect(frame).toMatchObject({ width, height, capturedAtMs: 441, rgbaOwnership: 'owned', rowOrder: 'bottom-up' });
     expect(frame!.cameraPosition).toEqual([1.25,2,3]);
     expect(frame!.cameraForward.map((axis)=>Object.is(axis,-0)?0:axis)).toEqual([0,0,-1]);
     expect(frame!.rgba.byteOffset).toBe(0); expect(frame!.rgba.byteLength).toBe(width * height * 4);
     const oldOutput = rgbGuidance.buildRgbDepthGuidanceFrame(source, width, height, width, height, 'bottom-left', 441).rgba!;
-    expect(frame!.rgba).toEqual(oldOutput);
+    expect(Buffer.from(frame!.rgba).equals(Buffer.from(source)), 'the XR thread does not reorder the rows').toBe(true);
+    const turned = frame!.rgba.slice();
+    flipRowsInPlace(turned, width, height);
+    expect(Buffer.from(turned).equals(Buffer.from(oldOutput)), 'the detector sees the bytes it saw before: poses are unchanged').toBe(true);
+    for (const odd of [3, 1]) {                                                       /* an odd number of rows keeps the middle one */
+      const small = Uint8Array.from({ length: 2 * odd * 4 }, (_, index) => index);
+      const expected = rgbGuidance.buildRgbDepthGuidanceFrame(small.slice(), 2, odd, 2, odd, 'bottom-left', 0).rgba!;
+      flipRowsInPlace(small, 2, odd);
+      expect(small).toEqual(expected);
+    }
     expect(Array.from(frame!.projectionMatrix)).toEqual(Array.from(input.projectionMatrix!));
     expect(Array.from(frame!.worldFromView)).toEqual(Array.from(input.transform!.matrix));
     expect(fake.drawRasterStates).toEqual([{ blend: false, depth: false, scissor: false, cull: false, stencil: false, colorMask: [true, true, true, true], depthMask: true }]);
@@ -227,12 +305,14 @@ describe('RawCameraGuidanceCapture tag path', () => {
     renderer.dispose();
   });
 
-  it('makes one owned RGBA copy and transfers that buffer directly to the detector', async () => {
+  it('reads each frame straight into a buffer of its own and transfers exactly that buffer to the detector', async () => {
     const fake = fakeGl(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]));
     const capture = new RawCameraGuidanceCapture(fake.gl, 2, 2);
     const frame = capture.captureTag({ getCameraImage: () => ({ id: 'copy-budget-camera' } as WebGLTexture) }, view(), 13)!;
     expect(fake.readbackTargets).toHaveLength(1);
-    expect(frame.rgba.buffer).not.toBe(fake.readbackTargets[0].buffer);
+    expect(frame.rgba, 'no second copy: the pixels were read into the transferred buffer').toBe(fake.readbackTargets[0]);
+    const next = capture.captureTag({ getCameraImage: () => ({ id: 'copy-budget-camera' } as WebGLTexture) }, view(), 14)!;
+    expect(next.rgba.buffer, 'the transferred buffer of one frame is never reused for the next').not.toBe(frame.rgba.buffer);
 
     const listeners = new Map<string, Set<(event: any) => void>>();
     const messages: { message: any; transfer?: Transferable[] }[] = [];
@@ -246,6 +326,7 @@ describe('RawCameraGuidanceCapture tag path', () => {
     const pending = client.detect(frame);
     const request = messages.find((item) => item.message.type === 'detect')!;
     expect(request.message.rgba).toBe(frame.rgba);
+    expect(request.message.rowOrder).toBe('bottom-up');
     expect(request.transfer).toEqual([frame.rgba.buffer]);
     for (const listener of listeners.get('message') ?? []) listener({ data: { type: 'result', requestId: request.message.requestId, epoch: request.message.epoch, detections: [] } });
     await expect(pending).resolves.toMatchObject({ detections: [] });

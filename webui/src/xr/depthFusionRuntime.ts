@@ -147,7 +147,11 @@ export class RuntimeFusion {
     const guidance = fresh !== null && rgbGuidanceMatchesView(fresh, geometry.worldFromView) ? fresh : null;
     if (context.evidenceKeyframe && guidance !== null && optionalMonocularPrior.isEnabled) optionalMonocularPrior.stagePostScan?.(guidance, prepareCpuDepthSampler(depth, dataFormat).sampler);
     const packet: FusionGuidancePacket | null = guidance === null ? null : {
-      width: guidance.width, height: guidance.height, luma: guidance.luma, edgeStrength: guidance.edgeStrength, gradientX: guidance.gradientX, gradientY: guidance.gradientY,
+      width: guidance.width, height: guidance.height,
+      /* reading the maps here would compute them on the XR thread: the pixels go to the fusion as they are */
+      ...(guidance.sourceRgbaBottomUp === undefined
+        ? { luma: guidance.luma, edgeStrength: guidance.edgeStrength, gradientX: guidance.gradientX, gradientY: guidance.gradientY }
+        : { rgbaBottomUp: guidance.sourceRgbaBottomUp }),
       ...(guidance.projectionMatrix === undefined ? {} : { projectionMatrix: guidance.projectionMatrix }),
       ...(guidance.worldFromView === undefined ? {} : { worldFromView: guidance.worldFromView }),
     };

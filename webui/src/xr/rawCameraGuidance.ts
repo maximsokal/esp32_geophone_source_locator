@@ -1,5 +1,5 @@
 import {
-  buildRgbDepthGuidanceFrame,
+  lazyRgbDepthGuidanceFrame,
   type RgbDepthGuidanceFrame,
 } from './rgbDepthGuidance';
 import { NonBlockingRgbaReadback } from './webGlPixelReadback';
@@ -122,45 +122,24 @@ function buildGuidance(
   width: number,
   height: number,
 ): RgbDepthGuidanceFrame {
-  const guidance = buildRgbDepthGuidanceFrame(
-    pixels,
-    width,
-    height,
-    width,
-    height,
-    'bottom-left',
-    metadata.capturedAtMs,
-  );
-  if (metadata.projectionMatrix !== undefined && metadata.worldFromView !== undefined) {
-    return {
-      ...guidance,
-      projectionMatrix: metadata.projectionMatrix,
-      worldFromView: metadata.worldFromView,
-    };
-  }
-  return guidance;
+  /* one copy out of the reused readback buffer; the maps are computed where they are read */
+  return lazyRgbDepthGuidanceFrame(pixels.slice(), width, height, metadata.capturedAtMs, metadata);
 }
 
 /**
- * Make the single owned RGBA copy needed by the worker transfer. readPixels is
- * bottom-left-origin; the AprilTag detector consumes top-left-origin rows.
+ * The frame handed to the AprilTag worker. `rgba` must be a buffer of its own (it is transferred); its rows stay as readPixels wrote them, bottom first,
+ * and the worker turns them over.
  */
 function buildTagFrame(
-  pixels: Uint8Array,
+  rgba: Uint8Array,
   metadata: CameraReadbackMetadata,
   width: number,
   height: number,
 ): TagCameraFrame | null {
   if (metadata.projectionMatrix === undefined || metadata.worldFromView === undefined ||
       metadata.cameraPosition === undefined || metadata.cameraForward === undefined) return null;
-  const rowBytes = width * 4;
-  const rgba = new Uint8Array(rowBytes * height);
-  for (let y = 0; y < height; y += 1) {
-    const sourceOffset = (height - 1 - y) * rowBytes;
-    rgba.set(pixels.subarray(sourceOffset, sourceOffset + rowBytes), y * rowBytes);
-  }
   return {
-    width, height, rgba, capturedAtMs: metadata.capturedAtMs,
+    width, height, rgba, rowOrder: 'bottom-up', capturedAtMs: metadata.capturedAtMs,
     projectionMatrix: metadata.projectionMatrix, worldFromView: metadata.worldFromView,
     cameraPosition: metadata.cameraPosition, cameraForward: metadata.cameraForward,
     rgbaOwnership: 'owned',
@@ -304,9 +283,12 @@ export class RawCameraGuidanceCapture {
   /** Drain the tag readback ring without building luma, Sobel, or gradient planes. */
   pollReadyTag(): TagCameraFrame | null {
     if (this.disposed || this.asyncReadback === null) return null;
-    const ready = this.asyncReadback.poll();
+    const ready = this.asyncReadback.poll(this.freshTagBuffer);
     return ready === null ? null : buildTagFrame(ready.pixels, ready.metadata, this.width, this.height);
   }
+
+  /* the finished readback is written straight into the buffer that goes to the worker: no second copy */
+  private readonly freshTagBuffer = (): Uint8Array => new Uint8Array(this.width * this.height * 4);
 
   capture(
     binding: XrWebGlBindingLike,
@@ -376,7 +358,7 @@ export class RawCameraGuidanceCapture {
     const metadata = captureMetadata(view, capturedAtMs);
 
     try {
-      const ready = this.asyncReadback?.poll() ?? null;
+      const ready = this.asyncReadback?.poll(this.freshTagBuffer) ?? null;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
       gl.viewport(0, 0, this.width, this.height);
       gl.useProgram(this.program);
@@ -397,8 +379,9 @@ export class RawCameraGuidanceCapture {
         this.asyncReadback.enqueue(metadata);
         return ready === null ? null : buildTagFrame(ready.pixels, ready.metadata, this.width, this.height);
       }
-      gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, this.pixels);
-      return buildTagFrame(this.pixels, metadata, this.width, this.height);
+      const owned = this.freshTagBuffer();
+      gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, owned);
+      return buildTagFrame(owned, metadata, this.width, this.height);
     } finally {
       restoreWebGlState(gl, this.positionLocation, previous);
       restoreWebGlRasterState(gl, previousRaster);

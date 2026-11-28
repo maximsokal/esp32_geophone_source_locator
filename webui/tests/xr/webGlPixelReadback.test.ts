@@ -79,6 +79,28 @@ function fakeWebGl2() {
 }
 
 describe('NonBlockingRgbaReadback', () => {
+  it('writes a finished frame straight into a destination asked for only then, leaving its own buffer alone', () => {
+    const fake = fakeWebGl2();
+    const readback = new NonBlockingRgbaReadback<string>(fake.gl, 2, 1, 2);
+    fake.setNextPixels([1, 2, 3, 4, 5, 6, 7, 8]);
+    readback.enqueue('a');
+    let asked = 0;
+    const own: Uint8Array[] = [];
+    const destination = (): Uint8Array => { asked += 1; const buffer = new Uint8Array(8); own.push(buffer); return buffer; };
+    expect(readback.poll(destination)).toBeNull();
+    expect(asked, 'nothing is allocated for a frame that is not ready').toBe(0);
+    fake.signal(0);
+    const result = readback.poll(destination)!;
+    expect(result.pixels).toBe(own[0]);
+    expect(Array.from(result.pixels)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    fake.setNextPixels([9, 9, 9, 9, 9, 9, 9, 9]);
+    readback.enqueue('b');
+    fake.signal(1);
+    expect(readback.poll()!.pixels).not.toBe(own[0]);
+    expect(Array.from(own[0]), 'a later frame does not overwrite a handed-out one').toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    readback.dispose();
+  });
+
   it('never reads CPU pixels or queries GL binding state while an old fence is unsignalled', () => {
     const fake = fakeWebGl2();
     const ring = new NonBlockingRgbaReadback<{ frame: number }>(fake.gl, 2, 1, 2);

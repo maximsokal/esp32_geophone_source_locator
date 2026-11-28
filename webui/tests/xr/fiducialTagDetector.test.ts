@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AR } from '../../src/xr/fiducial/jsAruco2';
 import { refineTagCorners, type PixelQuad } from '../../src/xr/fiducial/cornerRefine';
@@ -177,5 +177,29 @@ describe('subpixel tag corner refinement', () => {
     const refined = refineTagCorners(raw, rgba, width, height);
     expect(cornersError(refined, truth)).toBeLessThan(cornersError(raw, truth));
     expect(cornersError(refined, truth)).toBeLessThan(0.3);
+  });
+});
+
+describe('the tag worker and the camera rows as the GPU delivers them', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /* one fresh worker module per frame, so both runs use the same detection pass */
+  async function inWorker(rgba: Uint8Array, rowOrder: 'top-down' | 'bottom-up') {
+    let handle: (event: { data: unknown }) => void = () => undefined;
+    const posted: Array<{ detections: unknown[] }> = [];
+    vi.resetModules();
+    vi.stubGlobal('self', { addEventListener: (_type: string, listener: typeof handle) => { handle = listener; }, postMessage: (message: { detections: unknown[] }) => posted.push(message) });
+    await import('../../src/xr/fiducial/tagDetector.worker');
+    handle({ data: { type: 'reset', epoch: 3 } });
+    handle({ data: { type: 'detect', requestId: 1, epoch: 3, width: WIDTH, height: HEIGHT, capturedAtMs: 0, rgba, rowOrder } });
+    return posted[0].detections;
+  }
+
+  it('a bottom-row-first frame gives exactly the detections of the same picture top row first (identical corners, so identical poses)', async () => {
+    const { rgba } = renderTag(2, 0.45, 20);
+    const bottomUp = new Uint8Array(rgba.length);
+    for (let row = 0; row < HEIGHT; row += 1) bottomUp.set(rgba.subarray(row * WIDTH * 4, (row + 1) * WIDTH * 4), (HEIGHT - 1 - row) * WIDTH * 4);
+    const expected = await inWorker(rgba.slice(), 'top-down');
+    expect(expected.length, 'the synthetic tag is found, or the test proves nothing').toBeGreaterThan(0);
+    expect(await inWorker(bottomUp, 'bottom-up')).toEqual(expected);
   });
 });

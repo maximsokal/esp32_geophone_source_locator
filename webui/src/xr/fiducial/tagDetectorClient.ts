@@ -12,6 +12,8 @@ export interface TagCameraFrame {
   worldFromView: ArrayLike<number>;
   /** The RGBA buffer is a fresh, top-left-origin readback owned by this frame. */
   rgbaOwnership?: 'owned';
+  /** 'bottom-up': the rows are as the GPU read them, and the tag worker turns them over. Absent: top row first. */
+  rowOrder?: 'top-down' | 'bottom-up';
 }
 
 export interface DetectedAprilTagFrame {
@@ -70,7 +72,7 @@ export class TagDetectorClient {
         projectionMatrix: Float32Array.from(frame.projectionMatrix),
         worldFromView: Float32Array.from(frame.worldFromView), resolve, reject,
       });
-      this.worker!.postMessage({ type: 'detect', requestId, epoch: this.epoch, width: frame.width, height: frame.height, capturedAtMs: frame.capturedAtMs, rgba }, [rgba.buffer]);
+      this.worker!.postMessage({ type: 'detect', requestId, epoch: this.epoch, width: frame.width, height: frame.height, capturedAtMs: frame.capturedAtMs, rgba, rowOrder: frame.rowOrder ?? 'top-down' }, [rgba.buffer]);
     });
   }
 

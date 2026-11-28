@@ -14,6 +14,8 @@ export interface RgbDepthGuidanceFrame {
   gradientX: Int8Array;
   gradientY: Int8Array;
   capturedAtMs: number;
+  /** The camera pixels as read from the GPU (bottom row first), for a frame whose maps are computed where they are read. */
+  sourceRgbaBottomUp?: Uint8Array;
 }
 
 export interface PhysicalDepthSampler {
@@ -209,6 +211,33 @@ export function buildRgbDepthGuidanceFrame(
     capturedAtMs,
   );
   return { ...frame, rgba: normalizedRgba };
+}
+
+/**
+ * A guidance frame whose maps (luma, edges, gradients) are computed only if someone on this thread reads them. On the XR thread usually nobody does: the
+ * depth-fusion worker gets the pixels and computes the same maps from them. `pixels` must not change afterwards.
+ */
+export function lazyRgbDepthGuidanceFrame(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+  capturedAtMs: number,
+  pose: { projectionMatrix?: Float32Array; worldFromView?: Float32Array } = {},
+): RgbDepthGuidanceFrame {
+  let built: RgbDepthGuidanceFrame | null = null;
+  const full = (): RgbDepthGuidanceFrame => (built ??= buildRgbDepthGuidanceFrame(pixels, width, height, width, height, 'bottom-left', capturedAtMs));
+  return {
+    width,
+    height,
+    capturedAtMs,
+    sourceRgbaBottomUp: pixels,
+    ...(pose.projectionMatrix === undefined || pose.worldFromView === undefined ? {} : { projectionMatrix: pose.projectionMatrix, worldFromView: pose.worldFromView }),
+    get luma() { return full().luma; },
+    get rgba() { return full().rgba; },
+    get edgeStrength() { return full().edgeStrength; },
+    get gradientX() { return full().gradientX; },
+    get gradientY() { return full().gradientY; },
+  };
 }
 
 export function sampleRgbGuidance(

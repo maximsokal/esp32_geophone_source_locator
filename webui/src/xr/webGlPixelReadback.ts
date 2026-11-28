@@ -103,7 +103,7 @@ export class NonBlockingRgbaReadback<T> {
    * GPU commands execute in order, so if the oldest fence has not signalled yet,
    * checking newer slots cannot produce a useful earlier frame.
    */
-  poll(): PixelReadbackResult<T> | null {
+  poll(destination?: () => Uint8Array): PixelReadbackResult<T> | null {
     if (this.disposed) return null;
     let oldest: ReadbackSlot<T> | null = null;
     for (const slot of this.slots) {
@@ -125,8 +125,9 @@ export class NonBlockingRgbaReadback<T> {
     const previous = WebGlStateTracker.of(gl).pixelPackBuffer;
     try {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, oldest.buffer);
-      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.output);
-      return { pixels: this.output, metadata };
+      const pixels = destination === undefined ? this.output : destination();          /* asked only for a finished frame */
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+      return { pixels, metadata };
     } finally {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, previous);
       // A context-loss/readback error must not poison this slot forever.

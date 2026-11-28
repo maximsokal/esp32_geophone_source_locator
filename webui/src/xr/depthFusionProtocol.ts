@@ -10,10 +10,12 @@ import type { PortLike } from './depthFusionKeeper';
 export interface FusionGuidancePacket {
   width: number;
   height: number;
-  luma: Uint8Array;
-  edgeStrength: Uint8Array;
-  gradientX: Int8Array;
-  gradientY: Int8Array;
+  /** Either the camera pixels (bottom row first; the fusion computes the maps from them) or the maps themselves. */
+  rgbaBottomUp?: Uint8Array;
+  luma?: Uint8Array;
+  edgeStrength?: Uint8Array;
+  gradientX?: Int8Array;
+  gradientY?: Int8Array;
   projectionMatrix?: Float32Array;
   worldFromView?: Float32Array;
 }
