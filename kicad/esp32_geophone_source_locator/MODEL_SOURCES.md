@@ -43,3 +43,7 @@ Exact purchased products: AOC940 UPS (89 x 42 mm PCB outline, holder height pend
 - PBS33B_button_candidate: 5 colored solids; Candidate PBS-33B panel switch from earlier procurement; 12 mm mounting bore, other dimensions approximate. Actual external switch SKU not confirmed.
 
 22 types, 43 placements. Exact vendor STEP files for PocketBeagle A1 and Pololu are not yet installed. No clone or EVT file substituted. The AOC940 holder, N1M case and switch are approximations, not physical fit acceptance.
+
+## External components and package samples
+
+Added unmodified official KiCad STEP models with upstream blob IDs and license: 5 mm LED, DIN0207 axial resistor, and 0805 capacitor/resistor/LED. 19 LED and 19 resistor instances are package candidates (actual external package unconfirmed); the three 0805 samples are not additional physical parts. Current catalog: 27 types and 84 placements, including 3 package samples. No manufactured PCB or enclosure fit claim.

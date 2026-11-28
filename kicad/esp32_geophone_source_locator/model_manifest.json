@@ -313,6 +313,106 @@
       "kind": "compound",
       "quality": "detail_candidate",
       "bodyCount": 5
+    },
+    {
+      "id": "LED_D5_candidate",
+      "category": "passives",
+      "dims": [
+        6.2,
+        6.2,
+        12
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D5.0mm.step",
+      "note": "Generic 5 mm THT LED candidate; exact installed package and lens color not verified. Library color does not identify electrical function.",
+      "kind": "library_step",
+      "quality": "library_package_candidate",
+      "sourceBlob": "fa757a490e7bad27ec60e670bc0558d4219c48a7",
+      "offset": [
+        -1.27,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "category": "passives",
+      "dims": [
+        9,
+        3,
+        4
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Resistor_THT.3dshapes/R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal.step",
+      "note": "Generic DIN0207 axial resistor candidate; 330 ohm confirmed for MAIN status LEDs, REMOTE nominal values from schematic. Physical package/wattage not verified.",
+      "kind": "library_step",
+      "quality": "library_package_candidate",
+      "sourceBlob": "f31415efa62ff6d784504815923d1bfe8e2cdaf0",
+      "offset": [
+        -3.81,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "C_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        1.3
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+      "note": "Library package sample for existing assigned 0805 capacitors; not extra hardware or duplicate module internals.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "f6167ad807a7d5036a6c55ae86e5749114f82ec2",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "R_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        0.6
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+      "note": "Library package sample for existing assigned 0805 resistors; not extra hardware.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "56fa3aff63e34ff594185da0ba1ff2008a26646d",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "LED_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        1.3
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/LED_SMD.3dshapes/LED_0805_2012Metric.step",
+      "note": "Library package sample for D1 assigned 0805 LED; not an assertion that external status LEDs are 0805.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "46b48d90167fe4e6606c5a8a6660499fb0e3d8b7",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
     }
   ],
   "instances": [
@@ -756,6 +856,420 @@
       "y": 430,
       "schematic": [],
       "group": "MAIN_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME44",
+      "x": 180,
+      "y": 407,
+      "schematic": [
+        "D201"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME45",
+      "x": 180,
+      "y": 435,
+      "schematic": [
+        "R201"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME46",
+      "x": 193,
+      "y": 407,
+      "schematic": [
+        "D202"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME47",
+      "x": 193,
+      "y": 435,
+      "schematic": [
+        "R202"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME48",
+      "x": 206,
+      "y": 407,
+      "schematic": [
+        "D203"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME49",
+      "x": 206,
+      "y": 435,
+      "schematic": [
+        "R203"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME50",
+      "x": 219,
+      "y": 407,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME51",
+      "x": 219,
+      "y": 435,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME52",
+      "x": 232,
+      "y": 407,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME53",
+      "x": 232,
+      "y": 435,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME54",
+      "x": 245,
+      "y": 407,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME55",
+      "x": 245,
+      "y": 435,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME56",
+      "x": 258,
+      "y": 407,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME57",
+      "x": 258,
+      "y": 435,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME58",
+      "x": 271,
+      "y": 407,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME59",
+      "x": 271,
+      "y": 435,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME60",
+      "x": 284,
+      "y": 407,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME61",
+      "x": 284,
+      "y": 435,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME62",
+      "x": 297,
+      "y": 407,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME63",
+      "x": 297,
+      "y": 435,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME64",
+      "x": 180,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME65",
+      "x": 180,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME66",
+      "x": 193,
+      "y": 419,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME67",
+      "x": 193,
+      "y": 447,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME68",
+      "x": 206,
+      "y": 419,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME69",
+      "x": 206,
+      "y": 447,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME70",
+      "x": 219,
+      "y": 419,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME71",
+      "x": 219,
+      "y": 447,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME72",
+      "x": 232,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME73",
+      "x": 232,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME74",
+      "x": 245,
+      "y": 419,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME75",
+      "x": 245,
+      "y": 447,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME76",
+      "x": 258,
+      "y": 419,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME77",
+      "x": 258,
+      "y": 447,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME78",
+      "x": 271,
+      "y": 419,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME79",
+      "x": 271,
+      "y": 447,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME80",
+      "x": 284,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME81",
+      "x": 284,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "C_0805_sample",
+      "ref": "ME82",
+      "x": 190,
+      "y": 468,
+      "schematic": [
+        "C7",
+        "C302",
+        "C4",
+        "C6",
+        "C5"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    },
+    {
+      "id": "R_0805_sample",
+      "ref": "ME83",
+      "x": 210,
+      "y": 468,
+      "schematic": [
+        "R3"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    },
+    {
+      "id": "LED_0805_sample",
+      "ref": "ME84",
+      "x": 230,
+      "y": 468,
+      "schematic": [
+        "D1"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
     }
   ],
   "blocked": [
@@ -800,7 +1314,8 @@
     "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
     "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
     "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",
-    "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs."
+    "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs.",
+    "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance."
   ],
   "carrier": {
     "xmin": 10,

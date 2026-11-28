@@ -15,7 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate manifest and local model references
-        run: python3 kicad/esp32_geophone_source_locator/verify_model_catalog.py
+        run: |
+          python3 kicad/esp32_geophone_source_locator/verify_model_catalog.py
+          node kicad/esp32_geophone_source_locator/generate_model_recipes.mjs --check
       - name: Verify schematic and export the actual mechanical board
         shell: bash
         run: |
