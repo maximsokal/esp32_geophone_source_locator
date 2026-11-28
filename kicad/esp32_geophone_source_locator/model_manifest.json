@@ -34,14 +34,16 @@
       "id": "XIAO_nRF54L15",
       "category": "controllers",
       "dims": [
-        17.8,
-        21,
-        1.6
+        17.78,
+        25.7576,
+        4.8
       ],
-      "source": "https://www.seeedstudio.com/blog/2025/07/30/meet-seeed-studio-xiao-nrf54l15-sense-the-ultra-low-power-platform-with-multi-protocol-connectivity/",
-      "note": "Official XY; thickness nominal, detailed component geometry pending. Existing manufacturer PCB in repository.",
-      "kind": "box",
-      "quality": "outline_only"
+      "source": "https://github.com/maximsokal/esp32_geophone_source_locator/blob/main/kicad/202004288%3BXIAO%20nRF54L15%20v1.0_SCH%26PCB/XIAO%20nRF54l15.kicad_pcb",
+      "note": "Source PCB blob e6da89e5ac5c150002c689307f5b5aeaf94eb546, v1.0. Rounded board outline from U9 Edge.Cuts; top-side F.Fab body rectangles and source placement angles. Non-Sense candidate omits U7/U8 optional IMU/microphone. Package heights nominal where not encoded in footprint name; slots, castellations, pins, USB cavity and underside detail omitted. Not exact manufacturer STEP or validated fit.",
+      "kind": "compound",
+      "quality": "layout_derived_candidate",
+      "sourceBlob": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+      "bodyCount": 76
     },
     {
       "id": "Pololu_2808_LV",
@@ -694,7 +696,7 @@
     {
       "item": "XIAO nRF54L15",
       "url": "https://wiki.seeedstudio.com/xiao_nrf54l15_sense_getting_started/",
-      "status": "Official page links Sense STEP via GrabCAD; non-Sense model not established. Existing local vendor PCB can be exported separately."
+      "status": "Original manufacturer PCB in project parsed by blob SHA; layout-derived candidate model generated. Exact manufacturer non-Sense STEP still pending."
     },
     {
       "item": "ESP32-S3 DevKitC",
