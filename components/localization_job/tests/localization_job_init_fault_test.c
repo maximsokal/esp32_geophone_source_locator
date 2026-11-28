@@ -5,9 +5,20 @@
 #include <stdlib.h>
 
 #include "localization_job.h"
+#include "seismic_recorder_search_volume.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+
+/* Issue #50: the job asks the recording for its search volume; these tests never reach a run. */
+esp_err_t seismic_recorder_read_session_search_volume(const char *object_id, const char *session_id, double *horizontal_m, double *below_m)
+{
+    (void)object_id;
+    (void)session_id;
+    *horizontal_m = 0.0;
+    *below_m = 0.0;
+    return ESP_ERR_NOT_FOUND;
+}
 
 static unsigned s_sem_create_calls;
 static unsigned s_sem_delete_calls;

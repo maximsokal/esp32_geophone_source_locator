@@ -10,6 +10,7 @@
       "include_dirs": [
         "components/app_config/include",
         "tests/host/stubs/workflow_service",
+        "components/seismic_recorder/include",
         "components/localization_job/include",
         "components/localization_calculate/include",
         "components/geophone_events/include",
