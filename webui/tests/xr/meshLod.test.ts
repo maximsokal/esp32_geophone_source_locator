@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { surfaceMeshGeometry } from '../../src/components/ScanPointCloudViewport';
 import { indexTriangleSoup, type IndexedMesh } from '../../src/xr/meshIndex';
 import { DISPLAY_LOD_MAX_DEVIATION_VOXELS, DISPLAY_LOD_TOLERANCE_VOXELS, simplifyMeshForDisplay, type SimplifierModule } from '../../src/xr/meshLod';
+import { measureSelfIntersections } from '../../src/xr/directionalTsdf';
+import { analyzeMeshTopology } from '../../src/xr/meshRefine';
 
 type Point = [number, number, number];
 const VOXEL = 0.048;
@@ -84,14 +86,16 @@ describe('lossless indexed geometry', () => {
     expect(bits(expand(mesh))).toEqual(bits(soup));
   });
 
-  it('is what the viewport uploads: the same surface in under 40% of the bytes of the soup, without normals', () => {
+  it('is what the viewport uploads: the same surface in under 60% of the bytes of the soup, with unit vertex normals for the lit surface', () => {
     const soup = Float32Array.from(sheet(40, 30, flat(0)));
     const geometry = surfaceMeshGeometry(soup);
-    expect(Object.keys(geometry.attributes)).toEqual(['position']);
+    expect(Object.keys(geometry.attributes)).toEqual(['position', 'normal']);
+    const normals = geometry.attributes.normal.array as Float32Array;
+    for (let at = 0; at < normals.length; at += 3) expect(Math.hypot(normals[at], normals[at + 1], normals[at + 2])).toBeCloseTo(1, 5);
     const positions = geometry.attributes.position.array as Float32Array;
     const indices = geometry.index!.array as Uint16Array;
     expect(bits(expand({ positions, indices }))).toEqual(bits(soup));
-    expect(positions.byteLength + indices.byteLength).toBeLessThan(soup.byteLength * 0.4);
+    expect(positions.byteLength + normals.byteLength + indices.byteLength).toBeLessThan(soup.byteLength * 0.6);
     geometry.dispose();
   });
 });
@@ -102,6 +106,34 @@ const SURFACES = [
   { name: 'a floor meeting a wall', soup: () => [...sheet(20, 16, flat(0)), ...sheet(20, 16, (u, v) => [u * CELL, 0, v * CELL])] },
   { name: 'a wall 3 cm thick with a window through both faces', soup: () => [0, 0.03].flatMap((z) => sheet(20, 20, flat(z), (u, v) => u >= 7 && u < 12 && v >= 7 && v < 12)) },
 ];
+
+describe('thinning makes no new defect (phone run 2026-11-28 18:42: one crossing pair and one three-face edge came from the simplifier)', () => {
+  /* two wavy layers a millimetre or two apart: the quadric error lets their thinned faces pass through each other (18 to 379 pairs without the check) */
+  const layers = (gap: number, wave: number, amplitude: number): Float32Array => {
+    const at = (u: number, v: number): number => amplitude * Math.sin(u / wave) * Math.cos(v / (wave * 1.3));
+    const out: number[] = [];
+    for (const [du, dv, lift] of [[0, 0, 0], [0.0037, 0.0021, gap]]) {
+      const point = (i: number, j: number): number[] => { const u = i * 0.01 + du, v = j * 0.01 + dv; return [u, v, at(u, v) + lift]; };
+      for (let i = 0; i < 20; i += 1) for (let j = 0; j < 20; j += 1) out.push(...point(i, j), ...point(i + 1, j), ...point(i + 1, j + 1), ...point(i, j), ...point(i + 1, j + 1), ...point(i, j + 1));
+    }
+    return Float32Array.from(out);
+  };
+
+  it.each([[0.0025, 0.05, 0.008], [0.0025, 0.025, 0.004], [0.0025, 0.025, 0.015], [0.0012, 0.05, 0.008], [0.0006, 0.025, 0.015]])('layers %s m apart, wave %s, height %s', async (gap, wave, amplitude) => {
+    const input = layers(gap, wave, amplitude);
+    expect(measureSelfIntersections(input, 0.05).intersectingPairCount).toBe(0);
+    const { trianglePositions: output } = await simplifyMeshForDisplay(input, 0.05);
+    expect(measureSelfIntersections(output, 0.05).intersectingPairCount).toBe(0);
+    expect(analyzeMeshTopology(output, 1e-6).nonManifoldEdges).toBe(0);
+  });
+
+  it('still thins a mesh where only a few places would break', async () => {
+    const input = layers(0.0025, 0.05, 0.008);
+    const { trianglePositions: output, simplified } = await simplifyMeshForDisplay(input, 0.05);
+    expect(simplified).toBe(true);
+    expect(output.length).toBeLessThan(input.length / 2);
+  });
+});
 
 describe('the lighter copy for the scanner', () => {
   it.each(SURFACES)('$name: at most half the triangles, the same borders, the same surface', async ({ soup }) => {

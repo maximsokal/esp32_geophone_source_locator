@@ -348,6 +348,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
   const [registrationArtifact, setRegistrationArtifact] = useState<RegistrationArtifact | null>(null);
   const [display, setDisplay] = useState<ScanDisplayOptions>(() => displayForScanMode('quality'));
   const [scanMode, setScanMode] = useState<ScanMode | null>('quality');
+  const [meshWireframe, setMeshWireframe] = useState(false);
   const [viewCommand] = useState<ViewCommand>({
     preset: 'perspective',
     sequence: 0,
@@ -1701,6 +1702,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
             <button type="button" aria-pressed={display.unknownSpace} onClick={() => toggleDisplay('unknownSpace')}>{t('scan.layer.unknown')}</button>
             <button type="button" aria-pressed={display.manualPoints} onClick={() => toggleDisplay('manualPoints')}>{t('scan.layer.pins')}</button>
             <button type="button" aria-pressed={display.dimensions} onClick={() => toggleDisplay('dimensions')}>{t('scan.layer.dimensions')}</button>
+            <button type="button" aria-pressed={meshWireframe} disabled={!display.mesh} onClick={() => { setMeshWireframe(!meshWireframe); clientDiagnostics.info('SCAN_RESULT_LAYER_TOGGLE', { layer: 'wireframe', enabled: !meshWireframe }); }}>{t('scan.layer.wireframe')}</button>
           </div>
           </details>
         </section>
@@ -1766,6 +1768,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
               <ScanPointCloudViewport
                 snapshot={scanSnapshot}
                 onMeshReady={keepReferenceMesh}
+                meshWireframe={meshWireframe}
                 viewCommand={viewCommand}
                 display={display}
                 mode={scanMode}

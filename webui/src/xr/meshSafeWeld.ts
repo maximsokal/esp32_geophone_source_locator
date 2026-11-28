@@ -19,7 +19,7 @@ export interface SafeWeld {
 /* below this a triangle has no area: its third corner is within 0.1 mm of the line through the longest edge */
 const MIN_ALTITUDE_METERS = 1e-4;
 
-function hasNoArea(a: WeldPoint, b: WeldPoint, c: WeldPoint): boolean {
+export function hasNoArea(a: WeldPoint, b: WeldPoint, c: WeldPoint): boolean {
   const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
   const doubleArea = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
   const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]));

@@ -1,6 +1,7 @@
 import { clientDiagnostics } from '../data/clientDiagnostics';
 import { pointsFartherThan } from './meshDeviation';
 import { indexTriangleSoup } from './meshIndex';
+import { diagnoseMeshSelfIntersections, type MeshIntersectionTriangle } from './meshSelfIntersection';
 
 /**
  * The simplifier's error limit, in voxels. It is a quadric estimate, not a hard bound on the distance: on the
@@ -15,7 +16,7 @@ export const DISPLAY_LOD_TOLERANCE_VOXELS = 0.05;
  * and the copy is rebuilt.
  */
 export const DISPLAY_LOD_MAX_DEVIATION_VOXELS = 0.12;
-const DISPLAY_LOD_MAX_PASSES = 4;
+const DISPLAY_LOD_MAX_PASSES = 6;
 
 export type SimplifierModule = Pick<typeof import('meshoptimizer/simplifier'), 'MeshoptSimplifier'>;
 
@@ -40,6 +41,34 @@ function lockedVertices(indices: Uint32Array, vertexCount: number): Uint8Array {
   const locked = new Uint8Array(vertexCount);
   forEachEdge((key, a, b) => { if (uses.get(key)! > 2) { locked[a] = 1; locked[b] = 1; } });
   return locked;
+}
+
+/**
+ * The vertices where the thinned faces have a defect the input does not: a pair of crossing faces, or an edge of three or more faces. The quadric error
+ * says nothing about either (phone run 2026-11-28 18:42: one crossing pair and one such edge out of 11 thousand triangles).
+ */
+function defectVertices(positions: Float32Array, indices: Uint32Array, faces: Uint32Array, voxelSizeMeters: number): Set<number> {
+  const crossing = (list: Uint32Array): number[] => {
+    const triangles: MeshIntersectionTriangle[] = [];
+    const point = (vertex: number): [number, number, number] => [positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]];
+    for (let corner = 0; corner < list.length; corner += 3) {
+      const a = list[corner], b = list[corner + 1], c = list[corner + 2];
+      triangles.push({ vertices: [point(a), point(b), point(c)], keys: [a, b, c] });
+    }
+    const hits = diagnoseMeshSelfIntersections(triangles, new Int32Array(triangles.length), 1, voxelSizeMeters).triangleIntersectionHits;
+    const found: number[] = [];
+    for (let face = 0; face < triangles.length; face += 1) if (hits[face] > 0) found.push(face);
+    return found;
+  };
+  const broken = new Set<number>();
+  const after = crossing(faces);
+  if (after.length > 0 && after.length > crossing(indices).length) {
+    for (const face of after) for (let corner = 0; corner < 3; corner += 1) broken.add(faces[face * 3 + corner]);
+  }
+  const ambiguousBefore = lockedVertices(indices, positions.length / 3);
+  const ambiguousAfter = lockedVertices(faces, positions.length / 3);
+  for (let vertex = 0; vertex < ambiguousAfter.length; vertex += 1) if (ambiguousAfter[vertex] === 1 && ambiguousBefore[vertex] === 0) broken.add(vertex);
+  return broken;
 }
 
 /**
@@ -78,7 +107,8 @@ export async function simplifyMeshForDisplay(
         soup[corner * 3] = mesh.positions[vertex]; soup[corner * 3 + 1] = mesh.positions[vertex + 1]; soup[corner * 3 + 2] = mesh.positions[vertex + 2];
         dropped[kept[corner]] = 0;
       }
-      const lost = pointsFartherThan(mesh.positions, dropped, soup, limit);
+      const far = pointsFartherThan(mesh.positions, dropped, soup, limit);
+      const lost = far.length > 0 ? far : [...defectVertices(mesh.positions, indices, kept, voxelSizeMeters)];
       if (lost.length === 0) return { trianglePositions: soup, simplified: true };
       /* the ring too: with only the vertex held, its base can still be collapsed and its faces go with it */
       const ring = new Uint8Array(vertexCount);

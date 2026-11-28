@@ -49,6 +49,7 @@ import {
   type ScanLayerSpec,
 } from '../xr/scanViewportScene';
 import { SparseTsdfMeshClient } from '../xr/sparseTsdfClient';
+import { buildDisplayMesh } from '../xr/meshDisplayCleanup';
 import type { SparseTsdfMesh } from '../xr/sparseTsdf';
 import { TsdfMeshCache, tsdfGeometryFingerprint, tsdfSettingsKey } from '../xr/tsdfMeshCache';
 import { tsdfDiagnosticEvents, type TsdfDiagnosticsResult } from '../xr/tsdfDiagnostics';
@@ -76,6 +77,8 @@ interface ScanPointCloudViewportProps {
   display: ScanDisplayOptions;
   mode: ScanMode | null;
   sensorMarkers?: readonly SensorPlacementMarker[];
+  /** The operator's choice in Layers and quality: the triangle edges over the surface. */
+  meshWireframe?: boolean;
   /** The finished mesh of `snapshot` (project frame triangle soup), reported when it is computed or served from the cache; a Continue draws it over the camera. */
   onMeshReady?: (snapshot: ScanPointCloudSnapshot, trianglePositions: Float32Array, voxelSizeMeters: number) => void;
   selectedSensorNode?: SensorPlacementNode | null;
@@ -183,19 +186,31 @@ function PointLayer({ positions, color, size, opacity, depthTest = true, renderO
   return <points geometry={geometry} frustumCulled={false} renderOrder={renderOrder}><pointsMaterial color={color} size={size} sizeAttenuation transparent={opacity < 1} opacity={opacity} depthTest={depthTest} depthWrite={false} /></points>;
 }
 
-/** The surface as it was reconstructed, with each shared vertex stored once. The materials are unlit: normals would never be read. */
+/** The triangles to draw, with each shared vertex stored once and the vertex normals the lit surface needs. */
 export function surfaceMeshGeometry(positions: Float32Array): THREE.BufferGeometry {
   const mesh = indexTriangleSoup(positions);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+  geometry.computeVertexNormals();
   return geometry;
 }
 
+/** A matte, opaque surface that hides what is behind it (three.js MeshLambertMaterial); pushed back a little so the points measured on it stay visible. */
 function SurfaceMesh({ positions, wireframe }: { positions: Float32Array; wireframe: boolean }) {
   const geometry = useMemo(() => surfaceMeshGeometry(positions), [positions]);
   useEffect(() => () => geometry.dispose(), [geometry]); if (positions.length === 0) return null;
-  return <group><mesh geometry={geometry} renderOrder={4}><meshBasicMaterial color={uiTheme.accent} transparent opacity={wireframe ? 0.30 : 0.22} side={THREE.DoubleSide} depthWrite={false} /></mesh>{wireframe && <mesh geometry={geometry} renderOrder={5}><meshBasicMaterial color={uiTheme.text} transparent opacity={0.22} wireframe side={THREE.DoubleSide} depthWrite={false} /></mesh>}</group>;
+  return <group><mesh geometry={geometry} renderOrder={4}><meshLambertMaterial color={uiTheme.muted} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} /></mesh>{wireframe && <mesh geometry={geometry} renderOrder={5}><meshBasicMaterial color={uiTheme.text} transparent opacity={0.28} wireframe side={THREE.DoubleSide} depthWrite={false} /></mesh>}</group>;
+}
+
+/** Sky and ground light, plus one that follows the camera, so the relief of the surface reads from every side. Only the lit mesh reads them. */
+function SurfaceLights() {
+  const headlight = useRef<THREE.DirectionalLight>(null);
+  useFrame(({ camera }) => { headlight.current?.position.copy(camera.position); });
+  return <>
+    <hemisphereLight args={[uiTheme.text, uiTheme.background, 1.2]} />
+    <directionalLight ref={headlight} color={uiTheme.text} intensity={1.6} />
+  </>;
 }
 
 function LineLayer({ positions, color, opacity, renderOrder }: { positions: Float32Array; color: string; opacity: number; renderOrder: number }) {
@@ -362,6 +377,7 @@ function SceneLayers({ voxelView, onVoxelPick, prepared, display, meshPositions,
   const overlayLayers = layers.filter(isOverlayLayer);
   return <>
     <color attach="background" args={[uiTheme.background]} />
+    <SurfaceLights />
     {baseLayers.map((layer) => <LayerView key={layer.id} layer={layer} extent={prepared.extent} selectedNode={selectedNode} onSensorSelect={onSensorSelect} />)}
     {voxelView !== null && <Esp32VoxelScene view={voxelView} centre={{ x: prepared.centerX, y: prepared.centerY, z: prepared.centerZ }} onPick={onVoxelPick} />}
     <ViewportFailureBoundary
@@ -385,6 +401,7 @@ export function ScanPointCloudViewport({
   esp32Voxels = null,
   voxelsSelected = false,
   sensorMarkers = NO_SENSOR_MARKERS,
+  meshWireframe = false,
   onMeshReady,
   selectedSensorNode,
   onSensorMarkerSelect,
@@ -642,11 +659,37 @@ export function ScanPointCloudViewport({
     };
   }, [admission.admitted.optionalAi, admission.admitted.tsdfReconstruction, admission.bytes.workerConcurrency, display.mesh, postScanGeneration, snapshot, tsdfCache, tsdfClient]);
 
+  /* What is drawn is a cleaned, lighter copy; `tsdfMesh` stays the reconstruction. Until the copy is ready the reconstruction itself is shown. */
+  const [drawnMesh, setDrawnMesh] = useState<{ source: Float32Array; positions: Float32Array } | null>(null);
+  const evidenceRef = useRef(snapshot);
+  evidenceRef.current = snapshot;
+  useEffect(() => {
+    if (tsdfMesh === null || tsdfMesh.trianglePositions.length === 0) return undefined;
+    let cancelled = false;
+    const source = tsdfMesh.trianglePositions;
+    const scan = evidenceRef.current;
+    const started = performance.now();
+    void buildDisplayMesh(source, tsdfMesh.voxelSizeMeters, {
+      measured: scan.positions.subarray(0, scan.pointCount * 3),
+      freeAir: scan.freeAirPositions,
+      freeAirVoxelMeters: fineOccupancyVoxelSizeMeters(scan),
+    }).then((drawn) => {
+      if (cancelled) return;
+      setDrawnMesh({ source, positions: drawn.trianglePositions });
+      clientDiagnostics.info('SCAN_DISPLAY_MESH', {
+        sourceTriangles: source.length / 9, drawnTriangles: drawn.trianglePositions.length / 9, simplified: drawn.simplified,
+        removedIslands: drawn.removedIslands, removedIslandTriangles: drawn.removedIslandTriangles, filledHoles: drawn.filledHoles,
+        refusedHoles: drawn.refusedHoles, buildMs: Math.round(performance.now() - started),
+      });
+    }).catch((error: unknown) => { if (!cancelled) clientDiagnostics.warn('SCAN_DISPLAY_MESH_FAILED', error); });
+    return () => { cancelled = true; };
+  }, [tsdfMesh]);
+
   const meshPositions = useMemo(
     () => tsdfMesh === null
       ? new Float32Array(0)
-      : toViewportPositions(tsdfMesh.trianglePositions, prepared.centerX, prepared.centerY, prepared.centerZ),
-    [prepared.centerX, prepared.centerY, prepared.centerZ, tsdfMesh],
+      : toViewportPositions(drawnMesh?.source === tsdfMesh.trianglePositions ? drawnMesh.positions : tsdfMesh.trianglePositions, prepared.centerX, prepared.centerY, prepared.centerZ),
+    [drawnMesh, prepared.centerX, prepared.centerY, prepared.centerZ, tsdfMesh],
   );
 
   const fingerprint = displayFingerprint(display); const modeLabel = scanModeLabel(mode, locale);
@@ -679,7 +722,7 @@ export function ScanPointCloudViewport({
   };
 
   return <div ref={shellRef} className="viewport-shell scan-viewport" aria-label={t('scan.aria_label')} data-scan-mode={mode ?? 'custom'} data-layer-fingerprint={fingerprint} data-camera-revision={interactionRevision} data-camera-distance={cameraDistance.toFixed(4)} data-source-highlight-reason={sourceHighlights.reason ?? undefined}>
-    <Canvas className="scan-webgl-canvas" camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={mode === 'mesh'} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
+    <Canvas className="scan-webgl-canvas" camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={meshWireframe} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
     {/* Layout (TASK 07): the hints stack from the top, the inset, the voxel details, the camera strip and the axis note stack from the bottom, in normal flow, so a text that wraps can never slide under a button. */}
     <div className="scan-viewport-badges">
       <div className="scan-source-badge">{scanSourceBadgeText(snapshot, locale)}</div>

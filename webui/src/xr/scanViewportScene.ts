@@ -368,8 +368,8 @@ function qualityBandLayers(
 
 /**
  * The layers the viewport draws for `display`, in draw order. Empty layers
- * are omitted -- they draw nothing. The mesh overlay is wireframed only in
- * the dedicated SURFACE MESH mode.
+ * are omitted -- they draw nothing. The mesh is a solid surface; its wireframe
+ * is drawn over it only when the operator asks for it.
  */
 export function scanLayerPlan(
   prepared: PreparedScanScene,
