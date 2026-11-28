@@ -1,4 +1,5 @@
 import { EDGE_SUPPORT_INTERVAL_METERS } from './structuralEdgeScalePolicy';
+import { BlockSignatureGrid, type StageCache } from './structuralBlockCache';
 
 export type ProjectPoint = readonly [number, number, number];
 export type ProjectVector = readonly [number, number, number];
@@ -381,11 +382,20 @@ function indexStructuralPoints(input: StructuralGuideInput): StructuralPointInde
   return cells;
 }
 
-function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIndex = indexStructuralPoints(input)): PlanePatch[] {
+function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIndex = indexStructuralPoints(input), cache?: StageCache<unknown>): PlanePatch[] {
   const patches: PlanePatch[] = [];
   const orderedKeys = [...cells.keys()].sort();
-  for (const key of orderedKeys) {
+  let signatures: BlockSignatureGrid | null = null;
+  if (cache !== undefined) {
+    signatures = new BlockSignatureGrid(PATCH_CELL_METERS);
+    for (const cell of cells.values()) {
+      for (const sample of cell.points) signatures.add(sample.point[0], sample.point[1], sample.point[2], [...sample.point, ...sample.inputNormal, sample.confidence]);
+    }
+  }
+  /* the patches of a cell read the points of the 27 cells around it: nothing else */
+  const patchesOfCell = (key: string): PlanePatch[] => {
     const cell = cells.get(key)!;
+    const patches: PlanePatch[] = [];
     // Greedy angular families, deterministic regardless of input order.
     const families: PatchFamily[] = [];
     for (const sample of [...cell.points].sort(comparePatchSeeds)) {
@@ -427,6 +437,12 @@ function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIn
       if (fit.planarity < PATCH_MIN_PLANARITY || fit.residual > PATCH_RESIDUAL_REJECT_METERS || fit.confidence < 0.48) return;
       patches.push({ key: `${key}:f${familyIndex}`, center: fit.center, normal: fit.normal, d: dot(fit.normal, fit.center), support: fit.support, supportPoints: fit.supportPoints, confidence: fit.confidence, planarity: fit.planarity, residualMeters: fit.residual, ix: cell.ix, iy: cell.iy, iz: cell.iz });
     });
+    return patches;
+  };
+  for (const key of orderedKeys) {
+    if (cache === undefined) { patches.push(...patchesOfCell(key)); continue; }
+    const cell = cells.get(key)!;
+    patches.push(...(cache.resolve(key, signatures!.neighbourhood(cell.ix, cell.iy, cell.iz), () => patchesOfCell(key)) as PlanePatch[]));
   }
   return patches;
 }
@@ -750,9 +766,10 @@ function dedupeEdges(raw: RawEdge[]): RawEdge[] {
 export function detectStructuralGuideGeometry(
   input: StructuralGuideInput,
   includeRawCorners = true,
+  patchCache?: StageCache<unknown>,
 ): GeometryDetectionResult {
   const pointIndex = indexStructuralPoints(input);
-  const patches = buildPlanePatches(input, pointIndex); const patchByCell = new Map<string, number[]>();
+  const patches = buildPlanePatches(input, pointIndex, patchCache); const patchByCell = new Map<string, number[]>();
   const faceCache = new Map<number, FacePoints>();
   const faceOf = (patchIndex: number): FacePoints => {
     let face = faceCache.get(patchIndex);
@@ -872,8 +889,8 @@ function edgeOverlapRatio(a: RawEdge, b: RawEdge): number {
 export class StructuralGuideTracker {
   private corners = new Map<number, TrackedCorner>(); private edges = new Map<number, TrackedEdge>(); private nextCornerId = 1; private nextEdgeId = 1;
   reset(): void { this.corners.clear(); this.edges.clear(); this.nextCornerId = 1; this.nextEdgeId = 1; }
-  update(input: StructuralGuideInput, computeMs = 0, includeRawCorners = true): StructuralGuideResult {
-    const raw = detectStructuralGuideGeometry(input, includeRawCorners); const matchedCorners = new Set<number>(); const matchedEdges = new Set<number>();
+  update(input: StructuralGuideInput, computeMs = 0, includeRawCorners = true, patchCache?: StageCache<unknown>): StructuralGuideResult {
+    const raw = detectStructuralGuideGeometry(input, includeRawCorners, patchCache); const matchedCorners = new Set<number>(); const matchedEdges = new Set<number>();
     if (!includeRawCorners && this.corners.size > 0) this.corners.clear();
     for (const candidate of raw.corners) {
       let best: TrackedCorner | null = null; let bestDistance = Number.POSITIVE_INFINITY;

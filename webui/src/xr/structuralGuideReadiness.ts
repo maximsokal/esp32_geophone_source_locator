@@ -8,6 +8,7 @@ import {
 } from './scanCapabilityReadiness';
 import { analyzeSurfaceComponents } from './surfaceComponents';
 import { clusterStructuralSurfaceFamilies } from './structuralSurfaceClustering';
+import type { StructuralAnalysisCache } from './structuralBlockCache';
 import {
   filterStructuralSurface,
   type StructuralSurfaceEvidenceSnapshot,
@@ -17,7 +18,8 @@ export interface PreparedStructuralGuideReadiness {
   rawPointCount: number;
   clusteredSurface: StructuralGuidePointCloudSnapshot;
   structuralSurface: StructuralSurfaceEvidenceSnapshot;
-  meshSurface: StructuralSurfaceEvidenceSnapshot;
+  /** null: the mesh branch was not asked for. */
+  meshSurface: StructuralSurfaceEvidenceSnapshot | null;
   surfaceReadiness: SurfaceComponentReadinessSummary;
   structuralReadiness: StructuralSurfaceReadiness;
 }
@@ -35,10 +37,14 @@ export interface PreparedStructuralGuideReadiness {
  * Keeping this boundary pure/testable prevents a future optimization from
  * accidentally making M depend on structural decimation or letting native XR
  * planes improve either physical certificate.
+ *
+ * M only feeds a figure in the technical details (it is a quarter of the work), so it is computed only when asked for; S never depends on it. The checks
+ * after Finish (snapshot certificate, reconstruction preflight) do not come through here.
  */
 export function prepareStructuralGuideReadiness(
   /* the worker's snapshot also carries the FREE evidence */
   rawSurface: StructuralGuidePointCloudSnapshot & { freeSpacePositions?: Float32Array; freeSpaceVoxelSizeMeters?: number },
+  options: { includeMesh?: boolean; cache?: StructuralAnalysisCache } = {},
 ): PreparedStructuralGuideReadiness {
   const rawPointCount = Math.min(
     rawSurface.pointCount,
@@ -47,9 +53,9 @@ export function prepareStructuralGuideReadiness(
     rawSurface.confidence.length,
   );
 
-  const meshSurface = filterStructuralSurface(rawSurface);
-  const clusteredSurface = clusterStructuralSurfaceFamilies(rawSurface);
-  const structuralSurface = filterStructuralSurface(clusteredSurface);
+  const meshSurface = options.includeMesh === false ? null : filterStructuralSurface(rawSurface, options.cache?.meshCertificate);
+  const clusteredSurface = clusterStructuralSurfaceFamilies(rawSurface, options.cache?.families);
+  const structuralSurface = filterStructuralSurface(clusteredSurface, options.cache?.certificate);
 
   const structuralComponentAnalysis = analyzeSurfaceComponents({
     positions: structuralSurface.positions,
@@ -58,7 +64,7 @@ export function prepareStructuralGuideReadiness(
     voxelSizeMeters: structuralSurface.voxelSizeMeters,
     minimumConfidence: 0.58,
   });
-  const meshComponentAnalysis = analyzeSurfaceComponents({
+  const meshComponentAnalysis = meshSurface === null ? { components: [], bestMeshComponent: null } : analyzeSurfaceComponents({
     positions: meshSurface.positions,
     normals: meshSurface.normals,
     confidence: meshSurface.confidence,

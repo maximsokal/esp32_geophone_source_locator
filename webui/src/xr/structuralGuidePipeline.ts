@@ -13,6 +13,7 @@ import {
   type StructuralGuideViewpoint,
 } from './structuralGuide';
 import { prepareStructuralGuideReadiness } from './structuralGuideReadiness';
+import { StructuralAnalysisCache } from './structuralBlockCache';
 import { StructuralLifecycleTelemetry } from './structuralLifecycleTelemetry';
 import type { StructuralPlanePrior } from './webxrPlaneGuidance';
 
@@ -34,6 +35,8 @@ export interface AnalyzeMessage {
   freeSpacePositions?: Float32Array;
   freeSpaceVoxelSizeMeters?: number;
   planePriors?: readonly StructuralPlanePrior[];
+  /** The mesh readiness figure of the technical details. Absent means yes. */
+  includeMeshReadiness?: boolean;
 }
 
 export interface ResetMessage { type: 'reset'; epoch: number; }
@@ -70,8 +73,13 @@ export class StructuralGuidePipeline {
   private lastThreePlaneCorners: readonly StructuralCornerCandidate[] = [];
   private lastEndpointCorners: readonly StructuralCornerCandidate[] = [];
   private structuralActive = false;
+  private readonly cache = new StructuralAnalysisCache();
+
+  /** `incremental: false` recomputes everything every time (the reference the cached results are tested against). */
+  constructor(private readonly options: { incremental?: boolean } = {}) {}
 
   reset(): void {
+    this.cache.clear();
     this.structuralActive = false;
     this.tracker.reset();
     this.threePlaneCornerTracker.reset();
@@ -102,7 +110,9 @@ export class StructuralGuidePipeline {
     // preparation in one pure/tested boundary so later performance work cannot
     // accidentally make mesh readiness depend on structural family decimation.
     const readinessPreparationStarted = performance.now();
-    const prepared = prepareStructuralGuideReadiness(rawSurface);
+    const cache = this.options.incremental === false ? undefined : this.cache;
+    cache?.begin();
+    const prepared = prepareStructuralGuideReadiness(rawSurface, { includeMesh: message.includeMeshReadiness !== false, cache });
     const readinessPreparationMs = performance.now() - readinessPreparationStarted;
     const clusteredSurface = prepared.clusteredSurface;
     const surface = prepared.structuralSurface;
@@ -126,6 +136,7 @@ export class StructuralGuidePipeline {
     this.structuralActive = structuralReadiness.ready ||
       (this.structuralActive && structuralReadiness.progress >= STRUCTURAL_ACTIVE_RELEASE_PROGRESS);
     if (!this.structuralActive) {
+      cache?.end();
       const result = {
         corners: [],
         edges: [],
@@ -145,8 +156,9 @@ export class StructuralGuidePipeline {
         rawStructuralPoints: prepared.rawPointCount,
         clusteredStructuralPoints: clusteredSurface.pointCount,
         certifiedStructuralPoints: surface.pointCount,
-        certifiedMeshPoints: meshSurface.pointCount,
+        certifiedMeshPoints: meshSurface?.pointCount ?? null,
         readinessPreparationMs: Number(readinessPreparationMs.toFixed(2)),
+        cacheReusedComputed: cache?.stats() ?? null,
         structuralSurfaceReadiness: Number(structuralReadiness.progress.toFixed(3)),
         structuralSurfaceLimit: structuralReadiness.limitingMetric,
         structuralGeometryDeferred: true,
@@ -169,7 +181,7 @@ export class StructuralGuidePipeline {
     // Production corners are supplied by the uncertainty-aware certified trackers
     // below. Skip the legacy raw triple-patch corner loop while retaining the
     // finite-support edge tracker.
-    const tracked = this.tracker.update(input, 0, false);
+    const tracked = this.tracker.update(input, 0, false, cache?.patches);
     const operationalEdges = tracked.edges
       .map(applyMaturityAwareEdgeConfidence)
       .sort((left, right) => right.confidence - left.confidence);
@@ -194,13 +206,14 @@ export class StructuralGuidePipeline {
     // robust geometry solve is never mislabeled as three physical observations.
     this.analysisSequence += 1;
     if (this.analysisSequence === 1) {
-      this.lastThreePlaneCorners = this.threePlaneCornerTracker.update(certifiedSnapshot, message.viewpoint ?? null);
-      this.lastEndpointCorners = this.endpointTracker.update(certifiedSnapshot, message.viewpoint ?? null);
+      this.lastThreePlaneCorners = this.threePlaneCornerTracker.update(certifiedSnapshot, message.viewpoint ?? null, cache?.cornerSeeds);
+      this.lastEndpointCorners = this.endpointTracker.update(certifiedSnapshot, message.viewpoint ?? null, cache?.endpointSeeds);
     } else if ((this.analysisSequence & 1) === 1) {
-      this.lastThreePlaneCorners = this.threePlaneCornerTracker.update(certifiedSnapshot, message.viewpoint ?? null);
+      this.lastThreePlaneCorners = this.threePlaneCornerTracker.update(certifiedSnapshot, message.viewpoint ?? null, cache?.cornerSeeds);
     } else {
-      this.lastEndpointCorners = this.endpointTracker.update(certifiedSnapshot, message.viewpoint ?? null);
+      this.lastEndpointCorners = this.endpointTracker.update(certifiedSnapshot, message.viewpoint ?? null, cache?.endpointSeeds);
     }
+    cache?.end();
 
     const mergedCorners = [...this.lastThreePlaneCorners];
     for (const endpoint of this.lastEndpointCorners) {
@@ -239,8 +252,9 @@ export class StructuralGuidePipeline {
       rawStructuralPoints: prepared.rawPointCount,
       clusteredStructuralPoints: clusteredSurface.pointCount,
       certifiedStructuralPoints: surface.pointCount,
-      certifiedMeshPoints: meshSurface.pointCount,
+      certifiedMeshPoints: meshSurface?.pointCount ?? null,
       readinessPreparationMs: Number(readinessPreparationMs.toFixed(2)),
+      cacheReusedComputed: cache?.stats() ?? null,
       structuralSurfaceReadiness: Number(structuralReadiness.progress.toFixed(3)),
       structuralSurfaceLimit: structuralReadiness.limitingMetric,
       structuralGeometryDeferred: false,

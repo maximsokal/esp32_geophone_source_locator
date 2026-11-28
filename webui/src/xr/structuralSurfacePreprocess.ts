@@ -1,4 +1,5 @@
 import type { StructuralGuidePointCloudSnapshot } from './depthPointCloudV2';
+import { BlockSignatureGrid, type StageCache } from './structuralBlockCache';
 
 export interface StructuralSurfaceEvidenceSnapshot extends StructuralGuidePointCloudSnapshot {
   residualMeters?: Float32Array;
@@ -37,6 +38,7 @@ function cellKey(x: number, y: number, z: number): string { return `${x}:${y}:${
  */
 export function filterStructuralSurface(
   surface: StructuralGuidePointCloudSnapshot,
+  cache?: StageCache<unknown>,
 ): StructuralSurfaceEvidenceSnapshot {
   const count = Math.min(
     surface.pointCount,
@@ -50,6 +52,7 @@ export function filterStructuralSurface(
   const radius = cellSize * 1.30;
   const radiusSquared = radius * radius;
   const buckets = new Map<string, number[]>();
+  const signatures = cache === undefined ? null : new BlockSignatureGrid(cellSize);
   for (let index = 0; index < count; index += 1) {
     const offset = index * 3;
     const key = cellKey(
@@ -60,17 +63,20 @@ export function filterStructuralSurface(
     const bucket = buckets.get(key) ?? [];
     bucket.push(index);
     buckets.set(key, bucket);
+    signatures?.add(surface.positions[offset], surface.positions[offset + 1], surface.positions[offset + 2], [
+      surface.positions[offset], surface.positions[offset + 1], surface.positions[offset + 2],
+      surface.normals[offset], surface.normals[offset + 1], surface.normals[offset + 2], surface.confidence[index],
+    ]);
   }
 
-  const accepted: number[] = [];
-  const certificates = new Map<number, LocalCertificate>();
-  for (let index = 0; index < count; index += 1) {
-    if (surface.confidence[index] < STRUCTURAL_MIN_CONFIDENCE) continue;
+  /* A point's certificate reads the 27 cells around its own, in their order: nothing else. */
+  const certify = (index: number): LocalCertificate | null => {
+    if (surface.confidence[index] < STRUCTURAL_MIN_CONFIDENCE) return null;
     const offset = index * 3;
     const x = surface.positions[offset], y = surface.positions[offset + 1], z = surface.positions[offset + 2];
     const nx = surface.normals[offset], ny = surface.normals[offset + 1], nz = surface.normals[offset + 2];
     const normalLength = Math.hypot(nx, ny, nz);
-    if (normalLength < 1e-6) continue;
+    if (normalLength < 1e-6) return null;
     const nnx = nx / normalLength, nny = ny / normalLength, nnz = nz / normalLength;
     const gx = coordinate(x, cellSize), gy = coordinate(y, cellSize), gz = coordinate(z, cellSize);
     let compatibleSupport = 0, normalAgreementSum = 0, residualSum = 0;
@@ -103,7 +109,7 @@ export function filterStructuralSurface(
       }
     }
 
-    if (compatibleSupport < 3) continue;
+    if (compatibleSupport < 3) return null;
     const normalAgreement = normalAgreementSum / compatibleSupport;
     const residualMeters = residualSum / compatibleSupport;
     const supportScore = clamp01((compatibleSupport - 2) / 8);
@@ -113,9 +119,20 @@ export function filterStructuralSurface(
       surface.confidence[index] * 0.38 + supportScore * 0.24 + residualScore * 0.23 + normalScore * 0.15,
     );
     const ready = compatibleSupport >= 5 && residualMeters <= 0.030 && normalAgreement >= 0.86 && confidence >= 0.62;
-    certificates.set(index, { support: compatibleSupport, normalAgreement, residualMeters, confidence, ready });
-    if (ready) accepted.push(index);
+    return { support: compatibleSupport, normalAgreement, residualMeters, confidence, ready };
+  };
+
+  const certificates = new Array<LocalCertificate | null>(count).fill(null);
+  for (const [key, bucket] of buckets) {
+    const compute = (): Array<LocalCertificate | null> => bucket.map(certify);
+    const [gx, gy, gz] = key.split(':').map(Number);
+    const values = cache === undefined
+      ? compute()
+      : cache.resolve(key, `${surface.voxelSizeMeters}|${signatures!.neighbourhood(gx, gy, gz)}`, compute) as Array<LocalCertificate | null>;
+    for (let member = 0; member < bucket.length; member += 1) certificates[bucket[member]] = values[member];
   }
+  const accepted: number[] = [];
+  for (let index = 0; index < count; index += 1) if (certificates[index]?.ready === true) accepted.push(index);
 
   // Fail open for measured geometry when this local certificate is too sparse to
   // be representative. Downstream robust fit/multi-view/FREE-space gates remain
@@ -132,7 +149,7 @@ export function filterStructuralSurface(
   const coverageReady = new Uint8Array(accepted.length);
   accepted.forEach((source, target) => {
     const sourceOffset = source * 3, targetOffset = target * 3;
-    const certificate = certificates.get(source)!;
+    const certificate = certificates[source]!;
     positions[targetOffset] = surface.positions[sourceOffset];
     positions[targetOffset + 1] = surface.positions[sourceOffset + 1];
     positions[targetOffset + 2] = surface.positions[sourceOffset + 2];

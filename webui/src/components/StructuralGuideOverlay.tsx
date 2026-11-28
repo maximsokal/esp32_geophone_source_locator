@@ -52,6 +52,8 @@ interface Props {
   tagTracker?: LiveTagTracker | null;
   /** The structural readiness figures: for the technical details, not over the camera. */
   onStatus?: (status: StructuralGuideStatus) => void;
+  /** The technical details are open: only then is the mesh readiness figure computed. */
+  meshReadinessWanted?: boolean;
 }
 
 export interface StructuralGuideStatus { label: string; detail: string }
@@ -257,7 +259,7 @@ function mergeCornerCandidates(
   return merged.sort((left, right) => right.confidence - left.confidence).slice(0, 8);
 }
 
-export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabled, tagTracker = null, onStatus }: Props) {
+export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabled, tagTracker = null, onStatus, meshReadinessWanted = false }: Props) {
   const { locale } = useLocale();
   const t = useT();
   const client = useStructuralGuideClient();
@@ -273,6 +275,8 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
   const viewpointHistory = useRef(new ScanViewpointHistory());
   /* One analysis takes seconds of a core on a large scan (phone run 2026-11-28 18:42: 1.6-4.9 s every ~5 s): it runs at most a fifth of the time. */
   const analysisCadence = useRef(new AdaptiveCadence(GUIDE_CADENCE));
+  const meshReadinessRef = useRef(meshReadinessWanted);
+  meshReadinessRef.current = meshReadinessWanted;
   const [selectedSuggestion, setSelectedSuggestion] = useState<string | null>(null);
   const markerPositions = useRef<ReadonlyMap<string, number>>(new Map());
   const status = useRef<StructuralGuideStatus | null>(null);
@@ -399,6 +403,7 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
       viewpoint,
       freeSpacePositions: snapshot.freeSpacePositions,
       freeSpaceVoxelSizeMeters: snapshot.freeSpaceVoxelSizeMeters,
+      includeMeshReadiness: meshReadinessRef.current,
     }).then(async (next) => {
       analysisCadence.current.recordCost(next.computeMs);
       const workerResult = next as StructuralGuideResultWithReadiness;

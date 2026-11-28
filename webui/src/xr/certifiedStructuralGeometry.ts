@@ -9,6 +9,7 @@ import type {
   StructuralGuideViewpoint,
 } from './structuralGuide';
 import { estimateSurfaceFeatureComplexity, type SurfaceNormalEvidence } from './surfaceFeatureDensity';
+import { freeAirSignatures, solverPointSignatures, type StageCache } from './structuralBlockCache';
 
 const SEED_CELL_METERS = 0.13;
 const SEED_REGION_METERS = 0.52;
@@ -298,6 +299,8 @@ const HYPOTHESIS_MIN_FAMILY_SPAN_METERS = 0.03;
 const HYPOTHESIS_MIN_PAIR_ANGLE_RADIANS = (34 * Math.PI) / 180;
 const HYPOTHESIS_MIN_DETERMINANT = 0.12;
 const HYPOTHESIS_MAX_SEED_DISTANCE_METERS = 0.25;
+/* What a seed's solve can read: a hypothesis up to 0.25 m from the seed, the solver's neighbourhood of at most 0.17 m around it, and a little more. */
+const SEED_DEPENDENCY_RADIUS_METERS = 0.45;
 
 function cornerHypothesis(
   snapshot: ManualPlacementSurfaceSnapshot,
@@ -385,6 +388,7 @@ function cornerHypothesis(
  */
 export function detectCertifiedStructuralCorners(
   snapshot: ManualPlacementSurfaceSnapshot,
+  seedCache?: StageCache<unknown>,
 ): readonly CertifiedCornerObservation[] {
   const count = Math.min(
     snapshot.pointCount,
@@ -426,9 +430,9 @@ export function detectCertifiedStructuralCorners(
   );
   const spatialIndex = new BoundedSpatialPointIndex(snapshot.positions, count, FEATURE_INDEX_CELL_METERS);
 
-  const corners: CertifiedCornerObservation[] = [];
-  for (const seed of seeds) {
-    if (!structuralFeatureNearSeed(snapshot, spatialIndex, seed)) continue;
+  /* The candidate of one seed (null: none). It depends only on the surfels and the free air within the dependency radius. */
+  const solveSeed = (seed: Seed): CertifiedCornerObservation | null => {
+    if (!structuralFeatureNearSeed(snapshot, spatialIndex, seed)) return null;
     let result = solveManualPlacementOnStableSurface(seed.position, snapshot);
     if (!result.accepted || result.mode !== 'corner') {
       const hypothesis = cornerHypothesis(snapshot, spatialIndex, seed);
@@ -446,9 +450,9 @@ export function detectCertifiedStructuralCorners(
       result.confidence < MIN_CORNER_CONFIDENCE ||
       uncertaintyMeters > MAX_CORNER_UNCERTAINTY_METERS ||
       minimumArmSpanMeters <= 0
-    ) continue;
+    ) return null;
 
-    const candidate: CertifiedCornerObservation = {
+    return {
       id: cornerId(result.position),
       kind: 'corner',
       position: result.position,
@@ -459,6 +463,24 @@ export function detectCertifiedStructuralCorners(
       uncertaintyMeters,
       minimumArmSpanMeters,
     };
+  };
+
+  const pointSignatures = seedCache === undefined ? null : solverPointSignatures(snapshot, count);
+  const free = snapshot.freeSpacePositions;
+  const freeVoxel = Number(snapshot.freeSpaceVoxelSizeMeters ?? 0);
+  const freeSignatures = seedCache === undefined ? null : freeAirSignatures(free);
+  const globals = `${snapshot.voxelSizeMeters}|${freeVoxel}|`;
+
+  const corners: CertifiedCornerObservation[] = [];
+  for (const seed of seeds) {
+    const candidate = seedCache === undefined
+      ? solveSeed(seed)
+      : seedCache.resolve(
+        `${seed.position[0]}:${seed.position[1]}:${seed.position[2]}`,
+        globals + pointSignatures!.around(seed.position, SEED_DEPENDENCY_RADIUS_METERS) + freeSignatures!.around(seed.position, SEED_DEPENDENCY_RADIUS_METERS + Math.max(0, freeVoxel)),
+        () => solveSeed(seed),
+      ) as CertifiedCornerObservation | null;
+    if (candidate === null) continue;
     const existing = corners.find((corner) =>
       distance(corner.position, candidate.position) <= certifiedCornerAssociationGateMeters(
         corner.uncertaintyMeters,
@@ -500,8 +522,9 @@ export class CertifiedStructuralCornerTracker {
   update(
     snapshot: ManualPlacementSurfaceSnapshot,
     viewpoint: StructuralGuideViewpoint | null | undefined,
+    seedCache?: StageCache<unknown>,
   ): readonly StructuralCornerCandidate[] {
-    const candidates = detectCertifiedStructuralCorners(snapshot);
+    const candidates = detectCertifiedStructuralCorners(snapshot, seedCache);
     const keyframeId = viewpoint?.keyframeId ?? 0;
     const matchedTrackIds = new Set<number>();
 

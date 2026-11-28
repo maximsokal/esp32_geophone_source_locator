@@ -10,6 +10,8 @@ import type { StructuralPlanePrior } from './webxrPlaneGuidance';
 import { getLatestStructuralPlanePriors } from './xrPlaneGuidanceRegistry';
 
 interface AnalyzeInput {
+  /** The mesh readiness figure of the technical details (a quarter of the work). Absent means yes. */
+  includeMeshReadiness?: boolean;
   positions: Float32Array;
   normals: Float32Array;
   confidence: Float32Array;
@@ -129,6 +131,7 @@ export class StructuralGuideClient {
           freeSpacePositions: input.freeSpacePositions,
           freeSpaceVoxelSizeMeters: input.freeSpaceVoxelSizeMeters,
           planePriors,
+          includeMeshReadiness: input.includeMeshReadiness,
         }, transfer);
       });
     } finally {

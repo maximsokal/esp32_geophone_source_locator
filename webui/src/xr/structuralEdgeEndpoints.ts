@@ -11,6 +11,10 @@ import {
 } from './robustPlaneGeometry';
 import type { StructuralCornerCandidate, StructuralGuideViewpoint } from './structuralGuide';
 import { isScaleSupportedStructuralEdge } from './structuralEdgeScalePolicy';
+import { freeAirSignatures, solverPointSignatures, type StageCache } from './structuralBlockCache';
+
+/* What a seed's detection can read: its 0.18 m neighbourhood, endpoints within it, and free-air probes up to 0.125 m beyond an endpoint. */
+const SEED_DEPENDENCY_RADIUS_METERS = 0.45;
 
 export interface EdgeEndpointSnapshot extends ManualPlacementSurfaceSnapshot {
   freeSpacePositions?: Float32Array;
@@ -253,7 +257,7 @@ function seedKey(point: ProjectPoint): string {
  * ray-verified FREE beyond it. Multi-view persistence is handled by the tracker;
  * a single frame never becomes an automatic corner.
  */
-export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): readonly EdgeEndpointObservation[] {
+export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot, seedCache?: StageCache<unknown>): readonly EdgeEndpointObservation[] {
   const count = Math.min(
     snapshot.pointCount,
     Math.floor(snapshot.positions.length / 3),
@@ -279,8 +283,9 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
   const freeIndex = buildFreeIndex(snapshot);
   const spatialIndex = new BoundedSpatialPointIndex(snapshot.positions, count, LOCAL_INDEX_CELL_METERS);
   const observations: EdgeEndpointObservation[] = [];
-
-  for (const seed of seedList) {
+  /* What one seed observes (before duplicates are merged over all seeds). */
+  const observeSeed = (seed: { position: ProjectPoint; confidence: number }): EdgeEndpointObservation[] => {
+    const found: EdgeEndpointObservation[] = [];
     const local: LocalSample[] = [];
     for (const index of spatialIndex.queryRadius(seed.position, LOCAL_RADIUS_METERS)) {
       const offset = index * 3;
@@ -295,7 +300,7 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
         normalConfidence: optionalAt(snapshot.normalConfidence, index, 0.7),
       });
     }
-    if (local.length < MIN_PLANE_SUPPORT * 2) continue;
+    if (local.length < MIN_PLANE_SUPPORT * 2) return found;
 
     const planes = extractRobustPlanes(local, {
       maxPlanes: 3,
@@ -309,14 +314,14 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
       // here, but express it in the same sigma scale as the fitter.
       minimumTangentSpreadMeters: clamp(snapshot.voxelSizeMeters * 0.35, 0.014, 0.024),
     });
-    if (planes.length !== 2) continue;
+    if (planes.length !== 2) return found;
 
     const edge = intersectTwoRobustPlanes(planes[0], planes[1], seed.position);
-    if (edge === null || edge.uncertaintyMeters > 0.035) continue;
+    if (edge === null || edge.uncertaintyMeters > 0.035) return found;
     const direction = canonicalDirection(edge.direction);
     const firstValues = supportParameters(planes[0], local, edge.point, direction);
     const secondValues = supportParameters(planes[1], local, edge.point, direction);
-    if (firstValues.length < MIN_EDGE_SIDE_SUPPORT || secondValues.length < MIN_EDGE_SIDE_SUPPORT) continue;
+    if (firstValues.length < MIN_EDGE_SIDE_SUPPORT || secondValues.length < MIN_EDGE_SIDE_SUPPORT) return found;
 
     const firstLow = quantile(firstValues, 0.10);
     const firstHigh = quantile(firstValues, 0.90);
@@ -324,7 +329,7 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
     const secondHigh = quantile(secondValues, 0.90);
     const low = Math.max(firstLow, secondLow);
     const high = Math.min(firstHigh, secondHigh);
-    if (!Number.isFinite(low) || !Number.isFinite(high) || high <= low) continue;
+    if (!Number.isFinite(low) || !Number.isFinite(high) || high <= low) return found;
 
     const measuredStart = addScaled(edge.point, direction, low);
     const measuredEnd = addScaled(edge.point, direction, high);
@@ -335,7 +340,7 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
       start: measuredStart,
       end: measuredEnd,
       support: intervalSupport,
-    })) continue;
+    })) return found;
 
     for (const [parameter, sign] of [[low, -1], [high, 1]] as const) {
       const observation = makeEndpointObservation(
@@ -349,7 +354,24 @@ export function detectEdgeEndpointObservations(snapshot: EdgeEndpointSnapshot): 
         planes[1],
         freeIndex,
       );
-      if (observation === null) continue;
+      if (observation !== null) found.push(observation);
+    }
+    return found;
+  };
+
+  const pointSignatures = seedCache === undefined ? null : solverPointSignatures(snapshot, count);
+  const freeVoxel = Number(snapshot.freeSpaceVoxelSizeMeters ?? 0);
+  const freeSignatures = seedCache === undefined ? null : freeAirSignatures(snapshot.freeSpacePositions);
+  const globals = `${snapshot.voxelSizeMeters}|${freeVoxel}|`;
+  for (const seed of seedList) {
+    const found = seedCache === undefined
+      ? observeSeed(seed)
+      : seedCache.resolve(
+        `${seed.position[0]}:${seed.position[1]}:${seed.position[2]}`,
+        globals + pointSignatures!.around(seed.position, SEED_DEPENDENCY_RADIUS_METERS) + freeSignatures!.around(seed.position, SEED_DEPENDENCY_RADIUS_METERS + Math.max(0, freeVoxel)),
+        () => observeSeed(seed),
+      ) as EdgeEndpointObservation[];
+    for (const observation of found) {
       const duplicate = observations.find((candidate) => distance3(candidate.position, observation.position) <= 0.055);
       if (duplicate === undefined) {
         observations.push(observation);
@@ -406,8 +428,9 @@ export class StructuralEdgeEndpointTracker {
   update(
     snapshot: EdgeEndpointSnapshot,
     viewpoint: StructuralGuideViewpoint | null | undefined,
+    seedCache?: StageCache<unknown>,
   ): readonly StructuralCornerCandidate[] {
-    const observations = detectEdgeEndpointObservations(snapshot);
+    const observations = detectEdgeEndpointObservations(snapshot, seedCache);
     const keyframeId = viewpoint?.keyframeId ?? snapshot.pointCount;
     const matchedTrackIds = new Set<number>();
 
