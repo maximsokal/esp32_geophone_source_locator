@@ -47,6 +47,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          set -o pipefail
           python3 - <<'PY' | tee kicad-verification/netlist-check.txt
           import xml.etree.ElementTree as ET
           from pathlib import Path
@@ -71,6 +72,47 @@ jobs:
               members = [(p.get("ref"), p.get("pin"), p.get("pinfunction")) for p in n.findall("node")]
               if any(m[0] in {"J6", "XIAO_nRF54L01", "R13", "R15", "R25", "R26", "R9", "R10", "R11", "R12"} for m in members):
                   print("REMOTE NET:", n.get("name"), members)
+          # Fail closed on the approved switched supply and remote rail separation.
+          nets = root.findall("./nets/net")
+          by_pin = {}
+          for net in nets:
+              for pin in net.findall("node"):
+                  key = (pin.get("ref"), pin.get("pin"))
+                  if key in by_pin and by_pin[key] != net.get("name"):
+                      raise SystemExit(f"Pin on multiple nets: {key}")
+                  by_pin[key] = net.get("name")
+          def pin_net(ref, pin):
+              key = (ref, str(pin))
+              if key not in by_pin:
+                  raise SystemExit(f"Missing pin: {key}")
+              return by_pin[key]
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          supply = pin_net("POLOLU2808LV1", "VOUT")
+          require(supply.lstrip("/") == "SYS_5V_SW", f"Wrong switched supply: {supply}")
+          for ref in ("J2", "J3", "J4", "J5"):
+              require(pin_net(ref, 1) == supply, f"{ref}.1 is not on Pololu VOUT")
+          remote = "XIAO_nRF54L01"
+          vbus = pin_net(remote, 14)
+          v3 = pin_net(remote, 12)
+          gnd = pin_net(remote, 13)
+          require(vbus.endswith("/REMOTE_5V") and pin_net("J6", 1) == vbus, "Remote VBUS missing")
+          require(v3.endswith("/REMOTE_3V3"), "Remote 3V3_OUT missing")
+          require(gnd.endswith("/REMOTE_GND") and all(pin_net("J6", p) == gnd for p in (3, 4)), "Remote GND missing")
+          require(len({vbus, v3, gnd, supply, pin_net("U22", 44)}) == 5, "Power-domain short")
+          require(pin_net("J6", 2).startswith("unconnected-"), "Remote pin 2 must remain NC")
+          for p in (31, 32):
+              require(pin_net(remote, p).startswith("unconnected-"), "Remote battery pin must remain NC")
+          for rp, jp in ((5, 6), (6, 5)):
+              require(pin_net(remote, rp) == pin_net("J6", jp), "Upstream I2C wiring mismatch")
+          require(len({pin_net(remote, p) for p in (5, 6, 17, 18)}) == 4, "I2C domains shorted")
+          for pb, adc in ((6,9),(6,10),(8,11),(30,13),(32,12),(10,14),(24,24),(33,25),(28,15)):
+              require(pin_net("J102", pb) == pin_net("U5", adc), f"PB2/ADC mismatch {pb}/{adc}")
+          require(pin_net("J102", 2) == pin_net("U22", 7), "PB2 RX mismatch")
+          require(pin_net("J102", 4) == pin_net("U22", 29), "PB2 TX mismatch")
+          require(pin_net("J102", 15) == pin_net("U22", 44), "PB2 GND mismatch")
+          print("PASS: switched RJ45 supply, remote power isolation, I2C, PB2/ADC/UART")
           PY
           read -r erc_status net_status < kicad-verification/status.txt
           test "$net_status" -eq 0

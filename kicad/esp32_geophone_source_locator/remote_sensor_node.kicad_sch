@@ -3166,16 +3166,7 @@
 		(uuid "00b3b246-ecc2-439f-a9d5-1b8486be4ec4")
 	)
 	
-	(wire
-		(pts
-			(xy 266.7 125.73) (xy 266.7 128.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "043fb65d-0008-4a3e-8d7b-8e7d81017d1e")
-	)
+	
 	(wire
 		(pts
 			(xy 144.78 41.91) (xy 139.7 41.91)
@@ -3453,16 +3444,7 @@
 		)
 		(uuid "5197dbcb-c2d3-428d-83bc-68f8fe6bed04")
 	)
-	(wire
-		(pts
-			(xy 250.19 125.73) (xy 250.19 128.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "525184ec-124b-4efc-a3e9-40d30cd2909c")
-	)
+	
 	
 	(wire
 		(pts
@@ -7132,4 +7114,7 @@
 	(label "REMOTE_3V3" (at 64.77 43.18 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000025"))
 	(no_connect (at 38.1 43.18) (uuid "a1b72700-4e68-4ed2-9aa1-000000000026"))
 	(text "RJ45 pin 2 reserved; remote 5V and GND remain separate. Verify actual cable before energizing." (at 15.24 57.15 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000027"))
+
+	(symbol (lib_id "power:PWR_FLAG") (at 40.64 45.72 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000201") (property "Reference" "#FLG201" (at 40.64 45.72 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 45.72 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001201")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG201") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 40.64 40.64 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000202") (property "Reference" "#FLG202" (at 40.64 40.64 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 40.64 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001202")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG202") (unit 1)))))
 )
