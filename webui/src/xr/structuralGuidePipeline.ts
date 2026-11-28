@@ -104,6 +104,9 @@ export class StructuralGuidePipeline {
       pointCount: rawPointCount,
       keyframeCount: message.keyframeCount,
       voxelSizeMeters: message.voxelSizeMeters,
+      /* the mesh branch links surfels as the reconstruction does: never through verified free air */
+      freeSpacePositions: message.freeSpacePositions,
+      freeSpaceVoxelSizeMeters: message.freeSpaceVoxelSizeMeters,
     };
 
     // S and M deliberately use different physical representations. Keep their
