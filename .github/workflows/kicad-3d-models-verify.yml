@@ -1,0 +1,105 @@
+name: KiCad 10 mechanical catalog verification
+on:
+  push:
+    branches: [fix/kicad-pcb-3d-models]
+    paths:
+      - 'kicad/**'
+      - '.github/workflows/kicad-3d-models-verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mechanical-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate manifest and local model references
+        run: |
+          python3 kicad/esp32_geophone_source_locator/verify_model_catalog.py
+          node kicad/esp32_geophone_source_locator/generate_model_recipes.mjs --check
+          python3 -m unittest discover -s kicad/esp32_geophone_source_locator -p test_activate_vendor_models.py
+      - name: Verify schematic and export the actual mechanical board
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p kicad-3d-verification
+          image=ghcr.io/kicad/kicad:10.0.7-full
+          docker pull "$image"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/kicad-config -v "$PWD:/work" -w /work --entrypoint /bin/bash "$image" -c '
+            set -eu
+            mkdir -p "$XDG_CONFIG_HOME/kicad/10.0"
+            for t in sym-lib-table fp-lib-table; do
+              cp "/usr/share/kicad/template/$t" "$XDG_CONFIG_HOME/kicad/10.0/$t"
+            done
+            kicad-cli version
+            project=kicad/esp32_geophone_source_locator
+            kicad-cli sch erc --severity-all --exit-code-violations --output kicad-3d-verification/erc.rpt "$project/esp32_geophone_source_locator.kicad_sch"
+            kicad-cli pcb export step --force --output kicad-3d-verification/catalog.step "$project/esp32_geophone_source_locator.kicad_pcb" > kicad-3d-verification/export.log 2>&1
+            cat kicad-3d-verification/export.log
+            test -s kicad-3d-verification/catalog.step
+            kicad-cli pcb render --width 1600 --height 1200 --output kicad-3d-verification/catalog.png "$project/esp32_geophone_source_locator.kicad_pcb"
+            test -s kicad-3d-verification/catalog.png
+          '
+          if grep -Eiq 'could not load|failed to load|cannot load|unable to load|model .*not found|missing 3d model' kicad-3d-verification/export.log; then
+            echo "Model export reported a missing model"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-3d-catalog
+          path: kicad-3d-verification/
+          retention-days: 7
+
+      - name: Fetch originals for isolated local-activation smoke test
+        id: vendor_download
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .vendor-smoke
+          cp -a kicad/esp32_geophone_source_locator .vendor-smoke/project
+          python3 - <<'PY'
+          import concurrent.futures, json, pathlib, subprocess
+          project = pathlib.Path(".vendor-smoke/project")
+          items = json.loads((project / "vendor_cad_sources.json").read_text())["items"]
+          def download(item):
+              dest = project / item["file"]
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              subprocess.run(["curl", "--fail", "--location", "--silent", "--show-error",
+                              "--connect-timeout", "10", "--max-time", "75",
+                              "--output", str(dest), item["url"]], check=True)
+              print(item["id"], dest.stat().st_size, "bytes")
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(download, items))
+          PY
+      - name: Export board with actual downloaded originals
+        if: steps.vendor_download.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .vendor-smoke/project/activate_vendor_models.py --require-all
+          python3 .vendor-smoke/project/verify_model_catalog.py
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/kicad-config -v "$PWD/.vendor-smoke:/work" -w /work --entrypoint /bin/bash ghcr.io/kicad/kicad:10.0.7-full -c '
+            set -eu
+            mkdir -p "$XDG_CONFIG_HOME/kicad/10.0"
+            for t in sym-lib-table fp-lib-table; do
+              cp "/usr/share/kicad/template/$t" "$XDG_CONFIG_HOME/kicad/10.0/$t"
+            done
+            kicad-cli pcb export step --force --output vendor-assembly.step project/esp32_geophone_source_locator.kicad_pcb > export.log 2>&1
+            cat export.log
+            test -s vendor-assembly.step
+            kicad-cli pcb render --width 1600 --height 1200 --output vendor-preview.png project/esp32_geophone_source_locator.kicad_pcb
+            test -s vendor-preview.png
+          '
+          if grep -Eiq 'could not load|failed to load|cannot load|unable to load|model .*not found|missing 3d model' .vendor-smoke/export.log; then
+            exit 1
+          fi
+          echo "Original vendor STEP smoke test passed (alignment still requires visual inspection)."
+      - name: Report unavailable vendor originals
+        if: steps.vendor_download.outcome == 'failure'
+        run: echo "::warning::Original vendor STEP download failed; real-model smoke test was not run. Committed fallback tests are independent."
+      - name: Remove transient vendor CAD
+        if: always()
+        run: rm -rf .vendor-smoke

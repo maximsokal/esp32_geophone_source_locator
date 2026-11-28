@@ -1,0 +1,1349 @@
+{
+  "schema": 1,
+  "base": "a4e181e6da300fe4a3c2f8b6b9204828a226ca78",
+  "mode": "mechanical_catalog_not_routable",
+  "units": "mm",
+  "types": [
+    {
+      "id": "ESP32_S3_DevKitC",
+      "category": "controllers",
+      "dims": [
+        25.4,
+        73.5,
+        7.8
+      ],
+      "source": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html",
+      "note": "44 contact positions derived from official local Espressif footprint; PCB 25.4 x 62.74, WROOM-1 18 x 25.5 x 3.1 per manufacturer. USB-C, BOOT/RESET, LDO and UART bridge simplified positions/heights; N16R8 board revision and header style not physically verified. Antenna overhang included conservatively.",
+      "kind": "compound",
+      "quality": "layout_derived_candidate",
+      "bodyCount": 57
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "category": "controllers",
+      "dims": [
+        55,
+        35,
+        13.6
+      ],
+      "source": "https://docs.beagleboard.io/boards/pocketbeagle-2/03-design-and-specifications.html",
+      "note": "Mechanical approximation based on Rev A documentation: 55 x 35 PCB, 56 x 35 overall, 1.6 PCB, 13.6 maximum height; simplified 2x18 P1/P2, USB-C, SD, debug and ICs. Component positions and connector detail approximate, not original A1 STEP. Manufacturer repository only contains v03 EVT STEP under design/old.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 84
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "category": "controllers",
+      "dims": [
+        17.78,
+        25.7576,
+        4.8
+      ],
+      "source": "https://github.com/maximsokal/esp32_geophone_source_locator/blob/main/kicad/202004288%3BXIAO%20nRF54L15%20v1.0_SCH%26PCB/XIAO%20nRF54l15.kicad_pcb",
+      "note": "Source PCB blob e6da89e5ac5c150002c689307f5b5aeaf94eb546, v1.0. Rounded board outline from U9 Edge.Cuts; top-side F.Fab body rectangles and source placement angles. Non-Sense candidate omits U7/U8 optional IMU/microphone. Package heights nominal where not encoded in footprint name; slots, castellations, pins, USB cavity and underside detail omitted. Not exact manufacturer STEP or validated fit.",
+      "kind": "compound",
+      "quality": "layout_derived_candidate",
+      "sourceBlob": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+      "bodyCount": 76
+    },
+    {
+      "id": "Pololu_2808_LV",
+      "category": "power",
+      "dims": [
+        15.24,
+        17.78,
+        3.4
+      ],
+      "source": "https://www.pololu.com/product/2808/resources",
+      "note": "Published 0.6 x 0.7 inch outline. Component positions and heights are visual approximations, not original vendor STEP. Original direct URL recorded in vendor CAD registry; not downloaded/redistributed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
+    },
+    {
+      "id": "KS0466_Keypad",
+      "category": "mechanical",
+      "dims": [
+        68,
+        37,
+        16
+      ],
+      "source": "https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html",
+      "note": "Five switches and connector, approximate placement/cap geometry; overall envelope 68 x 37 x 16 mm from manufacturer.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 12
+    },
+    {
+      "id": "ZF24HP",
+      "category": "sensors",
+      "dims": [
+        25.4,
+        25.4,
+        33.3
+      ],
+      "source": "https://www.eceurope.com/mining-and-well-drilling-machinery/oil-and-gas-drilling-and-exploration-equipment/geophone-zf-24hp-part-no-1z2102-i7815.html",
+      "note": "Manufacturer listing diameter 25.4 and axial length 33.3 mm, 48-sided approximation; bare element only.",
+      "kind": "cylinder",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "GY_BMI160",
+      "category": "sensors",
+      "dims": [
+        13,
+        18,
+        2.6
+      ],
+      "source": "https://digipurk.ee/en/product/angular-velocity-gyroscope-sensor-gy-bmi160",
+      "note": "Candidate 13 x 18 breakout outline; sensor body and nominal header positions; actual GY-BMI160 revision not measured.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 9
+    },
+    {
+      "id": "CJMCU_9548",
+      "category": "controllers",
+      "dims": [
+        31,
+        21,
+        2.8
+      ],
+      "source": "https://makerlab.ph/products/tca9548a-i2c-8-ch-multiplexer-module",
+      "note": "Candidate board 31 x 21; IC body and indicative pad rows only; actual header mapping not asserted.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 18
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "category": "amplifiers",
+      "dims": [
+        32,
+        22,
+        6.6
+      ],
+      "source": "https://arduino.ua/ru/prod8390-preobrazovatel-ad620-voltage-amplifier-signal",
+      "note": "DAT378 product confirms two trimmers, AD620 and 7660A, 2.54 mm IO. Candidate 32 x 22 outline and component geometry/positions not exact; no manufacturing holes fabricated.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 18
+    },
+    {
+      "id": "PROD589_SD_candidate",
+      "category": "controllers",
+      "dims": [
+        50,
+        33,
+        6.6
+      ],
+      "source": "https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi",
+      "note": "Retailer SKU candidate 50 x 33, SD socket and SPI header approximate; exact installed full-size vs microSD board not confirmed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 10
+    },
+    {
+      "id": "ILI9341_28_candidate",
+      "category": "display",
+      "dims": [
+        50,
+        86,
+        6.6
+      ],
+      "source": "https://arduino.ua/prod4582-2-8quot-240x320-tft-lcd-spi-modyl",
+      "note": "2.8 inch 240x320 ILI9341 V1.2 confirmed; candidate board 50 x 86 and connector positions not measured. Active area approximates 4:3 2.8 inch diagonal; no fabricated mounting holes.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 13
+    },
+    {
+      "id": "EVE_INR18650_30P",
+      "category": "power",
+      "dims": [
+        18.35,
+        65.15,
+        18.35
+      ],
+      "source": "https://raysunbattery.com/products/eve-inr18650-30p/",
+      "note": "Published nominal diameter 18.35 +/-0.10 mm, length 65.15 +/-0.15 mm. Horizontal 48-sided cylindrical envelope; terminals and wrapper detail omitted.",
+      "kind": "horizontal_cylinder",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "AD7606_8CH_candidate",
+      "category": "sensors",
+      "dims": [
+        50,
+        50,
+        12
+      ],
+      "source": "https://manuals.plus/asin/B0914PVBTW",
+      "note": "Candidate 50 x 50 x 12 8-channel ADC module. IC body, connector banks and regulator schematic-based approximations; actual module connector style/positions pending.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
+    },
+    {
+      "id": "INA3221_MCU3221_candidate",
+      "category": "power",
+      "dims": [
+        32.2,
+        38.1,
+        11.5
+      ],
+      "source": "https://store.nerokas.co.ke/SKU-3860",
+      "note": "INA3221 Black Board variant unconfirmed; approximate 32.2 x 38.1 module with three shunts, terminals and I2C header, not exact purchased board.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 13
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "category": "sensors",
+      "dims": [
+        15.5,
+        11.5,
+        2.6
+      ],
+      "source": "https://www.tinkered.ai/components/bmp280",
+      "note": "Generic six-pin BMP/BME mechanical candidate; sensor and contact representations approximate. Main BMP280 and remote BME280 are not assumed electrically identical.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 9
+    },
+    {
+      "id": "KLS12_108_1x4_candidate",
+      "category": "connectors",
+      "dims": [
+        63.75,
+        21.27,
+        13.1
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
+      "note": "KLS12-108 1x4 drawing reports width 63.75 and height 13.1; depth 21.27 is an unconfirmed candidate borrowed from related KLS12-107 series drawing https://klsele.com/admin/product_upload/20200108113427KLS12-107-8P8C%201x8.pdf. Rectangular envelope only; no invented jack pin pattern.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "category": "connectors",
+      "dims": [
+        16,
+        21.27,
+        13.1
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
+      "note": "Single-jack candidate nominal width 16 from port pitch, depth 21.27 from related 107 series, height 13.1 from 108 family. Exact remote jack SKU, shielding and retention pegs unverified.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "AOC940_UPS_5V",
+      "category": "power",
+      "dims": [
+        89,
+        42,
+        12
+      ],
+      "source": "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w",
+      "note": "AOC940 vendor confirms 89 x 42 and two removable 18650 cells. Holder reconstructed as approximate rails, end walls and contacts from nominal 65.15 x 18.35 cells; not a measured mold. Cells remain separate catalog items; no claim of mounting or polarity fit.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 15
+    },
+    {
+      "id": "LC_EMI_4A_candidate",
+      "category": "power",
+      "dims": [
+        50,
+        28,
+        10.6
+      ],
+      "source": "https://www.gotronik.pl/filtr-lc-do-wyjscia-zasilacza-dc-0-50v-4a-p-9080.html",
+      "note": "Similar 50 x 28 LC filter candidate; terminals, inductor and capacitors schematic-based representation. Actual purchased filter geometry pending.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 6
+    },
+    {
+      "id": "LD1117V33_TO220",
+      "category": "power",
+      "dims": [
+        10.5,
+        5,
+        20
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Package_TO_SOT_THT.3dshapes/TO-220-3_Vertical.step",
+      "note": "Unmodified official KiCad TO-220-3 Vertical library solid matches U4 assigned footprint. Catalog envelope 10.5 x 5 x 20 mm is nominal and not a clearance acceptance. Offset aligns pin-1 origin to mechanical center. License CC BY-SA 4.0 with KiCad exception; see LICENSE-KICAD.md.",
+      "kind": "library_step",
+      "quality": "library_package",
+      "sourceBlob": "c004111e8b0761c383ba0712022e5abe7ead9402",
+      "offset": [
+        -2.54,
+        0.95,
+        0
+      ]
+    },
+    {
+      "id": "N1M_enclosure_candidate",
+      "category": "mechanical",
+      "dims": [
+        80,
+        54,
+        46
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/product/000n1m.html",
+      "note": "N1M external size 80 x 54 x 46 mm; generic open-base and lid visualization, wall thickness and bosses not measured; one sample only, enclosure count not inferred.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 6
+    },
+    {
+      "id": "PBS33B_button_candidate",
+      "category": "mechanical",
+      "dims": [
+        15,
+        15,
+        24
+      ],
+      "source": "https://manuals.plus/m/72089062e68b23da914da276a8b532a6be681508d717b3970699209f214b7f50.pdf",
+      "note": "Candidate PBS-33B panel switch from earlier procurement; 12 mm mounting bore, other dimensions approximate. Actual external switch SKU not confirmed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
+    },
+    {
+      "id": "LED_D5_candidate",
+      "category": "passives",
+      "dims": [
+        6.2,
+        6.2,
+        12
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D5.0mm.step",
+      "note": "Generic 5 mm THT LED candidate; exact installed package and lens color not verified. Library color does not identify electrical function.",
+      "kind": "library_step",
+      "quality": "library_package_candidate",
+      "sourceBlob": "fa757a490e7bad27ec60e670bc0558d4219c48a7",
+      "offset": [
+        -1.27,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "category": "passives",
+      "dims": [
+        9,
+        3,
+        4
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Resistor_THT.3dshapes/R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal.step",
+      "note": "Generic DIN0207 axial resistor candidate; 330 ohm confirmed for MAIN status LEDs, REMOTE nominal values from schematic. Physical package/wattage not verified.",
+      "kind": "library_step",
+      "quality": "library_package_candidate",
+      "sourceBlob": "f31415efa62ff6d784504815923d1bfe8e2cdaf0",
+      "offset": [
+        -3.81,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "C_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        1.3
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+      "note": "Library package sample for existing assigned 0805 capacitors; not extra hardware or duplicate module internals.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "f6167ad807a7d5036a6c55ae86e5749114f82ec2",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "R_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        0.6
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Resistor_SMD.3dshapes/R_0805_2012Metric.step",
+      "note": "Library package sample for existing assigned 0805 resistors; not extra hardware.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "56fa3aff63e34ff594185da0ba1ff2008a26646d",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    },
+    {
+      "id": "LED_0805_sample",
+      "category": "passives",
+      "dims": [
+        2,
+        1.25,
+        1.3
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/LED_SMD.3dshapes/LED_0805_2012Metric.step",
+      "note": "Library package sample for D1 assigned 0805 LED; not an assertion that external status LEDs are 0805.",
+      "kind": "library_step",
+      "quality": "library_package_sample",
+      "sourceBlob": "46b48d90167fe4e6606c5a8a6660499fb0e3d8b7",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "license": "CC-BY-SA-4.0 with KiCad library exception"
+    }
+  ],
+  "instances": [
+    {
+      "id": "ESP32_S3_DevKitC",
+      "ref": "ME1",
+      "x": 35,
+      "y": 52,
+      "schematic": [
+        "U22"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "ref": "ME2",
+      "x": 90,
+      "y": 36,
+      "schematic": [
+        "J101",
+        "J102"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME3",
+      "x": 135,
+      "y": 35,
+      "schematic": [],
+      "group": "MAIN"
+    },
+    {
+      "id": "Pololu_2808_LV",
+      "ref": "ME4",
+      "x": 165,
+      "y": 35,
+      "schematic": [
+        "U302"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "KS0466_Keypad",
+      "ref": "ME5",
+      "x": 232,
+      "y": 40,
+      "schematic": [
+        "SW8",
+        "SW9",
+        "SW10",
+        "SW11",
+        "SW12",
+        "SW13"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "CJMCU_9548",
+      "ref": "ME6",
+      "x": 95,
+      "y": 81,
+      "schematic": [
+        "U19"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "PROD589_SD_candidate",
+      "ref": "ME7",
+      "x": 145,
+      "y": 83,
+      "schematic": [
+        "U303"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ILI9341_28_candidate",
+      "ref": "ME8",
+      "x": 232,
+      "y": 109,
+      "schematic": [
+        "U24"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME9",
+      "x": 37,
+      "y": 123,
+      "schematic": [
+        "U6",
+        "U7",
+        "U8"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME13",
+      "x": 39,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME17",
+      "x": 26,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME21",
+      "x": 51,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME10",
+      "x": 84,
+      "y": 123,
+      "schematic": [
+        "U9",
+        "U10",
+        "U11"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME14",
+      "x": 108,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME18",
+      "x": 95,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME22",
+      "x": 120,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME11",
+      "x": 131,
+      "y": 123,
+      "schematic": [
+        "U12",
+        "U13",
+        "U14"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME15",
+      "x": 177,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME19",
+      "x": 164,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME23",
+      "x": 189,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "DAT378_AD620_candidate",
+      "ref": "ME12",
+      "x": 178,
+      "y": 123,
+      "schematic": [
+        "U15",
+        "U16",
+        "U17"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "ZF24HP",
+      "ref": "ME16",
+      "x": 246,
+      "y": 171,
+      "schematic": [
+        "GEO1"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "XIAO_nRF54L15",
+      "ref": "ME20",
+      "x": 233,
+      "y": 204,
+      "schematic": [
+        "U301"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "GY_BMI160",
+      "ref": "ME24",
+      "x": 258,
+      "y": 204,
+      "schematic": [
+        "U18"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "EVE_INR18650_30P",
+      "ref": "ME25",
+      "x": 315,
+      "y": 50,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "EVE_INR18650_30P",
+      "ref": "ME26",
+      "x": 340,
+      "y": 50,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "AD7606_8CH_candidate",
+      "ref": "ME27",
+      "x": 325,
+      "y": 118,
+      "schematic": [
+        "U5"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "INA3221_MCU3221_candidate",
+      "ref": "ME28",
+      "x": 325,
+      "y": 175,
+      "schematic": [
+        "U21"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME29",
+      "x": 325,
+      "y": 212,
+      "schematic": [
+        "U305"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "KLS12_108_1x4_candidate",
+      "ref": "ME30",
+      "x": 75,
+      "y": 247,
+      "schematic": [
+        "J2",
+        "J3",
+        "J4",
+        "J5"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME31",
+      "x": 35,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME35",
+      "x": 57,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME32",
+      "x": 104,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME36",
+      "x": 126,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME33",
+      "x": 173,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME37",
+      "x": 195,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME34",
+      "x": 242,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME38",
+      "x": 264,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "AOC940_UPS_5V",
+      "ref": "ME39",
+      "x": 65,
+      "y": 350,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "LC_EMI_4A_candidate",
+      "ref": "ME40",
+      "x": 150,
+      "y": 350,
+      "schematic": [
+        "U304"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "LD1117V33_TO220",
+      "ref": "ME41",
+      "x": 210,
+      "y": 350,
+      "schematic": [
+        "U4"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "N1M_enclosure_candidate",
+      "ref": "ME42",
+      "x": 75,
+      "y": 430,
+      "schematic": [],
+      "group": "MECHANICAL_SAMPLE"
+    },
+    {
+      "id": "PBS33B_button_candidate",
+      "ref": "ME43",
+      "x": 145,
+      "y": 430,
+      "schematic": [],
+      "group": "MAIN_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME44",
+      "x": 180,
+      "y": 407,
+      "schematic": [
+        "D201"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME45",
+      "x": 180,
+      "y": 435,
+      "schematic": [
+        "R201"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME46",
+      "x": 193,
+      "y": 407,
+      "schematic": [
+        "D202"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME47",
+      "x": 193,
+      "y": 435,
+      "schematic": [
+        "R202"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME48",
+      "x": 206,
+      "y": 407,
+      "schematic": [
+        "D203"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME49",
+      "x": 206,
+      "y": 435,
+      "schematic": [
+        "R203"
+      ],
+      "group": "MAIN_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME50",
+      "x": 219,
+      "y": 407,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME51",
+      "x": 219,
+      "y": 435,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME52",
+      "x": 232,
+      "y": 407,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME53",
+      "x": 232,
+      "y": 435,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME54",
+      "x": 245,
+      "y": 407,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME55",
+      "x": 245,
+      "y": 435,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME56",
+      "x": 258,
+      "y": 407,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME57",
+      "x": 258,
+      "y": 435,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE1_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME58",
+      "x": 271,
+      "y": 407,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME59",
+      "x": 271,
+      "y": 435,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME60",
+      "x": 284,
+      "y": 407,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME61",
+      "x": 284,
+      "y": 435,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME62",
+      "x": 297,
+      "y": 407,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME63",
+      "x": 297,
+      "y": 435,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME64",
+      "x": 180,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME65",
+      "x": 180,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE2_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME66",
+      "x": 193,
+      "y": 419,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME67",
+      "x": 193,
+      "y": 447,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME68",
+      "x": 206,
+      "y": 419,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME69",
+      "x": 206,
+      "y": 447,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME70",
+      "x": 219,
+      "y": 419,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME71",
+      "x": 219,
+      "y": 447,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME72",
+      "x": 232,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME73",
+      "x": 232,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE3_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME74",
+      "x": 245,
+      "y": 419,
+      "schematic": [
+        "D2"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME75",
+      "x": 245,
+      "y": 447,
+      "schematic": [
+        "R9"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME76",
+      "x": 258,
+      "y": 419,
+      "schematic": [
+        "D3"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME77",
+      "x": 258,
+      "y": 447,
+      "schematic": [
+        "R10"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME78",
+      "x": 271,
+      "y": 419,
+      "schematic": [
+        "D4"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME79",
+      "x": 271,
+      "y": 447,
+      "schematic": [
+        "R11"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "LED_D5_candidate",
+      "ref": "ME80",
+      "x": 284,
+      "y": 419,
+      "schematic": [
+        "D5"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "R_Axial_025W_candidate",
+      "ref": "ME81",
+      "x": 284,
+      "y": 447,
+      "schematic": [
+        "R12"
+      ],
+      "group": "REMOTE4_PACKAGE_CANDIDATE"
+    },
+    {
+      "id": "C_0805_sample",
+      "ref": "ME82",
+      "x": 190,
+      "y": 468,
+      "schematic": [
+        "C7",
+        "C302",
+        "C4",
+        "C6",
+        "C5"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    },
+    {
+      "id": "R_0805_sample",
+      "ref": "ME83",
+      "x": 210,
+      "y": 468,
+      "schematic": [
+        "R3"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    },
+    {
+      "id": "LED_0805_sample",
+      "ref": "ME84",
+      "x": 230,
+      "y": 468,
+      "schematic": [
+        "D1"
+      ],
+      "group": "SCHEMATIC_PACKAGE_SAMPLE"
+    }
+  ],
+  "blocked": [
+    {
+      "item": "Status LEDs, resistors, wiring, antenna, enclosure and switches",
+      "qty": null,
+      "refs": [
+        "D201",
+        "D202",
+        "D203",
+        "R201",
+        "R202",
+        "R203",
+        "AE1"
+      ],
+      "reason": "N1M sample and panel button candidate added; actual enclosure count, LED/resistor packages, antenna and harness pending."
+    },
+    {
+      "item": "AOC940 integrated battery holder and connectors",
+      "qty": 1,
+      "refs": [
+        "BT1"
+      ],
+      "reason": "Holder represented by approximate rails/contacts; exact mold, spring and connector dimensions unverified."
+    },
+    {
+      "item": "External passive packages and mounting",
+      "qty": null,
+      "refs": [
+        "C9",
+        "C10",
+        "C11",
+        "R6"
+      ],
+      "reason": "Which discrete components are externally mounted and exact package sizes remain unverified."
+    }
+  ],
+  "notes": [
+    "Layout is a synthetic catalog, not measured enclosure placement or production PCB.",
+    "No pads, tracks or electrical schematic footprint assignments are fabricated for unverified purchased modules.",
+    "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
+    "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
+    "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
+    "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",
+    "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs.",
+    "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance.",
+    "Local vendor activation via activate_vendor_models.py. EVT approved for visual substitution, not A1 clearance. ESP32 base has 54 bodies; original RF module overlays base instead of generated RF placeholders."
+  ],
+  "carrier": {
+    "xmin": 10,
+    "ymin": 10,
+    "xmax": 365,
+    "ymax": 480
+  },
+  "cadSources": [
+    {
+      "item": "Pololu 2808",
+      "url": "https://www.pololu.com/product/2808/resources",
+      "status": "User downloaded STEP; local activation prepared."
+    },
+    {
+      "item": "PocketBeagle 2 A1",
+      "url": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/02-quick-start.html",
+      "status": "User approved EVT visual substitute; local path and direct download ready."
+    },
+    {
+      "item": "XIAO nRF54L15",
+      "url": "https://wiki.seeedstudio.com/xiao_nrf54l15_sense_getting_started/",
+      "status": "Original manufacturer PCB in project parsed by blob SHA; layout-derived candidate model generated. Exact manufacturer non-Sense STEP still pending."
+    },
+    {
+      "item": "ESP32-S3 DevKitC",
+      "url": "https://www.espressif.com/en/support/download/documents/development-board",
+      "status": "Official WROOM-1 direct download and local activation prepared; replaces only RF module."
+    }
+  ]
+}

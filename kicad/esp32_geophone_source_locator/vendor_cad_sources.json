@@ -1,0 +1,64 @@
+{
+  "schema": 2,
+  "items": [
+    {
+      "id": "Pololu_2808_LV",
+      "url": "https://www.pololu.com/file/0J1308/mini-pushbutton-power-switch-with-reverse-voltage-protection.step",
+      "file": "3dmodels/vendor/Pololu_2808_LV.step",
+      "fallback": "3dmodels/power/Pololu_2808_LV.step",
+      "status": "local_vendor_file_pending",
+      "redistribution": "unverified; local only",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ],
+      "alignment": "initial origin; verify visually"
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "url": "https://raw.githubusercontent.com/beagleboard/pocketbeagle-2/main/design/old/pocketbeagle2_v03_21_EVT.stp",
+      "file": "3dmodels/vendor/PocketBeagle2_EVT.stp",
+      "fallback": "3dmodels/controllers/PocketBeagle2_A1.step",
+      "status": "user_approved_EVT_visual_substitute",
+      "revision": "v03 EVT, NOT A1",
+      "offset": [
+        0,
+        0,
+        0
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ],
+      "alignment": "initial origin; verify visually; not A1 clearance"
+    },
+    {
+      "id": "ESP32_S3_DevKitC",
+      "url": "https://raw.githubusercontent.com/espressif/kicad-libraries/main/3dmodels/espressif.3dshapes/ESP32-S3-WROOM-1.STEP",
+      "file": "3dmodels/vendor/ESP32-S3-WROOM-1.STEP",
+      "fallback": "3dmodels/controllers/ESP32_S3_DevKitC.step",
+      "base": "3dmodels/controllers/ESP32_S3_DevKitC_base.step",
+      "status": "local_vendor_file_pending",
+      "revision": "WROOM-1 RF module, not whole DevKit",
+      "offset": [
+        -9,
+        11.25,
+        4.6
+      ],
+      "rotate": [
+        0,
+        0,
+        0
+      ],
+      "alignment": "Espressif footprint offset (-9,-9.75,0) plus catalog module origin (0,21,4.6); verify visually",
+      "sourceBlob": "6728658c70e951ca700d0eea307a972f7744ae55"
+    }
+  ]
+}
