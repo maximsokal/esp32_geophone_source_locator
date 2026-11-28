@@ -140,10 +140,10 @@
         6.6
       ],
       "source": "https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi",
-      "note": "Retailer SKU candidate 50 x 33, SD socket and SPI header approximate; exact installed full-size vs microSD board not confirmed.",
+      "note": "PROD589/AOC233 seller confirms full-size SD, 50x33 PCB, AMS1117, two mounting holes and duplicated header rows. Socket and 2x8 header geometry approximate; exact pin population and hole positions not verified.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 10
+      "bodyCount": 77
     },
     {
       "id": "ILI9341_28_candidate",
@@ -151,13 +151,13 @@
       "dims": [
         50,
         86,
-        6.6
+        12.78
       ],
-      "source": "https://arduino.ua/prod4582-2-8quot-240x320-tft-lcd-spi-modyl",
-      "note": "2.8 inch 240x320 ILI9341 V1.2 confirmed; candidate board 50 x 86 and connector positions not measured. Active area approximates 4:3 2.8 inch diagonal; no fabricated mounting holes.",
+      "source": "https://www.lcdwiki.com/res/MSP2807/MSP2806_Size.pdf",
+      "note": "MSP2806 reference drawing: 50x86 PCB, 44x76.08 hole spacing (upper hole centers 3mm from top, diameter 3.2), 50x69.2 LCD, 43.2x57.6 active area, 12.78 total height with header. 14 header positions and back card socket representation; exact population/connector details approximate.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 13
+      "bodyCount": 100
     },
     {
       "id": "EVE_INR18650_30P",
@@ -208,11 +208,11 @@
         11.5,
         2.6
       ],
-      "source": "https://www.tinkered.ai/components/bmp280",
-      "note": "Generic six-pin BMP/BME mechanical candidate; sensor and contact representations approximate. Main BMP280 and remote BME280 are not assumed electrically identical.",
+      "source": "https://kitsguru.com/products/gy-bmp280-bme280-temperature-humidity-pressure-sensor-module",
+      "note": "Purple six-pin GY-BM E/P 280 candidate, six plated holes, two mounting holes, metal LGA sensor, 4 pullups and capacitor. Exact purchased PCB dimensions and version unconfirmed; no regulator assumed in this 3.3V variant.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 9
+      "bodyCount": 258
     },
     {
       "id": "KLS12_108_1x4_candidate",
@@ -262,11 +262,11 @@
         28,
         10.6
       ],
-      "source": "https://www.gotronik.pl/filtr-lc-do-wyjscia-zasilacza-dc-0-50v-4a-p-9080.html",
-      "note": "Similar 50 x 28 LC filter candidate; terminals, inductor and capacitors schematic-based representation. Actual purchased filter geometry pending.",
+      "source": "https://www.pixelelectric.com/audio-amplifier-module/0-50v-4a-dc-power-amp-interference-suppression-board/",
+      "note": "Photo-based 50x28 LC filter candidate: 2 inductors, 2 horizontal capacitor bodies, 2 screw terminal blocks, 4 mounting holes. Exact purchased filter outline and dimensions not verified; not an RC circuit assertion.",
       "kind": "compound",
       "quality": "detail_candidate",
-      "bodyCount": 6
+      "bodyCount": 117
     },
     {
       "id": "LD1117V33_TO220",
@@ -1642,7 +1642,8 @@
     "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs.",
     "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance.",
     "Local vendor activation via activate_vendor_models.py. EVT approved for visual substitution, not A1 clearance. ESP32 base has 54 bodies; original RF module overlays base instead of generated RF placeholders.",
-    "Original KiCad connector STEP samples in connectors/; loose samples do not duplicate the installed BOM."
+    "Original KiCad connector STEP samples in connectors/; loose samples do not duplicate the installed BOM.",
+    "MSP2806 drawing used for display mounting holes and LCD active area; AOC233 full-size SD module confirmed from retailer. GY barometer and LC filter are photo-based candidates. Distinct RC filter has not been identified in schematic."
   ],
   "carrier": {
     "xmin": 10,
