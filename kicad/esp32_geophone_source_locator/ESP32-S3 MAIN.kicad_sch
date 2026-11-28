@@ -685,7 +685,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "PCM_Espressif:ESP32-S3-DevKitC"
+		(symbol "Diploma_Custom:ESP32-S3-DevKitC_5V"
 			(pin_names
 				(offset 1.016)
 			)
@@ -738,7 +738,7 @@
 					)
 				)
 			)
-			(property "Description" "ESP32-S3-DevKitC"
+			(property "Description" "ESP32-S3 DevKitC powered from 5V; onboard 3V3 regulator supplies peripherals; do not apply external 3V3"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -749,7 +749,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_0_0"
+			(symbol "ESP32-S3-DevKitC_5V_0_0"
 				(text "ESP32-S3-DevKitC"
 					(at -12.7 0 0)
 					(effects
@@ -903,7 +903,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_0_1"
+			(symbol "ESP32-S3-DevKitC_5V_0_1"
 				(rectangle
 					(start -22.86 43.18)
 					(end 22.86 -43.18)
@@ -915,7 +915,7 @@
 						(type background)
 					)
 				)
-				(pin power_in line
+				(pin power_out line
 					(at 1.27 45.72 270)
 					(length 2.54)
 					(name "3V3"
@@ -934,7 +934,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_1_1"
+			(symbol "ESP32-S3-DevKitC_5V_1_1"
 				(pin passive line
 					(at 1.27 45.72 270)
 					(length 2.54)
@@ -1941,7 +1941,16 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+	(symbol "Diploma_Custom:External_TEMP_ADC" (pin_names (offset 0.508)) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
+ (property "Reference" "X" (at 3.81 5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Value" "External_TEMP_ADC" (at 3.81 -5.08 0) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Existing external temporary geophone ADC divider; internal topology not verified; schematic interface only" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (symbol "External_TEMP_ADC_0_1" (rectangle (start -2.54 3.81) (end 17.78 -3.81) (stroke (width 0.254) (type default)) (fill (type background))))
+ (symbol "External_TEMP_ADC_1_1" (pin passive line (at -5.08 1.27 0) (length 2.54) (name "ADC_OUT" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at -5.08 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+)
 	(text "TEMPORARY BENCH ADC DIVIDER\nRESERVED - values/wiring must be measured before removal"
 		(exclude_from_sim no)
 		(at 212.09 73.152 0)
@@ -2038,12 +2047,7 @@
 		(color 0 0 0 0)
 		(uuid "6b549cce-34d4-41e9-9cf6-c261e45d55ac")
 	)
-	(junction
-		(at 88.9 77.47)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8d497290-5a20-4dca-b576-b9f6d577956f")
-	)
+	
 	(junction
 		(at 55.88 167.64)
 		(diameter 0)
@@ -2068,10 +2072,7 @@
 		(at 163.83 128.27)
 		(uuid "18ec25d7-6b82-403b-9333-8880e312deaa")
 	)
-	(no_connect
-		(at 163.83 82.55)
-		(uuid "23135e37-3b22-4836-bb06-b34e1df4f57b")
-	)
+	
 	(no_connect
 		(at 163.83 80.01)
 		(uuid "6c86adfc-80bf-4450-a76b-177d1a2e8334")
@@ -2080,10 +2081,7 @@
 		(at 163.83 118.11)
 		(uuid "87178cb4-00b3-4d59-abfd-e1e411c6ed2c")
 	)
-	(no_connect
-		(at 163.83 135.89)
-		(uuid "8e842930-6f2b-4225-b84f-1daffcf5cc61")
-	)
+	
 	(no_connect
 		(at 163.83 120.65)
 		(uuid "9c9255d5-acc3-43b8-a88e-807747e9f901")
@@ -2102,16 +2100,7 @@
 		)
 		(uuid "0cf8f247-e07c-4dbc-a91b-0707d17c1a09")
 	)
-	(wire
-		(pts
-			(xy 88.9 77.47) (xy 113.03 77.47)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "18138141-7c13-4a32-a5f1-cfb117dc3ce4")
-	)
+	(no_connect (at 113.03 77.47) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000007"))
 	(wire
 		(pts
 			(xy 64.77 167.64) (xy 64.77 172.72)
@@ -2355,42 +2344,8 @@
 			)
 		)
 	)
-	(global_label "BOOT"
-		(shape input)
-		(at 163.83 72.39 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "02454d79-1fde-4823-8f25-35f45453bb62")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 171.7138 72.39 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "BOOT" ""
-			(at 163.83 76.2318 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 72.39) (uuid "02454d79-1fde-4823-8f25-35f45453bb62"))
+	(text "BOOT (onboard / optional service)" (at 166.37 72.39 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "02454d79-1fde-4823-8f25-35f45453bb6f"))
 	(global_label "I2C_SCL"
 		(shape bidirectional)
 		(at 163.83 97.79 0)
@@ -2427,78 +2382,9 @@
 			)
 		)
 	)
-	(global_label "ESP_EN"
-		(shape input)
-		(at 113.03 54.61 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "2211224e-26e4-40d9-af4e-330fd9c7753e")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 102.9692 54.61 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "ESP_EN" ""
-			(at 113.03 58.4518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
-	(global_label "USB_D-"
-		(shape bidirectional)
-		(at 163.83 64.77 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "26217308-fb9f-4417-b0a2-14d6f0578022")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 175.5465 64.77 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D-" ""
-			(at 163.83 68.6118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 113.03 54.61) (uuid "a1b72700-4e68-4ed2-9aa1-000000000028"))
+	(no_connect (at 163.83 64.77) (uuid "26217308-fb9f-4417-b0a2-14d6f0578022"))
+	(text "USB_D- (onboard / optional service)" (at 166.37 64.77 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "26217308-fb9f-4417-b0a2-14d6f057802f"))
 	(global_label "SPI_MOSI"
 		(shape output)
 		(at 163.83 100.33 0)
@@ -2535,42 +2421,7 @@
 			)
 		)
 	)
-	(global_label "AD7606_SCLK"
-		(shape output)
-		(at 113.03 74.93 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "3e7344ef-f223-48cb-add4-8f277b1d1a1d")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 97.103 74.93 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "AD7606_SCLK" ""
-			(at 113.03 78.7718 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+	(no_connect (at 113.03 74.93) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000008"))
 	(global_label "POWER_OFF"
 		(shape output)
 		(at 163.83 113.03 0)
@@ -2595,42 +2446,7 @@
 			)
 		)
 	)
-	(global_label "AD7606_CONVST"
-		(shape output)
-		(at 113.03 80.01 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "48708c40-17ec-42c7-8912-fdedb4063236")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 94.6839 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "AD7606_CONVST" ""
-			(at 113.03 83.8518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+	(no_connect (at 113.03 80.01) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000009"))
 	(global_label "TFT_DC"
 		(shape output)
 		(at 113.03 62.23 180)
@@ -2703,152 +2519,14 @@
 			)
 		)
 	)
-	(global_label "USB_D+"
-		(shape bidirectional)
-		(at 163.83 62.23 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9c5")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 175.5465 62.23 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "USB_D+" ""
-			(at 163.83 66.0718 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "AD7606_BUSY "
-		(shape input)
-		(at 163.83 133.35 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5d35f5b4-2e77-4f6f-a684-82f12dd5ded5")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 180.8456 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "AD7606_BUSY" ""
-			(at 163.83 137.1918 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "UART_LOG_RX"
-		(shape input)
-		(at 163.83 57.15 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5d484b8a-b050-4516-aca5-bb61759cac4b")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 179.5152 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "UART_LOG_RX" ""
-			(at 163.83 60.9918 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "AD7606_MISO"
-		(shape input)
-		(at 113.03 72.39 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "750e5617-f35e-438a-abdc-7080b49a9d3d")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 97.2844 72.39 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "AD7606_MISO" ""
-			(at 113.03 76.2318 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
-	(global_label "power:+3V3"
-		(shape input)
+	(no_connect (at 163.83 62.23) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9c5"))
+	(text "USB_D+ (onboard / optional service)" (at 166.37 62.23 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9cf"))
+	(no_connect (at 163.83 133.35) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000a"))
+	(no_connect (at 163.83 57.15) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4b"))
+	(text "UART_LOG_RX (onboard / optional service)" (at 166.37 57.15 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4f"))
+	(no_connect (at 113.03 72.39) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000b"))
+	(global_label "+3.3V"
+		(shape output)
 		(at 139.7 49.53 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2870,7 +2548,7 @@
 				(justify left)
 			)
 		)
-		(property "power:+3V3" ""
+		(property "+3.3V" ""
 			(at 139.7 53.3718 0)
 			(hide yes)
 			(show_name no)
@@ -2883,42 +2561,8 @@
 			)
 		)
 	)
-	(global_label "UART_LOG_TX"
-		(shape output)
-		(at 163.83 54.61 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a366")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 179.2128 54.61 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "UART_LOG_TX" ""
-			(at 163.83 58.4518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 54.61) (uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a366"))
+	(text "UART_LOG_TX (onboard / optional service)" (at 166.37 54.61 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "8c0f1b18-9d06-4b4a-943b-45a3c125a36f"))
 	(global_label "POWER_BUTTON"
 		(shape input)
 		(at 163.83 115.57 0)
@@ -2991,42 +2635,7 @@
 			)
 		)
 	)
-	(global_label "AD7606_RESET"
-		(shape output)
-		(at 163.83 77.47 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "ab83b6a9-3958-475c-86c6-5b9eb926ddfd")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 180.7245 77.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "AD7606_RESET" ""
-			(at 163.83 81.3118 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 77.47) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000c"))
 	(global_label "TFT_RST"
 		(shape output)
 		(at 113.03 64.77 180)
@@ -3101,7 +2710,7 @@
 	)
 	(global_label "LOGGER_RED"
 		(shape output)
-		(at 163.83 85.09 0)
+		(at 163.83 82.55 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3111,7 +2720,7 @@
 		)
 		(uuid "bcc9f054-2a6c-4391-9190-a70a1ae7f07d")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 178.7894 85.09 0)
+			(at 178.7894 82.55 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3123,7 +2732,7 @@
 			)
 		)
 		(property "LOGGER_RED" ""
-			(at 163.83 88.9318 0)
+			(at 163.83 86.3918 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3136,7 +2745,7 @@
 		)
 	)
 	(global_label "AD7606_CS"
-		(shape output)
+		(shape passive)
 		(at 86.36 77.47 180)
 		(fields_autoplaced yes)
 		(effects
@@ -3281,7 +2890,7 @@
 	)
 	(global_label "LOGGER_YELLOW"
 		(shape output)
-		(at 163.83 87.63 0)
+		(at 163.83 85.09 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3291,7 +2900,7 @@
 		)
 		(uuid "dbcf963b-aaac-419c-bb7e-7719e4a0654b")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 182.1761 87.63 0)
+			(at 182.1761 85.09 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3303,7 +2912,7 @@
 			)
 		)
 		(property "LOGGER_YELLOW" ""
-			(at 163.83 91.4718 0)
+			(at 163.83 88.9318 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3389,7 +2998,7 @@
 	)
 	(global_label "LOGGER_GREEN"
 		(shape output)
-		(at 163.83 90.17 0)
+		(at 163.83 87.63 0)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -3399,7 +3008,7 @@
 		)
 		(uuid "fb9d484c-85ec-4f8a-8676-dbf2bf65ecce")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 181.2689 90.17 0)
+			(at 181.2689 87.63 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3411,7 +3020,7 @@
 			)
 		)
 		(property "LOGGER_GREEN" ""
-			(at 163.83 94.0118 0)
+			(at 163.83 91.4718 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3493,9 +3102,7 @@
 			(uuid "7d720074-8e01-4b72-90b1-d7eefef27743")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR028")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR028")
 					(unit 1)
 				)
 			)
@@ -3586,9 +3193,7 @@
 			(uuid "339f0c1b-f3bd-410d-a481-fef3d43e0928")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "D1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D1")
 					(unit 1)
 				)
 			)
@@ -3668,9 +3273,7 @@
 			(uuid "bd68321d-d4bb-4096-b75d-ed7455d4cac3")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C7")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C7")
 					(unit 1)
 				)
 			)
@@ -3746,9 +3349,7 @@
 			(uuid "45001e01-bc48-4a2c-b6b2-ead23cbed947")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR027")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR027")
 					(unit 1)
 				)
 			)
@@ -3825,9 +3426,7 @@
 			(uuid "585c3871-0576-4e47-82a0-3ce33eb68d40")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#FLG02")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#FLG02")
 					(unit 1)
 				)
 			)
@@ -3907,9 +3506,7 @@
 			(uuid "ca8a039d-8302-46c8-8db1-abc70e958cca")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C6")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C6")
 					(unit 1)
 				)
 			)
@@ -3985,9 +3582,7 @@
 			(uuid "f1c55241-af85-4bf3-8f78-a0e5569fbdc9")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR032")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -4004,7 +3599,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "36a26904-32a1-4ea2-8264-2a1e3d169e29")
-		(property "Reference" "C_WIFI2"
+		(property "Reference" "C301"
 			(at 68.58 175.514 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4066,9 +3661,7 @@
 			(uuid "08ac88f0-75ab-48cf-b474-dbf26d81a99c")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C_WIFI2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C301")
 					(unit 1)
 				)
 			)
@@ -4148,9 +3741,7 @@
 			(uuid "9bc2d1f1-7c8c-4aa0-89d1-82a758c0bd0d")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "R3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R3")
 					(unit 1)
 				)
 			)
@@ -4226,9 +3817,7 @@
 			(uuid "0131b12d-7485-4221-9432-9a7b93f734a3")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR026")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR026")
 					(unit 1)
 				)
 			)
@@ -4304,9 +3893,7 @@
 			(uuid "45152a3e-4e91-467e-a346-f06453af2ab2")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR021")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR021")
 					(unit 1)
 				)
 			)
@@ -4382,9 +3969,7 @@
 			(uuid "9344decb-a030-4904-b209-fc790a122248")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR031")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR031")
 					(unit 1)
 				)
 			)
@@ -4460,9 +4045,7 @@
 			(uuid "7df0b4dc-d008-4321-a22b-c9b0d48b34ec")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR024")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR024")
 					(unit 1)
 				)
 			)
@@ -4480,7 +4063,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "7f276880-a0ba-41a9-b09c-aad901406b09")
-		(property "Reference" "C_WIFI1"
+		(property "Reference" "C302"
 			(at 52.07 175.2599 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4542,9 +4125,7 @@
 			(uuid "f616b587-13ca-4868-a35f-cafc89e7708e")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C_WIFI1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C302")
 					(unit 1)
 				)
 			)
@@ -4620,16 +4201,14 @@
 			(uuid "c19c2e56-6bfa-4977-bcd6-7eddc4db8ee4")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR017")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR017")
 					(unit 1)
 				)
 			)
 		)
 	)
 	(symbol
-		(lib_id "PCM_Espressif:ESP32-S3-DevKitC")
+		(lib_id "Diploma_Custom:ESP32-S3-DevKitC_5V")
 		(at 138.43 95.25 0)
 		(unit 1)
 		(body_style 1)
@@ -4828,9 +4407,7 @@
 			(uuid "e0df7daa-d934-4d5b-8ee7-f05501bd6bb2")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "U22")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "U22")
 					(unit 1)
 				)
 			)
@@ -4906,9 +4483,7 @@
 			(uuid "c6cbee94-3222-4bde-b273-89d57d7719f7")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR022")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR022")
 					(unit 1)
 				)
 			)
@@ -4988,9 +4563,7 @@
 			(uuid "22c03e36-4b10-4000-b155-627784f84595")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C5")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C5")
 					(unit 1)
 				)
 			)
@@ -5070,9 +4643,7 @@
 			(uuid "a3c788af-207c-4166-8b61-7ceb2365f167")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "C4")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C4")
 					(unit 1)
 				)
 			)
@@ -5148,9 +4719,7 @@
 			(uuid "8c1e3df1-b244-48b7-8d57-8ba415593f2c")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR090")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR090")
 					(unit 1)
 				)
 			)
@@ -5226,9 +4795,7 @@
 			(uuid "837aa4a8-506b-4e9c-ab9b-683cdb0ed125")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR018")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR018")
 					(unit 1)
 				)
 			)
@@ -5304,9 +4871,7 @@
 			(uuid "b75fe3d3-b887-4af8-a479-205274b62ede")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR023")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR023")
 					(unit 1)
 				)
 			)
@@ -5386,9 +4951,7 @@
 			(uuid "77811ee3-5745-405c-937a-982032f04da6")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "R7")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R7")
 					(unit 1)
 				)
 			)
@@ -5464,9 +5027,7 @@
 			(uuid "a4529802-7d86-478a-a144-2297c870a7b3")
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(reference "#PWR025")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR025")
 					(unit 1)
 				)
 			)
@@ -5511,9 +5072,7 @@
 			)
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(page "6")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "8")
 				)
 			)
 		)
@@ -5557,9 +5116,7 @@
 			)
 		)
 		(instances
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766"
-					(page "2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "4")
 				)
 			)
 		)
@@ -5570,4 +5127,43 @@
 		)
 	)
 	(embedded_fonts no)
+
+	(global_label "PB2_UART_ESP_TX" (shape output) (at 163.83 90.17 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000d") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 90.17 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(global_label "PB2_UART_PB_TX" (shape input) (at 163.83 135.89 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000e") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 135.89 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(text "A1 BEAGLE_OWNER: GPIO2/39/40/41/42/47 ADC harness disconnected. Existing CS pull-up remains on AD7606_CS." (at 22.86 183.515 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000f"))
+	(text "Standalone: power off; remove PB2 ADC harness, restore ESP32 ADC connections and V1-V4 analog mapping." (at 22.86 187.325 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000010"))
+	(text "UART2 default DevKitC v1.1 RX GPIO48; v1.0 uses GPIO38 instead. Verify board before connecting." (at 22.86 191.135 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000011"))
+
+	(sheet (at 166.37 158.75) (size 38.1 5.08) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "c9d363d6-3a82-4e64-bb4b-7a182a4ab5d6") (property "Sheetname" "PocketBeagle2_A1" (at 166.37 157.48 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "PocketBeagle2_A1.kicad_sch" (at 166.37 165.1 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "3")))))
+
+	(text "PocketBeagle2_A1 (page 3)" (at 166.37 170.18 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#3")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000002"))
+
+	(text "EN uses the DevKit onboard reset/pull-up; no external EN harness." (at 22.86 175.26 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000029"))
+
+	(global_label "LOGGER_RED" (shape input) (at 33.02 78.74 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000014") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 33.02 78.74 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(wire (pts (xy 33.02 78.74) (xy 33.02 83.82)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000015"))
+	(symbol (lib_id "Device:R") (at 33.02 87.63 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-000000000016") (property "Reference" "R201" (at 35.56 86.36 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "330" (at 35.56 88.9 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-000000000017")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-000000000018")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R201") (unit 1)))))
+	(wire (pts (xy 33.02 91.44) (xy 33.02 96.52)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000019"))
+	(symbol (lib_id "Device:LED") (at 33.02 100.33 90) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-00000000001a") (property "Reference" "D201" (at 35.56 99.06 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "LED_RED" (at 35.56 101.6 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-00000000001b")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-00000000001c")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D201") (unit 1)))))
+	(wire (pts (xy 33.02 104.14) (xy 33.02 109.22)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000001d"))
+	(global_label "GND" (shape passive) (at 33.02 109.22 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000001e") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 33.02 109.22 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(global_label "LOGGER_YELLOW" (shape input) (at 48.26 78.74 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000001f") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 48.26 78.74 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(wire (pts (xy 48.26 78.74) (xy 48.26 83.82)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000020"))
+	(symbol (lib_id "Device:R") (at 48.26 87.63 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-000000000021") (property "Reference" "R202" (at 50.8 86.36 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "330" (at 50.8 88.9 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-000000000022")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-000000000023")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R202") (unit 1)))))
+	(wire (pts (xy 48.26 91.44) (xy 48.26 96.52)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000024"))
+	(symbol (lib_id "Device:LED") (at 48.26 100.33 90) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-000000000025") (property "Reference" "D202" (at 50.8 99.06 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "LED_YELLOW" (at 50.8 101.6 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-000000000026")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-000000000027")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D202") (unit 1)))))
+	(wire (pts (xy 48.26 104.14) (xy 48.26 109.22)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000028"))
+	(global_label "GND" (shape passive) (at 48.26 109.22 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000029") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 48.26 109.22 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(global_label "LOGGER_GREEN" (shape input) (at 63.5 78.74 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000002a") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 63.5 78.74 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(wire (pts (xy 63.5 78.74) (xy 63.5 83.82)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000002b"))
+	(symbol (lib_id "Device:R") (at 63.5 87.63 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-00000000002c") (property "Reference" "R203" (at 66.04 86.36 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "330" (at 66.04 88.9 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-00000000002d")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-00000000002e")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R203") (unit 1)))))
+	(wire (pts (xy 63.5 91.44) (xy 63.5 96.52)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-00000000002f"))
+	(symbol (lib_id "Device:LED") (at 63.5 100.33 90) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72800-4e68-4ed2-9aa1-000000000030") (property "Reference" "D203" (at 66.04 99.06 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "LED_GREEN" (at 66.04 101.6 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72800-4e68-4ed2-9aa1-000000000031")) (pin "2" (uuid "a1b72800-4e68-4ed2-9aa1-000000000032")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D203") (unit 1)))))
+	(wire (pts (xy 63.5 104.14) (xy 63.5 109.22)) (stroke (width 0) (type default)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000033"))
+	(global_label "GND" (shape passive) (at 63.5 109.22 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000034") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 63.5 109.22 0) (hide yes) (effects (font (size 1.27 1.27)))))
+
+	(wire (pts (xy 163.83 74.93) (xy 187.96 74.93)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
+ (global_label "GND" (shape passive) (at 187.96 77.47 180) (effects (font (size 1.02 1.02)) (justify right)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 187.96 77.47 0) (hide yes) (effects (font (size 1.02 1.02)))))
+ (symbol (lib_id "Diploma_Custom:External_TEMP_ADC") (at 193.04 76.2 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (dnp no) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003") (property "Reference" "X301" (at 201.93 71.12 0) (effects (font (size 1.02 1.02)))) (property "Value" "External_TEMP_ADC" (at 201.93 81.28 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73100-4e68-4ed2-9aa1-000000000004")) (pin "2" (uuid "a1b73100-4e68-4ed2-9aa1-000000000005")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "X301") (unit 1)))))
+ (text "Existing bench divider: interface only; internal values/source pending physical verification." (at 190.5 83.82 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
 )

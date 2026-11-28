@@ -654,7 +654,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -672,7 +672,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -690,7 +690,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "ON"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -708,7 +708,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "OFF"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -726,7 +726,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "CTRL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -744,7 +744,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -762,7 +762,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "B"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -780,7 +780,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "A"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -883,7 +883,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -901,7 +901,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -919,7 +919,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -937,7 +937,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VDD"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1032,7 +1032,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN+"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1050,7 +1050,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT+"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1058,7 +1058,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 1.27 -11.43 90)
 					(length 2.54)
 					(name "VOUT-"
@@ -1068,7 +1068,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT-"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1076,7 +1076,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at 3.81 12.7 270)
 					(length 2.54)
 					(name "VIN-"
@@ -1086,7 +1086,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN-"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1292,7 +1292,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1310,7 +1310,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1328,7 +1328,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "MISO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1346,7 +1346,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "MOSI"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1364,7 +1364,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SCK"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1382,7 +1382,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "CS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2866,7 +2866,124 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+	(symbol "power:PWR_FLAG"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#FLG"
+				(at 0 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "PWR_FLAG"
+				(at 0 3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Special symbol for telling ERC where power comes from"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "flag power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_0"
+				(pin power_out line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_1"
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 1.27) (xy -1.016 1.905) (xy 0 2.54) (xy 1.016 1.905) (xy 0 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+)
+
 	(rectangle
 		(start 19.05 125.095)
 		(end 114.3 191.135)
@@ -2901,12 +3018,7 @@
 		)
 		(uuid "7b3e1abb-c063-47ae-a605-5a3524c9c47d")
 	)
-	(junction
-		(at 91.44 156.21)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "0342d01d-c72b-4210-a73b-c1b3414c5afe")
-	)
+	
 	(junction
 		(at 38.1 62.23)
 		(diameter 0)
@@ -2937,24 +3049,14 @@
 		(color 0 0 0 0)
 		(uuid "685e16d4-2579-4421-a92c-dec18c1a4a6e")
 	)
-	(junction
-		(at 91.44 161.29)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "863a9e56-1bd8-4c8e-a740-c73b6fcba52c")
-	)
+	
 	(junction
 		(at 54.61 85.09)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "8c5c265c-1dad-408d-8c9d-c6594eec7db5")
 	)
-	(junction
-		(at 36.83 143.51)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8fe32664-f48e-4908-a4c8-5f16d93a712a")
-	)
+	
 	(junction
 		(at 190.5 31.75)
 		(diameter 0)
@@ -2991,12 +3093,7 @@
 		(color 0 0 0 0)
 		(uuid "c73b1444-0d87-43b2-8486-f8080443638e")
 	)
-	(junction
-		(at 36.83 173.99)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "d35ae0f2-82e4-4fba-b05d-8747c8010516")
-	)
+	
 	(junction
 		(at 190.5 52.07)
 		(diameter 0)
@@ -3055,10 +3152,7 @@
 		(at 123.19 34.29)
 		(uuid "7d9b22c7-d0be-4ed3-bcde-0302595e248f")
 	)
-	(no_connect
-		(at 181.61 92.71)
-		(uuid "96462c18-9601-4a19-bdd4-e4a1768d7056")
-	)
+	
 	(no_connect
 		(at 82.55 34.29)
 		(uuid "b034940b-f45d-4c93-b229-09fe9b685e3b")
@@ -3077,16 +3171,7 @@
 		)
 		(uuid "04b6b8b2-edf8-444f-a565-0334ee4ea230")
 	)
-	(wire
-		(pts
-			(xy 36.83 143.51) (xy 25.4 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0a58b936-5e5d-406c-8e09-f2cb550717dc")
-	)
+	
 	(wire
 		(pts
 			(xy 38.1 71.12) (xy 38.1 73.66)
@@ -3097,16 +3182,7 @@
 		)
 		(uuid "0a988b27-cbd0-4063-a949-b6c6429b746d")
 	)
-	(wire
-		(pts
-			(xy 99.06 161.29) (xy 91.44 161.29)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0ef59cef-4ee8-4595-bfc1-5ac91f69ce83")
-	)
+	
 	(wire
 		(pts
 			(xy 38.1 73.66) (xy 44.45 73.66)
@@ -3117,16 +3193,7 @@
 		)
 		(uuid "1159c0d3-22e7-42ba-90a7-871268d6fc17")
 	)
-	(wire
-		(pts
-			(xy 91.44 156.21) (xy 72.39 156.21)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1487e0b2-2c63-4cde-8c80-1bc5c36c5cfe")
-	)
+	
 	(wire
 		(pts
 			(xy 175.26 41.91) (xy 190.5 41.91)
@@ -3227,16 +3294,7 @@
 		)
 		(uuid "3c92ea2b-d0ac-41bc-81c8-a59b15caf778")
 	)
-	(wire
-		(pts
-			(xy 36.83 173.99) (xy 54.61 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "40696086-35f6-4e07-8517-bd77a81530f2")
-	)
+	
 	(wire
 		(pts
 			(xy 38.1 52.07) (xy 44.45 52.07)
@@ -3247,36 +3305,9 @@
 		)
 		(uuid "40810975-0f91-42f5-8764-08c5790358ea")
 	)
-	(wire
-		(pts
-			(xy 36.83 156.21) (xy 36.83 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4085742d-7558-4ca8-9473-9c9ae43fc6c8")
-	)
-	(wire
-		(pts
-			(xy 36.83 143.51) (xy 36.83 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "41868503-205b-4a45-864b-b8d82e6fd1f8")
-	)
-	(wire
-		(pts
-			(xy 212.09 97.79) (xy 212.09 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "456f250e-e7b2-4fa9-a363-6eccdd0440a8")
-	)
+	
+	
+	
 	(wire
 		(pts
 			(xy 200.66 34.29) (xy 200.66 36.83)
@@ -3287,16 +3318,7 @@
 		)
 		(uuid "576b8b3e-5cb1-4b42-8fd3-dd059a9ad04a")
 	)
-	(wire
-		(pts
-			(xy 194.31 92.71) (xy 194.31 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5b5f2723-6492-45a2-a747-1904f615388a")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 44.45) (xy 190.5 44.45)
@@ -3337,26 +3359,8 @@
 		)
 		(uuid "781fdd08-4cb2-4228-a5c2-b647bbd3fc74")
 	)
-	(wire
-		(pts
-			(xy 25.4 173.99) (xy 36.83 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7d7948de-2dc0-487a-9ac3-f94fda5de912")
-	)
-	(wire
-		(pts
-			(xy 210.82 107.95) (xy 212.09 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7d8d324c-badd-409e-84fd-a52d9357bf45")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 54.61 85.09) (xy 54.61 97.79)
@@ -3397,16 +3401,7 @@
 		)
 		(uuid "8a992c66-9211-4382-9be9-48c907414c16")
 	)
-	(wire
-		(pts
-			(xy 196.85 97.79) (xy 212.09 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8b18e59e-29dc-48a0-9e87-9ff409600c65")
-	)
+	
 	(wire
 		(pts
 			(xy 190.5 44.45) (xy 176.53 44.45)
@@ -3467,46 +3462,10 @@
 		)
 		(uuid "aacec6d4-7dd6-4b35-939a-a411b1dd78f3")
 	)
-	(wire
-		(pts
-			(xy 99.06 156.21) (xy 91.44 156.21)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b4447046-e572-4803-b802-0cea37052396")
-	)
-	(wire
-		(pts
-			(xy 91.44 161.29) (xy 72.39 161.29)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b85b2782-1fa4-4900-a8b8-85e61023e86b")
-	)
-	(wire
-		(pts
-			(xy 25.4 143.51) (xy 25.4 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bf5703f1-f4db-4c45-b7fe-e91ecd8832fd")
-	)
-	(wire
-		(pts
-			(xy 25.4 156.21) (xy 25.4 173.99)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bffb2ddf-c28a-40e8-b25d-0296cda33b24")
-	)
+	
+	
+	
+	
 	(wire
 		(pts
 			(xy 38.1 73.66) (xy 38.1 74.93)
@@ -3527,16 +3486,7 @@
 		)
 		(uuid "c30659c5-2d0a-472a-8a12-7089752c0ae4")
 	)
-	(wire
-		(pts
-			(xy 194.31 107.95) (xy 200.66 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c522d688-6cff-4a0f-bf27-cc3689938bf7")
-	)
+	
 	(wire
 		(pts
 			(xy 38.1 60.96) (xy 38.1 62.23)
@@ -3557,16 +3507,7 @@
 		)
 		(uuid "d44ecce8-c921-4a35-b80c-5ecbba8536b9")
 	)
-	(wire
-		(pts
-			(xy 54.61 143.51) (xy 36.83 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d5303573-9df7-4242-b3dc-1204350a372b")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 52.07) (xy 190.5 52.07)
@@ -3577,16 +3518,7 @@
 		)
 		(uuid "d6c4269c-617c-410c-8c82-a7c6c2f028e2")
 	)
-	(wire
-		(pts
-			(xy 59.69 143.51) (xy 72.39 143.51)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "da427e99-ba4c-4fd1-bdb2-54dbe245080e")
-	)
+	
 	(wire
 		(pts
 			(xy 54.61 52.07) (xy 54.61 62.23)
@@ -3597,16 +3529,7 @@
 		)
 		(uuid "e4b84e45-b2a4-42e7-9250-a8084051c8c6")
 	)
-	(wire
-		(pts
-			(xy 196.85 92.71) (xy 196.85 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e6fe15bc-066f-4539-b02d-595a0e6ac17c")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 41.91) (xy 190.5 41.91)
@@ -3627,16 +3550,7 @@
 		)
 		(uuid "f6fada26-a0c8-4234-bca2-ca4f09c99dae")
 	)
-	(wire
-		(pts
-			(xy 80.01 166.37) (xy 72.39 166.37)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fc2e3a60-5f2a-4294-bddd-f0dabd4095d9")
-	)
+	
 	(wire
 		(pts
 			(xy 200.66 24.13) (xy 190.5 24.13)
@@ -3739,52 +3653,8 @@
 			)
 		)
 	)
-	(label "RJ45 GND"
-		(at 59.69 173.99 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "4f1aebfd-3abc-4957-b4cb-e56ab358ad25")
-		(property "RJ45 GND" ""
-			(at 60.96 173.99 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_I2C_SCL"
-		(at 99.06 156.21 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "5afb9148-2626-424c-ae16-fb665e2b469f")
-		(property "LOCAL_I2C_SCL" ""
-			(at 99.06 157.48 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
+	
+	
 	(label "CH1_power_sense_out"
 		(at 176.53 31.75 180)
 		(fields_autoplaced yes)
@@ -3808,171 +3678,16 @@
 			)
 		)
 	)
-	(label "LOCAL_3V3_OUT"
-		(at 91.44 148.59 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "6b4c6499-b673-4d8d-b42f-493cb8c63aa6")
-	)
-	(label "RJ45 GND"
-		(at 54.61 173.99 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "742fd50c-fe3e-4c22-b6a9-3ee84fc64e0c")
-		(property "RJ45 GND" ""
-			(at 55.88 173.99 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "SYS_5V_SW"
-		(at 175.26 34.29 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "8e8523fc-830d-4adc-865c-9ec1815444e0")
-		(property "SYS_5V_SW" ""
-			(at 175.26 35.56 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 54.61 143.51 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "9d51a2e8-3e6a-4a8e-a281-063f23acded1")
-	)
-	(label "SYS_5V_SW"
-		(at 191.77 92.71 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "9e562ece-9211-4bf8-8249-c5ef7c18ca6f")
-		(property "SYS_5V_SW" ""
-			(at 193.04 92.71 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 59.69 143.51 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "a8ca92b2-dcf6-4830-b599-632b914dd9fb")
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 80.01 173.99 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "bb0c4a7a-1b33-46b9-be48-578570e72b7d")
-	)
-	(label "SYS_5V_SW"
-		(at 147.32 74.93 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "d048ff23-65c9-4d82-8bfa-446cc40596e5")
-		(property "SYS_5V_SW" ""
-			(at 148.59 74.93 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_I2C_SDA"
-		(at 99.06 161.29 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "d7b6039a-feef-4fcc-a548-51e8ddc75d84")
-		(property "LOCAL_I2C_SDA" ""
-			(at 99.06 162.56 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 91.44 168.91 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "da4353fb-eb57-4110-bcc7-223a3747190c")
-	)
+	
+	
+	(global_label "SYS_5V_SW" (shape passive) (at 175.26 34.29 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000001") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 175.26 34.29 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	
+	(global_label "SYS_5V_SW" (shape passive) (at 191.77 92.71 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000002") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 191.77 92.71 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	
+	
+	(global_label "SYS_5V_SW" (shape passive) (at 147.32 74.93 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000003") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 147.32 74.93 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	
+	
 	(label "FILTER_5V_in"
 		(at 176.53 44.45 180)
 		(fields_autoplaced yes)
@@ -4032,7 +3747,7 @@
 			)
 		)
 	)
-	(global_label "TFT RESET"
+	(global_label "TFT_RST"
 		(shape input)
 		(at 123.19 41.91 0)
 		(fields_autoplaced yes)
@@ -4092,7 +3807,7 @@
 			)
 		)
 	)
-	(global_label "SD VCC"
+	(global_label "ESP32_5V"
 		(shape input)
 		(at 96.52 101.6 270)
 		(fields_autoplaced yes)
@@ -4115,7 +3830,7 @@
 				(justify right)
 			)
 		)
-		(property "SD VCC" ""
+		(property "ESP32_5V" ""
 			(at 100.3618 101.6 90)
 			(hide yes)
 			(show_name no)
@@ -4200,7 +3915,7 @@
 			)
 		)
 	)
-	(global_label "SPI_MOSI"
+	(global_label "SPI_MISO"
 		(shape tri_state)
 		(at 99.06 101.6 270)
 		(fields_autoplaced yes)
@@ -4223,7 +3938,7 @@
 				(justify right)
 			)
 		)
-		(property "SPI_MOSI" ""
+		(property "SPI_MISO" ""
 			(at 102.9018 101.6 90)
 			(hide yes)
 			(show_name no)
@@ -4272,7 +3987,7 @@
 			)
 		)
 	)
-	(global_label "SD CS"
+	(global_label "SD_CS"
 		(shape input)
 		(at 106.68 101.6 270)
 		(fields_autoplaced yes)
@@ -4296,7 +4011,7 @@
 			)
 		)
 	)
-	(global_label "TFT CS"
+	(global_label "TFT_CS"
 		(shape input)
 		(at 123.19 29.21 0)
 		(fields_autoplaced yes)
@@ -4319,7 +4034,7 @@
 				(justify left)
 			)
 		)
-		(property "TFT CS" ""
+		(property "TFT_CS" ""
 			(at 123.19 33.0518 0)
 			(hide yes)
 			(show_name no)
@@ -4368,42 +4083,7 @@
 			)
 		)
 	)
-	(global_label "POWER_BUTTON"
-		(shape input)
-		(at 189.23 109.22 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "8fb683d9-bb82-47dd-b1b1-e1f1d7464e5a")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 189.23 126.8404 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "POWER_BUTTON" ""
-			(at 193.0718 109.22 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+	
 	(global_label "SPI_MOSI"
 		(shape input)
 		(at 101.6 101.6 270)
@@ -4548,7 +4228,7 @@
 			)
 		)
 	)
-	(global_label "TFT D{slash}C"
+	(global_label "TFT_DC"
 		(shape input)
 		(at 123.19 26.67 0)
 		(fields_autoplaced yes)
@@ -4732,9 +4412,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR085")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR085")
 					(unit 1)
 				)
 			)
@@ -4820,9 +4498,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R1")
 					(unit 1)
 				)
 			)
@@ -4906,9 +4582,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW11")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW11")
 					(unit 1)
 				)
 			)
@@ -4992,9 +4666,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW12")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW12")
 					(unit 1)
 				)
 			)
@@ -5076,102 +4748,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR074")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR074")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 91.44 165.1 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "194b1e44-4890-4571-b738-6a69ca153e32")
-		(property "Reference" "R23"
-			(at 93.98 163.8299 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 93.98 166.3699 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 89.662 165.1 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 91.44 165.1 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 91.44 165.1 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "fde1d877-8a52-413e-8b92-ff8b1deb7a95")
-		)
-		(pin "2"
-			(uuid "9e97d429-517c-4aef-a966-2973b05c54bc")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R23")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R23")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 54.61 36.83 0)
@@ -5248,9 +4831,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR082")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR082")
 					(unit 1)
 				)
 			)
@@ -5268,7 +4849,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "370faf1e-d49b-4daf-982d-facedb107e8b")
-		(property "Reference" "POLOLU2808LV1"
+		(property "Reference" "U302"
 			(at 200.66 81.2799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5322,40 +4903,38 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "VIN"
 			(uuid "6a37c2d4-70bb-4530-84b4-836c3fec8afb")
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "1c961960-7de5-40e6-81f7-bb1b0c595eca")
 		)
-		(pin ""
+		(pin "ON"
 			(uuid "9336da32-460b-467a-8c71-635b1febd069")
 		)
-		(pin ""
+		(pin "OFF"
 			(uuid "979c1d2d-bc06-42ba-9c7d-621138da5b34")
 		)
-		(pin ""
+		(pin "CTRL"
 			(uuid "3996f386-328f-482b-89a9-5a2bf88e2ff9")
 		)
-		(pin ""
+		(pin "VOUT"
 			(uuid "492d7029-cfa9-46d0-8046-c8be82fd5cf9")
 		)
-		(pin ""
+		(pin "B"
 			(uuid "8fd1e63e-a7b9-41a9-b8f8-d6419c7e6e1f")
 		)
-		(pin ""
+		(pin "A"
 			(uuid "07abbddb-3c26-49c5-97db-79f4d091dd94")
 		)
 		(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "POLOLU2808LV1")
+					(reference "U302")
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "POLOLU2808LV1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U302")
 					(unit 1)
 				)
 			)
@@ -5438,9 +5017,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR087")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR087")
 					(unit 1)
 				)
 			)
@@ -5458,7 +5035,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "38801ae8-5779-47ba-bc8f-f645ed6ac550")
-		(property "Reference" "R3"
+		(property "Reference" "R103"
 			(at 193.04 46.9899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5526,9 +5103,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R103")
 					(unit 1)
 				)
 			)
@@ -5614,9 +5189,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R16")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R16")
 					(unit 1)
 				)
 			)
@@ -5698,9 +5271,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR086")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR086")
 					(unit 1)
 				)
 			)
@@ -5782,9 +5353,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR084")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR084")
 					(unit 1)
 				)
 			)
@@ -5866,9 +5435,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR078")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR078")
 					(unit 1)
 				)
 			)
@@ -5950,9 +5517,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR075")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR075")
 					(unit 1)
 				)
 			)
@@ -6038,9 +5603,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R28")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R28")
 					(unit 1)
 				)
 			)
@@ -6122,9 +5685,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR081")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR081")
 					(unit 1)
 				)
 			)
@@ -6243,9 +5804,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "BT1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "BT1")
 					(unit 1)
 				)
 			)
@@ -6329,102 +5888,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW8")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW8")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 72.39 147.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "9663b25f-edd1-4d0f-b3a0-62a8dad0c115")
-		(property "Reference" "R20"
-			(at 74.93 146.0499 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 74.93 148.5899 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 70.612 147.32 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 72.39 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "ecbad883-876c-4ba7-8038-116316c5250d")
-		)
-		(pin "2"
-			(uuid "b9af643e-0ea8-49d2-8b84-3d994bb33b93")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R20")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R20")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "Switch:SW_Push")
 		(at 205.74 107.95 0)
@@ -6503,9 +5973,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW13")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW13")
 					(unit 1)
 				)
 			)
@@ -6591,9 +6059,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R2")
 					(unit 1)
 				)
 			)
@@ -6677,9 +6143,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW9")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW9")
 					(unit 1)
 				)
 			)
@@ -6696,7 +6160,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "a256cf12-fb16-47b5-b3a5-bd56f644035b")
-		(property "Reference" "U_SD1—SD_SPI_MODULE_PROD1"
+		(property "Reference" "U303"
 			(at 86.868 63.246 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6750,34 +6214,32 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "22f1a681-5c6e-4252-90f6-0f1aa8eee3c2")
 		)
-		(pin ""
+		(pin "VCC"
 			(uuid "cf281424-b7d8-4f5b-92dd-a12690dafc58")
 		)
-		(pin ""
+		(pin "MISO"
 			(uuid "a260a926-9a28-4007-ad87-256178740459")
 		)
-		(pin ""
+		(pin "MOSI"
 			(uuid "2e090933-103d-4e16-a593-4ec5669391f5")
 		)
-		(pin ""
+		(pin "SCK"
 			(uuid "856d289d-75fb-408a-be3f-bd205ab58236")
 		)
-		(pin ""
+		(pin "CS"
 			(uuid "4a6fc281-d01e-4098-9221-fd82da5fc612")
 		)
 		(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "U_SD1—SD_SPI_MODULE_PROD1")
+					(reference "U303")
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_SD1—SD_SPI_MODULE_PROD1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U303")
 					(unit 1)
 				)
 			)
@@ -6795,7 +6257,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a642a5a7-7933-443d-9d70-cbaf49fe50b3")
-		(property "Reference" "U_FILTER2"
+		(property "Reference" "U304"
 			(at 158.75 86.9949 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6849,28 +6311,26 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "VIN+"
 			(uuid "3ec082b7-5360-4366-9edf-002c705f8d96")
 		)
-		(pin ""
+		(pin "VOUT+"
 			(uuid "3b1eb1dc-7d68-44d8-a933-da47ad7d2037")
 		)
-		(pin ""
+		(pin "VOUT-"
 			(uuid "2b28d221-0f1e-49f1-9709-095ef6232afc")
 		)
-		(pin ""
+		(pin "VIN-"
 			(uuid "4544c220-7ce1-47aa-b51e-f446a6879a56")
 		)
 		(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "U_FILTER2")
+					(reference "U304")
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_FILTER2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U304")
 					(unit 1)
 				)
 			)
@@ -6952,9 +6412,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR079")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR079")
 					(unit 1)
 				)
 			)
@@ -7038,9 +6496,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW10")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW10")
 					(unit 1)
 				)
 			)
@@ -7125,9 +6581,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R18")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R18")
 					(unit 1)
 				)
 			)
@@ -7209,9 +6663,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR077")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR077")
 					(unit 1)
 				)
 			)
@@ -7293,9 +6745,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR088")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR088")
 					(unit 1)
 				)
 			)
@@ -7313,7 +6763,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "c90c290e-38f5-45e0-ab2d-3ccf894864e9")
-		(property "Reference" "U_ENV_MAIN1"
+		(property "Reference" "U305"
 			(at 152.4 147.3199 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7324,7 +6774,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "BMP280 MAIN module"
 			(at 138.43 147.32 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7367,28 +6817,26 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "SCL"
 			(uuid "477148b7-43c5-401f-9871-6ab67c2d787e")
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "e89f4498-f0fd-481f-bfbb-4a5b6d542517")
 		)
-		(pin ""
+		(pin "SDA"
 			(uuid "2da3b3cf-34c5-4773-906b-d0947eb9949c")
 		)
-		(pin ""
+		(pin "VDD"
 			(uuid "a8e64596-31cf-4f20-9df5-889aaa9e0b02")
 		)
 		(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "U_ENV_MAIN1")
+					(reference "U305")
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_ENV_MAIN1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U305")
 					(unit 1)
 				)
 			)
@@ -7510,101 +6958,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U24")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U24")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:C")
-		(at 25.4 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "d34c6ee9-f316-4dfd-b0f0-0ee18e93ee18")
-		(property "Reference" "C_BME1"
-			(at 26.416 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "1u"
-			(at 30.988 152.146 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 26.3652 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 25.4 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 25.4 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "70a7f004-6945-4377-a6d1-f325b6d36250")
-		)
-		(pin "2"
-			(uuid "412ab9ed-b871-4483-9a4a-93b870dc0171")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "C_BME1")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "C_BME1")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "Power_Management:INA3221")
 		(at 213.36 39.37 0)
@@ -7730,102 +7090,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U21")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U21")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 80.01 170.18 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "d79bc1e4-e2b5-4431-a9e0-930eb6c30cd3")
-		(property "Reference" "R21"
-			(at 82.55 168.9099 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 82.55 171.4499 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 78.232 170.18 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 80.01 170.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 80.01 170.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "d25bec5f-4cef-455a-8436-3c8f6bc7ef14")
-		)
-		(pin "2"
-			(uuid "7d007736-ac22-440d-98dc-cdeca9399ce9")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R21")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R21")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 210.82 21.59 0)
@@ -7902,101 +7173,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR083")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR083")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:C")
-		(at 36.83 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "defe9e0e-5181-4fec-8d88-ca7dce7e648d")
-		(property "Reference" "C_BME2"
-			(at 38.1 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 40.386 151.638 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 37.7952 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 36.83 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 36.83 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "49a3e307-dbe4-400f-ace4-3b97aae852e6")
-		)
-		(pin "2"
-			(uuid "569cb78c-e68e-421d-817e-13771f91838d")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "C_BME2")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "C_BME2")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "Device:R")
 		(at 38.1 67.31 0)
@@ -8076,120 +7259,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R19")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R19")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Sensor:BME280")
-		(at 57.15 158.75 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "e80b8245-24b9-43b1-8d98-f9821125605f")
-		(property "Reference" "U20"
-			(at 45.72 157.4799 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "BME280"
-			(at 45.72 160.0199 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering"
-			(at 95.25 170.18 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf"
-			(at 57.15 163.83 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "3-in-1 sensor, humidity, pressure, temperature, I2C and SPI interface, 1.71-3.6V, LGA-8"
-			(at 57.15 158.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "9b875d98-593f-4348-b7ae-98bb6e289172")
-		)
-		(pin "2"
-			(uuid "f0faab19-b80c-45a2-a534-1d91c3ad57bc")
-		)
-		(pin "3"
-			(uuid "a96ffc30-a806-4dbf-8681-c6e2850367a4")
-		)
-		(pin "5"
-			(uuid "ff2649be-82e2-4fee-a9b0-52a70ff25e83")
-		)
-		(pin "4"
-			(uuid "a39889fd-af14-4643-82f4-26ac7e4b8d22")
-		)
-		(pin "6"
-			(uuid "d5d9673f-d782-4ec9-b672-1491ef7f0e8e")
-		)
-		(pin "7"
-			(uuid "07570c66-c44a-4893-bd94-6bb6989e636f")
-		)
-		(pin "8"
-			(uuid "84807498-c10a-438c-b6c8-a0b298f19e15")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "U20")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U20")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "Device:R")
 		(at 38.1 91.44 0)
@@ -8269,102 +7345,13 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R17")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R17")
 					(unit 1)
 				)
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 91.44 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "f0274bae-173e-4cc9-a521-a23578e71813")
-		(property "Reference" "R22"
-			(at 93.98 151.1299 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 93.98 153.6699 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 89.662 152.4 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 91.44 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 91.44 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "b7e388f4-22e7-47ac-8c35-26c818066761")
-		)
-		(pin "2"
-			(uuid "0bc3d449-7cd5-4e27-9c0c-4aa43580e33d")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R22")
-					(unit 1)
-				)
-			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R22")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 147.32 139.7 0)
@@ -8441,9 +7428,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR076")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR076")
 					(unit 1)
 				)
 			)
@@ -8525,9 +7510,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR073")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR073")
 					(unit 1)
 				)
 			)
@@ -8609,9 +7592,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR080")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR080")
 					(unit 1)
 				)
 			)
@@ -8623,4 +7604,33 @@
 		)
 	)
 	(embedded_fonts no)
+
+	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000005"))
+
+	(symbol (lib_id "power:PWR_FLAG") (at 176.53 52.07 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000002") (property "Reference" "#FLG101" (at 176.53 49.53 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 48.26 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000003")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG101") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 173.99 40.64 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000004") (property "Reference" "#FLG102" (at 173.99 38.1 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 173.99 36.83 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000005")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG102") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 176.53 92.71 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000006") (property "Reference" "#FLG103" (at 176.53 90.16999999999999 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 88.89999999999999 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000007")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG103") (unit 1)))))
+	(text "PWR_FLAG: measured supply rails after INA3221 shunts; UPS output supplies Pololu VIN." (at 15.24 181.61 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000008"))
+
+	(text "MAIN BMP280 module: ESP32 I2C GPIO9 SDA / GPIO10 SCL, 3.3V supply as shown." (at 22.86 146.05 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000004"))
+	(text "SD PROD589: VCC = ESP32_5V. DAT378 modules: SYS_5V_SW after Pololu." (at 22.86 152.4 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000005"))
+	
+
+	(no_connect (at 194.31 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000001"))
+	(no_connect (at 196.85 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000002"))
+	(label "BUTTON_ON_5V" (at 181.61 92.71 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000003"))
+	(label "UPS_5V_OUT" (at 200.66 107.95 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000004"))
+	(label "BUTTON_ON_5V" (at 210.82 107.95 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000005"))
+	(label "BUTTON_ON_5V" (at 237.49 97.79 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000006"))
+	(wire (pts (xy 237.49 97.79) (xy 237.49 101.6)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000007"))
+	(symbol (lib_id "Device:R") (at 237.49 105.41 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72900-4e68-4ed2-9aa1-000000000008") (property "Reference" "R205" (at 240.03 104.14 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "10k" (at 240.03 106.68 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72900-4e68-4ed2-9aa1-000000000009")) (pin "2" (uuid "a1b72900-4e68-4ed2-9aa1-00000000000a")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R205") (unit 1)))))
+	(wire (pts (xy 237.49 109.22) (xy 237.49 114.3)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000b"))
+	(wire (pts (xy 237.49 114.3) (xy 237.49 119.38)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000c"))
+	(wire (pts (xy 237.49 114.3) (xy 245.11 114.3)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000d"))
+	(junction (at 237.49 114.3) (diameter 0) (color 0 0 0 0) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000e"))
+	(global_label "POWER_BUTTON" (shape output) (at 245.11 114.3 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000000f") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 245.11 114.3 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(symbol (lib_id "Device:R") (at 237.49 123.19 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72900-4e68-4ed2-9aa1-000000000010") (property "Reference" "R206" (at 240.03 121.92 0) (effects (font (size 1.02 1.02)) (justify left))) (property "Value" "20k" (at 240.03 124.46 0) (effects (font (size 1.02 1.02)) (justify left))) (pin "1" (uuid "a1b72900-4e68-4ed2-9aa1-000000000011")) (pin "2" (uuid "a1b72900-4e68-4ed2-9aa1-000000000012")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R206") (unit 1)))))
+	(wire (pts (xy 237.49 127) (xy 237.49 130.81)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000013"))
+	(global_label "GND" (shape passive) (at 237.49 130.81 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000014") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 237.49 130.81 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(text "Previously measured 2026-09-03: VIN -> button -> ON; 10k / 20k divider -> GPIO21 ~3.3V. Verify unchanged hardware; no new wiring implied." (at 166.37 137.16 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000015"))
 )

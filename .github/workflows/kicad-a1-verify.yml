@@ -1,0 +1,125 @@
+name: KiCad 10 schematic verification
+on:
+  push:
+    branches:
+      - fix/kicad-a1-hierarchy
+    paths:
+      - 'kicad/**'
+      - '.github/workflows/kicad-a1-verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  erc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run official KiCad 10 CLI with standard library tables
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p kicad-verification
+          image=ghcr.io/kicad/kicad:10.0.7-full
+          docker pull "$image"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/kicad-config -v "$PWD:/work" -w /work --entrypoint /bin/bash "$image" -c '
+            set -eu
+            mkdir -p "$XDG_CONFIG_HOME/kicad/10.0"
+            for t in sym-lib-table fp-lib-table; do
+              src="/usr/share/kicad/template/$t"
+              test -s "$src"
+              cp "$src" "$XDG_CONFIG_HOME/kicad/10.0/$t"
+              echo "Global library table: $src"
+            done
+            kicad-cli version
+            set +e
+            kicad-cli sch erc --severity-all --exit-code-violations --output kicad-verification/erc.rpt kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+            erc_status=$?
+            kicad-cli sch export netlist --format kicadxml --output kicad-verification/project.xml kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+            net_status=$?
+            set -e
+            if test -f kicad-verification/erc.rpt; then cat kicad-verification/erc.rpt; fi
+            echo "ERC_EXIT=$erc_status NETLIST_EXIT=$net_status"
+            echo "$erc_status $net_status" > kicad-verification/status.txt
+            test "$net_status" -eq 0
+          '
+      - name: Inspect actual exported netlist
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 - <<'PY' | tee kicad-verification/netlist-check.txt
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          file = Path("kicad-verification/project.xml")
+          if not file.exists():
+              raise SystemExit("NETLIST MISSING")
+          root = ET.parse(file).getroot()
+          comps = root.findall("./components/comp")
+          print("Components:", len(comps))
+          for c in comps:
+              lib = c.find("libsource")
+              if lib is not None and ("AD7606" in lib.get("part", "") or "ESP32-S3-DevKitC" in lib.get("part", "") or "PB2_A1" in lib.get("part", "")):
+                  print("TARGET COMPONENT:", c.get("ref"), lib.attrib)
+          for n in root.findall("./nets/net"):
+              name = n.get("name", "")
+              if name.lstrip("/").startswith(("AD7606_", "ADC_CH", "PB2_UART_")) or name == "GND":
+                  members = [(p.get("ref"), p.get("pin"), p.get("pinfunction"), p.get("pintype")) for p in n.findall("node")]
+                  if name == "GND":
+                      members = [m for m in members if m[0] in {"U5", "U22", "J101", "J102"}]
+                  print(name, members)
+          for n in root.findall("./nets/net"):
+              members = [(p.get("ref"), p.get("pin"), p.get("pinfunction")) for p in n.findall("node")]
+              if any(m[0] in {"J6", "U301", "R13", "R15", "R25", "R26", "R9", "R10", "R11", "R12"} for m in members):
+                  print("REMOTE NET:", n.get("name"), members)
+          # Fail closed on the approved switched supply and remote rail separation.
+          nets = root.findall("./nets/net")
+          by_pin = {}
+          for net in nets:
+              for pin in net.findall("node"):
+                  key = (pin.get("ref"), pin.get("pin"))
+                  if key in by_pin and by_pin[key] != net.get("name"):
+                      raise SystemExit(f"Pin on multiple nets: {key}")
+                  by_pin[key] = net.get("name")
+          def pin_net(ref, pin):
+              key = (ref, str(pin))
+              if key not in by_pin:
+                  raise SystemExit(f"Missing pin: {key}")
+              return by_pin[key]
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          supply = pin_net("U302", "VOUT")
+          require(supply.lstrip("/") == "SYS_5V_SW", f"Wrong switched supply: {supply}")
+          for ref in ("J2", "J3", "J4", "J5"):
+              require(pin_net(ref, 1) == supply, f"{ref}.1 is not on Pololu VOUT")
+          remote = "U301"
+          vbus = pin_net(remote, 14)
+          v3 = pin_net(remote, 12)
+          gnd = pin_net(remote, 13)
+          require(vbus.endswith("/REMOTE_5V") and pin_net("J6", 1) == vbus, "Remote VBUS missing")
+          require(v3.endswith("/REMOTE_3V3"), "Remote 3V3_OUT missing")
+          require(gnd.endswith("/REMOTE_GND") and all(pin_net("J6", p) == gnd for p in (3, 4)), "Remote GND missing")
+          require(len({vbus, v3, gnd, supply, pin_net("U22", 44)}) == 5, "Power-domain short")
+          require(pin_net("J6", 2).startswith("unconnected-"), "Remote pin 2 must remain NC")
+          for p in (31, 32):
+              require(pin_net(remote, p).startswith("unconnected-"), "Remote battery pin must remain NC")
+          for rp, jp in ((5, 6), (6, 5)):
+              require(pin_net(remote, rp) == pin_net("J6", jp), "Upstream I2C wiring mismatch")
+          require(len({pin_net(remote, p) for p in (5, 6, 17, 18)}) == 4, "I2C domains shorted")
+          for pb, adc in ((6,9),(6,10),(8,11),(30,13),(32,12),(10,14),(24,24),(33,25),(28,15)):
+              require(pin_net("J102", pb) == pin_net("U5", adc), f"PB2/ADC mismatch {pb}/{adc}")
+          require(pin_net("J102", 2) == pin_net("U22", 7), "PB2 RX mismatch")
+          require(pin_net("J102", 4) == pin_net("U22", 29), "PB2 TX mismatch")
+          require(pin_net("J102", 15) == pin_net("U22", 44), "PB2 GND mismatch")
+          print("PASS: switched RJ45 supply, remote power isolation, I2C, PB2/ADC/UART")
+          PY
+          read -r erc_status net_status < kicad-verification/status.txt
+          test "$net_status" -eq 0
+          test "$erc_status" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-10-verification
+          path: kicad-verification/
+          retention-days: 7
