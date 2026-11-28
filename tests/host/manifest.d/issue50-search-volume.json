@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "localization_search_volume",
+      "sources": [
+        "components/localization_calculate/localization_search_volume.c",
+        "components/scan_occupancy/scan_occupancy.c",
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "components/localization_calculate/tests/localization_search_volume_test.c"
+      ],
+      "include_dirs": [
+        "components/localization_calculate/include",
+        "components/json_number/include",
+        "components/localization/include",
+        "components/localization/tests/stubs",
+        "components/scan_occupancy/include",
+        "tests/host/stubs/object_store_profile"
+      ],
+      "libraries": [
+        "m"
+      ]
+    }
+  ]
+}
