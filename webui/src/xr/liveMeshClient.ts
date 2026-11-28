@@ -9,7 +9,7 @@ export interface LiveMeshWorkerLike {
   onerror: ((event: unknown) => void) | null;
 }
 
-export const LIVE_MESH_MIN_INTERVAL_MS = 1800;
+export const LIVE_MESH_MIN_INTERVAL_MS = 600;
 /** After this many failed builds in a row the live mesh switches itself off for the session: the scan matters more than the preview. */
 export const LIVE_MESH_MAX_CONSECUTIVE_FAILURES = 3;
 

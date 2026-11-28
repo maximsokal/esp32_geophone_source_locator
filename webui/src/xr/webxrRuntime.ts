@@ -377,6 +377,8 @@ export class WebXrRuntime{
   private readonly coverageCompositionBuffers={positions:new Float32Array(0),confidence:new Float32Array(0)};
   /* How often the periodic live tasks run: their measured cost, the scheduler's sustained pressure and the fusion's backlog (adaptiveCadence.ts). */
   private readonly computeScheduler=liveComputeScheduler;
+  /** The count of accepted depth frames when the points of the latest live mesh were asked for. */
+  private liveMeshInputFrame=-1;
   private readonly meshCadence=new AdaptiveCadence(LIVE_MESH_CADENCE);private readonly coverageCadence=new AdaptiveCadence(COVERAGE_CADENCE);private readonly tagCadence=new AdaptiveCadence(TAG_CADENCE);
   private coverageWorkerMs=0;
   private readonly performanceProfiler=new XrPerformanceProfiler();private readonly latestProjectionMatrix=new Float32Array(16);
@@ -928,9 +930,9 @@ export class WebXrRuntime{
     if(this.liveMeshOff||this.liveMeshMode==='off'||this.scanPaused||this.originResetPaused||this.gl===null)return false;
     return true;
   }
-  /** 'on' builds at the normal pace. 'auto' follows the phone: the busier it is, the less often (never switched off by pressure alone: a phone that is busy while scanning is the normal case). */
+  /** 'on' follows only what a build costs. 'auto' also follows the phone: the busier it is, the less often (never switched off by pressure alone: a phone that is busy while scanning is the normal case). */
   private liveMeshIntervalMs():number{
-    if(this.liveMeshMode==='on')return LIVE_MESH_MIN_INTERVAL_MS;
+    if(this.liveMeshMode==='on')return Math.max(LIVE_MESH_MIN_INTERVAL_MS,this.meshCadence.target({pressure:'low',fusionBehind:false}));
     return this.meshCadence.intervalMs(performance.now(),this.cadenceLoad());
   }
   private cadenceLoad():CadenceLoad{return{pressure:this.computeScheduler.sustainedPressure(),fusionBehind:this.pointCloud.behind};}
@@ -954,15 +956,16 @@ export class WebXrRuntime{
   private livePerformancePressure():'low'|'medium'|'high'{return activeXrPerformancePressure();}
   private stopLiveMesh():void{
     this.liveMeshStats.flush(performance.now(),{mode:this.liveMeshMode});
-    this.liveMeshPending=null;this.liveMeshRenderer?.clear();this.liveMeshLoggedActive=false;
+    this.liveMeshPending=null;this.liveMeshRenderer?.clear();this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;
   }
   private disposeLiveMesh():void{
     this.liveMeshStats.flush(performance.now(),{mode:this.liveMeshMode});
     try{this.liveMeshClient?.dispose();}catch{/* already gone */}this.liveMeshClient=null;
-    try{this.liveMeshRenderer?.dispose();}catch{/* already unusable */}this.liveMeshRenderer=null;this.liveMeshPending=null;this.liveMeshLoggedActive=false;
+    try{this.liveMeshRenderer?.dispose();}catch{/* already unusable */}this.liveMeshRenderer=null;this.liveMeshPending=null;this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;
   }
   private tickLiveMesh(layer:XrWebGlLayerLike,views:readonly CoverageRenderView[]):void{
-    if(!this.liveMeshWanted()){if(this.liveMeshRenderer!==null&&this.liveMeshRenderer.triangleCount>0)this.liveMeshRenderer.clear();return;}
+    /* a cleared mesh is built again from the surface there is, even if the phone has not moved since */
+    if(!this.liveMeshWanted()){if(this.liveMeshRenderer!==null&&this.liveMeshRenderer.triangleCount>0){this.liveMeshRenderer.clear();this.liveMeshInputFrame=-1;}return;}
     try{
       if(this.liveMeshClient===null){
         this.liveMeshClient=new LiveMeshClient({
@@ -971,7 +974,8 @@ export class WebXrRuntime{
         });
       }
       const meshIntervalMs=this.liveMeshIntervalMs();
-      if(this.liveMeshClient.acceptsAt(meshIntervalMs))this.pointCloud.requestLiveMeshInput(LIVE_MESH_MAX_POINTS);
+      /* only a new surface is built: without a newly accepted depth frame the points are the ones already meshed */
+      if(this.sampledDepthFrames!==this.liveMeshInputFrame&&this.liveMeshClient.acceptsAt(meshIntervalMs)&&this.pointCloud.requestLiveMeshInput(LIVE_MESH_MAX_POINTS))this.liveMeshInputFrame=this.sampledDepthFrames;
       this.liveMeshClient.request(()=>this.pointCloud.takeLiveMeshInput(),meshIntervalMs);
       if(this.liveMeshRenderer===null&&this.gl!==null)this.liveMeshRenderer=new LiveMeshRenderer(this.gl);
       const renderer=this.liveMeshRenderer;
@@ -1041,7 +1045,9 @@ export class WebXrRuntime{
       faultClass='viewer-pose';
       const pose=frame.getViewerPose(referenceSpace);
       faultClass='xr-frame-body';
-      if(pose!==null&&pose.views.length>0){const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);this.captureRgbGuidance(time,view);this.captureTagGuidance(time,view);}
+      if(pose!==null&&pose.views.length>0){const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
+        const rgbStarted=performance.now();this.captureRgbGuidance(time,view);const tagStarted=performance.now();this.captureTagGuidance(time,view);
+        this.performanceProfiler.record('rgbCapture',tagStarted-rgbStarted);this.performanceProfiler.record('tagCapture',performance.now()-tagStarted);}
       this.frameCount+=1;this.updateLightEstimate(time,frame);
       if(pose!==null&&!this.scanPaused){this.captureDepth(time,frame,pose);
         /* The meshes write their pixels directly (no blending), saved scan first, so the live one wins where they overlap; the guide points go on top. */

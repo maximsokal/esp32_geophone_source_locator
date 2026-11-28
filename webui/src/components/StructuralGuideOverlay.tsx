@@ -32,6 +32,9 @@ import {
   type StructuralGuideViewpoint,
 } from '../xr/structuralGuide';
 import { useStructuralGuideClient } from '../xr/useStructuralGuideClient';
+import { AdaptiveCadence, GUIDE_CADENCE } from '../xr/adaptiveCadence';
+import { liveTagOverlayQuads, type LiveTagTracker } from '../xr/fiducial/liveTagTracker';
+import { layoutGuideMarkers, placeGuidePopup, tagScreenBoxes, type ScreenBox } from '../xr/guideMarkerLayout';
 import { applyStructuralVisualCorroboration } from '../xr/structuralVisualCorroboration';
 import type { VisualEvidenceFrame } from '../xr/visualLineEvidence';
 import type { WebXrRuntime, WebXrRuntimeState } from '../xr/webxrRuntime';
@@ -45,7 +48,13 @@ interface Props {
   runtime: WebXrRuntime;
   runtimeState: WebXrRuntimeState;
   interactionEnabled: boolean;
+  /** The AprilTags on screen: no suggestion may cover one. */
+  tagTracker?: LiveTagTracker | null;
+  /** The structural readiness figures: for the technical details, not over the camera. */
+  onStatus?: (status: StructuralGuideStatus) => void;
 }
+
+export interface StructuralGuideStatus { label: string; detail: string }
 
 interface ProjectedCorner {
   candidate: StructuralCornerCandidate;
@@ -70,7 +79,6 @@ const MIN_STABLE_POINTS = 180;
 const MIN_RAW_STRUCTURAL_POINTS = 60;
 const MIN_KEYFRAMES = 8;
 const MIN_KEYFRAME_ADVANCE = 4;
-const BASE_ANALYSIS_INTERVAL_MS = 1900;
 const MIN_VISIBLE_CORNER_CONFIDENCE = 0.70;
 const MIN_CERTIFIED_CORNER_CONFIDENCE = 0.70;
 const MAX_CERTIFICATE_SHIFT_METERS = 0.055;
@@ -80,11 +88,15 @@ const MIN_VISUAL_STRUCTURE_STRENGTH = 0.30;
 const VIEW_MARGIN = 0.07;
 const MAX_VISIBLE_CORNERS = 4;
 const REJECTED_CORNER_RADIUS_METERS = 0.14;
+/* the card of a selected suggestion, as StructuralGuideOverlay.css lays it out */
+const POPUP_SIZE = { width: 168, height: 40 };
+/* fixed controls over the camera: a marker or a card never goes under them */
+const FIXED_CONTROLS = '.xr-overlay-card, .console-floating-back';
 
-function analysisInterval(state: WebXrRuntimeState): number {
-  if (state.performance.pressure === 'high') return 4200;
-  if (state.performance.pressure === 'medium') return 2800;
-  return BASE_ANALYSIS_INTERVAL_MS;
+function fixedControlBoxes(): ScreenBox[] {
+  if (typeof document === 'undefined') return [];
+  return Array.from(document.querySelectorAll(FIXED_CONTROLS), (element) => element.getBoundingClientRect())
+    .filter((box) => box.width > 0 && box.height > 0);
 }
 
 function shouldAnalyzeMotion(state: WebXrRuntimeState): boolean {
@@ -245,7 +257,7 @@ function mergeCornerCandidates(
   return merged.sort((left, right) => right.confidence - left.confidence).slice(0, 8);
 }
 
-export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabled }: Props) {
+export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabled, tagTracker = null, onStatus }: Props) {
   const { locale } = useLocale();
   const t = useT();
   const client = useStructuralGuideClient();
@@ -259,6 +271,20 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
   const lastAnalysisMs = useRef(Number.NEGATIVE_INFINITY);
   const lastAnalysisKeyframe = useRef(0);
   const viewpointHistory = useRef(new ScanViewpointHistory());
+  /* One analysis takes seconds of a core on a large scan (phone run 2026-11-28 18:42: 1.6-4.9 s every ~5 s): it runs at most a fifth of the time. */
+  const analysisCadence = useRef(new AdaptiveCadence(GUIDE_CADENCE));
+  const [selectedSuggestion, setSelectedSuggestion] = useState<string | null>(null);
+  const markerPositions = useRef<ReadonlyMap<string, number>>(new Map());
+  const status = useRef<StructuralGuideStatus | null>(null);
+  const reportedStatus = useRef('');
+  useEffect(() => {
+    const current = status.current;
+    if (current === null) return;
+    const key = `${current.label} | ${current.detail}`;
+    if (key === reportedStatus.current) return;
+    reportedStatus.current = key;
+    onStatus?.(current);
+  });
 
   useEffect(() => () => {
     deactivateCertifiedGuideRegistry();
@@ -278,6 +304,9 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
       setAcceptedEdges(new Set());
       lastAnalysisMs.current = Number.NEGATIVE_INFINITY;
       lastAnalysisKeyframe.current = 0;
+      analysisCadence.current.reset();
+      setSelectedSuggestion(null);
+      markerPositions.current = new Map();
     } else if (runtimeState.phase !== 'running') {
       client.park();
       deactivateCertifiedGuideRegistry();
@@ -325,7 +354,8 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
     const now = performance.now();
     const elapsed = now - lastAnalysisMs.current;
     const keyframeAdvance = runtimeState.keyframeCount - lastAnalysisKeyframe.current;
-    if (elapsed < analysisInterval(runtimeState) || keyframeAdvance < MIN_KEYFRAME_ADVANCE || client.busy) return;
+    const intervalMs = analysisCadence.current.intervalMs(now, { pressure: runtimeState.performance.pressure, fusionBehind: runtimeState.fusionCatchingUp });
+    if (elapsed < intervalMs || keyframeAdvance < MIN_KEYFRAME_ADVANCE || client.busy) return;
 
     const viewpoint = structuralGuideViewpointFromState(runtimeState);
     if (viewpoint === null) return;
@@ -370,6 +400,7 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
       freeSpacePositions: snapshot.freeSpacePositions,
       freeSpaceVoxelSizeMeters: snapshot.freeSpaceVoxelSizeMeters,
     }).then(async (next) => {
+      analysisCadence.current.recordCost(next.computeMs);
       const workerResult = next as StructuralGuideResultWithReadiness;
       const nextSurfaceReadiness = workerResult.surfaceReadiness ?? null;
       setSurfaceReadiness(nextSurfaceReadiness);
@@ -423,6 +454,7 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
         certificateSnapshotMs: Number(certificateSnapshotMs.toFixed(1)),
         workerRoundTripMs: Number((performance.now() - workerStarted).toFixed(1)),
         workerComputeMs: Number(next.computeMs.toFixed(1)),
+        intervalMs: Math.round(analysisCadence.current.currentMs),
       });
       if (snapshotMs >= 80) clientDiagnostics.warn('XR_GUIDE_SNAPSHOT_SLOW', { snapshotMs: Number(snapshotMs.toFixed(1)) });
       if (certificateSnapshotMs >= 80) clientDiagnostics.warn('XR_GUIDE_CERTIFICATE_SNAPSHOT_SLOW', { snapshotMs: Number(certificateSnapshotMs.toFixed(1)) });
@@ -610,53 +642,79 @@ export function StructuralGuideOverlay({ runtime, runtimeState, interactionEnabl
       ? t('xr.guide.extent_not_measured')
       : t('xr.guide.measured_component', { major: formatDistance(locale, readiness.objectMajorExtentMeters), minor: formatDistance(locale, readiness.objectMinorExtentMeters) }),
   ].join(' · ');
+  status.current = { label: readinessLabel, detail: readinessTitle };
+
+  const width = typeof window === 'undefined' ? 0 : window.innerWidth;
+  const height = typeof window === 'undefined' ? 0 : window.innerHeight;
+  const tagQuads = tagTracker === null ? [] : liveTagOverlayQuads(tagTracker.states(), (point) => runtime.projectProjectPointToNormalized(point));
+  const blocked = [...tagScreenBoxes(tagQuads, width, height), ...fixedControlBoxes()];
+  const lineScreen = projectedEdges.map((edge) => ({
+    id: edge.candidate.id,
+    a: [edge.startU * width, edge.startV * height] as const,
+    b: [edge.endU * width, edge.endV * height] as const,
+    confidence: edge.candidate.confidence,
+  }));
+  const layout = layoutGuideMarkers({
+    lines: lineScreen,
+    corners: projectedCorners.map(({ candidate, u, v }) => ({ id: candidate.id, at: [u * width, v * height] as const })),
+    blocked,
+    previous: markerPositions.current,
+  });
+  markerPositions.current = layout.positions;
+  const drawnLines = layout.lines.map((placed) => ({
+    marker: placed.marker,
+    edge: projectedEdges.find((edge) => edge.candidate.id === placed.id)!,
+    screen: lineScreen.find((line) => line.id === placed.id)!,
+  }));
+  const shownCorners = projectedCorners.filter(({ candidate }) => layout.corners.has(candidate.id));
+  const selectedLine = interactionEnabled ? drawnLines.find((line) => line.edge.candidate.id === selectedSuggestion && line.marker !== null) : undefined;
+  const selectedCorner = interactionEnabled ? shownCorners.find(({ candidate }) => candidate.id === selectedSuggestion) : undefined;
+  const selectedAt = selectedLine?.marker ?? (selectedCorner === undefined ? null : [selectedCorner.u * width, selectedCorner.v * height] as const);
+  const popupAt = selectedAt === null ? null : placeGuidePopup(selectedAt, POPUP_SIZE, { width, height }, blocked);
+  const toggleSuggestion = (id: string): void => setSelectedSuggestion((current) => (current === id ? null : id));
+  const cornerAction = (candidate: StructuralCornerCandidate): string => (candidate.id.startsWith('endpoint:')
+    ? t('xr.guide.confirm_endpoint')
+    : candidate.id.startsWith('edge-vertex:')
+      ? t('xr.guide.confirm_vertex')
+      : t('xr.guide.confirm_corner'));
 
   return (
     <div className="xr-structural-guide" aria-label={t('xr.guide.aria_label')}>
-      <div className="xr-structural-guide-status" title={readinessTitle}>
-        {readinessLabel}
-      </div>
+      {drawnLines.length > 0 && (
+        <svg className="xr-edge-svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+          {drawnLines.map(({ screen }) => (
+            <line key={screen.id} data-edge-id={screen.id} className={selectedLine?.screen.id === screen.id ? 'selected' : undefined}
+              x1={screen.a[0]} y1={screen.a[1]} x2={screen.b[0]} y2={screen.b[1]} />
+          ))}
+        </svg>
+      )}
 
-      {projectedEdges.map((edge) => {
-        const x1 = edge.startU * 100;
-        const y1 = edge.startV * 100;
-        const x2 = edge.endU * 100;
-        const y2 = edge.endV * 100;
-        const midX = (x1 + x2) * 0.5;
-        const midY = (y1 + y2) * 0.5;
-        return (
-          <div key={edge.candidate.id} className="xr-edge-suggestion" aria-hidden={!interactionEnabled}>
-            <svg className="xr-edge-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <line x1={x1} y1={y1} x2={x2} y2={y2} />
-            </svg>
-            {interactionEnabled && (
-              <button type="button" className="xr-edge-confirm" style={{ left: `${midX}%`, top: `${midY}%` }} onClick={() => confirmEdge(edge)}>
-                {t('xr.guide.line_suggestion', { confidence: formatPercent(locale, edge.candidate.confidence) })}
-              </button>
-            )}
-          </div>
-        );
-      })}
-
-      {projectedCorners.map(({ candidate, u, v }) => (
-        <div key={candidate.id} className="xr-corner-suggestion" style={{ left: `${u * 100}%`, top: `${v * 100}%` }}>
-          <button
-            type="button"
-            className="xr-corner-question"
-            disabled={!interactionEnabled}
-            onClick={() => confirmCorner(candidate)}
-            title={candidate.id.startsWith('endpoint:')
-              ? t('xr.guide.confirm_endpoint')
-              : candidate.id.startsWith('edge-vertex:')
-                ? t('xr.guide.confirm_vertex')
-                : t('xr.guide.confirm_corner')}
-          >
-            ?
-          </button>
-          <span>{formatPercent(locale, candidate.confidence)}</span>
-          {interactionEnabled && <button type="button" className="xr-corner-reject" onClick={() => rejectCorner(candidate)} aria-label={t('xr.guide.reject_corner')}>×</button>}
-        </div>
+      {interactionEnabled && drawnLines.map(({ edge, marker }) => marker !== null && (
+        <button key={edge.candidate.id} type="button" className="xr-guide-marker" data-suggestion="line" aria-expanded={selectedSuggestion === edge.candidate.id}
+          aria-label={t('xr.guide.line_marker')} style={{ left: `${marker[0]}px`, top: `${marker[1]}px` }} onClick={() => toggleSuggestion(edge.candidate.id)} />
       ))}
+
+      {shownCorners.map(({ candidate, u, v }) => (
+        <button key={candidate.id} type="button" className="xr-guide-marker xr-guide-marker-corner" data-suggestion="corner" aria-expanded={selectedSuggestion === candidate.id}
+          aria-label={cornerAction(candidate)} disabled={!interactionEnabled} style={{ left: `${u * width}px`, top: `${v * height}px` }} onClick={() => toggleSuggestion(candidate.id)} />
+      ))}
+
+      {popupAt !== null && selectedLine !== undefined && (
+        <div className="xr-guide-popup" style={{ left: `${popupAt[0]}px`, top: `${popupAt[1]}px`, width: POPUP_SIZE.width, height: POPUP_SIZE.height }}>
+          <button type="button" className="xr-guide-confirm" onClick={() => { confirmEdge(selectedLine.edge); setSelectedSuggestion(null); }}>
+            {t('xr.guide.line_suggestion', { confidence: formatPercent(locale, selectedLine.edge.candidate.confidence) })}
+          </button>
+          <button type="button" className="xr-guide-dismiss" aria-label={t('xr.guide.close_suggestion')} onClick={() => setSelectedSuggestion(null)}>×</button>
+        </div>
+      )}
+      {popupAt !== null && selectedCorner !== undefined && (
+        <div className="xr-guide-popup" style={{ left: `${popupAt[0]}px`, top: `${popupAt[1]}px`, width: POPUP_SIZE.width, height: POPUP_SIZE.height }}>
+          <button type="button" className="xr-guide-confirm" aria-label={cornerAction(selectedCorner.candidate)} onClick={() => { confirmCorner(selectedCorner.candidate); setSelectedSuggestion(null); }}>
+            ✓ {formatPercent(locale, selectedCorner.candidate.confidence)}
+          </button>
+          <button type="button" className="xr-guide-dismiss" aria-label={t('xr.guide.reject_corner')} onClick={() => { rejectCorner(selectedCorner.candidate); setSelectedSuggestion(null); }}>×</button>
+        </div>
+      )}
     </div>
   );
 }

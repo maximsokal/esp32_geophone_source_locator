@@ -8,10 +8,13 @@ export type XrPerfMetric =
   | 'coverageDraw'
   /* the two parts of coverageDraw, diagnostic only: saving/setting/restoring GL state, and handing over the draw calls */
   | 'coverageState'
-  | 'coverageSubmit';
+  | 'coverageSubmit'
+  /* camera reads on the XR thread, diagnostic only: they are part of frameWork */
+  | 'rgbCapture'
+  | 'tagCapture';
 
 /** Metrics that only explain another one: they never move the pressure or its refresh cadence. */
-const DIAGNOSTIC_ONLY: ReadonlySet<XrPerfMetric> = new Set<XrPerfMetric>(['coverageState', 'coverageSubmit']);
+const DIAGNOSTIC_ONLY: ReadonlySet<XrPerfMetric> = new Set<XrPerfMetric>(['coverageState', 'coverageSubmit', 'rgbCapture', 'tagCapture']);
 
 export interface XrPerformanceSnapshot {
   frameDeltaP50Ms: number;
@@ -29,6 +32,8 @@ export interface XrPerformanceSnapshot {
   coverageDrawP95Ms: number;
   coverageStateP95Ms: number;
   coverageSubmitP95Ms: number;
+  rgbCaptureP95Ms: number;
+  tagCaptureP95Ms: number;
   longFrames33Ms: number;
   longFrames50Ms: number;
   sampleCount: number;
@@ -173,6 +178,8 @@ export class XrPerformanceProfiler {
     coverageDraw: new RollingSamples(),
     coverageState: new RollingSamples(),
     coverageSubmit: new RollingSamples(),
+    rgbCapture: new RollingSamples(),
+    tagCapture: new RollingSamples(),
   };
   private previousFrameTime: number | null = null;
   // Cached pressure for hot-path policy reads; see XR_POLICY_REFRESH_INTERVAL_MS.
@@ -268,6 +275,8 @@ export class XrPerformanceProfiler {
       coverageDrawP95Ms: coverageDrawP95,
       coverageStateP95Ms: this.metrics.coverageState.percentile(0.95),
       coverageSubmitP95Ms: this.metrics.coverageSubmit.percentile(0.95),
+      rgbCaptureP95Ms: this.metrics.rgbCapture.percentile(0.95),
+      tagCaptureP95Ms: this.metrics.tagCapture.percentile(0.95),
       longFrames33Ms: this.frameDelta.countAtLeast(33),
       longFrames50Ms: this.frameDelta.countAtLeast(50),
       sampleCount: Math.max(this.frameDelta.size, this.metrics.fusion.size),
@@ -373,6 +382,8 @@ export const emptyXrPerformanceSnapshot: XrPerformanceSnapshot = {
   coverageDrawP95Ms: 0,
   coverageStateP95Ms: 0,
   coverageSubmitP95Ms: 0,
+  rgbCaptureP95Ms: 0,
+  tagCaptureP95Ms: 0,
   longFrames33Ms: 0,
   longFrames50Ms: 0,
   sampleCount: 0,

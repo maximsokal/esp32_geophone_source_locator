@@ -181,6 +181,8 @@ class OldSnapshotMathOracle {
       coverageDrawP95Ms: coverageDrawP95,
       coverageStateP95Ms: 0,
       coverageSubmitP95Ms: 0,
+      rgbCaptureP95Ms: 0,
+      tagCaptureP95Ms: 0,
       longFrames33Ms: this.countAtLeast('frameDelta', 33),
       longFrames50Ms: this.countAtLeast('frameDelta', 50),
       sampleCount: Math.max(this.windows.frameDelta.length, this.windows.fusion.length),

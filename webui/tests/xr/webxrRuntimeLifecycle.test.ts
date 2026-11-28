@@ -282,11 +282,11 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       expect(base).toBe(LIVE_MESH_MIN_INTERVAL_MS);
       const medium=await meshRuntime('auto','medium');
       await frame(medium.session,16);
-      expect(interval(medium)).toBe(base*2);
+      expect(interval(medium)).toBeCloseTo(base*1.2,6);
       const busy=await meshRuntime('auto','high');
       await frame(busy.session,16);
       expect(busy.client.request).toHaveBeenCalledTimes(1);expect(busy.renderer.render).toHaveBeenCalledTimes(1);
-      expect(interval(busy)).toBe(base*3.5);
+      expect(interval(busy)).toBeCloseTo(base*1.5,6);
     });
 
     it("'on' builds at the normal pace under high pressure too, because the operator asked for it",async()=>{
@@ -645,7 +645,7 @@ describe('the live mesh across every setting (mode x pressure x session state)',
   const INTERVAL:Record<Mode,Record<Pressure,number|null>>={
     off:{low:null,medium:null,high:null},
     on:{low:BASE,medium:BASE,high:BASE},
-    auto:{low:BASE,medium:BASE*2,high:BASE*3.5},
+    auto:{low:BASE,medium:BASE*1.2,high:BASE*1.5},
   };
 
   let clock=0;
@@ -654,9 +654,10 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     for(let i=0;i<30;i+=1)for(let j=0;j<30;j+=1){points.push(i*0.04,j*0.04,0.8);normals.push(0,0,1);}
     return{positions:Float32Array.from(points),normals:Float32Array.from(normals),confidence:new Float32Array(900).fill(0.9),voxelSizeMeters:0.04};
   }
-  interface Rig{session:FakeXrSession;runtime:WebXrRuntime;internals:{originResetPaused:boolean;liveMeshOff:boolean;livePerformancePressure:()=>string;pointCloud:{requestLiveMeshInput:()=>void;takeLiveMeshInput:()=>unknown}};renderer:{update:ReturnType<typeof vi.fn>;render:ReturnType<typeof vi.fn>;clear:ReturnType<typeof vi.fn>;dispose:ReturnType<typeof vi.fn>;triangleCount:number};pressure:{value:Pressure};info:ReturnType<typeof vi.spyOn>;warn:ReturnType<typeof vi.spyOn>}
+  interface Rig{session:FakeXrSession;runtime:WebXrRuntime;internals:{originResetPaused:boolean;liveMeshOff:boolean;livePerformancePressure:()=>string;pointCloud:{requestLiveMeshInput:()=>boolean;takeLiveMeshInput:()=>unknown};sampledDepthFrames:number};renderer:{update:ReturnType<typeof vi.fn>;render:ReturnType<typeof vi.fn>;clear:ReturnType<typeof vi.fn>;dispose:ReturnType<typeof vi.fn>;triangleCount:number};pressure:{value:Pressure};info:ReturnType<typeof vi.spyOn>;warn:ReturnType<typeof vi.spyOn>}
   /** The live-mesh input is fetched from the fusion owner and handed to the mesh worker; these tests stand in for the owner. */
-  function provideLive(internals:Rig['internals'],provider:()=>unknown):void{internals.pointCloud.requestLiveMeshInput=()=>undefined;internals.pointCloud.takeLiveMeshInput=()=>provider();}
+  /* like the owner: an input is there only after it was asked for, and is handed out once */
+  function provideLive(internals:Rig['internals'],provider:()=>unknown):void{let asked=false;internals.pointCloud.requestLiveMeshInput=()=>{if(asked)return false;asked=true;return true;};internals.pointCloud.takeLiveMeshInput=()=>{if(!asked)return null;asked=false;return provider();};}
   async function rig(mode:Mode,pressureValue:Pressure):Promise<Rig>{
     liveMeshWorkerBox.failNext=0;liveMeshWorkerBox.created=0;liveMeshWorkerBox.requests=0;clock=1_000_000;
     vi.spyOn(performance,'now').mockImplementation(()=>clock);
@@ -673,10 +674,10 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     runtime.setLiveMeshMode(mode);
     return{session,runtime,internals,renderer,pressure,info,warn};
   }
-  /** Drives frames every 100 ms for `ms` and returns how many times the worker was asked for a mesh. */
-  async function run(r:Rig,ms:number):Promise<number>{
+  /** Drives frames every 100 ms for `ms`, each with a newly accepted depth frame (a moving scan) unless `still`, and returns how many times the worker was asked for a mesh. */
+  async function run(r:Rig,ms:number,still=false):Promise<number>{
     const before=liveMeshWorkerBox.requests;
-    for(let elapsed=0;elapsed<ms;elapsed+=100){clock+=100;r.session.driveNextFrame(clock,fakeFrame(r.session,()=>emptyPose()));await flushMicrotasks();}
+    for(let elapsed=0;elapsed<ms;elapsed+=100){clock+=100;if(!still)r.internals.sampledDepthFrames+=1;r.session.driveNextFrame(clock,fakeFrame(r.session,()=>emptyPose()));await flushMicrotasks();}
     return liveMeshWorkerBox.requests-before;
   }
 
@@ -690,8 +691,8 @@ describe('the live mesh across every setting (mode x pressure x session state)',
         expect(builds).toBe(0);expect(liveMeshWorkerBox.created).toBe(0);expect(r.renderer.update).not.toHaveBeenCalled();expect(r.renderer.render).not.toHaveBeenCalled();
         return;
       }
-      /* frames at 100 ms steps from the first one: builds at 0, interval, 2 x interval, ... */
-      expect(builds).toBe(Math.floor((20_000-100)/interval)+1);
+      /* frames at 100 ms steps from the first one: builds at 0 and then at the first frame after each interval */
+      expect(builds).toBe(Math.floor((20_000-100)/(Math.ceil(interval/100-1e-9)*100))+1);
       expect(r.renderer.update).toHaveBeenCalled();
       const [triangles,count]=r.renderer.update.mock.calls.at(-1) as [Float32Array,number];
       expect(count,'a real skin over the 30 x 30 plane').toBeGreaterThan(300);
@@ -732,9 +733,9 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     const settling=await run(r,10_000);                                                           /* the scheduler needs its calm windows, then the rate steps back up */
     const recovered=await run(r,20_000);
     expect(settling,'speeds up while settling, never stalls').toBeGreaterThanOrEqual(2);
-    expect(quiet).toBe(12);                                                                       /* builds at 0, 1.8 s, ... 19.8 s */
-    expect(busy,'every 6.3 s, counted from the last quiet build').toBeGreaterThanOrEqual(3);expect(busy).toBeLessThanOrEqual(4);
-    expect(recovered,'back to every 1.8 s').toBeGreaterThanOrEqual(11);
+    expect(quiet).toBe(34);                                                                       /* builds at 0, 0.6 s, ... 19.8 s */
+    expect(busy,'every 0.9 s, counted from the last quiet build').toBeGreaterThanOrEqual(22);expect(busy).toBeLessThanOrEqual(23);
+    expect(recovered,'back to every 0.6 s').toBeGreaterThanOrEqual(32);
     expect(quiet).toBeGreaterThan(busy);                                                          /* slower under load, but never off */
   });
 
@@ -742,12 +743,12 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     const r=await rig('auto','low');
     await run(r,5000);
     r.pressure.value='medium';await run(r,500);r.pressure.value='low';
-    expect(await run(r,18_000),'still every 1.8 s').toBeGreaterThanOrEqual(10);
+    expect(await run(r,18_000),'still every 0.6 s').toBeGreaterThanOrEqual(30);
     const flipping=[];
     for(let flip=0;flip<20;flip+=1){r.pressure.value=flip%2===0?'high':'low';flipping.push(await run(r,1000));}
-    expect(flipping.reduce((a,b)=>a+b,0),'held at the slow rate while pressure keeps returning: 20 s hold at most 4 builds').toBeLessThanOrEqual(4);
+    expect(flipping.reduce((a,b)=>a+b,0),'held at the slow rate while pressure keeps returning: 20 s hold at most 23 builds').toBeLessThanOrEqual(23);
     const cadence=(r.runtime as unknown as{meshCadence:{changes:number;currentMs:number}}).meshCadence;
-    expect(cadence.changes).toBeLessThanOrEqual(1);expect(cadence.currentMs).toBe(LIVE_MESH_MIN_INTERVAL_MS*3.5);
+    expect(cadence.changes).toBeLessThanOrEqual(1);expect(cadence.currentMs).toBeCloseTo(LIVE_MESH_MIN_INTERVAL_MS*1.5,6);
   });
 
   it('the coverage guide and AprilTag capture follow their own measured cost and yield to the fusion backlog; tags keep their rate under pressure',async()=>{
@@ -767,6 +768,22 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     schedulerUnder(r.runtime,'medium');
     expect(internals.cadenceLoad().pressure).toBe('medium');
     expect(internals.tagCadence.intervalMs(clock+1,internals.cadenceLoad())).toBeCloseTo(600/0.9,0);
+  });
+
+  it('a still scan is not meshed again: without a newly accepted depth frame nothing is asked for, and the next new one is built at once',async()=>{
+    const r=await rig('auto','low');
+    expect(await run(r,5000)).toBeGreaterThanOrEqual(8);
+    expect(await run(r,10_000,true),'at most the build of the last frame accepted before the scan stopped moving').toBeLessThanOrEqual(1);
+    expect(await run(r,5000,true)).toBe(0);
+    r.internals.sampledDepthFrames+=1;
+    expect(await run(r,300,true)).toBe(1);
+    r.runtime.setLiveMeshMode('off');await run(r,100,true);r.runtime.setLiveMeshMode('auto');
+    expect(await run(r,1000,true),'switched on again, the surface there is gets built').toBe(1);
+    r.renderer.triangleCount=500;                                                                 /* a mesh is on screen */
+    r.internals.originResetPaused=true;await run(r,200,true);
+    expect(r.renderer.clear).toHaveBeenCalled();
+    r.renderer.triangleCount=0;r.internals.originResetPaused=false;
+    expect(await run(r,1000,true),'cleared while paused: built again although the phone has not moved').toBe(1);
   });
 
   it('a depth frame the fusion does not accept is handed back to the keyframe selector',async()=>{

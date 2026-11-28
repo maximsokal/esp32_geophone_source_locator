@@ -166,14 +166,15 @@ export class RuntimeFusion {
 
   takeCoverage(): LiveCoverageSnapshot | null { const value = this.coverage; this.coverage = null; return value; }
 
-  /** Live-mesh input, same pattern: ask when none is held or on its way, take it when the mesh client is ready for it. */
-  requestLiveMeshInput(maxPoints: number): void {
-    if (this.liveMeshFetching || this.liveMeshInput !== null || this.client.hasFailed !== null) return;
+  /** Live-mesh input, same pattern: ask when none is held or on its way, take it when the mesh client is ready for it. True when it was asked for now. */
+  requestLiveMeshInput(maxPoints: number): boolean {
+    if (this.liveMeshFetching || this.liveMeshInput !== null || this.client.hasFailed !== null) return false;
     this.liveMeshFetching = true;
     const generation = this.client.currentGeneration;
     this.client.request<RuntimeFusion['liveMeshInput']>('liveMesh', { maxPoints }).then((input) => {
       if (generation === this.client.currentGeneration) this.liveMeshInput = input;
     }, () => undefined).finally(() => { if (generation === this.client.currentGeneration) this.liveMeshFetching = false; });
+    return true;
   }
 
   takeLiveMeshInput(): RuntimeFusion['liveMeshInput'] { const value = this.liveMeshInput; this.liveMeshInput = null; return value; }

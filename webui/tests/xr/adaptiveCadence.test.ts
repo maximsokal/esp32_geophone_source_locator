@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdaptiveCadence, CADENCE_CALM_EVALUATIONS, CADENCE_EVALUATION_SPACING_MS, COVERAGE_CADENCE, LIVE_MESH_CADENCE, TAG_CADENCE, type CadenceLoad } from '../../src/xr/adaptiveCadence';
+import { AdaptiveCadence, CADENCE_CALM_EVALUATIONS, CADENCE_EVALUATION_SPACING_MS, COVERAGE_CADENCE, GUIDE_CADENCE, LIVE_MESH_CADENCE, TAG_CADENCE, type CadenceLoad } from '../../src/xr/adaptiveCadence';
 
 const CALM: CadenceLoad = { pressure: 'low', fusionBehind: false };
 const HIGH: CadenceLoad = { pressure: 'high', fusionBehind: false };
@@ -24,16 +24,16 @@ describe('AdaptiveCadence', () => {
 
   it('follows the MEASURED cost: a task that takes longer runs less often, within its share of time, never beyond the maximum', () => {
     const cadence = new AdaptiveCadence(LIVE_MESH_CADENCE);
-    for (let i = 0; i < 20; i += 1) cadence.recordCost(900);
-    expect(cadence.intervalMs(0, CALM)).toBeCloseTo(900 / 0.25, 0);
+    for (let i = 0; i < 20; i += 1) cadence.recordCost(600);
+    expect(cadence.intervalMs(0, CALM)).toBeCloseTo(600 / 0.2, 0);
     for (let i = 0; i < 30; i += 1) cadence.recordCost(5000);
     expect(cadence.intervalMs(1, CALM)).toBe(LIVE_MESH_CADENCE.maxMs);
     cadence.recordCost(Number.NaN); cadence.recordCost(-3);
     expect(cadence.measuredCostMs).toBeGreaterThan(4900);
   });
 
-  it('backs off at once under sustained pressure: the live mesh yields most, then the coverage guide, and AprilTag capture not at all', () => {
-    const factors = [LIVE_MESH_CADENCE, COVERAGE_CADENCE, TAG_CADENCE].map((options) => new AdaptiveCadence(options).intervalMs(0, HIGH) / options.baseMs);
+  it('backs off at once under sustained pressure: the coverage guide yields most, the live mesh less, and AprilTag capture not at all', () => {
+    const factors = [COVERAGE_CADENCE, LIVE_MESH_CADENCE, TAG_CADENCE].map((options) => new AdaptiveCadence(options).intervalMs(0, HIGH) / options.baseMs);
     expect(factors[0]).toBeGreaterThan(factors[1]);
     expect(factors[1]).toBeGreaterThan(factors[2]);
     for (const pressure of ['medium', 'high'] as const) {
@@ -46,26 +46,27 @@ describe('AdaptiveCadence', () => {
 
   it('yields to a fusion backlog (the fusion worker also builds the coverage and live-mesh input)', () => {
     const behind: CadenceLoad = { pressure: 'low', fusionBehind: true };
-    expect(new AdaptiveCadence(LIVE_MESH_CADENCE).intervalMs(0, behind)).toBe(LIVE_MESH_CADENCE.baseMs * 2);
+    expect(new AdaptiveCadence(LIVE_MESH_CADENCE).intervalMs(0, behind)).toBeCloseTo(1020, 6);
     expect(new AdaptiveCadence(COVERAGE_CADENCE).intervalMs(0, behind)).toBe(COVERAGE_CADENCE.baseMs * 2);
   });
 
   it('speeds up only after several calm evaluations spaced in time, in steps, and ends exactly at the base rate', () => {
-    const cadence = new AdaptiveCadence(LIVE_MESH_CADENCE);
+    const options = { ...COVERAGE_CADENCE, pressureFactor: { low: 1, medium: 2, high: 4 } };   /* 4 x from base to slowest: recovery takes more than one step */
+    const cadence = new AdaptiveCadence(options);
     cadence.intervalMs(0, HIGH);
     const slow = cadence.currentMs;
     run(cadence, 10, CADENCE_EVALUATION_SPACING_MS * (CADENCE_CALM_EVALUATIONS - 1), CALM);
     expect(cadence.currentMs, 'hundreds of frames inside a few windows are not several calm evaluations').toBe(slow);
     const afterFirstStep = run(cadence, 10 + CADENCE_EVALUATION_SPACING_MS * (CADENCE_CALM_EVALUATIONS - 1), CADENCE_EVALUATION_SPACING_MS * 1.5, CALM);
     expect(cadence.currentMs).toBeLessThan(slow);
-    expect(cadence.currentMs).toBeGreaterThan(LIVE_MESH_CADENCE.baseMs);
+    expect(cadence.currentMs).toBeGreaterThan(COVERAGE_CADENCE.baseMs);
     run(cadence, afterFirstStep, 30_000, CALM);
-    expect(cadence.currentMs).toBe(LIVE_MESH_CADENCE.baseMs);
+    expect(cadence.currentMs).toBe(COVERAGE_CADENCE.baseMs);
   });
 
   it('NO STARVATION: under the worst load that can be measured, for ten minutes, every task still runs at least at its slowest rate', () => {
     const worst: CadenceLoad = { pressure: 'high', fusionBehind: true };
-    for (const [options, slowestMs] of [[LIVE_MESH_CADENCE, 6300], [COVERAGE_CADENCE, 2200], [TAG_CADENCE, 1000]] as const) {
+    for (const [options, slowestMs] of [[LIVE_MESH_CADENCE, 4000], [COVERAGE_CADENCE, 2200], [TAG_CADENCE, 1000], [GUIDE_CADENCE, 20_000]] as const) {
       const cadence = new AdaptiveCadence(options);
       let lastRun = 0; let runs = 0; let longest = 0;
       for (let now = 0; now < 600_000; now += 1000 / 30) {
@@ -82,7 +83,28 @@ describe('AdaptiveCadence', () => {
     let now = 0;
     for (let flip = 0; flip < 100; flip += 1) now = run(cadence, now, 400, flip % 2 === 0 ? HIGH : CALM);
     expect(cadence.changes).toBe(1);
-    expect(cadence.currentMs).toBe(LIVE_MESH_CADENCE.baseMs * 3.5);
+    expect(cadence.currentMs).toBe(LIVE_MESH_CADENCE.baseMs * 1.5);
+  });
+
+  it('LIVE MESH TARGET: under the pressure a phone in AR has almost all the time, a cheap build runs every 500-1000 ms; a dear one less often (phone run 2026-11-28 18:42: every 6.3 s)', () => {
+    for (const load of [CALM, { pressure: 'medium', fusionBehind: false }, HIGH] as CadenceLoad[]) {
+      const cheap = new AdaptiveCadence(LIVE_MESH_CADENCE);
+      for (let i = 0; i < 20; i += 1) cheap.recordCost(60);
+      expect(cheap.intervalMs(0, load), load.pressure).toBeGreaterThanOrEqual(500);
+      expect(cheap.currentMs, load.pressure).toBeLessThanOrEqual(1000);
+    }
+    const dear = new AdaptiveCadence(LIVE_MESH_CADENCE);
+    for (let i = 0; i < 20; i += 1) dear.recordCost(250);
+    expect(dear.intervalMs(0, HIGH)).toBeCloseTo(1250, 0);
+  });
+
+  it('the structural analysis takes at most a fifth of the time: seconds of compute mean tens of seconds between analyses (the same run: 1.6-4.9 s every ~5 s)', () => {
+    const quick = new AdaptiveCadence(GUIDE_CADENCE);
+    quick.recordCost(300);
+    expect(quick.intervalMs(0, HIGH)).toBeCloseTo(4200, 0);
+    const slow = new AdaptiveCadence(GUIDE_CADENCE);
+    for (let i = 0; i < 20; i += 1) slow.recordCost(3000);
+    expect(slow.intervalMs(0, HIGH)).toBeCloseTo(15_000, 0);
   });
 
   it('a target inside the dead band around the current interval changes nothing', () => {
