@@ -26,6 +26,7 @@ typedef struct {
     bool reconnect_pending_geometry;
     bool reconnect_pending_hello;
     bool geometry_acked;
+    bool geometry_pending;
     pb2_adc_owner_t adc_owner;
     uint32_t baud_rate;
     uint32_t boot_epoch;

@@ -67,10 +67,12 @@ bool pb2_bridge_validate_localization_result(
     if (res == NULL || res->valid == 0U) {
         return false;
     }
-    if (res->session_epoch == 0U || res->session_epoch != active_session_epoch) {
+    if (res->session_epoch == 0U || active_session_epoch == 0U ||
+        res->session_epoch != active_session_epoch) {
         return false;
     }
-    if (active_geometry_revision != 0U && res->geometry_revision != active_geometry_revision) {
+    if (active_geometry_revision == 0U || res->geometry_revision == 0U ||
+        res->geometry_revision != active_geometry_revision) {
         return false;
     }
     if (!isfinite(res->source_x_m) || !isfinite(res->source_y_m) ||
@@ -111,17 +113,30 @@ bool pb2_bridge_adapt_localization_result(
     return true;
 }
 
-pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety(
+pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety_with_reason(
     bool beagle_mode,
     bool shutdown_ready_received,
     bool writer_fsync_ok,
     bool linux_halt_confirmed,
-    bool timed_out
+    bool timed_out,
+    bool critical_battery
 ) {
     if (!beagle_mode) {
         return (pb2_shutdown_decision_t){
             .allow_power_cut = true,
             .reason = "standalone_esp32"
+        };
+    }
+    if (!timed_out && writer_fsync_ok && shutdown_ready_received && linux_halt_confirmed) {
+        return (pb2_shutdown_decision_t){
+            .allow_power_cut = true,
+            .reason = "pb2_safe_power_off_confirmed"
+        };
+    }
+    if (critical_battery) {
+        return (pb2_shutdown_decision_t){
+            .allow_power_cut = true,
+            .reason = "pb2_critical_battery_emergency_override"
         };
     }
     if (timed_out) {
@@ -142,14 +157,44 @@ pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety(
             .reason = "pb2_shutdown_ready_missing"
         };
     }
-    if (!linux_halt_confirmed) {
-        return (pb2_shutdown_decision_t){
-            .allow_power_cut = false,
-            .reason = "pb2_linux_halt_not_confirmed"
-        };
-    }
     return (pb2_shutdown_decision_t){
-        .allow_power_cut = true,
-        .reason = "pb2_safe_power_off_confirmed"
+        .allow_power_cut = false,
+        .reason = "pb2_linux_halt_not_confirmed"
     };
+}
+
+pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety(
+    bool beagle_mode,
+    bool shutdown_ready_received,
+    bool writer_fsync_ok,
+    bool linux_halt_confirmed,
+    bool timed_out
+) {
+    return pb2_bridge_eval_power_cut_safety_with_reason(
+        beagle_mode,
+        shutdown_ready_received,
+        writer_fsync_ok,
+        linux_halt_confirmed,
+        timed_out,
+        false
+    );
+}
+
+bool pb2_bridge_should_publish_geometry(
+    bool force_send,
+    bool session_changed,
+    bool geom_changed,
+    bool geometry_acked,
+    bool geometry_pending,
+    uint64_t now_ms,
+    uint64_t last_attempt_ms,
+    uint64_t retry_cooldown_ms
+) {
+    if (force_send || session_changed || geom_changed) {
+        return true;
+    }
+    if (geometry_acked || geometry_pending) {
+        return false;
+    }
+    return (now_ms >= last_attempt_ms) && ((now_ms - last_attempt_ms) >= retry_cooldown_ms);
 }

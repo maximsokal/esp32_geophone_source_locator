@@ -172,6 +172,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */
             s_has_latest_loc = false;
             s_stats.geometry_acked = false;
+            s_stats.active_geometry_revision = 0U;
             s_stats.reconnect_pending_hello = true;
             s_stats.reconnect_pending_geometry = true;
         }
@@ -204,6 +205,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                     s_pending_geom_active &&
                     ack.acked_sequence == s_pending_geom_seq) {
                     s_pending_geom_active = false;
+                    s_stats.geometry_pending = false;
                     if (s_pending_geom.valid != 0U && ack.status_code == 0U) {
                         s_stats.geometry_acked = true;
                         s_stats.active_geometry_revision = s_pending_geom.geometry_revision;
@@ -238,7 +240,8 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                     ++s_stats.stale_session_drops;
                     return;
                 }
-                if (s_stats.active_geometry_revision != 0U &&
+                if (!s_stats.geometry_acked || s_stats.active_geometry_revision == 0U ||
+                    loc.geometry_revision == 0U ||
                     loc.geometry_revision != s_stats.active_geometry_revision) {
                     ++s_stats.stale_geometry_drops;
                     return;
@@ -401,6 +404,7 @@ void pb2_uart_bridge_deinit(void) {
     s_loc_cb = NULL;
     s_loc_cb_ctx = NULL;
     s_pending_geom_active = false;
+    s_stats.geometry_pending = false;
     s_shutdown_req_pending = false;
     s_shutdown_waiting = false;
     s_stats.peer_connected = false;
@@ -445,6 +449,7 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
         s_stats.active_geometry_revision = 0U;
         s_stats.geometry_acked = false;
         s_pending_geom_active = false;
+        s_stats.geometry_pending = false;
         s_cursor = 0ULL;
         s_configured_preview_rate_hz = 0U;
         s_has_latest_loc = false;
@@ -454,6 +459,8 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
 void pb2_uart_bridge_on_disconnect(void) {
     s_stats.peer_connected = false;
     s_stats.geometry_acked = false;
+    s_stats.active_geometry_revision = 0U;
+    s_has_latest_loc = false;
     /* Do NOT auto-switch adc_owner back to ESP32 on disconnect without explicit confirmation */
 }
 
@@ -463,6 +470,7 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
         now_ms > s_last_rx_ms && (now_ms - s_last_rx_ms) > PB2_HEARTBEAT_TIMEOUT_MS) {
         s_stats.peer_connected = false;
         s_stats.geometry_acked = false;
+        s_stats.active_geometry_revision = 0U;
         s_has_latest_loc = false;
         ++s_stats.heartbeat_timeouts;
     }
@@ -485,6 +493,7 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
             ++s_stats.geometry_retries;
         } else {
             s_pending_geom_active = false;
+            s_stats.geometry_pending = false;
             ++s_stats.geometry_ack_timeouts;
         }
     }
@@ -539,7 +548,12 @@ esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom
     s_pending_geom_retries = 0U;
     s_pending_geom_sent_ms = s_now_ms;
     s_pending_geom_active = true;
+    s_stats.geometry_pending = true;
     s_stats.geometry_acked = false;
+    if (g.valid == 0U) {
+        s_stats.active_geometry_revision = 0U;
+        s_has_latest_loc = false;
+    }
 
     uint32_t sent_seq = 0U;
     const esp_err_t err = send_frame_nonblocking_seq(PB2_MSG_GEOMETRY_UPDATE, buf, len, &sent_seq);

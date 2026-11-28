@@ -184,16 +184,52 @@ static void app_shutdown_drain_progress(void *context, uint32_t waited_ms)
 }
 
 
+static void app_shutdown_execute_power_off(power_shutdown_reason_t reason)
+{
+    bool allow_power_cut = true;
+#if CONFIG_PB2_UART_BRIDGE_ENABLE
+    const bool critical_battery = (reason == POWER_SHUTDOWN_REASON_LOW_BATTERY);
+    pb2_shutdown_decision_t decision;
+    (void)pb2_uart_bridge_request_shutdown_via_task(2000U, &decision);
+    allow_power_cut = decision.allow_power_cut;
+    if (!allow_power_cut && critical_battery) {
+        ESP_LOGE(
+            TAG,
+            "CRITICAL BATTERY override (%s); cutting power to protect battery",
+            decision.reason != NULL ? decision.reason : "unknown"
+        );
+        allow_power_cut = true;
+    } else if (!allow_power_cut) {
+        ESP_LOGE(
+            TAG,
+            "PB2 safe power-off NOT confirmed (%s); keeping power ON",
+            decision.reason != NULL ? decision.reason : "unknown"
+        );
+    }
+#else
+    (void)reason;
+#endif
+
+    if (allow_power_cut) {
+        ESP_LOGI(
+            TAG,
+            "Cutting power"
+        );
+        power_control_shutdown();
+    }
+
+    app_poweroff_idle_forever();
+}
+
 void app_shutdown_wait_and_run(void)
 {
     power_control_wait_for_shutdown_request();
 
+    const power_shutdown_reason_t shutdown_reason = power_control_shutdown_reason();
     ESP_LOGW(
         TAG,
         "Safe shutdown started (reason: %s)",
-        power_control_shutdown_reason_name(
-            power_control_shutdown_reason()
-        )
+        power_control_shutdown_reason_name(shutdown_reason)
     );
 
     /*
@@ -276,12 +312,11 @@ void app_shutdown_wait_and_run(void)
          */
         ESP_LOGE(
             TAG,
-            "Measurement service shutdown failed: %s; cutting power without tearing its dependencies down",
+            "Measurement service shutdown failed: %s; skipping full teardown and entering power-off policy",
             esp_err_to_name(measurement_err)
         );
         runtime_observability_log_snapshot("measurement-shutdown-failed");
-        power_control_shutdown();
-        app_poweroff_idle_forever();
+        app_shutdown_execute_power_off(shutdown_reason);
     }
     runtime_observability_set_health_phase(
         RUNTIME_TASK_CONTROL,
@@ -355,27 +390,5 @@ void app_shutdown_wait_and_run(void)
 
     runtime_observability_stop();
 
-    bool allow_power_cut = true;
-#if CONFIG_PB2_UART_BRIDGE_ENABLE
-    pb2_shutdown_decision_t decision;
-    (void)pb2_uart_bridge_request_shutdown_via_task(2000U, &decision);
-    allow_power_cut = decision.allow_power_cut;
-    if (!allow_power_cut) {
-        ESP_LOGE(
-            TAG,
-            "PB2 safe power-off NOT confirmed (%s); keeping power ON",
-            decision.reason != NULL ? decision.reason : "unknown"
-        );
-    }
-#endif
-
-    if (allow_power_cut) {
-        ESP_LOGI(
-            TAG,
-            "Cutting power"
-        );
-        power_control_shutdown();
-    }
-
-    app_poweroff_idle_forever();
+    app_shutdown_execute_power_off(shutdown_reason);
 }

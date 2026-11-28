@@ -269,6 +269,7 @@ int main() {
         E2E_CHECK(pb2_uart_bridge_send_hello() == ESP_OK);
         pb2_geometry_update_t geom{};
         geom.session_epoch = 200U;
+        geom.geometry_revision = 10U;
         geom.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
         geom.sensor_count = 4U;
         geom.valid = 1U;
@@ -286,11 +287,19 @@ int main() {
             }));
         }
         E2E_CHECK(pipe.active_geometry().valid);
-        E2E_CHECK(pb2_side.poll_once(10, [](const pb2_frame_header_t&, const uint8_t*) {}));
+        E2E_CHECK(pb2_side.drain_tx(100U));
+        for (int i = 0; i < 10; ++i) {
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            pb2_uart_bridge_stats_t gack{};
+            pb2_uart_bridge_get_stats(&gack);
+            if (gack.geometry_acked) break;
+            usleep(2000);
+        }
 
         /* PB2 sends LOCALIZATION_RESULT back to ESP32 production receiver */
         pb2_localization_result_t tx_loc{};
         tx_loc.session_epoch = 200U;
+        tx_loc.geometry_revision = 10U;
         tx_loc.valid = 1U;
         tx_loc.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
         tx_loc.iterations = 4U;
@@ -606,12 +615,29 @@ int main() {
         E2E_CHECK(g_bad.valid == 0U);
         E2E_CHECK(g_bad.propagation_speed_mps == 0.0f);
 
-        /* 10b. Safe shutdown policy (all 5 cases) */
+        /* 10b. Safe shutdown policy (all 5 cases + critical battery emergency distinction) */
         E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, false, true, false, true).allow_power_cut);   /* SHUTDOWN_READY timeout */
         E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, false, false, false, false).allow_power_cut); /* Writer/fsync failure */
         E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, true, true, false, false).allow_power_cut);   /* SHUTDOWN_READY without Linux halt */
         E2E_CHECK(pb2_bridge_eval_power_cut_safety(true, true, true, true, false).allow_power_cut);     /* Confirmed safe shutdown */
         E2E_CHECK(pb2_bridge_eval_power_cut_safety(false, false, false, false, false).allow_power_cut); /* Standalone ESP32 shutdown */
+        E2E_CHECK(pb2_bridge_eval_power_cut_safety_with_reason(true, false, true, false, true, true).allow_power_cut); /* Critical battery */
+
+        /* 10b2. Localization validator must reject active_geometry_revision == 0U */
+        {
+            pb2_localization_result_t loc0{};
+            loc0.session_epoch = 901U;
+            loc0.geometry_revision = 33U;
+            loc0.valid = 1U;
+            E2E_CHECK(!pb2_bridge_validate_localization_result(&loc0, 901U, 0U));
+            loc0.geometry_revision = 0U;
+            E2E_CHECK(!pb2_bridge_validate_localization_result(&loc0, 901U, 33U));
+        }
+
+        /* 10b3. Publisher retry-exhaustion recovery helper keeps coordinates untouched */
+        E2E_CHECK(!pb2_bridge_should_publish_geometry(false, false, false, false, true, 3000ULL, 1000ULL, 1000ULL));
+        E2E_CHECK(pb2_bridge_should_publish_geometry(false, false, false, false, false, 3000ULL, 1000ULL, 1000ULL));
+        E2E_CHECK(!pb2_bridge_should_publish_geometry(false, false, false, true, false, 3000ULL, 1000ULL, 1000ULL));
 
         /* 10c. Geometry TX drop, retry/timeout, revision mismatch, and PB2 reboot reconnect */
         PtyPair pty5;
@@ -645,6 +671,28 @@ int main() {
         E2E_CHECK(s5.geometry_retries >= 3U);
         E2E_CHECK(s5.geometry_ack_timeouts >= 1U);
         E2E_CHECK(!s5.geometry_acked);
+        E2E_CHECK(!s5.geometry_pending);
+
+        /* Before geometry is ACKed (active_geometry_revision == 0U), LOCALIZATION_RESULT must be dropped */
+        {
+            pb2_localization_result_t pre_ack_loc{};
+            pre_ack_loc.session_epoch = 901U;
+            pre_ack_loc.geometry_revision = 33U;
+            pre_ack_loc.valid = 1U;
+            pre_ack_loc.source_x_m = 1.0f;
+            uint8_t lbuf[64]; uint16_t llen = 0U;
+            E2E_CHECK(pb2_encode_localization_result(&pre_ack_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
+            pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 10U, 400U, 901U, llen};
+            E2E_CHECK(pty5_uart.enqueue_frame(lhdr, lbuf));
+            E2E_CHECK(pty5_uart.drain_tx(50));
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            pb2_uart_bridge_get_stats(&s5);
+            E2E_CHECK(s5.stale_geometry_drops >= 1U);
+            E2E_CHECK(!pb2_uart_bridge_get_latest_localization(nullptr));
+        }
+
+        /* Recover after retry exhaustion via should_publish_geometry without altering coordinates */
+        E2E_CHECK(pb2_bridge_should_publish_geometry(false, false, false, s5.geometry_acked, s5.geometry_pending, 4000ULL, 2800ULL, 1000ULL));
 
         /* Send geometry, deliver ACK from PB2 side, then test geometry_revision mismatch & PB2 reboot */
         /* Drain all prior retry frames, then send fresh g5 and capture its exact sequence */
@@ -715,6 +763,24 @@ int main() {
         E2E_CHECK(s5.reconnect_pending_hello);
         E2E_CHECK(s5.reconnect_pending_geometry);
         E2E_CHECK(!s5.geometry_acked);
+        E2E_CHECK(s5.active_geometry_revision == 0U);
+
+        /* After PB2 reboot / reconnect (active_geometry_revision == 0U), LOCALIZATION_RESULT must be dropped until re-ACK */
+        {
+            pb2_localization_result_t post_reboot_loc{};
+            post_reboot_loc.session_epoch = 901U;
+            post_reboot_loc.geometry_revision = 33U;
+            post_reboot_loc.valid = 1U;
+            uint8_t lbuf[64]; uint16_t llen = 0U;
+            E2E_CHECK(pb2_encode_localization_result(&post_reboot_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
+            pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 11U, 401U, 901U, llen};
+            E2E_CHECK(pty5_uart.enqueue_frame(lhdr, lbuf));
+            E2E_CHECK(pty5_uart.drain_tx(50));
+            const uint64_t prev_drops = s5.stale_geometry_drops;
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            pb2_uart_bridge_get_stats(&s5);
+            E2E_CHECK(s5.stale_geometry_drops > prev_drops);
+        }
 
         pty5_uart.close_device();
         pb2_uart_bridge_deinit();

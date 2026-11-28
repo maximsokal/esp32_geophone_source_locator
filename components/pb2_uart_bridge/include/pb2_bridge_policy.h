@@ -70,6 +70,26 @@ pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety(
     bool timed_out
 );
 
+pb2_shutdown_decision_t pb2_bridge_eval_power_cut_safety_with_reason(
+    bool beagle_mode,
+    bool shutdown_ready_received,
+    bool writer_fsync_ok,
+    bool linux_halt_confirmed,
+    bool timed_out,
+    bool critical_battery
+);
+
+bool pb2_bridge_should_publish_geometry(
+    bool force_send,
+    bool session_changed,
+    bool geom_changed,
+    bool geometry_acked,
+    bool geometry_pending,
+    uint64_t now_ms,
+    uint64_t last_attempt_ms,
+    uint64_t retry_cooldown_ms
+);
+
 #ifdef __cplusplus
 }
 #endif

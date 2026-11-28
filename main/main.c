@@ -122,7 +122,10 @@ static char s_pb2_active_obj_id[SEISMIC_RECORDER_OBJECT_ID_SIZE] = {0};
 static char s_pb2_active_sess_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = {0};
 static uint32_t s_pb2_sent_geom_rev = 0U;
 static uint32_t s_pb2_active_geom_rev = 0U;
+static uint64_t s_pb2_last_geom_attempt_ms = 0ULL;
 static bool s_pb2_had_valid_geom = false;
+
+#define PB2_GEOM_REPUBLISH_COOLDOWN_MS 1000ULL
 
 static float pb2_read_object_propagation_speed_mps(const char *object_id)
 {
@@ -192,7 +195,7 @@ static void pb2_bridge_on_localization(const pb2_localization_result_t *res, voi
              res->source_x_m, res->source_y_m, res->source_z_m, res->rms_residual_us);
 }
 
-static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bstats)
+static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bstats, uint64_t now_ms)
 {
     const bool force_send = (bstats != NULL && bstats->reconnect_pending_geometry);
     seismic_recorder_snapshot_t rsnap;
@@ -269,6 +272,7 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     const bool geom_changed = (geom_rev != s_pb2_sent_geom_rev);
     const bool acked = (bstats != NULL && bstats->geometry_acked &&
                         bstats->active_geometry_revision == geom_rev);
+    const bool pending = (bstats != NULL && bstats->geometry_pending);
 
     if (g.valid == 0U) {
         if (s_pb2_had_valid_geom) {
@@ -282,17 +286,22 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
         return;
     }
 
-    if (!force_send && !session_changed && !geom_changed && acked) {
-        return;
-    }
-    if (!force_send && !session_changed && !geom_changed && s_pb2_sent_geom_rev == geom_rev) {
-        /* Waiting for ACK/retry inside pb2_uart_bridge_tick; do not spam */
+    if (!pb2_bridge_should_publish_geometry(
+            force_send,
+            session_changed,
+            geom_changed,
+            acked,
+            pending,
+            now_ms,
+            s_pb2_last_geom_attempt_ms,
+            PB2_GEOM_REPUBLISH_COOLDOWN_MS)) {
         return;
     }
 
     snprintf(s_pb2_active_obj_id, sizeof(s_pb2_active_obj_id), "%s", rsnap.object_id);
     snprintf(s_pb2_active_sess_id, sizeof(s_pb2_active_sess_id), "%s", rsnap.session_id);
     pb2_uart_bridge_set_epochs(0U, sess_epoch);
+    s_pb2_last_geom_attempt_ms = now_ms;
 
     if (pb2_uart_bridge_send_geometry_update(&g) == ESP_OK) {
         s_pb2_sent_geom_rev = geom_rev;
@@ -320,7 +329,7 @@ static void pb2_uart_bridge_task(void *arg)
                 pb2_uart_bridge_clear_reconnect_hello_flag();
             }
         }
-        pb2_bridge_publish_active_geometry(&bstats);
+        pb2_bridge_publish_active_geometry(&bstats, now_ms);
 
         if (++hb_ticks >= 50U) {
             hb_ticks = 0U;
