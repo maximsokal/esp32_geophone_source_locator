@@ -184,7 +184,7 @@
         11.5
       ],
       "source": "https://store.nerokas.co.ke/SKU-3860",
-      "note": "One MCU-3221 module vendor gives 38.10 x 32.20 x 11.50 mm; other variants are smaller. Actual DAT300 revision not confirmed.",
+      "note": "User identified the purchased variant as INA3221 Black Board from Kosmodrom (ina3221-black-board-2.html). Exact dimensions not established; one MCU-3221 module vendor gives 38.10 x 32.20 x 11.50 mm, other variants are smaller. Candidate only.",
       "kind": "box",
       "quality": "candidate_outline"
     },
@@ -226,6 +226,51 @@
       "note": "Single-jack candidate nominal width 16 from port pitch, depth 21.27 from related 107 series, height 13.1 from 108 family. Exact remote jack SKU, shielding and retention pegs unverified.",
       "kind": "box",
       "quality": "candidate_outline"
+    },
+    {
+      "id": "AOC940_UPS_5V",
+      "category": "power",
+      "dims": [
+        89,
+        42,
+        1.6
+      ],
+      "source": "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w",
+      "note": "Exact previously selected AOC940 SKU, vendor published 89 x 42 mm. PCB slab only; nominal thickness and integrated holder/connector heights are not confirmed. Cells are separate display items, not installed locations.",
+      "kind": "box",
+      "quality": "outline_only"
+    },
+    {
+      "id": "LC_EMI_4A_candidate",
+      "category": "power",
+      "dims": [
+        50,
+        28,
+        1.6
+      ],
+      "source": "https://www.gotronik.pl/filtr-lc-do-wyjscia-zasilacza-dc-0-50v-4a-p-9080.html",
+      "note": "Actual purchased listing https://rozetka.com.ua/ua/584816833/p584816833/ (DC 0-50V 4A LC EMI); page unavailable during review. Similar RBS-163 listing gives 28 x 50 mm but current spec conflicts with title, so this is a PCB-only candidate, not confirmed purchased geometry. Nominal thickness only.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "LD1117V33_TO220",
+      "category": "power",
+      "dims": [
+        10.5,
+        5,
+        20
+      ],
+      "source": "https://github.com/KiCad/kicad-packages3D/blob/master/Package_TO_SOT_THT.3dshapes/TO-220-3_Vertical.step",
+      "note": "Unmodified official KiCad TO-220-3 Vertical library solid matches U4 assigned footprint. Catalog envelope 10.5 x 5 x 20 mm is nominal and not a clearance acceptance. Offset aligns pin-1 origin to mechanical center. License CC BY-SA 4.0 with KiCad exception; see LICENSE-KICAD.md.",
+      "kind": "library_step",
+      "quality": "library_package",
+      "sourceBlob": "c004111e8b0761c383ba0712022e5abe7ead9402",
+      "offset": [
+        -2.54,
+        0.95,
+        0
+      ]
     }
   ],
   "instances": [
@@ -623,37 +668,39 @@
         "J6"
       ],
       "group": "REMOTE4"
+    },
+    {
+      "id": "AOC940_UPS_5V",
+      "ref": "ME39",
+      "x": 65,
+      "y": 350,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "LC_EMI_4A_candidate",
+      "ref": "ME40",
+      "x": 150,
+      "y": 350,
+      "schematic": [
+        "U304"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "LD1117V33_TO220",
+      "ref": "ME41",
+      "x": 210,
+      "y": 350,
+      "schematic": [
+        "U4"
+      ],
+      "group": "MAIN"
     }
   ],
   "blocked": [
-    {
-      "item": "UPS 2x18650 5V 15W module and battery holder",
-      "qty": 1,
-      "refs": [
-        "BT1"
-      ],
-      "reason": "Actual UPS/holder variant and assembled dimensions not confirmed."
-    },
-    {
-      "item": "AD7606 power filter module",
-      "qty": 1,
-      "refs": [
-        "U304"
-      ],
-      "reason": "Unknown module geometry."
-    },
-    {
-      "item": "LD1117V33 TO-220 and external passives",
-      "qty": null,
-      "refs": [
-        "U4",
-        "C9",
-        "C10",
-        "C11",
-        "R6"
-      ],
-      "reason": "Existing footprint for regulator; physical assembly and which passives are external require as-built verification."
-    },
     {
       "item": "Status LEDs, resistors, wiring, antenna, enclosure and switches",
       "qty": null,
@@ -667,6 +714,25 @@
         "AE1"
       ],
       "reason": "Physical package, dimensions and quantities must be reconciled against purchased hardware; don't render fictitious loose components."
+    },
+    {
+      "item": "AOC940 integrated battery holder and connectors",
+      "qty": 1,
+      "refs": [
+        "BT1"
+      ],
+      "reason": "Exact UPS PCB outline available; holder dimensions, terminal and height not established. Two batteries modeled separately."
+    },
+    {
+      "item": "External passive packages and mounting",
+      "qty": null,
+      "refs": [
+        "C9",
+        "C10",
+        "C11",
+        "R6"
+      ],
+      "reason": "Which discrete components are externally mounted and exact package sizes remain unverified."
     }
   ],
   "notes": [
@@ -674,13 +740,14 @@
     "No pads, tracks or electrical schematic footprint assignments are fabricated for unverified purchased modules.",
     "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
     "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
-    "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only."
+    "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
+    "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only."
   ],
   "carrier": {
     "xmin": 10,
     "ymin": 10,
     "xmax": 365,
-    "ymax": 300
+    "ymax": 390
   },
   "cadSources": [
     {
