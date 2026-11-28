@@ -188,6 +188,28 @@ static void test_without_a_scan_the_sensor_box_is_extended(void)
     assert(!localization_search_volume_from_sensors(sensors, 0U, 20.0, 20.0, &volume));
 }
 
+static void test_a_foreign_solver_result_is_checked_against_the_volume(void)
+{
+    const localization_point3d_t sensors[3] = { { 0, 0, 0.0 }, { 3, 0, -0.2 }, { 0, 3, 0.1 } };
+    localization_search_volume_t volume;
+    assert(localization_search_volume_from_sensors(sensors, 3U, 20.0, 20.0, &volume));
+    bool edge = true;
+    const localization_point3d_t inside = { 10.0, -5.0, -8.0 }, just_above = { 1.0, 1.0, 0.5 }, air = { 1.0, 1.0, 0.7 };
+    const localization_point3d_t east = { 23.2, 1.0, -1.0 }, deep = { 1.0, 1.0, -20.3 }, near_side = { 22.8, 1.0, -1.0 }, near_bottom = { 1.0, 1.0, -19.9 };
+    assert(localization_search_volume_admits_result(&volume, &inside, 0.5, &edge) && !edge);
+    assert(localization_search_volume_admits_result(&volume, &just_above, 0.5, &edge) && !edge);   /* the surface is no boundary */
+    assert(!localization_search_volume_admits_result(&volume, &air, 0.5, &edge) && !edge);
+    assert(!localization_search_volume_admits_result(&volume, &east, 0.5, NULL));
+    assert(!localization_search_volume_admits_result(&volume, &deep, 0.5, NULL));
+    assert(localization_search_volume_admits_result(&volume, &near_side, 0.5, &edge) && edge);
+    assert(localization_search_volume_admits_result(&volume, &near_bottom, 0.5, &edge) && edge);
+    const localization_point3d_t broken = { NAN, 0.0, 0.0 };
+    assert(!localization_search_volume_admits_result(&volume, &broken, 0.5, NULL));
+    localization_search_volume_t none;
+    memset(&none, 0, sizeof(none));
+    assert(!localization_search_volume_admits_result(&none, &inside, 0.5, NULL));
+}
+
 static void test_tiles_cover_the_box_without_overlap(void)
 {
     const localization_search_box_t box = { { -21.0, -22.0, -20.3 }, { 23.0, 24.0, 0.2 } };
@@ -308,6 +330,7 @@ int main(void)
     test_the_scan_envelope_is_extended_and_the_artifact_is_not_changed();
     test_a_tilted_registration_is_inverted_exactly();
     test_without_a_scan_the_sensor_box_is_extended();
+    test_a_foreign_solver_result_is_checked_against_the_volume();
     test_tiles_cover_the_box_without_overlap();
     test_a_far_solution_needs_a_significantly_better_fit();
     test_depth_and_range_are_reported_only_when_the_array_can_tell_them();

@@ -115,6 +115,8 @@ static void app_main_report_topology_inventory(esp_err_t topology_start_err)
 #include "localization_run_store.h"
 #include "object_store.h"
 #include "pb2_bridge_policy.h"
+#include "localization_search_volume.h"
+#include "seismic_recorder_search_volume.h"
 #include "seismic_recorder.h"
 #include <string.h>
 
@@ -122,6 +124,11 @@ static char s_pb2_active_obj_id[SEISMIC_RECORDER_OBJECT_ID_SIZE] = {0};
 static char s_pb2_active_sess_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = {0};
 static uint32_t s_pb2_sent_geom_rev = 0U;
 static uint32_t s_pb2_active_geom_rev = 0U;
+/* Issue #50: the search volume of the session PB2 is solving, around the sensor positions sent to it; NONE without a session volume. Only the
+ * pb2_uart_bridge task touches it (publishing and the result callback both run there). */
+static localization_search_volume_t s_pb2_search_volume;
+/* How far above the highest sensor, or from a side or the bottom, still counts as on it. */
+#define PB2_SEARCH_TOLERANCE_M 0.5
 static uint64_t s_pb2_last_geom_attempt_ms = 0ULL;
 static bool s_pb2_had_valid_geom = false;
 
@@ -187,12 +194,54 @@ static void pb2_bridge_on_localization(const pb2_localization_result_t *res, voi
     rec.source_position.x_m = adapted.source_x_m;
     rec.source_position.y_m = adapted.source_y_m;
     rec.source_position.z_m = adapted.source_z_m;
+    /* PB2 searches without bounds: its position is checked here against the session's search volume before it is kept as a solution. */
+    if (s_pb2_search_volume.reference != LOCALIZATION_SEARCH_VOLUME_NONE) {
+        bool at_boundary = false;
+        const bool admitted = localization_search_volume_admits_result(
+            &s_pb2_search_volume, &rec.source_position, PB2_SEARCH_TOLERANCE_M, &at_boundary
+        );
+        rec.search.expanded = true;
+        rec.search.volume_reference = (uint8_t)s_pb2_search_volume.reference;
+        rec.search.horizontal_m = (float)s_pb2_search_volume.horizontal_m;
+        rec.search.below_m = (float)s_pb2_search_volume.below_m;
+        rec.search.at_boundary = admitted && at_boundary;
+        if (!admitted) {
+            rec.solved = false;
+            rec.failure_class = LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
+            snprintf(rec.rejection_reason, sizeof(rec.rejection_reason), "%s",
+                     "PB2 position is outside the session search volume");
+            ESP_LOGW(TAG, "PB2_LOC outside the search volume: pos=(%.2f, %.2f, %.2f)m",
+                     res->source_x_m, res->source_y_m, res->source_z_m);
+        }
+    }
     (void)localization_run_store_write(rec.object_id, rec.session_id, &rec);
 
     ESP_LOGI(TAG, "PB2_LOC epoch=%lu geom_rev=%lu pos=(%.2f, %.2f, %.2f)m rms=%.1fus",
              (unsigned long)res->session_epoch,
              (unsigned long)res->geometry_revision,
              res->source_x_m, res->source_y_m, res->source_z_m, res->rms_residual_us);
+}
+
+static void pb2_bridge_keep_search_volume(const char *object_id, const char *session_id, const object_store_geometry_t *geometry)
+{
+    memset(&s_pb2_search_volume, 0, sizeof(s_pb2_search_volume));
+    double horizontal_m = 0.0;
+    double below_m = 0.0;
+    if (seismic_recorder_read_session_search_volume(object_id, session_id, &horizontal_m, &below_m) != ESP_OK) {
+        return;
+    }
+    localization_point3d_t sensors[OBJECT_STORE_POD_COUNT];
+    size_t count = 0U;
+    for (size_t p = 0U; p < OBJECT_STORE_POD_COUNT; ++p) {
+        if (geometry->pods[p].computed) {
+            sensors[count++] = (localization_point3d_t) {
+                geometry->pods[p].x_mm / 1000.0, geometry->pods[p].y_mm / 1000.0, geometry->pods[p].z_mm / 1000.0,
+            };
+        }
+    }
+    if (!localization_search_volume_from_sensors(sensors, count, horizontal_m, below_m, &s_pb2_search_volume)) {
+        memset(&s_pb2_search_volume, 0, sizeof(s_pb2_search_volume));
+    }
 }
 
 static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bstats, uint64_t now_ms)
@@ -300,6 +349,7 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 
     snprintf(s_pb2_active_obj_id, sizeof(s_pb2_active_obj_id), "%s", rsnap.object_id);
     snprintf(s_pb2_active_sess_id, sizeof(s_pb2_active_sess_id), "%s", rsnap.session_id);
+    pb2_bridge_keep_search_volume(rsnap.object_id, rsnap.session_id, &ogeom);
     pb2_uart_bridge_set_epochs(0U, sess_epoch);
     s_pb2_last_geom_attempt_ms = now_ms;
 

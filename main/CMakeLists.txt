@@ -71,6 +71,7 @@ idf_component_register(
         seismic_recorder
         pb2_uart_bridge
         localization
+        localization_calculate
         localization_job
         localization_results
         localization_run_store

@@ -103,6 +103,17 @@ bool localization_search_volume_contains(
     const localization_point3d_t *sensor_point
 );
 
+/*
+ * A position another solver reports (PocketBeagle2), which searched without these bounds: false when it is outside the volume, allowing
+ * `top_tolerance_m` above it. `at_boundary_out` (optional): within that tolerance of a side or of the bottom.
+ */
+bool localization_search_volume_admits_result(
+    const localization_search_volume_t *volume,
+    const localization_point3d_t *sensor_point,
+    double top_tolerance_m,
+    bool *at_boundary_out
+);
+
 /* The smallest sensor-frame box holding the volume, its top clipped to `top_z_m` (the search never goes above the highest sensor). False if empty. */
 bool localization_search_volume_sensor_bounds(
     const localization_search_volume_t *volume,

@@ -132,6 +132,37 @@ bool localization_search_volume_contains(
     return true;
 }
 
+bool localization_search_volume_admits_result(
+    const localization_search_volume_t *volume,
+    const localization_point3d_t *sensor_point,
+    double top_tolerance_m,
+    bool *at_boundary_out
+)
+{
+    if (at_boundary_out != NULL) {
+        *at_boundary_out = false;
+    }
+    if (volume == NULL || volume->reference == LOCALIZATION_SEARCH_VOLUME_NONE || !finite_point(sensor_point) || !(top_tolerance_m >= 0.0)) {
+        return false;
+    }
+    const double sensor[3] = { sensor_point->x_m, sensor_point->y_m, sensor_point->z_m };
+    double frame[3];
+    to_frame(volume->sensor_to_frame, sensor, frame);
+    bool at_boundary = false;
+    for (int axis = 0; axis < 3; ++axis) {
+        const double above = axis == 2 ? top_tolerance_m : 0.0;     /* the top is the surface the sensors lie on, not a limit of the search */
+        if (frame[axis] < volume->box_min[axis] - 1.0e-9 || frame[axis] > volume->box_max[axis] + above + 1.0e-9) {
+            return false;
+        }
+        at_boundary = at_boundary || frame[axis] <= volume->box_min[axis] + top_tolerance_m ||
+            (axis != 2 && frame[axis] >= volume->box_max[axis] - top_tolerance_m);
+    }
+    if (at_boundary_out != NULL) {
+        *at_boundary_out = at_boundary;
+    }
+    return true;
+}
+
 bool localization_search_volume_sensor_bounds(
     const localization_search_volume_t *volume,
     double top_z_m,
