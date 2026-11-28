@@ -84,9 +84,10 @@
         33.3
       ],
       "source": "https://www.eceurope.com/mining-and-well-drilling-machinery/oil-and-gas-drilling-and-exploration-equipment/geophone-zf-24hp-part-no-1z2102-i7815.html",
-      "note": "Manufacturer listing diameter 25.4 and axial length 33.3 mm, 48-sided approximation; bare element only.",
-      "kind": "cylinder",
-      "quality": "dimensioned_envelope"
+      "note": "Published 25.4 mm diameter, 33.3 mm length for ZF-24HP. Generated can, crimp, insulated terminal face and two terminals; terminal geometry and spacing approximate. Bare element, not enclosure.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 7
     },
     {
       "id": "GY_BMI160",
@@ -553,6 +554,34 @@
         0
       ],
       "note": "Official 1x6 female socket, 2.54mm pitch; loose library sample, not extra installed BOM. Centering and installed height to be verified."
+    },
+    {
+      "id": "SD_card_full_size",
+      "category": "storage",
+      "dims": [
+        24,
+        32,
+        2.1
+      ],
+      "source": "https://www.sdcard.org/developers/sd-standard-overview/capacity-sd-sdhc-sdxc-sduc/",
+      "note": "SD Association standard overall dimensions 24 x 32 x 2.1 mm. Contact-side-up catalog model; chamfer, contacts and slider are visual approximations, not production connector geometry.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 11
+    },
+    {
+      "id": "microSD_card",
+      "category": "storage",
+      "dims": [
+        11,
+        15,
+        1
+      ],
+      "source": "https://www.sdcard.org/developers/sd-standard-overview/capacity-sd-sdhc-sdxc-sduc/",
+      "note": "SD Association standard overall dimensions 11 x 15 x 1 mm. Contact-side-up catalog model; notch and contact geometry illustrative.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 9
     }
   ],
   "instances": [
@@ -1466,6 +1495,22 @@
       "y": 530,
       "schematic": [],
       "group": "CONNECTOR_LIBRARY_SAMPLE"
+    },
+    {
+      "id": "SD_card_full_size",
+      "ref": "ME92",
+      "x": 35,
+      "y": 570,
+      "schematic": [],
+      "group": "REMOVABLE_MEDIA_SAMPLE"
+    },
+    {
+      "id": "microSD_card",
+      "ref": "ME93",
+      "x": 78,
+      "y": 570,
+      "schematic": [],
+      "group": "REMOVABLE_MEDIA_SAMPLE"
     }
   ],
   "blocked": [
