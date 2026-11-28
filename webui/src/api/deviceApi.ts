@@ -1084,6 +1084,26 @@ export interface LocalizationRunUncertainty {
   sigma_inflation?: number;
 }
 
+export type LocalizationDeterminability = 'not_applicable' | 'determined' | 'not_computed_planar' | 'not_determinable';
+
+/**
+ * Issue #50: where a run searched and what the data can tell about its position. The volume extends beyond the scanned envelope (or the sensors);
+ * its added space is unobserved, never measured material.
+ */
+export interface LocalizationRunSearch {
+  volume: 'none' | 'scan_envelope' | 'sensors';
+  horizontal_m: number;
+  below_m: number;
+  /** This method searched the volume, not only near the sensors. */
+  far_pass: boolean;
+  from_far_pass: boolean;
+  /** Another position explains the same data about as well. */
+  ambiguous: boolean;
+  at_boundary: boolean;
+  depth: LocalizationDeterminability;
+  range: LocalizationDeterminability;
+}
+
 export type LocalizationVelocityRangeSource = 'unknown' | 'preset' | 'user' | 'scalar_derived' | 'measured_reserved';
 export type LocalizationVelocityStatus = 'unknown' | 'not_applicable' | 'ok' | 'at_bound' | 'inconsistent';
 export type LocalizationRunTerminalStatus =
@@ -1203,12 +1223,26 @@ export interface LocalizationRun {
   session_epoch_known: boolean;
   session_epoch_timestamp_us: number | null;
   uncertainty_too_high?: boolean;
+  /** Issue #50; absent = no search volume (older sessions). */
+  search?: LocalizationRunSearch;
   source_position?: LocalizationRunPosition;
   emission_time_us?: number;
   rms_residual_us?: number;
   iterations?: number;
   converged?: boolean;
   rejection_reason?: string;
+}
+
+const LOCALIZATION_SEARCH_VOLUMES = ['none', 'scan_envelope', 'sensors'] as const;
+const LOCALIZATION_DETERMINABILITIES = ['not_applicable', 'determined', 'not_computed_planar', 'not_determinable'] as const;
+
+function validLocalizationSearch(value: unknown): boolean {
+  if (!isRecord(value) || Array.isArray(value)) return false;
+  const extent = (field: unknown): boolean => typeof field === 'number' && Number.isFinite(field) && field >= 0;
+  return isOneOf(value.volume, LOCALIZATION_SEARCH_VOLUMES)
+    && isOneOf(value.depth, LOCALIZATION_DETERMINABILITIES) && isOneOf(value.range, LOCALIZATION_DETERMINABILITIES)
+    && extent(value.horizontal_m) && extent(value.below_m)
+    && ['far_pass', 'from_far_pass', 'ambiguous', 'at_boundary'].every((key) => typeof value[key] === 'boolean');
 }
 
 /** Decodes additive MAX-414 and MAX-132 fields while leaving legacy records valid. */
@@ -1238,6 +1272,9 @@ export function decodeLocalizationRun(value: unknown): LocalizationRun {
   nullableTimestamp('registration_geometry_computed_at_ms');
   if (value.rejection_reason !== undefined && typeof value.rejection_reason !== 'string') {
     throw new Error('Invalid localization run field: rejection_reason.');
+  }
+  if (value.search !== undefined && !validLocalizationSearch(value.search)) {
+    throw new Error('Invalid localization run field: search.');
   }
   const terminalStatus = value.terminal_status === undefined ? 'none' : value.terminal_status;
   if (!isOneOf(terminalStatus, LOCALIZATION_RUN_TERMINAL_STATUSES)) {

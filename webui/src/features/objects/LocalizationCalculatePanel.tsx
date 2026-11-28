@@ -17,6 +17,7 @@ import {
   type LocalizationJobStatus,
 } from '../../domain/localizationJob';
 import { uncertaintyText } from '../../domain/localizationOverlay';
+import { searchStatusTexts } from '../../domain/localizationSearch';
 import type {
   LocalizationPickRecord,
   LocalizationGeometryProvenance,
@@ -806,6 +807,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
                       (run.degrees_of_freedom === 0 ? ` · ${t('calc.unverified')}` : '') +
                       estimatedVelocityText(run, locale) +
                       (uncertaintyText(run, locale) === '' ? '' : ` · ${uncertaintyText(run, locale)}`) +
+                      searchStatusTexts(run, locale).map((text) => ` · ${text}`).join('') +
                       (run.method_name === 'energy_baseline' ? ` · ${t('calc.diagnostic_only')}` : '')
                     : run.rejection_reason === undefined ? '' : runRejectionLabel(run.rejection_reason, t)}
                 </small>
