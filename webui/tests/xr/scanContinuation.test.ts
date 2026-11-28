@@ -797,6 +797,125 @@ describe('saved 3D scan continuation', () => {
     expect(restored.unknownCandidateVoxelCount).toBe(result.snapshot.unknownCandidateVoxelCount);
   });
 
+  it('five Continues in a row, each saved and reloaded: the area grows, nothing already saved is lost or moved, and the errors do not add up', () => {
+    const height = (x: number, y: number): number => 0.16 * Math.sin(x * 2.9 + y * 1.3) + 0.11 * Math.cos(y * 4.1 - x * 1.7) + 0.05 * Math.sin(x * y * 2.3);
+    /* what one session sees: 2.4 m of a long relief, one point per surface voxel at irregular places, different in every session */
+    const view = (session: number): Float32Array => {
+      let state = ((session + 1) * 2654435761) >>> 0;
+      const next = (): number => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+      const out: number[] = [];
+      const taken = new Set<string>();
+      for (let column = 0; column < 60; column += 1) for (let row = 0; row < 50; row += 1) {
+        const x = session * 0.8 + (column + next()) * 0.04, y = (row + next()) * 0.04;
+        const key = [x, y, height(x, y)].map((value) => Math.floor(Math.fround(value) / 0.04)).join(':');
+        if (taken.has(key)) continue;
+        taken.add(key);
+        out.push(x, y, height(x, y));
+      }
+      return new Float32Array(out);
+    };
+    const keysOf = (positions: Float32Array): Set<string> => new Set(Array.from({ length: positions.length / 3 }, (_, i) => `${positions[i * 3]},${positions[i * 3 + 1]},${positions[i * 3 + 2]}`));
+    let saved = decodeScanArtifact(encodeScanArtifact(snapshot(view(0))));
+    for (let session = 1; session <= 5; session += 1) {
+      const yaw = (session * 17 * Math.PI) / 180;
+      const translation: readonly [number, number, number] = [0.3 * session, -0.2, 0.05 * session];
+      const extension = snapshot(transformIntoSession(view(session), yaw, translation));
+      const seed = { yaw, tx: translation[0] + 0.025, ty: translation[1] - 0.015, tz: translation[2] + 0.008 };
+      const result = registerAndMergeScanContinuation(saved, extension, undefined, seed);
+      expect(result.ok, result.ok ? '' : `Continue ${session}: ${result.reason}`).toBe(true);
+      if (!result.ok) return;
+      const { tx, ty, tz } = result.extensionToBase;
+      /* sampled surfaces: a pose is good to a few centimetres, and the fifth is no worse than the others */
+      expect(Math.hypot(tx - translation[0], ty - translation[1], tz - translation[2]), `Continue ${session}`).toBeLessThan(0.04);
+      expect(Math.abs(result.extensionToBase.yaw - yaw), `Continue ${session}`).toBeLessThan(0.03);
+      const reloaded = decodeScanArtifact(encodeScanArtifact(result.snapshot));
+      expect(reloaded.positions).toEqual(result.snapshot.positions);
+      const kept = keysOf(reloaded.positions);
+      expect([...keysOf(saved.positions)].filter((key) => !kept.has(key)), `Continue ${session} lost saved points`).toEqual([]);
+      expect(reloaded.pointCount).toBeGreaterThan(saved.pointCount + 100);
+      saved = reloaded;
+    }
+    expect(saved.bounds.max[0], 'the sixth view reaches 6.4 m').toBeGreaterThan(6.3);
+    let worst = 0;
+    for (let i = 0; i < saved.positions.length; i += 3) worst = Math.max(worst, Math.abs(saved.positions[i + 2] - height(saved.positions[i], saved.positions[i + 1])));
+    expect(worst, 'every saved point stays near the true surface').toBeLessThan(0.05);
+    const voxels = new Set(Array.from({ length: saved.pointCount }, (_, i) => [0, 1, 2].map((axis) => Math.floor(saved.positions[i * 3 + axis] / saved.voxelSizeMeters)).join(':')));
+    expect(saved.pointCount - voxels.size, 'no second layer of samples').toBe(0);
+  });
+
+  describe('a continuation that covers only a corner of a much larger saved scan', () => {
+    type Face = 'floor' | 'wallX' | 'wallY';
+    /* a room 5 m by 4 m with two walls, one sample about every 5 cm at irregular places; `session` samples other points, `within` limits the view */
+    const room = (session: number, within: number, faces: readonly Face[]): ScanPointCloudSnapshot => {
+      let state = (session * 2654435761 + 5) >>> 0;
+      const next = (): number => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+      const positions: number[] = [], normals: number[] = [];
+      const sheet = (width: number, height: number, place: (u: number, v: number, n: number) => number[], normal: number[]): void => {
+        for (let u = 0; u < Math.min(width, within); u += 0.05) for (let v = 0; v < Math.min(height, within); v += 0.05) {
+          positions.push(...place(u + next() * 0.05, v + next() * 0.05, (next() - 0.5) * 0.006));
+          normals.push(...normal);
+        }
+      };
+      if (faces.includes('floor')) sheet(5, 4, (u, v, n) => [u, v, n + 0.012 * Math.sin(u * 9) * Math.cos(v * 7)], [0, 0, 1]);
+      if (faces.includes('wallX')) sheet(4, 2.2, (u, v, n) => [n + 0.012 * Math.sin(u * 8), u, v], [1, 0, 0]);
+      if (faces.includes('wallY')) sheet(5, 2.2, (u, v, n) => [u, n + 0.012 * Math.cos(v * 6), v], [0, 1, 0]);
+      return snapshot(new Float32Array(positions), { normals: new Float32Array(normals) });
+    };
+    const yaw = 0.5;
+    const translation: readonly [number, number, number] = [0.7, -0.4, 0.1];
+    const placed = (seen: ScanPointCloudSnapshot): ScanPointCloudSnapshot => {
+      const rotated = new Float32Array(seen.normals.length);
+      for (let i = 0; i < rotated.length; i += 3) {
+        rotated[i] = Math.cos(yaw) * seen.normals[i] + Math.sin(yaw) * seen.normals[i + 1];
+        rotated[i + 1] = -Math.sin(yaw) * seen.normals[i] + Math.cos(yaw) * seen.normals[i + 1];
+        rotated[i + 2] = seen.normals[i + 2];
+      }
+      return snapshot(transformIntoSession(seen.positions, yaw, translation), { normals: rotated });
+    };
+    const seed = { yaw: yaw + 0.02, tx: translation[0] + 0.025, ty: translation[1] - 0.02, tz: translation[2] + 0.01 };
+    const all: Face[] = ['floor', 'wallX', 'wallY'];
+
+    it('is accepted from the sample near the seed, confirmed by the saved planes in every direction', () => {
+      const result = registerAndMergeScanContinuation(room(1, 9, all), placed(room(2, 1.2, all)), undefined, seed);
+      expect(result.ok, result.ok ? '' : result.reason).toBe(true);
+      if (!result.ok) return;
+      expect(result.diagnostics.nearbyAttempt?.accepted).toBe(true);
+      expect(result.diagnostics.nearbyAttempt?.planes.confirmed).toBe(true);
+      const { tx, ty, tz } = result.extensionToBase;
+      expect(Math.hypot(tx - translation[0], ty - translation[1], tz - translation[2])).toBeLessThan(0.025);
+      expect(Math.abs(result.extensionToBase.yaw - yaw)).toBeLessThan(0.015);
+    });
+
+    it('stays refused, with the numbers of the first attempt, when only a floor and one wall are seen: nothing confirms the slide along the wall', () => {
+      const result = registerAndMergeScanContinuation(room(1, 9, all), placed(room(2, 1.2, ['floor', 'wallX'])), undefined, seed);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.diagnostics?.nearbyAttempt?.accepted).toBe(false);
+      expect(result.diagnostics?.nearbyAttempt?.planes.confirmed).toBe(false);
+      expect(result.diagnostics!.rmsMeters, 'the first attempt is what is reported').not.toBe(result.diagnostics!.nearbyAttempt!.rmsMeters);
+    });
+
+    it('measures the overlap ratio of the second attempt against the same number of samples: a small saved region does not raise it', () => {
+      /* a 0.45 m corner (fewer than 900 saved points near the seed) and much more floor that the saved scan has never seen */
+      const seen = room(2, 0.45, all);
+      const beyond = room(3, 2.2, ['floor']);
+      const positions = Float32Array.from([...seen.positions, ...Array.from(beyond.positions, (value, i) => (i % 3 === 0 ? -value - 0.4 : i % 3 === 1 ? -value - 0.4 : value))]);
+      const normals = Float32Array.from([...seen.normals, ...beyond.normals]);
+      const result = registerAndMergeScanContinuation(room(1, 9, all), placed(snapshot(positions, { normals })), undefined, seed);
+      const attempt = result.diagnostics?.nearbyAttempt;
+      expect(attempt, result.ok ? 'accepted at once' : result.reason).toBeDefined();
+      expect(attempt!.overlapRatio).toBeCloseTo(attempt!.inliers / 900, 10);
+    });
+
+    it('makes no second attempt when the whole-scan sample already accepts', () => {
+      const fixture = partialOverlapPair(0);
+      const truth = { yaw: fixture.yaw, tx: fixture.translation[0], ty: fixture.translation[1], tz: fixture.translation[2] };
+      const result = registerAndMergeScanContinuation(fixture.base, fixture.extension, undefined, truth);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.diagnostics.nearbyAttempt).toBeUndefined();
+    });
+  });
+
   it('rejects an unrelated continuation instead of silently mixing coordinate frames', () => {
     const base = snapshot(cloudPoints());
     const unrelated = cloudPoints();

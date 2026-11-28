@@ -15,6 +15,7 @@ import {
   nearestContinuationPoint,
   type ContinuationSpatialPoint,
 } from './continuationSpatialIndex';
+import { checkContinuationPlanes, type PlaneCheck } from './continuationPlaneCheck';
 import { analyzeSurfaceComponents } from './surfaceComponents';
 import { computeOperationalSurfaceEnvelope } from './surfaceOperationalEnvelope';
 import { STRUCTURAL_MIN_CONFIDENCE } from './structuralSurfacePreprocess';
@@ -39,6 +40,8 @@ export interface ScanContinuationDiagnostics {
     yawSeparationRadians: number;
   } | null;
   rejectionReason?: 'ambiguous_overlap' | 'insufficient_conditioning' | 'merged_budget_exceeded' | 'seed_overlap_disagreement';
+  /** Seeded registration the whole-scan sample refused: what the second attempt, sampled near the seed, found. `accepted`: these diagnostics are its own. */
+  nearbyAttempt?: { accepted: boolean; inliers: number; overlapRatio: number; rmsMeters: number; rejectionReason: string | null; planes: PlaneCheck };
   /** Seeded registration only: how the overlap, left alone, would have moved the tag alignment (it may refine it, never replace it). */
   seedAgreement?: {
     refinedShiftMeters: number;
@@ -677,12 +680,16 @@ function registerExtensionWithSeed(
   base: ScanPointCloudSnapshot,
   extension: ScanPointCloudSnapshot,
   seed: RigidTransform,
+  /** the saved points to sample the correspondences from */
+  targets: Float32Array = base.positions,
 ): { transform: RigidTransform; diagnostics: ScanContinuationDiagnostics } | null {
-  const basePoints = samplePositions(base.positions);
+  const wholeSample = samplePositions(base.positions);
+  const basePoints = targets === base.positions ? wholeSample : samplePositions(targets);
   const extensionPoints = samplePositions(extension.positions);
-  if (basePoints.length < 120 || extensionPoints.length < 120) return null;
+  if (wholeSample.length < 120 || basePoints.length < 120 || extensionPoints.length < 120) return null;
   const targetHash = buildContinuationSpatialHash(basePoints, REGISTRATION_HASH_CELL_METERS);
-  const denominator = Math.min(basePoints.length, extensionPoints.length);
+  /* the same denominator whatever is sampled: a small part of the saved scan must not raise the overlap ratio */
+  const denominator = Math.min(wholeSample.length, extensionPoints.length);
   const operations: RegistrationWorkCounters = {
     yawHypotheses: 0, translationVotes: 0, scoredHypotheses: 0, refinedHypotheses: 0, localDescriptorDistanceChecks: 0, featureDescriptorComparisons: 0,
     featureCandidatePairs: 0, icpIterations: 0, localYawCandidates: 0, localYawIterations: 0, bucketLookups: 0, candidateDistanceChecks: 0,
@@ -738,6 +745,56 @@ function registerExtensionWithSeed(
   ) diagnostics.rejectionReason = 'insufficient_conditioning';
   else if (!withinBounds && freeScored.matches.length > scored.matches.length * SEEDED_DISAGREEMENT_INLIER_GAIN) diagnostics.rejectionReason = 'seed_overlap_disagreement';
   return { transform, diagnostics };
+}
+
+/** The saved points a continuation placed by the seed can possibly correspond to. */
+function savedPointsNearSeed(base: ScanPointCloudSnapshot, extension: ScanPointCloudSnapshot, seed: RigidTransform): Float32Array {
+  const placed = boundsFor(transformPositions(extension.positions, seed));
+  if (placed === null) return base.positions;
+  const margin = REGISTRATION_MAX_DISTANCE_METERS + SEEDED_MAX_REFINE_SHIFT_METERS;
+  const near: number[] = [];
+  for (let offset = 0; offset + 2 < base.positions.length; offset += 3) {
+    const x = base.positions[offset], y = base.positions[offset + 1], z = base.positions[offset + 2];
+    if (
+      x >= placed.min[0] - margin && x <= placed.max[0] + margin &&
+      y >= placed.min[1] - margin && y <= placed.max[1] + margin &&
+      z >= placed.min[2] - margin && z <= placed.max[2] + margin
+    ) near.push(x, y, z);
+  }
+  return Float32Array.from(near);
+}
+
+function seededOverlapAccepted(diagnostics: ScanContinuationDiagnostics): boolean {
+  return diagnostics.rejectionReason === undefined && diagnostics.inliers >= SEEDED_MIN_INLIERS &&
+    diagnostics.overlapRatio >= SEEDED_MIN_OVERLAP && diagnostics.rmsMeters <= SEEDED_MAX_RMS_METERS;
+}
+
+/**
+ * The sample of the whole saved scan decides first, as before. It gets thinner where the continuation is as the saved scan grows, and then refuses right
+ * tag alignments (a part overlapping 30% of the 2026-11-26 room scan or less). So a refusal is looked at again with the same sample size taken near the
+ * seed. That denser sample also lowers the residual of wrong poses, so its yes counts only when the saved planes confirm the pose in every direction.
+ */
+function registerSeeded(
+  base: ScanPointCloudSnapshot,
+  extension: ScanPointCloudSnapshot,
+  seed: RigidTransform,
+): { transform: RigidTransform; diagnostics: ScanContinuationDiagnostics } | null {
+  const whole = registerExtensionWithSeed(base, extension, seed);
+  if (whole === null || seededOverlapAccepted(whole.diagnostics) || base.normals === undefined || extension.normals === undefined) return whole;
+  const targets = savedPointsNearSeed(base, extension, seed);
+  if (targets.length >= base.positions.length) return whole;
+  const near = registerExtensionWithSeed(base, extension, seed, targets);
+  if (near === null) return whole;
+  const planes = checkContinuationPlanes(
+    { positions: base.positions, normals: base.normals },
+    { positions: extension.positions, normals: extension.normals },
+    near.transform,
+  );
+  const { inliers, overlapRatio, rmsMeters, rejectionReason } = near.diagnostics;
+  const accepted = seededOverlapAccepted(near.diagnostics) && planes.confirmed;
+  const nearbyAttempt = { accepted, inliers, overlapRatio, rmsMeters, rejectionReason: rejectionReason ?? null, planes };
+  const chosen = accepted ? near : whole;
+  return { transform: chosen.transform, diagnostics: { ...chosen.diagnostics, nearbyAttempt } };
 }
 
 function transformPositions(values: Float32Array, transform: RigidTransform): Float32Array {
@@ -1548,7 +1605,7 @@ export function registerAndMergeScanContinuation(
 
   reportContinuationPhase(hooks, 'registration');
   const seeded = seed !== undefined && seed !== null;
-  const registration = seeded ? registerExtensionWithSeed(base, extension, seed) : registerExtension(base, extension);
+  const registration = seeded ? registerSeeded(base, extension, seed) : registerExtension(base, extension);
   if (registration === null) {
     return { ok: false, reason: 'Could not align the continuation. Start by scanning an overlapping part of the saved scene.', diagnostics: null };
   }

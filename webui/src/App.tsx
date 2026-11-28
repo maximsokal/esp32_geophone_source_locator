@@ -1147,6 +1147,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
           translation: merged.diagnostics.translation.map((value) => Number(value.toFixed(3))),
           mergedStablePoints: merged.snapshot.pointCount,
           annotationsTruncated: merged.diagnostics.annotationsTruncated ?? false,
+          nearbyAttempt: merged.diagnostics.nearbyAttempt ?? null,
         });
         settleContinuation(token, { state: 'success', code: 'merged', messageKey: null }, merged.diagnostics);
         void clientDiagnostics.flush();

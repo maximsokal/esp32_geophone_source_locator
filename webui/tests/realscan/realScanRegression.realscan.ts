@@ -10,6 +10,7 @@ import { buildDirectionalTsdfMesh, measureSelfIntersections } from '../../src/xr
 import { simplifyMeshForDisplay } from '../../src/xr/meshLod';
 import { decodeOccupancySolverArtifact } from '../../src/xr/occupancySolverArtifact';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
+import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
 import { createScanIdentity } from '../../src/xr/scanIdentity';
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { decodeVoxelPreviewArtifact } from '../../src/xr/voxelPreview';
@@ -206,4 +207,50 @@ describe('REAL SCAN of phone run 2026-11-26 23:15 (private, local, mandatory)', 
     expect(farthest(lod.trianglePositions, mesh.trianglePositions), 'nothing is drawn away from it').toBeLessThan(0.008);
     report.displayLod = { triangles: [full.triangles, light.triangles], boundaryEdges: light.boundaryEdges, components: light.components };
   });
+
+  it('a Continue that covers 50 to 12% of the real room is accepted within 2.5 cm; of 44 wrong tag alignments the second attempt accepts none', () => {
+    const original = (): ReturnType<typeof decodeScanArtifact> => decodeScanArtifact(scanBytes);
+    const full = original();
+    const xs = Array.from({ length: full.pointCount }, (_, i) => full.positions[i * 3]).sort((a, b) => a - b);
+    const yaw = 0.4; const t = [0.9, -0.6, 0.15]; const c = Math.cos(yaw); const s = Math.sin(yaw);
+    const wrongSeeds = [[0, 0.12, 0, 0], [0, -0.15, 0, 0], [0, 0, 0.2, 0], [0, 0.35, 0, 0], [0, 0, -0.6, 0], [0, 1.5, 0, 0], [0, 0, 0, 0.15], [0, 0, 0, -0.3], [0.122, 0, 0, 0], [-0.262, 0, 0, 0], [Math.PI, 0, 0, 0]];
+    const rows: unknown[] = [];
+    let wrongAccepted = 0;
+    for (const share of [0.5, 0.3, 0.2, 0.12]) {
+      /* the part of the room below that x, as another session would have it: its own frame and 1 cm of noise */
+      const cut = xs[Math.floor(xs.length * share)];
+      let state = Math.floor(share * 1000) + 7;
+      const noise = (): number => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return (state / 4294967296 - 0.5) * 0.02; };
+      const keep: number[] = []; const part: number[] = []; const normals: number[] = [];
+      for (let i = 0; i < full.pointCount; i += 1) {
+        if (full.positions[i * 3] > cut) continue;
+        const wx = full.positions[i * 3] + noise() - t[0]; const wy = full.positions[i * 3 + 1] + noise() - t[1]; const wz = full.positions[i * 3 + 2] + noise() - t[2];
+        part.push(c * wx + s * wy, -s * wx + c * wy, wz); keep.push(i);
+        normals.push(c * full.normals[i * 3] + s * full.normals[i * 3 + 1], -s * full.normals[i * 3] + c * full.normals[i * 3 + 1], full.normals[i * 3 + 2]);
+      }
+      const pick = (values: Float32Array): Float32Array => Float32Array.from(keep, (i) => values[i]);
+      const extension = { ...original(), positions: Float32Array.from(part), normals: Float32Array.from(normals), pointCount: keep.length, confidence: pick(full.confidence),
+        ...(full.normalConfidence === undefined ? {} : { normalConfidence: pick(full.normalConfidence) }) };
+      const run = (dyaw: number, dx: number, dy: number, dz: number) => registerAndMergeScanContinuation(original(), extension, undefined, { yaw: yaw + dyaw, tx: t[0] + dx, ty: t[1] + dy, tz: t[2] + dz });
+      const good = run(0.026, 0.02, -0.02, 0.01);
+      expect(good.ok, `share ${share}: ${good.ok ? '' : good.reason}`).toBe(true);
+      if (!good.ok) continue;
+      const found = good.extensionToBase; const fc = Math.cos(found.yaw); const fs = Math.sin(found.yaw);
+      let sum = 0;
+      for (let i = 0; i < keep.length; i += 1) {
+        const x = part[i * 3]; const y = part[i * 3 + 1];
+        sum += Math.hypot(fc * x - fs * y + found.tx - (c * x - s * y + t[0]), fs * x + fc * y + found.ty - (s * x + c * y + t[1]), found.tz - t[2]);
+      }
+      expect(sum / keep.length, `share ${share}: mean displacement`).toBeLessThan(0.025);
+      rows.push({ share, points: keep.length, meanErrorMm: (1000 * sum) / keep.length, bySecondAttempt: good.diagnostics.nearbyAttempt?.accepted ?? false });
+      for (const [dyaw, dx, dy, dz] of wrongSeeds) {
+        const wrong = run(dyaw, dx, dy, dz);
+        if (!wrong.ok) continue;
+        wrongAccepted += 1;
+        expect(wrong.diagnostics.nearbyAttempt?.accepted ?? false, `share ${share}, seed off by ${[dyaw, dx, dy, dz]}`).toBe(false);
+      }
+    }
+    expect(wrongAccepted, 'only the first attempt accepts one (12 cm along x on the half room), as before the second attempt existed').toBeLessThanOrEqual(1);
+    report.partialContinue = rows;
+  }, 300_000);
 });
