@@ -449,7 +449,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
     const incoming = continuationIncoming.current;
     continuationIncoming.current = null;
     if (outcome.state === 'cancelled') clientDiagnostics.warn('SCAN_CONTINUATION_CANCELLED', { objectId, code: outcome.code });
-    else if (outcome.state === 'error') clientDiagnostics.warn('SCAN_CONTINUATION_FAILED', { objectId, code: outcome.code });
+    else if (outcome.state === 'error') clientDiagnostics.warn('SCAN_CONTINUATION_FAILED', { objectId, code: outcome.code, reason: outcome.params?.reason ?? null });
     if (incoming !== null) {
       /* Phone Lab only (no hook in the production bundle): B and what the registration knew, whatever the outcome; bounded to the cloud and a small JSON. */
       capturePhoneLabBytes(outcome.state === 'success' ? 'continuation_b_merged' : 'continuation_b_rejected', () => encodeScanArtifact(incoming.snapshot));
@@ -1129,9 +1129,16 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
           setScanStorageError(TranslatedError.fromKey('scan.error.continue_not_saved', { reason: merged.reason }));
           clientDiagnostics.warn('SCAN_CONTINUATION_REJECTED', {
             objectId,
+            /* what decided it comes first: should a record ever lose its tail, these stay */
+            why: merged.diagnostics?.rejectionReason ?? merged.diagnostics?.failedGates?.join('+') ?? 'input',
+            inliers: merged.diagnostics?.inliers ?? null,
+            overlapPercent: merged.diagnostics === null ? null : Math.round(merged.diagnostics.overlapRatio * 100),
+            rmsMm: merged.diagnostics === null ? null : Math.round(merged.diagnostics.rmsMeters * 1000),
+            nearbyAttempt: merged.diagnostics?.nearbyAttempt ?? null,
             reason: merged.reason,
-            diagnostics: merged.diagnostics,
+            diagnostics: merged.diagnostics === null ? null : { ...merged.diagnostics, nearbyAttempt: undefined },
           });
+
           settleContinuation(token, { state: 'rejected', code: 'registration_rejected', messageKey: 'scan.error.continue_not_saved', params: { reason: merged.reason } }, merged.diagnostics);
           scanIntent.current = 'fresh';
           /* Keep the durable base and its registration available for another Continue attempt. */
@@ -1400,7 +1407,8 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
           : state.preview === 'ready' ? 'SCAN_VOXEL_PREVIEW_SAVED'
               : state.preview === 'failed' || state.preview === 'unavailable' || state.preview === 'stale' ? 'SCAN_VOXEL_PREVIEW_SAVE_FAILED'
                 : 'SCAN_OCCUPANCY_SAVE_FAILED';
-      clientDiagnostics.info(event, { objectId, sessionId: scanSessionId, occupancyError: state.occupancyError, previewError: state.previewError });
+      /* one record names the state of BOTH voxel derivatives: which event name it gets only says which was looked at first */
+      clientDiagnostics.info(event, { objectId, sessionId: scanSessionId, occupancy: state.occupancy, preview: state.preview, occupancyError: state.occupancyError, previewError: state.previewError });
       void clientDiagnostics.flush();
     });
   }, [objectId, sessionId, scanSessionId, persistenceController, storageActionsDisabled, onScanSaved]);

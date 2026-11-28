@@ -108,6 +108,7 @@ try {
         page.on('pageerror', (error) => errors.push(error.message));
         page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
         try {
+          /* what the application's client log delivers, as POSTed: report.runs[].clientLog (read with scripts/phone-lab/client-log.mjs) */
           await page.route(`**/${name}.pack`, (route) => route.fulfill({ body: readFileSync(join(packDir, `${name}.pack`)), contentType: 'application/octet-stream', headers: { 'Cross-Origin-Resource-Policy': 'same-origin' } }));
           await page.goto('http://127.0.0.1:5191/stress/xr-replay.html');
           await page.waitForFunction(() => document.getElementById('state')?.textContent === 'ready', null, { timeout: 120000 });
@@ -121,9 +122,11 @@ try {
           let result; let workingSetMb;
           try { result = await page.evaluate(([pack, run]) => window.__xrReplay.run(pack, run), [handle, { ...options, scenario }]); }
           finally { workingSetMb = memory.stop(); }
+          await page.waitForTimeout(8000);                    /* the last records leave on the next flushes */
+          const clientLog = await page.evaluate(() => window.__xrReplay.clientLog?.() ?? []);
           const after = await metrics(); const cpuAfter = await cpuByType(); const wallMs = Date.now() - wallStart;
           const cpu = Object.fromEntries(Object.keys(cpuAfter).map((type) => [type, (cpuAfter[type] - (cpuBefore[type] ?? 0)) * 1000]));
-          const run = { pack: name, repeat, ...result, mainThreadTaskMs: (after.TaskDuration - before.TaskDuration) * 1000, mainThreadScriptMs: (after.ScriptDuration - before.ScriptDuration) * 1000, rendererCpuMs: cpu.renderer ?? null, allProcessCpuMs: cpu, wallMs, rendererWorkingSetMb: workingSetMb, errors };
+          const run = { pack: name, repeat, ...result, mainThreadTaskMs: (after.TaskDuration - before.TaskDuration) * 1000, mainThreadScriptMs: (after.ScriptDuration - before.ScriptDuration) * 1000, rendererCpuMs: cpu.renderer ?? null, allProcessCpuMs: cpu, wallMs, rendererWorkingSetMb: workingSetMb, clientLog, errors };
           if (patched.size !== patches.length) throw new Error(`--patch: ${patches.length - patched.size} entries were never applied`);
           if (patches.length > 0) report.patches = patches;
           if (revision !== null) {

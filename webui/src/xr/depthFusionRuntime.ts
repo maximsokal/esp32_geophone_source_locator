@@ -6,6 +6,7 @@ import type {
 import { DepthFusionClient, type DepthFusionClientOptions, type SubmitOutcome } from './depthFusionClient';
 import type { FusionGuidancePacket, FusionStats } from './depthFusionProtocol';
 import { createDepthFusionKeeper, createDepthFusionWorker } from './depthFusionWorkerFactory';
+import { FusionStatsReport } from './fusionStatsReport';
 import { FusionCaptureGovernor, type FusionCaptureStep } from './fusionCaptureGovernor';
 import type { FusionPoseLike, WebXrFusionKeyframeSelector } from './webxrFusionQuality';
 import { registerManualPlacementResolver, solveManualPlacementOnStableSurface } from './manualPlacementSurface';
@@ -41,6 +42,7 @@ export const EMPTY_STRUCTURAL_GUIDE: StructuralGuideSnapshot = {
 export class RuntimeFusion {
   private clientInstance: DepthFusionClient;
   readonly governor = new FusionCaptureGovernor();
+  private readonly report = new FusionStatsReport(() => performance.now());
   private parked = false;
   private readonly options: RuntimeFusionOptions;
   private coverage: LiveCoverageSnapshot | null = null;
@@ -64,7 +66,12 @@ export class RuntimeFusion {
       workerFactory: workerFactory ?? createDepthFusionWorker,
       onFrameTiming: (workMs, queueDepth) => {
         if (client !== undefined) this.governor.frameDone(workMs, { ...client.limits, queueDepth });
+        this.report.recordFrame(workMs, queueDepth);
         rest.onFrameTiming?.(workMs, queueDepth);
+      },
+      onRequestTiming: (kind, workMs) => {
+        this.report.recordRequest(kind, workMs);
+        rest.onRequestTiming?.(kind, workMs);
       },
     });
     if (client.mode === 'worker') {
@@ -89,8 +96,19 @@ export class RuntimeFusion {
     this.liveMeshInput = null; this.liveMeshFetching = false;
     this.guideMirror = null; this.guideFetching = null; this.guideFetchedAt = Number.NEGATIVE_INFINITY;
     this.governor.reset();
+    this.report.reset();
     if (this.parked) { this.clientInstance = this.createClient(); this.parked = false; }
     this.clientInstance.reset();
+  }
+
+  /** The XR_FUSION_STATS record when one is due (`final`: now, the scan ends); null otherwise. */
+  takeStats(final = false): Record<string, number | string | boolean | null> | null {
+    const client = this.client;
+    return this.report.take({
+      mode: client.mode, queueDepth: client.queueDepth, counters: client.counters, journalFrames: client.journalSize, journalBytes: client.journalBytes,
+      captureIntervalMs: this.governor.intervalMs, catchingUp: this.governor.catchingUp,
+      points: client.stats.pointCount, confirmedPoints: client.stats.promotedCount, failed: client.hasFailed,
+    }, final);
   }
 
   /** The scan's session is over and its snapshot taken: the worker and everything it holds are released; the next reset() starts a fresh one. */

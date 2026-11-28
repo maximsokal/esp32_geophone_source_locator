@@ -182,6 +182,8 @@ export class DepthFusionClient {
   get stats(): FusionStats { return this.mirror; }
   get limits(): { queueDepth: number; maxInFlight: number; mandatoryReserve: number } { return { queueDepth: this.inFlight.size, maxInFlight: this.maxInFlight, mandatoryReserve: this.mandatoryReserve }; }
   get journalSize(): number { return this.journal.size; }
+  /** The bytes of the depth frames the page keeps for recovery. */
+  get journalBytes(): number { let bytes = 0; for (const frame of this.journal.values()) bytes += frame.frame.data.byteLength; return bytes; }
   get currentGeneration(): number { return this.generation; }
   get queueDepth(): number { return this.inFlight.size; }
   get hasFailed(): string | null { return this.failed; }

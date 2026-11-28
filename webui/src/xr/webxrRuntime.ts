@@ -793,6 +793,8 @@ export class WebXrRuntime{
       rgbGuidanceHeight:this.rgbGuidanceHeight,visualEvidenceFrames,monocularPriorStatus:optionalMonocularPrior.status,motionState:normalFinish?this.motionState:'paused',error:null});
     const diagnostics={evidenceEpoch:this.evidenceEpoch,depthFrames:snapshot?.depthFrameCount??this.depthFrameCount,integratedFrames:snapshot?.sampledDepthFrames??this.sampledDepthFrames,stablePoints:pointCount,retainedPoints:retainedPointCount,keyframes:keyframeCount,polishFrames:polishFrameCount,weak:this.coverageWeakPoints,improving:this.coverageImprovingPoints,stable:this.coverageStablePoints,manualPoints:snapshot?.manualControlPoints.length??this.manualPoints.size,operatorEdges:snapshot?.operatorEdges.length??this.operatorEdges.size,visualEvidenceFrames,monocularPriorStatus:optionalMonocularPrior.status,monocularPriorCalibration:Number(optionalMonocularPrior.calibrationConfidence.toFixed(3)),performance};
     if(snapshot!==null)Object.assign(diagnostics,{tentativePoints:snapshot.tentativePointCount,residualMm:Math.round(snapshot.averageStableResidualMeters*1000)});
+    /* both ways of finishing (worker and inline fusion), and an interrupted scan, end here */
+    this.logFusionStats(true);
     clientDiagnostics.info(normalFinish?'XR_SCAN_FINISHED':'XR_SCAN_INTERRUPTED',diagnostics);void clientDiagnostics.flush();
   }
 
@@ -933,6 +935,9 @@ export class WebXrRuntime{
   private cadenceLoad():CadenceLoad{return{pressure:this.computeScheduler.sustainedPressure(),fusionBehind:this.pointCloud.behind};}
   /** The AprilTag detector's time for one frame (capture to answer): frames are not captured faster than they can be decoded. */
   reportTagDecode(durationMs:number):void{this.tagCadence.recordCost(durationMs);}
+  /** The interval at which camera frames are currently offered to the tag detector. */
+  get tagCaptureEveryMs():number{return Math.round(this.tagCadence.currentMs);}
+  private logFusionStats(final=false):void{const record=this.pointCloud.takeStats(final);if(record!==null)clientDiagnostics.info('XR_FUSION_STATS',record);}
   private tickReferenceMesh(layer:XrWebGlLayerLike,views:readonly CoverageRenderView[]):void{
     const mesh=this.referenceMesh;
     if(mesh===null||this.originResetPaused||this.gl===null)return;
@@ -1050,7 +1055,7 @@ export class WebXrRuntime{
           }catch(error){this.referenceOverlay=null;try{this.referenceRenderer?.dispose();}catch{/* already unusable */}this.referenceRenderer=null;clientDiagnostics.warn('XR_REFERENCE_OVERLAY_FAILED',error);}
         }
       }
-      this.performanceProfiler.record('frameWork',performance.now()-frameWorkStarted);this.reportClientTelemetry(time);
+      this.logFusionStats();this.performanceProfiler.record('frameWork',performance.now()-frameWorkStarted);this.reportClientTelemetry(time);
       if(time-this.lastUiUpdateMs>=100||this.frameCount<=1){
         this.lastUiUpdateMs=time;
         const commonPatch={fusionCatchingUp:this.pointCloud.catchingUp,frameCount:this.frameCount,scanPaused:this.scanPaused||this.originResetPaused,originReset:this.originResetPaused,wakeLockActive:this.wakeLock!==null&&!this.wakeLock.released,depthWidth:this.depthWidth,depthHeight:this.depthHeight,depthFrameCount:this.depthFrameCount,sampledDepthFrames:this.sampledDepthFrames,pointCount:this.pointCloud.promotedCount,retainedPointCount:this.pointCloud.pointCount,pointCloudVersion:this.pointCloudVersion,keyframeCount:this.pointCloud.keyframeCount,polishFrameCount:this.pointCloud.polishFrameCount,motionRejectedFrames:this.motionRejectedFrames,motionState:this.scanPaused?'paused' as const:this.motionState,motionQuality:this.motionQuality,linearSpeedMetersPerSecond:this.linearSpeedMetersPerSecond,angularSpeedRadiansPerSecond:this.angularSpeedRadiansPerSecond,linearAccelerationMetersPerSecond2:this.linearAccelerationMetersPerSecond2,coverageGuideActive:this.coverageGuideActive,coverageGuideRenderPoints:this.coverageGuideRenderPoints,coverageVisibleCells:this.coverageVisibleCells,coverageReadyCells:this.coverageReadyCells,coverageTotalCells:this.coverageTotalCells,coverageTargetIndependentViews:this.coverageTargetIndependentViews,coverageAverageConfidence:this.coverageAverageConfidence,coverageWeakPoints:this.coverageWeakPoints,coverageImprovingPoints:this.coverageImprovingPoints,coverageStablePoints:this.coverageStablePoints,coverageGuideError:this.coverageGuideError,manualPointCount:this.manualPoints.size,manualEdgeCount:this.operatorEdges.size,performance:this.performanceProfiler.snapshot(),lightingEstimateAvailable:this.lightingEstimateAvailable,primaryLightIntensity:this.primaryLightIntensity,rgbGuidanceAvailable:this.rgbGuidanceAvailable,rgbGuidanceWidth:this.rgbGuidanceWidth,rgbGuidanceHeight:this.rgbGuidanceHeight,visualEvidenceFrames:getVisualEvidenceFrameCount(),monocularPriorStatus:optionalMonocularPrior.status};

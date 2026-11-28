@@ -540,6 +540,10 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     const finishRequests=info.mock.calls.filter(([message])=>message==='XR_FINISH_REQUEST').map(([,details])=>details as Record<string,unknown>);
     const finished=info.mock.calls.filter(([message])=>message==='XR_SCAN_FINISHED').map(([,details])=>details as Record<string,unknown>);
     expect(finishRequests).toHaveLength(2);expect(finished).toHaveLength(2);
+    /* each scan ends with the fusion's own record: what was accepted, lost and dropped */
+    const fusionFinal=info.mock.calls.filter(([message,details])=>message==='XR_FUSION_STATS'&&(details as {final:boolean}).final).map(([,details])=>details as Record<string,unknown>);
+    expect(fusionFinal).toHaveLength(2);
+    for(const record of fusionFinal)expect(record).toMatchObject({accepted:4,frames:4,lostFrames:0,droppedKeyframes:0,failed:null});
     for(let index=0;index<2;index+=1){
       const snapshot=index===0?short.frozen:long.frozen;
       expect(finishRequests[index]).toMatchObject({evidenceEpoch:1,depthFrames:snapshot.depthFrameCount,integratedFrames:snapshot.sampledDepthFrames,stablePoints:snapshot.pointCount,retainedPoints:snapshot.rawPointCount,keyframes:snapshot.integrationKeyframes});

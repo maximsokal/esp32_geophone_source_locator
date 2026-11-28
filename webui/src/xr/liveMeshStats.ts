@@ -11,7 +11,7 @@ export interface LiveMeshStatsEvent { event: 'XR_LIVE_MESH_BUILD_STATS' | 'XR_LI
 function quantile(sorted: number[], q: number): number { return sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))]; }
 const r1 = (value: number): number => Number(value.toFixed(1));
 
-class Ring {
+export class Ring {
   private values: number[] = [];
   push(value: number): void { this.values.push(value); if (this.values.length > MAX_SAMPLES) this.values.shift(); }
   get size(): number { return this.values.length; }

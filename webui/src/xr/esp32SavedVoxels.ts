@@ -49,13 +49,29 @@ function errorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
+/** How many voxels of each class a decoded derivative holds. */
+function voxelCounts(result: SavedVoxelResult): Record<string, number> {
+  if (result.state !== 'ready') return {};
+  if (result.view.kind === 'preview') return { voxels: result.view.artifact.voxelCount, voxelSizeM: result.view.artifact.voxelSizeMeters };
+  const { header } = result.view.occupancy;
+  return { freeVoxels: header.free_count, occupiedVoxels: header.occupied_count, voxelSizeM: header.voxel_size_m };
+}
+
 export async function loadSavedEsp32Voxels(request: SavedVoxelRequest, loaders: SavedVoxelLoaders = DEVICE_LOADERS): Promise<SavedVoxelResult> {
-  const bytes = request.kind === 'preview'
-    ? await loaders.preview(request.objectId, request.sessionId)
-    : await loaders.occupancy(request.objectId, request.sessionId);
+  const startedMs = performance.now();
+  const record = { objectId: request.objectId, sessionId: request.sessionId, kind: request.kind, scan: request.scanId };
+  let bytes: Uint8Array | null;
+  try {
+    bytes = request.kind === 'preview'
+      ? await loaders.preview(request.objectId, request.sessionId)
+      : await loaders.occupancy(request.objectId, request.sessionId);
+  } catch (reason) {
+    clientDiagnostics.warn('SCAN_VOXEL_LOAD_RESULT', { ...record, state: 'failed', ms: Math.round(performance.now() - startedMs), error: errorText(reason).slice(0, 160) });
+    throw reason;
+  }
   /* One bounded record per load (TASK 11); a rejected identity also says WHICH check failed and what was expected, so a mismatch is never a mystery. */
   const done = (result: SavedVoxelResult): SavedVoxelResult => {
-    clientDiagnostics.info('SCAN_VOXEL_LOAD_RESULT', { objectId: request.objectId, sessionId: request.sessionId, kind: request.kind, scan: request.scanId, state: result.state, bytes: bytes?.byteLength ?? 0, ...(result.state === 'invalid' ? { error: result.error.slice(0, 120) } : {}) });
+    clientDiagnostics.info('SCAN_VOXEL_LOAD_RESULT', { ...record, state: result.state, bytes: bytes?.byteLength ?? 0, ms: Math.round(performance.now() - startedMs), ...voxelCounts(result), ...(result.state === 'invalid' ? { error: result.error.slice(0, 120) } : {}) });
     return result;
   };
   const stale = (mismatch: 'crc32' | 'frame_id' | 'sha256' | 'unparsable_scan_id', expected: string | null, found: string | null): SavedVoxelResult => {

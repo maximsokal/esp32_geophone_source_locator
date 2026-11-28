@@ -364,6 +364,27 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(reloaded.positions).toEqual(stored.positions);
   });
 
+  it('a refused merge is logged with what decided it first, and a worker error with its reason', async () => {
+    const warn = vi.spyOn(clientDiagnostics, 'warn');
+    await openSavedBase();
+    const worker = await startContinue();
+    const planes = { confirmed: false, horizontal: { pairs: 700, p75Meters: 0.0096 }, wallA: { pairs: 600, p75Meters: 0.0312 }, wallB: { pairs: 12, p75Meters: null } };
+    const diagnostics = { yawRadians: 0.1, translation: [0.1, 0.2, 0.3], inliers: 203, overlapRatio: 0.226, rmsMeters: 0.0712, baseSampleCount: 900, extensionSampleCount: 900, failedGates: ['rms'], nearbyAttempt: { accepted: false, inliers: 439, overlapRatio: 0.49, rmsMeters: 0.044, rejectionReason: null, planes } };
+    await act(async () => { worker.send({ type: 'result', requestId: worker.request.requestId, generation: worker.request.generation, result: { ok: false, reason: 'Continuation alignment rejected: 203 matches, 23% overlap, 7.1 cm RMS. Scan more overlap; old saved scan was kept.', diagnostics } }); });
+    await flush();
+    const record = warn.mock.calls.find((call) => call[0] === 'SCAN_CONTINUATION_REJECTED')![1] as Record<string, unknown>;
+    expect(Object.keys(record).slice(0, 6)).toEqual(['objectId', 'why', 'inliers', 'overlapPercent', 'rmsMm', 'nearbyAttempt']);
+    expect(record).toMatchObject({ why: 'rms', inliers: 203, overlapPercent: 23, rmsMm: 71, nearbyAttempt: { planes } });
+    expect(JSON.stringify(record).length, 'fits the parts one log record may take (8 of about 390 characters)').toBeLessThan(2900);
+
+    warn.mockClear();
+    const second = await startContinue();
+    await act(async () => { second.send({ type: 'error', requestId: second.request.requestId, generation: second.request.generation, error: 'out of memory in the merge' }); });
+    await flush();
+    expect(warn).toHaveBeenCalledWith('SCAN_CONTINUATION_FAILED', expect.objectContaining({ code: 'worker_error', reason: 'out of memory in the merge' }));
+    warn.mockRestore();
+  });
+
   it('CONT-16: after a rejection the same workflow can Continue again, and that one merges', async () => {
     const { renderer } = await openSavedBase();
     void renderer;
@@ -613,7 +634,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
       const worker = await startContinue();
       await act(async () => { worker.fail('boom'); });
       await flush();
-      expect(warn).toHaveBeenCalledWith('SCAN_CONTINUATION_FAILED', { objectId: 'OBJ', code: 'worker_error' });
+      expect(warn).toHaveBeenCalledWith('SCAN_CONTINUATION_FAILED', { objectId: 'OBJ', code: 'worker_error', reason: expect.stringContaining('boom') });
       expect(terminal().filter((name) => name === 'SCAN_CONTINUATION_FAILED')).toHaveLength(1);
       /* superseded -> CANCELLED, once */
       info.mockClear(); warn.mockClear();

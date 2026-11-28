@@ -169,9 +169,12 @@ function seismicBody(): string {
   return JSON.stringify({ source: 'replay', sample_rate_hz: 500, count: 220, frame_count: 220, requested_span_ms: 440, span_ms: 440, decimation_factor: 1, buffered_frames: 4096, total_frames: seismicSample, points });
 }
 const nativeFetch = window.fetch.bind(window);
+/* what the application's client log POSTs (read with scripts/phone-lab/client-log.mjs) */
+const clientLog: string[] = [];
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input instanceof Request ? input.url : input);
   if (!url.includes('/api/')) return nativeFetch(input, init);
+  if (url === '/api/client-log') { clientLog.push(String(init?.body ?? '')); return new Response(null, { status: 204 }); }
   if (url.includes('/api/seismic?')) { seismicCalls.push(performance.now()); return new Response(seismicBody(), { headers: { 'Content-Type': 'application/json' } }); }
   return new Response('{}', { headers: { 'Content-Type': 'application/json' } });
 };
@@ -381,6 +384,7 @@ async function replay(pack: Pack, options: ReplayOptions) {
 }
 
 (window as unknown as { __xrReplay: unknown }).__xrReplay = {
+  clientLog: () => clientLog.slice(),
   load: async (url: string) => parsePack(await (await nativeFetch(url)).arrayBuffer()),
   run: (pack: Pack, options: ReplayOptions) => (options.scenario === 'no-scan' ? withoutScan(pack, options) : replay(pack, options)),
 };

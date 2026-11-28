@@ -402,10 +402,59 @@ describe('XrRuntimePanel lifecycle',()=>{
     await act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
     const viewport=events('XR_VIEWPORT_STATE').at(-1);const perf=events('XR_PERF_STATE').at(-1);
     expect(viewport).toMatchObject({f:600,kf:13,pts:900,pol:7,pause:true});
+    /* the page times only the hand-off of a depth frame; fusion itself is XR_FUSION_STATS */
+    expect(perf).toHaveProperty('handoff95');expect(perf).not.toHaveProperty('fus95');expect(perf).toHaveProperty('heapCoarse',true);
     expect(perf).toMatchObject({f:600});expect(perf).toHaveProperty('cpu');expect(perf).toHaveProperty('p95');expect(perf).toHaveProperty('l33');expect(perf).toHaveProperty('press');
     /* The client log keeps 420 characters per line: a longer record would be cut in the middle of its JSON. */
     for(const record of [viewport,perf,change])expect(JSON.stringify(record).length).toBeLessThan(380);
     unmount(renderer);
+  });
+
+  describe('AprilTag diagnostics',()=>{
+    const running=async()=>{
+      const renderer=await mountPanel({objectId:'OBJ_A',sessionId:'SESSION_A'});const runtime=panelHarness.runtimes[0];await startGeometry(runtime);
+      await act(async()=>{await settleReact();expect(tagButton(renderer).props['aria-pressed']).toBe(true);});
+      return{renderer,runtime,worker:panelHarness.workers[0]};
+    };
+    const records=(spy:any,name:string):any[]=>spy.mock.calls.filter((call:any[])=>call[0]===name).map((call:any[])=>call[1]);
+
+    it('a failing detector is logged with its reason and count, at most once per five seconds',async()=>{
+      let now=10_000;vi.spyOn(performance,'now').mockImplementation(()=>now);
+      const warn=vi.spyOn(clientDiagnostics,'warn');const{renderer,runtime}=await running();
+      for(const step of [0,1000,2000,6000]){
+        now=10_000+step;
+        /* after a failure the client starts a new detector worker with the next frame: the error is that one's */
+        await act(async()=>{runtime.emitTagFrame(tagFrame());panelHarness.workers.at(-1).emit('error',{});await settleReact();});
+      }
+      const failed=records(warn,'XR_TAG_DECODE_FAILED');
+      expect(failed.map((record)=>record.failures)).toEqual([1,4]);
+      expect(String(failed[0].error)).not.toBe('');
+      unmount(renderer);
+    });
+
+    it('a detector that stops answering still shows: the camera frames themselves bring the record',async()=>{
+      let now=10_000;vi.spyOn(performance,'now').mockImplementation(()=>now);
+      const info=vi.spyOn(clientDiagnostics,'info');const{renderer,runtime}=await running();
+      for(const step of [0,300,600,900,6000]){now=10_000+step;await act(async()=>{runtime.emitTagFrame(tagFrame());await settleReact();});}
+      const stats=records(info,'XR_TAG_STATS').at(-1);
+      expect(stats).toMatchObject({frames:1,answered:0,failures:0,final:false});
+      expect(stats.busyDrops).toBeGreaterThanOrEqual(3);
+      expect(stats.intervalMs).toBeGreaterThanOrEqual(5000);
+      unmount(renderer);
+    });
+
+    it('the end of the scan logs the last window, which was too short for a periodic record',async()=>{
+      let now=10_000;vi.spyOn(performance,'now').mockImplementation(()=>now);
+      const info=vi.spyOn(clientDiagnostics,'info');const{renderer,runtime,worker}=await running();
+      now=10_100;await act(async()=>{runtime.emitTagFrame(tagFrame());emitTagDetection(worker);await settleReact();});
+      expect(records(info,'XR_TAG_STATS')).toHaveLength(0);
+      await act(async()=>{tagButton(renderer).props.onClick();await settleReact();});
+      const stats=records(info,'XR_TAG_STATS');
+      expect(stats).toHaveLength(1);
+      expect(stats[0]).toMatchObject({final:true,frames:1,answered:1,detections:1,poses:1});
+      expect(stats[0].decodeP50).toBeGreaterThanOrEqual(0);
+      unmount(renderer);
+    });
   });
 
   it('stops the periodic telemetry when the scan ends',async()=>{

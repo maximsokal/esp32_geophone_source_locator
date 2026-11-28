@@ -700,6 +700,7 @@ describe('saved 3D scan continuation', () => {
         expect(result.diagnostics!.rmsMeters).toBeLessThan(0.11);
         expect(result.diagnostics!.inliers, 'enough matches: the RMS is what refuses it').toBeGreaterThanOrEqual(30);
         expect(result.reason).toContain('alignment rejected');
+        expect(result.diagnostics!.failedGates, 'the record names the threshold that refused it').toEqual(['rms']);
       }
     });
 
@@ -891,6 +892,8 @@ describe('saved 3D scan continuation', () => {
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.diagnostics?.nearbyAttempt?.accepted).toBe(false);
+      /* the record says which threshold refused it, unless a named reason already does */
+      expect(result.diagnostics?.rejectionReason ?? result.diagnostics?.failedGates?.join('+')).toMatch(/seed_overlap_disagreement|rms|inliers|overlap|conditioning/);
       expect(result.diagnostics?.nearbyAttempt?.planes.confirmed).toBe(false);
       expect(result.diagnostics!.rmsMeters, 'the first attempt is what is reported').not.toBe(result.diagnostics!.nearbyAttempt!.rmsMeters);
     });

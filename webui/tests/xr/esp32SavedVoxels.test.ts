@@ -71,6 +71,24 @@ describe('voxels read back from the ESP32 (issue #44)', () => {
       expect(info).toHaveBeenCalledTimes(2);
       expect(info).toHaveBeenNthCalledWith(1, 'SCAN_VOXEL_LOAD_RESULT', expect.objectContaining({ kind: 'preview', scan: SCAN_ID, state: 'ready' }));
       expect(info).toHaveBeenNthCalledWith(2, 'SCAN_VOXEL_LOAD_RESULT', expect.objectContaining({ kind: 'solver', state: 'missing', bytes: 0 }));
+      /* both kinds of voxels say how long the load took and how much arrived */
+      const first = info.mock.calls[0][1] as Record<string, number>;
+      expect(first.ms).toBeGreaterThanOrEqual(0);
+      expect(first.voxels).toBeGreaterThan(0);
+      expect(first.voxelSizeM).toBeGreaterThan(0);
+      info.mockClear();
+      await loadSavedEsp32Voxels(request('solver'), loaders(null, occupancyBytes(SCAN_ID)));
+      const solver = info.mock.calls[0][1] as Record<string, number>;
+      expect(solver).toMatchObject({ kind: 'solver', state: 'ready' });
+      expect(solver.freeVoxels + solver.occupiedVoxels).toBeGreaterThan(0);
+      expect(solver.voxelSizeM).toBeGreaterThan(0);
+      /* a transfer that fails is a result too, for either kind, and still rejects */
+      for (const kind of ['preview', 'solver'] as const) {
+        warn.mockClear();
+        const broken = { preview: () => Promise.reject(new Error('HTTP 503')), occupancy: () => Promise.reject(new Error('HTTP 503')) };
+        await expect(loadSavedEsp32Voxels(request(kind), broken)).rejects.toThrow('HTTP 503');
+        expect(warn).toHaveBeenCalledWith('SCAN_VOXEL_LOAD_RESULT', expect.objectContaining({ kind, state: 'failed', error: 'HTTP 503', ms: expect.any(Number) }));
+      }
     } finally { info.mockRestore(); warn.mockRestore(); }
   });
 

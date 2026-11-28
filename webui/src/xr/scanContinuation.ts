@@ -40,6 +40,8 @@ export interface ScanContinuationDiagnostics {
     yawSeparationRadians: number;
   } | null;
   rejectionReason?: 'ambiguous_overlap' | 'insufficient_conditioning' | 'merged_budget_exceeded' | 'seed_overlap_disagreement';
+  /** Which acceptance thresholds the overlap missed, when that is why it was refused. */
+  failedGates?: ReadonlyArray<'inliers' | 'overlap' | 'rms'>;
   /** Seeded registration the whole-scan sample refused: what the second attempt, sampled near the seed, found. `accepted`: these diagnostics are its own. */
   nearbyAttempt?: { accepted: boolean; inliers: number; overlapRatio: number; rmsMeters: number; rejectionReason: string | null; planes: PlaneCheck };
   /** Seeded registration only: how the overlap, left alone, would have moved the tag alignment (it may refine it, never replace it). */
@@ -1631,15 +1633,15 @@ export function registerAndMergeScanContinuation(
       diagnostics,
     };
   }
-  if (
-    diagnostics.inliers < (seeded ? SEEDED_MIN_INLIERS : REGISTRATION_MIN_INLIERS) ||
-    diagnostics.overlapRatio < (seeded ? SEEDED_MIN_OVERLAP : REGISTRATION_MIN_OVERLAP) ||
-    diagnostics.rmsMeters > (seeded ? SEEDED_MAX_RMS_METERS : REGISTRATION_MAX_RMS_METERS)
-  ) {
+  const failedGates: Array<'inliers' | 'overlap' | 'rms'> = [];
+  if (diagnostics.inliers < (seeded ? SEEDED_MIN_INLIERS : REGISTRATION_MIN_INLIERS)) failedGates.push('inliers');
+  if (diagnostics.overlapRatio < (seeded ? SEEDED_MIN_OVERLAP : REGISTRATION_MIN_OVERLAP)) failedGates.push('overlap');
+  if (diagnostics.rmsMeters > (seeded ? SEEDED_MAX_RMS_METERS : REGISTRATION_MAX_RMS_METERS)) failedGates.push('rms');
+  if (failedGates.length > 0) {
     return {
       ok: false,
       reason: `Continuation alignment rejected: ${diagnostics.inliers} matches, ${Math.round(diagnostics.overlapRatio * 100)}% overlap, ${(diagnostics.rmsMeters * 100).toFixed(1)} cm RMS. Scan more overlap; old saved scan was kept.`,
-      diagnostics,
+      diagnostics: { ...diagnostics, failedGates },
     };
   }
 
