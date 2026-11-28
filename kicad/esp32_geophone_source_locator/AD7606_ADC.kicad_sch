@@ -5771,4 +5771,7 @@
 	(global_label "GND" (shape passive) (at 132.08 68.58 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000015") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 132.08 68.58 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(text "PB2 A1 Dual DOUT: ADC_CH1/2/3/4 = V1/V2/V5/V6. V3/V4 unused and grounded." (at 23.495 155.575 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000016"))
 	(text "Standalone ESP32: power off; restore ADC_CH3 to V3 and ADC_CH4 to V4; ground V5/V6 instead." (at 23.495 159.385 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000017"))
+
+	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000003"))
+	(text "Open PocketBeagle2_A1 (page 3)" (at 15.24 17.78 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#3")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000004"))
 )

@@ -654,7 +654,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -672,7 +672,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -690,7 +690,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "ON"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -708,7 +708,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "OFF"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -726,7 +726,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "CTRL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -744,7 +744,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -762,7 +762,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "B"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -780,7 +780,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "A"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -883,7 +883,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -901,7 +901,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -919,7 +919,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -937,7 +937,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VDD"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1032,7 +1032,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN+"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1050,7 +1050,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT+"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1068,7 +1068,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VOUT-"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1086,7 +1086,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VIN-"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1292,7 +1292,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1310,7 +1310,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1328,7 +1328,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "MISO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1346,7 +1346,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "MOSI"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1364,7 +1364,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "SCK"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1382,7 +1382,7 @@
 							)
 						)
 					)
-					(number ""
+					(number "CS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -4032,7 +4032,7 @@
 			)
 		)
 	)
-	(global_label "TFT RESET"
+	(global_label "TFT_RST"
 		(shape input)
 		(at 123.19 41.91 0)
 		(fields_autoplaced yes)
@@ -4272,7 +4272,7 @@
 			)
 		)
 	)
-	(global_label "SD CS"
+	(global_label "SD_CS"
 		(shape input)
 		(at 106.68 101.6 270)
 		(fields_autoplaced yes)
@@ -4296,7 +4296,7 @@
 			)
 		)
 	)
-	(global_label "TFT CS"
+	(global_label "TFT_CS"
 		(shape input)
 		(at 123.19 29.21 0)
 		(fields_autoplaced yes)
@@ -4319,7 +4319,7 @@
 				(justify left)
 			)
 		)
-		(property "TFT CS" ""
+		(property "TFT_CS" ""
 			(at 123.19 33.0518 0)
 			(hide yes)
 			(show_name no)
@@ -4548,7 +4548,7 @@
 			)
 		)
 	)
-	(global_label "TFT D{slash}C"
+	(global_label "TFT_DC"
 		(shape input)
 		(at 123.19 26.67 0)
 		(fields_autoplaced yes)
@@ -5308,28 +5308,28 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "VIN"
 			(uuid "6a37c2d4-70bb-4530-84b4-836c3fec8afb")
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "1c961960-7de5-40e6-81f7-bb1b0c595eca")
 		)
-		(pin ""
+		(pin "ON"
 			(uuid "9336da32-460b-467a-8c71-635b1febd069")
 		)
-		(pin ""
+		(pin "OFF"
 			(uuid "979c1d2d-bc06-42ba-9c7d-621138da5b34")
 		)
-		(pin ""
+		(pin "CTRL"
 			(uuid "3996f386-328f-482b-89a9-5a2bf88e2ff9")
 		)
-		(pin ""
+		(pin "VOUT"
 			(uuid "492d7029-cfa9-46d0-8046-c8be82fd5cf9")
 		)
-		(pin ""
+		(pin "B"
 			(uuid "8fd1e63e-a7b9-41a9-b8f8-d6419c7e6e1f")
 		)
-		(pin ""
+		(pin "A"
 			(uuid "07abbddb-3c26-49c5-97db-79f4d091dd94")
 		)
 		(instances
@@ -6704,22 +6704,22 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "22f1a681-5c6e-4252-90f6-0f1aa8eee3c2")
 		)
-		(pin ""
+		(pin "VCC"
 			(uuid "cf281424-b7d8-4f5b-92dd-a12690dafc58")
 		)
-		(pin ""
+		(pin "MISO"
 			(uuid "a260a926-9a28-4007-ad87-256178740459")
 		)
-		(pin ""
+		(pin "MOSI"
 			(uuid "2e090933-103d-4e16-a593-4ec5669391f5")
 		)
-		(pin ""
+		(pin "SCK"
 			(uuid "856d289d-75fb-408a-be3f-bd205ab58236")
 		)
-		(pin ""
+		(pin "CS"
 			(uuid "4a6fc281-d01e-4098-9221-fd82da5fc612")
 		)
 		(instances
@@ -6801,16 +6801,16 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "VIN+"
 			(uuid "3ec082b7-5360-4366-9edf-002c705f8d96")
 		)
-		(pin ""
+		(pin "VOUT+"
 			(uuid "3b1eb1dc-7d68-44d8-a933-da47ad7d2037")
 		)
-		(pin ""
+		(pin "VOUT-"
 			(uuid "2b28d221-0f1e-49f1-9709-095ef6232afc")
 		)
-		(pin ""
+		(pin "VIN-"
 			(uuid "4544c220-7ce1-47aa-b51e-f446a6879a56")
 		)
 		(instances
@@ -7307,16 +7307,16 @@
 				)
 			)
 		)
-		(pin ""
+		(pin "SCL"
 			(uuid "477148b7-43c5-401f-9871-6ab67c2d787e")
 		)
-		(pin ""
+		(pin "GND"
 			(uuid "e89f4498-f0fd-481f-bfbb-4a5b6d542517")
 		)
-		(pin ""
+		(pin "SDA"
 			(uuid "2da3b3cf-34c5-4773-906b-d0947eb9949c")
 		)
-		(pin ""
+		(pin "VDD"
 			(uuid "a8e64596-31cf-4f20-9df5-889aaa9e0b02")
 		)
 		(instances
@@ -8535,4 +8535,6 @@
 		)
 	)
 	(embedded_fonts no)
+
+	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000005"))
 )
