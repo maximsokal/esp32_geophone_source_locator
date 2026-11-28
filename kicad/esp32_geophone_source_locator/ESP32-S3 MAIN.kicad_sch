@@ -2407,42 +2407,7 @@
 			)
 		)
 	)
-	(global_label "ESP_EN"
-		(shape input)
-		(at 113.03 54.61 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "2211224e-26e4-40d9-af4e-330fd9c7753e")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 102.9692 54.61 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "ESP_EN" ""
-			(at 113.03 58.4518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+	(no_connect (at 113.03 54.61) (uuid "a1b72700-4e68-4ed2-9aa1-000000000028"))
 	(global_label "USB_D-"
 		(shape bidirectional)
 		(at 163.83 64.77 0)
@@ -5333,4 +5298,6 @@
 	(sheet (at 166.37 158.75) (size 38.1 5.08) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "c9d363d6-3a82-4e64-bb4b-7a182a4ab5d6") (property "Sheetname" "PocketBeagle2_A1" (at 166.37 157.48 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "PocketBeagle2_A1.kicad_sch" (at 166.37 165.1 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "3")))))
 
 	(text "PocketBeagle2_A1 (page 3)" (at 166.37 170.18 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#3")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000002"))
+
+	(text "EN uses the DevKit onboard reset/pull-up; no external EN harness." (at 22.86 175.26 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000029"))
 )

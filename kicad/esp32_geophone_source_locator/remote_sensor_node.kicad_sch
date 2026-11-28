@@ -2943,12 +2943,7 @@
 		(color 0 0 0 0)
 		(uuid "003855b7-cbe1-4891-a543-39c6378faa6e")
 	)
-	(junction
-		(at 67.31 33.02)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "04dfd72e-b103-46a0-8485-6b4b6293aed9")
-	)
+	
 	
 	(junction
 		(at 48.26 171.45)
@@ -3014,12 +3009,7 @@
 		(color 0 0 0 0)
 		(uuid "bae6a7d0-4362-4823-8227-21525466f25f")
 	)
-	(junction
-		(at 67.31 38.1)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "bbda8270-a6ec-4536-973a-bf50334752ab")
-	)
+	
 	(junction
 		(at 250.19 125.73)
 		(diameter 0)
@@ -3038,12 +3028,7 @@
 		(color 0 0 0 0)
 		(uuid "db564712-4ecf-4d5e-8793-dc4d5d6b5b78")
 	)
-	(junction
-		(at 67.31 43.18)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "dde14ba1-2b66-43ee-8fd7-0415f2759ab4")
-	)
+	
 	
 	(no_connect
 		(at 182.88 85.09)
@@ -3180,16 +3165,7 @@
 		)
 		(uuid "00b3b246-ecc2-439f-a9d5-1b8486be4ec4")
 	)
-	(wire
-		(pts
-			(xy 67.31 33.02) (xy 64.77 33.02)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "013feab2-7239-45ff-b02a-4c85213df98d")
-	)
+	
 	(wire
 		(pts
 			(xy 266.7 125.73) (xy 266.7 128.27)
@@ -3343,16 +3319,7 @@
 		)
 		(uuid "268171d7-e0f8-47ab-913e-32700427dcfb")
 	)
-	(wire
-		(pts
-			(xy 55.88 35.56) (xy 38.1 35.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "2eb0a569-9dd6-423a-a5e6-6f9648f34384")
-	)
+	
 	(wire
 		(pts
 			(xy 88.9 91.44) (xy 69.85 91.44)
@@ -3434,16 +3401,7 @@
 		)
 		(uuid "45806985-4013-4152-b6b8-082286c4992a")
 	)
-	(wire
-		(pts
-			(xy 40.64 43.18) (xy 38.1 43.18)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "46a5d1d3-efe2-4426-847f-4106a51b32fc")
-	)
+	
 	(wire
 		(pts
 			(xy 21.59 156.21) (xy 21.59 171.45)
@@ -3526,16 +3484,7 @@
 		)
 		(uuid "54d16a4d-fb08-47ae-9f3e-ae46de1baac1")
 	)
-	(wire
-		(pts
-			(xy 143.51 163.83) (xy 143.51 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "56cc2b6e-8fec-4c3c-bae1-824a77dea0f3")
-	)
+	
 	
 	(wire
 		(pts
@@ -3642,16 +3591,7 @@
 		)
 		(uuid "6e3e147a-1cb1-4084-87e1-82741c7e6fc1")
 	)
-	(wire
-		(pts
-			(xy 106.68 161.29) (xy 115.57 161.29)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6eaac51f-8bce-4675-bef4-9430cffe2c4b")
-	)
+	
 	(wire
 		(pts
 			(xy 219.71 116.84) (xy 219.71 114.3)
@@ -3703,16 +3643,7 @@
 		)
 		(uuid "8017ae7d-c4a1-4d2c-83c8-d13852ada6be")
 	)
-	(wire
-		(pts
-			(xy 67.31 33.02) (xy 67.31 38.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8034d32c-4bbf-4885-863a-3dbb0797956b")
-	)
+	
 	(wire
 		(pts
 			(xy 246.38 48.26) (xy 237.49 48.26)
@@ -3778,16 +3709,7 @@
 		)
 		(uuid "951f9c6f-a11b-42de-8383-ebd277f31be0")
 	)
-	(wire
-		(pts
-			(xy 74.93 43.18) (xy 67.31 43.18)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9b56997a-53b6-4690-ba4f-439b25b17b60")
-	)
+	
 	(wire
 		(pts
 			(xy 139.7 69.85) (xy 139.7 60.96)
@@ -3799,16 +3721,7 @@
 		(uuid "9c922749-eb62-4a64-85c7-e31050ffd88f")
 	)
 	
-	(wire
-		(pts
-			(xy 74.93 33.02) (xy 67.31 33.02)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a074539d-8112-4172-bed5-c6fc4f951fbb")
-	)
+	
 	
 	
 	(wire
@@ -3862,36 +3775,9 @@
 		)
 		(uuid "aea2f565-df9b-43e8-8ce7-e712bf8dd95e")
 	)
-	(wire
-		(pts
-			(xy 55.88 43.18) (xy 55.88 35.56)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b1272881-c30f-45e0-8af0-030b9f86cc9a")
-	)
-	(wire
-		(pts
-			(xy 67.31 38.1) (xy 67.31 43.18)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b2cc54ae-164a-4b2c-bf86-10f10c50c8d8")
-	)
-	(wire
-		(pts
-			(xy 67.31 43.18) (xy 64.77 43.18)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b41091c9-9ef8-429d-9ccb-7b2d1674ba33")
-	)
+	
+	
+	
 	(wire
 		(pts
 			(xy 246.38 53.34) (xy 237.49 53.34)
@@ -3912,16 +3798,7 @@
 		)
 		(uuid "bb97a03e-658e-4c22-bb94-6ab9a4b01ea9")
 	)
-	(wire
-		(pts
-			(xy 55.88 43.18) (xy 57.15 43.18)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "bcbb7aa7-8680-4325-a2bb-7cd42ca5e4d2")
-	)
+	
 	(wire
 		(pts
 			(xy 243.84 68.58) (xy 237.49 68.58)
@@ -4085,16 +3962,7 @@
 		)
 		(uuid "ec80c489-ec38-4b00-89de-639f51cc406f")
 	)
-	(wire
-		(pts
-			(xy 38.1 33.02) (xy 57.15 33.02)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ec99994d-5e76-41b7-9be9-3ea7a80ec05c")
-	)
+	
 	(wire
 		(pts
 			(xy 21.59 148.59) (xy 35.56 148.59)
@@ -4126,16 +3994,7 @@
 		(uuid "f957f29a-9136-46ee-990d-2c3817a9d5e3")
 	)
 	
-	(wire
-		(pts
-			(xy 74.93 38.1) (xy 67.31 38.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "fc39b39e-d613-4a01-864b-2d8e6bb78c6b")
-	)
+	
 	(wire
 		(pts
 			(xy 246.38 80.01) (xy 237.49 80.01)
@@ -4146,52 +4005,8 @@
 		)
 		(uuid "fdece2b6-e96b-44d1-a791-3d2b6d05f7b7")
 	)
-	(label "RJ45 GND"
-		(at 139.7 73.66 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "0661c299-73dd-4624-8626-3af2583e290d")
-		(property "RJ45 GND" ""
-			(at 140.97 73.66 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "RJ45 GND"
-		(at 102.87 144.78 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "0cc7a86a-0cfa-4cb7-9c21-52b6a5ebb1c6")
-		(property "RJ45 GND" ""
-			(at 102.87 146.05 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
+	(label "REMOTE_GND" (at 139.7 73.66 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000001"))
+	(label "REMOTE_GND" (at 102.87 144.78 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000002"))
 	
 	(label "TCAx_SCL"
 		(at 182.88 60.96 180)
@@ -4216,244 +4031,19 @@
 			)
 		)
 	)
-	(label "LOCAL_I2C_SCL"
-		(at 246.38 77.47 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "3659dbac-9a68-46ce-aef4-6f133982131e")
-		(property "LOCAL_I2C_SCL" ""
-			(at 246.38 78.74 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "RJ45 GND"
-		(at 125.73 171.45 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "376e7971-90ea-467c-b441-b494c4b7ab4f")
-		(property "RJ45 GND" ""
-			(at 127 171.45 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_I2C_SCL"
-		(at 96.52 91.44 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "3babe204-b617-4576-910b-ecc1cae88665")
-		(property "LOCAL_I2C_SCL" ""
-			(at 96.52 92.71 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 57.15 78.74 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "3bd927ce-f752-4ee7-b319-21dd50daf482")
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 88.9 83.82 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "451970df-e992-4044-a44a-05fac08ead08")
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 88.9 104.14 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "5585540f-abb2-48b6-9936-4ad3a78dade9")
-	)
+	(label "REMOTE_LOCAL_SCL" (at 246.38 77.47 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000003"))
+	(label "REMOTE_GND" (at 125.73 171.45 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000004"))
+	(label "REMOTE_LOCAL_SCL" (at 96.52 91.44 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000005"))
+	(label "REMOTE_3V3" (at 57.15 78.74 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000006"))
+	(label "REMOTE_3V3" (at 88.9 83.82 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000007"))
+	(label "REMOTE_3V3" (at 88.9 104.14 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000008"))
 	(no_connect (at 237.49 87.63) (uuid "a1b72600-4e68-4ed2-9aa1-000000000019"))
-	(label "RJ45 GND"
-		(at 40.64 40.64 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "6a739e9a-8004-4e93-844c-fbea1c08ebcb")
-		(property "RJ45 GND" ""
-			(at 40.64 41.91 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "RJ45 GND"
-		(at 52.07 109.22 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "6b1d3c39-b480-4983-919b-219ba2427299")
-		(property "RJ45 GND" ""
-			(at 53.34 109.22 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_I2C_SDA"
-		(at 246.38 80.01 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "72ed513c-23df-4855-af72-019272b4730b")
-		(property "LOCAL_I2C_SDA" ""
-			(at 246.38 81.28 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_I2C_SDA"
-		(at 96.52 96.52 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "87857ff1-687b-4ce6-8829-b94934830085")
-		(property "LOCAL_I2C_SDA" ""
-			(at 96.52 97.79 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "RJ45 +3V3"
-		(at 40.64 43.18 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "88bcdbf9-1bdd-4f97-ad69-48c8fc549a05")
-		(property "RJ45 +3V3" ""
-			(at 40.64 44.45 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "RJ45 GND"
-		(at 246.38 85.09 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "8901e654-c639-4b76-97ad-7a3f08087e57")
-		(property "RJ45 GND" ""
-			(at 246.38 86.36 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
+	(label "REMOTE_GND" (at 40.64 40.64 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000009"))
+	(label "REMOTE_GND" (at 52.07 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000a"))
+	(label "REMOTE_LOCAL_SDA" (at 246.38 80.01 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000b"))
+	(label "REMOTE_LOCAL_SDA" (at 96.52 96.52 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000c"))
+	
+	(label "REMOTE_GND" (at 246.38 85.09 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000d"))
 	(label "TCAx_SDA"
 		(at 182.88 58.42 180)
 		(fields_autoplaced yes)
@@ -4477,252 +4067,22 @@
 			)
 		)
 	)
-	(label "RJ45 +5V"
-		(at 246.38 48.26 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "9072905a-e6d0-4426-8fa5-fc55470bbbd5")
-		(property "RJ45 +5V" ""
-			(at 246.38 49.53 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 77.47 109.22 270)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "999c0712-3b81-4ff8-8ba3-b19af7bc5eb5")
-	)
-	(label "RJ45 +5V"
-		(at 40.64 45.72 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "a8a350c2-844a-47ae-893e-4214b9d02a04")
-		(property "RJ45 +5V" ""
-			(at 40.64 46.99 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 128.27 148.59 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "b1931eb9-ab75-44a2-a07c-9ade3a103463")
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 246.38 53.34 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "bbedfd0c-aeb8-4825-9abd-370c2a8dfc65")
-	)
+	(label "REMOTE_5V" (at 246.38 48.26 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000e"))
+	(label "REMOTE_3V3" (at 77.47 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000f"))
+	(label "REMOTE_5V" (at 40.64 45.72 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000010"))
+	(label "REMOTE_3V3" (at 128.27 148.59 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000011"))
+	(label "REMOTE_3V3" (at 246.38 53.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000012"))
 	
-	(label "RJ45 GND"
-		(at 128.27 171.45 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "c07d3a9f-e3ab-415f-a86a-1762d40c3dae")
-		(property "RJ45 GND" ""
-			(at 129.54 171.45 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "TCAx_SDA"
-		(at 74.93 33.02 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "c7b39dcc-32ef-4192-8450-3d6c85a543ae")
-		(property "TCAx_SDA" ""
-			(at 74.93 34.29 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "RJ45 GND"
-		(at 246.38 50.8 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "c7ff6831-e7a2-4692-8a0f-ec236f598add")
-		(property "RJ45 GND" ""
-			(at 246.38 52.07 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 52.07 78.74 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "c91a0010-0d98-4d13-aef1-695e2e0c7faa")
-	)
-	(label "RJ45 GND"
-		(at 57.15 109.22 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "cebfb93a-a3ad-4301-aee3-239403521b54")
-		(property "RJ45 GND" ""
-			(at 58.42 109.22 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify right)
-			)
-		)
-	)
-	(label "LOCAL_3V3_OUT"
-		(at 74.93 38.1 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "d406507f-c1e4-4349-845a-cecc9e151990")
-	)
-	(label "RJ45 GND"
-		(at 40.64 38.1 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "d7b226cb-ae44-4158-be93-940cd8fcbe97")
-		(property "RJ45 GND" ""
-			(at 40.64 39.37 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
-	(label "TCAx_SCL"
-		(at 74.93 43.18 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "e7121109-2874-4998-b1a7-911ac194d6e4")
-		(property "TCAx_SCL" ""
-			(at 74.93 44.45 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-					(italic yes)
-				)
-				(justify left)
-			)
-		)
-	)
+	(label "REMOTE_GND" (at 128.27 171.45 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000013"))
 	
-	(label "LOCAL_3V3_OUT"
-		(at 125.73 148.59 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "f7d3bab4-8cfe-4151-843d-4f68ccf03009")
-	)
+	(label "REMOTE_GND" (at 246.38 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000014"))
+	(label "REMOTE_3V3" (at 52.07 78.74 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000015"))
+	(label "REMOTE_GND" (at 57.15 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000016"))
+	
+	(label "REMOTE_GND" (at 40.64 38.1 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000017"))
+	
+	
+	(label "REMOTE_3V3" (at 125.73 148.59 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000018"))
 	(global_label "GEO1_P"
 		(shape passive)
 		(at 38.1 27.94 0)
@@ -7810,13 +7170,13 @@
 
 	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000008"))
 
-	(label "LOCAL_3V3_OUT" (at 86.36 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000009"))
-	(label "LOCAL_I2C_SDA" (at 93.98 156.21 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000a"))
-	(label "LOCAL_3V3_OUT" (at 97.79 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000b"))
-	(label "LOCAL_I2C_SCL" (at 105.41 158.75 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000c"))
-	(label "LOCAL_I2C_SDA" (at 115.57 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000d"))
-	(label "LOCAL_I2C_SCL" (at 115.57 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000e"))
-	(label "LOCAL_3V3_OUT" (at 115.57 161.29 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-00000000000f"))
+	(label "REMOTE_3V3" (at 86.36 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000019"))
+	(label "REMOTE_LOCAL_SDA" (at 93.98 156.21 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001a"))
+	(label "REMOTE_3V3" (at 97.79 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001b"))
+	(label "REMOTE_LOCAL_SCL" (at 105.41 158.75 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001c"))
+	(label "REMOTE_LOCAL_SDA" (at 115.57 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001d"))
+	(label "REMOTE_LOCAL_SCL" (at 115.57 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001e"))
+	(label "REMOTE_3V3" (at 115.57 161.29 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001f"))
 	(text "BMI160: XIAO 3V3_OUT, local D11/D12 I2C, CSB high, SDO low. No separate regulator." (at 148.59 145 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000010"))
 
 	(label "REMOTE_LED_BLUE" (at 160.02 41.91 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000011"))
@@ -7831,6 +7191,15 @@
 	(label "REMOTE_LED_RED" (at 160.02 69.85 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000017"))
 	(label "REMOTE_LED_RED" (at 185.42 55.88 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000018"))
 
-	(symbol (lib_id "power:PWR_FLAG") (at 40.64 45.72 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-00000000001a") (property "Reference" "#FLG104" (at 40.64 43.18 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 40.64 41.91 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-00000000001b")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG104") (unit 1)))))
-	(symbol (lib_id "power:PWR_FLAG") (at 40.64 40.64 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-00000000001c") (property "Reference" "#FLG105" (at 40.64 38.1 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 40.64 36.83 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-00000000001d")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG105") (unit 1)))))
+	
+	
+
+	(label "TCAx_SDA" (at 38.1 33.02 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000020"))
+	(label "TCAx_SCL" (at 38.1 35.56 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000021"))
+	(label "TCAx_SDA" (at 57.15 33.02 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000022"))
+	(label "REMOTE_3V3" (at 64.77 33.02 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000023"))
+	(label "TCAx_SCL" (at 57.15 43.18 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000024"))
+	(label "REMOTE_3V3" (at 64.77 43.18 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000025"))
+	(no_connect (at 38.1 43.18) (uuid "a1b72700-4e68-4ed2-9aa1-000000000026"))
+	(text "RJ45 pin 2 reserved; remote 5V and GND remain separate. Verify actual cable before energizing." (at 15.24 57.15 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000027"))
 )
