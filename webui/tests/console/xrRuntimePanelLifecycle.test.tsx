@@ -457,6 +457,29 @@ describe('XrRuntimePanel lifecycle',()=>{
     });
   });
 
+  it('counts motion switches into one record per interval instead of a state change per switch, and reports the last window at the end',async()=>{
+    let now=50_000;vi.spyOn(performance,'now').mockImplementation(()=>now);
+    const info=vi.spyOn(clientDiagnostics,'info');
+    const renderer=await mountPanel({});const runtime=panelHarness.runtimes[0];await startGeometry(runtime);await act(async()=>{await settleReact();});
+    const events=(name:string)=>info.mock.calls.filter((call)=>call[0]===name).map((call)=>call[1] as Record<string,any>);
+    await act(async()=>{runtime.setPhase('running',{motionState:'stable'});await settleReact();});
+    await act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
+    info.mockClear();
+    for(const[at,motionState]of[[51_000,'moving'],[51_400,'stable'],[52_000,'too-fast'],[52_100,'stable']] as const){now=at;await act(async()=>{runtime.setPhase('running',{motionState});await settleReact();});}
+    expect(events('XR_STATE_CHANGE'),'motion alone writes no state change').toEqual([]);
+    now=55_000;await act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
+    expect(events('XR_MOTION_STATS')).toEqual([expect.objectContaining({final:false,switches:4,now:'stable',entered:{moving:1,stable:2,'too-fast':1},ms:{stable:4500,moving:400,'too-fast':100}})]);
+    expect(JSON.stringify(events('XR_MOTION_STATS')[0]).length).toBeLessThan(380);
+    now=56_000;await act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
+    expect(events('XR_MOTION_STATS'),'a quiet interval writes nothing').toHaveLength(1);
+    /* a critical change is still its own record, and the window the end of the scan cuts short is not lost */
+    now=57_000;await act(async()=>{runtime.setPhase('running',{scanPaused:true,motionState:'moving'});await settleReact();});
+    expect(String(events('XR_STATE_CHANGE').at(-1)!.changed)).toBe('paused:false>true');
+    now=57_500;await act(async()=>{runtime.setPhase('ended',{pointCount:1});await settleReact();});
+    expect(events('XR_MOTION_STATS').at(-1)).toMatchObject({final:true,switches:1,now:'moving'});
+    unmount(renderer);
+  });
+
   it('stops the periodic telemetry when the scan ends',async()=>{
     const info=vi.spyOn(clientDiagnostics,'info');
     const renderer=await mountPanel({});const runtime=panelHarness.runtimes[0];await startGeometry(runtime);await act(async()=>{await settleReact();});
