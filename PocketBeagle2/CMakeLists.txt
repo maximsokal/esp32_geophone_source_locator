@@ -155,6 +155,7 @@ if(PB2_BUILD_TESTS)
     add_executable(pb2_dual_board_e2e_tests
         tests/integration/test_dual_board_e2e.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/../components/pb2_uart_bridge/pb2_uart_bridge.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../components/pb2_uart_bridge/pb2_bridge_policy.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/../components/seismic_buffer/seismic_buffer.c"
     )
     target_include_directories(pb2_dual_board_e2e_tests PRIVATE

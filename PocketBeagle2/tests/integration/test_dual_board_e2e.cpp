@@ -346,14 +346,20 @@ int main() {
         const std::string dump_path = "/tmp/pb2_true_e2e_shm.bin";
         std::remove(dump_path.c_str());
 
+        const pb2_pod_geom_input_t pods[4] = {
+            {true, 1000, 500, 200, 55ULL},
+            {true, 6000, 500, 300, 55ULL},
+            {true, 1000, 6000, 400, 55ULL},
+            {true, 3500, 3500, 4200, 55ULL},
+        };
         const float sensors[4][3] = {
-            {0.0f, 0.0f, 0.0f},
-            {6.0f, 0.0f, 0.0f},
-            {0.0f, 6.0f, 0.0f},
-            {3.0f, 3.0f, 4.0f},
+            {1.0f, 0.5f, 0.2f},
+            {6.0f, 0.5f, 0.3f},
+            {1.0f, 6.0f, 0.4f},
+            {3.5f, 3.5f, 4.2f},
         };
         const float src_true[3] = {2.5f, 2.0f, 1.5f};
-        const float speed_mps = 1000.0f;
+        const float speed_mps = 1450.0f;
 
         std::size_t trig_sample[4]{};
         double min_d = 1e9;
@@ -462,18 +468,28 @@ int main() {
         usleep(30000);
         E2E_CHECK(pb2_uart_bridge_send_hello() == ESP_OK);
         pb2_geometry_update_t geom{};
-        geom.session_epoch = 777U;
-        geom.geometry_revision = 55U;
-        geom.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
-        geom.sensor_count = 4U;
-        geom.valid = 1U;
-        geom.propagation_speed_mps = speed_mps;
+        pb2_bridge_build_geometry_update(
+            777U, 55U, PB2_GEOMETRY_SRC_APRILTAG_3D, pods, speed_mps, &geom);
+        E2E_CHECK(geom.valid == 1U);
+        E2E_CHECK(geom.sensor_count == 4U);
+        E2E_CHECK(std::fabs(geom.propagation_speed_mps - speed_mps) < 1e-3f);
         for (int s = 0; s < 4; ++s) {
-            geom.channel_to_sensor[s] = static_cast<uint8_t>(s);
-            for (int k = 0; k < 3; ++k) geom.sensor_positions_m[s][k] = sensors[s][k];
+            E2E_CHECK(geom.channel_to_sensor[s] == static_cast<uint8_t>(s));
+            for (int k = 0; k < 3; ++k) {
+                E2E_CHECK(std::fabs(geom.sensor_positions_m[s][k] - sensors[s][k]) < 1e-5f);
+            }
         }
         /* Send identical geometry twice to verify DSP does NOT reset unnecessarily */
         E2E_CHECK(pb2_uart_bridge_send_geometry_update(&geom) == ESP_OK);
+        /* Pump ACK for GEOMETRY_UPDATE so active_geometry_revision == 55U is confirmed */
+        for (int i = 0; i < 20; ++i) {
+            pb2_uart_bridge_tick(500ULL + static_cast<std::uint64_t>(i) * 10ULL);
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            pb2_uart_bridge_stats_t gchk{};
+            pb2_uart_bridge_get_stats(&gchk);
+            if (gchk.geometry_acked) break;
+            usleep(2000);
+        }
         E2E_CHECK(pb2_uart_bridge_send_geometry_update(&geom) == ESP_OK);
         usleep(20000);
         push_blocks.store(true, std::memory_order_release);
@@ -516,15 +532,48 @@ int main() {
         E2E_CHECK(std::fabs(rx_loc.source_z_m - src_true[2]) < 0.25f);
         E2E_CHECK(rx_loc.rms_residual_us < 25.0f);
 
-        /* Verify preview conversion & channel_map [1,2,5,6] & sensor coordinates invariant */
+        /* Verify production localization result adapter & invariance of all 4 pod coordinates */
+        pb2_adapted_loc_record_t adapted{};
+        E2E_CHECK(pb2_bridge_adapt_localization_result(
+            "OBJ_E2E", "SESS_777", 777U, 55U, &rx_loc, &adapted));
+        E2E_CHECK(adapted.geometry_revision == 55U);
+        E2E_CHECK(std::fabs(adapted.source_x_m - rx_loc.source_x_m) < 1e-6);
+        E2E_CHECK(std::fabs(adapted.source_y_m - rx_loc.source_y_m) < 1e-6);
+        E2E_CHECK(std::fabs(adapted.source_z_m - rx_loc.source_z_m) < 1e-6);
+        for (int s = 0; s < 4; ++s) {
+            E2E_CHECK(std::fabs(pods[s].x_mm * 0.001f - sensors[s][0]) < 1e-6f);
+            E2E_CHECK(std::fabs(pods[s].y_mm * 0.001f - sensors[s][1]) < 1e-6f);
+            E2E_CHECK(std::fabs(pods[s].z_mm * 0.001f - sensors[s][2]) < 1e-6f);
+        }
+
+        /* Verify preview conversion & channel_map [1,2,5,6] & actual uV values on all 4 channels */
         pb2_uart_bridge_stats_t bstats3{};
         pb2_uart_bridge_get_stats(&bstats3);
         E2E_CHECK(bstats3.peer_connected);
+        E2E_CHECK(bstats3.geometry_acked);
+        E2E_CHECK(bstats3.active_geometry_revision == 55U);
         E2E_CHECK(bstats3.last_preview_channel_map[0] == 1U &&
                   bstats3.last_preview_channel_map[1] == 2U &&
                   bstats3.last_preview_channel_map[2] == 5U &&
                   bstats3.last_preview_channel_map[3] == 6U);
         E2E_CHECK(bstats3.buffer_rx_errors == 0ULL);
+
+        uint64_t preview_cursor = 0ULL;
+        seismic_frame_t pframes[32]{};
+        uint64_t pindices[32]{};
+        size_t pcount = 0U;
+        uint64_t pdropped = 0ULL;
+        seismic_buffer_info_t pinfo{};
+        E2E_CHECK(seismic_buffer_copy_since_with_source_indices(
+            &preview_cursor, pframes, pindices, 32U, &pcount, &pdropped, &pinfo) == ESP_OK);
+        E2E_CHECK(pcount > 0U);
+        const float expected_5_lsb_uv = 5.0f * (5000000.0f / 32768.0f);
+        const float expected_burst_uv = 8000.0f * (5000000.0f / 32768.0f);
+        for (size_t ch = 0U; ch < 4U; ++ch) {
+            const float v = std::fabs(pframes[0].channel_uv[ch]);
+            E2E_CHECK(std::fabs(v - expected_5_lsb_uv) < 1.0f ||
+                      std::fabs(v - expected_burst_uv) < 1.0f);
+        }
 
         /* Verify heartbeat timeout automatically detects disconnect without manual on_disconnect() */
         pb2_uart_bridge_tick(10000ULL);
@@ -535,6 +584,140 @@ int main() {
 
         pb2_uart_bridge_deinit();
         std::remove(dump_path.c_str());
+    }
+
+    // 10. Targeted contract tests:
+    //     - 4-pod geometry validation & invalidation (no hardcoded speed, no fabricated pods)
+    //     - Safe shutdown policy (5 cases)
+    //     - Geometry ACK/retry/timeout, TX failure, geometry_revision mismatch, PB2 reboot reconnect
+    {
+        /* 10a. Geometry publisher: missing pod or speed <= 0 -> invalid */
+        pb2_pod_geom_input_t partial_pods[4] = {
+            {true, 1000, 0, 0, 10ULL},
+            {true, 0, 1000, 0, 10ULL},
+            {true, 0, 0, 1000, 10ULL},
+            {false, 0, 0, 0, 0ULL},
+        };
+        pb2_geometry_update_t g_bad{};
+        pb2_bridge_build_geometry_update(10U, 20U, PB2_GEOMETRY_SRC_BLE_CS, partial_pods, 1200.0f, &g_bad);
+        E2E_CHECK(g_bad.valid == 0U);
+        partial_pods[3] = {true, 1500, 1500, 500, 10ULL};
+        pb2_bridge_build_geometry_update(10U, 20U, PB2_GEOMETRY_SRC_BLE_CS, partial_pods, 0.0f, &g_bad);
+        E2E_CHECK(g_bad.valid == 0U);
+        E2E_CHECK(g_bad.propagation_speed_mps == 0.0f);
+
+        /* 10b. Safe shutdown policy (all 5 cases) */
+        E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, false, true, false, true).allow_power_cut);   /* SHUTDOWN_READY timeout */
+        E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, false, false, false, false).allow_power_cut); /* Writer/fsync failure */
+        E2E_CHECK(!pb2_bridge_eval_power_cut_safety(true, true, true, false, false).allow_power_cut);   /* SHUTDOWN_READY without Linux halt */
+        E2E_CHECK(pb2_bridge_eval_power_cut_safety(true, true, true, true, false).allow_power_cut);     /* Confirmed safe shutdown */
+        E2E_CHECK(pb2_bridge_eval_power_cut_safety(false, false, false, false, false).allow_power_cut); /* Standalone ESP32 shutdown */
+
+        /* 10c. Geometry TX drop, retry/timeout, revision mismatch, and PB2 reboot reconnect */
+        PtyPair pty5;
+        g_esp_pty_fd = pty5.master;
+        g_esp_tx_free_bytes = 0U; /* Force TX failure */
+
+        pb2::transport::UartTransport pty5_uart(16U);
+        E2E_CHECK(pty5_uart.open_device(pty5.slave_name, 115200U));
+
+        pb2_uart_bridge_deinit();
+        pb2_uart_bridge_set_adc_owner(PB2_ADC_OWNER_BEAGLE);
+        pb2_uart_bridge_set_epochs(900U, 901U);
+        E2E_CHECK(pb2_uart_bridge_init() == ESP_OK);
+
+        pb2_geometry_update_t g5{};
+        pb2_bridge_build_geometry_update(901U, 33U, PB2_GEOMETRY_SRC_APRILTAG_3D, partial_pods, 1500.0f, &g5);
+        E2E_CHECK(g5.valid == 1U);
+        E2E_CHECK(pb2_uart_bridge_send_geometry_update(&g5) == ESP_ERR_NO_MEM);
+        pb2_uart_bridge_stats_t s5{};
+        pb2_uart_bridge_get_stats(&s5);
+        E2E_CHECK(s5.tx_drops >= 1U);
+        E2E_CHECK(!s5.geometry_acked);
+
+        /* Restore TX space and verify retry -> timeout if no ACK arrives */
+        g_esp_tx_free_bytes = 4096U;
+        pb2_uart_bridge_tick(1000ULL);
+        pb2_uart_bridge_tick(1600ULL);
+        pb2_uart_bridge_tick(2200ULL);
+        pb2_uart_bridge_tick(2800ULL);
+        pb2_uart_bridge_get_stats(&s5);
+        E2E_CHECK(s5.geometry_retries >= 3U);
+        E2E_CHECK(s5.geometry_ack_timeouts >= 1U);
+        E2E_CHECK(!s5.geometry_acked);
+
+        /* Send geometry, deliver ACK from PB2 side, then test geometry_revision mismatch & PB2 reboot */
+        /* Drain all prior retry frames, then send fresh g5 and capture its exact sequence */
+        for (int d = 0; d < 10; ++d) {
+            pty5_uart.poll_once(5, [](const pb2_frame_header_t&, const uint8_t*) {});
+        }
+        E2E_CHECK(pb2_uart_bridge_send_geometry_update(&g5) == ESP_OK);
+        uint32_t geom_seq = 0U;
+        for (int i = 0; i < 15; ++i) {
+            pty5_uart.poll_once(5, [&](const pb2_frame_header_t& h, const uint8_t*) {
+                if (h.msg_type == PB2_MSG_GEOMETRY_UPDATE) {
+                    geom_seq = h.sequence;
+                }
+            });
+            if (geom_seq > 0U && i >= 3) break;
+        }
+        E2E_CHECK(geom_seq > 0U);
+
+        /* Send ACK for GEOMETRY_UPDATE */
+        {
+            pb2_ack_payload_t ack{geom_seq, PB2_MSG_GEOMETRY_UPDATE, 0U};
+            uint8_t abuf[16]; uint16_t alen = 0U;
+            E2E_CHECK(pb2_encode_ack(&ack, abuf, sizeof(abuf), &alen) == PB2_PROTO_OK);
+            pb2_frame_header_t ahdr{PB2_PROTO_VERSION, PB2_MSG_ACK, 0U, 1U, 400U, 901U, alen};
+            E2E_CHECK(pty5_uart.enqueue_frame(ahdr, abuf));
+            E2E_CHECK(pty5_uart.drain_tx(50));
+            for (int p = 0; p < 10; ++p) {
+                E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+                pb2_uart_bridge_get_stats(&s5);
+                if (s5.geometry_acked) break;
+                usleep(2000);
+            }
+        }
+        pb2_uart_bridge_get_stats(&s5);
+        E2E_CHECK(s5.geometry_acked);
+        E2E_CHECK(s5.active_geometry_revision == 33U);
+
+        /* Inject LOCALIZATION_RESULT with stale geometry_revision == 32U -> must be dropped */
+        {
+            pb2_localization_result_t bad_loc{};
+            bad_loc.session_epoch = 901U;
+            bad_loc.geometry_revision = 32U;
+            bad_loc.valid = 1U;
+            bad_loc.source_x_m = 1.0f;
+            uint8_t lbuf[64]; uint16_t llen = 0U;
+            E2E_CHECK(pb2_encode_localization_result(&bad_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
+            pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 2U, 400U, 901U, llen};
+            E2E_CHECK(pty5_uart.enqueue_frame(lhdr, lbuf));
+            E2E_CHECK(pty5_uart.drain_tx(50));
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+        }
+        pb2_uart_bridge_get_stats(&s5);
+        E2E_CHECK(s5.stale_geometry_drops >= 1U);
+        E2E_CHECK(!pb2_uart_bridge_get_latest_localization(nullptr));
+
+        /* Simulate PB2 reboot (new boot_epoch = 401U) -> must flag reconnect_pending_hello & reconnect_pending_geometry */
+        {
+            pb2_heartbeat_payload_t hb{10ULL, 0U, 0U};
+            uint8_t hbuf[32]; uint16_t hlen = 0U;
+            E2E_CHECK(pb2_encode_heartbeat(&hb, hbuf, sizeof(hbuf), &hlen) == PB2_PROTO_OK);
+            pb2_frame_header_t hhdr{PB2_PROTO_VERSION, PB2_MSG_HEARTBEAT, 0U, 3U, 401U, 0U, hlen};
+            E2E_CHECK(pty5_uart.enqueue_frame(hhdr, hbuf));
+            E2E_CHECK(pty5_uart.drain_tx(50));
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+        }
+        pb2_uart_bridge_get_stats(&s5);
+        E2E_CHECK(s5.peer_boot_epoch == 401U);
+        E2E_CHECK(s5.reconnect_pending_hello);
+        E2E_CHECK(s5.reconnect_pending_geometry);
+        E2E_CHECK(!s5.geometry_acked);
+
+        pty5_uart.close_device();
+        pb2_uart_bridge_deinit();
     }
 
     std::printf("pb2_dual_board_e2e_tests: ALL PASSED\n");

@@ -10,7 +10,7 @@ extern "C" {
 
 #define PB2_PROTO_MAGIC_0           0x50U /* 'P' */
 #define PB2_PROTO_MAGIC_1           0x42U /* 'B' */
-#define PB2_PROTO_VERSION           1U
+#define PB2_PROTO_VERSION           2U
 #define PB2_PROTO_CHANNEL_COUNT     4U
 
 #define PB2_PROTO_HEADER_BYTES      20U

@@ -355,27 +355,27 @@ void app_shutdown_wait_and_run(void)
 
     runtime_observability_stop();
 
-    ESP_LOGI(
-        TAG,
-        "Cutting power"
-    );
-
+    bool allow_power_cut = true;
 #if CONFIG_PB2_UART_BRIDGE_ENABLE
-    if (pb2_uart_bridge_send_shutdown_request() == ESP_OK) {
-        for (int i = 0; i < 75; ++i) {
-            (void)pb2_uart_bridge_poll_once();
-            pb2_uart_bridge_stats_t bstats;
-            pb2_uart_bridge_get_stats(&bstats);
-            if (bstats.pb2_shutdown_ready) {
-                /* SHUTDOWN_READY confirms PB2 storage flush/fsync only, not Linux kernel halt */
-                break;
-            }
-            vTaskDelay(pdMS_TO_TICKS(20U));
-        }
+    pb2_shutdown_decision_t decision;
+    (void)pb2_uart_bridge_request_shutdown_via_task(2000U, &decision);
+    allow_power_cut = decision.allow_power_cut;
+    if (!allow_power_cut) {
+        ESP_LOGE(
+            TAG,
+            "PB2 safe power-off NOT confirmed (%s); keeping power ON",
+            decision.reason != NULL ? decision.reason : "unknown"
+        );
     }
 #endif
 
-    power_control_shutdown();
+    if (allow_power_cut) {
+        ESP_LOGI(
+            TAG,
+            "Cutting power"
+        );
+        power_control_shutdown();
+    }
 
     app_poweroff_idle_forever();
 }

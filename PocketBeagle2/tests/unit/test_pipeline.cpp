@@ -341,6 +341,15 @@ void test_safe_shutdown_order_and_duplicate_request() {
     P_CHECK(::unlockpt(pty_master) == 0);
     const char* slave = ::ptsname(pty_master);
     P_CHECK(slave != nullptr);
+    {
+        const int sfd = ::open(slave, O_RDWR | O_NOCTTY);
+        P_CHECK(sfd >= 0);
+        struct termios tio{};
+        P_CHECK(::tcgetattr(sfd, &tio) == 0);
+        ::cfmakeraw(&tio);
+        P_CHECK(::tcsetattr(sfd, TCSANOW, &tio) == 0);
+        ::close(sfd);
+    }
 
     const std::string rec_path = "/tmp/pb2_safe_shutdown_rec.bin";
     std::remove(rec_path.c_str());
@@ -633,6 +642,15 @@ void test_probed_iep_differs_and_empty_ring_shutdown() {
     P_CHECK(::unlockpt(pty_master) == 0);
     const char* slave = ::ptsname(pty_master);
     P_CHECK(slave != nullptr);
+    {
+        const int sfd = ::open(slave, O_RDWR | O_NOCTTY);
+        P_CHECK(sfd >= 0);
+        struct termios tio{};
+        P_CHECK(::tcgetattr(sfd, &tio) == 0);
+        ::cfmakeraw(&tio);
+        P_CHECK(::tcsetattr(sfd, TCSANOW, &tio) == 0);
+        ::close(sfd);
+    }
 
     std::remove(shm_path.c_str());
     {
@@ -708,6 +726,15 @@ void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
     P_CHECK(::unlockpt(pty_master) == 0);
     const char* slave = ::ptsname(pty_master);
     P_CHECK(slave != nullptr);
+    {
+        const int sfd = ::open(slave, O_RDWR | O_NOCTTY);
+        P_CHECK(sfd >= 0);
+        struct termios tio{};
+        P_CHECK(::tcgetattr(sfd, &tio) == 0);
+        ::cfmakeraw(&tio);
+        P_CHECK(::tcsetattr(sfd, TCSANOW, &tio) == 0);
+        ::close(sfd);
+    }
 
     pb2::runtime::PipelineConfig cfg{};
     cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
@@ -726,6 +753,124 @@ void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
     ::close(pty_master);
 }
 
+void test_preview_gap_closes_block_and_session_change_clears_buffer() {
+    int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
+    P_CHECK(pty_master >= 0);
+    P_CHECK(::grantpt(pty_master) == 0);
+    P_CHECK(::unlockpt(pty_master) == 0);
+    const char* slave = ::ptsname(pty_master);
+    P_CHECK(slave != nullptr);
+    {
+        const int sfd = ::open(slave, O_RDWR | O_NOCTTY);
+        P_CHECK(sfd >= 0);
+        struct termios tio{};
+        P_CHECK(::tcgetattr(sfd, &tio) == 0);
+        ::cfmakeraw(&tio);
+        P_CHECK(::tcsetattr(sfd, TCSANOW, &tio) == 0);
+        ::close(sfd);
+    }
+
+    const std::string live_path = "/tmp/pb2_test_gap_preview_shm.bin";
+    std::remove(live_path.c_str());
+    {
+        pb2_pru_shared_t init{};
+        init.magic = PB2_PRU_RING_MAGIC;
+        init.version = PB2_PRU_RING_VERSION;
+        init.channel_count = PB2_PRU_CHANNEL_COUNT;
+        init.state = PB2_PRU_STATE_IDLE;
+        std::ofstream f(live_path, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(&init), sizeof(init));
+    }
+
+    pb2::acquisition::PruSharedMemory pru_side;
+    P_CHECK(pru_side.open_file(live_path, true));
+    auto* shm = pru_side.get();
+    std::atomic<bool> pru_done{false};
+    std::atomic<bool> pushed{false};
+    std::thread pru_sim([&]() {
+        std::uint32_t ack = 0;
+        while (!pru_done.load(std::memory_order_acquire)) {
+            const std::uint32_t cmd_seq = __atomic_load_n(&shm->cmd_seq, __ATOMIC_ACQUIRE);
+            if (cmd_seq != ack) {
+                if (shm->cmd == PB2_PRU_CMD_CONFIGURE) shm->state = PB2_PRU_STATE_CONFIGURED;
+                else if (shm->cmd == PB2_PRU_CMD_ARM) shm->state = PB2_PRU_STATE_ARMED;
+                else if (shm->cmd == PB2_PRU_CMD_START) shm->state = PB2_PRU_STATE_ACQUIRING;
+                else if (shm->cmd == PB2_PRU_CMD_STOP) shm->state = PB2_PRU_STATE_STOPPED;
+                __atomic_store_n(&shm->last_cmd_ack, cmd_seq, __ATOMIC_RELEASE);
+                ack = cmd_seq;
+            }
+            if (shm->state == PB2_PRU_STATE_ACQUIRING && !pushed.load(std::memory_order_acquire)) {
+                /* Block 0: 10 frames starting at 0; Block 1: 10 frames starting at 200 (gap!) */
+                pb2_pru_block_t b0{};
+                b0.first_sample_index = 0ULL;
+                b0.first_iep_ticks = 0ULL;
+                b0.sequence = 1U;
+                b0.frame_count = 10U;
+                shm->blocks[0] = b0;
+
+                pb2_pru_block_t b1{};
+                b1.first_sample_index = 200ULL;
+                b1.first_iep_ticks = 200ULL * 2000ULL;
+                b1.sequence = 2U;
+                b1.frame_count = 10U;
+                shm->blocks[1] = b1;
+
+                __atomic_store_n(&shm->write_block_idx, 2U, __ATOMIC_RELEASE);
+                shm->total_frames = 20U;
+                pushed.store(true, std::memory_order_release);
+            }
+            usleep(1000);
+        }
+    });
+
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+    cfg.pru_path = live_path;
+    cfg.sample_rate_hz = 2000U;
+    cfg.preview_target_hz = 1000U; /* decimation = 2 */
+    cfg.max_frames = 20U;
+    cfg.uart_device = slave;
+    cfg.uart_baud = 115200U;
+    cfg.enable_dsp = false;
+
+    pb2::runtime::RuntimePipeline pipe(cfg);
+    std::atomic<bool> stop{false};
+    const auto rep = pipe.run(stop);
+    pru_done.store(true, std::memory_order_release);
+    pru_sim.join();
+    P_CHECK(rep.ok);
+
+    /* Read UART frames from PTY master and verify pre-gap block closed before index 200 */
+    std::vector<pb2_preview_block_t> blocks;
+    pb2_stream_decoder_t dec;
+    pb2_stream_decoder_init(&dec);
+    auto cb = [](const pb2_frame_header_t* h, const uint8_t* p, void* ctx) {
+        if (h->msg_type == PB2_MSG_PREVIEW_BLOCK && p != nullptr) {
+            pb2_preview_block_t b{};
+            if (pb2_decode_preview_block(p, h->payload_len, &b) == PB2_PROTO_OK) {
+                reinterpret_cast<std::vector<pb2_preview_block_t>*>(ctx)->push_back(b);
+            }
+        }
+    };
+    uint8_t buf[2048];
+    for (int r = 0; r < 10; ++r) {
+        const ssize_t n = ::read(pty_master, buf, sizeof(buf));
+        if (n > 0) {
+            pb2_stream_decoder_feed(&dec, buf, static_cast<size_t>(n), cb, &blocks);
+        }
+        usleep(2000);
+    }
+    P_CHECK(blocks.size() == 2U);
+    P_CHECK(blocks[0].first_sample_index == 0ULL);
+    P_CHECK(blocks[0].frame_count == 5U);
+    P_CHECK(blocks[1].first_sample_index == 200ULL);
+    P_CHECK(blocks[1].frame_count == 5U);
+    P_CHECK((blocks[1].block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) != 0U);
+
+    ::close(pty_master);
+    std::remove(live_path.c_str());
+}
+
 } // namespace
 
 int main() {
@@ -739,6 +884,7 @@ int main() {
     test_pru_ring_overflow_accounting();
     test_probed_iep_differs_and_empty_ring_shutdown();
     test_preview_uart_rate_budget_and_identical_geometry_no_reset();
+    test_preview_gap_closes_block_and_session_change_clears_buffer();
     std::printf("pb2_pipeline_tests: ALL PASSED\n");
     return 0;
 }

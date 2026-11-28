@@ -375,6 +375,9 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
             peer_epoch_known_ = true;
             peer_boot_epoch_ = rx_hdr.boot_epoch;
             active_session_epoch_ = rx_hdr.session_epoch;
+            pending_preview_frames_.clear();
+            preview_sample_accum_ = 0U;
+            pending_preview_gap_before_ = false;
             reset_dsp_windows();
         }
     }
@@ -445,6 +448,62 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
     }
 }
 
+void RuntimePipeline::flush_pending_preview_block(pb2::transport::UartTransport& uart,
+                                                  std::uint32_t decimation,
+                                                  bool drain_now) {
+    if (!uart.is_open() || pending_preview_frames_.empty()) {
+        return;
+    }
+
+    pb2_frame_header_t hdr{};
+    hdr.version = PB2_PROTO_VERSION;
+    hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
+    hdr.flags = 0U;
+    hdr.sequence = uart_seq_++;
+    hdr.boot_epoch = active_boot_epoch_;
+    hdr.session_epoch = active_session_epoch_;
+
+    pb2_preview_block_t msg{};
+    msg.first_sample_index = pending_preview_frames_.front().source_sample_index;
+    msg.first_timestamp_us = pending_preview_frames_.front().timestamp_us;
+    msg.source_sample_rate_hz = cfg_.sample_rate_hz;
+    msg.decimation_factor = static_cast<std::uint16_t>(decimation);
+    msg.frame_count = static_cast<std::uint16_t>(pending_preview_frames_.size());
+    msg.block_flags = pending_preview_gap_before_ ? PB2_PREVIEW_FLAG_GAP_BEFORE : 0U;
+    msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
+                           ? PB2_CLOCK_PB2_LINUX_MONO_US
+                           : PB2_CLOCK_PB2_PRU_US;
+    msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
+    msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
+    if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
+        msg.channel_map[0] = 1U;
+        msg.channel_map[1] = 2U;
+        msg.channel_map[2] = 5U;
+        msg.channel_map[3] = 6U;
+    } else {
+        for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+            msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
+        }
+    }
+    for (std::size_t f = 0; f < pending_preview_frames_.size(); ++f) {
+        for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+            msg.samples_uv[f][ch] = static_cast<float>(pending_preview_frames_[f].channels[ch]);
+        }
+    }
+
+    uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
+    uint16_t payload_len = 0U;
+    if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
+        hdr.payload_len = payload_len;
+        uart.enqueue_frame(hdr, payload_buf);
+        if (drain_now) {
+            (void)uart.drain_tx(50U);
+        }
+    }
+    pending_preview_frames_.clear();
+    pending_preview_gap_before_ = false;
+}
+
 void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                               const pb2::acquisition::SampleFrame* frames,
                                               std::size_t count,
@@ -461,53 +520,21 @@ void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uar
 
     for (std::size_t i = 0; i < count; ++i) {
         if ((preview_sample_accum_ % decimation) == 0U) {
+            if (!pending_preview_frames_.empty()) {
+                const std::uint64_t expected_idx =
+                    pending_preview_frames_.back().source_sample_index + decimation;
+                if (frames[i].source_sample_index != expected_idx) {
+                    /* Close current preview block before the gap so source indices stay exact */
+                    flush_pending_preview_block(uart, decimation, false);
+                    pending_preview_gap_before_ = true;
+                }
+            }
             pending_preview_frames_.push_back(frames[i]);
         }
         ++preview_sample_accum_;
 
         if (pending_preview_frames_.size() >= PB2_PROTO_PREVIEW_MAX_FRAMES) {
-            pb2_frame_header_t hdr{};
-            hdr.version = PB2_PROTO_VERSION;
-            hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
-            hdr.flags = 0U;
-            hdr.sequence = uart_seq_++;
-            hdr.boot_epoch = active_boot_epoch_;
-            hdr.session_epoch = active_session_epoch_;
-
-            pb2_preview_block_t msg{};
-            msg.first_sample_index = pending_preview_frames_.front().source_sample_index;
-            msg.first_timestamp_us = pending_preview_frames_.front().timestamp_us;
-            msg.source_sample_rate_hz = cfg_.sample_rate_hz;
-            msg.decimation_factor = static_cast<std::uint16_t>(decimation);
-            msg.frame_count = static_cast<std::uint16_t>(pending_preview_frames_.size());
-            msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
-                                   ? PB2_CLOCK_PB2_LINUX_MONO_US
-                                   : PB2_CLOCK_PB2_PRU_US;
-            msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
-            msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
-            if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
-                msg.channel_map[0] = 1U;
-                msg.channel_map[1] = 2U;
-                msg.channel_map[2] = 5U;
-                msg.channel_map[3] = 6U;
-            } else {
-                for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                    msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
-                }
-            }
-            for (std::size_t f = 0; f < pending_preview_frames_.size(); ++f) {
-                for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                    msg.samples_uv[f][ch] = static_cast<float>(pending_preview_frames_[f].channels[ch]);
-                }
-            }
-
-            uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
-            uint16_t payload_len = 0U;
-            if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
-                hdr.payload_len = payload_len;
-                uart.enqueue_frame(hdr, payload_buf);
-            }
-            pending_preview_frames_.clear();
+            flush_pending_preview_block(uart, decimation, false);
         }
     }
 
@@ -753,47 +780,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         const std::uint32_t decimation = (cfg_.sample_rate_hz > target_hz)
                                              ? (cfg_.sample_rate_hz / target_hz)
                                              : 1U;
-        pb2_frame_header_t hdr{};
-        hdr.version = PB2_PROTO_VERSION;
-        hdr.msg_type = PB2_MSG_PREVIEW_BLOCK;
-        hdr.sequence = uart_seq_++;
-        hdr.boot_epoch = active_boot_epoch_;
-        hdr.session_epoch = active_session_epoch_;
-
-        pb2_preview_block_t msg{};
-        msg.first_sample_index = pending_preview_frames_.front().source_sample_index;
-        msg.first_timestamp_us = pending_preview_frames_.front().timestamp_us;
-        msg.source_sample_rate_hz = cfg_.sample_rate_hz;
-        msg.decimation_factor = static_cast<std::uint16_t>(decimation);
-        msg.frame_count = static_cast<std::uint16_t>(pending_preview_frames_.size());
-        msg.clock_domain = (cfg_.source_kind == PipelineSourceKind::Mock)
-                               ? PB2_CLOCK_PB2_LINUX_MONO_US
-                               : PB2_CLOCK_PB2_PRU_US;
-        msg.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
-        msg.channel_count = PB2_PROTO_CHANNEL_COUNT;
-        if (cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
-            msg.channel_map[0] = 1U;
-            msg.channel_map[1] = 2U;
-            msg.channel_map[2] = 5U;
-            msg.channel_map[3] = 6U;
-        } else {
-            for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                msg.channel_map[ch] = static_cast<uint8_t>(ch + 1U);
-            }
-        }
-        for (std::size_t f = 0; f < pending_preview_frames_.size(); ++f) {
-            for (std::size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                msg.samples_uv[f][ch] = static_cast<float>(pending_preview_frames_[f].channels[ch]);
-            }
-        }
-        uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
-        uint16_t payload_len = 0U;
-        if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
-            hdr.payload_len = payload_len;
-            uart.enqueue_frame(hdr, payload_buf);
-            (void)uart.drain_tx(50U);
-        }
-        pending_preview_frames_.clear();
+        flush_pending_preview_block(uart, decimation, true);
     }
 
     if (recorder) {
@@ -823,6 +810,17 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
 
     if (!report.error_message.empty()) {
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
+        if (shutdown_via_uart_ && uart.is_open()) {
+            pb2_error_payload_t errp{uart_seq_, 1U, 2U};
+            uint8_t ebuf[16]{};
+            uint16_t elen = 0U;
+            if (pb2_encode_error(&errp, ebuf, sizeof(ebuf), &elen) == PB2_PROTO_OK) {
+                pb2_frame_header_t ehdr{PB2_PROTO_VERSION, PB2_MSG_ERROR, 0U,
+                                        uart_seq_++, active_boot_epoch_, active_session_epoch_, elen};
+                uart.enqueue_frame(ehdr, ebuf);
+                (void)uart.drain_tx(100U);
+            }
+        }
     } else if (shutdown_via_uart_ && uart.is_open() && !report.degraded) {
         /* Only send SHUTDOWN_READY after STOP_PRU->DRAIN->FLUSH->FSYNC->FINALIZE succeeded */
         pb2_frame_header_t rdy{PB2_PROTO_VERSION, PB2_MSG_SHUTDOWN_READY, 0U,

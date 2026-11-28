@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "pb2_bridge_policy.h"
 #include "pb2_protocol.h"
 
 #ifdef __cplusplus
@@ -20,12 +21,17 @@ typedef struct {
     bool enabled;
     bool peer_connected;
     bool pb2_shutdown_ready;
+    bool pb2_shutdown_writer_error;
+    bool pb2_linux_halted;
     bool reconnect_pending_geometry;
+    bool reconnect_pending_hello;
+    bool geometry_acked;
     pb2_adc_owner_t adc_owner;
     uint32_t baud_rate;
     uint32_t boot_epoch;
     uint32_t peer_boot_epoch;
     uint32_t session_epoch;
+    uint32_t active_geometry_revision;
     uint32_t last_preview_rate_hz;
     uint8_t last_preview_channel_map[PB2_PROTO_CHANNEL_COUNT];
     uint64_t preview_blocks_tx;
@@ -34,10 +40,13 @@ typedef struct {
     uint64_t preview_frames_rx;
     uint64_t localization_results_rx;
     uint64_t geometry_updates_tx;
+    uint64_t geometry_retries;
+    uint64_t geometry_ack_timeouts;
     uint64_t tx_drops;
     uint64_t buffer_gaps;
     uint64_t buffer_rx_errors;
     uint64_t stale_session_drops;
+    uint64_t stale_geometry_drops;
     uint64_t heartbeat_timeouts;
 } pb2_uart_bridge_stats_t;
 
@@ -49,11 +58,13 @@ esp_err_t pb2_uart_bridge_poll_once(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
 void pb2_uart_bridge_clear_reconnect_flag(void);
+void pb2_uart_bridge_clear_reconnect_hello_flag(void);
 
 /* Explicit single-ADC-owner control (does not auto-grab on disconnect) */
 void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner);
 pb2_adc_owner_t pb2_uart_bridge_get_adc_owner(void);
 bool pb2_uart_bridge_is_beagle_adc_owner(void);
+bool pb2_uart_bridge_set_adc_config(uint8_t oversampling_ratio, uint32_t full_scale_mv);
 
 /* Coordinated session/boot epochs & disconnect notification */
 void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch);
@@ -64,6 +75,14 @@ esp_err_t pb2_uart_bridge_send_hello(void);
 esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms);
 esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom);
 esp_err_t pb2_uart_bridge_send_shutdown_request(void);
+
+/* Single-UART-owner shutdown signaling (used by app_shutdown without calling poll_once) */
+void pb2_uart_bridge_notify_linux_halted(bool halted);
+esp_err_t pb2_uart_bridge_request_shutdown_via_task(
+    uint32_t timeout_ms,
+    pb2_shutdown_decision_t *out_decision
+);
+bool pb2_uart_bridge_service_pending_shutdown_request(void);
 
 /* Localization result state & callback registration */
 void pb2_uart_bridge_set_localization_callback(pb2_localization_rx_cb_t cb, void *user_ctx);

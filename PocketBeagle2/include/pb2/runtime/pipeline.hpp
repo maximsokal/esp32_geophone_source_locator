@@ -136,6 +136,9 @@ private:
                         std::size_t count,
                         pb2::transport::UartTransport& uart,
                         PipelineReport& report);
+    void flush_pending_preview_block(pb2::transport::UartTransport& uart,
+                                     std::uint32_t decimation,
+                                     bool drain_now);
     void maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                  const pb2::acquisition::SampleFrame* frames,
                                  std::size_t count,
@@ -149,6 +152,7 @@ private:
     std::uint32_t peer_boot_epoch_ = 0U;
     bool peer_epoch_known_ = false;
     bool shutdown_via_uart_ = false;
+    bool pending_preview_gap_before_ = false;
     bool has_last_sample_idx_ = false;
     std::uint64_t expected_next_sample_idx_ = 0U;
     std::uint64_t preview_sample_accum_ = 0U;

@@ -135,13 +135,20 @@ static void test_preview_block_and_errors(void) {
     TEST_CHECK(fabsf(out_blk.samples_uv[0][1] - (-34.25f)) < 1e-6f);
     TEST_CHECK(fabsf(out_blk.samples_uv[1][3] - 99.75f) < 1e-6f);
 
-    /* Unknown version & oversized rejection */
-    pb2_frame_header_t bad_ver = {
-        .version = 99U, .msg_type = PB2_MSG_PING, .flags = 0U,
+    /* Unknown version (including legacy v1) & oversized rejection */
+    TEST_CHECK(PB2_PROTO_VERSION == 2U);
+    pb2_frame_header_t legacy_v1 = {
+        .version = 1U, .msg_type = PB2_MSG_HELLO, .flags = 0U,
         .sequence = 1U, .boot_epoch = 1U, .session_epoch = 1U, .payload_len = 0U
     };
     uint8_t frame[64];
     size_t flen = 0U;
+    TEST_CHECK(pb2_frame_encode(&legacy_v1, NULL, frame, sizeof(frame), &flen) == PB2_PROTO_ERR_UNSUPPORTED_VERSION);
+
+    pb2_frame_header_t bad_ver = {
+        .version = 99U, .msg_type = PB2_MSG_PING, .flags = 0U,
+        .sequence = 1U, .boot_epoch = 1U, .session_epoch = 1U, .payload_len = 0U
+    };
     TEST_CHECK(pb2_frame_encode(&bad_ver, NULL, frame, sizeof(frame), &flen) == PB2_PROTO_ERR_UNSUPPORTED_VERSION);
 
     pb2_frame_header_t oversized = bad_ver;

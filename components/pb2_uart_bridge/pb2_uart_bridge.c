@@ -8,14 +8,23 @@
 #if defined(CONFIG_PB2_UART_BRIDGE_ENABLE) && CONFIG_PB2_UART_BRIDGE_ENABLE
 #include "driver/uart.h"
 #include "esp_log.h"
+#ifdef ESP_PLATFORM
+#include "ad7606_driver.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "seismic_acquisition.h"
+#endif
 #endif
 
+#include <math.h>
 #include <string.h>
 #include <time.h>
 
 #if defined(CONFIG_PB2_UART_BRIDGE_ENABLE) && CONFIG_PB2_UART_BRIDGE_ENABLE
 
+#ifdef ESP_PLATFORM
 static const char *TAG = "PB2_UART";
+#endif
 
 #define PB2_ESP_UART_PORT             UART_NUM_2
 #define PB2_ESP_UART_TX_PIN           7
@@ -25,8 +34,8 @@ static const char *TAG = "PB2_UART";
 #define PB2_ESP_UART_RX_PIN           48
 #endif
 #define PB2_HEARTBEAT_TIMEOUT_MS      3000ULL
-/* AD7606 +/-5 V range: 5,000,000 uV / 32768 LSB (matches ad7606_raw_to_uv) */
-#define PB2_AD7606_UV_PER_LSB         (5000000.0f / 32768.0f)
+#define PB2_GEOM_ACK_TIMEOUT_MS       500ULL
+#define PB2_GEOM_MAX_RETRIES          3U
 
 static bool s_initialized = false;
 static uint64_t s_cursor = 0ULL;
@@ -36,6 +45,19 @@ static uint32_t s_session_epoch = 0U;
 static uint64_t s_last_rx_ms = 0ULL;
 static uint64_t s_now_ms = 0ULL;
 static uint32_t s_configured_preview_rate_hz = 0U;
+static uint8_t s_adc_os_ratio =
+#ifdef CONFIG_AD7606_OVERSAMPLING_RATIO
+    CONFIG_AD7606_OVERSAMPLING_RATIO;
+#else
+    1U;
+#endif
+static uint32_t s_adc_full_scale_mv =
+#ifdef AD7606_INPUT_RANGE_V
+    (uint32_t)(AD7606_INPUT_RANGE_V * 1000.0f);
+#else
+    5000U;
+#endif
+
 static pb2_adc_owner_t s_adc_owner =
 #if defined(CONFIG_PB2_ADC_OWNER_BEAGLE) && CONFIG_PB2_ADC_OWNER_BEAGLE
     PB2_ADC_OWNER_BEAGLE;
@@ -50,6 +72,36 @@ static bool s_has_latest_loc = false;
 static pb2_localization_rx_cb_t s_loc_cb = NULL;
 static void *s_loc_cb_ctx = NULL;
 
+/* Pending geometry ACK/retry state */
+static bool s_pending_geom_active = false;
+static pb2_geometry_update_t s_pending_geom = {0};
+static uint32_t s_pending_geom_seq = 0U;
+static uint64_t s_pending_geom_sent_ms = 0ULL;
+static uint8_t s_pending_geom_retries = 0U;
+
+/* Single-UART-owner shutdown signaling */
+static volatile bool s_shutdown_req_pending = false;
+static bool s_shutdown_waiting = false;
+static uint32_t s_shutdown_req_seq = 0U;
+#ifdef ESP_PLATFORM
+static SemaphoreHandle_t s_shutdown_done_sem = NULL;
+static portMUX_TYPE s_shutdown_mux = portMUX_INITIALIZER_UNLOCKED;
+#endif
+
+static bool convert_raw_adc_to_uv(int16_t raw, uint8_t os_ratio, uint32_t full_scale_mv, float *out_uv) {
+#ifdef ESP_PLATFORM
+    return ad7606_raw_to_uv_for_config(raw, os_ratio, full_scale_mv, out_uv);
+#else
+    if (out_uv == NULL ||
+        (os_ratio != 1U && os_ratio != 2U && os_ratio != 4U && os_ratio != 8U) ||
+        (full_scale_mv != 5000U && full_scale_mv != 10000U)) {
+        return false;
+    }
+    *out_uv = (float)raw * ((float)full_scale_mv * 1000.0f / 32768.0f);
+    return true;
+#endif
+}
+
 static uint32_t derive_non_one_epoch(uint32_t seed) {
     const time_t now = time(NULL);
     uint32_t val = (now > 0) ? (uint32_t)now : 0x45535032U;
@@ -57,12 +109,21 @@ static uint32_t derive_non_one_epoch(uint32_t seed) {
     return (val < 2U) ? 2U : val;
 }
 
-static esp_err_t send_frame_nonblocking(uint8_t msg_type, const uint8_t *payload, uint16_t plen) {
+static esp_err_t send_frame_nonblocking_seq(
+    uint8_t msg_type,
+    const uint8_t *payload,
+    uint16_t plen,
+    uint32_t *out_seq
+) {
+    const uint32_t seq = s_seq++;
+    if (out_seq != NULL) {
+        *out_seq = seq;
+    }
     const pb2_frame_header_t hdr = {
         .version = PB2_PROTO_VERSION,
         .msg_type = msg_type,
         .flags = 0U,
-        .sequence = s_seq++,
+        .sequence = seq,
         .boot_epoch = s_boot_epoch,
         .session_epoch = s_session_epoch,
         .payload_len = plen
@@ -87,6 +148,18 @@ static esp_err_t send_frame_nonblocking(uint8_t msg_type, const uint8_t *payload
     return ESP_FAIL;
 }
 
+static esp_err_t send_frame_nonblocking(uint8_t msg_type, const uint8_t *payload, uint16_t plen) {
+    return send_frame_nonblocking_seq(msg_type, payload, plen, NULL);
+}
+
+static void signal_shutdown_waiter(void) {
+#ifdef ESP_PLATFORM
+    if (s_shutdown_done_sem != NULL) {
+        xSemaphoreGive(s_shutdown_done_sem);
+    }
+#endif
+}
+
 static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, void *user_ctx) {
     (void)user_ctx;
     if (hdr == NULL) {
@@ -96,8 +169,10 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     s_last_rx_ms = s_now_ms;
     if (hdr->boot_epoch != 0U) {
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
-            /* Peer rebooted: invalidate stale localization and request geometry re-sync */
+            /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */
             s_has_latest_loc = false;
+            s_stats.geometry_acked = false;
+            s_stats.reconnect_pending_hello = true;
             s_stats.reconnect_pending_geometry = true;
         }
         s_stats.peer_boot_epoch = hdr->boot_epoch;
@@ -117,9 +192,43 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         case PB2_MSG_PONG:
             if (!s_stats.peer_connected) {
                 s_stats.peer_connected = true;
+                s_stats.reconnect_pending_hello = true;
                 s_stats.reconnect_pending_geometry = true;
             }
             break;
+
+        case PB2_MSG_ACK: {
+            pb2_ack_payload_t ack;
+            if (payload != NULL && pb2_decode_ack(payload, hdr->payload_len, &ack) == PB2_PROTO_OK) {
+                if (ack.acked_msg_type == PB2_MSG_GEOMETRY_UPDATE &&
+                    s_pending_geom_active &&
+                    ack.acked_sequence == s_pending_geom_seq) {
+                    s_pending_geom_active = false;
+                    if (s_pending_geom.valid != 0U && ack.status_code == 0U) {
+                        s_stats.geometry_acked = true;
+                        s_stats.active_geometry_revision = s_pending_geom.geometry_revision;
+                    } else if (s_pending_geom.valid == 0U) {
+                        /* Invalidation acknowledged */
+                        s_stats.geometry_acked = true;
+                        s_stats.active_geometry_revision = 0U;
+                        s_has_latest_loc = false;
+                    }
+                }
+            }
+            break;
+        }
+
+        case PB2_MSG_ERROR: {
+            pb2_error_payload_t errp;
+            if (payload != NULL && pb2_decode_error(payload, hdr->payload_len, &errp) == PB2_PROTO_OK) {
+                if (s_shutdown_waiting) {
+                    s_stats.pb2_shutdown_writer_error = true;
+                    s_shutdown_waiting = false;
+                    signal_shutdown_waiter();
+                }
+            }
+            break;
+        }
 
         case PB2_MSG_LOCALIZATION_RESULT: {
             pb2_localization_result_t loc;
@@ -127,6 +236,16 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                 pb2_decode_localization_result(payload, hdr->payload_len, &loc) == PB2_PROTO_OK) {
                 if (loc.session_epoch != s_session_epoch || hdr->session_epoch != s_session_epoch || loc.valid == 0U) {
                     ++s_stats.stale_session_drops;
+                    return;
+                }
+                if (s_stats.active_geometry_revision != 0U &&
+                    loc.geometry_revision != s_stats.active_geometry_revision) {
+                    ++s_stats.stale_geometry_drops;
+                    return;
+                }
+                if (!pb2_bridge_validate_localization_result(
+                        &loc, s_session_epoch, s_stats.active_geometry_revision)) {
+                    ++s_stats.stale_geometry_drops;
                     return;
                 }
                 s_latest_loc = loc;
@@ -155,6 +274,15 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                 }
 
                 if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
+#ifdef ESP_PLATFORM
+                    seismic_acquisition_snapshot_t acq_snap;
+                    if (seismic_acquisition_get_snapshot(&acq_snap) == ESP_OK &&
+                        acq_snap.input_range_v > 0.0f) {
+                        const uint32_t mv = (uint32_t)(acq_snap.input_range_v * 1000.0f + 0.5f);
+                        const uint8_t os = (acq_snap.oversampling_ratio > 0U) ? acq_snap.oversampling_ratio : s_adc_os_ratio;
+                        (void)pb2_uart_bridge_set_adc_config(os, mv);
+                    }
+#endif
                     if (s_configured_preview_rate_hz != eff_rate_hz) {
                         if (seismic_buffer_configure(SEISMIC_SOURCE_AD7606, eff_rate_hz) == ESP_OK) {
                             s_configured_preview_rate_hz = eff_rate_hz;
@@ -165,14 +293,19 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                         const uint64_t idx = blk.first_sample_index + (uint64_t)f * dec;
                         const int64_t ts_us = (int64_t)(blk.first_timestamp_us + (uint64_t)f * dt_us);
                         float ch_uv[PB2_PROTO_CHANNEL_COUNT];
+                        bool conv_ok = true;
                         for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
                             if (blk.sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
-                                ch_uv[ch] = blk.samples_uv[f][ch] * PB2_AD7606_UV_PER_LSB;
+                                const int16_t raw = (int16_t)lrintf(blk.samples_uv[f][ch]);
+                                if (!convert_raw_adc_to_uv(raw, s_adc_os_ratio, s_adc_full_scale_mv, &ch_uv[ch])) {
+                                    conv_ok = false;
+                                    break;
+                                }
                             } else {
                                 ch_uv[ch] = blk.samples_uv[f][ch];
                             }
                         }
-                        if (seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
+                        if (!conv_ok || seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
                             ++s_stats.buffer_rx_errors;
                         }
                     }
@@ -183,6 +316,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 
         case PB2_MSG_SHUTDOWN_READY: {
             s_stats.pb2_shutdown_ready = true;
+            s_shutdown_waiting = false;
             /* Acknowledge receipt; NEVER authorize Pololu power cut from SHUTDOWN_READY alone */
             pb2_ack_payload_t ack = {
                 .acked_sequence = hdr->sequence,
@@ -194,6 +328,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             if (pb2_encode_ack(&ack, abuf, sizeof(abuf), &alen) == PB2_PROTO_OK) {
                 (void)send_frame_nonblocking(PB2_MSG_ACK, abuf, alen);
             }
+            signal_shutdown_waiter();
             break;
         }
 
@@ -226,6 +361,12 @@ esp_err_t pb2_uart_bridge_init(void) {
     err = uart_driver_install(PB2_ESP_UART_PORT, 2048, 2048, 0, NULL, 0);
     if (err != ESP_OK) return err;
 
+#ifdef ESP_PLATFORM
+    if (s_shutdown_done_sem == NULL) {
+        s_shutdown_done_sem = xSemaphoreCreateBinary();
+    }
+#endif
+
     if (s_boot_epoch == 0U) {
         s_boot_epoch = derive_non_one_epoch(0xB007U);
     }
@@ -243,6 +384,10 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_configured_preview_rate_hz = 0U;
     s_last_rx_ms = 0ULL;
     s_now_ms = 0ULL;
+    s_pending_geom_active = false;
+    s_pending_geom_retries = 0U;
+    s_shutdown_req_pending = false;
+    s_shutdown_waiting = false;
     s_initialized = true;
     ESP_LOGI(TAG, "UART2 bridge ready: TX=%d RX=%d baud=%d owner=%d",
              PB2_ESP_UART_TX_PIN, PB2_ESP_UART_RX_PIN, CONFIG_PB2_UART_BAUD_RATE, (int)s_adc_owner);
@@ -255,8 +400,15 @@ void pb2_uart_bridge_deinit(void) {
     s_configured_preview_rate_hz = 0U;
     s_loc_cb = NULL;
     s_loc_cb_ctx = NULL;
+    s_pending_geom_active = false;
+    s_shutdown_req_pending = false;
+    s_shutdown_waiting = false;
     s_stats.peer_connected = false;
     s_stats.pb2_shutdown_ready = false;
+    s_stats.pb2_shutdown_writer_error = false;
+    s_stats.pb2_linux_halted = false;
+    s_stats.geometry_acked = false;
+    s_stats.active_geometry_revision = 0U;
 }
 
 void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner) {
@@ -272,6 +424,16 @@ bool pb2_uart_bridge_is_beagle_adc_owner(void) {
     return s_adc_owner == PB2_ADC_OWNER_BEAGLE;
 }
 
+bool pb2_uart_bridge_set_adc_config(uint8_t oversampling_ratio, uint32_t full_scale_mv) {
+    float dummy = 0.0f;
+    if (!convert_raw_adc_to_uv(0, oversampling_ratio, full_scale_mv, &dummy)) {
+        return false;
+    }
+    s_adc_os_ratio = oversampling_ratio;
+    s_adc_full_scale_mv = full_scale_mv;
+    return true;
+}
+
 void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
     if (boot_epoch >= 2U) {
         s_boot_epoch = boot_epoch;
@@ -280,12 +442,18 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
     if (session_epoch >= 2U && session_epoch != s_session_epoch) {
         s_session_epoch = session_epoch;
         s_stats.session_epoch = session_epoch;
+        s_stats.active_geometry_revision = 0U;
+        s_stats.geometry_acked = false;
+        s_pending_geom_active = false;
+        s_cursor = 0ULL;
+        s_configured_preview_rate_hz = 0U;
         s_has_latest_loc = false;
     }
 }
 
 void pb2_uart_bridge_on_disconnect(void) {
     s_stats.peer_connected = false;
+    s_stats.geometry_acked = false;
     /* Do NOT auto-switch adc_owner back to ESP32 on disconnect without explicit confirmation */
 }
 
@@ -294,13 +462,40 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
     if (s_stats.peer_connected && s_last_rx_ms > 0ULL &&
         now_ms > s_last_rx_ms && (now_ms - s_last_rx_ms) > PB2_HEARTBEAT_TIMEOUT_MS) {
         s_stats.peer_connected = false;
+        s_stats.geometry_acked = false;
         s_has_latest_loc = false;
         ++s_stats.heartbeat_timeouts;
+    }
+
+    if (s_initialized && s_pending_geom_active &&
+        now_ms >= s_pending_geom_sent_ms &&
+        (now_ms - s_pending_geom_sent_ms) >= PB2_GEOM_ACK_TIMEOUT_MS) {
+        if (s_pending_geom_retries < PB2_GEOM_MAX_RETRIES) {
+            uint8_t buf[68];
+            uint16_t len = 0U;
+            if (pb2_encode_geometry_update(&s_pending_geom, buf, sizeof(buf), &len) == PB2_PROTO_OK) {
+                uint32_t retry_seq = 0U;
+                if (send_frame_nonblocking_seq(PB2_MSG_GEOMETRY_UPDATE, buf, len, &retry_seq) == ESP_OK) {
+                    s_pending_geom_seq = retry_seq;
+                    ++s_stats.geometry_updates_tx;
+                }
+            }
+            ++s_pending_geom_retries;
+            s_pending_geom_sent_ms = now_ms;
+            ++s_stats.geometry_retries;
+        } else {
+            s_pending_geom_active = false;
+            ++s_stats.geometry_ack_timeouts;
+        }
     }
 }
 
 void pb2_uart_bridge_clear_reconnect_flag(void) {
     s_stats.reconnect_pending_geometry = false;
+}
+
+void pb2_uart_bridge_clear_reconnect_hello_flag(void) {
+    s_stats.reconnect_pending_hello = false;
 }
 
 esp_err_t pb2_uart_bridge_send_hello(void) {
@@ -322,7 +517,7 @@ esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms) {
     const pb2_heartbeat_payload_t hb = {
         .uptime_ms = uptime_ms,
         .rx_frames = (uint32_t)(s_stats.preview_frames_rx + s_stats.localization_results_rx),
-        .dropped_frames = (uint32_t)(s_stats.tx_drops + s_stats.stale_session_drops)
+        .dropped_frames = (uint32_t)(s_stats.tx_drops + s_stats.stale_session_drops + s_stats.stale_geometry_drops)
     };
     uint8_t buf[32];
     uint16_t len = 0U;
@@ -339,9 +534,20 @@ esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom
     uint8_t buf[68];
     uint16_t len = 0U;
     if (pb2_encode_geometry_update(&g, buf, sizeof(buf), &len) != PB2_PROTO_OK) return ESP_FAIL;
-    const esp_err_t err = send_frame_nonblocking(PB2_MSG_GEOMETRY_UPDATE, buf, len);
+
+    s_pending_geom = g;
+    s_pending_geom_retries = 0U;
+    s_pending_geom_sent_ms = s_now_ms;
+    s_pending_geom_active = true;
+    s_stats.geometry_acked = false;
+
+    uint32_t sent_seq = 0U;
+    const esp_err_t err = send_frame_nonblocking_seq(PB2_MSG_GEOMETRY_UPDATE, buf, len, &sent_seq);
     if (err == ESP_OK) {
+        s_pending_geom_seq = sent_seq;
         ++s_stats.geometry_updates_tx;
+    } else {
+        s_pending_geom_seq = 0U;
     }
     return err;
 }
@@ -349,7 +555,88 @@ esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom
 esp_err_t pb2_uart_bridge_send_shutdown_request(void) {
     if (!s_initialized) return ESP_ERR_INVALID_STATE;
     s_stats.pb2_shutdown_ready = false;
-    return send_frame_nonblocking(PB2_MSG_SHUTDOWN_REQUEST, NULL, 0U);
+    s_stats.pb2_shutdown_writer_error = false;
+    s_shutdown_waiting = true;
+    return send_frame_nonblocking_seq(PB2_MSG_SHUTDOWN_REQUEST, NULL, 0U, &s_shutdown_req_seq);
+}
+
+void pb2_uart_bridge_notify_linux_halted(bool halted) {
+    s_stats.pb2_linux_halted = halted;
+    if (halted) {
+        signal_shutdown_waiter();
+    }
+}
+
+bool pb2_uart_bridge_service_pending_shutdown_request(void) {
+    bool do_send = false;
+#ifdef ESP_PLATFORM
+    portENTER_CRITICAL(&s_shutdown_mux);
+    if (s_shutdown_req_pending) {
+        s_shutdown_req_pending = false;
+        do_send = true;
+    }
+    portEXIT_CRITICAL(&s_shutdown_mux);
+#else
+    if (s_shutdown_req_pending) {
+        s_shutdown_req_pending = false;
+        do_send = true;
+    }
+#endif
+    if (do_send) {
+        if (pb2_uart_bridge_send_shutdown_request() != ESP_OK) {
+            s_shutdown_waiting = false;
+            signal_shutdown_waiter();
+        }
+    }
+    return do_send;
+}
+
+esp_err_t pb2_uart_bridge_request_shutdown_via_task(
+    uint32_t timeout_ms,
+    pb2_shutdown_decision_t *out_decision
+) {
+    if (out_decision == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const bool beagle_mode = pb2_uart_bridge_is_beagle_adc_owner();
+    if (!beagle_mode) {
+        *out_decision = pb2_bridge_eval_power_cut_safety(false, false, true, false, false);
+        return ESP_OK;
+    }
+    if (!s_initialized) {
+        *out_decision = pb2_bridge_eval_power_cut_safety(true, false, true, false, true);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+#ifdef ESP_PLATFORM
+    if (s_shutdown_done_sem != NULL) {
+        (void)xSemaphoreTake(s_shutdown_done_sem, 0);
+    }
+    portENTER_CRITICAL(&s_shutdown_mux);
+    s_shutdown_req_pending = true;
+    portEXIT_CRITICAL(&s_shutdown_mux);
+
+    bool timed_out = false;
+    if (s_shutdown_done_sem != NULL) {
+        if (xSemaphoreTake(s_shutdown_done_sem, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+            timed_out = true;
+        }
+    } else {
+        timed_out = true;
+    }
+#else
+    (void)timeout_ms;
+    const bool timed_out = !s_stats.pb2_shutdown_ready && !s_stats.pb2_shutdown_writer_error;
+#endif
+
+    *out_decision = pb2_bridge_eval_power_cut_safety(
+        true,
+        s_stats.pb2_shutdown_ready,
+        !s_stats.pb2_shutdown_writer_error,
+        s_stats.pb2_linux_halted,
+        timed_out
+    );
+    return ESP_OK;
 }
 
 void pb2_uart_bridge_set_localization_callback(pb2_localization_rx_cb_t cb, void *user_ctx) {
@@ -358,7 +645,11 @@ void pb2_uart_bridge_set_localization_callback(pb2_localization_rx_cb_t cb, void
 }
 
 bool pb2_uart_bridge_get_latest_localization(pb2_localization_result_t *out_result) {
-    if (!s_has_latest_loc || s_latest_loc.session_epoch != s_session_epoch || s_latest_loc.valid == 0U) {
+    if (!s_has_latest_loc) {
+        return false;
+    }
+    if (!pb2_bridge_validate_localization_result(
+            &s_latest_loc, s_session_epoch, s_stats.active_geometry_revision)) {
         return false;
     }
     if (out_result != NULL) {
@@ -398,6 +689,8 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
         s_cursor = 0ULL;
         ++s_session_epoch;
         s_stats.session_epoch = s_session_epoch;
+        s_stats.active_geometry_revision = 0U;
+        s_stats.geometry_acked = false;
         s_has_latest_loc = false;
         return ESP_OK;
     }
@@ -469,9 +762,13 @@ void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {
     if (out_stats != NULL) memset(out_stats, 0, sizeof(*out_stats));
 }
 void pb2_uart_bridge_clear_reconnect_flag(void) {}
+void pb2_uart_bridge_clear_reconnect_hello_flag(void) {}
 void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner) { (void)owner; }
 pb2_adc_owner_t pb2_uart_bridge_get_adc_owner(void) { return PB2_ADC_OWNER_ESP32; }
 bool pb2_uart_bridge_is_beagle_adc_owner(void) { return false; }
+bool pb2_uart_bridge_set_adc_config(uint8_t oversampling_ratio, uint32_t full_scale_mv) {
+    (void)oversampling_ratio; (void)full_scale_mv; return false;
+}
 void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
     (void)boot_epoch; (void)session_epoch;
 }
@@ -480,6 +777,18 @@ esp_err_t pb2_uart_bridge_send_hello(void) { return ESP_OK; }
 esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms) { (void)uptime_ms; return ESP_OK; }
 esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom) { (void)geom; return ESP_OK; }
 esp_err_t pb2_uart_bridge_send_shutdown_request(void) { return ESP_OK; }
+void pb2_uart_bridge_notify_linux_halted(bool halted) { (void)halted; }
+esp_err_t pb2_uart_bridge_request_shutdown_via_task(
+    uint32_t timeout_ms,
+    pb2_shutdown_decision_t *out_decision
+) {
+    (void)timeout_ms;
+    if (out_decision != NULL) {
+        *out_decision = pb2_bridge_eval_power_cut_safety(false, false, true, false, false);
+    }
+    return ESP_OK;
+}
+bool pb2_uart_bridge_service_pending_shutdown_request(void) { return false; }
 void pb2_uart_bridge_set_localization_callback(pb2_localization_rx_cb_t cb, void *user_ctx) {
     (void)cb; (void)user_ctx;
 }
