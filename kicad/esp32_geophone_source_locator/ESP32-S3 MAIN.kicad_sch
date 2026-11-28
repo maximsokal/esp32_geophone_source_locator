@@ -685,7 +685,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "PCM_Espressif:ESP32-S3-DevKitC"
+		(symbol "Diploma_Custom:ESP32-S3-DevKitC_5V"
 			(pin_names
 				(offset 1.016)
 			)
@@ -738,7 +738,7 @@
 					)
 				)
 			)
-			(property "Description" "ESP32-S3-DevKitC"
+			(property "Description" "ESP32-S3 DevKitC powered from 5V; onboard 3V3 regulator supplies peripherals; do not apply external 3V3"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -749,7 +749,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_0_0"
+			(symbol "ESP32-S3-DevKitC_5V_0_0"
 				(text "ESP32-S3-DevKitC"
 					(at -12.7 0 0)
 					(effects
@@ -903,7 +903,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_0_1"
+			(symbol "ESP32-S3-DevKitC_5V_0_1"
 				(rectangle
 					(start -22.86 43.18)
 					(end 22.86 -43.18)
@@ -915,7 +915,7 @@
 						(type background)
 					)
 				)
-				(pin power_in line
+				(pin power_out line
 					(at 1.27 45.72 270)
 					(length 2.54)
 					(name "3V3"
@@ -934,7 +934,7 @@
 					)
 				)
 			)
-			(symbol "ESP32-S3-DevKitC_1_1"
+			(symbol "ESP32-S3-DevKitC_5V_1_1"
 				(pin passive line
 					(at 1.27 45.72 270)
 					(length 2.54)
@@ -2687,8 +2687,8 @@
 		)
 	)
 	(no_connect (at 113.03 72.39) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000b"))
-	(global_label "power:+3V3"
-		(shape input)
+	(global_label "+3.3V"
+		(shape output)
 		(at 139.7 49.53 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2710,7 +2710,7 @@
 				(justify left)
 			)
 		)
-		(property "power:+3V3" ""
+		(property "+3.3V" ""
 			(at 139.7 53.3718 0)
 			(hide yes)
 			(show_name no)
@@ -4404,7 +4404,7 @@
 		)
 	)
 	(symbol
-		(lib_id "PCM_Espressif:ESP32-S3-DevKitC")
+		(lib_id "Diploma_Custom:ESP32-S3-DevKitC_5V")
 		(at 138.43 95.25 0)
 		(unit 1)
 		(body_style 1)

@@ -5,7 +5,7 @@
 	(uuid "6e00afba-303c-42fb-b65d-8fed01f2988d")
 	(paper "A4")
 	(lib_symbols
-		(symbol "Analog_ADC:AD7606"
+		(symbol "Diploma_Custom:AD7606_SERIAL"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -56,7 +56,7 @@
 					)
 				)
 			)
-			(property "Description" "8-Channel DAS with 16-Bit, Bipolar Input, Simultaneous Sampling ADC, LQFP-64"
+			(property "Description" "AD7606 fixed serial mode; DB0-6 and DB9-15 inactive, grounded per Rev G pin table; DOUTA/B active outputs"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -89,7 +89,7 @@
 					)
 				)
 			)
-			(symbol "AD7606_1_1"
+			(symbol "AD7606_SERIAL_1_1"
 				(rectangle
 					(start -15.24 43.18)
 					(end 15.24 -43.18)
@@ -371,7 +371,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 40.64 180)
 					(length 2.54)
 					(name "DB0"
@@ -389,7 +389,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 38.1 180)
 					(length 2.54)
 					(name "DB1"
@@ -407,7 +407,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 35.56 180)
 					(length 2.54)
 					(name "DB2"
@@ -425,7 +425,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 33.02 180)
 					(length 2.54)
 					(name "DB3"
@@ -443,7 +443,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 30.48 180)
 					(length 2.54)
 					(name "DB4"
@@ -461,7 +461,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 27.94 180)
 					(length 2.54)
 					(name "DB5"
@@ -479,7 +479,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 25.4 180)
 					(length 2.54)
 					(name "DB6"
@@ -570,7 +570,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 17.78 180)
 					(length 2.54)
 					(name "DB9"
@@ -588,7 +588,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 15.24 180)
 					(length 2.54)
 					(name "DB10"
@@ -606,7 +606,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 12.7 180)
 					(length 2.54)
 					(name "DB11"
@@ -624,7 +624,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 10.16 180)
 					(length 2.54)
 					(name "DB12"
@@ -642,7 +642,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 17.78 7.62 180)
 					(length 2.54)
 					(name "DB13"
@@ -660,7 +660,7 @@
 						)
 					)
 				)
-				(pin bidirectional line
+				(pin passive line
 					(at 17.78 5.08 180)
 					(length 2.54)
 					(name "DB14/HBEN"
@@ -678,7 +678,7 @@
 						)
 					)
 				)
-				(pin bidirectional line
+				(pin passive line
 					(at 17.78 2.54 180)
 					(length 2.54)
 					(name "DB15/BYTE_SEL"
@@ -4686,7 +4686,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Analog_ADC:AD7606")
+		(lib_id "Diploma_Custom:AD7606_SERIAL")
 		(at 149.86 86.36 0)
 		(unit 1)
 		(body_style 1)
@@ -5774,4 +5774,6 @@
 
 	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000003"))
 	(text "Open PocketBeagle2_A1 (page 3)" (at 15.24 17.78 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#3")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000004"))
+
+	(text "SERIAL ONLY: DB0-6 and DB9-15 grounded per AD7606 Rev G. Do not use this symbol for parallel mode." (at 23.495 164.465 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000001"))
 )

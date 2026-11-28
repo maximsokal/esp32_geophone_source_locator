@@ -1058,7 +1058,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at 1.27 -11.43 90)
 					(length 2.54)
 					(name "VOUT-"
@@ -1076,7 +1076,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at 3.81 12.7 270)
 					(length 2.54)
 					(name "VIN-"
@@ -2866,7 +2866,124 @@
 			)
 			(embedded_fonts no)
 		)
-	)
+	
+	(symbol "power:PWR_FLAG"
+			(power global)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(in_pos_files yes)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "#FLG"
+				(at 0 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "PWR_FLAG"
+				(at 0 3.81 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Special symbol for telling ERC where power comes from"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "flag power"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_0"
+				(pin power_out line
+					(at 0 0 90)
+					(length 0)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "PWR_FLAG_0_1"
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 1.27) (xy -1.016 1.905) (xy 0 2.54) (xy 1.016 1.905) (xy 0 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+)
+
 	(rectangle
 		(start 19.05 125.095)
 		(end 114.3 191.135)
@@ -4200,7 +4317,7 @@
 			)
 		)
 	)
-	(global_label "SPI_MOSI"
+	(global_label "SPI_MISO"
 		(shape tri_state)
 		(at 99.06 101.6 270)
 		(fields_autoplaced yes)
@@ -4223,7 +4340,7 @@
 				(justify right)
 			)
 		)
-		(property "SPI_MOSI" ""
+		(property "SPI_MISO" ""
 			(at 102.9018 101.6 90)
 			(hide yes)
 			(show_name no)
@@ -8537,4 +8654,9 @@
 	(embedded_fonts no)
 
 	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000005"))
+
+	(symbol (lib_id "power:PWR_FLAG") (at 176.53 52.07 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000002") (property "Reference" "#FLG101" (at 176.53 49.53 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 48.26 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000003")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG101") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 173.99 40.64 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000004") (property "Reference" "#FLG102" (at 173.99 38.1 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 173.99 36.83 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000005")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG102") (unit 1)))))
+	(symbol (lib_id "power:PWR_FLAG") (at 176.53 92.71 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000006") (property "Reference" "#FLG103" (at 176.53 90.16999999999999 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 88.89999999999999 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000007")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG103") (unit 1)))))
+	(text "PWR_FLAG: measured supply rails after INA3221 shunts; UPS output supplies Pololu VIN." (at 15.24 181.61 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000008"))
 )
