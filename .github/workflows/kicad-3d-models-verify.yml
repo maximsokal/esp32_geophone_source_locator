@@ -18,6 +18,7 @@ jobs:
         run: |
           python3 kicad/esp32_geophone_source_locator/verify_model_catalog.py
           node kicad/esp32_geophone_source_locator/generate_model_recipes.mjs --check
+          python3 -m unittest discover -s kicad/esp32_geophone_source_locator -p test_activate_vendor_models.py
       - name: Verify schematic and export the actual mechanical board
         shell: bash
         run: |

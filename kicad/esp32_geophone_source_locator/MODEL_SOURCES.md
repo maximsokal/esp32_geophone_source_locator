@@ -47,3 +47,7 @@ Exact purchased products: AOC940 UPS (89 x 42 mm PCB outline, holder height pend
 ## External components and package samples
 
 Added unmodified official KiCad STEP models with upstream blob IDs and license: 5 mm LED, DIN0207 axial resistor, and 0805 capacitor/resistor/LED. 19 LED and 19 resistor instances are package candidates (actual external package unconfirmed); the three 0805 samples are not additional physical parts. Current catalog: 27 types and 84 placements, including 3 package samples. No manufactured PCB or enclosure fit claim.
+
+## Original vendor STEP handoff
+
+See [local STEP instructions](3dmodels/vendor/README.md). Generated fallbacks remain intact until activation. ESP32 base retains 54 bodies without three RF placeholders. EVT is approved for visual use, not exact A1 fit. Initial offsets are provisional.

@@ -1315,7 +1315,8 @@
     "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
     "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",
     "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs.",
-    "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance."
+    "19 status LED and 19 resistor positions shown as physical-package candidates; three assigned 0805 library shapes are illustrative samples only. No inferred wiring or external BOM acceptance.",
+    "Local vendor activation via activate_vendor_models.py. EVT approved for visual substitution, not A1 clearance. ESP32 base has 54 bodies; original RF module overlays base instead of generated RF placeholders."
   ],
   "carrier": {
     "xmin": 10,
@@ -1327,12 +1328,12 @@
     {
       "item": "Pololu 2808",
       "url": "https://www.pololu.com/product/2808/resources",
-      "status": "Original direct STEP URL https://www.pololu.com/file/0J1308/mini-pushbutton-power-switch-with-reverse-voltage-protection.step confirmed on manufacturer resources; no bytes or redistribution license verified. Detailed generated candidate retained."
+      "status": "User downloaded STEP; local activation prepared."
     },
     {
       "item": "PocketBeagle 2 A1",
       "url": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/02-quick-start.html",
-      "status": "Official mirror https://github.com/beagleboard/pocketbeagle-2 contains only old EVT STEP design/old/pocketbeagle2_v03_21_EVT.stp and old v07 FreeCAD file. RevA Allegro board and dimension PDF exist. No A1 STEP confirmed; detailed generated candidate retained."
+      "status": "User approved EVT visual substitute; local path and direct download ready."
     },
     {
       "item": "XIAO nRF54L15",
@@ -1342,7 +1343,7 @@
     {
       "item": "ESP32-S3 DevKitC",
       "url": "https://www.espressif.com/en/support/download/documents/development-board",
-      "status": "Generated body and 44 contact positions from official local footprint. Official N16R8 assembled STEP not acquired; actual module revision pending."
+      "status": "Official WROOM-1 direct download and local activation prepared; replaces only RF module."
     }
   ]
 }
