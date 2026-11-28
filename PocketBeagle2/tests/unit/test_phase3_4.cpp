@@ -97,6 +97,12 @@ void test_pru_ring_consumer_blocks_and_wraparound() {
     pb2::acquisition::PruRingConsumer consumer(mem.get());
     CHECK(consumer.is_valid());
 
+    /* Old v2 PBR2 ABI must be rejected */
+    shm->version = 2U;
+    CHECK(!consumer.is_valid());
+    shm->version = PB2_PRU_RING_VERSION;
+    CHECK(consumer.is_valid());
+
     // Push 100 blocks (> 64 ring capacity) in batches to test wraparound & gap flag
     constexpr std::uint32_t kTotalBlocks = 100U;
     std::uint64_t next_sample = 0;

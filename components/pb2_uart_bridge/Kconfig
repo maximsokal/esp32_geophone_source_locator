@@ -32,4 +32,13 @@ menu "PocketBeagle 2 UART Bridge (Phase 2)"
         default 125
         range 25 250
 
+    config PB2_ADC_OWNER_BEAGLE
+        bool "PocketBeagle 2 owns physical AD7606 (disable ESP32 local AD7606)"
+        depends on PB2_UART_BRIDGE_ENABLE
+        default n
+        help
+            When enabled, PRU1 on PocketBeagle 2 owns the AD7606 bus and ESP32
+            must not drive CONVST/RESET/CS#/SCLK. When disabled, ESP32 keeps
+            standalone ownership of AD7606.
+
 endmenu

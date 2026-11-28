@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 #define PB2_PRU_RING_MAGIC        0x50425232U /* 'PBR2' */
-#define PB2_PRU_RING_VERSION      2U
+#define PB2_PRU_RING_VERSION      3U
 #define PB2_PRU_CHANNEL_COUNT     4U
 #define PB2_PRU_BLOCK_FRAMES      16U
 #define PB2_PRU_BLOCK_CAPACITY    64U /* 64 * 16 = 1024 frames in 32 KB ICSS_SHARED */
@@ -84,7 +84,7 @@ typedef struct {
 
     volatile uint32_t write_block_idx;
     volatile uint32_t read_block_idx;
-    uint32_t reserved_pad0; /* Align uint64_t fields to 8 bytes on both clpru and ARM64 */
+    volatile uint32_t adc_read_errors; /* v3: count of ADC read errors (e.g. BUSY fell in read), separate from ring overrun */
     volatile uint64_t total_frames;
     volatile uint64_t dropped_frames;
     volatile uint64_t overrun_count;

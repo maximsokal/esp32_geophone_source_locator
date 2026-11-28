@@ -11,6 +11,7 @@
 #include "ina3221_monitor.h"
 #include "nrf_emergency_stop_monitor.h"
 #include "nrf_topology_service.h"
+#include "pb2_uart_bridge.h"
 #include "sdkconfig.h"
 
 #if CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE
@@ -107,6 +108,36 @@ static void app_main_report_topology_inventory(esp_err_t topology_start_err)
 }
 
 
+#if CONFIG_PB2_UART_BRIDGE_ENABLE
+static void pb2_bridge_on_localization(const pb2_localization_result_t *res, void *ctx)
+{
+    (void)ctx;
+    if (res == NULL || res->valid == 0U) {
+        return;
+    }
+    /* Publish PB2 localization summary into existing device_status state provider */
+    (void)device_status_set_pod_local_position(0U, res->source_x_m, res->source_y_m, true);
+    ESP_LOGI(TAG, "PB2_LOC epoch=%lu pos=(%.2f, %.2f, %.2f)m rms=%.1fus",
+             (unsigned long)res->session_epoch,
+             res->source_x_m, res->source_y_m, res->source_z_m, res->rms_residual_us);
+}
+
+static void pb2_uart_bridge_task(void *arg)
+{
+    (void)arg;
+    (void)pb2_uart_bridge_send_hello();
+    uint32_t hb_ticks = 0U;
+    for (;;) {
+        (void)pb2_uart_bridge_poll_once();
+        if (++hb_ticks >= 50U) {
+            hb_ticks = 0U;
+            (void)pb2_uart_bridge_send_heartbeat((uint64_t)(xTaskGetTickCount() * portTICK_PERIOD_MS));
+        }
+        vTaskDelay(pdMS_TO_TICKS(20U));
+    }
+}
+#endif
+
 void app_main(void)
 {
     ESP_ERROR_CHECK(board_gpio_isr_service_install());
@@ -186,6 +217,17 @@ void app_main(void)
 #endif
 
     app_main_report_topology_inventory(topology_err);
+
+#if CONFIG_PB2_UART_BRIDGE_ENABLE
+    if (pb2_uart_bridge_init() == ESP_OK) {
+        pb2_uart_bridge_set_localization_callback(pb2_bridge_on_localization, NULL);
+        if (xTaskCreate(pb2_uart_bridge_task, "pb2_uart_bridge", 4096U, NULL, 3, NULL) != pdPASS) {
+            ESP_LOGW(TAG, "Failed to start pb2_uart_bridge task");
+        }
+    } else {
+        ESP_LOGW(TAG, "pb2_uart_bridge_init failed; continuing standalone");
+    }
+#endif
 
     app_shutdown_wait_and_run();
 }

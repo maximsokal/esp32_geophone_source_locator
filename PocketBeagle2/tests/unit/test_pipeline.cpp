@@ -562,7 +562,7 @@ void test_pru_ring_overflow_accounting() {
     shm.sample_rate_hz = 20000U;
     shm.session_epoch = 77U;
 
-    /* Simulate Linux consumer stall: PRU wrapped ring, dropped 20 blocks (320 frames) */
+    /* Simulate Linux consumer stall: PRU wrapped ring, dropped 40 frames + 3 ADC read errors */
     constexpr std::uint32_t kSurvivingBlocks = 60U;
     for (std::uint32_t b = 0; b < kSurvivingBlocks; ++b) {
         pb2_pru_block_t blk{};
@@ -573,8 +573,9 @@ void test_pru_ring_overflow_accounting() {
     }
     shm.write_block_idx = kSurvivingBlocks;
     shm.read_block_idx = 0U;
-    shm.dropped_frames = 20ULL * PB2_PRU_BLOCK_FRAMES;
-    shm.overrun_count = 20ULL;
+    shm.adc_read_errors = 3U;
+    shm.overrun_count = 40ULL;
+    shm.dropped_frames = 43ULL;
     shm.total_frames = static_cast<std::uint64_t>(kSurvivingBlocks) * PB2_PRU_BLOCK_FRAMES;
 
     const std::string dump_path = "/tmp/pb2_pru_overflow_shm.bin";
@@ -597,13 +598,107 @@ void test_pru_ring_overflow_accounting() {
     pb2::runtime::RuntimePipeline pipe(cfg);
     std::atomic<bool> stop{false};
     const auto rep = pipe.run(stop);
-    P_CHECK(rep.pru_ring_overflow_dropped > 0U);
+    P_CHECK(rep.pru_adc_dropped == 3U);
+    P_CHECK(rep.pru_ring_overflow_dropped == 40U);
+    P_CHECK(rep.dropped_frames == 43U);
+    P_CHECK(rep.pru_scheduled_samples == (rep.frames_acquired + rep.pru_missed_deadlines + rep.pru_adc_dropped + rep.pru_ring_overflow_dropped));
     P_CHECK(rep.writer_queue_dropped == 0U);
     P_CHECK(rep.frames_acquired == rep.frames_written);
     P_CHECK(rep.degraded);
     P_CHECK(!rep.ok);
     std::remove(dump_path.c_str());
     std::remove(rec_path.c_str());
+}
+
+void test_probed_iep_differs_and_empty_ring_shutdown() {
+    /* 1. Probed IEP (250 MHz) differs from configured (200 MHz) and is passed to start_acquisition */
+    const std::string clk_root = "/tmp/pb2_test_clk_diff_iep";
+    const std::string shm_path = "/tmp/pb2_test_iep_live_shm.bin";
+    P_CHECK(std::system(("mkdir -p " + clk_root + "/pruss_coreclk_mux " + clk_root + "/pruss_iepclk_mux").c_str()) == 0);
+    {
+        std::ofstream f1(clk_root + "/pruss_coreclk_mux/clk_rate");
+        f1 << "200000000\n";
+        std::ofstream f2(clk_root + "/pruss_iepclk_mux/clk_rate");
+        f2 << "250000000\n";
+    }
+    const auto probed = pb2::hardware::probe_hardware_pru_iep_clocks(clk_root);
+    P_CHECK(probed.valid);
+    P_CHECK(probed.iep_clock_hz == 250000000U);
+    P_CHECK(std::system(("rm -rf " + clk_root).c_str()) == 0);
+
+    /* 2. SHUTDOWN_REQUEST received while PRU acquisition ring is empty */
+    int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
+    P_CHECK(pty_master >= 0);
+    P_CHECK(::grantpt(pty_master) == 0);
+    P_CHECK(::unlockpt(pty_master) == 0);
+    const char* slave = ::ptsname(pty_master);
+    P_CHECK(slave != nullptr);
+
+    std::remove(shm_path.c_str());
+    {
+        pb2_pru_shared_t init{};
+        init.magic = PB2_PRU_RING_MAGIC;
+        init.version = PB2_PRU_RING_VERSION;
+        init.channel_count = PB2_PRU_CHANNEL_COUNT;
+        init.state = PB2_PRU_STATE_IDLE;
+        std::ofstream ofs(shm_path, std::ios::binary);
+        ofs.write(reinterpret_cast<const char*>(&init), sizeof(init));
+    }
+
+    std::atomic<bool> sim_done{false};
+    std::thread pru_sim([&]() {
+        pb2::acquisition::PruSharedMemory mem;
+        P_CHECK(mem.open_file(shm_path, true));
+        auto* s = mem.get();
+        std::uint32_t acked = 0U;
+        while (!sim_done.load(std::memory_order_acquire)) {
+            const std::uint32_t seq = __atomic_load_n(&s->cmd_seq, __ATOMIC_ACQUIRE);
+            if (seq != acked) {
+                const std::uint32_t cmd = s->cmd;
+                if (cmd == PB2_PRU_CMD_CONFIGURE) {
+                    P_CHECK(s->iep_clock_hz == 250000000U); /* Must receive probed IEP, not default 200M */
+                    s->state = PB2_PRU_STATE_CONFIGURED;
+                } else if (cmd == PB2_PRU_CMD_ARM) {
+                    s->state = PB2_PRU_STATE_ARMED;
+                } else if (cmd == PB2_PRU_CMD_START) {
+                    s->state = PB2_PRU_STATE_ACQUIRING;
+                } else if (cmd == PB2_PRU_CMD_STOP) {
+                    s->state = PB2_PRU_STATE_STOPPED;
+                }
+                __atomic_store_n(&s->last_cmd_ack, seq, __ATOMIC_RELEASE);
+                acked = seq;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    });
+
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+    cfg.pru_path = shm_path;
+    cfg.pru_clock_hz = 200000000U;
+    cfg.iep_clock_hz = 250000000U; /* Simulates probed IEP != default 200 MHz */
+    cfg.uart_device = slave;
+    cfg.max_frames = 0U;
+
+    /* Send SHUTDOWN_REQUEST when ring is completely empty (0 frames) */
+    pb2_frame_header_t sreq{PB2_PROTO_VERSION, PB2_MSG_SHUTDOWN_REQUEST, 0U, 1U, 7U, 11U, 0U};
+    std::uint8_t wire[PB2_PROTO_MAX_COBS_BYTES]{};
+    size_t wlen = 0U;
+    P_CHECK(pb2_wire_encode(&sreq, nullptr, wire, sizeof(wire), &wlen) == PB2_PROTO_OK);
+    P_CHECK(::write(pty_master, wire, wlen) == static_cast<ssize_t>(wlen));
+
+    std::atomic<bool> stop{false};
+    pb2::runtime::RuntimePipeline pipe(cfg);
+    const auto rep = pipe.run(stop);
+    sim_done.store(true, std::memory_order_release);
+    pru_sim.join();
+
+    P_CHECK(rep.ok);
+    P_CHECK(rep.frames_acquired == 0U);
+    P_CHECK(rep.shutdown_ready_sent);
+    P_CHECK(rep.shutdown_state == pb2::power::ShutdownState::SyncFilesystem);
+    ::close(pty_master);
+    std::remove(shm_path.c_str());
 }
 
 } // namespace
@@ -617,6 +712,7 @@ int main() {
     test_safe_shutdown_order_and_duplicate_request();
     test_geometry_required_and_golden_localization_fixture();
     test_pru_ring_overflow_accounting();
+    test_probed_iep_differs_and_empty_ring_shutdown();
     std::printf("pb2_pipeline_tests: ALL PASSED\n");
     return 0;
 }

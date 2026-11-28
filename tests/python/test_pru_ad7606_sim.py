@@ -246,9 +246,11 @@ def test_pru1_elf_fault_injection_busy_fell_in_read() -> None:
     sim.step("pru1", count=6_000)
     assert _send_cmd(sim, 4, 4, max_steps=10_000) == 5  # STOPPED
     hw_err = struct.unpack("<I", _mem_read(sim, SHM_ADDR + OFF_HW_ERR, 4))[0]
+    adc_read_errors = struct.unpack("<I", _mem_read(sim, SHM_ADDR + 60, 4))[0]
     dropped = struct.unpack("<Q", _mem_read(sim, SHM_ADDR + OFF_DROPPED, 8))[0]
     assert hw_err & 0x0008  # PB2_PRU_ERR_BUSY_FELL_IN_READ
-    assert dropped >= 1
+    assert adc_read_errors >= 1
+    assert dropped >= adc_read_errors
     assert len(adc.faults()) >= 1
 
 
@@ -330,9 +332,11 @@ def test_pru1_elf_busy_fell_in_read_closes_block_and_recovers() -> None:
     assert _send_cmd(sim, 4, 4, max_steps=10_000) == 5
 
     hw_err = struct.unpack("<I", _mem_read(sim, SHM_ADDR + OFF_HW_ERR, 4))[0]
+    adc_read_errors = struct.unpack("<I", _mem_read(sim, SHM_ADDR + 60, 4))[0]
     dropped = struct.unpack("<Q", _mem_read(sim, SHM_ADDR + OFF_DROPPED, 8))[0]
     assert hw_err & 0x0008  # PB2_PRU_ERR_BUSY_FELL_IN_READ
-    assert dropped >= 1
+    assert adc_read_errors >= 1
+    assert dropped >= adc_read_errors
 
     blocks = _read_all_blocks(sim)
     assert len(blocks) >= 2, f"Expected pre-gap and post-gap blocks, got {len(blocks)}"

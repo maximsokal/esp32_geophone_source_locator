@@ -33,5 +33,6 @@ idf_component_register(
         esp_timer
         seismic_buffer
         seismic_test_generator
+        pb2_uart_bridge
         log
 )

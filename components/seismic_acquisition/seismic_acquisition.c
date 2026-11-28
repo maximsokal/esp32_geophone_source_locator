@@ -1,5 +1,7 @@
 #include "seismic_acquisition.h"
 
+#include "pb2_uart_bridge.h"
+
 #include <stdatomic.h>
 #include <string.h>
 
@@ -146,7 +148,7 @@ esp_err_t seismic_acquisition_init(void)
 
 static esp_err_t seismic_acquisition_start_locked(void)
 {
-    if (s_shutdown) {
+    if (s_shutdown || pb2_uart_bridge_is_beagle_adc_owner()) {
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -226,7 +228,7 @@ esp_err_t seismic_acquisition_start(void)
 
 static esp_err_t seismic_acquisition_probe_locked(void)
 {
-    if (s_shutdown) return ESP_ERR_INVALID_STATE;
+    if (s_shutdown || pb2_uart_bridge_is_beagle_adc_owner()) return ESP_ERR_INVALID_STATE;
     if (atomic_load_explicit(&s_running, memory_order_acquire)) return ESP_OK;
     const seismic_source_driver_t *driver = seismic_driver();
     const esp_err_t err = driver->probe != NULL ? driver->probe() : ESP_OK;

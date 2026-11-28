@@ -69,6 +69,7 @@ idf_component_register(
         seismic_buffer
         seismic_acquisition
         seismic_recorder
+        pb2_uart_bridge
         localization
         localization_job
         wifi_manager

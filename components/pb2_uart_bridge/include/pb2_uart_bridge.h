@@ -4,24 +4,62 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "pb2_protocol.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+typedef enum {
+    PB2_ADC_OWNER_NONE   = 0,
+    PB2_ADC_OWNER_ESP32  = 1,
+    PB2_ADC_OWNER_BEAGLE = 2
+} pb2_adc_owner_t;
+
 typedef struct {
     bool enabled;
+    bool peer_connected;
+    bool pb2_shutdown_ready;
+    pb2_adc_owner_t adc_owner;
     uint32_t baud_rate;
+    uint32_t boot_epoch;
     uint32_t session_epoch;
     uint64_t preview_blocks_tx;
     uint64_t preview_frames_tx;
+    uint64_t preview_blocks_rx;
+    uint64_t preview_frames_rx;
+    uint64_t localization_results_rx;
+    uint64_t geometry_updates_tx;
     uint64_t tx_drops;
     uint64_t buffer_gaps;
+    uint64_t stale_session_drops;
 } pb2_uart_bridge_stats_t;
 
+typedef void (*pb2_localization_rx_cb_t)(const pb2_localization_result_t *result, void *user_ctx);
+
 esp_err_t pb2_uart_bridge_init(void);
+void pb2_uart_bridge_deinit(void);
 esp_err_t pb2_uart_bridge_poll_once(void);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
+
+/* Explicit single-ADC-owner control (does not auto-grab on disconnect) */
+void pb2_uart_bridge_set_adc_owner(pb2_adc_owner_t owner);
+pb2_adc_owner_t pb2_uart_bridge_get_adc_owner(void);
+bool pb2_uart_bridge_is_beagle_adc_owner(void);
+
+/* Coordinated session/boot epochs & disconnect notification */
+void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch);
+void pb2_uart_bridge_on_disconnect(void);
+
+/* Non-blocking control & geometry TX */
+esp_err_t pb2_uart_bridge_send_hello(void);
+esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms);
+esp_err_t pb2_uart_bridge_send_geometry_update(const pb2_geometry_update_t *geom);
+esp_err_t pb2_uart_bridge_send_shutdown_request(void);
+
+/* Localization result state & callback registration */
+void pb2_uart_bridge_set_localization_callback(pb2_localization_rx_cb_t cb, void *user_ctx);
+bool pb2_uart_bridge_get_latest_localization(pb2_localization_result_t *out_result);
 
 #ifdef __cplusplus
 }

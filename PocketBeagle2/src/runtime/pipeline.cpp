@@ -191,6 +191,14 @@ void RuntimePipeline::push_preview(const pb2::acquisition::SampleFrame* frames, 
     }
 }
 
+void RuntimePipeline::reset_dsp_windows() noexcept {
+    for (auto& w : dsp_windows_) {
+        w.clear();
+    }
+    has_last_sample_idx_ = false;
+    expected_next_sample_idx_ = 0U;
+}
+
 std::size_t RuntimePipeline::compute_dsp_window_samples() const noexcept {
     /* noise_window_samples (64) + trigger_window_samples (16) + 16 margin */
     constexpr std::size_t kMinAlgorithmSamples = 96U;
@@ -231,6 +239,13 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
     const std::size_t max_dsp_window = compute_dsp_window_samples();
     report.dsp_window_samples = max_dsp_window;
     for (std::size_t i = 0; i < count; ++i) {
+        const bool gap = ((frames[i].flags & PB2_PRU_BLK_FLAG_GAP_BEFORE) != 0U) ||
+                         (has_last_sample_idx_ && frames[i].source_sample_index != expected_next_sample_idx_);
+        if (gap) {
+            reset_dsp_windows();
+        }
+        has_last_sample_idx_ = true;
+        expected_next_sample_idx_ = frames[i].source_sample_index + 1ULL;
         for (std::size_t ch = 0; ch < 4U; ++ch) {
             dsp_windows_[ch].push_back(static_cast<float>(frames[i].channels[ch]));
         }
@@ -382,9 +397,11 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
             }
             if (is_valid_geometry(gcfg)) {
                 active_geometry_ = gcfg;
+                reset_dsp_windows();
                 send_ack(0U);
             } else {
                 active_geometry_.valid = false;
+                reset_dsp_windows();
                 send_ack(1U);
             }
         } else {
@@ -464,6 +481,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
 
     /* Hardware PRU backends (PruUio, PruDevMem) must probe real Linux PRU/IEP clocks.
        Virtual/simulator backends (Mock, PruSnapshotFile, PruLiveFile) use explicit config clocks. */
+    std::uint32_t validated_iep_clock_hz = cfg_.iep_clock_hz;
     if (cfg_.source_kind == PipelineSourceKind::PruUio ||
         cfg_.source_kind == PipelineSourceKind::PruDevMem) {
         const auto clk = pb2::hardware::probe_hardware_pru_iep_clocks(cfg_.clk_debug_root);
@@ -473,6 +491,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
+        validated_iep_clock_hz = clk.iep_clock_hz;
     } else {
         const auto clk = pb2::hardware::validate_pru_iep_clocks(cfg_.pru_clock_hz, cfg_.iep_clock_hz);
         if (!clk.valid) {
@@ -481,6 +500,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
+        validated_iep_clock_hz = clk.iep_clock_hz;
     }
 
     pb2::storage::GeoseisV2Writer writer;
@@ -601,15 +621,16 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             return report;
         }
 
-        if (shm.get()->session_epoch != 0U) {
+        if (shm.get()->session_epoch != 0U && shm.get()->session_epoch != active_session_epoch_) {
             active_session_epoch_ = shm.get()->session_epoch;
             report.active_session_epoch = active_session_epoch_;
+            reset_dsp_windows();
         }
 
         if (is_live) {
             if (!consumer.start_acquisition(cfg_.sample_rate_hz,
                                             cfg_.profile,
-                                            cfg_.iep_clock_hz,
+                                            validated_iep_clock_hz,
                                             active_session_epoch_,
                                             cfg_.pru_cmd_timeout_ms)) {
                 report.error_message = "PRU lifecycle CONFIGURE->ARM->START failed";
@@ -631,6 +652,11 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                     break;
                 }
             } else {
+                if (uart.is_open()) {
+                    (void)uart.poll_once(0, [&](const pb2_frame_header_t& rx_hdr, const uint8_t* rx_payload) {
+                        handle_uart_rx_frame(uart, rx_hdr, rx_payload, remote_stop);
+                    });
+                }
                 if (!is_live) {
                     break;
                 }
@@ -655,13 +681,14 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::AcquisitionStopped);
 
         const auto pstats = consumer.snapshot_stats();
-        report.pru_scheduled_samples = shm.get()->total_frames + pstats.missed_deadlines;
+        report.pru_scheduled_samples =
+            shm.get()->total_frames + pstats.missed_deadlines + pstats.adc_read_errors + pstats.overrun_count;
         report.pru_missed_deadlines = pstats.missed_deadlines;
-        report.pru_adc_dropped = (pstats.hw_error_flags & PB2_PRU_ERR_BUSY_FELL_IN_READ) ? 1U : 0U;
-        report.pru_ring_overflow_dropped = pstats.dropped_frames;
-        report.dropped_frames += pstats.dropped_frames;
+        report.pru_adc_dropped = pstats.adc_read_errors;
+        report.pru_ring_overflow_dropped = pstats.overrun_count;
+        report.dropped_frames = report.writer_queue_dropped + pstats.overrun_count + pstats.adc_read_errors;
         report.gap_blocks = pstats.gap_blocks;
-        if (pstats.dropped_frames > 0U || pstats.missed_deadlines > 0U || pstats.overrun_count > 0U) {
+        if (pstats.overrun_count > 0U || pstats.adc_read_errors > 0U || pstats.missed_deadlines > 0U) {
             report.degraded = true;
         }
     }
@@ -705,17 +732,13 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         if (!uart.enqueue_frame(rdy, nullptr)) {
             report.error_message = "UART TX queue rejected SHUTDOWN_READY";
             shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
+        } else if (!uart.drain_tx(200U, [&](const pb2_frame_header_t& rx_hdr, const uint8_t* rx_payload) {
+                       handle_uart_rx_frame(uart, rx_hdr, rx_payload, remote_stop);
+                   })) {
+            report.error_message = "UART TX failed to drain SHUTDOWN_READY";
+            shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
         } else {
-            const auto tx_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
-            while (uart.pending_tx_frames() > 0U && std::chrono::steady_clock::now() < tx_deadline) {
-                (void)uart.poll_once(10, [&](const pb2_frame_header_t&, const uint8_t*) {});
-            }
-            if (uart.pending_tx_frames() > 0U) {
-                report.error_message = "UART TX failed to flush SHUTDOWN_READY";
-                shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
-            } else {
-                report.shutdown_ready_sent = true;
-            }
+            report.shutdown_ready_sent = true;
         }
     }
 

@@ -17,6 +17,7 @@ struct PruDrainStats {
     std::uint64_t jitter_warn_blocks = 0;
     std::uint64_t overrun_count = 0;
     std::uint64_t dropped_frames = 0;
+    std::uint64_t adc_read_errors = 0;
     std::uint64_t missed_deadlines = 0;
     std::uint32_t max_jitter_ticks = 0;
     std::uint32_t hw_error_flags = 0;

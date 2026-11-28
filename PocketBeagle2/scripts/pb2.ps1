@@ -374,8 +374,23 @@ echo "Compiled & staged /lib/firmware/overlays/pb2-a1-ad7606-uart2.dtbo (require
                 Write-Host "KiCad CLI not found at $kicadCli; skipping local ERC check." -ForegroundColor Yellow
             }
 
-            Write-Host "=== 8/9 ESP32-S3 Firmware Build Verification ===" -ForegroundColor Cyan
+            Write-Host "=== 8/9 ESP32-S3 Firmware Builds (BRIDGE=n & BRIDGE=y) ===" -ForegroundColor Cyan
             python tools/run_local_verify.py --scope firmware
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            $bridgeBuildDir = Join-Path $repoRoot ".test-build\esp32-pb2-bridge"
+            $bridgeSdkconfig = Join-Path $bridgeBuildDir "sdkconfig"
+            New-Item -ItemType Directory -Force $bridgeBuildDir | Out-Null
+            $sdkLines = Get-Content (Join-Path $repoRoot "sdkconfig") | Where-Object { $_ -notmatch "CONFIG_PB2_UART_BRIDGE_ENABLE|CONFIG_PB2_ADC_OWNER_BEAGLE|CONFIG_PB2_UART_" }
+            $sdkLines += @(
+                "CONFIG_PB2_UART_BRIDGE_ENABLE=y"
+                "CONFIG_PB2_UART_PROFILE_DEVKITC_V1_1=y"
+                "CONFIG_PB2_UART_BAUD_RATE=115200"
+                "CONFIG_PB2_UART_PREVIEW_TARGET_HZ=125"
+                "CONFIG_PB2_ADC_OWNER_BEAGLE=y"
+            )
+            $sdkLines | Set-Content -Encoding Ascii $bridgeSdkconfig
+            powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot "tools\run_idf.ps1") -Action build -ProjectPath $repoRoot -BuildDir ".test-build\esp32-pb2-bridge" -Sdkconfig $bridgeSdkconfig -Jobs 2
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
             Write-Host "=== 9/9 ast-grep Verification ===" -ForegroundColor Cyan

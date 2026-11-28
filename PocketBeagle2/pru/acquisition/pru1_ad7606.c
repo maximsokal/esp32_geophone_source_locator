@@ -264,6 +264,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
                 /* Verify BUSY remained HIGH through CS_N rising edge */
                 if ((__R31 & PIN_BUSY) == 0U) {
                     shm->hw_error_flags |= PB2_PRU_ERR_BUSY_FELL_IN_READ;
+                    shm->adc_read_errors++;
                     shm->dropped_frames++;
                     flush_block(shm, &acc);
                     acc.gap_pending = 1U;
@@ -345,6 +346,7 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
     shm->dropped_frames = 0ULL;
     shm->overrun_count = 0ULL;
     shm->missed_deadlines = 0ULL;
+    shm->adc_read_errors = 0U;
     shm->max_jitter_ticks = 0U;
     shm->hw_error_flags = 0U;
 
@@ -392,6 +394,7 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
                 shm->dropped_frames = 0ULL;
                 shm->overrun_count = 0ULL;
                 shm->missed_deadlines = 0ULL;
+                shm->adc_read_errors = 0U;
                 shm->max_jitter_ticks = 0U;
                 shm->hw_error_flags = PB2_PRU_ERR_NONE;
                 shm->state = PB2_PRU_STATE_ARMED;

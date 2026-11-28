@@ -126,6 +126,7 @@ public:
 
 private:
     void push_preview(const pb2::acquisition::SampleFrame* frames, std::size_t count);
+    void reset_dsp_windows() noexcept;
     std::size_t compute_dsp_window_samples() const noexcept;
     void run_dsp_window(const pb2::acquisition::SampleFrame* frames,
                         std::size_t count,
@@ -141,6 +142,8 @@ private:
     std::uint32_t active_boot_epoch_ = 0U;
     std::uint32_t active_session_epoch_ = 0U;
     bool shutdown_via_uart_ = false;
+    bool has_last_sample_idx_ = false;
+    std::uint64_t expected_next_sample_idx_ = 0U;
     std::deque<pb2::acquisition::SampleFrame> preview_ring_;
     std::array<std::vector<float>, 4> dsp_windows_;
     std::uint32_t uart_seq_ = 1U;

@@ -1,9 +1,12 @@
 #include "pb2/transport/uart_transport.hpp"
 
 #include <cerrno>
+#include <chrono>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/ioctl.h>
 #include <termios.h>
+#include <thread>
 #include <unistd.h>
 
 namespace pb2::transport {
@@ -229,6 +232,35 @@ bool UartTransport::poll_once(int timeout_ms, const FrameCallback& on_frame) {
     }
 
     return true;
+}
+
+bool UartTransport::drain_tx(std::uint32_t timeout_ms, const FrameCallback& on_frame) {
+    if (fd_ < 0) {
+        return false;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    while (!tx_queue_.empty() && std::chrono::steady_clock::now() < deadline) {
+        if (!poll_once(10, on_frame)) {
+            return false;
+        }
+    }
+    if (!tx_queue_.empty()) {
+        return false;
+    }
+
+    int outq_bytes = 0;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (::ioctl(fd_, TIOCOUTQ, &outq_bytes) != 0) {
+            /* Non-TTY fds (or PTYs without TIOCOUTQ) fall back to userspace queue empty */
+            return true;
+        }
+        if (outq_bytes == 0) {
+            return true;
+        }
+        (void)poll_once(5, on_frame);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return (::ioctl(fd_, TIOCOUTQ, &outq_bytes) == 0) ? (outq_bytes == 0) : true;
 }
 
 } // namespace pb2::transport

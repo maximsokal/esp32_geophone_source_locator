@@ -391,6 +391,7 @@ std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFra
 
     stats_.overrun_count = load_relaxed_u64(&shm_->overrun_count);
     stats_.dropped_frames = load_relaxed_u64(&shm_->dropped_frames);
+    stats_.adc_read_errors = load_acquire_u32(&shm_->adc_read_errors);
     stats_.missed_deadlines = load_relaxed_u64(&shm_->missed_deadlines);
     stats_.max_jitter_ticks = load_acquire_u32(&shm_->max_jitter_ticks);
     stats_.hw_error_flags = load_acquire_u32(&shm_->hw_error_flags);
@@ -403,6 +404,7 @@ PruDrainStats PruRingConsumer::snapshot_stats() const noexcept {
     if (shm_) {
         snap.overrun_count = load_relaxed_u64(&shm_->overrun_count);
         snap.dropped_frames = load_relaxed_u64(&shm_->dropped_frames);
+        snap.adc_read_errors = load_acquire_u32(&shm_->adc_read_errors);
         snap.missed_deadlines = load_relaxed_u64(&shm_->missed_deadlines);
         snap.max_jitter_ticks = load_acquire_u32(&shm_->max_jitter_ticks);
         snap.hw_error_flags = load_acquire_u32(&shm_->hw_error_flags);

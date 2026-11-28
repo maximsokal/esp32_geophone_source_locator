@@ -54,6 +54,10 @@ public:
     /// Returns false if peer disconnected (POLLHUP/EOF/fatal error).
     bool poll_once(int timeout_ms, const FrameCallback& on_frame);
 
+    /// Bounded drain of both userspace TX queue and kernel TTY output buffer (TIOCOUTQ).
+    /// Never blocks infinitely like tcdrain() on a stalled peer.
+    bool drain_tx(std::uint32_t timeout_ms, const FrameCallback& on_frame = {});
+
     const UartStats& stats() const noexcept { return stats_; }
     std::size_t pending_tx_frames() const noexcept { return tx_queue_.size(); }
 

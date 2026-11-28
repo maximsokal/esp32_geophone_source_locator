@@ -225,28 +225,111 @@ int main() {
     }
     E2E_CHECK(reconnected_rx);
 
-    // 8. Production RuntimePipeline::handle_uart_rx_frame bidirectional test over PTY
+    // 8. Full production ESP32 bridge <-> PB2 RuntimePipeline E2E over PTY:
+    //    ESP32 geometry provider -> pb2_uart_bridge -> PTY -> RuntimePipeline -> DSP/localization ->
+    //    LOCALIZATION_RESULT -> PTY -> pb2_uart_bridge_poll_once -> localization state provider
     {
         PtyPair pty3;
+        g_esp_pty_fd = pty3.master;
+        g_esp_tx_free_bytes = 2048U;
+
+        pb2_uart_bridge_deinit();
+        pb2_uart_bridge_set_adc_owner(PB2_ADC_OWNER_BEAGLE);
+        pb2_uart_bridge_set_epochs(100U, 200U);
+        E2E_CHECK(pb2_uart_bridge_init() == ESP_OK);
+
+        bool cb_fired = false;
+        pb2_localization_result_t cb_loc{};
+        pb2_uart_bridge_set_localization_callback(
+            [](const pb2_localization_result_t* r, void* ctx) {
+                if (r != nullptr && r->valid != 0U) {
+                    *static_cast<bool*>(ctx) = true;
+                }
+            },
+            &cb_fired);
+
+        /* Verify ADC single-owner: disconnect does NOT auto-switch owner back to ESP32 */
+        pb2_uart_bridge_on_disconnect();
+        E2E_CHECK(pb2_uart_bridge_is_beagle_adc_owner());
+
         pb2::transport::UartTransport pb2_side(16U);
         E2E_CHECK(pb2_side.open_device(pty3.slave_name, 115200U));
         pb2::runtime::PipelineConfig pcfg{};
         pcfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
         pcfg.uart_baud = 115200U;
+        pcfg.boot_epoch = 300U;
+        pcfg.session_epoch = 200U;
         pb2::runtime::RuntimePipeline pipe(pcfg);
         std::atomic<bool> remote_stop{false};
 
-        send_raw_esp_frame(pty3.master, PB2_MSG_PING, 1U, 1U, 1U, nullptr, 0U);
-        bool saw_ping = false;
-        for (int i = 0; i < 10 && !saw_ping; ++i) {
+        /* Send HELLO + GEOMETRY_UPDATE from production ESP32 bridge */
+        E2E_CHECK(pb2_uart_bridge_send_hello() == ESP_OK);
+        pb2_geometry_update_t geom{};
+        geom.session_epoch = 200U;
+        geom.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
+        geom.sensor_count = 4U;
+        geom.valid = 1U;
+        geom.propagation_speed_mps = 1000.0f;
+        const float pos[4][3] = {{0,0,0}, {6,0,0}, {0,6,0}, {3,3,4}};
+        for (int s = 0; s < 4; ++s) {
+            geom.channel_to_sensor[s] = static_cast<uint8_t>(s);
+            for (int k = 0; k < 3; ++k) geom.sensor_positions_m[s][k] = pos[s][k];
+        }
+        E2E_CHECK(pb2_uart_bridge_send_geometry_update(&geom) == ESP_OK);
+
+        for (int i = 0; i < 15 && !pipe.active_geometry().valid; ++i) {
             E2E_CHECK(pb2_side.poll_once(20, [&](const pb2_frame_header_t& h, const uint8_t* p) {
-                saw_ping = true;
                 pipe.handle_uart_rx_frame(pb2_side, h, p, remote_stop);
             }));
         }
-        E2E_CHECK(saw_ping);
+        E2E_CHECK(pipe.active_geometry().valid);
         E2E_CHECK(pb2_side.poll_once(10, [](const pb2_frame_header_t&, const uint8_t*) {}));
-        E2E_CHECK(pb2_side.stats().frames_tx >= 1U);
+
+        /* PB2 sends LOCALIZATION_RESULT back to ESP32 production receiver */
+        pb2_localization_result_t tx_loc{};
+        tx_loc.session_epoch = 200U;
+        tx_loc.valid = 1U;
+        tx_loc.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
+        tx_loc.iterations = 4U;
+        tx_loc.source_x_m = 2.5f;
+        tx_loc.source_y_m = 2.0f;
+        tx_loc.source_z_m = 1.5f;
+        tx_loc.rms_residual_us = 3.2f;
+        std::uint8_t lbuf[40]{};
+        std::uint16_t llen = 0U;
+        E2E_CHECK(pb2_encode_localization_result(&tx_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
+        pb2_frame_header_t lhdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 50U, 300U, 200U, llen};
+        E2E_CHECK(pb2_side.enqueue_frame(lhdr, lbuf));
+        E2E_CHECK(pb2_side.drain_tx(100U));
+
+        for (int i = 0; i < 15 && !cb_fired; ++i) {
+            E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+            usleep(5000);
+        }
+        E2E_CHECK(cb_fired);
+        E2E_CHECK(pb2_uart_bridge_get_latest_localization(&cb_loc));
+        E2E_CHECK(cb_loc.session_epoch == 200U);
+        E2E_CHECK(cb_loc.source_x_m > 2.4f && cb_loc.source_x_m < 2.6f);
+
+        /* Stale session localization must be rejected */
+        tx_loc.session_epoch = 199U;
+        E2E_CHECK(pb2_encode_localization_result(&tx_loc, lbuf, sizeof(lbuf), &llen) == PB2_PROTO_OK);
+        pb2_frame_header_t stale_hdr{PB2_PROTO_VERSION, PB2_MSG_LOCALIZATION_RESULT, 0U, 51U, 300U, 199U, llen};
+        E2E_CHECK(pb2_side.enqueue_frame(stale_hdr, lbuf));
+        E2E_CHECK(pb2_side.drain_tx(100U));
+        E2E_CHECK(pb2_uart_bridge_poll_once() == ESP_OK);
+        pb2_uart_bridge_stats_t bstats2{};
+        pb2_uart_bridge_get_stats(&bstats2);
+        E2E_CHECK(bstats2.stale_session_drops >= 1U);
+
+        /* Session change invalidates previous localization */
+        pb2_uart_bridge_set_epochs(100U, 201U);
+        E2E_CHECK(!pb2_uart_bridge_get_latest_localization(&cb_loc));
+
+        /* Standalone ESP32 mode works without PB2 */
+        pb2_uart_bridge_set_adc_owner(PB2_ADC_OWNER_ESP32);
+        E2E_CHECK(!pb2_uart_bridge_is_beagle_adc_owner());
+        pb2_uart_bridge_deinit();
     }
 
     std::printf("pb2_dual_board_e2e_tests: ALL PASSED\n");
