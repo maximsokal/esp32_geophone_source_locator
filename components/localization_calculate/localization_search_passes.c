@@ -147,6 +147,60 @@ static size_t round_minima(const localization_search_candidates_t *candidates, u
     return count;
 }
 
+/* --- the run's deadline ------------------------------------------------------ */
+
+void localization_search_deadline_init(
+    localization_search_deadline_t *deadline,
+    localization_search_clock_fn now_us,
+    int64_t deadline_us,
+    int64_t first_unit_estimate_us
+)
+{
+    memset(deadline, 0, sizeof(*deadline));
+    deadline->now_us = now_us;
+    deadline->deadline_us = deadline_us;
+    deadline->unit_us = first_unit_estimate_us > 0 ? first_unit_estimate_us : 0;
+}
+
+static bool deadline_applies(const localization_search_deadline_t *deadline)
+{
+    return deadline != NULL && deadline->now_us != NULL && deadline->deadline_us > 0;
+}
+
+bool localization_search_unit_begin(localization_search_deadline_t *deadline)
+{
+    if (!deadline_applies(deadline)) {
+        return true;
+    }
+    const int64_t now_us = deadline->now_us();
+    if (now_us >= deadline->deadline_us || now_us + deadline->unit_us > deadline->deadline_us) {
+        return false;
+    }
+    deadline->started_us = now_us;
+    return true;
+}
+
+void localization_search_unit_end(localization_search_deadline_t *deadline)
+{
+    if (!deadline_applies(deadline)) {
+        return;
+    }
+    const int64_t took_us = deadline->now_us() - deadline->started_us;
+    /* the caller's estimate gives way to what the units really take: the longest so far */
+    if (!deadline->measured || took_us > deadline->unit_us) {
+        deadline->unit_us = took_us > 0 ? took_us : 0;
+    }
+    deadline->measured = true;
+}
+
+static esp_err_t stop_for_deadline(localization_search_candidates_t *candidates, localization_search_outcome_t *outcome)
+{
+    memset(candidates, 0, sizeof(*candidates));
+    memset(outcome, 0, sizeof(*outcome));
+    outcome->stopped_by_deadline = true;
+    return ESP_OK;
+}
+
 /* --- traveltime ------------------------------------------------------------ */
 
 static size_t used_observations(const localization_traveltime_pick_t *picks, size_t pick_count, localization_observation_t *out)
@@ -188,6 +242,7 @@ esp_err_t localization_search_traveltime_far(
     const localization_traveltime_config_t *config,
     localization_traveltime_result_t *result,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 )
 {
@@ -219,7 +274,11 @@ esp_err_t localization_search_traveltime_far(
     for (size_t i = 0U; i < tile_count; ++i) {
         const localization_traveltime_search_bounds_t bounds = { tiles[i].min_corner, tiles[i].max_corner, near_bounds->step_m };
         localization_traveltime_result_t *tile_result = &far_results[candidates->count];
+        if (!localization_search_unit_begin(deadline)) {
+            return stop_for_deadline(candidates, outcome);
+        }
         const esp_err_t err = localization_traveltime_search(picks, pick_count, &bounds, &far_config, tile_result);
+        localization_search_unit_end(deadline);
         if (err != ESP_OK) {
             return err;
         }
@@ -239,7 +298,11 @@ esp_err_t localization_search_traveltime_far(
             const localization_traveltime_search_bounds_t bounds = { box.min_corner, box.max_corner, near_bounds->step_m };
             localization_traveltime_result_t finer;
             memset(&finer, 0, sizeof(finer));
+            if (!localization_search_unit_begin(deadline)) {
+                return stop_for_deadline(candidates, outcome);
+            }
             const esp_err_t err = localization_traveltime_search(picks, pick_count, &bounds, &far_config, &finer);
+            localization_search_unit_end(deadline);
             if (err != ESP_OK) {
                 return err;
             }
@@ -327,6 +390,7 @@ esp_err_t localization_search_semblance_far(
     const localization_semblance_config_t *config,
     localization_semblance_result_t *result,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 )
 {
@@ -355,7 +419,11 @@ esp_err_t localization_search_semblance_far(
     for (size_t i = 0U; i < tile_count; ++i) {
         const localization_semblance_search_bounds_t bounds = { tiles[i].min_corner, tiles[i].max_corner, near_bounds->step_m };
         localization_semblance_result_t *tile_result = &far_results[candidates->count];
+        if (!localization_search_unit_begin(deadline)) {
+            return stop_for_deadline(candidates, outcome);
+        }
         const esp_err_t err = localization_semblance_search(channels, channel_count, &bounds, &far_config, tile_result);
+        localization_search_unit_end(deadline);
         if (err != ESP_OK) {
             return err;
         }
@@ -379,7 +447,11 @@ esp_err_t localization_search_semblance_far(
             const localization_semblance_search_bounds_t bounds = { box.min_corner, box.max_corner, near_bounds->step_m };
             localization_semblance_result_t finer;
             memset(&finer, 0, sizeof(finer));
+            if (!localization_search_unit_begin(deadline)) {
+                return stop_for_deadline(candidates, outcome);
+            }
             const esp_err_t err = localization_semblance_search(channels, channel_count, &bounds, &far_config, &finer);
+            localization_search_unit_end(deadline);
             if (err != ESP_OK) {
                 return err;
             }
@@ -414,34 +486,6 @@ esp_err_t localization_search_semblance_far(
     judge_outcome(&candidates->items[winner], candidates->step_m[winner], candidates, volume_box,
                   &near_bounds->min_corner, &near_bounds->max_corner, LOCALIZATION_SEARCH_SEMBLANCE_SIGNIFICANCE, outcome);
     return ESP_OK;
-}
-
-/* --- the far passes' time ----------------------------------------------------- */
-
-void localization_search_time_init(localization_search_time_t *time, int64_t run_start_us, int64_t deadline_us)
-{
-    memset(time, 0, sizeof(*time));
-    if (deadline_us > 0 && deadline_us > run_start_us) {
-        time->allowance_us = (deadline_us - run_start_us) / 2;
-    }
-}
-
-bool localization_search_time_begin(localization_search_time_t *time, int64_t now_us, int64_t deadline_us)
-{
-    if (deadline_us > 0 && (now_us >= deadline_us || time->spent_us >= time->allowance_us)) {
-        return false;
-    }
-    time->started_us = now_us;
-    return true;
-}
-
-void localization_search_time_end(localization_search_time_t *time, int64_t now_us, int64_t *deadline_us)
-{
-    const int64_t took_us = now_us > time->started_us ? now_us - time->started_us : 0;
-    time->spent_us += took_us;
-    if (*deadline_us > 0) {
-        *deadline_us += took_us;
-    }
 }
 
 /* --- solvers that seed and then refine --------------------------------------- */
@@ -489,6 +533,7 @@ esp_err_t localization_search_shell_far(
     void *best,
     size_t result_size,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 )
 {
@@ -508,7 +553,11 @@ esp_err_t localization_search_shell_far(
     for (size_t i = 0U; i < region_count; ++i) {
         const localization_extended_bounds_t bounds = { regions[i].min_corner, regions[i].max_corner, near_bounds->step_m };
         localization_search_candidate_t candidate = { 0 };
+        if (!localization_search_unit_begin(deadline)) {
+            return stop_for_deadline(candidates, outcome);
+        }
         const esp_err_t err = solve(&bounds, context, scratch, &candidate);
+        localization_search_unit_end(deadline);
         if (err != ESP_OK) {
             return err;
         }
@@ -570,57 +619,37 @@ bool localization_search_judge_pair(
 
 /* --- Bayesian posterior ----------------------------------------------------- */
 
-/* 90 % of a normal axis lies within 1.645 standard deviations of its middle. */
-#define BAYES_SPREAD_TO_STD (1.0 / (2.0 * 1.645))
-
-static bool inside_bounds(const localization_extended_bounds_t *bounds, const localization_point3d_t *point)
+/* The competing local posterior around `centre`, at least LOCALIZATION_SEARCH_BAYES_HALF_BOX_M and two of the mass cells each way. */
+static localization_extended_bounds_t competing_bounds(
+    const localization_point3d_t *centre,
+    double cell_m,
+    const localization_search_box_t *domain,
+    double step_m
+)
 {
-    return point->x_m >= bounds->min_corner.x_m && point->x_m <= bounds->max_corner.x_m &&
-        point->y_m >= bounds->min_corner.y_m && point->y_m <= bounds->max_corner.y_m &&
-        point->z_m >= bounds->min_corner.z_m - 1.0e-9 && point->z_m <= bounds->max_corner.z_m + 1.0e-9;
+    const localization_search_box_t box = box_around(centre, fmax(LOCALIZATION_SEARCH_BAYES_HALF_BOX_M, 2.0 * cell_m), domain);
+    return (localization_extended_bounds_t) { box.min_corner, box.max_corner, step_m };
 }
 
-static double point_distance(const localization_point3d_t *a, const localization_point3d_t *b)
+/* The root mean square distance from `about` along one axis of a distribution with this mean and standard deviation. */
+static double spread_about(double mean, double deviation, double about)
 {
-    return sqrt((a->x_m - b->x_m) * (a->x_m - b->x_m) + (a->y_m - b->y_m) * (a->y_m - b->y_m) + (a->z_m - b->z_m) * (a->z_m - b->z_m));
+    return sqrt(deviation * deviation + (mean - about) * (mean - about));
 }
 
-/* One local posterior; `candidate` carries the traveltime objective of the minimum it was evaluated around. */
-typedef struct
-{
-    localization_search_candidate_t candidate;
-    localization_point3d_t credible_min;
-    localization_point3d_t credible_max;
-    double volume_m3;
-    double area_m2;
-
-} bayes_mode_t;
-
-static bayes_mode_t bayes_mode(const localization_bayes_result_t *result, const localization_search_candidate_t *minimum)
-{
-    bayes_mode_t mode = {
-        *minimum, result->credible_min, result->credible_max, result->credible_volume_m3, result->credible_area_m2,
-    };
-    mode.candidate.valid = minimum->valid && result->status == LOCALIZATION_BAYES_SOLVED;
-    if (result->status == LOCALIZATION_BAYES_SOLVED) {
-        mode.candidate.position = result->map_position;
-    }
-    return mode;
-}
-
-/* The competing posterior joins the reported one: the region holds both, and the spread covers it. */
-static void join_region(localization_bayes_result_t *into, const bayes_mode_t *other)
+/* The reported posterior does not hold the credible level alone: its region and spread grow to those of the whole posterior. */
+static void widen_to_posterior(localization_bayes_result_t *into, const localization_bayes_mass_t *mass)
 {
     const localization_search_box_t own = { into->credible_min, into->credible_max };
-    const localization_search_box_t both = box_union(&own, &other->credible_min, &other->credible_max);
+    const localization_search_box_t both = box_union(&own, &mass->credible_min, &mass->credible_max);
     into->credible_min = both.min_corner;
     into->credible_max = both.max_corner;
-    into->credible_volume_m3 += other->volume_m3;
-    into->credible_area_m2 += other->area_m2;
-    into->std_m.x_m = fmax(into->std_m.x_m, (both.max_corner.x_m - both.min_corner.x_m) * BAYES_SPREAD_TO_STD);
-    into->std_m.y_m = fmax(into->std_m.y_m, (both.max_corner.y_m - both.min_corner.y_m) * BAYES_SPREAD_TO_STD);
+    into->credible_volume_m3 = fmax(into->credible_volume_m3, mass->credible_volume_m3);
+    into->credible_area_m2 = fmax(into->credible_area_m2, mass->credible_area_m2);
+    into->std_m.x_m = fmax(into->std_m.x_m, spread_about(mass->mean_position.x_m, mass->std_m.x_m, into->map_position.x_m));
+    into->std_m.y_m = fmax(into->std_m.y_m, spread_about(mass->mean_position.y_m, mass->std_m.y_m, into->map_position.y_m));
     if (!into->planar) {
-        into->std_m.z_m = fmax(into->std_m.z_m, (both.max_corner.z_m - both.min_corner.z_m) * BAYES_SPREAD_TO_STD);
+        into->std_m.z_m = fmax(into->std_m.z_m, spread_about(mass->mean_position.z_m, mass->std_m.z_m, into->map_position.z_m));
     }
 }
 
@@ -630,101 +659,102 @@ esp_err_t localization_search_bayes_far(
     const localization_extended_bounds_t *near_bounds,
     const localization_search_box_t *volume_box,
     const localization_bayes_config_t *config,
-    const localization_search_candidates_t *far_candidates,
     localization_bayes_result_t *result,
     localization_bayes_result_t *scratch,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 )
 {
-    if (picks == NULL || near_bounds == NULL || volume_box == NULL || config == NULL || far_candidates == NULL ||
-        result == NULL || scratch == NULL || outcome == NULL || config->max_cells == 0U) {
+    if (picks == NULL || near_bounds == NULL || volume_box == NULL || config == NULL || result == NULL || scratch == NULL || outcome == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     memset(outcome, 0, sizeof(*outcome));
-    if (result->status == LOCALIZATION_BAYES_INSUFFICIENT_PICKS || far_candidates->count == 0U) {
+    if (result->status == LOCALIZATION_BAYES_INSUFFICIENT_PICKS) {
         return ESP_OK;
     }
-    /* the best objective anywhere: only minima that compete with it get a posterior of their own */
-    double best_objective = INFINITY;
-    for (size_t i = 0U; i < far_candidates->count; ++i) {
-        if (far_candidates->items[i].valid) {
-            best_objective = fmin(best_objective, far_candidates->items[i].objective);
-        }
-    }
-    bayes_mode_t modes[LOCALIZATION_SEARCH_REFINED_MINIMA + 1U];
-    modes[0] = bayes_mode(result, &far_candidates->items[0]);
-    size_t mode_count = 1U;
-    localization_point3d_t centres[LOCALIZATION_SEARCH_REFINED_MINIMA];
-    size_t centre_count = 0U;
+    const bool near_solved = result->status == LOCALIZATION_BAYES_SOLVED;
+    const double level = near_solved ? result->credible_level : (config->credible_level > 0.0 ? config->credible_level : 0.9);
+    /* one domain for both passes: everything the near search or the volume covers, under one uniform prior */
+    const localization_search_box_t domain = box_union(volume_box, &near_bounds->min_corner, &near_bounds->max_corner);
+    const localization_extended_bounds_t domain_bounds = { domain.min_corner, domain.max_corner, near_bounds->step_m };
+    localization_bayes_region_t regions[2] = { { near_bounds->min_corner, near_bounds->max_corner } };
+    const double near_inflation = near_solved && result->sigma_inflation >= 1.0 ? result->sigma_inflation : 1.0;
 
-    localization_search_candidates_t remaining = *far_candidates;
-    localization_bayes_config_t far_config = *config;
-    far_config.max_cells = config->max_cells / LOCALIZATION_SEARCH_REFINED_MINIMA;
-    size_t winner = 0U;
-    double winner_step_m = result->cell_m;
-    while (centre_count < LOCALIZATION_SEARCH_REFINED_MINIMA) {
-        size_t index = 0U;
-        if (best_far(&remaining, &index, 1U) == 0U) {
-            break;
+    localization_bayes_mass_t mass;
+    if (!localization_search_unit_begin(deadline)) {
+        outcome->stopped_by_deadline = true;
+        return ESP_OK;
+    }
+    esp_err_t err = localization_bayes_integrate_mass(
+        picks, pick_count, &domain_bounds, config, near_inflation, regions, 1U, 0.0, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS, &mass
+    );
+    localization_search_unit_end(deadline);
+    if (err != ESP_OK) {
+        return err == ESP_ERR_NOT_FOUND ? ESP_OK : err;
+    }
+
+    bool far_solved = false;
+    double inflation = near_inflation;
+    size_t region_count = 1U;
+    if (mass.has_densest_outside) {
+        const localization_extended_bounds_t bounds =
+            competing_bounds(&mass.densest_outside, mass.densest_outside_cell_m, &domain, near_bounds->step_m);
+        if (!localization_search_unit_begin(deadline)) {
+            outcome->stopped_by_deadline = true;
+            return ESP_OK;
         }
-        remaining.items[index].valid = false;
-        if (far_candidates->items[index].objective > best_objective + LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE) {
-            break;                                                 /* best first: nothing after it competes either */
-        }
-        const localization_point3d_t centre = far_candidates->items[index].position;
-        if (inside_bounds(near_bounds, &centre)) {
-            continue;                                              /* the near posterior already covers it, finer */
-        }
-        bool seen = false;
-        for (size_t i = 0U; i < centre_count; ++i) {
-            seen = seen || point_distance(&centre, &centres[i]) < 2.0 * LOCALIZATION_SEARCH_BAYES_HALF_BOX_M;
-        }
-        if (seen) {
-            continue;
-        }
-        centres[centre_count++] = centre;
-        const localization_search_box_t box = box_around(
-            &centre, fmax(LOCALIZATION_SEARCH_BAYES_HALF_BOX_M, 2.0 * far_candidates->step_m[index]), volume_box
-        );
-        const localization_extended_bounds_t bounds = { box.min_corner, box.max_corner, near_bounds->step_m };
-        const esp_err_t err = localization_bayes_locate(picks, pick_count, &bounds, &far_config, scratch);
+        err = localization_bayes_locate(picks, pick_count, &bounds, config, scratch);
+        localization_search_unit_end(deadline);
         if (err != ESP_OK) {
             return err;
         }
-        if (scratch->status != LOCALIZATION_BAYES_SOLVED) {
-            result->cells_evaluated += scratch->cells_evaluated;
-            continue;
+        far_solved = scratch->status == LOCALIZATION_BAYES_SOLVED;
+        regions[1] = (localization_bayes_region_t) { bounds.min_corner, bounds.max_corner };
+        region_count = 2U;
+        if (far_solved && scratch->sigma_inflation >= 1.0) {
+            /* the same sigmas everywhere: those the best-fitting place needs */
+            inflation = near_solved ? fmin(near_inflation, scratch->sigma_inflation) : scratch->sigma_inflation;
         }
-        modes[mode_count] = bayes_mode(scratch, &far_candidates->items[index]);
-        if (localization_search_candidate_replaces(&modes[mode_count].candidate, &modes[winner].candidate, LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE)) {
-            winner = mode_count;
-            winner_step_m = scratch->cell_m;
-            const size_t cells_before = result->cells_evaluated;
-            *result = *scratch;
-            result->cells_evaluated += cells_before;
-            outcome->from_far_pass = true;
-        } else {
-            result->cells_evaluated += scratch->cells_evaluated;
+        if (!localization_search_unit_begin(deadline)) {
+            outcome->stopped_by_deadline = true;
+            return ESP_OK;
         }
-        ++mode_count;
+        err = localization_bayes_integrate_mass(
+            picks, pick_count, &domain_bounds, config, inflation, regions, region_count, 0.0, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS, &mass
+        );
+        localization_search_unit_end(deadline);
+        if (err != ESP_OK) {
+            return err == ESP_ERR_NOT_FOUND ? ESP_OK : err;
+        }
+    }
+
+    localization_search_box_t searched = domain;
+    if (planar_box(volume_box)) {
+        searched.min_corner.z_m = -INFINITY;
+    }
+    /* the competing posterior ends inside the volume: its mass is the data's, not the volume's reach */
+    const bool far_enclosed = far_solved &&
+        !localization_search_at_boundary(&searched, &scratch->credible_min, scratch->cell_m) &&
+        !localization_search_at_boundary(&searched, &scratch->credible_max, scratch->cell_m);
+    const double near_share = mass.region_share[0];
+    const double far_share = region_count > 1U ? mass.region_share[1] : 0.0;
+    /* the near answer stays while the data leave it plausible; a far place replaces it only when they all but rule it out */
+    const bool far_wins = far_solved && (!near_solved || (far_enclosed && far_share > near_share && near_share < 1.0 - level));
+    if (far_wins) {
+        const size_t cells = result->cells_evaluated + scratch->cells_evaluated;
+        *result = *scratch;
+        result->cells_evaluated = cells;
+        outcome->from_far_pass = true;
     }
     outcome->far_pass_run = true;
-
-    localization_search_candidates_t compared;
-    memset(&compared, 0, sizeof(compared));
-    for (size_t i = 0U; i < mode_count; ++i) {
-        compared.items[compared.count++] = modes[i].candidate;
+    if (!near_solved && !far_wins) {
+        return ESP_OK;
     }
-    judge_outcome(&modes[winner].candidate, winner_step_m, &compared, volume_box,
-                  &near_bounds->min_corner, &near_bounds->max_corner, LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, outcome);
+    outcome->probability = far_wins ? far_share : near_share;
+    outcome->ambiguous = outcome->probability < level;
     if (outcome->ambiguous) {
-        for (size_t i = 0U; i < mode_count; ++i) {
-            if (i != winner && modes[i].candidate.valid &&
-                modes[i].candidate.observations >= modes[winner].candidate.observations &&
-                modes[i].candidate.objective <= modes[winner].candidate.objective + LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE) {
-                join_region(result, &modes[i]);
-            }
-        }
+        widen_to_posterior(result, &mass);
     }
+    outcome->at_boundary = localization_search_at_boundary(&searched, &result->map_position, 0.5 * result->cell_m);
     return ESP_OK;
 }

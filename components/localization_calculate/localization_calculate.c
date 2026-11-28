@@ -138,8 +138,7 @@ typedef struct
     localization_bayes_result_t bayes;
     localization_bayes_result_t scan_bayes;
 
-    /* Issue #50: the far pass's separate minima (the traveltime ones also seed the Bayesian far pass) and one local posterior. */
-    localization_search_candidates_t far_traveltime_candidates;
+    /* Issue #50: a far pass's separate minima and the Bayesian one's local posterior. */
     localization_search_candidates_t far_candidates;
     localization_bayes_result_t far_bayes_scratch;
     /* The coarse grid models over the near bounds and the volume (SUEA, eikonal), and their results. */
@@ -200,19 +199,6 @@ static void calculate_search_init(
         search->box.max_corner.z_m = near_bounds->min_corner.z_m;
     }
     search->present = true;
-}
-
-static int64_t monotonic_us(void);
-
-/* A far pass starts only while the run has time and the far passes have some of their share left; calculate_far_pass_end() must follow. */
-static bool calculate_far_pass_begin(const calculate_search_t *search, localization_search_time_t *time, const localization_calculate_budget_t *budget)
-{
-    return search->present && localization_search_time_begin(time, monotonic_us(), budget->deadline_us);
-}
-
-static void calculate_far_pass_end(localization_search_time_t *time, localization_calculate_budget_t *budget)
-{
-    localization_search_time_end(time, monotonic_us(), &budget->deadline_us);
 }
 
 static void calculate_record_search_pass(localization_run_record_t *record, const localization_search_outcome_t *outcome)
@@ -390,11 +376,9 @@ static localization_search_candidate_t calculate_eikonal_candidate(const localiz
                                      calculate_chi_square(r->picks_used, r->rms_residual_us, sigma_us), r->picks_used);
 }
 
-/* Runs the shell far pass when it is due; a failure keeps the near result and reports no far pass. */
+/* Runs a shell far pass under `deadline`; a failure keeps the near result and reports no far pass. */
 static void calculate_shell_far(
     const calculate_search_t *search,
-    localization_search_time_t *time,
-    localization_calculate_budget_t *budget,
     const localization_extended_bounds_t *near_bounds,
     localization_search_region_solver_t solve,
     void *context,
@@ -404,19 +388,16 @@ static void calculate_shell_far(
     void *best,
     size_t result_size,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 )
 {
-    if (!calculate_far_pass_begin(search, time, budget)) {
-        return;
-    }
     const esp_err_t err = localization_search_shell_far(near_bounds, &search->box, solve, context, near_candidate, result, scratch, best,
-                                                        result_size, candidates, outcome);
+                                                        result_size, candidates, deadline, outcome);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "LOC_SEARCH shell far pass failed: %s", esp_err_to_name(err));
         memset(outcome, 0, sizeof(*outcome));
     }
-    calculate_far_pass_end(time, budget);
 }
 
 /* The scan filter with the volume: FREE stays excluded; what the artifact calls outside it is admitted as UNKNOWN where the volume holds it. */
@@ -1158,6 +1139,190 @@ static esp_err_t localization_event_search_chunk(
     return ESP_OK;
 }
 
+
+/* One builder per method: the near method writes its record with it, and a far pass that changed the result writes it again. */
+static void calculate_traveltime_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t err,
+    const localization_traveltime_result_t *result,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    bool planar,
+    localization_run_record_t *record
+)
+{
+    localization_calculate_traveltime_to_run_record(
+        context, err == ESP_OK ? result : NULL, used_mask, rejected_mask,
+        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record
+    );
+    localization_calculate_apply_redundancy(record, localization_calculate_degrees_of_freedom(result->picks_used_count, planar));
+}
+
+static void calculate_suea_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t grid_err,
+    esp_err_t err,
+    const localization_suea_result_t *result,
+    size_t observation_count,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    bool planar,
+    localization_calculate_summary_t *summary,
+    localization_run_record_t *record
+)
+{
+    localization_calculate_suea_to_run_record(
+        context, err == ESP_OK ? result : NULL, used_mask, rejected_mask,
+        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record, &summary->suea_velocity_status
+    );
+    if (grid_err != ESP_OK) {
+        localization_calculate_set_rejection(record, "SUEA grid model could not be built", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    } else if (observation_count > 0U && err != ESP_OK) {
+        localization_calculate_set_rejection(record, "SUEA solver call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    }
+    localization_calculate_apply_redundancy(record, localization_calculate_degrees_of_freedom(result->picks_used_count, planar));
+}
+
+static void calculate_robust_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t err,
+    const localization_robust_result_t *result,
+    const size_t *observation_channel,
+    size_t observation_count,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    localization_run_record_t *record
+)
+{
+    const uint32_t outliers = observation_mask_to_channels(
+        err == ESP_OK ? result->outlier_mask : 0U, observation_channel, observation_count
+    );
+    localization_calculate_robust_to_run_record(
+        context, err == ESP_OK ? result : NULL, used_mask & ~outliers, rejected_mask | outliers,
+        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record
+    );
+    if (observation_count == 0U) {
+        localization_calculate_set_rejection(record, "no accepted arrival pick for robust fit", LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN);
+    } else if (err != ESP_OK) {
+        localization_calculate_set_rejection(record, "robust fit call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    }
+    localization_calculate_apply_redundancy(record, err == ESP_OK ? result->degrees_of_freedom : -1);
+}
+
+static void calculate_psp_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t err,
+    const localization_psp_result_t *result,
+    const char *not_attempted_reason,
+    size_t s_count,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    localization_run_record_t *record
+)
+{
+    localization_calculate_psp_to_run_record(
+        context, err == ESP_OK ? result : NULL, not_attempted_reason, LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN,
+        used_mask, rejected_mask, LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record
+    );
+    if (s_count > 0U && err != ESP_OK) {
+        localization_calculate_set_rejection(record, "joint P-TDOA and P-S fit call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    }
+    if (err == ESP_OK) {
+        localization_calculate_apply_redundancy(record, result->degrees_of_freedom);
+    }
+}
+
+static void calculate_bayes_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t err,
+    const localization_bayes_result_t *result,
+    size_t observation_count,
+    bool velocity_uncertain,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    bool planar,
+    localization_run_record_t *record
+)
+{
+    localization_calculate_bayes_to_run_record(
+        context, err == ESP_OK ? result : NULL, "bayesian",
+        "no accepted arrival pick", LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN, velocity_uncertain,
+        used_mask, rejected_mask, LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record
+    );
+    if (observation_count > 0U && err != ESP_OK) {
+        localization_calculate_set_rejection(record, "Bayesian location call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    }
+    localization_calculate_apply_redundancy(record, localization_calculate_degrees_of_freedom(result->picks_used, planar));
+}
+
+static void calculate_eikonal_record(
+    const localization_calculate_run_context_t *context,
+    esp_err_t model_err,
+    esp_err_t err,
+    const localization_eikonal_result_t *result,
+    size_t observation_count,
+    bool velocity_uncertain,
+    uint32_t used_mask,
+    uint32_t rejected_mask,
+    const localization_calculate_config_t *config,
+    bool planar,
+    localization_run_record_t *record
+)
+{
+    localization_calculate_eikonal_to_run_record(
+        context, err == ESP_OK ? result : NULL, "eikonal_fmm",
+        observation_count > 0U ? "eikonal model could not be built" : "no accepted arrival pick",
+        observation_count > 0U ? LOCALIZATION_FAILURE_CLASS_INTERNAL : LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN,
+        velocity_uncertain, used_mask, rejected_mask, LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us, record
+    );
+    if (model_err == ESP_OK && observation_count > 0U && err != ESP_OK) {
+        localization_calculate_set_rejection(record, "eikonal location call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL);
+    }
+    localization_calculate_apply_redundancy(record, localization_calculate_degrees_of_freedom(result->picks_used, planar));
+}
+
+/* The methods with a far pass, in the order the far passes run: after every near method. */
+typedef enum
+{
+    CALCULATE_FAR_TRAVELTIME = 0,
+    CALCULATE_FAR_SEMBLANCE,
+    CALCULATE_FAR_SUEA,
+    CALCULATE_FAR_XCORR,
+    CALCULATE_FAR_ROBUST,
+    CALCULATE_FAR_PSP,
+    CALCULATE_FAR_BAYES,
+    CALCULATE_FAR_EIKONAL,
+    CALCULATE_FAR_SCAN_TRAVELTIME,
+    CALCULATE_FAR_SCAN_SEMBLANCE,
+    CALCULATE_FAR_COUNT
+
+} calculate_far_kind_t;
+
+typedef struct
+{
+    bool due;                       /* the near method ran and left a result a far pass may improve */
+    size_t record_index;
+    int64_t near_us;                /* what the near method took: the estimate for a far pass's first unit */
+
+} calculate_far_job_t;
+
+static void calculate_far_note(
+    calculate_far_job_t *job,
+    bool due,
+    size_t record_index,
+    int64_t near_started_us,
+    int64_t now_us
+)
+{
+    job->due = due;
+    job->record_index = record_index;
+    job->near_us = now_us > near_started_us ? now_us - near_started_us : 0;
+}
 
 /* Whether this session's own scan may constrain the run, and why not when it may not. */
 typedef struct
@@ -1902,8 +2067,7 @@ esp_err_t localization_calculate_run(
 
     /* Every method is timed; the skippable ones stop starting once the
      * caller's deadline has passed (their records then say so). */
-    localization_search_time_t far_time;
-    localization_search_time_init(&far_time, monotonic_us(), config->deadline_us);
+    calculate_far_job_t far_jobs[CALCULATE_FAR_COUNT] = { 0 };
     localization_calculate_budget_t budget;
     localization_calculate_budget_init(
         &budget, monotonic_us, config->deadline_us, config->progress, config->progress_context, summary_out,
@@ -2024,34 +2188,11 @@ esp_err_t localization_calculate_run(
         );
         summary_out->methods_attempted++;
     }
-    localization_search_outcome_t traveltime_outcome = { 0 };
-    if (traveltime_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-        const esp_err_t far_err = localization_search_traveltime_far(
-            traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &traveltime_config,
-            &traveltime_result, &workspace->far_traveltime_candidates, &traveltime_outcome
-        );
-        if (far_err != ESP_OK) {
-            ESP_LOGW(TAG, "LOC_SEARCH traveltime far pass failed: %s", esp_err_to_name(far_err));
-            memset(&workspace->far_traveltime_candidates, 0, sizeof(workspace->far_traveltime_candidates));
-            memset(&traveltime_outcome, 0, sizeof(traveltime_outcome));
-        }
-        calculate_far_pass_end(&far_time, &budget);
-    }
-
-    localization_calculate_traveltime_to_run_record(
-        &context, traveltime_err == ESP_OK ? &traveltime_result : NULL,
-        traveltime_used_mask, traveltime_rejected_mask,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count]
+    calculate_far_note(&far_jobs[CALCULATE_FAR_TRAVELTIME], traveltime_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_traveltime_record(
+        &context, traveltime_err, &traveltime_result, traveltime_used_mask, traveltime_rejected_mask, config,
+        dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D, &records[record_count]
     );
-    localization_calculate_apply_redundancy(
-        &records[record_count],
-        localization_calculate_degrees_of_freedom(
-            traveltime_result.picks_used_count,
-            dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D
-        )
-    );
-    calculate_record_search_pass(&records[record_count], &traveltime_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
     free(traveltime_result.surface);
@@ -2068,51 +2209,40 @@ esp_err_t localization_calculate_run(
         }
     }
 
+    /* the waveform channels and settings both passes, constrained and not, use */
+    localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
+    size_t semblance_channel_count = 0U;
+    for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+        if ((accepted_pick_mask & (1U << ch)) != 0U) {
+            semblance_channels[semblance_channel_count].samples = channel_samples[ch];
+            semblance_channels[semblance_channel_count].sample_count = frame_count;
+            semblance_channels[semblance_channel_count].sample_rate_hz = session_summary.sample_rate_hz;
+            semblance_channels[semblance_channel_count].sensor_position = event_channels[ch].sensor_position;
+            ++semblance_channel_count;
+        }
+    }
+    const localization_semblance_config_t semblance_config = {
+        .propagation_speed_mps = config->propagation_speed_mps,
+        .reference_sample_index = reference_sample_index,
+        .window_half_span_samples = config->semblance_window_half_span_samples,
+        .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
+    };
+
     const bool semblance_attempted = any_accepted;
     localization_semblance_result_t semblance_result;
     memset(&semblance_result, 0, sizeof(semblance_result));
     esp_err_t semblance_err = ESP_ERR_INVALID_STATE;
 
-    localization_search_outcome_t semblance_outcome = { 0 };
     method_allowed = localization_calculate_budget_begin(&budget, "semblance", true);
     if (semblance_attempted && method_allowed) {
-        localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
-        size_t semblance_channel_count = 0U;
-        for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
-            if ((accepted_pick_mask & (1U << ch)) != 0U) {
-                semblance_channels[semblance_channel_count].samples = channel_samples[ch];
-                semblance_channels[semblance_channel_count].sample_count = frame_count;
-                semblance_channels[semblance_channel_count].sample_rate_hz = session_summary.sample_rate_hz;
-                semblance_channels[semblance_channel_count].sensor_position = event_channels[ch].sensor_position;
-                ++semblance_channel_count;
-            }
-        }
-
-        const localization_semblance_config_t semblance_config = {
-            .propagation_speed_mps = config->propagation_speed_mps,
-            .reference_sample_index = reference_sample_index,
-            .window_half_span_samples = config->semblance_window_half_span_samples,
-            .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
-        };
         semblance_err = localization_semblance_search(
             semblance_channels, semblance_channel_count, &semblance_bounds,
             &semblance_config, &semblance_result
         );
         summary_out->methods_attempted++;
-        if (semblance_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-            const esp_err_t far_err = localization_search_semblance_far(
-                semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
-                &semblance_bounds, &search.box, &semblance_config,
-                &semblance_result, &workspace->far_candidates, &semblance_outcome
-            );
-            if (far_err != ESP_OK) {
-                ESP_LOGW(TAG, "LOC_SEARCH semblance far pass failed: %s", esp_err_to_name(far_err));
-                memset(&semblance_outcome, 0, sizeof(semblance_outcome));
-            }
-            calculate_far_pass_end(&far_time, &budget);
-        }
     }
 
+    calculate_far_note(&far_jobs[CALCULATE_FAR_SEMBLANCE], semblance_err == ESP_OK, record_count, budget.started_us, monotonic_us());
     localization_calculate_semblance_to_run_record(
         &context, (semblance_attempted && semblance_err == ESP_OK) ? &semblance_result : NULL,
         semblance_attempted
@@ -2124,7 +2254,6 @@ esp_err_t localization_calculate_run(
         accepted_pick_mask, all_channel_mask & ~accepted_pick_mask,
         LOCALIZATION_CALCULATE_METHOD_VERSION, &records[record_count]
     );
-    calculate_record_search_pass(&records[record_count], &semblance_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2369,51 +2498,11 @@ esp_err_t localization_calculate_run(
         }
         summary_out->methods_attempted++;
     }
-    /* Issue #50: without a scan every cell is passable, so a coarser grid over the volume only costs resolution. The near grid is not grown. */
-    localization_search_outcome_t suea_outcome = { 0 };
-    if (suea_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-        localization_point3d_t far_min;
-        localization_point3d_t far_max;
-        calculate_grid_union(&search, &suea_min, &suea_max, &far_min, &far_max);
-        if (localization_suea_grid_init(&workspace->far_suea_grid, &far_min, &far_max, traveltime_bounds.step_m, 0U) == ESP_OK) {
-            if (localization_suea_locate(
-                    &workspace->far_suea_grid, suea_picks, p_observation_count, &suea_config, &workspace->far_suea) == ESP_OK) {
-                const localization_search_candidate_t near_candidate = calculate_suea_candidate(suea_result, config->timing_uncertainty_us);
-                const localization_search_candidate_t far_candidate =
-                    calculate_suea_candidate(&workspace->far_suea, config->timing_uncertainty_us);
-                if (localization_search_judge_pair(
-                        &near_candidate, &far_candidate, &search.box, &suea_min, &suea_max, workspace->far_suea_grid.cell_m,
-                        &workspace->far_candidates, &suea_outcome)) {
-                    *suea_result = workspace->far_suea;
-                }
-            }
-            localization_suea_grid_free(&workspace->far_suea_grid);
-        }
-        calculate_far_pass_end(&far_time, &budget);
-    }
-    localization_calculate_suea_to_run_record(
-        &context, suea_err == ESP_OK ? suea_result : NULL,
-        traveltime_used_mask, traveltime_rejected_mask,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count], &summary_out->suea_velocity_status
+    calculate_far_note(&far_jobs[CALCULATE_FAR_SUEA], suea_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_suea_record(
+        &context, suea_grid_err, suea_err, suea_result, p_observation_count, traveltime_used_mask, traveltime_rejected_mask, config,
+        dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D, summary_out, &records[record_count]
     );
-    if (suea_grid_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "SUEA grid model could not be built", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    } else if (p_observation_count > 0U && suea_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "SUEA solver call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    }
-    localization_calculate_apply_redundancy(
-        &records[record_count],
-        localization_calculate_degrees_of_freedom(
-            suea_result->picks_used_count,
-            dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D
-        )
-    );
-    calculate_record_search_pass(&records[record_count], &suea_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2451,10 +2540,9 @@ esp_err_t localization_calculate_run(
         .min_correlation = LOCALIZATION_CALCULATE_XCORR_MIN_CORRELATION,
         .max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS,
     };
-    localization_search_outcome_t xcorr_outcome = { 0 };
+    size_t pair_count = 0U;
     method_allowed = localization_calculate_budget_begin(&budget, "xcorr_tdoa", true);
     if (participants >= 2U && any_accepted && method_allowed) {
-        size_t pair_count = 0U;
         xcorr_err = localization_xcorr_measure_pairs(
             workspace->xcorr_channels, participants, &xcorr_config,
             workspace->xcorr_pairs, &pair_count, NULL
@@ -2466,14 +2554,8 @@ esp_err_t localization_calculate_run(
             );
         }
         summary_out->methods_attempted++;
-        if (xcorr_err == ESP_OK) {
-            calculate_xcorr_far_t far = { workspace->xcorr_channels, participants, workspace->xcorr_pairs, pair_count, &xcorr_config };
-            const localization_search_candidate_t near_candidate = calculate_xcorr_candidate(xcorr_result, config->timing_uncertainty_us);
-            calculate_shell_far(&search, &far_time, &budget, &extended_bounds, calculate_xcorr_far_solve, &far, &near_candidate,
-                                xcorr_result, &workspace->far_shell_scratch.xcorr, &workspace->far_shell_best.xcorr, sizeof(*xcorr_result),
-                                &workspace->far_candidates, &xcorr_outcome);
-        }
     }
+    calculate_far_note(&far_jobs[CALCULATE_FAR_XCORR], xcorr_err == ESP_OK, record_count, budget.started_us, monotonic_us());
     const uint32_t xcorr_channels_used = observation_mask_to_channels(
         xcorr_err == ESP_OK ? xcorr_result->channel_mask_used : 0U, workspace->participant_channel, participants
     );
@@ -2505,54 +2587,27 @@ esp_err_t localization_calculate_run(
         &records[record_count],
         localization_calculate_degrees_of_freedom(xcorr_result->channels_used, planar)
     );
-    calculate_record_search_pass(&records[record_count], &xcorr_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
     /* Robust M-estimator + minimal-subset consensus on the P picks. */
     localization_robust_result_t *robust_result = &workspace->robust;
     esp_err_t robust_err = ESP_ERR_INVALID_STATE;
-    localization_search_outcome_t robust_outcome = { 0 };
+    localization_robust_config_t robust_config = localization_robust_default_config();
+    robust_config.propagation_speed_mps = config->propagation_speed_mps;
+    robust_config.timing_uncertainty_us = config->timing_uncertainty_us;
+    robust_config.max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS;
     if (localization_calculate_budget_begin(&budget, "robust_tdoa", true) && p_observation_count > 0U) {
-        localization_robust_config_t robust_config = localization_robust_default_config();
-        robust_config.propagation_speed_mps = config->propagation_speed_mps;
-        robust_config.timing_uncertainty_us = config->timing_uncertainty_us;
-        robust_config.max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS;
         robust_err = localization_robust_solve(
             p_observations, p_observation_count, &extended_bounds, &robust_config, robust_result
         );
         summary_out->methods_attempted++;
-        if (robust_err == ESP_OK) {
-            calculate_robust_far_t far = { p_observations, p_observation_count, &robust_config };
-            const localization_search_candidate_t near_candidate = calculate_robust_candidate(robust_result, config->timing_uncertainty_us);
-            calculate_shell_far(&search, &far_time, &budget, &extended_bounds, calculate_robust_far_solve, &far, &near_candidate,
-                                robust_result, &workspace->far_shell_scratch.robust, &workspace->far_shell_best.robust, sizeof(*robust_result),
-                                &workspace->far_candidates, &robust_outcome);
-        }
     }
-    const uint32_t robust_outliers = observation_mask_to_channels(
-        robust_err == ESP_OK ? robust_result->outlier_mask : 0U, workspace->p_channel, p_observation_count
+    calculate_far_note(&far_jobs[CALCULATE_FAR_ROBUST], robust_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_robust_record(
+        &context, robust_err, robust_result, workspace->p_channel, p_observation_count, traveltime_used_mask, traveltime_rejected_mask,
+        config, &records[record_count]
     );
-    localization_calculate_robust_to_run_record(
-        &context, robust_err == ESP_OK ? robust_result : NULL,
-        traveltime_used_mask & ~robust_outliers, traveltime_rejected_mask | robust_outliers,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count]
-    );
-    if (p_observation_count == 0U) {
-        localization_calculate_set_rejection(
-            &records[record_count], "no accepted arrival pick for robust fit",
-            LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN
-        );
-    } else if (robust_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "robust fit call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    }
-    localization_calculate_apply_redundancy(
-        &records[record_count], robust_err == ESP_OK ? robust_result->degrees_of_freedom : -1
-    );
-    calculate_record_search_pass(&records[record_count], &robust_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2573,42 +2628,23 @@ esp_err_t localization_calculate_run(
         );
         psp_s_count += o->s_valid ? 1U : 0U;
     }
-    localization_search_outcome_t psp_outcome = { 0 };
+    const localization_psp_config_t psp_config = {
+        .timing_uncertainty_us = config->timing_uncertainty_us,
+        .p_velocity_mps = config->propagation_speed_mps,
+        .p_velocity_sigma_mps = config->propagation_speed_uncertainty_mps,
+        .max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS,
+    };
     if (localization_calculate_budget_begin(&budget, "psp_joint", true) && psp_s_count > 0U) {
-        const localization_psp_config_t psp_config = {
-            .timing_uncertainty_us = config->timing_uncertainty_us,
-            .p_velocity_mps = config->propagation_speed_mps,
-            .p_velocity_sigma_mps = config->propagation_speed_uncertainty_mps,
-            .max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS,
-        };
         psp_err = localization_psp_solve(
             workspace->psp_observations, p_observation_count, &extended_bounds, &psp_config, psp_result
         );
         summary_out->methods_attempted++;
-        if (psp_err == ESP_OK) {
-            calculate_psp_far_t far = { workspace->psp_observations, p_observation_count, &psp_config };
-            const localization_search_candidate_t near_candidate = calculate_psp_candidate(psp_result, config->timing_uncertainty_us);
-            calculate_shell_far(&search, &far_time, &budget, &extended_bounds, calculate_psp_far_solve, &far, &near_candidate,
-                                psp_result, &workspace->far_shell_scratch.psp, &workspace->far_shell_best.psp, sizeof(*psp_result),
-                                &workspace->far_candidates, &psp_outcome);
-        }
     }
-    localization_calculate_psp_to_run_record(
-        &context, psp_err == ESP_OK ? psp_result : NULL, psafuvs_not_attempted,
-        LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN,
-        traveltime_used_mask, traveltime_rejected_mask,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count]
+    calculate_far_note(&far_jobs[CALCULATE_FAR_PSP], psp_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_psp_record(
+        &context, psp_err, psp_result, psafuvs_not_attempted, psp_s_count, traveltime_used_mask, traveltime_rejected_mask,
+        config, &records[record_count]
     );
-    if (psp_s_count > 0U && psp_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "joint P-TDOA and P-S fit call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    }
-    if (psp_err == ESP_OK) {
-        localization_calculate_apply_redundancy(&records[record_count], psp_result->degrees_of_freedom);
-    }
-    calculate_record_search_pass(&records[record_count], &psp_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2650,36 +2686,11 @@ esp_err_t localization_calculate_run(
         );
         summary_out->methods_attempted++;
     }
-    /* The traveltime far pass's separate minima say where else in the volume a posterior is worth evaluating. */
-    localization_search_outcome_t bayes_outcome = { 0 };
-    if (bayes_err == ESP_OK && workspace->far_traveltime_candidates.count > 0U &&
-        calculate_far_pass_begin(&search, &far_time, &budget)) {
-        const esp_err_t far_err = localization_search_bayes_far(
-            workspace->bayes_picks, participants, &extended_bounds, &search.box, &bayes_config,
-            &workspace->far_traveltime_candidates, bayes_result, &workspace->far_bayes_scratch, &bayes_outcome
-        );
-        if (far_err != ESP_OK) {
-            ESP_LOGW(TAG, "LOC_SEARCH Bayesian far pass failed: %s", esp_err_to_name(far_err));
-            memset(&bayes_outcome, 0, sizeof(bayes_outcome));
-        }
-        calculate_far_pass_end(&far_time, &budget);
-    }
-    localization_calculate_bayes_to_run_record(
-        &context, bayes_err == ESP_OK ? bayes_result : NULL, "bayesian",
-        "no accepted arrival pick", LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN, velocity_uncertain,
-        traveltime_used_mask, traveltime_rejected_mask,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count]
+    calculate_far_note(&far_jobs[CALCULATE_FAR_BAYES], bayes_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_bayes_record(
+        &context, bayes_err, bayes_result, p_observation_count, velocity_uncertain, traveltime_used_mask, traveltime_rejected_mask,
+        config, planar, &records[record_count]
     );
-    if (p_observation_count > 0U && bayes_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "Bayesian location call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    }
-    localization_calculate_apply_redundancy(
-        &records[record_count], localization_calculate_degrees_of_freedom(bayes_result->picks_used, planar)
-    );
-    calculate_record_search_pass(&records[record_count], &bayes_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2724,58 +2735,11 @@ esp_err_t localization_calculate_run(
         }
         summary_out->methods_attempted++;
     }
-    localization_search_outcome_t eikonal_outcome = { 0 };
-    if (eikonal_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-        localization_point3d_t far_min;
-        localization_point3d_t far_max;
-        calculate_grid_union(&search, &suea_min, &suea_max, &far_min, &far_max);
-        if (localization_eikonal_model_init(
-                &workspace->far_eikonal_model, &far_min, &far_max, traveltime_bounds.step_m,
-                LOCALIZATION_CALCULATE_EIKONAL_MAX_NODES, config->propagation_speed_mps) == ESP_OK) {
-            esp_err_t far_err = localization_eikonal_fields_compute(
-                &workspace->far_eikonal_model, workspace->eikonal_sensors, participants, &workspace->far_eikonal_fields
-            );
-            if (far_err == ESP_OK) {
-                far_err = localization_eikonal_locate(
-                    &workspace->far_eikonal_model, &workspace->far_eikonal_fields, workspace->eikonal_picks, participants,
-                    &eikonal_config, &workspace->far_eikonal
-                );
-                localization_eikonal_fields_free(&workspace->far_eikonal_fields);
-            }
-            if (far_err == ESP_OK) {
-                const localization_search_candidate_t near_candidate =
-                    calculate_eikonal_candidate(eikonal_result, config->timing_uncertainty_us);
-                const localization_search_candidate_t far_candidate =
-                    calculate_eikonal_candidate(&workspace->far_eikonal, config->timing_uncertainty_us);
-                if (localization_search_judge_pair(
-                        &near_candidate, &far_candidate, &search.box, &suea_min, &suea_max, workspace->far_eikonal_model.cell_m,
-                        &workspace->far_candidates, &eikonal_outcome)) {
-                    *eikonal_result = workspace->far_eikonal;
-                }
-            } else {
-                ESP_LOGW(TAG, "LOC_SEARCH eikonal far pass failed: %s", esp_err_to_name(far_err));
-            }
-            localization_eikonal_model_free(&workspace->far_eikonal_model);
-        }
-        calculate_far_pass_end(&far_time, &budget);
-    }
-    localization_calculate_eikonal_to_run_record(
-        &context, eikonal_err == ESP_OK ? eikonal_result : NULL, "eikonal_fmm",
-        p_observation_count > 0U ? "eikonal model could not be built" : "no accepted arrival pick",
-        p_observation_count > 0U ? LOCALIZATION_FAILURE_CLASS_INTERNAL : LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN,
-        velocity_uncertain, traveltime_used_mask, traveltime_rejected_mask,
-        LOCALIZATION_CALCULATE_METHOD_VERSION, config->timing_uncertainty_us,
-        &records[record_count]
+    calculate_far_note(&far_jobs[CALCULATE_FAR_EIKONAL], eikonal_err == ESP_OK, record_count, budget.started_us, monotonic_us());
+    calculate_eikonal_record(
+        &context, eikonal_model_err, eikonal_err, eikonal_result, p_observation_count, velocity_uncertain,
+        traveltime_used_mask, traveltime_rejected_mask, config, planar, &records[record_count]
     );
-    if (eikonal_model_err == ESP_OK && p_observation_count > 0U && eikonal_err != ESP_OK) {
-        localization_calculate_set_rejection(
-            &records[record_count], "eikonal location call failed", LOCALIZATION_FAILURE_CLASS_INTERNAL
-        );
-    }
-    localization_calculate_apply_redundancy(
-        &records[record_count], localization_calculate_degrees_of_freedom(eikonal_result->picks_used, planar)
-    );
-    calculate_record_search_pass(&records[record_count], &eikonal_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2809,37 +2773,34 @@ esp_err_t localization_calculate_run(
         }
     }
     const esp_err_t occupancy_err = scan_constraint.occupancy_err;
+    scan_volume_filter_t volume_filter = { &occupancy, search.present ? &search.volume : NULL };
+    localization_traveltime_config_t constrained_traveltime_config = traveltime_config;
+    constrained_traveltime_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+    constrained_traveltime_config.candidate_filter.context = &volume_filter;
+    localization_traveltime_result_t constrained_traveltime;
+    memset(&constrained_traveltime, 0, sizeof(constrained_traveltime));
+    localization_semblance_config_t constrained_semblance_config = semblance_config;
+    constrained_semblance_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+    constrained_semblance_config.candidate_filter.context = &volume_filter;
+    localization_semblance_result_t constrained_semblance;
+    memset(&constrained_semblance, 0, sizeof(constrained_semblance));
     if (scan_variants_planned) {
         const bool usable = scan_constraint.usable;
         const char *not_applied_reason = scan_constraint.not_applied_reason;
         const localization_failure_class_t not_applied_failure_class = scan_constraint.not_applied_failure_class;
-        scan_volume_filter_t volume_filter = { &occupancy, search.present ? &search.volume : NULL };
-
         /* Traveltime, constrained. */
-        localization_traveltime_result_t constrained_traveltime;
-        memset(&constrained_traveltime, 0, sizeof(constrained_traveltime));
         esp_err_t constrained_traveltime_err = ESP_ERR_INVALID_STATE;
         scan_constraint_applied[0] =
             localization_calculate_budget_begin(&budget, "traveltime_scan_constrained", true) && usable;
-        localization_search_outcome_t constrained_traveltime_outcome = { 0 };
         if (scan_constraint_applied[0]) {
-            localization_traveltime_config_t constrained_config = traveltime_config;
-            constrained_config.candidate_filter.allowed = scan_volume_candidate_allowed;
-            constrained_config.candidate_filter.context = &volume_filter;
             constrained_traveltime_err = localization_traveltime_search(
                 traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds,
-                &constrained_config, &constrained_traveltime
+                &constrained_traveltime_config, &constrained_traveltime
             );
             summary_out->methods_attempted++;
-            if (constrained_traveltime_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-                if (localization_search_traveltime_far(
-                        traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &constrained_config,
-                        &constrained_traveltime, &workspace->far_candidates, &constrained_traveltime_outcome) != ESP_OK) {
-                    memset(&constrained_traveltime_outcome, 0, sizeof(constrained_traveltime_outcome));
-                }
-                calculate_far_pass_end(&far_time, &budget);
-            }
         }
+        calculate_far_note(&far_jobs[CALCULATE_FAR_SCAN_TRAVELTIME], constrained_traveltime_err == ESP_OK, record_count,
+                           budget.started_us, monotonic_us());
         localization_calculate_traveltime_to_run_record(
             &context, constrained_traveltime_err == ESP_OK ? &constrained_traveltime : NULL,
             traveltime_used_mask, traveltime_rejected_mask,
@@ -2861,53 +2822,24 @@ esp_err_t localization_calculate_run(
             );
         }
         free(constrained_traveltime.surface);
-        calculate_record_search_pass(&records[record_count], &constrained_traveltime_outcome);
+        constrained_traveltime.surface = NULL;
         localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
         /* Semblance, constrained. */
-        localization_semblance_result_t constrained_semblance;
-        memset(&constrained_semblance, 0, sizeof(constrained_semblance));
         esp_err_t constrained_semblance_err = ESP_ERR_INVALID_STATE;
         scan_constraint_applied[1] =
             localization_calculate_budget_begin(&budget, "semblance_scan_constrained", true) &&
             usable && semblance_attempted;
-        localization_search_outcome_t constrained_semblance_outcome = { 0 };
         if (scan_constraint_applied[1]) {
-            localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
-            size_t semblance_channel_count = 0U;
-            for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
-                if ((accepted_pick_mask & (1U << ch)) != 0U) {
-                    semblance_channels[semblance_channel_count].samples = channel_samples[ch];
-                    semblance_channels[semblance_channel_count].sample_count = frame_count;
-                    semblance_channels[semblance_channel_count].sample_rate_hz = session_summary.sample_rate_hz;
-                    semblance_channels[semblance_channel_count].sensor_position = event_channels[ch].sensor_position;
-                    ++semblance_channel_count;
-                }
-            }
-            localization_semblance_config_t constrained_config = {
-                .propagation_speed_mps = config->propagation_speed_mps,
-                .reference_sample_index = reference_sample_index,
-                .window_half_span_samples = config->semblance_window_half_span_samples,
-                .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
-            };
-            constrained_config.candidate_filter.allowed = scan_volume_candidate_allowed;
-            constrained_config.candidate_filter.context = &volume_filter;
             constrained_semblance_err = localization_semblance_search(
                 semblance_channels, semblance_channel_count, &semblance_bounds,
-                &constrained_config, &constrained_semblance
+                &constrained_semblance_config, &constrained_semblance
             );
             summary_out->methods_attempted++;
-            if (constrained_semblance_err == ESP_OK && calculate_far_pass_begin(&search, &far_time, &budget)) {
-                if (localization_search_semblance_far(
-                        semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
-                        &semblance_bounds, &search.box, &constrained_config,
-                        &constrained_semblance, &workspace->far_candidates, &constrained_semblance_outcome) != ESP_OK) {
-                    memset(&constrained_semblance_outcome, 0, sizeof(constrained_semblance_outcome));
-                }
-                calculate_far_pass_end(&far_time, &budget);
-            }
         }
+        calculate_far_note(&far_jobs[CALCULATE_FAR_SCAN_SEMBLANCE], constrained_semblance_err == ESP_OK, record_count,
+                           budget.started_us, monotonic_us());
         localization_calculate_semblance_to_run_record(
             &context,
             (usable && semblance_attempted && constrained_semblance_err == ESP_OK) ? &constrained_semblance : NULL,
@@ -2933,7 +2865,6 @@ esp_err_t localization_calculate_run(
         if (usable && constrained_semblance_err == ESP_OK && !constrained_semblance.found) {
             records[record_count].failure_class = LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
         }
-        calculate_record_search_pass(&records[record_count], &constrained_semblance_outcome);
         localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -3152,13 +3083,13 @@ esp_err_t localization_calculate_run(
             localization_calculate_budget_begin(&budget, "semblance_eikonal_voids", true) &&
             scan_fields_ready && semblance_attempted;
         if (scan_constraint_applied[6]) {
-            localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
+            localization_semblance_channel_t eikonal_channels[OBJECT_STORE_POD_COUNT];
             for (size_t i = 0U; i < participants; ++i) {
                 const size_t ch = workspace->participant_channel[i];
-                semblance_channels[i].samples = channel_samples[ch];
-                semblance_channels[i].sample_count = frame_count;
-                semblance_channels[i].sample_rate_hz = session_summary.sample_rate_hz;
-                semblance_channels[i].sensor_position = event_channels[ch].sensor_position;
+                eikonal_channels[i].samples = channel_samples[ch];
+                eikonal_channels[i].sample_count = frame_count;
+                eikonal_channels[i].sample_rate_hz = session_summary.sample_rate_hz;
+                eikonal_channels[i].sensor_position = event_channels[ch].sensor_position;
             }
             localization_semblance_config_t eikonal_semblance_config = {
                 .propagation_speed_mps = config->propagation_speed_mps,
@@ -3171,7 +3102,7 @@ esp_err_t localization_calculate_run(
             eikonal_semblance_config.travel_time_model.travel_time = localization_eikonal_travel_time;
             eikonal_semblance_config.travel_time_model.context = &workspace->eikonal_times;
             eikonal_semblance_err = localization_semblance_search(
-                semblance_channels, participants, &semblance_bounds,
+                eikonal_channels, participants, &semblance_bounds,
                 &eikonal_semblance_config, &eikonal_semblance
             );
             summary_out->methods_attempted++;
@@ -3243,13 +3174,253 @@ esp_err_t localization_calculate_run(
     ++record_count;
         localization_eikonal_fields_free(&workspace->eikonal_fields);
 
+    }
+
+    /*
+     * Issue #50, the second pass: every near method has run, exactly as without a volume. The far passes now use what is left of the same
+     * deadline (they never move it); one it stops leaves the near record as it is. A record is written again only when its result changed.
+     */
+    for (size_t kind = 0U; search.present && kind < CALCULATE_FAR_COUNT; ++kind) {
+        const calculate_far_job_t *job = &far_jobs[kind];
+        if (!job->due) {
+            continue;
+        }
+        /* tiles are about a tenth of a near search; the other far passes cost about what their near method did */
+        const bool tiled = kind == CALCULATE_FAR_TRAVELTIME || kind == CALCULATE_FAR_SEMBLANCE ||
+            kind == CALCULATE_FAR_SCAN_TRAVELTIME || kind == CALCULATE_FAR_SCAN_SEMBLANCE;
+        localization_search_deadline_t deadline;
+        localization_search_deadline_init(
+            &deadline, monotonic_us, config->deadline_us,
+            tiled ? job->near_us / (int64_t)LOCALIZATION_SEARCH_REGION_COUNT : job->near_us
+        );
+        localization_run_record_t *record = &records[job->record_index];
+        localization_search_outcome_t outcome = { 0 };
+        esp_err_t far_err = ESP_OK;
+        bool rebuilt = false;
+        switch ((calculate_far_kind_t)kind) {
+        case CALCULATE_FAR_TRAVELTIME:
+            far_err = localization_search_traveltime_far(
+                traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &traveltime_config,
+                &traveltime_result, &workspace->far_candidates, &deadline, &outcome
+            );
+            if (outcome.from_far_pass) {
+                calculate_traveltime_record(
+                    &context, ESP_OK, &traveltime_result, traveltime_used_mask, traveltime_rejected_mask, config, planar, record
+                );
+                rebuilt = true;
+            }
+            break;
+        case CALCULATE_FAR_SEMBLANCE:
+            far_err = localization_search_semblance_far(
+                semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
+                &semblance_bounds, &search.box, &semblance_config, &semblance_result, &workspace->far_candidates, &deadline, &outcome
+            );
+            if (outcome.from_far_pass) {
+                localization_calculate_semblance_to_run_record(
+                    &context, &semblance_result, "", LOCALIZATION_FAILURE_CLASS_INTERNAL, accepted_pick_mask,
+                    all_channel_mask & ~accepted_pick_mask, LOCALIZATION_CALCULATE_METHOD_VERSION, record
+                );
+                rebuilt = true;
+            }
+            break;
+        case CALCULATE_FAR_SUEA: {
+            /* without a scan every cell is passable, so a coarser grid over the volume only costs resolution; the near grid is not grown */
+            if (!localization_search_unit_begin(&deadline)) {
+                outcome.stopped_by_deadline = true;
+                break;
+            }
+            localization_point3d_t far_min;
+            localization_point3d_t far_max;
+            calculate_grid_union(&search, &suea_min, &suea_max, &far_min, &far_max);
+            far_err = localization_suea_grid_init(&workspace->far_suea_grid, &far_min, &far_max, traveltime_bounds.step_m, 0U);
+            if (far_err == ESP_OK) {
+                far_err = localization_suea_locate(
+                    &workspace->far_suea_grid, suea_picks, p_observation_count, &suea_config, &workspace->far_suea
+                );
+                if (far_err == ESP_OK) {
+                    const localization_search_candidate_t near_candidate = calculate_suea_candidate(suea_result, config->timing_uncertainty_us);
+                    const localization_search_candidate_t far_candidate =
+                        calculate_suea_candidate(&workspace->far_suea, config->timing_uncertainty_us);
+                    if (localization_search_judge_pair(
+                            &near_candidate, &far_candidate, &search.box, &suea_min, &suea_max, workspace->far_suea_grid.cell_m,
+                            &workspace->far_candidates, &outcome)) {
+                        *suea_result = workspace->far_suea;
+                        calculate_suea_record(
+                            &context, suea_grid_err, ESP_OK, suea_result, p_observation_count, traveltime_used_mask,
+                            traveltime_rejected_mask, config, planar, summary_out, record
+                        );
+                        rebuilt = true;
+                    }
+                }
+                localization_suea_grid_free(&workspace->far_suea_grid);
+            }
+            localization_search_unit_end(&deadline);
+            break;
+        }
+        case CALCULATE_FAR_XCORR: {
+            calculate_xcorr_far_t far = { workspace->xcorr_channels, participants, workspace->xcorr_pairs, pair_count, &xcorr_config };
+            const localization_search_candidate_t near_candidate = calculate_xcorr_candidate(xcorr_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, &extended_bounds, calculate_xcorr_far_solve, &far, &near_candidate, xcorr_result,
+                                &workspace->far_shell_scratch.xcorr, &workspace->far_shell_best.xcorr, sizeof(*xcorr_result),
+                                &workspace->far_candidates, &deadline, &outcome);
+            if (outcome.from_far_pass) {
+                const uint32_t used = observation_mask_to_channels(
+                    xcorr_result->channel_mask_used, workspace->participant_channel, participants
+                );
+                localization_calculate_xcorr_tdoa_to_run_record(
+                    &context, xcorr_result, used, all_channel_mask & ~used, LOCALIZATION_CALCULATE_METHOD_VERSION,
+                    config->timing_uncertainty_us, record
+                );
+                localization_calculate_apply_redundancy(
+                    record, localization_calculate_degrees_of_freedom(xcorr_result->channels_used, planar)
+                );
+                rebuilt = true;
+            }
+            break;
+        }
+        case CALCULATE_FAR_ROBUST: {
+            calculate_robust_far_t far = { p_observations, p_observation_count, &robust_config };
+            const localization_search_candidate_t near_candidate = calculate_robust_candidate(robust_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, &extended_bounds, calculate_robust_far_solve, &far, &near_candidate, robust_result,
+                                &workspace->far_shell_scratch.robust, &workspace->far_shell_best.robust, sizeof(*robust_result),
+                                &workspace->far_candidates, &deadline, &outcome);
+            if (outcome.from_far_pass) {
+                calculate_robust_record(
+                    &context, ESP_OK, robust_result, workspace->p_channel, p_observation_count, traveltime_used_mask,
+                    traveltime_rejected_mask, config, record
+                );
+                rebuilt = true;
+            }
+            break;
+        }
+        case CALCULATE_FAR_PSP: {
+            calculate_psp_far_t far = { workspace->psp_observations, p_observation_count, &psp_config };
+            const localization_search_candidate_t near_candidate = calculate_psp_candidate(psp_result, config->timing_uncertainty_us);
+            calculate_shell_far(&search, &extended_bounds, calculate_psp_far_solve, &far, &near_candidate, psp_result,
+                                &workspace->far_shell_scratch.psp, &workspace->far_shell_best.psp, sizeof(*psp_result),
+                                &workspace->far_candidates, &deadline, &outcome);
+            if (outcome.from_far_pass) {
+                calculate_psp_record(
+                    &context, ESP_OK, psp_result, psafuvs_not_attempted, psp_s_count, traveltime_used_mask, traveltime_rejected_mask,
+                    config, record
+                );
+                rebuilt = true;
+            }
+            break;
+        }
+        case CALCULATE_FAR_BAYES:
+            far_err = localization_search_bayes_far(
+                workspace->bayes_picks, participants, &extended_bounds, &search.box, &bayes_config, bayes_result,
+                &workspace->far_bayes_scratch, &deadline, &outcome
+            );
+            /* an ambiguous posterior widens the region even when the position stays */
+            if (outcome.from_far_pass || outcome.ambiguous) {
+                calculate_bayes_record(
+                    &context, ESP_OK, bayes_result, p_observation_count, velocity_uncertain, traveltime_used_mask,
+                    traveltime_rejected_mask, config, planar, record
+                );
+                rebuilt = true;
+            }
+            if (outcome.far_pass_run) {
+                ESP_LOGI(TAG, "LOC_SEARCH bayesian reported_region_probability=%.3f from_far=%d", outcome.probability,
+                         outcome.from_far_pass ? 1 : 0);
+            }
+            break;
+        case CALCULATE_FAR_EIKONAL: {
+            if (!localization_search_unit_begin(&deadline)) {
+                outcome.stopped_by_deadline = true;
+                break;
+            }
+            localization_point3d_t far_min;
+            localization_point3d_t far_max;
+            calculate_grid_union(&search, &suea_min, &suea_max, &far_min, &far_max);
+            far_err = localization_eikonal_model_init(
+                &workspace->far_eikonal_model, &far_min, &far_max, traveltime_bounds.step_m,
+                LOCALIZATION_CALCULATE_EIKONAL_MAX_NODES, config->propagation_speed_mps
+            );
+            if (far_err == ESP_OK) {
+                far_err = localization_eikonal_fields_compute(
+                    &workspace->far_eikonal_model, workspace->eikonal_sensors, participants, &workspace->far_eikonal_fields
+                );
+                if (far_err == ESP_OK) {
+                    far_err = localization_eikonal_locate(
+                        &workspace->far_eikonal_model, &workspace->far_eikonal_fields, workspace->eikonal_picks, participants,
+                        &eikonal_config, &workspace->far_eikonal
+                    );
+                    localization_eikonal_fields_free(&workspace->far_eikonal_fields);
+                }
+                if (far_err == ESP_OK) {
+                    const localization_search_candidate_t near_candidate =
+                        calculate_eikonal_candidate(eikonal_result, config->timing_uncertainty_us);
+                    const localization_search_candidate_t far_candidate =
+                        calculate_eikonal_candidate(&workspace->far_eikonal, config->timing_uncertainty_us);
+                    if (localization_search_judge_pair(
+                            &near_candidate, &far_candidate, &search.box, &suea_min, &suea_max, workspace->far_eikonal_model.cell_m,
+                            &workspace->far_candidates, &outcome)) {
+                        *eikonal_result = workspace->far_eikonal;
+                        calculate_eikonal_record(
+                            &context, eikonal_model_err, ESP_OK, eikonal_result, p_observation_count, velocity_uncertain,
+                            traveltime_used_mask, traveltime_rejected_mask, config, planar, record
+                        );
+                        rebuilt = true;
+                    }
+                }
+                localization_eikonal_model_free(&workspace->far_eikonal_model);
+            }
+            localization_search_unit_end(&deadline);
+            break;
+        }
+        case CALCULATE_FAR_SCAN_TRAVELTIME:
+            far_err = localization_search_traveltime_far(
+                traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &constrained_traveltime_config,
+                &constrained_traveltime, &workspace->far_candidates, &deadline, &outcome
+            );
+            if (outcome.from_far_pass) {
+                calculate_traveltime_record(
+                    &context, ESP_OK, &constrained_traveltime, traveltime_used_mask, traveltime_rejected_mask, config, planar, record
+                );
+                snprintf(record->method_name, sizeof(record->method_name), "%s", "traveltime_scan_constrained");
+                rebuilt = true;
+            }
+            break;
+        case CALCULATE_FAR_SCAN_SEMBLANCE:
+            far_err = localization_search_semblance_far(
+                semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
+                &semblance_bounds, &search.box, &constrained_semblance_config, &constrained_semblance, &workspace->far_candidates,
+                &deadline, &outcome
+            );
+            if (outcome.from_far_pass) {
+                localization_calculate_semblance_to_run_record(
+                    &context, &constrained_semblance, "", LOCALIZATION_FAILURE_CLASS_INTERNAL, accepted_pick_mask,
+                    all_channel_mask & ~accepted_pick_mask, LOCALIZATION_CALCULATE_METHOD_VERSION, record
+                );
+                snprintf(record->method_name, sizeof(record->method_name), "%s", "semblance_scan_constrained");
+                rebuilt = true;
+            }
+            break;
+        case CALCULATE_FAR_COUNT:
+            break;
+        }
+        if (far_err != ESP_OK) {
+            ESP_LOGW(TAG, "LOC_SEARCH %s far pass failed: %s", record->method_name, esp_err_to_name(far_err));
+            memset(&outcome, 0, sizeof(outcome));
+        }
+        if (outcome.stopped_by_deadline) {
+            ESP_LOGW(TAG, "LOC_SEARCH %s far pass not completed: the time budget is used up", record->method_name);
+        }
+        if (rebuilt) {
+            localization_calculate_apply_uncertainty_limit(record, budget.max_horizontal_uncertainty_m);
+        }
+        calculate_record_search_pass(record, &outcome);
+    }
+
+    if (scan_variants_planned) {
         for (size_t i = 0U; i < LOCALIZATION_CALCULATE_SCAN_METHODS; ++i) {
             localization_calculate_set_scan_provenance(
                 &records[scan_record_start + i], scan_constraint_applied[i],
-                usable ? &occupancy : NULL
+                scan_constraint.usable ? &occupancy : NULL
             );
         }
-
         if (occupancy_err == ESP_OK) {
             scan_occupancy_free(&occupancy);
         }

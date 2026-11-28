@@ -19,9 +19,9 @@
  * of one near pass. No candidate above the volume's top is ever admitted, nor one inside the near bounds: the near pass has searched those on a finer
  * lattice, and their minimum would otherwise hide every other one of the tiles around them. One more tile is the surroundings of the near bounds (twice
  * their size), where the array tells positions apart best, so its minima are the narrowest and need a finer coarse lattice than the wide tiles give. The Bayesian posterior cannot resolve one lattice
- * over the whole volume with its cell budget (it would lose the near resolution), so its far pass evaluates local posteriors around the separate far
- * minima the traveltime pass found that compete with the best, sharing one cell budget. Near and far are compared by the traveltime pass's refined
- * chi-square - the same likelihood, at a comparable precision; a MAP on a posterior's own lattice is not comparable between lattices.
+ * over the whole volume with its cell budget (it would lose the near resolution), so its positions come from the near posterior and a local one around the
+ * densest place elsewhere, while an octree over the whole domain - one uniform prior, one normalization, every cell corrected for its size
+ * (localization_bayes_integrate_mass) - says how much probability each of them holds.
  */
 
 #define LOCALIZATION_SEARCH_FAR_COARSE_CANDIDATES 150000U
@@ -31,8 +31,10 @@
 #define LOCALIZATION_SEARCH_SEPARATION_M 1.0
 /* Semblance is a score in [0, 1], not a likelihood: a far peak must be this much more coherent to replace the near one. */
 #define LOCALIZATION_SEARCH_SEMBLANCE_SIGNIFICANCE 0.02
-/* Half width of a local far posterior around a far minimum, at least. */
+/* Half width of the local posterior around the densest competing place, at least. */
 #define LOCALIZATION_SEARCH_BAYES_HALF_BOX_M 2.0
+/* Cells one integration of the posterior mass evaluates (each: the velocity quadrature and an up to 8x8 covariance). */
+#define LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS 6000U
 
 /* The volume's tiles and the surroundings of the near bounds. */
 #define LOCALIZATION_SEARCH_REGION_COUNT (LOCALIZATION_SEARCH_TILE_COUNT + 1U)
@@ -55,8 +57,43 @@ typedef struct
     bool ambiguous;
     /* At a side or the bottom of everything searched (near bounds and volume together). */
     bool at_boundary;
+    /* The run's deadline stopped the pass before it was complete: the near result is unchanged and far_pass_run is false. */
+    bool stopped_by_deadline;
+    /* Bayesian only: the posterior probability of the reported region (0 when not computed). */
+    double probability;
 
 } localization_search_outcome_t;
+
+/*
+ * The far passes run after every near method and never move the run's deadline. Each pass is split into units (a region, a refinement, a grid
+ * solve, one posterior or mass integration); a unit starts only when it can be expected to end before the deadline, judged by the longest unit of
+ * the pass so far, or by the caller's estimate before the first. The deadline can therefore be overrun by at most what one unit takes beyond that
+ * expectation.
+ */
+typedef int64_t (*localization_search_clock_fn)(void);
+
+typedef struct
+{
+    localization_search_clock_fn now_us;
+    int64_t deadline_us;                                           /* 0: none */
+    int64_t unit_us;
+    int64_t started_us;
+    bool measured;
+
+} localization_search_deadline_t;
+
+void localization_search_deadline_init(
+    localization_search_deadline_t *deadline,
+    localization_search_clock_fn now_us,
+    int64_t deadline_us,
+    int64_t first_unit_estimate_us
+);
+
+/* NULL: no deadline. False when the next unit must not start. */
+bool localization_search_unit_begin(localization_search_deadline_t *deadline);
+
+void localization_search_unit_end(localization_search_deadline_t *deadline);
+
 
 /* `volume_box` is in the sensor frame, its top already at the highest sensor; a planar search passes it flat at the near search's height. */
 esp_err_t localization_search_traveltime_far(
@@ -67,6 +104,7 @@ esp_err_t localization_search_traveltime_far(
     const localization_traveltime_config_t *config,
     localization_traveltime_result_t *result,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 );
 
@@ -87,29 +125,9 @@ esp_err_t localization_search_semblance_far(
     const localization_semblance_config_t *config,
     localization_semblance_result_t *result,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 );
-
-/*
- * The far passes' time. They must not take the near methods' time: what a far pass takes is added back to the run's deadline, so every near method is
- * allowed exactly what it was without a volume. All far passes together get at most half of the run's time budget (the whole run stays within one and a
- * half budgets, plus the one far pass already running when that is reached; each is bounded by its own candidate budget).
- */
-typedef struct
-{
-    int64_t allowance_us;                                          /* 0: no deadline, no limit */
-    int64_t spent_us;
-    int64_t started_us;
-
-} localization_search_time_t;
-
-void localization_search_time_init(localization_search_time_t *time, int64_t run_start_us, int64_t deadline_us);
-
-/* Whether a far pass may start now; `deadline_us` is the run's current one (0: none). */
-bool localization_search_time_begin(localization_search_time_t *time, int64_t now_us, int64_t deadline_us);
-
-/* Ends the pass begun last and moves the run's deadline later by what it took. */
-void localization_search_time_end(localization_search_time_t *time, int64_t now_us, int64_t *deadline_us);
 
 /* The volume outside the near bounds as separate boxes: west, east, south, north of them, and below their footprint. */
 #define LOCALIZATION_SEARCH_SHELL_REGIONS 5U
@@ -145,6 +163,7 @@ esp_err_t localization_search_shell_far(
     void *best,
     size_t result_size,
     localization_search_candidates_t *candidates,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 );
 
@@ -164,8 +183,11 @@ bool localization_search_judge_pair(
 );
 
 /*
- * `far_candidates` are the traveltime pass's. `scratch` holds one local result. When posteriors elsewhere explain the picks as well as the chosen one,
- * the credible region grows to hold them all and the reported spread with it: the data do not choose between them.
+ * `result` holds the near posterior on entry. The probability of each place comes from the integrated mass over the near bounds and the volume together,
+ * never from posteriors normalized on their own. The near answer stays unless its region holds less than 1 - credible level and the competing place
+ * holds more AND the competing posterior lies inside the volume: one reaching a side or the bottom has a mass set by how far the volume happens to
+ * reach (a range the data cannot bound fills whatever space there is), so it never moves a solved near answer. A reported region holding less than the credible level is ambiguous and grows to the region of the whole posterior, and its spread with
+ * it. `scratch` holds the local posterior. Nothing is changed when `deadline` stops the pass before it is complete.
  */
 esp_err_t localization_search_bayes_far(
     const localization_bayes_pick_t *picks,
@@ -173,8 +195,8 @@ esp_err_t localization_search_bayes_far(
     const localization_extended_bounds_t *near_bounds,
     const localization_search_box_t *volume_box,
     const localization_bayes_config_t *config,
-    const localization_search_candidates_t *far_candidates,
     localization_bayes_result_t *result,
     localization_bayes_result_t *scratch,
+    localization_search_deadline_t *deadline,
     localization_search_outcome_t *outcome
 );

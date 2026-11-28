@@ -78,7 +78,7 @@ static void run_traveltime(const localization_traveltime_pick_t picks[SENSORS], 
     assert(localization_traveltime_search(picks, SENSORS, &near, &config, &run->near) == ESP_OK);
     run->result = run->near;
     const localization_search_box_t box = volume_box();
-    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &run->result, &run->candidates, &run->outcome) == ESP_OK);
+    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &run->result, &run->candidates, NULL, &run->outcome) == ESP_OK);
     assert(run->outcome.far_pass_run);
     assert(run->result.surface == NULL);
     /* the far pass never goes above the highest sensor; a near answer may by the one step its refinement already takes */
@@ -209,7 +209,7 @@ static void test_a_planar_search_stays_flat(void)
     box.min_corner.z_m = box.max_corner.z_m = -0.08;
     localization_search_candidates_t candidates;
     localization_search_outcome_t outcome;
-    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &result, &candidates, &outcome) == ESP_OK);
+    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &result, &candidates, NULL, &outcome) == ESP_OK);
     assert(outcome.from_far_pass);
     assert(result.best_position.z_m == -0.08);
     assert(distance(result.best_position, source) < 0.6);
@@ -257,7 +257,7 @@ static void test_semblance_finds_a_far_source_and_keeps_a_near_one(void)
         localization_search_outcome_t outcome;
         const localization_search_box_t box = volume_box();
         assert(localization_search_semblance_far(channels, SENSORS, arrivals, SENSORS, 60.0, &near, &box, &config, &result, &candidates,
-                                                 &outcome) == ESP_OK);
+                                                 NULL, &outcome) == ESP_OK);
         /* picks that point somewhere else veto the far peak: the near answer stays and is marked ambiguous */
         if (s == 1U) {
             localization_traveltime_pick_t wrong_picks[SENSORS];
@@ -270,7 +270,7 @@ static void test_semblance_finds_a_far_source_and_keeps_a_near_one(void)
             localization_search_candidates_t vetoed_candidates;
             localization_search_outcome_t vetoed_outcome;
             assert(localization_search_semblance_far(channels, SENSORS, wrong, SENSORS, 60.0, &near, &box, &config, &vetoed,
-                                                     &vetoed_candidates, &vetoed_outcome) == ESP_OK);
+                                                     &vetoed_candidates, NULL, &vetoed_outcome) == ESP_OK);
             assert(!vetoed_outcome.from_far_pass && vetoed_outcome.ambiguous);
             assert(memcmp(&vetoed.best_position, &near_result.best_position, sizeof(vetoed.best_position)) == 0);
         }
@@ -314,7 +314,7 @@ static void run_bayes(localization_point3d_t source, double sigma_us, localizati
     *result = *near_result;
     localization_bayes_result_t scratch;
     const localization_search_box_t box = volume_box();
-    assert(localization_search_bayes_far(bayes_picks, SENSORS, &near, &box, &config, &traveltime.candidates, result, &scratch, outcome) == ESP_OK);
+    assert(localization_search_bayes_far(bayes_picks, SENSORS, &near, &box, &config, result, &scratch, NULL, outcome) == ESP_OK);
     assert(outcome->far_pass_run);
 }
 
@@ -330,12 +330,46 @@ static void test_bayes_keeps_near_resolution_and_reaches_the_far_source(void)
 
     const localization_point3d_t east = { 12.0, 2.0, -3.0 };
     run_bayes(east, 60.0, &near_result, &result, &outcome);
-    printf("  bayes east 12 m: near error %.2f m, final %.2f m, from_far=%d ambiguous=%d chi %.1f -> %.1f\n",
+    printf("  bayes east 12 m: near error %.2f m, final %.2f m, from_far=%d ambiguous=%d probability=%.3f chi %.1f -> %.1f\n",
            distance(near_result.map_position, east), distance(result.map_position, east), outcome.from_far_pass, outcome.ambiguous,
-           near_result.chi_square, result.chi_square);
+           outcome.probability, near_result.chi_square, result.chi_square);
     assert(outcome.from_far_pass);
     assert(result.chi_square < near_result.chi_square);
     assert(distance(result.map_position, east) < 1.5);
+}
+
+/*
+ * Four sensors, no redundancy, a source inside the array: almost all of the probability lies far away, in a range the data cannot bound, up to the
+ * volume's edge. The mass says so (the result is ambiguous and its region grows to the edge); the position does not move to the edge.
+ */
+static void test_mass_reaching_the_volume_edge_marks_the_answer_without_moving_it(void)
+{
+    static const localization_point3d_t tetra[4] = { { 0, 0, 0 }, { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 } };
+    const localization_point3d_t source = { 0.25, 0.40, 0.30 };
+    localization_bayes_pick_t picks[4];
+    for (size_t i = 0U; i < 4U; ++i) {
+        picks[i] = (localization_bayes_pick_t) { tetra[i], (int64_t)llround(floor((0.01 + distance(source, tetra[i]) / 340.0) * 50000.0 + 0.5) / 50000.0 * 1.0e6), 1.0 };
+    }
+    const localization_bayes_config_t config = {
+        .velocity_mps = 340.0, .velocity_sigma_mps = 20.0, .timing_uncertainty_us = 60.0, .likelihood = LOCALIZATION_BAYES_STUDENT_T,
+        .velocity_nodes = 5U, .max_cells = 8000U, .refine_divisor = 4U, .inflate_on_misfit = true,
+    };
+    const localization_extended_bounds_t near = { { -1.414, -1.414, -1.414 }, { 3.414, 3.414, 2.0 }, 0.1 };
+    localization_search_volume_t volume;
+    assert(localization_search_volume_from_sensors(tetra, 4U, 20.0, 20.0, &volume));
+    localization_search_box_t box;
+    assert(localization_search_volume_sensor_bounds(&volume, 2.0, &box));
+    localization_bayes_result_t near_result, result, scratch;
+    assert(localization_bayes_locate(picks, 4U, &near, &config, &near_result) == ESP_OK);
+    result = near_result;
+    localization_search_outcome_t outcome;
+    assert(localization_search_bayes_far(picks, 4U, &near, &box, &config, &result, &scratch, NULL, &outcome) == ESP_OK);
+    printf("  bayes tetra near source: error %.3f m, near region probability %.4f, ambiguous=%d, std_x %.2f -> %.2f\n",
+           distance(result.map_position, source), outcome.probability, outcome.ambiguous, near_result.std_m.x_m, result.std_m.x_m);
+    assert(outcome.far_pass_run && !outcome.from_far_pass && outcome.ambiguous);
+    assert(outcome.probability < 0.1);
+    assert(memcmp(&result.map_position, &near_result.map_position, sizeof(result.map_position)) == 0);
+    assert(result.credible_min.x_m <= box.min_corner.x_m + 1.0);
 }
 
 static void test_bayes_ambiguity_widens_the_region(void)
@@ -349,7 +383,9 @@ static void test_bayes_ambiguity_widens_the_region(void)
     assert(result.credible_min.x_m <= near_result.credible_min.x_m);
     assert(result.credible_max.x_m >= near_result.credible_max.x_m);
     assert(result.credible_max.x_m - result.credible_min.x_m > near_result.credible_max.x_m - near_result.credible_min.x_m);
-    assert(result.std_m.x_m >= (result.credible_max.x_m - result.credible_min.x_m) / 3.4);
+    /* the spread is that of the whole posterior about the reported position, and the reported region could not hold the credible level */
+    assert(outcome.probability < result.credible_level);
+    assert(result.std_m.x_m > near_result.std_m.x_m);
 }
 
 /* --- the shell pass of the solvers that seed and then refine --------------- */
@@ -435,7 +471,7 @@ static void test_shell_pass_finds_a_far_source_and_keeps_a_near_one(void)
         localization_search_candidates_t candidates;
         localization_search_outcome_t outcome;
         assert(localization_search_shell_far(&near, &box, robust_solve, &context, &near_candidate, &result, &scratch, &best, sizeof(result),
-                                             &candidates, &outcome) == ESP_OK);
+                                             &candidates, NULL, &outcome) == ESP_OK);
         printf("  shell robust source %zu: near error %.2f m, final %.2f m, from_far=%d ambiguous=%d candidates=%zu\n", s,
                distance(near_result.position, sources[s]), distance(result.position, sources[s]), outcome.from_far_pass, outcome.ambiguous,
                candidates.count);
@@ -450,36 +486,215 @@ static void test_shell_pass_finds_a_far_source_and_keeps_a_near_one(void)
     }
 }
 
-/* A near method may start as late as without a volume; the far passes stop after half of the budget. */
-static void test_far_passes_do_not_take_the_near_methods_time(void)
+/* --- the deadline ----------------------------------------------------------- */
+
+/* A clock that moves one tick per reading: a unit (begin, work, end) takes one tick. */
+static int64_t s_clock_us;
+static int64_t s_tick_us;
+static unsigned s_clock_reads;
+
+static int64_t fake_clock(void)
 {
-    localization_search_time_t time;
-    int64_t deadline = 61000000;                                   /* a 60 s budget from t = 1 s */
-    localization_search_time_init(&time, 1000000, deadline);
-    assert(time.allowance_us == 30000000);
-    assert(localization_search_time_begin(&time, 5000000, deadline));
-    localization_search_time_end(&time, 25000000, &deadline);      /* 20 s of far pass */
-    assert(deadline == 81000000 && time.spent_us == 20000000);
-    /* a near method at 25 s has the same 56 s left it had at 5 s, before the pass */
-    assert(deadline - 25000000 == 61000000 - 5000000);
-    assert(localization_search_time_begin(&time, 26000000, deadline));
-    localization_search_time_end(&time, 41000000, &deadline);      /* 35 s in all: past the half */
-    assert(deadline == 96000000);
-    assert(!localization_search_time_begin(&time, 42000000, deadline));
-    /* past the (moved) deadline nothing starts either */
-    localization_search_time_init(&time, 1000000, 61000000);
-    assert(!localization_search_time_begin(&time, 61000000, 61000000));
-    /* no deadline: no limit, and none appears */
-    int64_t none = 0;
-    localization_search_time_init(&time, 1000000, none);
-    assert(localization_search_time_begin(&time, 999000000, none));
-    localization_search_time_end(&time, 1999000000, &none);
-    assert(none == 0 && localization_search_time_begin(&time, 2000000000, none));
+    ++s_clock_reads;
+    s_clock_us += s_tick_us;
+    return s_clock_us;
+}
+
+static void test_a_far_pass_never_starts_what_cannot_end_before_the_deadline(void)
+{
+    const localization_point3d_t source = { 12.0, 2.0, -3.0 };
+    localization_traveltime_pick_t picks[SENSORS];
+    make_picks(source, 0.0, picks);
+    const localization_traveltime_search_bounds_t near = { NEAR_MIN, NEAR_MAX, 0.1 };
+    const localization_traveltime_config_t config = traveltime_config(20.0);
+    localization_traveltime_result_t near_result;
+    memset(&near_result, 0, sizeof(near_result));
+    assert(localization_traveltime_search(picks, SENSORS, &near, &config, &near_result) == ESP_OK);
+    const localization_search_box_t box = volume_box();
+
+    /* room for five units: the pass is cut, the near answer stays, and the deadline is not passed by a unit */
+    for (int64_t room = 0; room <= 10000; room += 5000) {
+        s_clock_us = 0;
+        s_tick_us = 1000;
+        s_clock_reads = 0U;
+        localization_search_deadline_t deadline;
+        localization_search_deadline_init(&deadline, fake_clock, 1000 + room, 1000);
+        localization_traveltime_result_t result = near_result;
+        localization_search_candidates_t candidates;
+        localization_search_outcome_t outcome;
+        assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &result, &candidates, &deadline, &outcome) == ESP_OK);
+        assert(outcome.stopped_by_deadline && !outcome.far_pass_run && !outcome.from_far_pass && !outcome.ambiguous);
+        assert(candidates.count == 0U);
+        assert(memcmp(&result, &near_result, sizeof(result)) == 0);
+        /* the last reading is the refusal itself: no unit ran past the deadline */
+        assert(s_clock_us <= 1000 + room + s_tick_us);
+        assert(s_clock_reads <= 2U * (unsigned)(room / 2000) + 3U);
+    }
+
+    /* with room for every unit it completes exactly as without a deadline */
+    s_clock_us = 0;
+    localization_search_deadline_t deadline;
+    localization_search_deadline_init(&deadline, fake_clock, 1000000000, 1000);
+    localization_traveltime_result_t limited = near_result, unlimited = near_result;
+    localization_search_candidates_t candidates;
+    localization_search_outcome_t outcome, free_outcome;
+    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &limited, &candidates, &deadline, &outcome) == ESP_OK);
+    assert(localization_search_traveltime_far(picks, SENSORS, &near, &box, &config, &unlimited, &candidates, NULL, &free_outcome) == ESP_OK);
+    assert(!outcome.stopped_by_deadline && outcome.far_pass_run && outcome.from_far_pass);
+    assert(memcmp(&limited.best_position, &unlimited.best_position, sizeof(limited.best_position)) == 0);
+
+    /* an estimate that cannot fit starts nothing; the measured length replaces it; no deadline never stops */
+    s_clock_us = 0;
+    localization_search_deadline_init(&deadline, fake_clock, 5000, 60000);
+    assert(!localization_search_unit_begin(&deadline));
+    localization_search_deadline_init(&deadline, fake_clock, 1000000, 60000);
+    assert(localization_search_unit_begin(&deadline));
+    localization_search_unit_end(&deadline);
+    assert(deadline.unit_us == 1000);
+    localization_search_deadline_init(&deadline, fake_clock, 0, 60000);
+    assert(localization_search_unit_begin(&deadline) && localization_search_unit_begin(NULL));
+}
+
+/* --- the integrated posterior mass ------------------------------------------- */
+
+/*
+ * An independent reference: the Gaussian posterior (one speed, one pick sigma, origin time integrated out) summed on a uniform fine lattice. Its constant
+ * factors do not depend on the point, so they cancel in shares.
+ */
+static void brute_force_shares(const localization_bayes_pick_t *picks, size_t count, double speed, double sigma_us,
+                               const localization_extended_bounds_t *domain, double cell, const localization_bayes_region_t *regions,
+                               size_t region_count, double *shares)
+{
+    const double sigma = sigma_us * 1.0e-6;
+    const size_t nx = (size_t)ceil((domain->max_corner.x_m - domain->min_corner.x_m) / cell);
+    const size_t ny = (size_t)ceil((domain->max_corner.y_m - domain->min_corner.y_m) / cell);
+    const size_t nz = (size_t)ceil((domain->max_corner.z_m - domain->min_corner.z_m) / cell);
+    const double hx = (domain->max_corner.x_m - domain->min_corner.x_m) / (double)nx;
+    const double hy = (domain->max_corner.y_m - domain->min_corner.y_m) / (double)ny;
+    const double hz = (domain->max_corner.z_m - domain->min_corner.z_m) / (double)nz;
+    double total = 0.0;
+    double held[LOCALIZATION_BAYES_MASS_MAX_REGIONS] = { 0.0 };
+    for (size_t iz = 0U; iz < nz; ++iz) {
+        for (size_t iy = 0U; iy < ny; ++iy) {
+            for (size_t ix = 0U; ix < nx; ++ix) {
+                const localization_point3d_t p = { domain->min_corner.x_m + ((double)ix + 0.5) * hx,
+                    domain->min_corner.y_m + ((double)iy + 0.5) * hy, domain->min_corner.z_m + ((double)iz + 0.5) * hz };
+                double r[LOCALIZATION_EXTENDED_MAX_SENSORS];
+                double mean = 0.0;
+                for (size_t i = 0U; i < count; ++i) {
+                    r[i] = (double)(picks[i].arrival_time_us - picks[0].arrival_time_us) * 1.0e-6 - distance(p, picks[i].sensor_position) / speed;
+                    mean += r[i] / (double)count;
+                }
+                double chi = 0.0;
+                for (size_t i = 0U; i < count; ++i) {
+                    chi += (r[i] - mean) * (r[i] - mean) / (sigma * sigma);
+                }
+                const double mass = exp(-0.5 * chi);
+                total += mass;
+                for (size_t k = 0U; k < region_count; ++k) {
+                    if (p.x_m >= regions[k].min_corner.x_m && p.x_m <= regions[k].max_corner.x_m && p.y_m >= regions[k].min_corner.y_m &&
+                        p.y_m <= regions[k].max_corner.y_m && p.z_m >= regions[k].min_corner.z_m && p.z_m <= regions[k].max_corner.z_m) {
+                        held[k] += mass;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (size_t k = 0U; k < region_count; ++k) {
+        shares[k] = held[k] / total;
+    }
+}
+
+static localization_bayes_config_t gaussian_config(double speed, double sigma_us)
+{
+    return (localization_bayes_config_t) {
+        .velocity_mps = speed, .timing_uncertainty_us = sigma_us, .likelihood = LOCALIZATION_BAYES_GAUSSIAN,
+        .velocity_nodes = 1U, .max_cells = 8000U, .refine_divisor = 4U,
+    };
+}
+
+static void check_mass(const char *name, const localization_point3d_t *sensors, size_t count, localization_point3d_t source, double speed,
+                       double sigma_us, localization_extended_bounds_t domain, double brute_cell, const localization_bayes_region_t *regions,
+                       size_t region_count, size_t evaluations, double tolerance)
+{
+    localization_bayes_pick_t picks[LOCALIZATION_EXTENDED_MAX_SENSORS];
+    for (size_t i = 0U; i < count; ++i) {
+        picks[i] = (localization_bayes_pick_t) { sensors[i], (int64_t)llround((1.0 + distance(source, sensors[i]) / speed) * 1.0e6), 1.0 };
+    }
+    double expected[LOCALIZATION_BAYES_MASS_MAX_REGIONS];
+    brute_force_shares(picks, count, speed, sigma_us, &domain, brute_cell, regions, region_count, expected);
+    const localization_bayes_config_t config = gaussian_config(speed, sigma_us);
+    localization_bayes_mass_t mass;
+    assert(localization_bayes_integrate_mass(picks, count, &domain, &config, 1.0, regions, region_count, 0.0, evaluations, &mass) == ESP_OK);
+    assert(mass.evaluations <= evaluations);
+    printf("  mass %-24s evals=%u finest=%.2f m:", name, (unsigned)mass.evaluations, mass.finest_cell_m);
+    for (size_t k = 0U; k < region_count; ++k) {
+        printf(" region %u %.3f (reference %.3f)", (unsigned)k, mass.region_share[k], expected[k]);
+    }
+    printf("\n");
+    for (size_t k = 0U; k < region_count; ++k) {
+        assert(fabs(mass.region_share[k] - expected[k]) < tolerance);
+    }
+}
+
+/*
+ * What the cell-size correction is for: a peak a few centimetres wide in a volume whose first cells are metres across. The whole mass must end up around
+ * the source, from the first lattice on - without the correction a coarse cell sees nothing and the priority queue splits the wrong places.
+ */
+static void test_coarse_cells_carry_a_narrow_peak(void)
+{
+    const localization_point3d_t source = { 11.3, 6.7, -7.9 };
+    localization_bayes_pick_t picks[SENSORS];
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        picks[i] = (localization_bayes_pick_t) { s_sensors[i], (int64_t)llround((1.0 + distance(source, s_sensors[i]) / SPEED_MPS) * 1.0e6), 1.0 };
+    }
+    const localization_search_box_t box = volume_box();
+    const localization_extended_bounds_t domain = { box.min_corner, box.max_corner, 0.1 };
+    const localization_bayes_region_t around[1] = { { { 8.3, 3.7, -11.9 }, { 14.3, 9.7, -3.9 } } };
+    const localization_bayes_config_t config = gaussian_config(SPEED_MPS, 60.0);
+    /* the reference: cells down to the peak's own width. The rest of the mass lies along the weakly bounded range, beyond the box. */
+    localization_bayes_mass_t reference;
+    assert(localization_bayes_integrate_mass(picks, SENSORS, &domain, &config, 1.0, around, 1U, 0.0, 400000U, &reference) == ESP_OK);
+    assert(reference.region_share[0] > 0.8);
+    static const size_t budgets[] = { 600U, 1500U, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS };
+    for (size_t b = 0U; b < sizeof(budgets) / sizeof(budgets[0]); ++b) {
+        localization_bayes_mass_t mass;
+        assert(localization_bayes_integrate_mass(picks, SENSORS, &domain, &config, 1.0, around, 1U, 0.0, budgets[b], &mass) == ESP_OK);
+        printf("  mass narrow peak, evals<=%u: around the source %.4f (reference %.4f), finest %.2f m\n", (unsigned)budgets[b],
+               mass.region_share[0], reference.region_share[0], mass.finest_cell_m);
+        assert(fabs(mass.region_share[0] - reference.region_share[0]) < 0.08);
+    }
+}
+
+static void test_the_integrated_mass_matches_a_fine_reference(void)
+{
+    /* five sensors: the posterior is one compact region */
+    const localization_bayes_region_t near_region[1] = { { NEAR_MIN, NEAR_MAX } };
+    const localization_extended_bounds_t ring_domain = { { -12.0, -12.0, -10.0 }, { 12.0, 12.0, 0.1 }, 0.1 };
+    check_mass("ring, one region", s_sensors, SENSORS, (localization_point3d_t) { 6.8, 1.0, -2.5 }, SPEED_MPS, 600.0, ring_domain, 0.12,
+               near_region, 1U, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS, 0.07);
+
+    /* four sensors, no redundancy: several places along rays share the probability */
+    static const localization_point3d_t tetra[4] = { { 0, 0, 0 }, { 2, 0, 0 }, { 0, 2, 0 }, { 0, 0, 2 } };
+    const localization_bayes_region_t split[2] = {
+        { { -1.4, -1.4, -1.4 }, { 3.4, 3.4, 2.0 } }, { { 4.0, -1.0, -4.0 }, { 8.0, 3.0, 0.0 } },
+    };
+    const localization_extended_bounds_t tetra_domain = { { -4.0, -4.0, -6.0 }, { 12.0, 8.0, 2.0 }, 0.1 };
+    check_mass("tetra, broad", tetra, 4U, (localization_point3d_t) { 6.0, 1.0, -2.0 }, 340.0, 2000.0, tetra_domain, 0.1, split, 2U,
+               LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS, 0.07);
+    check_mass("tetra, sharp", tetra, 4U, (localization_point3d_t) { 6.0, 1.0, -2.0 }, 340.0, 400.0, tetra_domain, 0.05, split, 2U,
+               LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS, 0.07);
+    /* a tenth of the cells: they stay several times wider than the peak, and only the size correction keeps their masses right */
+    check_mass("tetra, sharp, coarse", tetra, 4U, (localization_point3d_t) { 6.0, 1.0, -2.0 }, 340.0, 400.0, tetra_domain, 0.05, split, 2U,
+               600U, 0.1);
 }
 
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);                              /* the measured errors must survive a failed assertion */
+    test_the_integrated_mass_matches_a_fine_reference();
+    test_coarse_cells_carry_a_narrow_peak();
     test_a_near_source_keeps_the_near_answer();
     test_a_source_beyond_the_near_box_is_found();
     test_depths_to_19_m_are_found_or_declared_undeterminable();
@@ -489,7 +704,8 @@ int main(void)
     test_semblance_finds_a_far_source_and_keeps_a_near_one();
     test_bayes_keeps_near_resolution_and_reaches_the_far_source();
     test_bayes_ambiguity_widens_the_region();
-    test_far_passes_do_not_take_the_near_methods_time();
+    test_mass_reaching_the_volume_edge_marks_the_answer_without_moving_it();
+    test_a_far_pass_never_starts_what_cannot_end_before_the_deadline();
     test_shell_regions_cover_the_volume_outside_the_near_bounds_once();
     test_shell_pass_finds_a_far_source_and_keeps_a_near_one();
     puts("localization_search_passes: OK");

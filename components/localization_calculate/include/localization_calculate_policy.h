@@ -718,6 +718,9 @@ bool localization_calculate_budget_begin(
     bool skippable
 );
 
+/* A solved record whose horizontal spread exceeds the limit is marked too uncertain (move the sensors). NULL: nothing. */
+void localization_calculate_apply_uncertainty_limit(localization_run_record_t *record, double max_horizontal_uncertainty_m);
+
 /* record may be NULL (a step with no record of its own). */
 void localization_calculate_budget_end(
     localization_calculate_budget_t *budget,

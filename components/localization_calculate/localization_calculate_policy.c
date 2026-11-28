@@ -1785,6 +1785,18 @@ bool localization_calculate_budget_begin(
 }
 
 
+void localization_calculate_apply_uncertainty_limit(localization_run_record_t *record, double max_horizontal_uncertainty_m)
+{
+    if (
+        record != NULL && record->solved && record->uncertainty.credible_level > 0.0 &&
+        hypot(record->uncertainty.std_m.x_m, record->uncertainty.std_m.y_m) > max_horizontal_uncertainty_m
+    ) {
+        record->uncertainty_too_high = true;
+        record->failure_class = LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
+    }
+}
+
+
 void localization_calculate_budget_end(
     localization_calculate_budget_t *budget,
     localization_run_record_t *record
@@ -1811,13 +1823,8 @@ void localization_calculate_budget_end(
                 record, LOCALIZATION_CALCULATE_TIME_BUDGET_REASON, LOCALIZATION_FAILURE_CLASS_INTERNAL
             );
         }
-    } else if (
-        record != NULL && record->solved && record->uncertainty.credible_level > 0.0 &&
-        hypot(record->uncertainty.std_m.x_m, record->uncertainty.std_m.y_m) >
-            budget->max_horizontal_uncertainty_m
-    ) {
-        record->uncertainty_too_high = true;
-        record->failure_class = LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
+    } else {
+        localization_calculate_apply_uncertainty_limit(record, budget->max_horizontal_uncertainty_m);
     }
     if (summary != NULL && summary->methods_completed < summary->methods_total) {
         ++summary->methods_completed;

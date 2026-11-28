@@ -2586,6 +2586,49 @@ static void test_search_volume_follows_the_registered_scan_envelope(void)
     free(scan);
 }
 
+/* The progress report is the only point the test sees between methods: the clock jumps past the deadline when the last near method ends. */
+static void expire_after_the_last_near_method(const char *method_name, bool completed, size_t done, size_t total, void *context)
+{
+    (void)done;
+    (void)total;
+    if (completed && strcmp(method_name, "eikonal_fmm") == 0) {
+        g_now_us = *(const int64_t *)context + 1;
+    }
+}
+
+/* Far passes run after every near method and within the same deadline: with the time used up, they do not start and nothing near is lost. */
+static void test_search_volume_far_passes_stay_within_the_deadline(void)
+{
+    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian", "robust_tdoa", "xcorr_tdoa", "suea", "eikonal_fmm" };
+    reset_fakes();
+    build_fixture(4U, &s_far_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    const localization_calculate_config_t near_config = default_test_config();
+    localization_run_record_t near[sizeof(methods) / sizeof(methods[0])];
+    for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
+        near[m] = run_and_take("OBJ50", "S050007", &near_config, methods[m]);
+    }
+    localization_calculate_config_t config = volume_config();
+    int64_t deadline_us = g_now_us + 60000000;
+    config.deadline_us = deadline_us;
+    config.progress = expire_after_the_last_near_method;
+    config.progress_context = &deadline_us;
+    const int64_t started_us = g_now_us;
+    for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
+        g_now_us = started_us;
+        const localization_run_record_t record = run_and_take("OBJ50", "S050007", &config, methods[m]);
+        assert(record.search.expanded && !record.search.far_pass_run && !record.search.from_far_pass && !record.search.ambiguous);
+        assert(record.solved == near[m].solved);
+        assert(memcmp(&record.source_position, &near[m].source_position, sizeof(record.source_position)) == 0);
+        assert(record.uncertainty_too_high == near[m].uncertainty_too_high);
+        assert(record.terminal_status == near[m].terminal_status);
+    }
+    /* the same deadline with time left: the far passes run */
+    config.progress = NULL;
+    g_now_us = started_us;
+    const localization_run_record_t record = run_and_take("OBJ50", "S050007", &config, "traveltime_inversion");
+    assert(record.search.far_pass_run && record.search.from_far_pass);
+}
+
 static void test_search_volume_extents_are_validated(void)
 {
     reset_fakes();
@@ -2684,6 +2727,7 @@ int main(void)
     test_search_volume_leaves_a_near_source_as_it_was();
     test_search_volume_keeps_three_remotes_planar();
     test_search_volume_follows_the_registered_scan_envelope();
+    test_search_volume_far_passes_stay_within_the_deadline();
     test_search_volume_extents_are_validated();
     test_sidecars_made_for_another_scan_do_not_constrain();
 

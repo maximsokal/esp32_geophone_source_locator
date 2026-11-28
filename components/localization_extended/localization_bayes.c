@@ -543,15 +543,379 @@ static esp_err_t solve_levels(
 }
 
 
-/* The problem (picks, quadrature) lives on the heap, off the 8 KiB HTTPS
- * task's stack. */
-static esp_err_t locate_with(
+/* --- integrated posterior mass over variable-size cells -------------------- */
+
+/* One cell of the partition: its centre, edge lengths and posterior mass (log, unnormalized). */
+typedef struct
+{
+    float centre[3];
+    float size[3];
+    double log_mass;
+
+} mass_leaf_t;
+
+/* At most this many cells before any is split. */
+#define MASS_INITIAL_CELLS 512U
+
+static double leaf_measure(const mass_leaf_t *leaf, bool planar)
+{
+    return (double)leaf->size[0] * (double)leaf->size[1] * (planar ? 1.0 : (double)leaf->size[2]);
+}
+
+/*
+ * The log density of the data given a source spread over the cell around `point`, velocity marginalized and the origin time integrated out. A source
+ * anywhere in the cell shifts the travel times by the gradients times its offset, so a spread of half a cell per axis (the one a lattice of that
+ * spacing integrates accurately, and which leaves the total mass unchanged) joins the pick covariance: C = diag(sigma^2) + J diag(size^2 / 4) J^T.
+ * That is the correction for the cell's size: a coarse cell holding a narrow peak carries the peak's mass instead of stepping over it. The densities
+ * are normalized in data space, with every constant that does not depend on the cell left out, so masses of all cells share one scale.
+ */
+static double cell_log_density(const bayes_problem_t *problem, const localization_point3d_t *point, const float size[3], bool planar)
+{
+    const localization_bayes_config_t *config = problem->config;
+    if (!localization_candidate_admitted(&config->candidate_filter, point)) {
+        return -INFINITY;
+    }
+    size_t used[LOCALIZATION_EXTENDED_MAX_SENSORS];
+    double travel[LOCALIZATION_EXTENDED_MAX_SENSORS];
+    double gradient[LOCALIZATION_EXTENDED_MAX_SENSORS][3];
+    size_t m = 0U;
+    for (size_t i = 0U; i < problem->count; ++i) {
+        if (!(problem->weight[i] > 0.0)) {
+            continue;
+        }
+        const localization_point3d_t sensor = problem->picks[i].sensor_position;
+        const double distance = ext_distance(*point, sensor);
+        travel[m] = distance / config->velocity_mps;
+        const double scale = distance > 1.0e-6 ? 1.0 / (distance * config->velocity_mps) : 0.0;
+        gradient[m][0] = (point->x_m - sensor.x_m) * scale;
+        gradient[m][1] = (point->y_m - sensor.y_m) * scale;
+        gradient[m][2] = planar ? 0.0 : (point->z_m - sensor.z_m) * scale;
+        used[m++] = i;
+    }
+    double spread[LOCALIZATION_EXTENDED_MAX_SENSORS][LOCALIZATION_EXTENDED_MAX_SENSORS];
+    for (size_t a = 0U; a < m; ++a) {
+        for (size_t b = 0U; b <= a; ++b) {
+            double sum = 0.0;
+            for (size_t axis = 0U; axis < 3U; ++axis) {
+                sum += gradient[a][axis] * gradient[b][axis] * 0.25 * (double)size[axis] * (double)size[axis];
+            }
+            spread[a][b] = sum;
+        }
+    }
+
+    double terms[BAYES_MAX_NODES];
+    double peak = -INFINITY;
+    for (size_t k = 0U; k < problem->node_count; ++k) {
+        const double scale = config->velocity_mps / problem->velocity[k];
+        double lower[LOCALIZATION_EXTENDED_MAX_SENSORS][LOCALIZATION_EXTENDED_MAX_SENSORS];
+        double half_log_det = 0.0;
+        bool positive = true;
+        for (size_t a = 0U; positive && a < m; ++a) {
+            for (size_t b = 0U; b <= a; ++b) {
+                double value = scale * scale * spread[a][b];
+                if (a == b) {
+                    const double sigma = pick_sigma(problem, used[a], scale * travel[a]);
+                    value += sigma * sigma;
+                }
+                for (size_t c = 0U; c < b; ++c) {
+                    value -= lower[a][c] * lower[b][c];
+                }
+                if (a == b) {
+                    positive = value > 0.0;
+                    if (!positive) {
+                        break;
+                    }
+                    lower[a][a] = sqrt(value);
+                    half_log_det += log(lower[a][a]);
+                } else {
+                    lower[a][b] = value / lower[b][b];
+                }
+            }
+        }
+        if (!positive) {
+            terms[k] = -INFINITY;
+            continue;
+        }
+        /* whitened residuals and ones: r' C^-1 r, 1' C^-1 r and 1' C^-1 1 are their products */
+        double white_r[LOCALIZATION_EXTENDED_MAX_SENSORS];
+        double white_one[LOCALIZATION_EXTENDED_MAX_SENSORS];
+        double rr = 0.0, one_r = 0.0, one_one = 0.0;
+        for (size_t a = 0U; a < m; ++a) {
+            double r = problem->arrival_s[used[a]] - scale * travel[a];
+            double one = 1.0;
+            for (size_t c = 0U; c < a; ++c) {
+                r -= lower[a][c] * white_r[c];
+                one -= lower[a][c] * white_one[c];
+            }
+            white_r[a] = r / lower[a][a];
+            white_one[a] = one / lower[a][a];
+            rr += white_r[a] * white_r[a];
+            one_r += white_one[a] * white_r[a];
+            one_one += white_one[a] * white_one[a];
+        }
+        const double q = fmax(0.0, rr - one_r * one_r / one_one);
+        const double fit = config->likelihood == LOCALIZATION_BAYES_STUDENT_T
+            ? -0.5 * (problem->nu + (double)(m - 1U)) * log1p(q / problem->nu)
+            : -0.5 * q;
+        terms[k] = problem->log_node_weight[k] - half_log_det - 0.5 * log(one_one) + fit;
+        peak = fmax(peak, terms[k]);
+    }
+    if (!isfinite(peak)) {
+        return -INFINITY;
+    }
+    double total = 0.0;
+    for (size_t k = 0U; k < problem->node_count; ++k) {
+        total += exp(terms[k] - peak);
+    }
+    return peak + log(total);
+}
+
+static void evaluate_leaf(const bayes_problem_t *problem, mass_leaf_t *leaf, bool planar)
+{
+    const localization_point3d_t centre = { leaf->centre[0], leaf->centre[1], leaf->centre[2] };
+    const double density = cell_log_density(problem, &centre, leaf->size, planar);
+    leaf->log_mass = isfinite(density) ? density + log(leaf_measure(leaf, planar)) : -INFINITY;
+}
+
+/* Max-heap of leaf indices by mass: the cell that may hold the most is split first. */
+static void heap_push(uint32_t *heap, size_t *size, const mass_leaf_t *leaves, uint32_t index)
+{
+    size_t at = (*size)++;
+    while (at > 0U) {
+        const size_t parent = (at - 1U) / 2U;
+        if (!(leaves[index].log_mass > leaves[heap[parent]].log_mass)) {
+            break;
+        }
+        heap[at] = heap[parent];
+        at = parent;
+    }
+    heap[at] = index;
+}
+
+static uint32_t heap_pop(uint32_t *heap, size_t *size, const mass_leaf_t *leaves)
+{
+    const uint32_t top = heap[0];
+    const uint32_t last = heap[--(*size)];
+    size_t at = 0U;
+    for (;;) {
+        size_t child = 2U * at + 1U;
+        if (child >= *size) {
+            break;
+        }
+        if (child + 1U < *size && leaves[heap[child + 1U]].log_mass > leaves[heap[child]].log_mass) {
+            ++child;
+        }
+        if (!(leaves[heap[child]].log_mass > leaves[last].log_mass)) {
+            break;
+        }
+        heap[at] = heap[child];
+        at = child;
+    }
+    if (*size > 0U) {
+        heap[at] = last;
+    }
+    return top;
+}
+
+static bool region_holds(const localization_bayes_region_t *region, const float centre[3])
+{
+    return centre[0] >= region->min_corner.x_m - 1.0e-5 && centre[0] <= region->max_corner.x_m + 1.0e-5 &&
+        centre[1] >= region->min_corner.y_m - 1.0e-5 && centre[1] <= region->max_corner.y_m + 1.0e-5 &&
+        centre[2] >= region->min_corner.z_m - 1.0e-5 && centre[2] <= region->max_corner.z_m + 1.0e-5;
+}
+
+static esp_err_t integrate_with(
+    bayes_problem_t *problem,
+    const localization_extended_bounds_t *domain,
+    const localization_bayes_region_t *regions,
+    size_t region_count,
+    double initial_cell_m,
+    size_t max_evaluations,
+    double level,
+    localization_bayes_mass_t *out
+)
+{
+    const bool planar = localization_extended_bounds_planar(domain);
+    const size_t axes = planar ? 2U : 3U;
+    const double low[3] = { domain->min_corner.x_m, domain->min_corner.y_m, domain->min_corner.z_m };
+    const double extent[3] = {
+        domain->max_corner.x_m - low[0], domain->max_corner.y_m - low[1], domain->max_corner.z_m - low[2],
+    };
+    if (!(extent[0] > 0.0) || !(extent[1] > 0.0) || (!planar && !(extent[2] > 0.0))) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    double cell = initial_cell_m;
+    if (!(cell > 0.0)) {
+        const size_t target = max_evaluations / 4U < MASS_INITIAL_CELLS ? max_evaluations / 4U : MASS_INITIAL_CELLS;
+        if (target == 0U) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        const double measure = extent[0] * extent[1] * (planar ? 1.0 : extent[2]);
+        cell = planar ? sqrt(measure / (double)target) : cbrt(measure / (double)target);
+    }
+    size_t counts[3] = { 1U, 1U, 1U };
+    for (size_t axis = 0U; axis < axes; ++axis) {
+        const double along = ceil(extent[axis] / cell - 1.0e-9);
+        counts[axis] = along < 1.0 ? 1U : (size_t)along;
+    }
+    const size_t initial = counts[0] * counts[1] * counts[2];
+    const size_t children = planar ? 4U : 8U;
+    const size_t capacity = (initial > max_evaluations ? initial : max_evaluations) + children;
+    mass_leaf_t *leaves = malloc(capacity * sizeof(*leaves));
+    uint32_t *heap = malloc(capacity * sizeof(*heap));
+    if (leaves == NULL || heap == NULL) {
+        free(leaves);
+        free(heap);
+        return ESP_ERR_NO_MEM;
+    }
+
+    size_t leaf_count = 0U;
+    size_t heap_size = 0U;
+    for (size_t index = 0U; index < initial; ++index) {
+        const size_t at[3] = { index % counts[0], (index / counts[0]) % counts[1], index / (counts[0] * counts[1]) };
+        mass_leaf_t *leaf = &leaves[leaf_count];
+        for (size_t axis = 0U; axis < 3U; ++axis) {
+            const double size = axis < axes ? extent[axis] / (double)counts[axis] : 0.0;
+            leaf->size[axis] = (float)size;
+            leaf->centre[axis] = (float)(low[axis] + ((double)at[axis] + 0.5) * size);
+        }
+        evaluate_leaf(problem, leaf, planar);
+        heap_push(heap, &heap_size, leaves, (uint32_t)leaf_count);
+        ++leaf_count;
+    }
+    size_t evaluations = initial;
+
+    /* A cell no longer than the distance a wave travels within one pick sigma is as fine as the data can use. */
+    const double resolved_m = problem->sigma_s * problem->inflation * problem->config->velocity_mps;
+    while (heap_size > 0U && evaluations + children <= max_evaluations && leaf_count + children - 1U <= capacity) {
+        const uint32_t index = heap_pop(heap, &heap_size, leaves);
+        if (!isfinite(leaves[index].log_mass)) {
+            break;                                                 /* the rest hold nothing */
+        }
+        const mass_leaf_t parent = leaves[index];
+        if (fmaxf(parent.size[0], fmaxf(parent.size[1], parent.size[2])) <= resolved_m) {
+            continue;                                              /* stays as it is */
+        }
+        for (size_t child = 0U; child < children; ++child) {
+            const size_t slot = child == 0U ? index : leaf_count++;
+            mass_leaf_t *leaf = &leaves[slot];
+            *leaf = parent;
+            for (size_t axis = 0U; axis < axes; ++axis) {
+                leaf->size[axis] = 0.5f * parent.size[axis];
+                leaf->centre[axis] = parent.centre[axis] + (((child >> axis) & 1U) != 0U ? 0.25f : -0.25f) * parent.size[axis];
+            }
+            evaluate_leaf(problem, leaf, planar);
+            heap_push(heap, &heap_size, leaves, (uint32_t)slot);
+        }
+        evaluations += children;
+    }
+    free(heap);
+
+    double peak = -INFINITY;
+    for (size_t i = 0U; i < leaf_count; ++i) {
+        peak = fmax(peak, leaves[i].log_mass);
+    }
+    out->evaluations = evaluations;
+    if (!isfinite(peak)) {
+        free(leaves);
+        return ESP_ERR_NOT_FOUND;                                  /* nothing admitted anywhere */
+    }
+    double total = 0.0;
+    double densest = -INFINITY;
+    double densest_outside = -INFINITY;
+    double first[3] = { 0.0, 0.0, 0.0 };
+    double second[3] = { 0.0, 0.0, 0.0 };
+    out->finest_cell_m = INFINITY;
+    for (size_t i = 0U; i < leaf_count; ++i) {
+        const mass_leaf_t *leaf = &leaves[i];
+        out->finest_cell_m = fmin(out->finest_cell_m, (double)leaf->size[0]);
+        if (!isfinite(leaf->log_mass)) {
+            continue;
+        }
+        const double mass = exp(leaf->log_mass - peak);
+        total += mass;
+        for (size_t axis = 0U; axis < 3U; ++axis) {
+            first[axis] += mass * leaf->centre[axis];
+            second[axis] += mass * ((double)leaf->centre[axis] * leaf->centre[axis] + (double)leaf->size[axis] * leaf->size[axis] / 12.0);
+        }
+        bool in_first = false;
+        for (size_t r = 0U; r < region_count; ++r) {
+            if (region_holds(&regions[r], leaf->centre)) {
+                out->region_share[r] += mass;
+                in_first = r == 0U;
+                break;
+            }
+        }
+        const double density = leaf->log_mass - log(leaf_measure(leaf, planar));
+        densest = fmax(densest, density);
+        if (region_count > 0U && !in_first && density > densest_outside) {
+            densest_outside = density;
+            out->has_densest_outside = true;
+            out->densest_outside = (localization_point3d_t) { leaf->centre[0], leaf->centre[1], leaf->centre[2] };
+            out->densest_outside_cell_m = leaf->size[0];
+        }
+    }
+    for (size_t r = 0U; r < region_count; ++r) {
+        out->region_share[r] /= total;
+    }
+    double mean[3];
+    double deviation[3];
+    for (size_t axis = 0U; axis < 3U; ++axis) {
+        mean[axis] = first[axis] / total;
+        deviation[axis] = sqrt(fmax(0.0, second[axis] / total - mean[axis] * mean[axis]));
+    }
+    out->mean_position = (localization_point3d_t) { mean[0], mean[1], mean[2] };
+    out->std_m = (localization_point3d_t) { deviation[0], deviation[1], planar ? 0.0 : deviation[2] };
+
+    /* the densest cells holding `level` of the mass: the density threshold by bisection, relative to the densest cell */
+    double below = -80.0;
+    double above = 0.0;
+    for (int iteration = 0; iteration < 50; ++iteration) {
+        const double middle = 0.5 * (below + above);
+        double held = 0.0;
+        for (size_t i = 0U; i < leaf_count; ++i) {
+            if (isfinite(leaves[i].log_mass) && leaves[i].log_mass - log(leaf_measure(&leaves[i], planar)) - densest >= middle) {
+                held += exp(leaves[i].log_mass - peak);
+            }
+        }
+        if (held / total >= level) {
+            below = middle;
+        } else {
+            above = middle;
+        }
+    }
+    bool first_cell = true;
+    for (size_t i = 0U; i < leaf_count; ++i) {
+        const mass_leaf_t *leaf = &leaves[i];
+        if (!isfinite(leaf->log_mass) || leaf->log_mass - log(leaf_measure(leaf, planar)) - densest < below) {
+            continue;
+        }
+        for (int corner = 0; corner < 2; ++corner) {
+            const double sign = corner == 0 ? -0.5 : 0.5;
+            extend_box(&out->credible_min, &out->credible_max, (localization_point3d_t) {
+                leaf->centre[0] + sign * leaf->size[0], leaf->centre[1] + sign * leaf->size[1], leaf->centre[2] + sign * leaf->size[2],
+            }, &first_cell);
+        }
+        if (planar) {
+            out->credible_area_m2 += leaf_measure(leaf, planar);
+        } else {
+            out->credible_volume_m3 += leaf_measure(leaf, planar);
+        }
+    }
+    free(leaves);
+    return ESP_OK;
+}
+
+/* Checks the input and builds the picks, the velocity quadrature and the sigmas; `result` gets the picks used and the status. */
+static esp_err_t prepare_problem(
     bayes_problem_t *problem,
     const localization_bayes_pick_t *picks,
     size_t pick_count,
     const localization_extended_bounds_t *bounds,
     const localization_bayes_config_t *config,
-    localization_bayes_result_t *result
+    localization_bayes_result_t *result,
+    int64_t *earliest_out
 )
 {
     if (
@@ -592,6 +956,7 @@ static esp_err_t locate_with(
         }
     }
     const size_t spatial = result->planar ? 2U : 3U;
+    *earliest_out = earliest;
     if (result->picks_used < spatial + 1U) {
         result->status = LOCALIZATION_BAYES_INSUFFICIENT_PICKS;
         return ESP_OK;
@@ -622,7 +987,27 @@ static esp_err_t locate_with(
     problem->model_relative = config->model_error_relative;
     problem->model_floor_s = config->model_error_floor_us * 1.0e-6;
     problem->inflation = 1.0;
-    esp_err_t err = solve_levels(problem, bounds, config, result, earliest);
+    return ESP_OK;
+}
+
+/* The problem (picks, quadrature) lives on the heap, off the 8 KiB HTTPS
+ * task's stack. */
+static esp_err_t locate_with(
+    bayes_problem_t *problem,
+    const localization_bayes_pick_t *picks,
+    size_t pick_count,
+    const localization_extended_bounds_t *bounds,
+    const localization_bayes_config_t *config,
+    localization_bayes_result_t *result
+)
+{
+    int64_t earliest = INT64_MAX;
+    esp_err_t err = prepare_problem(problem, picks, pick_count, bounds, config, result, &earliest);
+    if (err != ESP_OK || result->status == LOCALIZATION_BAYES_INSUFFICIENT_PICKS) {
+        return err;
+    }
+    const size_t spatial = result->planar ? 2U : 3U;
+    err = solve_levels(problem, bounds, config, result, earliest);
     if (err != ESP_OK || result->status != LOCALIZATION_BAYES_SOLVED) {
         return err;
     }
@@ -670,6 +1055,46 @@ esp_err_t localization_bayes_locate(
         return ESP_ERR_NO_MEM;
     }
     const esp_err_t err = locate_with(problem, picks, pick_count, bounds, config, result);
+    free(problem);
+    return err;
+}
+
+esp_err_t localization_bayes_integrate_mass(
+    const localization_bayes_pick_t *picks,
+    size_t pick_count,
+    const localization_extended_bounds_t *domain,
+    const localization_bayes_config_t *config,
+    double sigma_inflation,
+    const localization_bayes_region_t *regions,
+    size_t region_count,
+    double initial_cell_m,
+    size_t max_evaluations,
+    localization_bayes_mass_t *out
+)
+{
+    if (out == NULL || domain == NULL || config == NULL || (regions == NULL && region_count > 0U) ||
+        region_count > LOCALIZATION_BAYES_MASS_MAX_REGIONS || !(sigma_inflation >= 1.0) || !isfinite(sigma_inflation) ||
+        !isfinite(initial_cell_m) || initial_cell_m < 0.0 || (max_evaluations == 0U && !(initial_cell_m > 0.0))) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (config->travel_time_model.travel_time != NULL) {
+        return ESP_ERR_INVALID_ARG;                                /* the cell correction needs straight-ray gradients */
+    }
+    bayes_problem_t *problem = malloc(sizeof(*problem));
+    if (problem == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    localization_bayes_result_t picked;
+    int64_t earliest = INT64_MAX;
+    esp_err_t err = prepare_problem(problem, picks, pick_count, domain, config, &picked, &earliest);
+    if (err == ESP_OK && picked.status == LOCALIZATION_BAYES_INSUFFICIENT_PICKS) {
+        err = ESP_ERR_INVALID_ARG;
+    }
+    if (err == ESP_OK) {
+        problem->inflation = sigma_inflation;
+        err = integrate_with(problem, domain, regions, region_count, initial_cell_m, max_evaluations, picked.credible_level, out);
+    }
     free(problem);
     return err;
 }

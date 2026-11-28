@@ -143,6 +143,59 @@ typedef struct
 } localization_bayes_result_t;
 
 
+#define LOCALIZATION_BAYES_MASS_MAX_REGIONS 4U
+
+typedef struct
+{
+    localization_point3d_t min_corner;
+    localization_point3d_t max_corner;
+
+} localization_bayes_region_t;
+
+/* The posterior over one domain: one uniform prior and one normalization for all of it. */
+typedef struct
+{
+    /* The probability inside each region given; a cell belongs to the first region holding its centre. */
+    double region_share[LOCALIZATION_BAYES_MASS_MAX_REGIONS];
+    /* The densest cell whose centre is outside the first region (a competing place), when there is one. */
+    bool has_densest_outside;
+    localization_point3d_t densest_outside;
+    double densest_outside_cell_m;
+    /* The box of the densest cells holding the credible level of the probability, and their volume (area when planar). */
+    localization_point3d_t credible_min;
+    localization_point3d_t credible_max;
+    double credible_volume_m3;
+    double credible_area_m2;
+    /* Of the whole posterior over the domain. */
+    localization_point3d_t mean_position;
+    localization_point3d_t std_m;
+    size_t evaluations;
+    double finest_cell_m;
+
+} localization_bayes_mass_t;
+
+/*
+ * Integrates the posterior over `domain` on an octree (quadtree when planar), the cell holding the most mass split first (after NonLinLoc's
+ * oct-tree). Every cell's density is corrected for its size: a source anywhere in the cell spreads the predicted arrivals, so coarse cells carry the
+ * mass of peaks narrower than themselves instead of missing them. Likelihood family, velocity prior and pick sigmas are the configured ones, every sigma
+ * scaled by `sigma_inflation` (>= 1) everywhere alike. `initial_cell_m` > 0 sets the starting lattice (with max_evaluations 0: that lattice only);
+ * otherwise it is chosen within max_evaluations. Straight rays only (a travel-time model is ESP_ERR_INVALID_ARG); ESP_ERR_NOT_FOUND when the
+ * candidate filter admits nothing.
+ */
+esp_err_t localization_bayes_integrate_mass(
+    const localization_bayes_pick_t *picks,
+    size_t pick_count,
+    const localization_extended_bounds_t *domain,
+    const localization_bayes_config_t *config,
+    double sigma_inflation,
+    const localization_bayes_region_t *regions,
+    size_t region_count,
+    double initial_cell_m,
+    size_t max_evaluations,
+    localization_bayes_mass_t *out
+);
+
+
 /*
  * pick_count in [1, LOCALIZATION_EXTENDED_MAX_SENSORS]. With a travel-time
  * model, pick i is that model's sensor i. ESP_ERR_INVALID_ARG for invalid

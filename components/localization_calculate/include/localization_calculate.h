@@ -165,8 +165,9 @@ typedef struct
      * Issue #50: how far the search volume extends beyond the scanned envelope (without a usable scan, beyond the sensors' box): on both sides in X
      * and Y, and downward. The added space is an implicit UNKNOWN. Both 0: only the near search above (sessions recorded before the volume). The near
      * search is unchanged; a second, far pass searches the volume: traveltime, semblance (and their scan-constrained forms), Bayesian, cross-correlation
-     * TDOA, robust, joint P and S, and - without scan voids - SUEA and eikonal. The far passes do not take the near methods' share of deadline_us: their
-     * time is added back, and together they get at most half of the budget (see localization_search_time_t).
+     * TDOA, robust, joint P and S, and - without scan voids - SUEA and eikonal. All far passes run after every near method, within the same
+     * deadline_us, which they never move: the near methods run exactly as without a volume, and a far pass the deadline stops leaves its near result
+     * (see localization_search_deadline_t).
      */
     double search_horizontal_m;
     double search_below_m;
