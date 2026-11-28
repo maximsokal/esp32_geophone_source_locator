@@ -171,7 +171,7 @@ export const en: Record<I18nKey, string> = {
   "calc.search.depth_planar": "depth not computed (2D solve)",
   "calc.search.depth_undeterminable": "depth cannot be determined from these arrivals",
   "calc.search.from_far": "found beyond the near area",
-  "calc.search.near_only": "this method searched near the sensors only",
+  "calc.search.near_only": "this method ran no wide-volume pass",
   "calc.search.range_undeterminable": "distance cannot be determined, only the direction",
   "calc.search.volume_scan": "searched {horizontal} m sideways and {below} m down beyond the scan (unobserved)",
   "calc.search.volume_sensors": "searched {horizontal} m sideways and {below} m down beyond the sensors (unobserved)",

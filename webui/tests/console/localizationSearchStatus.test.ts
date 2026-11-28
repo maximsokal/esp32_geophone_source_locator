@@ -34,7 +34,7 @@ describe('Issue #50 search statuses', () => {
   });
 
   it('names a near-only method, a far answer, ambiguity and the edge of the volume', () => {
-    expect(searchStatusTexts(solved({ far_pass: false })).join('|')).toContain('near the sensors only');
+    expect(searchStatusTexts(solved({ far_pass: false })).join('|')).toContain('no wide-volume pass');
     const far = searchStatusTexts(solved({ from_far_pass: true, ambiguous: true, at_boundary: true })).join('|');
     expect(far).toContain('beyond the near area');
     expect(far).toContain('ambiguous');

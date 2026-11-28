@@ -842,7 +842,7 @@
     "calc.unverified": { "en": "unverified (no redundant picks)", "uk": "не перевірено (немає надлишкових вступів)" },
     "calc.search.volume_scan": { "en": "searched {horizontal} m sideways and {below} m down beyond the scan (unobserved)", "uk": "пошук ще на {horizontal} м убік і {below} м углиб за межами скану (не досліджено)" },
     "calc.search.volume_sensors": { "en": "searched {horizontal} m sideways and {below} m down beyond the sensors (unobserved)", "uk": "пошук ще на {horizontal} м убік і {below} м углиб за межами датчиків (не досліджено)" },
-    "calc.search.near_only": { "en": "this method searched near the sensors only", "uk": "цей метод шукав лише поблизу датчиків" },
+    "calc.search.near_only": { "en": "this method ran no wide-volume pass", "uk": "цей метод не виконував пошук по розширеному об’єму" },
     "calc.search.from_far": { "en": "found beyond the near area", "uk": "знайдено за межами ближньої області" },
     "calc.search.ambiguous": { "en": "ambiguous: another position explains the data as well", "uk": "неоднозначно: інша позиція пояснює дані не гірше" },
     "calc.search.at_boundary": { "en": "at the edge of the searched volume", "uk": "на межі області пошуку" },

@@ -171,7 +171,7 @@ export const uk: Record<I18nKey, string> = {
   "calc.search.depth_planar": "глибину не обчислювали (2D-розв’язок)",
   "calc.search.depth_undeterminable": "глибину неможливо визначити за цими вступами",
   "calc.search.from_far": "знайдено за межами ближньої області",
-  "calc.search.near_only": "цей метод шукав лише поблизу датчиків",
+  "calc.search.near_only": "цей метод не виконував пошук по розширеному об’єму",
   "calc.search.range_undeterminable": "відстань визначити неможливо, лише напрямок",
   "calc.search.volume_scan": "пошук ще на {horizontal} м убік і {below} м углиб за межами скану (не досліджено)",
   "calc.search.volume_sensors": "пошук ще на {horizontal} м убік і {below} м углиб за межами датчиків (не досліджено)",
