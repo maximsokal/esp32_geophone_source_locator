@@ -146,6 +146,84 @@
       "note": "Candidate MSP2806 PCB; actual TFT SKU and assembled height not confirmed.",
       "kind": "box",
       "quality": "candidate_outline"
+    },
+    {
+      "id": "EVE_INR18650_30P",
+      "category": "power",
+      "dims": [
+        18.35,
+        65.15,
+        18.35
+      ],
+      "source": "https://raysunbattery.com/products/eve-inr18650-30p/",
+      "note": "Published nominal diameter 18.35 +/-0.10 mm, length 65.15 +/-0.15 mm. Horizontal 48-sided cylindrical envelope; terminals and wrapper detail omitted.",
+      "kind": "horizontal_cylinder",
+      "quality": "dimensioned_envelope"
+    },
+    {
+      "id": "AD7606_8CH_candidate",
+      "category": "sensors",
+      "dims": [
+        50,
+        50,
+        12
+      ],
+      "source": "https://manuals.plus/asin/B0914PVBTW",
+      "note": "Q-BAIHE 8-channel ADC module published 50 x 50 x 12 mm; actual purchased module variant not confirmed. Full board envelope, not an IC.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "INA3221_MCU3221_candidate",
+      "category": "power",
+      "dims": [
+        32.2,
+        38.1,
+        11.5
+      ],
+      "source": "https://store.nerokas.co.ke/SKU-3860",
+      "note": "One MCU-3221 module vendor gives 38.10 x 32.20 x 11.50 mm; other variants are smaller. Actual DAT300 revision not confirmed.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "category": "sensors",
+      "dims": [
+        15.5,
+        11.5,
+        5.1
+      ],
+      "source": "https://www.tinkered.ai/components/bmp280",
+      "note": "GY six-pin candidate board; confirm actual main and remote breakout PCB, connector height and sensor variant. Same mechanical candidate can represent BMP/BME family, not electrical interchangeability.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "KLS12_108_1x4_candidate",
+      "category": "connectors",
+      "dims": [
+        63.75,
+        21.27,
+        13.1
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
+      "note": "KLS12-108 1x4 drawing reports width 63.75 and height 13.1; depth 21.27 is an unconfirmed candidate borrowed from related KLS12-107 series drawing https://klsele.com/admin/product_upload/20200108113427KLS12-107-8P8C%201x8.pdf. Rectangular envelope only; no invented jack pin pattern.",
+      "kind": "box",
+      "quality": "candidate_outline"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "category": "connectors",
+      "dims": [
+        16,
+        21.27,
+        13.1
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
+      "note": "Single-jack candidate nominal width 16 from port pitch, depth 21.27 from related 107 series, height 13.1 from 108 family. Exact remote jack SKU, shielding and retention pegs unverified.",
+      "kind": "box",
+      "quality": "candidate_outline"
     }
   ],
   "instances": [
@@ -400,53 +478,152 @@
         "U18"
       ],
       "group": "REMOTE4"
-    }
-  ],
-  "blocked": [
+    },
     {
-      "item": "AD7606 8-channel module",
-      "qty": 1,
-      "refs": [
+      "id": "EVE_INR18650_30P",
+      "ref": "ME25",
+      "x": 315,
+      "y": 50,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "EVE_INR18650_30P",
+      "ref": "ME26",
+      "x": 340,
+      "y": 50,
+      "schematic": [
+        "BT1"
+      ],
+      "group": "MAIN"
+    },
+    {
+      "id": "AD7606_8CH_candidate",
+      "ref": "ME27",
+      "x": 325,
+      "y": 118,
+      "schematic": [
         "U5"
       ],
-      "reason": "Actual module PCB variant/outline not identified; 50x48 and 50x50 variants exist."
+      "group": "MAIN"
     },
     {
-      "item": "INA3221 current measurement module",
-      "qty": 1,
-      "refs": [
+      "id": "INA3221_MCU3221_candidate",
+      "ref": "ME28",
+      "x": 325,
+      "y": 175,
+      "schematic": [
         "U21"
       ],
-      "reason": "Actual board outline, connectors and revision not confirmed."
+      "group": "MAIN"
     },
     {
-      "item": "BMP280/BME280 breakout",
-      "qty": 5,
-      "refs": [
-        "U305",
-        "U120"
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME29",
+      "x": 325,
+      "y": 212,
+      "schematic": [
+        "U305"
       ],
-      "reason": "Main BMP280 and four remote sensor breakout versions and PCB dimensions unconfirmed."
+      "group": "MAIN"
     },
     {
-      "item": "KLS12-108-8P8C-1x4-2-G/Y-01",
-      "qty": 1,
-      "refs": [
+      "id": "KLS12_108_1x4_candidate",
+      "ref": "ME30",
+      "x": 75,
+      "y": 247,
+      "schematic": [
         "J2",
         "J3",
         "J4",
         "J5"
       ],
-      "reason": "Exact 4-port mechanical drawing/pin geometry needs verification; do not substitute four separate jacks."
+      "group": "MAIN"
     },
     {
-      "item": "REMOTE single RJ45 jack",
-      "qty": 4,
-      "refs": [
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME31",
+      "x": 35,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE1"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME35",
+      "x": 57,
+      "y": 276,
+      "schematic": [
         "J6"
       ],
-      "reason": "Exact jack part number and outline unconfirmed."
+      "group": "REMOTE1"
     },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME32",
+      "x": 104,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME36",
+      "x": 126,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE2"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME33",
+      "x": 173,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME37",
+      "x": 195,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE3"
+    },
+    {
+      "id": "BMP280_GY6_candidate",
+      "ref": "ME34",
+      "x": 242,
+      "y": 276,
+      "schematic": [
+        "U120"
+      ],
+      "group": "REMOTE4"
+    },
+    {
+      "id": "RJ45_single_candidate",
+      "ref": "ME38",
+      "x": 264,
+      "y": 276,
+      "schematic": [
+        "J6"
+      ],
+      "group": "REMOTE4"
+    }
+  ],
+  "blocked": [
     {
       "item": "UPS 2x18650 5V 15W module and battery holder",
       "qty": 1,
@@ -454,14 +631,6 @@
         "BT1"
       ],
       "reason": "Actual UPS/holder variant and assembled dimensions not confirmed."
-    },
-    {
-      "item": "EVE INR18650 30P cells",
-      "qty": 2,
-      "refs": [
-        "BT1"
-      ],
-      "reason": "Need exact manufacturer's dimensions rather than nominal designation."
     },
     {
       "item": "AD7606 power filter module",
@@ -502,6 +671,35 @@
     "Layout is a synthetic catalog, not measured enclosure placement or production PCB.",
     "No pads, tracks or electrical schematic footprint assignments are fabricated for unverified purchased modules.",
     "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
-    "A model marked outline_only or candidate_outline must not be used for final clearance checking."
+    "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
+    "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only."
+  ],
+  "carrier": {
+    "xmin": 10,
+    "ymin": 10,
+    "xmax": 365,
+    "ymax": 300
+  },
+  "cadSources": [
+    {
+      "item": "Pololu 2808",
+      "url": "https://www.pololu.com/product/2808/resources",
+      "status": "Manufacturer STEP available; redistribution permission and bytes not verified. Retain original envelope."
+    },
+    {
+      "item": "PocketBeagle 2 A1",
+      "url": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/02-quick-start.html",
+      "status": "Official OpenBeagle CAD link; exact A1 assembled STEP not acquired. GitHub mirror old EVT STEP not substituted."
+    },
+    {
+      "item": "XIAO nRF54L15",
+      "url": "https://wiki.seeedstudio.com/xiao_nrf54l15_sense_getting_started/",
+      "status": "Official page links Sense STEP via GrabCAD; non-Sense model not established. Existing local vendor PCB can be exported separately."
+    },
+    {
+      "item": "ESP32-S3 DevKitC",
+      "url": "https://www.espressif.com/en/support/download/documents/development-board",
+      "status": "Official reference PCB available; no matching complete DevKit STEP confirmed in Espressif KiCad library. Clone models not substituted."
+    }
   ]
 }

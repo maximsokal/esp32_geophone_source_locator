@@ -31,7 +31,8 @@ for inst in instances:
     require(f'(fp_text reference "{inst["ref"]}"' in board, "Missing placement: " + inst["ref"])
     w, length, h = t["dims"]
     require(min(w, length, h) > 0, "Invalid dimensions")
-    require(10 <= inst["x"]-w/2 and inst["x"]+w/2 <= 290 and 10 <= inst["y"]-length/2 and inst["y"]+length/2 <= 222, "Outside catalog carrier: " + inst["ref"])
+    carrier = manifest["carrier"]
+    require(carrier["xmin"] <= inst["x"]-w/2 and inst["x"]+w/2 <= carrier["xmax"] and carrier["ymin"] <= inst["y"]-length/2 and inst["y"]+length/2 <= carrier["ymax"], "Outside catalog carrier: " + inst["ref"])
 require(actual == expected, "Model-path counts differ from manifest")
 require(not re.search(r'\((?:pad|segment|via|zone)\s', board), "Mechanical catalog must not invent copper")
 for idx, a in enumerate(instances):
