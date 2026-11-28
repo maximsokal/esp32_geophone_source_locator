@@ -37,7 +37,8 @@ export interface PreparedStructuralGuideReadiness {
  * planes improve either physical certificate.
  */
 export function prepareStructuralGuideReadiness(
-  rawSurface: StructuralGuidePointCloudSnapshot,
+  /* the worker's snapshot also carries the FREE evidence */
+  rawSurface: StructuralGuidePointCloudSnapshot & { freeSpacePositions?: Float32Array; freeSpaceVoxelSizeMeters?: number },
 ): PreparedStructuralGuideReadiness {
   const rawPointCount = Math.min(
     rawSurface.pointCount,
@@ -63,6 +64,8 @@ export function prepareStructuralGuideReadiness(
     confidence: meshSurface.confidence,
     voxelSizeMeters: meshSurface.voxelSizeMeters,
     minimumConfidence: 0.58,
+    /* the same linking as the reconstruction, so that the mesh bar predicts it */
+    adaptiveLinks: { freeSpacePositions: rawSurface.freeSpacePositions, freeSpaceVoxelSizeMeters: rawSurface.freeSpaceVoxelSizeMeters },
   });
   const surfaceReadiness = summarizeSurfaceComponentReadiness(
     structuralComponentAnalysis,

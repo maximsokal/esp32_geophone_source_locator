@@ -1,4 +1,5 @@
 import { clientDiagnostics } from '../data/clientDiagnostics';
+import { pointsFartherThan } from './meshDeviation';
 import { indexTriangleSoup } from './meshIndex';
 
 /**
@@ -8,6 +9,13 @@ import { indexTriangleSoup } from './meshIndex';
  * saw 10 mm). At 0.1 and above small features are lost (up to 49 mm) and faces start to cross.
  */
 export const DISPLAY_LOD_TOLERANCE_VOXELS = 0.05;
+/**
+ * The hard bound the estimate does not give: no vertex of the reconstruction ends farther than this from the copy. A 2-3 cm flap or spike has a tiny
+ * quadric error and used to vanish (14 and 20 mm on the phone scans once more of the room was meshed): such a vertex and its neighbours are locked
+ * and the copy is rebuilt.
+ */
+export const DISPLAY_LOD_MAX_DEVIATION_VOXELS = 0.12;
+const DISPLAY_LOD_MAX_PASSES = 4;
 
 export type SimplifierModule = Pick<typeof import('meshoptimizer/simplifier'), 'MeshoptSimplifier'>;
 
@@ -55,17 +63,32 @@ export async function simplifyMeshForDisplay(
     const mesh = indexTriangleSoup(trianglePositions);
     const indices = Uint32Array.from(mesh.indices);
     const vertexCount = mesh.positions.length / 3;
-    const [kept] = MeshoptSimplifier.simplifyWithAttributes(
-      indices, mesh.positions, 3, new Float32Array(0), 0, [], lockedVertices(indices, vertexCount),
-      0, tolerance, ['LockBorder', 'ErrorAbsolute'],
-    );
-    if (kept.length === 0 || kept.length >= indices.length) return unchanged;
-    const soup = new Float32Array(kept.length * 3);
-    for (let corner = 0; corner < kept.length; corner += 1) {
-      const vertex = kept[corner] * 3;
-      soup[corner * 3] = mesh.positions[vertex]; soup[corner * 3 + 1] = mesh.positions[vertex + 1]; soup[corner * 3 + 2] = mesh.positions[vertex + 2];
+    const locked = lockedVertices(indices, vertexCount);
+    const limit = Math.abs(voxelSizeMeters) * DISPLAY_LOD_MAX_DEVIATION_VOXELS;
+    for (let pass = 0; pass < DISPLAY_LOD_MAX_PASSES; pass += 1) {
+      const [kept] = MeshoptSimplifier.simplifyWithAttributes(
+        indices, mesh.positions, 3, new Float32Array(0), 0, [], locked,
+        0, tolerance, ['LockBorder', 'ErrorAbsolute'],
+      );
+      if (kept.length === 0 || kept.length >= indices.length) return unchanged;
+      const soup = new Float32Array(kept.length * 3);
+      const dropped = new Uint8Array(vertexCount).fill(1);
+      for (let corner = 0; corner < kept.length; corner += 1) {
+        const vertex = kept[corner] * 3;
+        soup[corner * 3] = mesh.positions[vertex]; soup[corner * 3 + 1] = mesh.positions[vertex + 1]; soup[corner * 3 + 2] = mesh.positions[vertex + 2];
+        dropped[kept[corner]] = 0;
+      }
+      const lost = pointsFartherThan(mesh.positions, dropped, soup, limit);
+      if (lost.length === 0) return { trianglePositions: soup, simplified: true };
+      /* the ring too: with only the vertex held, its base can still be collapsed and its faces go with it */
+      const ring = new Uint8Array(vertexCount);
+      for (const vertex of lost) ring[vertex] = 1;
+      for (let corner = 0; corner < indices.length; corner += 3) {
+        if (ring[indices[corner]] + ring[indices[corner + 1]] + ring[indices[corner + 2]] === 0) continue;
+        locked[indices[corner]] = 1; locked[indices[corner + 1]] = 1; locked[indices[corner + 2]] = 1;
+      }
     }
-    return { trianglePositions: soup, simplified: true };
+    return unchanged;                              /* still losing something after every pass: draw the reconstruction itself */
   } catch (error) {
     clientDiagnostics.warn('SCAN_MESH_LOD_UNAVAILABLE', error);
     return unchanged;

@@ -131,7 +131,8 @@ export function buildTsdfRequestArgs(snapshot: TsdfRequestSnapshot) {
     freeSpacePositions: snapshot.freeAirPositions.slice(),
     freeSpaceVoxelSizeMeters: fineOccupancyVoxelSizeMeters(snapshot),
     maxInputPoints: Math.min(9000, Math.max(1000, snapshot.tsdfPointCount)),
-    maxTriangles: Math.max(3000, Math.min(40000, snapshot.tsdfPointCount * 14)),
+    /* A budget that is reached makes the whole surface coarser, so it sits above what a full room scan needs (40,853 for 3,918 certified surfels). */
+    maxTriangles: Math.max(3000, Math.min(60000, snapshot.tsdfPointCount * 14)),
   };
 }
 

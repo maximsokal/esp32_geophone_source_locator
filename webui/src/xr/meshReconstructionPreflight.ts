@@ -48,6 +48,7 @@ export function assessMeshReconstructionPreflight(
     confidence: input.confidence,
     voxelSizeMeters: input.voxelSizeMeters,
     minimumConfidence: MIN_SURFACE_CONFIDENCE,
+    adaptiveLinks: {},
   });
   const best = analysis.bestMeshComponent;
   const ready = analysis.eligibleComponentCount > 0 && analysis.eligiblePointCount > 0;

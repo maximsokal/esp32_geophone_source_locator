@@ -5,7 +5,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { describe, expect, it } from 'vitest';
 import { surfaceMeshGeometry } from '../../src/components/ScanPointCloudViewport';
 import { indexTriangleSoup, type IndexedMesh } from '../../src/xr/meshIndex';
-import { DISPLAY_LOD_TOLERANCE_VOXELS, simplifyMeshForDisplay, type SimplifierModule } from '../../src/xr/meshLod';
+import { DISPLAY_LOD_MAX_DEVIATION_VOXELS, DISPLAY_LOD_TOLERANCE_VOXELS, simplifyMeshForDisplay, type SimplifierModule } from '../../src/xr/meshLod';
 
 type Point = [number, number, number];
 const VOXEL = 0.048;
@@ -143,6 +143,21 @@ describe('the lighter copy for the scanner', () => {
     const { trianglePositions: output } = await simplifyMeshForDisplay(input, VOXEL);
     expect(output.length).toBeLessThan(input.length / 2);
     expect(corners(output)).toContain(corners(Float32Array.from(tip))[0]);
+  });
+
+  it('never loses a thin spike, whatever the quadric estimate says of it, and still simplifies the wall around it', async () => {
+    /* a 2 cm pyramid on a 15 mm base in a one-cell hole of the wall: without the bound on distance the whole spike went (20 mm) */
+    const x = 10 * CELL, y = 10 * CELL;
+    const square: Point[] = [[x, y, 0], [x + CELL, y, 0], [x + CELL, y + CELL, 0], [x, y + CELL, 0]];
+    const base: Point[] = [[x + 0.014, y + 0.015, 0], [x + 0.029, y + 0.015, 0], [x + 0.0215, y + 0.028, 0]];
+    const tip: Point = [x + 0.0215, y + 0.019, 0.02];
+    const ring = [[square[0], square[1], base[1]], [square[0], base[1], base[0]], [square[1], square[2], base[1]], [base[1], square[2], base[2]], [square[2], square[3], base[2]], [square[3], base[0], base[2]], [square[3], square[0], base[0]]];
+    const spike = [0, 1, 2].map((i) => [base[i], base[(i + 1) % 3], tip]);
+    const input = Float32Array.from([...sheet(20, 20, flat(0), (u, v) => u === 10 && v === 10), ...[...ring, ...spike].flat(2)]);
+    const { trianglePositions: output, simplified } = await simplifyMeshForDisplay(input, VOXEL);
+    expect(simplified).toBe(true);
+    expect(output.length).toBeLessThan(input.length / 4);
+    expect(farthest(input, output)).toBeLessThan(VOXEL * DISPLAY_LOD_MAX_DEVIATION_VOXELS);
   });
 
   it('keeps every edge where three faces meet: a wall standing on the middle of a floor stays joined to it', async () => {

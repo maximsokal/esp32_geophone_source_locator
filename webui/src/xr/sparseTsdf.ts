@@ -15,6 +15,11 @@ export interface SparseTsdfInput {
   maxInputPoints?: number;
   maxNodes?: number;
   maxTriangles?: number;
+  /**
+   * False for a directional channel: a channel sent to its own worker has no FREE buffer, so none may use FREE to link its components, or the sequential
+   * and the parallel reconstruction would differ.
+   */
+  linkFreeVeto?: boolean;
   /** Internal: how many times the field is coarser than the requested voxel because the triangle budget would otherwise cut the surface. */
   coarseningScale?: number;
 }
@@ -280,6 +285,7 @@ function buildSparseTsdfMeshOnce(input: SparseTsdfInput): { mesh: SparseTsdfMesh
     confidence: input.confidence,
     voxelSizeMeters: input.voxelSizeMeters,
     minimumConfidence: MIN_SURFACE_CONFIDENCE,
+    adaptiveLinks: input.linkFreeVeto === false ? {} : { freeSpacePositions: input.freeSpacePositions, freeSpaceVoxelSizeMeters: input.freeSpaceVoxelSizeMeters },
   });
   /* The scale is applied AFTER the clamp: the clamp's upper bound used to swallow every retry once the voxel reached it (0.075 m). */
   const voxelSizeMeters = clamp(

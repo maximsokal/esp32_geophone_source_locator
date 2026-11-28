@@ -11,6 +11,12 @@ export interface SurfaceComponentInput {
   minimumConfidence?: number;
   readyMask?: ArrayLike<number>;
   maxPoints?: number;
+  /**
+   * Link radius that follows the local sampling density (the idea of PCL GreedyProjectionTriangulation: mu x neighbour distance, capped), for the
+   * reconstruction path. It only ADDS links to what the fixed rule links; an added link must run along the surface and not through verified free air.
+   * The occupancy envelope does not use it.
+   */
+  adaptiveLinks?: { freeSpacePositions?: ArrayLike<number>; freeSpaceVoxelSizeMeters?: number };
 }
 
 export interface SurfaceComponent {
@@ -110,6 +116,17 @@ const MAX_NODE_CONNECTION_SAMPLES = 8;
 const MIN_NODE_PROPAGATION_POINTS = 3;
 const MIN_LOCAL_PROPAGATION_SUPPORT_POINTS = 6;
 const MAX_NEIGHBOUR_PROPAGATION_CONTRIBUTION = 2;
+
+/* Adaptive links. A node's spacing is the median distance of its points to their 3rd neighbour (one neighbour alone is too erratic on phone depth). */
+export const ADAPTIVE_LINK_MU = 2;
+export const ADAPTIVE_LINK_MAX_METERS = 0.12;
+const ADAPTIVE_NEIGHBOUR_RANK = 3;
+/* an added link may leave the tangent plane by 30 degrees, and a short one by this much whatever its direction (depth noise) */
+const ADDED_LINK_MAX_TANGENT_SINE = 0.5;
+const ADDED_LINK_OFFSET_FLOOR_METERS = 0.025;
+/* a surface continues in two directions: some pair of neighbours is more than 60 degrees off one line; a chain of single samples is not */
+const TWO_DIRECTIONS_MIN_NEIGHBOURS = 3;
+const TWO_DIRECTIONS_MAX_COSINE = 0.5;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
@@ -316,18 +333,100 @@ function nodesHaveNearbyMeasuredSupport(
   return false;
 }
 
+interface AdaptiveLinkContext {
+  /** per node id */
+  spacing: Float64Array;
+  free: { size: number; keys: Set<string> } | null;
+}
+
+/*
+ * Only distances up to cap / mu = 60 mm matter: beyond it the radius is the cap whatever the exact value. The 3x3x3 cells around a point contain all of
+ * those while a cell is 60 mm or wider; with a narrower cell (voxel under 40 mm) a neighbour can be missed, and the spacing then reads larger.
+ */
+function nodeSpacings(nodes: readonly OrientationNode[], nodesByCell: ReadonlyMap<string, readonly OrientationNode[]>, input: SurfaceComponentInput): Float64Array {
+  const saturated = ADAPTIVE_LINK_MAX_METERS / ADAPTIVE_LINK_MU;
+  const result = new Float64Array(nodes.length);
+  const around: number[] = [];
+  const nearest = new Float64Array(ADAPTIVE_NEIGHBOUR_RANK);
+  for (const node of nodes) {
+    around.length = 0;
+    for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) for (let dz = -1; dz <= 1; dz += 1) {
+      for (const other of nodesByCell.get(key(node.gx + dx, node.gy + dy, node.gz + dz)) ?? []) for (const index of other.pointIndices) around.push(index);
+    }
+    const perPoint: number[] = [];
+    for (const index of node.pointIndices) {
+      nearest.fill(saturated * saturated);
+      const x = Number(input.positions[index * 3]), y = Number(input.positions[index * 3 + 1]), z = Number(input.positions[index * 3 + 2]);
+      for (const candidate of around) {
+        if (candidate === index) continue;
+        const px = Number(input.positions[candidate * 3]) - x, py = Number(input.positions[candidate * 3 + 1]) - y, pz = Number(input.positions[candidate * 3 + 2]) - z;
+        const squared = px * px + py * py + pz * pz;
+        if (squared >= nearest[ADAPTIVE_NEIGHBOUR_RANK - 1]) continue;
+        let slot = ADAPTIVE_NEIGHBOUR_RANK - 1;
+        while (slot > 0 && nearest[slot - 1] > squared) { nearest[slot] = nearest[slot - 1]; slot -= 1; }
+        nearest[slot] = squared;
+      }
+      perPoint.push(Math.sqrt(nearest[ADAPTIVE_NEIGHBOUR_RANK - 1]));
+    }
+    perPoint.sort((a, b) => a - b);
+    result[node.id] = perPoint[Math.floor(perPoint.length / 2)] ?? saturated;
+  }
+  return result;
+}
+
+function freeAirIndex(links: NonNullable<SurfaceComponentInput['adaptiveLinks']>): AdaptiveLinkContext['free'] {
+  const positions = links.freeSpacePositions;
+  const size = links.freeSpaceVoxelSizeMeters;
+  if (positions === undefined || positions.length < 3 || size === undefined || !Number.isFinite(size) || size <= 0) return null;
+  const keys = new Set<string>();
+  for (let offset = 0; offset + 2 < positions.length; offset += 3) keys.add(key(grid(Number(positions[offset]), size), grid(Number(positions[offset + 1]), size), grid(Number(positions[offset + 2]), size)));
+  return { size, keys };
+}
+
+/** A link longer than the fixed rule allows: some pair of real samples within `radius` that runs along the surface and not through verified free air. */
+function nodesHaveSupportAlongSurface(
+  a: OrientationNode,
+  b: OrientationNode,
+  input: SurfaceComponentInput,
+  radius: number,
+  free: AdaptiveLinkContext['free'],
+): boolean {
+  const normalA = nodeNormal(a);
+  const normalB = nodeNormal(b);
+  if (normalA === null || normalB === null) return false;
+  const mean = normalize(normalA[0] + normalB[0], normalA[1] + normalB[1], normalA[2] + normalB[2]);
+  if (mean === null) return false;
+  for (const indexA of a.connectionPointIndices) {
+    const ax = Number(input.positions[indexA * 3]), ay = Number(input.positions[indexA * 3 + 1]), az = Number(input.positions[indexA * 3 + 2]);
+    for (const indexB of b.connectionPointIndices) {
+      const dx = Number(input.positions[indexB * 3]) - ax, dy = Number(input.positions[indexB * 3 + 1]) - ay, dz = Number(input.positions[indexB * 3 + 2]) - az;
+      const squared = dx * dx + dy * dy + dz * dz;
+      if (squared > radius * radius) continue;
+      if (Math.abs(mean[0] * dx + mean[1] * dy + mean[2] * dz) > Math.max(ADDED_LINK_OFFSET_FLOOR_METERS, ADDED_LINK_MAX_TANGENT_SINE * Math.sqrt(squared))) continue;
+      if (free !== null && free.keys.has(key(grid(ax + dx / 2, free.size), grid(ay + dy / 2, free.size), grid(az + dz / 2, free.size)))) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 function nodeSupportsConnect(
   a: OrientationNode,
   b: OrientationNode,
   input: SurfaceComponentInput,
   voxelSizeMeters: number,
   connectionCellSizeMeters: number,
+  adaptive: AdaptiveLinkContext | null,
 ): boolean {
   // Grid adjacency and AABB distance are broad phases only. Wide AABBs can overlap
   // even when all actual surfels live on opposite corners of their cells, so the
   // final link must be supported by bounded real point-to-point evidence.
   const maximumSupportGapMeters = clamp(voxelSizeMeters * 1.75, 0.045, 0.12);
-  if (nodeSupportGapMeters(a, b) > maximumSupportGapMeters) return false;
+  const adaptiveRadiusMeters = adaptive === null ? maximumSupportGapMeters : Math.max(
+    maximumSupportGapMeters,
+    Math.min(ADAPTIVE_LINK_MAX_METERS, ADAPTIVE_LINK_MU * Math.max(adaptive.spacing[a.id], adaptive.spacing[b.id])),
+  );
+  if (nodeSupportGapMeters(a, b) > adaptiveRadiusMeters) return false;
 
   // The AABB test can also be fooled by one tail sample. A bounded centroid gate
   // cheaply rejects obviously separate families before the <=8x8 exact-support
@@ -341,7 +440,8 @@ function nodeSupportsConnect(
     centerA[2] - centerB[2],
   );
   if (centerDistance > connectionCellSizeMeters * 2.20) return false;
-  return nodesHaveNearbyMeasuredSupport(a, b, input, maximumSupportGapMeters);
+  if (nodesHaveNearbyMeasuredSupport(a, b, input, maximumSupportGapMeters)) return true;
+  return adaptive !== null && adaptiveRadiusMeters > maximumSupportGapMeters && nodesHaveSupportAlongSurface(a, b, input, adaptiveRadiusMeters, adaptive.free);
 }
 
 function compareSamples(left: CellSample, right: CellSample): number {
@@ -393,6 +493,7 @@ function buildNodeAdjacency(
   input: SurfaceComponentInput,
   voxelSizeMeters: number,
   connectionCellSizeMeters: number,
+  adaptive: AdaptiveLinkContext | null,
 ): number[][] {
   const adjacency: number[][] = Array.from({ length: nodes.length }, () => []);
   for (const current of nodes) {
@@ -408,7 +509,7 @@ function buildNodeAdjacency(
             const neighbourNormal = nodeNormal(neighbour);
             // MAX-260: signed -- opposite-facing surfaces are different faces.
             if (neighbourNormal === null || signedDot(currentNormal, neighbourNormal) < COMPONENT_NORMAL_DOT) continue;
-            if (!nodeSupportsConnect(current, neighbour, input, voxelSizeMeters, connectionCellSizeMeters)) continue;
+            if (!nodeSupportsConnect(current, neighbour, input, voxelSizeMeters, connectionCellSizeMeters, adaptive)) continue;
             adjacency[current.id].push(neighbour.id);
             adjacency[neighbour.id].push(current.id);
           }
@@ -434,6 +535,21 @@ function nodeCanPropagate(
       nodes[neighbourId].pointIndices.length,
     );
     if (support >= MIN_LOCAL_PROPAGATION_SUPPORT_POINTS) return true;
+  }
+  return false;
+}
+
+function spreadsInTwoDirections(nodeId: number, nodes: readonly OrientationNode[], adjacency: readonly (readonly number[])[]): boolean {
+  if (adjacency[nodeId].length < TWO_DIRECTIONS_MIN_NEIGHBOURS) return false;
+  const center = nodeCenter(nodes[nodeId]);
+  if (center === null) return false;
+  const directions: SurfaceComponentNormal[] = [];
+  for (const neighbourId of adjacency[nodeId]) {
+    const other = nodeCenter(nodes[neighbourId]);
+    const direction = other === null ? null : normalize(other[0] - center[0], other[1] - center[1], other[2] - center[2]);
+    if (direction === null) continue;
+    if (directions.some((seen) => absDot(seen, direction) < TWO_DIRECTIONS_MAX_COSINE)) return true;
+    directions.push(direction);
   }
   return false;
 }
@@ -620,7 +736,8 @@ function componentMetrics(
  * radius, using at most 8x8 preselected real surfels. Sparse nodes may attach as
  * leaves, but only locally supported nodes propagate component growth. This keeps
  * smooth/convex measured surfaces connected without allowing a 1-point gradual-
- * normal chain to bridge otherwise separate objects.
+ * normal chain to bridge otherwise separate objects. With `adaptiveLinks` (the reconstruction path) the link radius follows the local density and a
+ * node whose neighbours spread in two directions also propagates; a chain does neither.
  */
 export function analyzeSurfaceComponents(input: SurfaceComponentInput): SurfaceComponentAnalysis {
   const sourceCount = Math.min(
@@ -722,10 +839,14 @@ export function analyzeSurfaceComponents(input: SurfaceComponentInput): SurfaceC
     if (retained.length > 0) nodesByCell.set(bucket.spatialKey, retained);
   }
 
-  const adjacency = buildNodeAdjacency(nodes, nodesByCell, input, voxel, connectionCellSizeMeters);
+  const adaptive: AdaptiveLinkContext | null = input.adaptiveLinks === undefined
+    ? null
+    : { spacing: nodeSpacings(nodes, nodesByCell, input), free: freeAirIndex(input.adaptiveLinks) };
+  const adjacency = buildNodeAdjacency(nodes, nodesByCell, input, voxel, connectionCellSizeMeters, adaptive);
   const propagationReady = new Uint8Array(nodes.length);
   for (const node of nodes) {
-    if (nodeCanPropagate(node.id, nodes, adjacency)) propagationReady[node.id] = 1;
+    /* at phone density most nodes hold one sample, so counting samples alone cuts real surfaces: with adaptive links the shape of the support counts too */
+    if (nodeCanPropagate(node.id, nodes, adjacency) || (adaptive !== null && spreadsInTwoDirections(node.id, nodes, adjacency))) propagationReady[node.id] = 1;
   }
   // Strong/local-supported nodes seed components first so a weak bridge node is
   // claimed as a leaf by a real surface rather than becoming an order-dependent

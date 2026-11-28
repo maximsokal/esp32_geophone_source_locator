@@ -140,6 +140,7 @@ function subsetInput(
     positions,
     normals,
     confidence,
+    linkFreeVeto: false,
     freeSpacePositions: keepFreeSpace ? input.freeSpacePositions : undefined,
     freeSpaceVoxelSizeMeters: keepFreeSpace ? input.freeSpaceVoxelSizeMeters : undefined,
     maxInputPoints: Math.min(indices.length, input.maxInputPoints ?? indices.length),
