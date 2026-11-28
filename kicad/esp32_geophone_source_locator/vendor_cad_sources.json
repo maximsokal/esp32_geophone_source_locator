@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "id": "Pololu_2808_LV",
+      "url": "https://www.pololu.com/file/0J1308/mini-pushbutton-power-switch-with-reverse-voltage-protection.step",
+      "sourcePage": "https://www.pololu.com/product/2808/resources",
+      "status": "original_link_confirmed_bytes_not_acquired",
+      "redistribution": "unverified",
+      "alignment": "unverified"
+    },
+    {
+      "id": "PocketBeagle2_A1",
+      "sourcePage": "https://github.com/beagleboard/pocketbeagle-2",
+      "status": "no_confirmed_A1_STEP",
+      "rejected": [
+        "design/old/pocketbeagle2_v03_21_EVT.stp",
+        "design/old/pocketbeagle2 v07_3D.FCStd"
+      ],
+      "reason": "older revision",
+      "license": "CC-BY-SA-4.0 manufacturer design materials"
+    }
+  ]
+}

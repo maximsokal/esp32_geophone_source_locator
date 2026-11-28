@@ -22,3 +22,24 @@ The XIAO assembly was reconstructed from the manufacturer PCB already present in
 - ESP32-S3 DevKitC: https://www.espressif.com/en/support/download/documents/development-board — Official reference PCB available; no matching complete DevKit STEP confirmed in Espressif KiCad library. Clone models not substituted.
 
 Exact purchased products: AOC940 UPS (89 x 42 mm PCB outline, holder height pending), Rozetka LC EMI filter product 584816833 (candidate only; exact geometry unavailable), INA3221 Black Board from Kosmodrom (candidate only). The KLS four-port candidate is a single component, not four jacks. Actual mechanical placement and clearance require measurement. Standard passive models must not duplicate internal components of the purchased modules.
+
+## Detailed candidate models (third iteration)
+
+- ESP32_S3_DevKitC: 57 colored solids; 44 contact positions derived from official local Espressif footprint; PCB 25.4 x 62.74, WROOM-1 18 x 25.5 x 3.1 per manufacturer. USB-C, BOOT/RESET, LDO and UART bridge simplified positions/heights; N16R8 board revision and header style not physically verified. Antenna overhang included conservatively.
+- PocketBeagle2_A1: 84 colored solids; Mechanical approximation based on Rev A documentation: 55 x 35 PCB, 56 x 35 overall, 1.6 PCB, 13.6 maximum height; simplified 2x18 P1/P2, USB-C, SD, debug and ICs. Component positions and connector detail approximate, not original A1 STEP. Manufacturer repository only contains v03 EVT STEP under design/old.
+- Pololu_2808_LV: 5 colored solids; Published 0.6 x 0.7 inch outline. Component positions and heights are visual approximations, not original vendor STEP. Original direct URL recorded in vendor CAD registry; not downloaded/redistributed.
+- KS0466_Keypad: 12 colored solids; Five switches and connector, approximate placement/cap geometry; overall envelope 68 x 37 x 16 mm from manufacturer.
+- DAT378_AD620_candidate: 18 colored solids; DAT378 product confirms two trimmers, AD620 and 7660A, 2.54 mm IO. Candidate 32 x 22 outline and component geometry/positions not exact; no manufacturing holes fabricated.
+- AD7606_8CH_candidate: 5 colored solids; Candidate 50 x 50 x 12 8-channel ADC module. IC body, connector banks and regulator schematic-based approximations; actual module connector style/positions pending.
+- GY_BMI160: 9 colored solids; Candidate 13 x 18 breakout outline; sensor body and nominal header positions; actual GY-BMI160 revision not measured.
+- BMP280_GY6_candidate: 9 colored solids; Generic six-pin BMP/BME mechanical candidate; sensor and contact representations approximate. Main BMP280 and remote BME280 are not assumed electrically identical.
+- CJMCU_9548: 18 colored solids; Candidate board 31 x 21; IC body and indicative pad rows only; actual header mapping not asserted.
+- PROD589_SD_candidate: 10 colored solids; Retailer SKU candidate 50 x 33, SD socket and SPI header approximate; exact installed full-size vs microSD board not confirmed.
+- ILI9341_28_candidate: 13 colored solids; 2.8 inch 240x320 ILI9341 V1.2 confirmed; candidate board 50 x 86 and connector positions not measured. Active area approximates 4:3 2.8 inch diagonal; no fabricated mounting holes.
+- INA3221_MCU3221_candidate: 13 colored solids; INA3221 Black Board variant unconfirmed; approximate 32.2 x 38.1 module with three shunts, terminals and I2C header, not exact purchased board.
+- AOC940_UPS_5V: 15 colored solids; AOC940 vendor confirms 89 x 42 and two removable 18650 cells. Holder reconstructed as approximate rails, end walls and contacts from nominal 65.15 x 18.35 cells; not a measured mold. Cells remain separate catalog items; no claim of mounting or polarity fit.
+- LC_EMI_4A_candidate: 6 colored solids; Similar 50 x 28 LC filter candidate; terminals, inductor and capacitors schematic-based representation. Actual purchased filter geometry pending.
+- N1M_enclosure_candidate: 6 colored solids; N1M external size 80 x 54 x 46 mm; generic open-base and lid visualization, wall thickness and bosses not measured; one sample only, enclosure count not inferred.
+- PBS33B_button_candidate: 5 colored solids; Candidate PBS-33B panel switch from earlier procurement; 12 mm mounting bore, other dimensions approximate. Actual external switch SKU not confirmed.
+
+22 types, 43 placements. Exact vendor STEP files for PocketBeagle A1 and Pololu are not yet installed. No clone or EVT file substituted. The AOC940 holder, N1M case and switch are approximations, not physical fit acceptance.

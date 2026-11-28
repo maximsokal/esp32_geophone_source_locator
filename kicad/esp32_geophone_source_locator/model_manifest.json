@@ -9,26 +9,28 @@
       "category": "controllers",
       "dims": [
         25.4,
-        62.74,
-        1.6
+        73.5,
+        7.8
       ],
-      "source": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html",
-      "note": "Official PCB XY; thickness nominal, not verified actual DevKit revision or assembled height.",
-      "kind": "box",
-      "quality": "outline_only"
+      "source": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html",
+      "note": "44 contact positions derived from official local Espressif footprint; PCB 25.4 x 62.74, WROOM-1 18 x 25.5 x 3.1 per manufacturer. USB-C, BOOT/RESET, LDO and UART bridge simplified positions/heights; N16R8 board revision and header style not physically verified. Antenna overhang included conservatively.",
+      "kind": "compound",
+      "quality": "layout_derived_candidate",
+      "bodyCount": 57
     },
     {
       "id": "PocketBeagle2_A1",
       "category": "controllers",
       "dims": [
-        56,
+        55,
         35,
-        1.6
+        13.6
       ],
-      "source": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/03-design-and-specifications.html",
-      "note": "Official board dimensions; PCB only, populated height and connector positions not modeled.",
-      "kind": "box",
-      "quality": "outline_only"
+      "source": "https://docs.beagleboard.io/boards/pocketbeagle-2/03-design-and-specifications.html",
+      "note": "Mechanical approximation based on Rev A documentation: 55 x 35 PCB, 56 x 35 overall, 1.6 PCB, 13.6 maximum height; simplified 2x18 P1/P2, USB-C, SD, debug and ICs. Component positions and connector detail approximate, not original A1 STEP. Manufacturer repository only contains v03 EVT STEP under design/old.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 84
     },
     {
       "id": "XIAO_nRF54L15",
@@ -51,12 +53,13 @@
       "dims": [
         15.24,
         17.78,
-        3.048
+        3.4
       ],
-      "source": "https://www.pololu.com/product/2808/specs",
-      "note": "Manufacturer overall size 0.6 x 0.7 x 0.12 inches; bounding solid only.",
-      "kind": "box",
-      "quality": "dimensioned_envelope"
+      "source": "https://www.pololu.com/product/2808/resources",
+      "note": "Published 0.6 x 0.7 inch outline. Component positions and heights are visual approximations, not original vendor STEP. Original direct URL recorded in vendor CAD registry; not downloaded/redistributed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
     },
     {
       "id": "KS0466_Keypad",
@@ -67,9 +70,10 @@
         16
       ],
       "source": "https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html",
-      "note": "Manufacturer overall dimensions; bounding solid only.",
-      "kind": "box",
-      "quality": "dimensioned_envelope"
+      "note": "Five switches and connector, approximate placement/cap geometry; overall envelope 68 x 37 x 16 mm from manufacturer.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 12
     },
     {
       "id": "ZF24HP",
@@ -90,12 +94,13 @@
       "dims": [
         13,
         18,
-        1.6
+        2.6
       ],
       "source": "https://digipurk.ee/en/product/angular-velocity-gyroscope-sensor-gy-bmi160",
-      "note": "Retailer XY 13 x 18 mm; board thickness nominal and actual breakout revision not confirmed.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Candidate 13 x 18 breakout outline; sensor body and nominal header positions; actual GY-BMI160 revision not measured.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 9
     },
     {
       "id": "CJMCU_9548",
@@ -103,12 +108,13 @@
       "dims": [
         31,
         21,
-        1.6
+        2.8
       ],
       "source": "https://makerlab.ph/products/tca9548a-i2c-8-ch-multiplexer-module",
-      "note": "Candidate module PCB XY, thickness nominal; verify actual purchased revision.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Candidate board 31 x 21; IC body and indicative pad rows only; actual header mapping not asserted.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 18
     },
     {
       "id": "DAT378_AD620_candidate",
@@ -116,12 +122,13 @@
       "dims": [
         32,
         22,
-        1.6
+        6.6
       ],
-      "source": "https://www.hestore.hu/prod_10044037.html",
-      "note": "Similar AD620 module, not exact DAT378 SKU proof; alternate sizes exist. Nominal thickness; verify before fitting.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "source": "https://arduino.ua/ru/prod8390-preobrazovatel-ad620-voltage-amplifier-signal",
+      "note": "DAT378 product confirms two trimmers, AD620 and 7660A, 2.54 mm IO. Candidate 32 x 22 outline and component geometry/positions not exact; no manufacturing holes fabricated.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 18
     },
     {
       "id": "PROD589_SD_candidate",
@@ -129,12 +136,13 @@
       "dims": [
         50,
         33,
-        1.6
+        6.6
       ],
       "source": "https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi",
-      "note": "Exact URL currently lists AOC233 SD module 50 x 33 mm; original PROD589 SKU identity and populated height pending.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Retailer SKU candidate 50 x 33, SD socket and SPI header approximate; exact installed full-size vs microSD board not confirmed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 10
     },
     {
       "id": "ILI9341_28_candidate",
@@ -142,12 +150,13 @@
       "dims": [
         50,
         86,
-        1.6
+        6.6
       ],
       "source": "https://arduino.ua/prod4582-2-8quot-240x320-tft-lcd-spi-modyl",
-      "note": "Candidate MSP2806 PCB; actual TFT SKU and assembled height not confirmed.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "2.8 inch 240x320 ILI9341 V1.2 confirmed; candidate board 50 x 86 and connector positions not measured. Active area approximates 4:3 2.8 inch diagonal; no fabricated mounting holes.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 13
     },
     {
       "id": "EVE_INR18650_30P",
@@ -171,9 +180,10 @@
         12
       ],
       "source": "https://manuals.plus/asin/B0914PVBTW",
-      "note": "Q-BAIHE 8-channel ADC module published 50 x 50 x 12 mm; actual purchased module variant not confirmed. Full board envelope, not an IC.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Candidate 50 x 50 x 12 8-channel ADC module. IC body, connector banks and regulator schematic-based approximations; actual module connector style/positions pending.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
     },
     {
       "id": "INA3221_MCU3221_candidate",
@@ -184,9 +194,10 @@
         11.5
       ],
       "source": "https://store.nerokas.co.ke/SKU-3860",
-      "note": "User identified the purchased variant as INA3221 Black Board from Kosmodrom (ina3221-black-board-2.html). Exact dimensions not established; one MCU-3221 module vendor gives 38.10 x 32.20 x 11.50 mm, other variants are smaller. Candidate only.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "INA3221 Black Board variant unconfirmed; approximate 32.2 x 38.1 module with three shunts, terminals and I2C header, not exact purchased board.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 13
     },
     {
       "id": "BMP280_GY6_candidate",
@@ -194,12 +205,13 @@
       "dims": [
         15.5,
         11.5,
-        5.1
+        2.6
       ],
       "source": "https://www.tinkered.ai/components/bmp280",
-      "note": "GY six-pin candidate board; confirm actual main and remote breakout PCB, connector height and sensor variant. Same mechanical candidate can represent BMP/BME family, not electrical interchangeability.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Generic six-pin BMP/BME mechanical candidate; sensor and contact representations approximate. Main BMP280 and remote BME280 are not assumed electrically identical.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 9
     },
     {
       "id": "KLS12_108_1x4_candidate",
@@ -233,12 +245,13 @@
       "dims": [
         89,
         42,
-        1.6
+        12
       ],
       "source": "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w",
-      "note": "Exact previously selected AOC940 SKU, vendor published 89 x 42 mm. PCB slab only; nominal thickness and integrated holder/connector heights are not confirmed. Cells are separate display items, not installed locations.",
-      "kind": "box",
-      "quality": "outline_only"
+      "note": "AOC940 vendor confirms 89 x 42 and two removable 18650 cells. Holder reconstructed as approximate rails, end walls and contacts from nominal 65.15 x 18.35 cells; not a measured mold. Cells remain separate catalog items; no claim of mounting or polarity fit.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 15
     },
     {
       "id": "LC_EMI_4A_candidate",
@@ -246,12 +259,13 @@
       "dims": [
         50,
         28,
-        1.6
+        10.6
       ],
       "source": "https://www.gotronik.pl/filtr-lc-do-wyjscia-zasilacza-dc-0-50v-4a-p-9080.html",
-      "note": "Actual purchased listing https://rozetka.com.ua/ua/584816833/p584816833/ (DC 0-50V 4A LC EMI); page unavailable during review. Similar RBS-163 listing gives 28 x 50 mm but current spec conflicts with title, so this is a PCB-only candidate, not confirmed purchased geometry. Nominal thickness only.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Similar 50 x 28 LC filter candidate; terminals, inductor and capacitors schematic-based representation. Actual purchased filter geometry pending.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 6
     },
     {
       "id": "LD1117V33_TO220",
@@ -271,6 +285,34 @@
         0.95,
         0
       ]
+    },
+    {
+      "id": "N1M_enclosure_candidate",
+      "category": "mechanical",
+      "dims": [
+        80,
+        54,
+        46
+      ],
+      "source": "https://www.rcscomponents.kiev.ua/product/000n1m.html",
+      "note": "N1M external size 80 x 54 x 46 mm; generic open-base and lid visualization, wall thickness and bosses not measured; one sample only, enclosure count not inferred.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 6
+    },
+    {
+      "id": "PBS33B_button_candidate",
+      "category": "mechanical",
+      "dims": [
+        15,
+        15,
+        24
+      ],
+      "source": "https://manuals.plus/m/72089062e68b23da914da276a8b532a6be681508d717b3970699209f214b7f50.pdf",
+      "note": "Candidate PBS-33B panel switch from earlier procurement; 12 mm mounting bore, other dimensions approximate. Actual external switch SKU not confirmed.",
+      "kind": "compound",
+      "quality": "detail_candidate",
+      "bodyCount": 5
     }
   ],
   "instances": [
@@ -278,7 +320,7 @@
       "id": "ESP32_S3_DevKitC",
       "ref": "ME1",
       "x": 35,
-      "y": 49,
+      "y": 52,
       "schematic": [
         "U22"
       ],
@@ -288,7 +330,7 @@
       "id": "PocketBeagle2_A1",
       "ref": "ME2",
       "x": 90,
-      "y": 35,
+      "y": 36,
       "schematic": [
         "J101",
         "J102"
@@ -698,6 +740,22 @@
         "U4"
       ],
       "group": "MAIN"
+    },
+    {
+      "id": "N1M_enclosure_candidate",
+      "ref": "ME42",
+      "x": 75,
+      "y": 430,
+      "schematic": [],
+      "group": "MECHANICAL_SAMPLE"
+    },
+    {
+      "id": "PBS33B_button_candidate",
+      "ref": "ME43",
+      "x": 145,
+      "y": 430,
+      "schematic": [],
+      "group": "MAIN_CANDIDATE"
     }
   ],
   "blocked": [
@@ -713,7 +771,7 @@
         "R203",
         "AE1"
       ],
-      "reason": "Physical package, dimensions and quantities must be reconciled against purchased hardware; don't render fictitious loose components."
+      "reason": "N1M sample and panel button candidate added; actual enclosure count, LED/resistor packages, antenna and harness pending."
     },
     {
       "item": "AOC940 integrated battery holder and connectors",
@@ -721,7 +779,7 @@
       "refs": [
         "BT1"
       ],
-      "reason": "Exact UPS PCB outline available; holder dimensions, terminal and height not established. Two batteries modeled separately."
+      "reason": "Holder represented by approximate rails/contacts; exact mold, spring and connector dimensions unverified."
     },
     {
       "item": "External passive packages and mounting",
@@ -741,24 +799,25 @@
     "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
     "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
     "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
-    "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only."
+    "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",
+    "Detail candidates are illustrative compounds; do not claim manufacturer CAD, pin pattern, mounting fit, or exact parts placement. Reproducible recipes in model_recipes.json and generate_model_recipes.mjs."
   ],
   "carrier": {
     "xmin": 10,
     "ymin": 10,
     "xmax": 365,
-    "ymax": 390
+    "ymax": 480
   },
   "cadSources": [
     {
       "item": "Pololu 2808",
       "url": "https://www.pololu.com/product/2808/resources",
-      "status": "Manufacturer STEP available; redistribution permission and bytes not verified. Retain original envelope."
+      "status": "Original direct STEP URL https://www.pololu.com/file/0J1308/mini-pushbutton-power-switch-with-reverse-voltage-protection.step confirmed on manufacturer resources; no bytes or redistribution license verified. Detailed generated candidate retained."
     },
     {
       "item": "PocketBeagle 2 A1",
       "url": "https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/02-quick-start.html",
-      "status": "Official OpenBeagle CAD link; exact A1 assembled STEP not acquired. GitHub mirror old EVT STEP not substituted."
+      "status": "Official mirror https://github.com/beagleboard/pocketbeagle-2 contains only old EVT STEP design/old/pocketbeagle2_v03_21_EVT.stp and old v07 FreeCAD file. RevA Allegro board and dimension PDF exist. No A1 STEP confirmed; detailed generated candidate retained."
     },
     {
       "item": "XIAO nRF54L15",
@@ -768,7 +827,7 @@
     {
       "item": "ESP32-S3 DevKitC",
       "url": "https://www.espressif.com/en/support/download/documents/development-board",
-      "status": "Official reference PCB available; no matching complete DevKit STEP confirmed in Espressif KiCad library. Clone models not substituted."
+      "status": "Generated body and 44 contact positions from official local footprint. Official N16R8 assembled STEP not acquired; actual module revision pending."
     }
   ]
 }

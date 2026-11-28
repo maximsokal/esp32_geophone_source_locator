@@ -50,5 +50,5 @@ for t in types.values():
     require(set(re.findall(r'#(\d+)', data)) == set(ids), "Dangling STEP references")
     footprint = (ROOT/"Diploma_Footprints.pretty"/(t["id"]+".kicad_mod")).read_text(encoding="utf-8")
     require(f'${{KIPRJMOD}}/3dmodels/{t["category"]}/{t["id"]}.step' in footprint, "Footprint model path mismatch")
-    require(t["source"].startswith("https://") and t["quality"] in {"outline_only","dimensioned_envelope","candidate_outline","layout_derived_candidate","library_package"}, "Missing provenance")
+    require(t["source"].startswith("https://") and t["quality"] in {"outline_only","dimensioned_envelope","candidate_outline","layout_derived_candidate","library_package","detail_candidate"}, "Missing provenance")
 print(f"PASS: {len(types)} STEP source files, {len(instances)} catalog placements, local paths, disjoint envelopes; {len(manifest['blocked'])} blocked groups retained.")
