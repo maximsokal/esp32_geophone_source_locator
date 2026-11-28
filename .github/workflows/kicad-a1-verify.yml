@@ -1,0 +1,41 @@
+name: KiCad 10 schematic verification
+on:
+  push:
+    branches:
+      - fix/kicad-a1-hierarchy
+    paths:
+      - 'kicad/**'
+      - '.github/workflows/kicad-a1-verify.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  erc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run official KiCad 10 CLI
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p kicad-verification
+          image=ghcr.io/kicad/kicad:10.0.7-full
+          docker pull "$image"
+          docker run --rm --entrypoint kicad-cli "$image" version
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work --entrypoint kicad-cli "$image" sch erc --severity-all --exit-code-violations --output kicad-verification/erc.rpt kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+          erc_status=$?
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work --entrypoint kicad-cli "$image" sch export netlist --format kicadxml --output kicad-verification/project.xml kicad/esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_sch
+          net_status=$?
+          set -e
+          if test -f kicad-verification/erc.rpt; then cat kicad-verification/erc.rpt; fi
+          echo "ERC_EXIT=$erc_status NETLIST_EXIT=$net_status"
+          test "$net_status" -eq 0
+          test "$erc_status" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kicad-10-verification
+          path: kicad-verification/
+          retention-days: 7
