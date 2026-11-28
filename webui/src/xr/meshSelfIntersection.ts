@@ -305,6 +305,26 @@ function neighboursIntersect(a: MeshIntersectionTriangle, b: MeshIntersectionTri
   return cornersOverlap(ray(ownA[0]), ray(ownA[1]), ray(ownB[0]), ray(ownB[1]));
 }
 
+/** The distance under which two surfaces count as touching, for a mesh of this voxel. */
+export function meshIntersectionEpsilon(voxelSizeMeters: number): number {
+  return clamp(Math.abs(voxelSizeMeters) * 0.015, 1e-5, 8e-4);
+}
+
+const pairNormals = new Float64Array(4);
+/** Whether two faces cross, judged exactly as the diagnostic below judges a pair: faces that share vertices may touch in what they share. */
+export function meshTrianglesConflict(a: MeshIntersectionTriangle, b: MeshIntersectionTriangle, epsilonMeters: number): boolean {
+  let matched = 0;
+  const shared: number[] = [];
+  for (let corner = 0; corner < 3; corner += 1) {
+    const at = b.keys.indexOf(a.keys[corner]);
+    if (at >= 0) { shared.push(corner); matched |= 1 << at; }
+  }
+  if (shared.length === 0) return trianglesIntersect(a, b, epsilonMeters);
+  pairNormals[3] = 0;
+  if (shared.length < 3 && separatedByPlane(a, b, matched, pairNormals, 0)) return false;
+  return neighboursIntersect(a, b, shared, epsilonMeters);
+}
+
 function grid(value: number, cellSizeMeters: number): number {
   return Math.floor(value / cellSizeMeters);
 }
@@ -361,7 +381,7 @@ export function diagnoseMeshSelfIntersections(
   const componentPairCounts = new Uint32Array(Math.max(0, componentCount));
   const aabbs = triangles.map(aabbForTriangle);
   const cellSizeMeters = clamp(Math.abs(voxelSizeMeters) * 2.5, 0.065, 0.24);
-  const epsilonMeters = clamp(Math.abs(voxelSizeMeters) * 0.015, 1e-5, 8e-4);
+  const epsilonMeters = meshIntersectionEpsilon(voxelSizeMeters);
   /* The order in which pairs are tested is fixed by the geometry, not by the order of the triangles, so a truncated result does not depend on it. */
   const priorities = triangles.map((triangle, index) => stableTrianglePriority(triangle, aabbs[index], cellSizeMeters));
   const order = Array.from({ length: triangleCount }, (_, index) => index).sort((left, right) =>

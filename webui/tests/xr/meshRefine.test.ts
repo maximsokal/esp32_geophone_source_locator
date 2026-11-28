@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { buildTsdfRequestArgs } from '../../src/components/ScanPointCloudViewport';
-import { buildDirectionalTsdfMesh, prepareDirectionalTsdfPlan } from '../../src/xr/directionalTsdf';
-import { refineScanMesh } from '../../src/xr/meshRefine';
+import { buildDirectionalTsdfMesh, measureSelfIntersections, prepareDirectionalTsdfPlan } from '../../src/xr/directionalTsdf';
+import { analyzeMeshTopology, refineScanMesh } from '../../src/xr/meshRefine';
 import { sanitizeMeshTopology } from '../../src/xr/meshTopologySanity';
 import { normalIntrusionBudgets } from '../../src/xr/meshNormalIntrusion';
 import { selfIntersectionBudgets } from '../../src/xr/meshSelfIntersection';
@@ -96,6 +96,75 @@ describe('closing small holes', () => {
     const result = refineScanMesh(patch, VOXEL, { smoothingIterations: 0 });
     expect(result.holesFilled).toBe(0);
     expect(result.triangleCount).toBe(patch.length / 9);
+  });
+});
+
+/*
+ * The weld (5 mm at this voxel) moves vertices and joins faces. On the phone scan of 2026-11-26 it made 22 non-manifold edges and 16 crossing pairs out of a
+ * soup that had none, so every merge is now checked. The defects are counted on the vertices the output really has (exact corners).
+ */
+describe('a weld that would make a defect is refused', () => {
+  const weldOnly = { smoothingIterations: 0, maxHoleEdges: 0 };
+  const exact = (soup: Float32Array): { nonManifold: number; crossing: number; flat: number } => {
+    let flat = 0;
+    for (let o = 0; o + 8 < soup.length; o += 9) {
+      const u = [soup[o + 3] - soup[o], soup[o + 4] - soup[o + 1], soup[o + 5] - soup[o + 2]];
+      const v = [soup[o + 6] - soup[o], soup[o + 7] - soup[o + 1], soup[o + 8] - soup[o + 2]];
+      const doubleArea = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+      if (doubleArea <= 1e-4 * Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]))) flat += 1;
+    }
+    return { nonManifold: analyzeMeshTopology(soup, 1e-6).nonManifoldEdges, crossing: measureSelfIntersections(soup, VOXEL).intersectingPairCount, flat };
+  };
+
+  it('a fin standing 2 mm over an inner edge of a sheet is not made its third face', () => {
+    /* the edge from (10, 10) to (15, 10) cm is shared by two faces of the sheet */
+    const input = Float32Array.from([...sheet(6, 6), 0.1, 0.1, 0.002, 0.15, 0.1, 0.002, 0.125, 0.1, 0.06]);
+    const result = refineScanMesh(input, VOXEL, weldOnly);
+    expect(exact(result.trianglePositions)).toEqual({ nonManifold: 0, crossing: 0, flat: 0 });
+    expect(result.triangleCount, 'the fin is still there').toBe(input.length / 9);
+    expect(result.weldRefusedGroups).toBeGreaterThan(0);
+  });
+
+  it('two layers a few millimetres apart whose corners fall into the same weld cells do not get knotted into each other', () => {
+    /* [cell of the sheets, sideways jitter, height of the upper layer, seed]: with the first two the merges that cross add no third face to any edge */
+    for (const [cell, spread, lift, seed] of [[0.008, 0.006, 0.0016, 18], [0.008, 0.01, 0.001, 17], [0.03, 0.012, 0.0012, 1], [0.03, 0.012, 0.0012, 2]]) {
+      let state = seed;
+      const random = (): number => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+      /* the upper layer is wholly above the lower one: nothing crosses before the weld */
+      const jitter = new Map<string, number[]>();
+      const upper = Float32Array.from(sheet(8, 8, cell));
+      for (let o = 0; o < upper.length; o += 3) {
+        const key = `${upper[o]},${upper[o + 1]}`;
+        const move = jitter.get(key) ?? jitter.set(key, [(random() - 0.5) * spread, (random() - 0.5) * spread, lift + random() * lift * 2]).get(key)!;
+        upper[o] += move[0]; upper[o + 1] += move[1]; upper[o + 2] += move[2];
+      }
+      const input = Float32Array.from([...sheet(8, 8, cell), ...upper]);
+      expect(exact(input), `seed ${seed}: the input is clean`).toEqual({ nonManifold: 0, crossing: 0, flat: 0 });
+      expect(exact(refineScanMesh(input, VOXEL, weldOnly).trianglePositions), `cell ${cell}, seed ${seed}`).toEqual({ nonManifold: 0, crossing: 0, flat: 0 });
+    }
+  });
+
+  it('joins the others when one vertex of a group has to stay apart', () => {
+    /* at (15, 10) cm: the sheet, the second foot of the fin (refused) and then a flap hanging 2 mm below, which may join */
+    const input = Float32Array.from([...sheet(6, 6), 0.1, 0.1, 0.002, 0.15, 0.1, 0.002, 0.125, 0.1, 0.06, 0.15, 0.1, -0.002, 0.175, 0.1, -0.06, 0.15, 0.125, -0.06]);
+    const result = refineScanMesh(input, VOXEL, weldOnly);
+    expect(exact(result.trianglePositions)).toEqual({ nonManifold: 0, crossing: 0, flat: 0 });
+    expect(analyzeMeshTopology(result.trianglePositions, 1e-6).components, 'fin and flap both hang on the sheet').toBe(1);
+  });
+
+  it('does not flatten a face to nothing', () => {
+    /* two slivers 2 mm to either side of one line: their tips weld to a point ON that line */
+    const input = Float32Array.from([0, 0, 0, 0.1, 0, 0, 0.05, 0.002, 0, 0.1, -0.05, 0, 0, -0.05, 0, 0.05, -0.002, 0, 0.3, 0, 0, 0.35, 0, 0, 0.3, 0.05, 0]);
+    expect(exact(refineScanMesh(input, VOXEL, weldOnly).trianglePositions).flat).toBe(0);
+  });
+
+  it('still stitches a seam whose two sides are 2 mm apart into one surface', () => {
+    const left = sheet(10, 10);
+    const right = sheet(10, 10);
+    for (let o = 0; o < right.length; o += 3) right[o] += 0.502;
+    const result = refineScanMesh(Float32Array.from([...left, ...right]), VOXEL, weldOnly);
+    expect(analyzeMeshTopology(result.trianglePositions, 1e-6)).toMatchObject({ components: 1, boundaryEdges: 60, nonManifoldEdges: 0 });
+    expect(result.weldRefusedGroups).toBe(0);
   });
 });
 

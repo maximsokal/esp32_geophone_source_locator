@@ -6,6 +6,8 @@
  *   - smoothing moves a vertex at most a fraction of a voxel, never moves a vertex on an open boundary, and leaves non-manifold spots alone.
  */
 
+import { weldWithoutNewDefects } from './meshSafeWeld';
+
 export interface MeshRefineOptions {
   /** Edges of the longest loop that may be closed. */
   maxHoleEdges: number;
@@ -35,6 +37,8 @@ export interface MeshRefineResult {
   openReasons: Record<'pinched' | 'tooLarge' | 'notFlat' | 'smallSurface' | 'nonManifold', number>;
   smoothedVertices: number;
   maxDisplacementMeters: number;
+  /** Groups of close vertices the weld left apart (some or all), because making them one would have made a defect. */
+  weldRefusedGroups: number;
 }
 
 export function defaultMeshRefineOptions(voxelSizeMeters: number): MeshRefineOptions {
@@ -204,13 +208,13 @@ function smooth(mesh: Welded, options: MeshRefineOptions): { moved: number; maxD
 /** Closes small flat holes, then smooths a little. Output is a triangle soup like the input; an empty or unusable input is returned unchanged. */
 export function refineScanMesh(soup: Float32Array, voxelSizeMeters: number, overrides: Partial<MeshRefineOptions> = {}): MeshRefineResult {
   const options = { ...defaultMeshRefineOptions(voxelSizeMeters), ...overrides };
-  const unchanged = (): MeshRefineResult => ({ trianglePositions: soup, triangleCount: Math.floor(soup.length / 9), holesFilled: 0, holeTrianglesAdded: 0, openLoopsLeft: 0, openReasons: { pinched: 0, tooLarge: 0, notFlat: 0, smallSurface: 0, nonManifold: 0 }, smoothedVertices: 0, maxDisplacementMeters: 0 });
+  const unchanged = (): MeshRefineResult => ({ trianglePositions: soup, triangleCount: Math.floor(soup.length / 9), holesFilled: 0, holeTrianglesAdded: 0, openLoopsLeft: 0, openReasons: { pinched: 0, tooLarge: 0, notFlat: 0, smallSurface: 0, nonManifold: 0 }, smoothedVertices: 0, maxDisplacementMeters: 0, weldRefusedGroups: 0 });
   if (soup.length < 27 || !Array.from(soup.subarray(0, Math.min(soup.length, 90))).every(Number.isFinite)) return unchanged();
-  const mesh = weld(soup, options.weldMeters);
+  const mesh = weldWithoutNewDefects(soup, options.weldMeters, voxelSizeMeters);
   if (mesh.triangles.length === 0) return unchanged();
   const holes = fillHoles(mesh, options);
   const smoothing = smooth(mesh, options);
-  const kept = mesh.triangles.filter((t) => [0, 1, 2].every((corner) => len(sub(mesh.vertices[t[corner]], mesh.vertices[t[(corner + 1) % 3]])) >= Math.max(options.minEdgeMeters, options.weldMeters)));      /* never shorter than the weld: re-welding the output cannot collapse anything further */
+  const kept = mesh.triangles.filter((t) => [0, 1, 2].every((corner) => len(sub(mesh.vertices[t[corner]], mesh.vertices[t[(corner + 1) % 3]])) >= Math.max(options.minEdgeMeters, options.weldMeters)));      /* a face with an edge under the weld tolerance (its merge was refused, or its corners fell into two groups) is dropped: taking a face away makes no defect */
   const out = new Float32Array(kept.length * 9);
   kept.forEach((t, index) => {
     for (let corner = 0; corner < 3; corner += 1) {
@@ -221,6 +225,7 @@ export function refineScanMesh(soup: Float32Array, voxelSizeMeters: number, over
   return {
     trianglePositions: out, triangleCount: kept.length, holesFilled: holes.holes, holeTrianglesAdded: holes.added,
     openLoopsLeft: holes.open, openReasons: holes.reasons, smoothedVertices: smoothing.moved, maxDisplacementMeters: smoothing.maxDisplacement,
+    weldRefusedGroups: mesh.refusedGroups,
   };
 }
 

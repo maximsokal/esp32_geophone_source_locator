@@ -166,7 +166,9 @@ describe('REAL SCAN of phone run 2026-11-26 23:15 (private, local, mandatory)', 
 
     expect(after.row.measuredCoverage6cm, 'more of the measured surface is meshed').toBeGreaterThanOrEqual(before.row.measuredCoverage6cm + 0.10);
     expect(after.row.measuredCoverage12cm).toBeGreaterThanOrEqual(before.row.measuredCoverage12cm + 0.05);
-    expect(after.row.selfIntersections, 'the channel seams are gone').toBeLessThanOrEqual(before.row.selfIntersections);
+    expect(after.row.selfIntersections, 'the channel seams are gone, and the stitching makes no new crossing').toBe(0);
+    expect(after.mesh.nonManifoldEdgeCount, 'nor an edge of three faces').toBe(0);
+    expect(after.row.nonManifoldEdges, 'also as these tests weld the soup (4 mm)').toBe(0);
     expect(after.row.degenerateTriangles).toBe(0);
     expect(after.row.largestComponentRatio, 'one main connected surface').toBeGreaterThanOrEqual(0.85);
     expect(after.row.noiseScore, 'not noisier').toBeLessThanOrEqual(before.row.noiseScore + 0.05);
