@@ -150,6 +150,13 @@ _Static_assert(
 #define APP_TASK_STACK_WEB_STATUS_CACHE 8192
 
 /*
+ * Prints the phone's diagnostic lines to the polled console UART, off the HTTP task (which runs on the acquisition core). Lowest priority on the
+ * service core, stack in PSRAM.
+ */
+#define APP_TASK_PRIORITY_CLIENT_LOG 1
+#define APP_TASK_STACK_CLIENT_LOG 4096
+
+/*
  * mDNS and HTTPS lifecycle work must not execute in the ESP-IDF sys_evt task.
  * TLS setup and route registration are stack-heavy, so give them a dedicated
  * service-core task with a PSRAM-backed stack.

@@ -215,6 +215,29 @@ static ad7606_serial_report_t s_serial_report;
 static uint32_t s_publish_failures;
 static uint32_t s_unpublished_samples;
 
+/*
+ * What the worker has to say about a failure inside its loop. It never prints there itself: the console UART is polled with a lock shared by every task,
+ * so a print would wait for whatever line another task is writing (up to 40 ms for a long one) and lose samples exactly when something is already wrong.
+ * Guarded by s_status_lock; ad7606_fault_log_pending() prints it from a service-core task.
+ */
+typedef enum {
+    AD7606_FAULT_PUSH = 0,
+    AD7606_FAULT_PUBLISH,
+    AD7606_FAULT_READ,
+    AD7606_FAULT_KINDS
+} ad7606_fault_kind_t;
+
+typedef struct {
+    bool pending;
+    esp_err_t error;
+    uint32_t count;
+    uint64_t sample_index;
+} ad7606_fault_note_t;
+
+static ad7606_fault_note_t s_fault_notes[AD7606_FAULT_KINDS];
+
+static void ad7606_fault_log_pending(void);
+
 #if defined(AD7606_ACQUISITION_HOST_TEST)
 static ad7606_acquisition_test_log_sink_t s_test_log_sink;
 static uint32_t s_test_heap_caps_allocations;
@@ -1324,6 +1347,21 @@ static void ad7606_rate_maybe_close(uint32_t now_cycles)
 }
 
 
+static void ad7606_fault_note(
+    ad7606_fault_kind_t kind,
+    esp_err_t error,
+    uint32_t count,
+    uint64_t sample_index
+)
+{
+    portENTER_CRITICAL(&s_status_lock);
+    s_fault_notes[kind] = (ad7606_fault_note_t){
+        .pending = true, .error = error, .count = count, .sample_index = sample_index,
+    };
+    portEXIT_CRITICAL(&s_status_lock);
+}
+
+
 static esp_err_t ad7606_publish_sample(
     uint64_t sample_index,
     ad7606_sample_t *sample,
@@ -1392,8 +1430,7 @@ static esp_err_t ad7606_publish_sample(
         s_publish_failures = ad7606_acquisition_saturating_add_u32(s_publish_failures, 1U);
         if (s_publish_failures == 1U ||
             s_publish_failures % s_sample_rate_hz == 0U) {
-            ESP_LOGE(TAG, "Seismic buffer push failed: %s (failures=%" PRIu32 ")",
-                esp_err_to_name(err), s_publish_failures);
+            ad7606_fault_note(AD7606_FAULT_PUSH, err, s_publish_failures, sample_index);
         }
         return err;
     }
@@ -2107,6 +2144,9 @@ static esp_err_t ad7606_worker_initialize(void)
     s_serial_diag_log_pending = false;
     s_publish_failures = 0U;
     s_unpublished_samples = 0U;
+    portENTER_CRITICAL(&s_status_lock);
+    memset(s_fault_notes, 0, sizeof(s_fault_notes));
+    portEXIT_CRITICAL(&s_status_lock);
 #if defined(AD7606_ACQUISITION_HOST_TEST)
     ++s_test_counters.status_critical_entries;
 #endif
@@ -2352,8 +2392,7 @@ static void ad7606_worker(
                     ad7606_acquisition_saturating_add_u32(s_unpublished_samples, 1U);
                 if (s_unpublished_samples == 1U || s_unpublished_samples %
                     s_sample_rate_hz == 0U) {
-                    ESP_LOGW(TAG, "Sample %" PRIu64 " not published: %s (count=%" PRIu32 ")",
-                        sample_index, esp_err_to_name(err), s_unpublished_samples);
+                    ad7606_fault_note(AD7606_FAULT_PUBLISH, err, s_unpublished_samples, sample_index);
                 }
             }
         }
@@ -2363,8 +2402,7 @@ static void ad7606_worker(
                 const uint32_t failures = ad7606_status_record_failure();
                 if (failures == 1U || failures %
                     s_sample_rate_hz == 0U) {
-                    ESP_LOGW(TAG, "AD7606 result read failed: %s",
-                        esp_err_to_name(err));
+                    ad7606_fault_note(AD7606_FAULT_READ, err, failures, sample_index);
                 }
             }
         }
@@ -2610,6 +2648,8 @@ void ad7606_acquisition_stop(void)
         );
     }
     ad7606_status_set_running(false);
+    /* the periodic report only runs while acquiring: what the last moments noted is printed here */
+    ad7606_fault_log_pending();
 }
 
 
@@ -2687,8 +2727,43 @@ static void ad7606_rate_log_pending(void)
 }
 
 
+/* Prints, from the caller's context, what the worker noted about failures in its loop. */
+static void ad7606_fault_log_pending(void)
+{
+    ad7606_fault_note_t notes[AD7606_FAULT_KINDS];
+    portENTER_CRITICAL(&s_status_lock);
+    memcpy(notes, s_fault_notes, sizeof(notes));
+    memset(s_fault_notes, 0, sizeof(s_fault_notes));
+    portEXIT_CRITICAL(&s_status_lock);
+
+    for (int kind = 0; kind < AD7606_FAULT_KINDS; ++kind) {
+        const ad7606_fault_note_t *note = &notes[kind];
+        if (!note->pending) {
+            continue;
+        }
+#if defined(AD7606_ACQUISITION_HOST_TEST)
+        ad7606_test_log_event(
+            AD7606_ACQUISITION_TEST_LOG_FAULT, note->sample_index, (size_t)kind, note->count, "FAULT");
+#endif
+        if (kind == AD7606_FAULT_PUSH) {
+            ESP_LOGE(TAG, "Seismic buffer push failed: %s (failures=%" PRIu32 ")",
+                esp_err_to_name(note->error), note->count);
+        }
+        else if (kind == AD7606_FAULT_PUBLISH) {
+            ESP_LOGW(TAG, "Sample %" PRIu64 " not published: %s (count=%" PRIu32 ")",
+                note->sample_index, esp_err_to_name(note->error), note->count);
+        }
+        else {
+            ESP_LOGW(TAG, "AD7606 result read failed: %s (failures=%" PRIu32 ")",
+                esp_err_to_name(note->error), note->count);
+        }
+    }
+}
+
+
 void ad7606_acquisition_log_rate_report(void)
 {
+    ad7606_fault_log_pending();
     ad7606_rate_log_pending();
     ad7606_diag_log_pending();
     ad7606_serial_diag_log_pending();

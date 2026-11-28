@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "web_client_log",
+      "sources": [
+        "components/web_server/web_client_log.c",
+        "components/web_server/tests/web_client_log_test.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/web_client_log",
+        "tests/host/stubs/web_api_status",
+        "components/web_server",
+        "components/app_config/include"
+      ]
+    }
+  ]
+}

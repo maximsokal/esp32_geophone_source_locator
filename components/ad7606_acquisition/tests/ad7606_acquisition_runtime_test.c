@@ -1207,12 +1207,36 @@ esp_err_t seismic_buffer_configure(seismic_source_t source, uint32_t sample_rate
     return ESP_OK;
 }
 
+#define TEST_LOG_FORMATS 256U
+static const char *s_log_formats[TEST_LOG_FORMATS];
+static size_t s_log_format_count;
+static esp_err_t s_push_result = ESP_OK;
+
+void test_log_record(const char *format)
+{
+    if (s_log_format_count < TEST_LOG_FORMATS) {
+        s_log_formats[s_log_format_count++] = format;
+    }
+}
+
+static size_t printed_lines(const char *fragment)
+{
+    size_t found = 0U;
+    for (size_t i = 0U; i < s_log_format_count; ++i) {
+        found += strstr(s_log_formats[i], fragment) != NULL ? 1U : 0U;
+    }
+    return found;
+}
+
 esp_err_t seismic_buffer_push_indexed(
     int64_t timestamp_us,
     uint64_t source_sample_index,
     const float channel_uv[SEISMIC_CHANNEL_COUNT]
 )
 {
+    if (s_push_result != ESP_OK) {
+        return s_push_result;
+    }
     if (s_pushes < sizeof(s_push_timestamps) / sizeof(s_push_timestamps[0])) {
         s_push_timestamps[s_pushes] = timestamp_us;
         s_push_sample_indices[s_pushes] = source_sample_index;
@@ -1935,6 +1959,39 @@ static void test_read_errors_are_counted_and_not_pushed(void)
     assert(status.timer_ticks == 2U);
     assert(s_beats >= 2U); /* still alive for the watchdog */
     assert_fully_released();
+}
+
+/* The console UART is polled under a lock every task shares: a print from the loop would wait for another task's line and lose samples. */
+static void test_failures_in_the_loop_are_printed_by_the_service_not_by_the_worker(void)
+{
+    reset_world();
+    s_log_format_count = 0U;
+    s_read_result = ESP_ERR_TIMEOUT;
+    script(EV_TICK, 1U);
+    script(EV_TICK, 1U);
+    script(EV_STOP, 0U);
+    assert(ad7606_acquisition_start() == ESP_OK);
+    assert(printed_lines("result read failed") == 0U);
+    ad7606_acquisition_log_rate_report();
+    ad7606_acquisition_log_rate_report();           /* nothing new: no second line */
+    assert(printed_lines("result read failed") == 1U);
+
+    reset_world();
+    s_log_format_count = 0U;
+    s_push_result = ESP_ERR_NO_MEM;
+    script(EV_TICK, 1U);
+    script(EV_TICK, 1U);
+    script(EV_STOP, 0U);
+    assert(ad7606_acquisition_start() == ESP_OK);
+    assert(printed_lines("buffer push failed") == 0U);
+    assert(printed_lines("not published") == 0U);
+    /* the stop, called by a service task, prints what the periodic report had no chance to */
+    ad7606_acquisition_stop();
+    assert(printed_lines("buffer push failed") == 1U);
+    assert(printed_lines("not published") == 1U);
+    ad7606_acquisition_log_rate_report();
+    assert(printed_lines("buffer push failed") == 1U);
+    s_push_result = ESP_OK;
 }
 
 static void test_startup_failures_clean_up(void)
@@ -3059,6 +3116,7 @@ int main(void)
     test_confirmed_rail_loss_stops_and_releases_the_adc();
     test_single_low_reading_does_not_stop();
     test_read_errors_are_counted_and_not_pushed();
+    test_failures_in_the_loop_are_printed_by_the_service_not_by_the_worker();
     test_startup_failures_clean_up();
     test_worker_stack_falls_back_to_psram_when_internal_ram_has_no_block();
     test_restart_resets_cadence_counters();
