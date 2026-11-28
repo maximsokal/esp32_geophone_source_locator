@@ -4732,9 +4732,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR085")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR085")
 					(unit 1)
 				)
 			)
@@ -4820,9 +4818,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R1")
 					(unit 1)
 				)
 			)
@@ -4906,9 +4902,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW11")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW11")
 					(unit 1)
 				)
 			)
@@ -4992,9 +4986,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW12")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW12")
 					(unit 1)
 				)
 			)
@@ -5076,9 +5068,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR074")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR074")
 					(unit 1)
 				)
 			)
@@ -5164,9 +5154,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R23")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R23")
 					(unit 1)
 				)
 			)
@@ -5248,9 +5236,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR082")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR082")
 					(unit 1)
 				)
 			)
@@ -5353,9 +5339,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "POLOLU2808LV1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "POLOLU2808LV1")
 					(unit 1)
 				)
 			)
@@ -5438,9 +5422,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR087")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR087")
 					(unit 1)
 				)
 			)
@@ -5458,7 +5440,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "38801ae8-5779-47ba-bc8f-f645ed6ac550")
-		(property "Reference" "R3"
+		(property "Reference" "R103"
 			(at 193.04 46.9899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5526,9 +5508,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R3")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R103")
 					(unit 1)
 				)
 			)
@@ -5614,9 +5594,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R16")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R16")
 					(unit 1)
 				)
 			)
@@ -5698,9 +5676,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR086")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR086")
 					(unit 1)
 				)
 			)
@@ -5782,9 +5758,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR084")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR084")
 					(unit 1)
 				)
 			)
@@ -5866,9 +5840,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR078")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR078")
 					(unit 1)
 				)
 			)
@@ -5950,9 +5922,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR075")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR075")
 					(unit 1)
 				)
 			)
@@ -6038,9 +6008,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R28")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R28")
 					(unit 1)
 				)
 			)
@@ -6122,9 +6090,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR081")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR081")
 					(unit 1)
 				)
 			)
@@ -6243,9 +6209,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "BT1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "BT1")
 					(unit 1)
 				)
 			)
@@ -6329,9 +6293,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW8")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW8")
 					(unit 1)
 				)
 			)
@@ -6417,9 +6379,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R20")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R20")
 					(unit 1)
 				)
 			)
@@ -6503,9 +6463,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW13")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW13")
 					(unit 1)
 				)
 			)
@@ -6591,9 +6549,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R2")
 					(unit 1)
 				)
 			)
@@ -6677,9 +6633,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW9")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW9")
 					(unit 1)
 				)
 			)
@@ -6775,9 +6729,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_SD1—SD_SPI_MODULE_PROD1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U_SD1—SD_SPI_MODULE_PROD1")
 					(unit 1)
 				)
 			)
@@ -6868,9 +6820,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_FILTER2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U_FILTER2")
 					(unit 1)
 				)
 			)
@@ -6952,9 +6902,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR079")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR079")
 					(unit 1)
 				)
 			)
@@ -7038,9 +6986,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "SW10")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW10")
 					(unit 1)
 				)
 			)
@@ -7125,9 +7071,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R18")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R18")
 					(unit 1)
 				)
 			)
@@ -7209,9 +7153,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR077")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR077")
 					(unit 1)
 				)
 			)
@@ -7293,9 +7235,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR088")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR088")
 					(unit 1)
 				)
 			)
@@ -7386,9 +7326,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U_ENV_MAIN1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U_ENV_MAIN1")
 					(unit 1)
 				)
 			)
@@ -7510,9 +7448,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U24")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U24")
 					(unit 1)
 				)
 			)
@@ -7597,9 +7533,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "C_BME1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "C_BME1")
 					(unit 1)
 				)
 			)
@@ -7730,9 +7664,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U21")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U21")
 					(unit 1)
 				)
 			)
@@ -7818,9 +7750,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R21")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R21")
 					(unit 1)
 				)
 			)
@@ -7902,9 +7832,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR083")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR083")
 					(unit 1)
 				)
 			)
@@ -7989,9 +7917,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "C_BME2")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "C_BME2")
 					(unit 1)
 				)
 			)
@@ -8076,9 +8002,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R19")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R19")
 					(unit 1)
 				)
 			)
@@ -8182,9 +8106,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "U20")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U20")
 					(unit 1)
 				)
 			)
@@ -8269,9 +8191,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R17")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R17")
 					(unit 1)
 				)
 			)
@@ -8357,9 +8277,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "R22")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R22")
 					(unit 1)
 				)
 			)
@@ -8441,9 +8359,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR076")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR076")
 					(unit 1)
 				)
 			)
@@ -8525,9 +8441,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR073")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR073")
 					(unit 1)
 				)
 			)
@@ -8609,9 +8523,7 @@
 					(unit 1)
 				)
 			)
-			(project "ESP32-S3 MAIN"
-				(path "/f4fb91f0-ad47-4c4f-8f8b-dd0f6533e766/7976f358-e235-4f57-8af7-c56dc08eb658"
-					(reference "#PWR080")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR080")
 					(unit 1)
 				)
 			)
