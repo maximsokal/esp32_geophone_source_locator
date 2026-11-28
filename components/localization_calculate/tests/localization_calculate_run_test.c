@@ -31,6 +31,7 @@
 #include "localization_calculate_policy.h"
 #include "localization_dimensionality_policy.h"
 #include "localization_run_store.h"
+#include "localization_search_volume.h"
 #include "object_store.h"
 #include "psram_model.h"
 #include "scan_occupancy.h"
@@ -1609,6 +1610,8 @@ static void write_test_scan_file(
 
 /* When non-NULL, the occupancy fixture also names the SHA-256 of its scan (issue #34). */
 static const char *s_test_occupancy_scan_sha256 = NULL;
+/* When non-NULL, the occupancy fixture carries this scanned envelope object. */
+static const char *s_test_occupancy_envelope = NULL;
 
 static void write_test_occupancy_file(
     const char *object_id,
@@ -1639,8 +1642,10 @@ static void write_test_occupancy_file(
         "\"created_at_ms\":234567,\"registration\":{\"source\":\"test\","
         "\"frame\":\"project_z_up\",\"geometry_computed_at_ms\":1000,"
         "\"residual_m\":0.01,\"threshold_m\":0.05,"
-        "\"sensor_to_scan\":%s}}",
-        frame_field, transform
+        "\"sensor_to_scan\":%s}%s%s}",
+        frame_field, transform,
+        s_test_occupancy_envelope != NULL ? ",\"envelope\":" : "",
+        s_test_occupancy_envelope != NULL ? s_test_occupancy_envelope : ""
     );
     assert(header_written > 0 && (size_t)header_written < sizeof(header));
 
@@ -2408,6 +2413,181 @@ static void test_full_run_feeds_free_and_occupied_voxels_to_the_math(void)
     puts("  full run: FREE voxels over the source move the constrained results out, elsewhere they do not -- OK");
 }
 
+/* --- Issue #50: the search volume beyond the visible surface --------------- */
+
+/* Below and beside the 2 m tetrahedron: outside its near box (x <= 3.41, z >= -1.41), where its four arrivals place one position only. */
+static const localization_point3d_t s_far_source = { 5.0, 4.0, -1.5 };
+/* Four arrivals (no redundancy) that several separate positions explain equally well. */
+static const localization_point3d_t s_ambiguous_far_source = { 6.0, 1.0, -2.0 };
+
+static double distance_between(localization_point3d_t a, localization_point3d_t b)
+{
+    return sqrt((a.x_m - b.x_m) * (a.x_m - b.x_m) + (a.y_m - b.y_m) * (a.y_m - b.y_m) + (a.z_m - b.z_m) * (a.z_m - b.z_m));
+}
+
+static localization_run_record_t run_and_take(const char *object_id, const char *session_id, const localization_calculate_config_t *config,
+                                              const char *method_name)
+{
+    localization_calculate_summary_t summary;
+    g_recorded_count = 0U;
+    g_write_call_count = 0U;
+    assert(localization_calculate_run(object_id, session_id, config, 61000ULL, &summary) == ESP_OK);
+    const localization_run_record_t *record = find_record(method_name);
+    assert(record != NULL);
+    return *record;
+}
+
+static localization_calculate_config_t volume_config(void)
+{
+    localization_calculate_config_t config = default_test_config();
+    config.search_horizontal_m = 20.0;
+    config.search_below_m = 20.0;
+    return config;
+}
+
+static void test_search_volume_reaches_a_source_beyond_the_near_box(void)
+{
+    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian" };
+    const localization_calculate_config_t near_config = default_test_config();
+    const localization_calculate_config_t config = volume_config();
+    for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
+        reset_fakes();
+        build_fixture(4U, &s_far_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+        const localization_run_record_t before = run_and_take("OBJ50", "S050001", &near_config, methods[m]);
+        assert(!before.search.expanded && before.search.depth_status == 0U);
+        const localization_run_record_t after = run_and_take("OBJ50", "S050001", &config, methods[m]);
+        assert(after.search.expanded && after.search.volume_reference == 2U);
+        assert(after.search.horizontal_m == 20.0f && after.search.below_m == 20.0f);
+        assert(after.search.far_pass_run);
+        const double near_error = before.solved ? distance_between(before.source_position, s_far_source) : INFINITY;
+        const double error = after.solved ? distance_between(after.source_position, s_far_source) : INFINITY;
+        printf("  volume, far source, %-22s near-only %.2f m, with the volume %.2f m (from_far=%d ambiguous=%d depth=%u range=%u too_high=%d)\n",
+               methods[m], near_error, error, after.search.from_far_pass, after.search.ambiguous, (unsigned)after.search.depth_status,
+               (unsigned)after.search.range_status, after.uncertainty_too_high);
+        assert(after.solved);
+        assert(before.solved ? error <= near_error : true);
+        if (m != 1U) {
+            assert(after.search.from_far_pass);
+            assert(near_error > 1.5);
+            assert(error < 1.0);
+        }
+    }
+    /* every record names the volume; a method that does not search it says so */
+    const localization_run_record_t tdoa = run_and_take("OBJ50", "S050001", &config, "tdoa_gauss_newton");
+    assert(tdoa.search.expanded && !tdoa.search.far_pass_run && !tdoa.search.from_far_pass);
+    assert(g_recorded_count == 13U);
+    for (size_t i = 0U; i < g_recorded_count; ++i) {
+        assert(g_recorded[i].search.expanded);
+    }
+}
+
+/* The agreed criterion where the data do not choose: an accurate position, or one honestly marked ambiguous. */
+static void test_search_volume_marks_what_four_arrivals_cannot_choose(void)
+{
+    reset_fakes();
+    build_fixture(4U, &s_ambiguous_far_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    const localization_calculate_config_t config = volume_config();
+    const localization_run_record_t record = run_and_take("OBJ50", "S050006", &config, "traveltime_inversion");
+    assert(record.solved);
+    const double error = distance_between(record.source_position, s_ambiguous_far_source);
+    printf("  volume, ambiguous source: traveltime error %.2f m ambiguous=%d degrees_of_freedom=%d\n", error, record.search.ambiguous,
+           (int)record.degrees_of_freedom);
+    assert(record.degrees_of_freedom == 0);
+    assert(error < 1.0 || record.search.ambiguous);
+}
+
+static void test_search_volume_leaves_a_near_source_as_it_was(void)
+{
+    static const char *const methods[] = { "traveltime_inversion", "semblance", "bayesian" };
+    const localization_calculate_config_t near_config = default_test_config();
+    const localization_calculate_config_t config = volume_config();
+    for (size_t m = 0U; m < sizeof(methods) / sizeof(methods[0]); ++m) {
+        reset_fakes();
+        build_fixture(4U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+        const localization_run_record_t before = run_and_take("OBJ50", "S050002", &near_config, methods[m]);
+        const localization_run_record_t after = run_and_take("OBJ50", "S050002", &config, methods[m]);
+        printf("  volume, near source, %-22s from_far=%d ambiguous=%d moved %.4f m\n", methods[m], after.search.from_far_pass,
+               after.search.ambiguous, distance_between(before.source_position, after.source_position));
+        assert(before.solved && after.solved);
+        assert(after.search.far_pass_run && !after.search.from_far_pass);
+        assert(memcmp(&before.source_position, &after.source_position, sizeof(before.source_position)) == 0);
+    }
+}
+
+static void test_search_volume_keeps_three_remotes_planar(void)
+{
+    reset_fakes();
+    build_fixture(3U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    const localization_calculate_config_t config = volume_config();
+    const localization_run_record_t traveltime = run_and_take("OBJ50", "S050003", &config, "traveltime_inversion");
+    const double mean_z = (s_pod_positions[0].z_m + s_pod_positions[1].z_m + s_pod_positions[2].z_m) / 3.0;
+    assert(traveltime.search.expanded && traveltime.search.far_pass_run);
+    size_t solved = 0U;
+    for (size_t i = 0U; i < g_recorded_count; ++i) {
+        if (g_recorded[i].solved) {
+            ++solved;
+            assert(fabs(g_recorded[i].source_position.z_m - mean_z) < 1.0e-6);
+            assert(g_recorded[i].search.depth_status == (uint8_t)LOCALIZATION_DETERMINABILITY_NOT_COMPUTED_PLANAR);
+        }
+    }
+    assert(solved > 0U);
+}
+
+static void test_search_volume_follows_the_registered_scan_envelope(void)
+{
+    const size_t scan_length = 9000U;
+    uint8_t *scan = malloc(scan_length);
+    assert(scan != NULL);
+    for (size_t i = 0U; i < scan_length; ++i) {
+        scan[i] = (uint8_t)(i % 249U);
+    }
+    char frame_id[32];
+    test_scan_frame_id(scan, scan_length, frame_id);
+    const char *object_id = "OBJ50SCAN";
+    const char *session_id = "S050004";
+    reset_fakes();
+    build_fixture(4U, &s_far_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    prepare_session_directory(object_id, session_id);
+    s_test_occupancy_envelope = "{\"min\":[-0.5,-0.5,-0.5],\"max\":[2.5,2.5,2.5]}";
+    write_test_occupancy_file(object_id, session_id, frame_id, false);
+    s_test_occupancy_envelope = NULL;
+    write_test_scan_file(object_id, session_id, scan, scan_length);
+
+    /* without the volume everything beyond the scan is OUTSIDE, and vetoed */
+    const localization_calculate_config_t near_config = default_test_config();
+    const localization_run_record_t before = run_and_take(object_id, session_id, &near_config, "traveltime_scan_constrained");
+    assert(before.scan_constraint_applied);
+    assert(!before.solved || distance_between(before.source_position, s_far_source) > 2.0);
+
+    const localization_calculate_config_t config = volume_config();
+    const localization_run_record_t after = run_and_take(object_id, session_id, &config, "traveltime_scan_constrained");
+    printf("  volume, registered scan: traveltime_scan_constrained solved=%d error %.2f m from_far=%d\n", after.solved,
+           after.solved ? distance_between(after.source_position, s_far_source) : -1.0, after.search.from_far_pass);
+    assert(after.scan_constraint_applied && after.solved);
+    assert(after.search.expanded && after.search.volume_reference == 1U);            /* from the scan's envelope */
+    assert(after.search.far_pass_run && after.search.from_far_pass);
+    assert(distance_between(after.source_position, s_far_source) < 1.0);
+    const localization_run_record_t *unconstrained = find_record("traveltime_inversion");
+    assert(unconstrained != NULL && unconstrained->search.volume_reference == 1U && !unconstrained->scan_constraint_applied);
+    assert(g_recorded_count == 21U);
+    remove_test_scan_artifacts(object_id, session_id);
+    free(scan);
+}
+
+static void test_search_volume_extents_are_validated(void)
+{
+    reset_fakes();
+    build_fixture(4U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    localization_calculate_summary_t summary;
+    localization_calculate_config_t config = volume_config();
+    config.search_below_m = 0.0;
+    assert(localization_calculate_run("OBJ50", "S050005", &config, 61000ULL, &summary) == ESP_ERR_INVALID_ARG);
+    config = volume_config();
+    config.search_horizontal_m = 1000.0;
+    assert(localization_calculate_run("OBJ50", "S050005", &config, 61000ULL, &summary) == ESP_ERR_INVALID_ARG);
+    assert(g_recorded_count == 0U);
+}
+
 int main(void)
 {
 #if defined(SEARCH_SCENARIO) /* one of the new cases alone (run against the previous source too) */
@@ -2487,6 +2667,12 @@ int main(void)
     test_full_run_feeds_free_and_occupied_voxels_to_the_math();
     test_apriltag_geometry_reads_voxels_without_a_second_transform();
     test_tag_layout_geometry_maps_onto_the_scan_by_main_translation();
+    test_search_volume_reaches_a_source_beyond_the_near_box();
+    test_search_volume_marks_what_four_arrivals_cannot_choose();
+    test_search_volume_leaves_a_near_source_as_it_was();
+    test_search_volume_keeps_three_remotes_planar();
+    test_search_volume_follows_the_registered_scan_envelope();
+    test_search_volume_extents_are_validated();
     test_sidecars_made_for_another_scan_do_not_constrain();
 
     free_fixture_frames();

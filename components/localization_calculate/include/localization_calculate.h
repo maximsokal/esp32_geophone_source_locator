@@ -161,6 +161,14 @@ typedef struct
      * above the highest sensor. */
     double max_source_depth_m;
 
+    /*
+     * Issue #50: how far the search volume extends beyond the scanned envelope (without a usable scan, beyond the sensors' box): on both sides in X
+     * and Y, and downward. The added space is an implicit UNKNOWN. Both 0: only the near search above (sessions recorded before the volume). The near
+     * search is unchanged; a second, far pass of the traveltime, semblance and Bayesian methods (and their scan-constrained forms) searches the volume.
+     */
+    double search_horizontal_m;
+    double search_below_m;
+
     /* Optional calibration limit for horizontal 1-sigma uncertainty. Zero
      * selects LOCALIZATION_CALCULATE_DEFAULT_MAX_HORIZONTAL_UNCERTAINTY_M. */
     double max_horizontal_uncertainty_m;

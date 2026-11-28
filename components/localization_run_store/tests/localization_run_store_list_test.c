@@ -107,6 +107,17 @@ static localization_run_record_t make_record(
 }
 
 
+/* Issue #50: every field of the search object at its longest. */
+static localization_run_search_t max_search(void)
+{
+    const localization_run_search_t search = {
+        .expanded = true, .far_pass_run = true, .from_far_pass = true, .ambiguous = true, .at_boundary = true,
+        .volume_reference = 1U, .depth_status = 2U, .range_status = 2U, .horizontal_m = FLT_MAX, .below_m = FLT_MAX,
+    };
+    return search;
+}
+
+
 static localization_run_record_t make_max_v7_record(void)
 {
     localization_run_record_t record = make_record(
@@ -155,6 +166,7 @@ static localization_run_record_t make_max_v7_record(void)
     record.uncertainty.credible_min = (localization_point3d_t) { -DBL_MAX, -DBL_MAX, -DBL_MAX };
     record.uncertainty.credible_max = (localization_point3d_t) { DBL_MAX, DBL_MAX, DBL_MAX };
     record.uncertainty.sigma_inflation = DBL_MAX;
+    record.search = max_search();
     return record;
 }
 
@@ -403,6 +415,7 @@ static void test_max_v7_run_record_fits_store_buffer(void)
     snprintf(rejected.analysis_window_reason, sizeof(rejected.analysis_window_reason), "memory");
     memset(rejected.rejection_reason, 'R', sizeof(rejected.rejection_reason) - 1U);
     rejected.rejection_reason[sizeof(rejected.rejection_reason) - 1U] = '\0';
+    rejected.search = max_search();
     assert(localization_run_record_to_json(&rejected, &json) == ESP_OK);
     const size_t rejected_json_length = strlen(json);
     assert(rejected_json_length + 1U <= LOCALIZATION_RUN_STORE_JSON_BUFFER_SIZE);
@@ -418,6 +431,10 @@ static void test_max_v7_run_record_fits_store_buffer(void)
     ) == ESP_OK);
     assert(count == 1U && !status.partial_error);
     assert(strcmp(records[0].method_name, original.method_name) == 0);
+    assert(records[0].search.expanded && records[0].search.far_pass_run && records[0].search.from_far_pass);
+    assert(records[0].search.ambiguous && records[0].search.at_boundary && records[0].search.volume_reference == 1U);
+    assert(records[0].search.depth_status == 2U && records[0].search.range_status == 2U);
+    assert(records[0].search.horizontal_m == FLT_MAX && records[0].search.below_m == FLT_MAX);
     assert(records[0].computed_at_ms == original.computed_at_ms);
     assert(records[0].terminal_status == original.terminal_status);
     assert(records[0].session_epoch_known);

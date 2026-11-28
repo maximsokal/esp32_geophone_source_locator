@@ -218,6 +218,51 @@ static bool uncertainty_valid(const localization_run_uncertainty_t *u)
 }
 
 
+/* Issue #50: names of localization_search_volume_reference_t and localization_determinability_t. */
+static const char *const s_search_volume_names[] = {
+    "none", "scan_envelope", "sensors",
+};
+static const char *const s_determinability_names[] = {
+    "not_applicable", "determined", "not_computed_planar", "not_determinable",
+};
+
+
+/* Nothing searched and nothing to tell: the object is not written. */
+static bool search_present(const localization_run_search_t *s)
+{
+    return s->expanded || s->depth_status != 0U || s->range_status != 0U;
+}
+
+
+static bool search_valid(const localization_run_search_t *s)
+{
+    return s->volume_reference < VELOCITY_NAME_COUNT(s_search_volume_names) &&
+        s->depth_status < VELOCITY_NAME_COUNT(s_determinability_names) &&
+        s->range_status < VELOCITY_NAME_COUNT(s_determinability_names) &&
+        s->expanded == (s->volume_reference != 0U) &&
+        (s->expanded || (!s->far_pass_run && !s->from_far_pass)) &&
+        (s->far_pass_run || !s->from_far_pass) &&
+        isfinite(s->horizontal_m) && isfinite(s->below_m) &&
+        (s->expanded ? (s->horizontal_m > 0.0f && s->below_m > 0.0f) : (s->horizontal_m == 0.0f && s->below_m == 0.0f));
+}
+
+
+static bool add_search(cJSON *root, const localization_run_search_t *s)
+{
+    cJSON *search = cJSON_AddObjectToObject(root, "search");
+    return search != NULL &&
+        cJSON_AddStringToObject(search, "volume", s_search_volume_names[s->volume_reference]) != NULL &&
+        cJSON_AddNumberToObject(search, "horizontal_m", (double)s->horizontal_m) != NULL &&
+        cJSON_AddNumberToObject(search, "below_m", (double)s->below_m) != NULL &&
+        cJSON_AddBoolToObject(search, "far_pass", s->far_pass_run) != NULL &&
+        cJSON_AddBoolToObject(search, "from_far_pass", s->from_far_pass) != NULL &&
+        cJSON_AddBoolToObject(search, "ambiguous", s->ambiguous) != NULL &&
+        cJSON_AddBoolToObject(search, "at_boundary", s->at_boundary) != NULL &&
+        cJSON_AddStringToObject(search, "depth", s_determinability_names[s->depth_status]) != NULL &&
+        cJSON_AddStringToObject(search, "range", s_determinability_names[s->range_status]) != NULL;
+}
+
+
 static bool add_point(cJSON *parent, const char *name, const localization_point3d_t *p)
 {
     cJSON *object = cJSON_AddObjectToObject(parent, name);
@@ -300,6 +345,10 @@ esp_err_t localization_run_record_to_json(
     }
 
     if (!velocity_range_valid(record)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (search_present(&record->search) && !search_valid(&record->search)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -416,6 +465,10 @@ esp_err_t localization_run_record_to_json(
         ok = cJSON_AddStringToObject(
             root, "velocity_status", s_velocity_status_names[record->velocity_status]
         ) != NULL;
+    }
+
+    if (ok && search_present(&record->search)) {
+        ok = add_search(root, &record->search);
     }
 
     if (ok && record->analysis_window_truncated) {
@@ -631,6 +684,47 @@ static bool read_velocity_range(const cJSON *root, localization_run_record_t *re
         }
     }
     return velocity_range_valid(record);
+}
+
+
+/* Issue #50: optional "search" object; when present it must be complete and consistent. */
+static bool read_search(const cJSON *root, localization_run_record_t *record)
+{
+    const cJSON *search = cJSON_GetObjectItemCaseSensitive(root, "search");
+    if (search == NULL) {
+        return true;
+    }
+    localization_run_search_t *s = &record->search;
+    double horizontal = 0.0;
+    double below = 0.0;
+    const cJSON *volume = cJSON_GetObjectItemCaseSensitive(search, "volume");
+    const cJSON *depth = cJSON_GetObjectItemCaseSensitive(search, "depth");
+    const cJSON *range = cJSON_GetObjectItemCaseSensitive(search, "range");
+    if (
+        !cJSON_IsObject(search) ||
+        !cJSON_IsString(volume) || !cJSON_IsString(depth) || !cJSON_IsString(range) ||
+        !velocity_name_index(
+            s_search_volume_names, VELOCITY_NAME_COUNT(s_search_volume_names),
+            volume->valuestring, &s->volume_reference) ||
+        !velocity_name_index(
+            s_determinability_names, VELOCITY_NAME_COUNT(s_determinability_names),
+            depth->valuestring, &s->depth_status) ||
+        !velocity_name_index(
+            s_determinability_names, VELOCITY_NAME_COUNT(s_determinability_names),
+            range->valuestring, &s->range_status) ||
+        !read_number(search, "horizontal_m", &horizontal) ||
+        !read_number(search, "below_m", &below) ||
+        !read_bool(search, "far_pass", &s->far_pass_run) ||
+        !read_bool(search, "from_far_pass", &s->from_far_pass) ||
+        !read_bool(search, "ambiguous", &s->ambiguous) ||
+        !read_bool(search, "at_boundary", &s->at_boundary)
+    ) {
+        return false;
+    }
+    s->horizontal_m = (float)horizontal;
+    s->below_m = (float)below;
+    s->expanded = s->volume_reference != 0U;
+    return search_valid(s);
 }
 
 
@@ -868,7 +962,7 @@ esp_err_t localization_run_record_from_json(
     record->degrees_of_freedom = (int32_t)degrees_of_freedom;
 
     /* MAX-301 (v5): optional; absent in v3/v4 records, which read as UNKNOWN. */
-    if (!read_velocity_range(root, record)) {
+    if (!read_velocity_range(root, record) || !read_search(root, record)) {
         cJSON_Delete(root);
         return ESP_ERR_INVALID_RESPONSE;
     }

@@ -120,6 +120,33 @@ typedef struct
 } localization_run_uncertainty_t;
 
 
+/*
+ * What the position was searched over (Issue #50) and what these data can tell about it. All zero: a record written before the field, or one with
+ * nothing to report. The volume is the scanned envelope (or, without a usable scan, the sensors' box) extended horizontally and downward; its added
+ * space is unobserved, never measured material.
+ */
+typedef struct
+{
+    /* A volume was searched for this session; false: only the near bounds (older sessions). */
+    bool expanded;
+    /* This method searched the volume (not every method does, and a pass can be skipped for time). */
+    bool far_pass_run;
+    bool from_far_pass;
+    /* A separate position explains the same data about as well. */
+    bool ambiguous;
+    /* At a side or the bottom of everything searched. */
+    bool at_boundary;
+    /* localization_search_volume_reference_t: 0 none, 1 scan envelope, 2 sensors. */
+    uint8_t volume_reference;
+    /* localization_determinability_t: 0 not applicable, 1 determined, 2 not computed (planar 2D), 3 not determinable. */
+    uint8_t depth_status;
+    uint8_t range_status;
+    float horizontal_m;
+    float below_m;
+
+} localization_run_search_t;
+
+
 typedef struct
 {
     uint32_t schema_version;
@@ -234,6 +261,9 @@ typedef struct
 
     /* Optional; serialized only for a solved run with credible_level > 0. */
     localization_run_uncertainty_t uncertainty;
+
+    /* Optional; serialized when a volume was searched or a status is known. */
+    localization_run_search_t search;
 
     /* Valid only when solved is true. emission_time_us/iterations/
      * converged are meaningful only for the iterative Gauss-Newton TDOA

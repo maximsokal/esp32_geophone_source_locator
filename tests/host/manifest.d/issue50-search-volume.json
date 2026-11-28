@@ -20,6 +20,39 @@
       "libraries": [
         "m"
       ]
+    },
+    {
+      "name": "localization_search_passes",
+      "sources": [
+        "components/localization_calculate/localization_search_passes.c",
+        "components/localization_calculate/localization_search_volume.c",
+        "components/scan_occupancy/scan_occupancy.c",
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "components/localization/localization.c",
+        "components/localization/localization_dimensionality_policy.c",
+        "components/localization_traveltime_inversion/localization_traveltime_inversion.c",
+        "components/localization_semblance/localization_semblance.c",
+        "components/localization_velocity_free/localization_vf_math.c",
+        "components/localization_extended/localization_ext_fit.c",
+        "components/localization_extended/localization_bayes.c",
+        "components/localization_calculate/tests/localization_search_passes_test.c"
+      ],
+      "include_dirs": [
+        "components/localization_calculate/include",
+        "components/json_number/include",
+        "components/localization/include",
+        "components/localization/tests/stubs",
+        "components/scan_occupancy/include",
+        "components/localization_traveltime_inversion/include",
+        "components/localization_semblance/include",
+        "components/localization_velocity_free/include",
+        "components/localization_extended/include",
+        "components/localization_extended",
+        "tests/host/stubs/object_store_profile"
+      ],
+      "libraries": [
+        "m"
+      ]
     }
   ]
 }

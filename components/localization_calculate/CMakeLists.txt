@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "localization_calculate_policy.c"
         "localization_search_volume.c"
+        "localization_search_passes.c"
         "localization_event_rank.c"
         "localization_channel_health.c"
         "localization_calculate.c"

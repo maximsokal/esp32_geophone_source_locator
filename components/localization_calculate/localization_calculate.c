@@ -16,6 +16,7 @@
 #include "localization_psp.h"
 #include "localization_robust.h"
 #include "localization_run_store.h"
+#include "localization_search_passes.h"
 #include "localization_suea.h"
 #include "localization_tdcas.h"
 #include "localization_xcorr_tdoa.h"
@@ -127,6 +128,11 @@ typedef struct
     localization_bayes_pick_t bayes_picks[OBJECT_STORE_POD_COUNT];
     localization_bayes_result_t bayes;
     localization_bayes_result_t scan_bayes;
+
+    /* Issue #50: the far pass's separate minima (the traveltime ones also seed the Bayesian far pass) and one local posterior. */
+    localization_search_candidates_t far_traveltime_candidates;
+    localization_search_candidates_t far_candidates;
+    localization_bayes_result_t far_bayes_scratch;
     localization_eikonal_pick_t eikonal_picks[OBJECT_STORE_POD_COUNT];
     localization_eikonal_model_t eikonal_model;
     localization_eikonal_fields_t eikonal_fields;
@@ -140,6 +146,108 @@ typedef struct
 
 } localization_calculate_workspace_t;
 
+
+/* Issue #50: the volume this run searches beyond the near bounds, in the sensor frame. */
+typedef struct
+{
+    bool present;
+    localization_search_volume_t volume;
+    localization_search_box_t box;
+
+} calculate_search_t;
+
+static void calculate_search_init(
+    calculate_search_t *search,
+    const localization_calculate_config_t *config,
+    const scan_occupancy_t *registered_scan,
+    const localization_point3d_t *positions,
+    size_t position_count,
+    const localization_traveltime_search_bounds_t *near_bounds,
+    bool planar
+)
+{
+    memset(search, 0, sizeof(*search));
+    if (!(config->search_horizontal_m > 0.0)) {
+        return;
+    }
+    const bool built =
+        (registered_scan != NULL && localization_search_volume_from_envelope(
+             registered_scan, config->search_horizontal_m, config->search_below_m, &search->volume)) ||
+        localization_search_volume_from_sensors(
+            positions, position_count, config->search_horizontal_m, config->search_below_m, &search->volume);
+    if (!built || !localization_search_volume_sensor_bounds(&search->volume, near_bounds->max_corner.z_m, &search->box)) {
+        return;
+    }
+    if (planar) {
+        search->box.min_corner.z_m = near_bounds->min_corner.z_m;
+        search->box.max_corner.z_m = near_bounds->min_corner.z_m;
+    }
+    search->present = true;
+}
+
+/* A far pass is only started while the run still has time; it is bounded by its own candidate budget. */
+static bool calculate_far_pass_due(const calculate_search_t *search, const localization_calculate_config_t *config, int64_t now_us)
+{
+    return search->present && (config->deadline_us <= 0 || now_us < config->deadline_us);
+}
+
+static void calculate_record_search_pass(localization_run_record_t *record, const localization_search_outcome_t *outcome)
+{
+    record->search.far_pass_run = outcome->far_pass_run;
+    record->search.from_far_pass = outcome->from_far_pass;
+    record->search.ambiguous = record->solved && outcome->ambiguous;
+    record->search.at_boundary = record->solved && outcome->at_boundary;
+}
+
+/* The volume every record of the run belongs to, and whether arrival differences can tell the depth and range of a solved position. A run without a
+ * volume (a session recorded before it) leaves its records as they always were. */
+static void calculate_record_search_statuses(
+    localization_run_record_t *record,
+    const calculate_search_t *search,
+    const localization_observation_t *observations,
+    size_t observation_count,
+    const localization_calculate_config_t *config,
+    bool planar
+)
+{
+    if (!search->present) {
+        return;
+    }
+    record->search.expanded = true;
+    record->search.volume_reference = (uint8_t)search->volume.reference;
+    record->search.horizontal_m = (float)search->volume.horizontal_m;
+    record->search.below_m = (float)search->volume.below_m;
+    if (!record->solved) {
+        return;
+    }
+    localization_point3d_t sensors[OBJECT_STORE_POD_COUNT];
+    size_t sensor_count = 0U;
+    for (size_t i = 0U; i < observation_count && sensor_count < OBJECT_STORE_POD_COUNT; ++i) {
+        sensors[sensor_count++] = observations[i].sensor_position;
+    }
+    const double speed_mps = record->estimated_p_velocity_mps > 0.0 ? record->estimated_p_velocity_mps : config->propagation_speed_mps;
+    record->search.depth_status = (uint8_t)localization_search_depth_status(
+        sensors, sensor_count, &record->source_position, speed_mps, config->timing_uncertainty_us, planar
+    );
+    record->search.range_status = (uint8_t)localization_search_range_status(
+        sensors, sensor_count, &record->source_position, speed_mps, config->timing_uncertainty_us
+    );
+}
+
+/* The scan filter with the volume: FREE stays excluded; what the artifact calls outside it is admitted as UNKNOWN where the volume holds it. */
+typedef struct
+{
+    const scan_occupancy_t *occupancy;
+    const localization_search_volume_t *volume;
+
+} scan_volume_filter_t;
+
+static bool scan_volume_candidate_allowed(const localization_point3d_t *candidate, void *context)
+{
+    const scan_volume_filter_t *filter = (const scan_volume_filter_t *)context;
+    const scan_occupancy_class_t cls = localization_search_volume_classify(filter->occupancy, filter->volume, candidate);
+    return cls == SCAN_OCCUPANCY_UNKNOWN || cls == SCAN_OCCUPANCY_OCCUPIED;
+}
 
 /* An observation-indexed mask (bit i: observations[i]) as a channel mask. */
 static uint32_t observation_mask_to_channels(uint32_t observation_mask, const size_t *channel, size_t count)
@@ -866,6 +974,108 @@ static esp_err_t localization_event_search_chunk(
 }
 
 
+/* Whether this session's own scan may constrain the run, and why not when it may not. */
+typedef struct
+{
+    esp_err_t occupancy_err;
+    bool usable;
+    const char *not_applied_reason;
+    localization_failure_class_t not_applied_failure_class;
+
+} session_scan_constraint_t;
+
+/* Loads the session's occupancy (the caller frees it when occupancy_err is ESP_OK) and, when usable, leaves its sensor -> scan transform ready. */
+static session_scan_constraint_t resolve_session_scan_constraint(
+    const char *object_id,
+    const char *session_id,
+    uint64_t geometry_computed_at_ms,
+    seismic_recorder_localization_geometry_source_t geometry_source,
+    scan_occupancy_t *occupancy
+)
+{
+    const esp_err_t occupancy_err = load_session_occupancy(object_id, session_id, occupancy);
+    char current_scan_frame_id[SCAN_OCCUPANCY_FRAME_ID_SIZE] = { 0 };
+    unsigned char current_scan_sha256[SCAN_SHA256_BYTES] = { 0 };
+    const esp_err_t scan_identity_err = occupancy_err == ESP_OK
+        ? load_session_scan_frame_id(object_id, session_id, current_scan_frame_id, current_scan_sha256)
+        : ESP_ERR_NOT_FOUND;
+    /* The CRC32 id is only a corruption check: when the occupancy names the SHA-256 of its scan (issue #34), another scan with the same CRC32 does not match. */
+    const bool scan_identity_matches = occupancy_err == ESP_OK &&
+        scan_identity_err == ESP_OK && strcmp(occupancy->frame_id, current_scan_frame_id) == 0 &&
+        (!occupancy->has_scan_sha256 || memcmp(occupancy->scan_sha256, current_scan_sha256, SCAN_SHA256_BYTES) == 0);
+    const char *registration_reason = scan_identity_matches
+        ? scan_occupancy_registration_reason(occupancy, geometry_computed_at_ms)
+        : NULL;
+    /*
+     * The tag layout is expressed in the sensor frame (MAIN at the origin, Z up) like the Channel Sounding one, but its
+     * orientation comes from the scan's vertical and azimuth, so it maps onto the scan by translation alone: MAIN's
+     * position in the scan. Without a readable layout the stored (Channel Sounding) transform would be wrong for these
+     * points, so the constraint is not applied.
+     */
+    seismic_recorder_tag_layout_t tag_layout;
+    memset(&tag_layout, 0, sizeof(tag_layout));
+    if (scan_identity_matches && registration_reason == NULL &&
+        geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT &&
+        !(seismic_recorder_read_session_tag_layout(object_id, session_id, &tag_layout) == ESP_OK && tag_layout.available)) {
+        registration_reason = "tag_layout_unavailable";
+    }
+    /*
+     * A sidecar made for another scan describes another camera frame (issues #26, #31, #34): the tag layout's main_scan_position and the registered
+     * positions only mean something in the scan they were made for. An empty id is a legacy file without a binding and is used as before.
+     */
+    if (scan_identity_matches && registration_reason == NULL &&
+        geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT &&
+        tag_layout.scan_frame_id[0] != '\0' && strcmp(tag_layout.scan_frame_id, current_scan_frame_id) != 0) {
+        registration_reason = "tag_layout_scan_mismatch";
+    }
+    if (scan_identity_matches && registration_reason == NULL &&
+        geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED) {
+        char registration_scan_id[SEISMIC_RECORDER_REGISTRATION_SCAN_ID_SIZE] = { 0 };
+        if (seismic_recorder_read_session_registration_scan_id(object_id, session_id, registration_scan_id) == ESP_OK &&
+            registration_scan_id[0] != '\0' && strcmp(registration_scan_id, current_scan_frame_id) != 0) {
+            registration_reason = "registration_scan_mismatch";
+        }
+    }
+    const bool usable = scan_identity_matches && registration_reason == NULL;
+    if (usable && geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT) {
+        double translation[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        translation[3] = (double)tag_layout.main_scan_mm[0] / 1000.0;
+        translation[7] = (double)tag_layout.main_scan_mm[1] / 1000.0;
+        translation[11] = (double)tag_layout.main_scan_mm[2] / 1000.0;
+        memcpy(occupancy->registration.sensor_to_scan, translation, sizeof(translation));
+    }
+    if (usable && geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED) {
+        /*
+         * The registered AprilTag centres are already positions in the scan's project frame (Z up): the sensor ->
+         * scan transform maps the Channel Sounding layout there and must not be applied a second time to points
+         * of this geometry, or every candidate is classified somewhere else in the scan.
+         */
+        static const double identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        memcpy(occupancy->registration.sensor_to_scan, identity, sizeof(identity));
+    }
+    const char *not_applied_reason = occupancy_err != ESP_OK
+        ? "scan occupancy artifact unreadable or invalid: constraint not applied"
+        : (scan_identity_err != ESP_OK
+            ? "current scan identity unavailable (scan_identity_unavailable): constraint not applied"
+            : (!scan_identity_matches
+                ? "scan generation mismatch (scan_generation_mismatch): constraint not applied"
+                : (registration_reason != NULL &&
+                    strcmp(registration_reason, "reflected_transform") == 0
+                    ? LOCALIZATION_RUN_REJECTION_REASON_REFLECTED_TRANSFORM
+                    : (registration_reason != NULL && strcmp(registration_reason, "tag_layout_scan_mismatch") == 0
+                        ? "tag layout was made for another scan (tag_layout_scan_mismatch): constraint not applied"
+                        : (registration_reason != NULL && strcmp(registration_reason, "registration_scan_mismatch") == 0
+                            ? "registration was made for another scan (registration_scan_mismatch): constraint not applied"
+                            : "no valid sensor<->scan registration for this session geometry (MAX-145): constraint not applied")))));
+    const localization_failure_class_t not_applied_failure_class =
+        occupancy_err != ESP_OK || scan_identity_err != ESP_OK || !scan_identity_matches
+            ? LOCALIZATION_FAILURE_CLASS_INTERNAL
+            : LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
+    const session_scan_constraint_t constraint = { occupancy_err, usable, not_applied_reason, not_applied_failure_class };
+    return constraint;
+}
+
+
 esp_err_t localization_calculate_run(
     const char *object_id,
     const char *session_id,
@@ -907,7 +1117,9 @@ esp_err_t localization_calculate_run(
         config->semblance_window_half_span_samples == 0U ||
         strnlen(config->material, sizeof(config->material)) >= sizeof(config->material) ||
         !isfinite(config->max_horizontal_uncertainty_m) ||
-        config->max_horizontal_uncertainty_m < 0.0
+        config->max_horizontal_uncertainty_m < 0.0 ||
+        ((config->search_horizontal_m != 0.0 || config->search_below_m != 0.0) &&
+            !localization_search_volume_extent_valid(config->search_horizontal_m, config->search_below_m))
     ) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -1475,6 +1687,30 @@ esp_err_t localization_calculate_run(
     /* Probe only for the scan branch before methods start; the full artifact
      * is still loaded at its existing point in the analysis sequence. */
     const bool scan_variants_planned = occupancy_probe_err != ESP_ERR_NOT_FOUND;
+
+    /* Issue #50: with a search volume, the registered scan envelope is needed before the first method; the artifact is released again at once,
+     * and loaded for the scan variants at its usual point. */
+    scan_occupancy_t occupancy;
+    session_scan_constraint_t scan_constraint = { ESP_ERR_NOT_FOUND, false, NULL, LOCALIZATION_FAILURE_CLASS_INTERNAL };
+    bool scan_constraint_resolved = false;
+    double resolved_sensor_to_scan[16] = { 0 };
+    const bool volume_wanted = config->search_horizontal_m > 0.0;
+    if (volume_wanted && scan_variants_planned) {
+        scan_constraint = resolve_session_scan_constraint(
+            object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy
+        );
+        scan_constraint_resolved = true;
+    }
+    const bool planar_search = dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
+    calculate_search_t search;
+    calculate_search_init(
+        &search, config, scan_constraint.usable ? &occupancy : NULL,
+        participant_positions, participant_position_count, &traveltime_bounds, planar_search
+    );
+    if (scan_constraint_resolved && scan_constraint.occupancy_err == ESP_OK) {
+        memcpy(resolved_sensor_to_scan, occupancy.registration.sensor_to_scan, sizeof(resolved_sensor_to_scan));
+        scan_occupancy_free(&occupancy);
+    }
     summary_out->methods_total = LOCALIZATION_CALCULATE_BASE_METHODS +
         (scan_variants_planned ? LOCALIZATION_CALCULATE_SCAN_METHODS : 0U) +
         LOCALIZATION_CALCULATE_FUSION_METHODS;
@@ -1601,6 +1837,18 @@ esp_err_t localization_calculate_run(
         );
         summary_out->methods_attempted++;
     }
+    localization_search_outcome_t traveltime_outcome = { 0 };
+    if (traveltime_err == ESP_OK && calculate_far_pass_due(&search, config, monotonic_us())) {
+        const esp_err_t far_err = localization_search_traveltime_far(
+            traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &traveltime_config,
+            &traveltime_result, &workspace->far_traveltime_candidates, &traveltime_outcome
+        );
+        if (far_err != ESP_OK) {
+            ESP_LOGW(TAG, "LOC_SEARCH traveltime far pass failed: %s", esp_err_to_name(far_err));
+            memset(&workspace->far_traveltime_candidates, 0, sizeof(workspace->far_traveltime_candidates));
+            memset(&traveltime_outcome, 0, sizeof(traveltime_outcome));
+        }
+    }
 
     localization_calculate_traveltime_to_run_record(
         &context, traveltime_err == ESP_OK ? &traveltime_result : NULL,
@@ -1615,6 +1863,7 @@ esp_err_t localization_calculate_run(
             dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D
         )
     );
+    calculate_record_search_pass(&records[record_count], &traveltime_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
     free(traveltime_result.surface);
@@ -1622,11 +1871,21 @@ esp_err_t localization_calculate_run(
     /* --- Semblance / coherency (MAX-137) ---------------------------------
      * Only channels with an accepted P pick enter the waveform solver. */
 
+    /* The picked arrivals, which a far semblance peak must not contradict. */
+    localization_observation_t picked_arrivals[OBJECT_STORE_POD_COUNT];
+    size_t picked_arrival_count = 0U;
+    for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+        if (traveltime_picks[ch].weight > 0.0) {
+            picked_arrivals[picked_arrival_count++] = traveltime_picks[ch].observation;
+        }
+    }
+
     const bool semblance_attempted = any_accepted;
     localization_semblance_result_t semblance_result;
     memset(&semblance_result, 0, sizeof(semblance_result));
     esp_err_t semblance_err = ESP_ERR_INVALID_STATE;
 
+    localization_search_outcome_t semblance_outcome = { 0 };
     method_allowed = localization_calculate_budget_begin(&budget, "semblance", true);
     if (semblance_attempted && method_allowed) {
         localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
@@ -1652,6 +1911,17 @@ esp_err_t localization_calculate_run(
             &semblance_config, &semblance_result
         );
         summary_out->methods_attempted++;
+        if (semblance_err == ESP_OK && calculate_far_pass_due(&search, config, monotonic_us())) {
+            const esp_err_t far_err = localization_search_semblance_far(
+                semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
+                &semblance_bounds, &search.box, &semblance_config,
+                &semblance_result, &workspace->far_candidates, &semblance_outcome
+            );
+            if (far_err != ESP_OK) {
+                ESP_LOGW(TAG, "LOC_SEARCH semblance far pass failed: %s", esp_err_to_name(far_err));
+                memset(&semblance_outcome, 0, sizeof(semblance_outcome));
+            }
+        }
     }
 
     localization_calculate_semblance_to_run_record(
@@ -1665,6 +1935,7 @@ esp_err_t localization_calculate_run(
         accepted_pick_mask, all_channel_mask & ~accepted_pick_mask,
         LOCALIZATION_CALCULATE_METHOD_VERSION, &records[record_count]
     );
+    calculate_record_search_pass(&records[record_count], &semblance_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2140,6 +2411,19 @@ esp_err_t localization_calculate_run(
         );
         summary_out->methods_attempted++;
     }
+    /* The traveltime far pass's separate minima say where else in the volume a posterior is worth evaluating. */
+    localization_search_outcome_t bayes_outcome = { 0 };
+    if (bayes_err == ESP_OK && workspace->far_traveltime_candidates.count > 0U &&
+        calculate_far_pass_due(&search, config, monotonic_us())) {
+        const esp_err_t far_err = localization_search_bayes_far(
+            workspace->bayes_picks, participants, &extended_bounds, &search.box, &bayes_config,
+            &workspace->far_traveltime_candidates, bayes_result, &workspace->far_bayes_scratch, &bayes_outcome
+        );
+        if (far_err != ESP_OK) {
+            ESP_LOGW(TAG, "LOC_SEARCH Bayesian far pass failed: %s", esp_err_to_name(far_err));
+            memset(&bayes_outcome, 0, sizeof(bayes_outcome));
+        }
+    }
     localization_calculate_bayes_to_run_record(
         &context, bayes_err == ESP_OK ? bayes_result : NULL, "bayesian",
         "no accepted arrival pick", LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN, velocity_uncertain,
@@ -2155,6 +2439,7 @@ esp_err_t localization_calculate_run(
     localization_calculate_apply_redundancy(
         &records[record_count], localization_calculate_degrees_of_freedom(bayes_result->picks_used, planar)
     );
+    calculate_record_search_pass(&records[record_count], &bayes_outcome);
     localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2229,88 +2514,30 @@ esp_err_t localization_calculate_run(
      * unconstrained records above are always kept for comparison. */
     const size_t scan_record_start = record_count;
     bool scan_constraint_applied[LOCALIZATION_CALCULATE_SCAN_METHODS] = { false };
-    scan_occupancy_t occupancy;
-    const esp_err_t occupancy_err = scan_variants_planned
-        ? load_session_occupancy(object_id, session_id, &occupancy)
-        : ESP_ERR_NOT_FOUND;
+    /* The occupancy itself; its verdict may already be known from the search volume above. */
     if (scan_variants_planned) {
-        char current_scan_frame_id[SCAN_OCCUPANCY_FRAME_ID_SIZE] = { 0 };
-        unsigned char current_scan_sha256[SCAN_SHA256_BYTES] = { 0 };
-        const esp_err_t scan_identity_err = occupancy_err == ESP_OK
-            ? load_session_scan_frame_id(object_id, session_id, current_scan_frame_id, current_scan_sha256)
-            : ESP_ERR_NOT_FOUND;
-        /* The CRC32 id is only a corruption check: when the occupancy names the SHA-256 of its scan (issue #34), another scan with the same CRC32 does not match. */
-        const bool scan_identity_matches = occupancy_err == ESP_OK &&
-            scan_identity_err == ESP_OK && strcmp(occupancy.frame_id, current_scan_frame_id) == 0 &&
-            (!occupancy.has_scan_sha256 || memcmp(occupancy.scan_sha256, current_scan_sha256, SCAN_SHA256_BYTES) == 0);
-        const char *registration_reason = scan_identity_matches
-            ? scan_occupancy_registration_reason(&occupancy, geometry_computed_at_ms)
-            : NULL;
-        /*
-         * The tag layout is expressed in the sensor frame (MAIN at the origin, Z up) like the Channel Sounding one, but its
-         * orientation comes from the scan's vertical and azimuth, so it maps onto the scan by translation alone: MAIN's
-         * position in the scan. Without a readable layout the stored (Channel Sounding) transform would be wrong for these
-         * points, so the constraint is not applied.
-         */
-        seismic_recorder_tag_layout_t tag_layout;
-        memset(&tag_layout, 0, sizeof(tag_layout));
-        if (scan_identity_matches && registration_reason == NULL &&
-            geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT &&
-            !(seismic_recorder_read_session_tag_layout(object_id, session_id, &tag_layout) == ESP_OK && tag_layout.available)) {
-            registration_reason = "tag_layout_unavailable";
-        }
-        /*
-         * A sidecar made for another scan describes another camera frame (issues #26, #31, #34): the tag layout's main_scan_position and the registered
-         * positions only mean something in the scan they were made for. An empty id is a legacy file without a binding and is used as before.
-         */
-        if (scan_identity_matches && registration_reason == NULL &&
-            geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT &&
-            tag_layout.scan_frame_id[0] != '\0' && strcmp(tag_layout.scan_frame_id, current_scan_frame_id) != 0) {
-            registration_reason = "tag_layout_scan_mismatch";
-        }
-        if (scan_identity_matches && registration_reason == NULL &&
-            geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED) {
-            char registration_scan_id[SEISMIC_RECORDER_REGISTRATION_SCAN_ID_SIZE] = { 0 };
-            if (seismic_recorder_read_session_registration_scan_id(object_id, session_id, registration_scan_id) == ESP_OK &&
-                registration_scan_id[0] != '\0' && strcmp(registration_scan_id, current_scan_frame_id) != 0) {
-                registration_reason = "registration_scan_mismatch";
+        if (!scan_constraint_resolved) {
+            scan_constraint = resolve_session_scan_constraint(
+                object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy
+            );
+        } else if (scan_constraint.occupancy_err == ESP_OK) {
+            const esp_err_t reload_err = load_session_occupancy(object_id, session_id, &occupancy);
+            if (reload_err != ESP_OK) {
+                scan_constraint = (session_scan_constraint_t) {
+                    reload_err, false, "scan occupancy artifact unreadable or invalid: constraint not applied",
+                    LOCALIZATION_FAILURE_CLASS_INTERNAL,
+                };
+            } else if (scan_constraint.usable) {
+                memcpy(occupancy.registration.sensor_to_scan, resolved_sensor_to_scan, sizeof(resolved_sensor_to_scan));
             }
         }
-        const bool usable = scan_identity_matches && registration_reason == NULL;
-        if (usable && geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT) {
-            double translation[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-            translation[3] = (double)tag_layout.main_scan_mm[0] / 1000.0;
-            translation[7] = (double)tag_layout.main_scan_mm[1] / 1000.0;
-            translation[11] = (double)tag_layout.main_scan_mm[2] / 1000.0;
-            memcpy(occupancy.registration.sensor_to_scan, translation, sizeof(translation));
-        }
-        if (usable && geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED) {
-            /*
-             * The registered AprilTag centres are already positions in the scan's project frame (Z up): the sensor ->
-             * scan transform maps the Channel Sounding layout there and must not be applied a second time to points
-             * of this geometry, or every candidate is classified somewhere else in the scan.
-             */
-            static const double identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-            memcpy(occupancy.registration.sensor_to_scan, identity, sizeof(identity));
-        }
-        const char *not_applied_reason = occupancy_err != ESP_OK
-            ? "scan occupancy artifact unreadable or invalid: constraint not applied"
-            : (scan_identity_err != ESP_OK
-                ? "current scan identity unavailable (scan_identity_unavailable): constraint not applied"
-                : (!scan_identity_matches
-                    ? "scan generation mismatch (scan_generation_mismatch): constraint not applied"
-                    : (registration_reason != NULL &&
-                        strcmp(registration_reason, "reflected_transform") == 0
-                        ? LOCALIZATION_RUN_REJECTION_REASON_REFLECTED_TRANSFORM
-                        : (registration_reason != NULL && strcmp(registration_reason, "tag_layout_scan_mismatch") == 0
-                            ? "tag layout was made for another scan (tag_layout_scan_mismatch): constraint not applied"
-                            : (registration_reason != NULL && strcmp(registration_reason, "registration_scan_mismatch") == 0
-                                ? "registration was made for another scan (registration_scan_mismatch): constraint not applied"
-                                : "no valid sensor<->scan registration for this session geometry (MAX-145): constraint not applied")))));
-        const localization_failure_class_t not_applied_failure_class =
-            occupancy_err != ESP_OK || scan_identity_err != ESP_OK || !scan_identity_matches
-                ? LOCALIZATION_FAILURE_CLASS_INTERNAL
-                : LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
+    }
+    const esp_err_t occupancy_err = scan_constraint.occupancy_err;
+    if (scan_variants_planned) {
+        const bool usable = scan_constraint.usable;
+        const char *not_applied_reason = scan_constraint.not_applied_reason;
+        const localization_failure_class_t not_applied_failure_class = scan_constraint.not_applied_failure_class;
+        scan_volume_filter_t volume_filter = { &occupancy, search.present ? &search.volume : NULL };
 
         /* Traveltime, constrained. */
         localization_traveltime_result_t constrained_traveltime;
@@ -2318,15 +2545,22 @@ esp_err_t localization_calculate_run(
         esp_err_t constrained_traveltime_err = ESP_ERR_INVALID_STATE;
         scan_constraint_applied[0] =
             localization_calculate_budget_begin(&budget, "traveltime_scan_constrained", true) && usable;
+        localization_search_outcome_t constrained_traveltime_outcome = { 0 };
         if (scan_constraint_applied[0]) {
             localization_traveltime_config_t constrained_config = traveltime_config;
-            constrained_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            constrained_config.candidate_filter.context = &occupancy;
+            constrained_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            constrained_config.candidate_filter.context = &volume_filter;
             constrained_traveltime_err = localization_traveltime_search(
                 traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds,
                 &constrained_config, &constrained_traveltime
             );
             summary_out->methods_attempted++;
+            if (constrained_traveltime_err == ESP_OK && calculate_far_pass_due(&search, config, monotonic_us()) &&
+                localization_search_traveltime_far(
+                    traveltime_picks, OBJECT_STORE_POD_COUNT, &traveltime_bounds, &search.box, &constrained_config,
+                    &constrained_traveltime, &workspace->far_candidates, &constrained_traveltime_outcome) != ESP_OK) {
+                memset(&constrained_traveltime_outcome, 0, sizeof(constrained_traveltime_outcome));
+            }
         }
         localization_calculate_traveltime_to_run_record(
             &context, constrained_traveltime_err == ESP_OK ? &constrained_traveltime : NULL,
@@ -2349,6 +2583,7 @@ esp_err_t localization_calculate_run(
             );
         }
         free(constrained_traveltime.surface);
+        calculate_record_search_pass(&records[record_count], &constrained_traveltime_outcome);
         localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2359,6 +2594,7 @@ esp_err_t localization_calculate_run(
         scan_constraint_applied[1] =
             localization_calculate_budget_begin(&budget, "semblance_scan_constrained", true) &&
             usable && semblance_attempted;
+        localization_search_outcome_t constrained_semblance_outcome = { 0 };
         if (scan_constraint_applied[1]) {
             localization_semblance_channel_t semblance_channels[OBJECT_STORE_POD_COUNT];
             size_t semblance_channel_count = 0U;
@@ -2377,13 +2613,20 @@ esp_err_t localization_calculate_run(
                 .window_half_span_samples = config->semblance_window_half_span_samples,
                 .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
             };
-            constrained_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            constrained_config.candidate_filter.context = &occupancy;
+            constrained_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            constrained_config.candidate_filter.context = &volume_filter;
             constrained_semblance_err = localization_semblance_search(
                 semblance_channels, semblance_channel_count, &semblance_bounds,
                 &constrained_config, &constrained_semblance
             );
             summary_out->methods_attempted++;
+            if (constrained_semblance_err == ESP_OK && calculate_far_pass_due(&search, config, monotonic_us()) &&
+                localization_search_semblance_far(
+                    semblance_channels, semblance_channel_count, picked_arrivals, picked_arrival_count, config->timing_uncertainty_us,
+                    &semblance_bounds, &search.box, &constrained_config,
+                    &constrained_semblance, &workspace->far_candidates, &constrained_semblance_outcome) != ESP_OK) {
+                memset(&constrained_semblance_outcome, 0, sizeof(constrained_semblance_outcome));
+            }
         }
         localization_calculate_semblance_to_run_record(
             &context,
@@ -2410,6 +2653,7 @@ esp_err_t localization_calculate_run(
         if (usable && constrained_semblance_err == ESP_OK && !constrained_semblance.found) {
             records[record_count].failure_class = LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS;
         }
+        calculate_record_search_pass(&records[record_count], &constrained_semblance_outcome);
         localization_calculate_budget_end(&budget, &records[record_count]);
     ++record_count;
 
@@ -2430,8 +2674,8 @@ esp_err_t localization_calculate_run(
         if (scan_constraint_applied[2]) {
             const localization_tdcas_config_t constrained_config = {
                 .candidate_filter = {
-                    .allowed = localization_calculate_scan_candidate_allowed,
-                    .context = &occupancy,
+                    .allowed = scan_volume_candidate_allowed,
+                    .context = &volume_filter,
                 },
                 .ray_filter = {
                     .clear = localization_calculate_scan_ray_clear,
@@ -2479,8 +2723,8 @@ esp_err_t localization_calculate_run(
             usable && ps_observation_count > 0U;
         if (scan_constraint_applied[3]) {
             localization_psafuvs_config_t constrained_config = localization_psafuvs_default_config();
-            constrained_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            constrained_config.candidate_filter.context = &occupancy;
+            constrained_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            constrained_config.candidate_filter.context = &volume_filter;
             constrained_config.ray_filter.clear = localization_calculate_scan_ray_clear;
             constrained_config.ray_filter.context = (void *)&ray_context;
             constrained_config.velocity_bounds = &config->velocity_range.bounds;
@@ -2523,8 +2767,8 @@ esp_err_t localization_calculate_run(
         if (scan_constraint_applied[4]) {
             localization_suea_grid_classify(suea_grid, localization_calculate_scan_suea_cell, &occupancy);
             localization_suea_config_t scan_suea_config = suea_config;
-            scan_suea_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            scan_suea_config.candidate_filter.context = &occupancy;
+            scan_suea_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            scan_suea_config.candidate_filter.context = &volume_filter;
             scan_suea_err = localization_suea_locate(
                 suea_grid, suea_picks, p_observation_count, &scan_suea_config, scan_suea
             );
@@ -2590,8 +2834,8 @@ esp_err_t localization_calculate_run(
         esp_err_t scan_eikonal_err = ESP_ERR_INVALID_STATE;
         if (scan_fields_ready) {
             localization_eikonal_locate_config_t scan_config = eikonal_config;
-            scan_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            scan_config.candidate_filter.context = &occupancy;
+            scan_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            scan_config.candidate_filter.context = &volume_filter;
             scan_eikonal_err = localization_eikonal_locate(
                 eikonal_model, &workspace->eikonal_fields, workspace->eikonal_picks, participants,
                 &scan_config, scan_eikonal
@@ -2642,8 +2886,8 @@ esp_err_t localization_calculate_run(
                 .window_half_span_samples = config->semblance_window_half_span_samples,
                 .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
             };
-            eikonal_semblance_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            eikonal_semblance_config.candidate_filter.context = &occupancy;
+            eikonal_semblance_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            eikonal_semblance_config.candidate_filter.context = &volume_filter;
             eikonal_semblance_config.travel_time_model.travel_time = localization_eikonal_travel_time;
             eikonal_semblance_config.travel_time_model.context = &workspace->eikonal_times;
             eikonal_semblance_err = localization_semblance_search(
@@ -2692,8 +2936,8 @@ esp_err_t localization_calculate_run(
             scan_config.model_error_floor_us = localization_calculate_discretization_error_us(
                 fmax(eikonal_model->cell_m, occupancy.voxel_size_m), config->propagation_speed_mps
             );
-            scan_config.candidate_filter.allowed = localization_calculate_scan_candidate_allowed;
-            scan_config.candidate_filter.context = &occupancy;
+            scan_config.candidate_filter.allowed = scan_volume_candidate_allowed;
+            scan_config.candidate_filter.context = &volume_filter;
             scan_config.travel_time_model.travel_time = localization_eikonal_travel_time;
             scan_config.travel_time_model.context = &workspace->eikonal_times;
             scan_bayes_err = localization_bayes_locate(
@@ -2740,6 +2984,9 @@ esp_err_t localization_calculate_run(
     free_channel_buffers(channel_samples);
 
     for (size_t i = 0U; i < record_count; ++i) {
+        calculate_record_search_statuses(
+            &records[i], &search, p_observations, p_observation_count, config, planar
+        );
         if (records[i].solved) {
             summary_out->methods_solved++;
         }
@@ -2762,6 +3009,11 @@ esp_err_t localization_calculate_run(
                  records[i].solved ? 1 : 0, (int)records[i].terminal_status, (int)records[i].failure_class,
                  records[i].confidence_score, records[i].solved ? "" : " reason=",
                  records[i].solved ? "" : records[i].rejection_reason);
+        if (records[i].search.expanded) {
+            ESP_LOGI(TAG, "LOC_SEARCH %-24s far=%d from_far=%d ambiguous=%d boundary=%d depth=%u range=%u", records[i].method_name,
+                     records[i].search.far_pass_run ? 1 : 0, records[i].search.from_far_pass ? 1 : 0, records[i].search.ambiguous ? 1 : 0,
+                     records[i].search.at_boundary ? 1 : 0, (unsigned)records[i].search.depth_status, (unsigned)records[i].search.range_status);
+        }
         if (records[i].solved) {
             ESP_LOGI(TAG, "LOC_SOLUTION %-22s pos_m=(%.3f,%.3f,%.3f) rms_us=%.0f iterations=%u converged=%d",
                      records[i].method_name, records[i].source_position.x_m, records[i].source_position.y_m,
@@ -2817,6 +3069,7 @@ esp_err_t localization_calculate_run(
             );
         }
     }
+    calculate_record_search_statuses(joint_record, &search, p_observations, p_observation_count, config, planar);
     if (joint_record->solved) {
         summary_out->methods_solved++;
     }
