@@ -57,6 +57,9 @@ vi.mock('../../src/xr/continuationWorker?worker&inline', () => ({
 }));
 
 import App from '../../src/App';
+import { processContinuationWorkerMessage } from '../../src/xr/continuationWorker';
+import { evaluateRelock } from '../../src/xr/fiducial/continuationRelocalization';
+import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { LocaleProvider } from '../../src/i18n';
 import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
@@ -272,6 +275,93 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(h.outcomes).toHaveLength(1);
     expect(h.outcomes[0]).toMatchObject({ state: 'rejected', code: 'base_tags_insufficient' });
     expect(h.outcomes[0].params.detail).toContain('only 2');
+  });
+
+  it('E2E: three tags lock session B to the saved scan, the real worker merges it, it is saved, and after a page reload the merged scan is the one on screen', async () => {
+    /* a room corner (floor and two walls), one sample about every 7 cm; a session sees x below `reach`, at its own places */
+    const corner = (session: number, reach: number): number[][] => {
+      let state = (session * 2654435761 + 3) >>> 0;
+      const next = (): number => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+      const out: number[][] = [];
+      for (let u = 0; u < 2.4; u += 0.07) for (let v = 0; v < 1.4; v += 0.07) {
+        const a = u + next() * 0.07, b = v + next() * 0.07, relief = 0.015 * Math.sin(a * 9) * Math.cos(b * 7);
+        if (a < reach) out.push([a, b, relief, 0, 0, 1], [a, relief, b, 0, 1, 0]);
+        if (a < 1.4 && b < 1.4) out.push([relief, a, b, 1, 0, 0]);
+      }
+      return out;
+    };
+    const asSnapshot = (rows: number[][]): ScanPointCloudSnapshot => {
+      const positions = Float32Array.from(rows.flatMap((row) => row.slice(0, 3)));
+      const normals = Float32Array.from(rows.flatMap((row) => row.slice(3)));
+      const axis = (k: number): number[] => rows.map((row) => row[k]);
+      const bounds = { min: [Math.min(...axis(0)), Math.min(...axis(1)), Math.min(...axis(2))] as const, max: [Math.max(...axis(0)), Math.max(...axis(1)), Math.max(...axis(2))] as const };
+      return {
+        ...makeValidScanSnapshot(), positions, normals, confidence: new Float32Array(rows.length).fill(0.92), normalConfidence: new Float32Array(rows.length).fill(0.9),
+        pointCount: rows.length, rawPointCount: rows.length, promotedPointCount: rows.length, bounds, fullBounds: bounds, occupancyEnvelopeBounds: bounds,
+        manualControlPoints: [], operatorEdges: [],
+      };
+    };
+    /* session B has its own frame: a point of A is R(yaw) * b + t */
+    const truth = { yaw: 0.35, tx: 0.6, ty: -0.45, tz: 0.08 };
+    const intoB = ([x, y, z]: readonly number[]): [number, number, number] => {
+      const dx = x - truth.tx, dy = y - truth.ty;
+      return [Math.cos(truth.yaw) * dx + Math.sin(truth.yaw) * dy, -Math.sin(truth.yaw) * dx + Math.cos(truth.yaw) * dy, z - truth.tz];
+    };
+    const turn = ([nx, ny, nz]: readonly number[]): number[] => [Math.cos(truth.yaw) * nx + Math.sin(truth.yaw) * ny, -Math.sin(truth.yaw) * nx + Math.cos(truth.yaw) * ny, nz];
+
+    /* the lock, by the production code: three tags A saved, each seen several times by B with a few millimetres of error */
+    const tags: Array<[number, number, number, number]> = [[0, 0.2, 0.25, 0.01], [1, 1.5, 0.35, 0.01], [2, 0.45, 1.2, 0.5]];
+    const base = tags.map(([tagId, x, y, z]) => ({ tagId, positionMm: [x * 1000, y * 1000, z * 1000] as const, uncertaintyMm: 10 }));
+    /* the scanner reports tags in WebXR local-floor axes (Y up) */
+    const toLocalFloor = ([x, y, z]: readonly number[]): [number, number, number] => [x, z, -y];
+    const seen: TagObservation[] = tags.flatMap(([tagId, x, y, z]) => [0, 1, 2, 3].map((sight) => ({
+      tagId, positionScan: toLocalFloor(intoB([x + (sight - 1.5) * 0.002, y - (sight - 1.5) * 0.002, z])), cameraPosition: [0.8 + sight * 0.2, 0.9, 1.1] as const, capturedAtMs: 1000 + sight * 200,
+    })));
+    const lock = evaluateRelock(base, fuseTagObservations(seen, { minObservations: 3, minIndependentViews: 2 }));
+    expect(lock.reason, JSON.stringify({ found: lock.found, rms: lock.rmsMm })).toBeNull();
+    expect(lock.found).toBe(3);
+
+    const saved = asSnapshot(corner(1, 1.5));
+    device.scan = encodeScanArtifact(saved);
+    device.occupancy = new Uint8Array([1]); device.preview = new Uint8Array([1]);
+    const first = await mount();
+    const savedBytes = device.scan.slice();
+    expect((h.viewportProps.snapshot as ScanPointCloudSnapshot).pointCount).toBe(saved.pointCount);
+
+    const extension = asSnapshot(corner(2, 2.4).map((row) => [...intoB(row), ...turn(row.slice(3))]));
+    await act(async () => { expect(h.props.onScanIntent('continue')).toBe(true); h.props.onPointCloudReady(null); });
+    await flush();
+    await act(async () => { h.props.onPointCloudReady(extension, { relockTransform: lock.transform }); });
+    await flush();
+    const worker = h.workers[h.workers.length - 1];
+    expect(worker.request.options.seed).toEqual(lock.transform);
+    await act(async () => { processContinuationWorkerMessage(worker.request, { postMessage: (message) => worker.send(message) }); });
+    await flush();
+    await act(async () => { h.props.onTagRegistrationResult(null, true); });
+    await flush();
+    expect(h.outcomes.map((o) => [o.state, o.code])).toEqual([['success', 'merged']]);
+
+    await vi.waitFor(() => expect(device.scan).not.toEqual(savedBytes));
+    await flush();
+    const stored = decodeScanArtifact(device.scan!);
+    expect(stored.pointCount, 'the new area was added').toBeGreaterThan(saved.pointCount * 1.2);
+    expect(stored.bounds!.max[0]).toBeGreaterThan(2.2);
+    expect((h.viewportProps.snapshot as ScanPointCloudSnapshot).pointCount).toBe(stored.pointCount);
+    /* every point of the merged scan lies on one of the three surfaces: nothing was placed in the wrong frame */
+    let worst = 0;
+    for (let i = 0; i < stored.pointCount; i += 1) {
+      const [x, y, z] = [stored.positions[i * 3], stored.positions[i * 3 + 1], stored.positions[i * 3 + 2]];
+      worst = Math.max(worst, Math.min(Math.abs(x), Math.abs(y), Math.abs(z)));
+    }
+    expect(worst).toBeLessThan(0.06);
+
+    /* a page reload: a new App on the same device */
+    act(() => first.unmount()); mounted.splice(mounted.indexOf(first), 1);
+    h.viewportProps = null;
+    await mount();
+    const reloaded = h.viewportProps.snapshot as ScanPointCloudSnapshot;
+    expect(reloaded.pointCount).toBe(stored.pointCount);
+    expect(reloaded.positions).toEqual(stored.positions);
   });
 
   it('CONT-16: after a rejection the same workflow can Continue again, and that one merges', async () => {
