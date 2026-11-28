@@ -10,7 +10,8 @@
  (fp_text reference "ME1" (at 0 -38.25) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
  (fp_text value "ESP32_S3_DevKitC" (at 0 38.25) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))
  (fp_rect (start -12.7 -36.75) (end 12.7 36.75) (stroke (width 0.15) (type default)) (fill none) (layer "F.Fab"))
- (model "${KIPRJMOD}/3dmodels/controllers/ESP32_S3_DevKitC.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+ (model "${KIPRJMOD}/3dmodels/controllers/ESP32_S3_DevKitC_base.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+ (model "${KIPRJMOD}/3dmodels/vendor/ESP32-S3-WROOM-1.STEP" (offset (xyz -9 11.25 4.6)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
 )
 
 (footprint "Diploma_Footprints:PocketBeagle2_A1" (layer "F.Cu") (at 90 36)
@@ -19,7 +20,7 @@
  (fp_text reference "ME2" (at 0 -19) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
  (fp_text value "PocketBeagle2_A1" (at 0 19) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))
  (fp_rect (start -27.5 -17.5) (end 27.5 17.5) (stroke (width 0.15) (type default)) (fill none) (layer "F.Fab"))
- (model "${KIPRJMOD}/3dmodels/controllers/PocketBeagle2_A1.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+ (model "${KIPRJMOD}/3dmodels/vendor/PocketBeagle2_EVT.stp" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
 )
 
 (footprint "Diploma_Footprints:XIAO_nRF54L15" (layer "F.Cu") (at 135 35)
@@ -37,7 +38,7 @@
  (fp_text reference "ME4" (at 0 -10.39) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
  (fp_text value "Pololu_2808_LV" (at 0 10.39) (layer "F.Fab") (effects (font (size 0.8 0.8) (thickness 0.12))))
  (fp_rect (start -7.62 -8.89) (end 7.62 8.89) (stroke (width 0.15) (type default)) (fill none) (layer "F.Fab"))
- (model "${KIPRJMOD}/3dmodels/power/Pololu_2808_LV.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+ (model "${KIPRJMOD}/3dmodels/vendor/Pololu_2808_LV.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
 )
 
 (footprint "Diploma_Footprints:KS0466_Keypad" (layer "F.Cu") (at 232 40)
