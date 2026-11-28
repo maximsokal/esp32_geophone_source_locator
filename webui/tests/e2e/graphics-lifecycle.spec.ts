@@ -106,6 +106,36 @@ for (const locale of ['en', 'uk'] as const) test.describe(`camera strip ${locale
         for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(0.4 + step * 0.04, 0.5 + step * 0.02)] });
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await expect.poll(async () => (await canvas.screenshot()).equals(afterPreset), { message: 'One-finger drag rotates the camera' }).toBe(false);
+        /* the point the camera turns around: orbit and zoom keep it, only a pan moves it */
+        const turnedAround = async (): Promise<number[]> => ((await canvas.getAttribute('data-camera-target')) ?? '').split(',').map(Number);
+        await expect(canvas).toHaveAttribute('data-camera-target', /^-?[\d.]+,-?[\d.]+,-?[\d.]+$/);
+
+        /* two fingers moving apart zoom in; the shell reports the camera distance at the end of every gesture */
+        const distance = async (): Promise<number> => Number(await shell.getAttribute('data-camera-distance'));
+        await expect.poll(distance).toBeGreaterThan(0);
+        const beforePinch = await distance();
+        const pinch = (spread: number) => [{ ...point(0.5 - spread, 0.5), id: 1 }, { ...point(0.5 + spread, 0.5), id: 2 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pinch(0.08) });
+        for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pinch(0.08 + step * 0.03) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect.poll(distance, { message: 'Pinching apart moves the camera closer' }).toBeLessThan(beforePinch * 0.8);
+
+        /* in pan mode the same one-finger drag moves the view sideways: the picture changes, the distance does not */
+        await hud.locator('[data-camera-action="pan"]').tap();
+        await expect(hud.locator('[data-camera-action="pan"]')).toHaveAttribute('aria-pressed', 'true');
+        const beforePan = await canvas.screenshot();
+        const heldDistance = await distance();
+        const target = await turnedAround();
+        const revision = await shell.getAttribute('data-camera-revision');
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(0.4, 0.5)] });
+        for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point(0.4 + step * 0.03, 0.5)] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await expect(shell).not.toHaveAttribute('data-camera-revision', revision!);
+        await expect.poll(async () => (await canvas.screenshot()).equals(beforePan), { message: 'Pan drag moves the view' }).toBe(false);
+        const panned = await turnedAround();
+        expect(Math.hypot(...panned.map((value, axis) => value - target[axis])), 'a pan moves the point the camera turns around (the damping finishes the move after the gesture); an orbit never does').toBeGreaterThan(0.005);
+        expect(Math.abs(await distance() - heldDistance), 'a pan neither zooms nor orbits closer').toBeLessThan(0.01 * heldDistance);
+        await hud.locator('[data-camera-action="pan"]').tap();
       }
 
       await hud.locator('[data-camera-action="fit"]').tap();
