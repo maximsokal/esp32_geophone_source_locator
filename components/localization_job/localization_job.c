@@ -10,6 +10,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "seismic_recorder_search_volume.h"
 
 
 static const char *TAG = "localization_job";
@@ -73,6 +74,14 @@ static void localization_job_task(void *argument)
         s_config.progress_context = NULL;
         s_config.stage_progress = stage_progress_hook;
         s_config.stage_progress_context = NULL;
+        /* Issue #50: the search volume belongs to the recording, not to the calculation settings; without one, only the near search runs. */
+        const esp_err_t volume_err = seismic_recorder_read_session_search_volume(
+            object_id, session_id, &s_config.search_horizontal_m, &s_config.search_below_m
+        );
+        if (volume_err != ESP_OK && volume_err != ESP_ERR_NOT_FOUND) {
+            ESP_LOGW(TAG, "LOC_SEARCH volume unreadable, near search only: %s", esp_err_to_name(volume_err));
+        }
+        ESP_LOGI(TAG, "LOC_SEARCH horizontal_m=%.1f below_m=%.1f", s_config.search_horizontal_m, s_config.search_below_m);
         memset(&s_summary, 0, sizeof(s_summary));
         ESP_LOGI(TAG, "job %u: %s/%s started", (unsigned)job_id, object_id, session_id);
         const esp_err_t result = localization_calculate_run(

@@ -53,6 +53,32 @@
       "libraries": [
         "m"
       ]
+    },
+    {
+      "name": "seismic_recorder_search_volume",
+      "sources": [
+        "components/seismic_recorder/seismic_recorder_search_volume.c",
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "tests/host/seismic_recorder_search_volume_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder",
+        "components/seismic_recorder/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/seismic_buffer/include",
+        "components/storage_manager/include",
+        "components/json_number/include",
+        "components/nrf_geometry_solver/include",
+        "components/nrf_topology_service/include",
+        "components/seismic_acquisition/include",
+        "nRF54L15/include",
+        "tests/host/stubs/seismic_recorder_start",
+        "tests/host/stubs/object_store_profile"
+      ],
+      "libraries": [
+        "m"
+      ]
     }
   ]
 }

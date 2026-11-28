@@ -6,6 +6,7 @@
 #include "object_store.h"
 #include "seismic_recorder.h"
 #include "seismic_recorder_internal.h"
+#include "seismic_recorder_search_volume.h"
 
 
 static const char *TAG = "SEISMIC_LIFETIME";
@@ -17,6 +18,22 @@ esp_err_t seismic_recorder_start_unleased(const char *object_id);
 
 static atomic_flag s_lifetime_gate = ATOMIC_FLAG_INIT;
 static object_store_lease_t s_lifetime_lease = {0};
+
+
+/* Issue #50: the source search volume this recording is made for. Without it the calculation searches near the sensors only, so a failure to
+ * write it does not stop the recording. */
+static void seismic_recorder_keep_search_volume(void)
+{
+    seismic_recorder_snapshot_t snapshot;
+    memset(&snapshot, 0, sizeof(snapshot));
+    esp_err_t err = seismic_recorder_get_snapshot(&snapshot);
+    if (err == ESP_OK) {
+        err = seismic_recorder_write_session_search_volume(snapshot.object_id, snapshot.session_id);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "REC_SEARCH_VOLUME not saved: %s", esp_err_to_name(err));
+    }
+}
 
 
 static esp_err_t seismic_recorder_lifetime_release(void)
@@ -72,6 +89,7 @@ esp_err_t seismic_recorder_start(const char *object_id)
      * object/profile read, and remains owned through session/file creation. */
     err = seismic_recorder_start_unleased(object_id);
     if (err == ESP_OK) {
+        seismic_recorder_keep_search_volume();
         return ESP_OK;
     }
 

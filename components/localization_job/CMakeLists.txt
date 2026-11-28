@@ -16,5 +16,6 @@ idf_component_register(
         json
         localization_calculate
         log
+        seismic_recorder
         seismic_test_generator
 )
