@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "ups": {
+    "reference": "U308",
+    "symbol": "Diploma_Custom:AOC940_UPS_Module",
+    "footprint": "Diploma_Electrical:AOC940_UPS_6contact_candidate",
+    "model": "3dmodels/power/AOC940_UPS_5V.step",
+    "source": "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w",
+    "dimsMm": [
+      89,
+      42
+    ],
+    "output": {
+      "voltageV": 5,
+      "maxCurrentA": 3,
+      "powerW": 15,
+      "existingNet": "UPS_5V_OUT",
+      "returnNet": "GND",
+      "retainedPinIds": [
+        "1",
+        "2"
+      ]
+    },
+    "contacts": [
+      {
+        "name": "1",
+        "x": -39,
+        "y": 11
+      },
+      {
+        "name": "2",
+        "x": -39,
+        "y": 15
+      },
+      {
+        "name": "B1+",
+        "x": -23.5,
+        "y": 10.1
+      },
+      {
+        "name": "B1-",
+        "x": 39.5,
+        "y": 10.1
+      },
+      {
+        "name": "B2+",
+        "x": -23.5,
+        "y": -10.1
+      },
+      {
+        "name": "B2-",
+        "x": 39.5,
+        "y": -10.1
+      }
+    ],
+    "usbC": "integral 5 V input, no external harness or invented connector footprint",
+    "internalTopology": "unverified"
+  },
+  "cells": [
+    {
+      "reference": "BT1",
+      "holder": "B1",
+      "pinMap": {
+        "1": "B1+",
+        "2": "B1-"
+      }
+    },
+    {
+      "reference": "BT2",
+      "holder": "B2",
+      "pinMap": {
+        "1": "B2+",
+        "2": "B2-"
+      }
+    }
+  ],
+  "cell": {
+    "symbol": "Diploma_Custom:EVE_INR18650_30P_Cell",
+    "footprint": "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate",
+    "model": "3dmodels/power/EVE_INR18650_30P.step",
+    "source": "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf",
+    "diameterMm": 18.35,
+    "lengthMm": 65.15,
+    "contacts": [
+      {
+        "name": "1",
+        "x": 0,
+        "y": -32.575
+      },
+      {
+        "name": "2",
+        "x": 0,
+        "y": 32.575
+      }
+    ]
+  },
+  "status": "assembly_candidates_not_for_fabrication",
+  "blocked": [
+    "actual output contact position",
+    "cell polarity/orientation and internal series/parallel topology",
+    "CH1_power_sense_in/out not connected to battery in source sheet",
+    "mechanical alignment and KiCad ERC/DRC"
+  ],
+  "archive": "MAIN_PERIPHERALS_POWER_before_ups_module.kicad_sch"
+}

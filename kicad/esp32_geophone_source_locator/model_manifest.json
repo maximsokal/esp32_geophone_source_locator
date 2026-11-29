@@ -671,7 +671,9 @@
       "ref": "ME3",
       "x": 135,
       "y": 35,
-      "schematic": [],
+      "schematic": [
+        "U307"
+      ],
       "group": "MAIN"
     },
     {
@@ -799,7 +801,7 @@
       "x": 95,
       "y": 204,
       "schematic": [
-        "U301"
+        "U2301"
       ],
       "group": "REMOTE2"
     },
@@ -841,7 +843,7 @@
       "x": 164,
       "y": 204,
       "schematic": [
-        "U301"
+        "U3301"
       ],
       "group": "REMOTE3"
     },
@@ -883,7 +885,7 @@
       "x": 233,
       "y": 204,
       "schematic": [
-        "U301"
+        "U4301"
       ],
       "group": "REMOTE4"
     },
@@ -913,7 +915,7 @@
       "x": 340,
       "y": 50,
       "schematic": [
-        "BT1"
+        "BT2"
       ],
       "group": "MAIN"
     },
@@ -1046,7 +1048,7 @@
       "x": 65,
       "y": 350,
       "schematic": [
-        "BT1"
+        "U308"
       ],
       "group": "MAIN"
     },
@@ -1616,9 +1618,11 @@
       "item": "AOC940 integrated battery holder and connectors",
       "qty": 1,
       "refs": [
-        "BT1"
+        "U308",
+        "BT1",
+        "BT2"
       ],
-      "reason": "Holder represented by approximate rails/contacts; exact mold, spring and connector dimensions unverified."
+      "reason": "Electrical assembly candidate assigned; exact output contacts, cell polarity/orientation, internal topology, holder spring/mold geometry and CH1 insertion pending."
     },
     {
       "item": "External passive packages and mounting",
@@ -1635,7 +1639,7 @@
   "notes": [
     "Layout is a synthetic catalog, not measured enclosure placement or production PCB.",
     "No pads, tracks or electrical schematic footprint assignments are fabricated for unverified purchased modules.",
-    "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE representative schematic repeats four times; MAIN XIAO is not present in the current schematic.",
+    "ME references are catalog identifiers, schematic cross-references are metadata only. REMOTE has four hierarchy instances; MAIN XIAO U307 is present with power/LED/RF pending.",
     "A model marked outline_only or candidate_outline must not be used for final clearance checking.",
     "Six additional dimensional model types are tracked; candidate shapes do not close physical fit verification. The EVE 30P envelope is horizontal. Main and remote barometers share a candidate mechanical envelope only.",
     "Previously purchased parts: AOC940/PROD7062 UPS and Rozetka LC filter product 584816833 identified. User's INA3221 is Black Board from Kosmodrom, not confirmed DAT300; the MCU-3221 shape remains a dimensional candidate only.",

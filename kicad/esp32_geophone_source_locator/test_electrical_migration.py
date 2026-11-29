@@ -176,8 +176,25 @@ class MigratedFootprints(unittest.TestCase):
                 self.assertIn('Diploma_Electrical:' + fp_name, inst)
         ina = read(LIB / "INA3221_10terminal_candidate.kicad_mod")
         self.assertEqual(set(pad_names(ina)), {p["name"] for p in contract["ina"]["pads"]})
-        self.assertEqual(contract["ina"]["status"], "candidate_not_assigned")
-        self.assertNotIn("Diploma_Electrical:INA3221_10terminal_candidate", find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), "U21"))
+        self.assertEqual(contract["ina"]["status"], "assigned_black_board_candidate_pending_hardware")
+        module = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U21",
+                                    contract["ina"]["activeFootprint"])
+        self.assertEqual(set(pad_names(module)), set(contract["ina"]["pinMap"].values()))
+        self.assertEqual(len(pad_names(module)), 17)
+        self.assertEqual(Counter(pad_names(module))["GND"], 3)
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        archive = read(ROOT / contract["ina"]["archive"])
+        for ref in contract["ina"]["internalShunts"]:
+            inst = find_instance(sheet, ref)
+            self.assertIn("(on_board no)", inst)
+            self.assertIn("(in_bom no)", inst)
+            self.assertIn('(property "Value" "0.1"', inst)
+        for node in ("wire", "junction", "no_connect"):
+            def nodes(source):
+                return [source[a:b] for a,b in spans(source)
+                        if re.match(r'\(' + node + r'\s', source[a:b])]
+            self.assertEqual(nodes(sheet), nodes(archive))
+        self.assertIn("firmware inverts CH2/CH3", contract["ina"]["blocked"])
 
     def test_filter_and_geophone(self):
         self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
@@ -254,6 +271,41 @@ class MigratedFootprints(unittest.TestCase):
                 refs.append(matches[0])
         self.assertEqual(len(refs), len(set(refs)))
         self.assertEqual(len(refs), 128)
+
+    def test_main_xiao_upstream_module(self):
+        import json
+        contract = json.loads(read(ROOT / "xiao_module_pin_contract.json"))["main"]
+        sheet = read(ROOT / contract["sheet"])
+        parent = read(ROOT / "ESP32-S3 MAIN.kicad_sch")
+        self.check_mapping(contract["sheet"], contract["reference"], "XIAO_nRF54L15_SMD")
+        self.assertIn('(property "Sheetfile" "XIAO_MAIN.kicad_sch"', parent)
+        self.assertIn('(uuid "' + contract["sheetUuid"] + '")', parent)
+        self.assertEqual(set(re.findall(r'\(global_label "([^"]+)"', sheet)),
+                         {"I2C_SDA", "I2C_SCL", "GND"})
+        for label in contract["pendingPins"].values():
+            self.assertIn('(label "' + label + '"', sheet)
+        self.assertNotIn('(global_label "+3.3V"', sheet)
+        self.assertNotIn('(global_label "SYS_5V_SW"', sheet)
+        self.assertNotIn("PB2_UART", sheet)
+        self.assertNotIn("REMOTE_LOCAL_", sheet)
+
+    def test_ups_and_two_removable_cells(self):
+        import json
+        contract = json.loads(read(ROOT / "ups_module_contract.json"))
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        ups = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U308",
+                                 "AOC940_UPS_6contact_candidate")
+        self.assertEqual(set(pad_names(ups)), {"1", "2", "B1+", "B1-", "B2+", "B2-"})
+        for cell in contract["cells"]:
+            fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch",
+                                    cell["reference"], "EVE_INR18650_30P_2contact_candidate")
+            self.assertEqual(set(pad_names(fp)), {"1", "2"})
+            for name in cell["pinMap"].values():
+                self.assertEqual(len(re.findall(r'\(label "' + re.escape(name) + '"', sheet)), 2)
+        self.assertIn('(label "UPS_5V_OUT"', sheet)
+        self.assertEqual(contract["ups"]["internalTopology"], "unverified")
+        self.assertTrue((ROOT / contract["archive"]).is_file())
+        self.assertEqual(contract["status"], "assembly_candidates_not_for_fabrication")
 
 if __name__ == "__main__":
     unittest.main()
