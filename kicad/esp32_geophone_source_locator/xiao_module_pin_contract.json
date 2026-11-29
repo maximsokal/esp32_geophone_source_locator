@@ -194,5 +194,57 @@
       "16"
     ],
     "correctedD9": "P2.04"
+  },
+  "main": {
+    "reference": "U307",
+    "sheet": "XIAO_MAIN.kicad_sch",
+    "sheetUuid": "a1b73300-4e68-4ed2-9aa1-000000000010",
+    "page": 12,
+    "footprint": "Diploma_Electrical:XIAO_nRF54L15_SMD",
+    "upstream": {
+      "SDA": {
+        "pin": "5",
+        "gpio": "P1.10",
+        "esp32": "GPIO9"
+      },
+      "SCL": {
+        "pin": "6",
+        "gpio": "P1.11",
+        "esp32": "GPIO10"
+      },
+      "GND": {
+        "pin": "13"
+      }
+    },
+    "runtimeAddress": "0x31",
+    "pendingPins": {
+      "2": "MAIN_NRF_LED_RED_PENDING",
+      "3": "MAIN_NRF_LED_YELLOW_PENDING",
+      "4": "MAIN_NRF_LED_GREEN_PENDING",
+      "12": "MAIN_NRF_3V3_PENDING",
+      "14": "MAIN_NRF_VBUS_PENDING"
+    },
+    "unverifiedOpenPins": [
+      "7",
+      "8",
+      "15",
+      "16",
+      "23",
+      "24",
+      "25",
+      "26",
+      "27",
+      "28",
+      "29",
+      "30",
+      "31",
+      "32"
+    ],
+    "status": "module_assigned_signals_only_power_led_rf_pending",
+    "sources": [
+      "nRF54L15/README.md",
+      "nRF54L15/zephyr/app.overlay",
+      "components/board_config/include/board_config.h"
+    ]
   }
 }

@@ -272,5 +272,22 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(len(refs), len(set(refs)))
         self.assertEqual(len(refs), 128)
 
+    def test_main_xiao_upstream_module(self):
+        import json
+        contract = json.loads(read(ROOT / "xiao_module_pin_contract.json"))["main"]
+        sheet = read(ROOT / contract["sheet"])
+        parent = read(ROOT / "ESP32-S3 MAIN.kicad_sch")
+        self.check_mapping(contract["sheet"], contract["reference"], "XIAO_nRF54L15_SMD")
+        self.assertIn('(property "Sheetfile" "XIAO_MAIN.kicad_sch"', parent)
+        self.assertIn('(uuid "' + contract["sheetUuid"] + '")', parent)
+        self.assertEqual(set(re.findall(r'\(global_label "([^"]+)"', sheet)),
+                         {"I2C_SDA", "I2C_SCL", "GND"})
+        for label in contract["pendingPins"].values():
+            self.assertIn('(label "' + label + '"', sheet)
+        self.assertNotIn('(global_label "+3.3V"', sheet)
+        self.assertNotIn('(global_label "SYS_5V_SW"', sheet)
+        self.assertNotIn("PB2_UART", sheet)
+        self.assertNotIn("REMOTE_LOCAL_", sheet)
+
 if __name__ == "__main__":
     unittest.main()
