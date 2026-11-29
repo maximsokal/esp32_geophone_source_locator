@@ -205,5 +205,24 @@ class MigratedFootprints(unittest.TestCase):
         self.assertIn('(global_label "KEYPAD_ADC"', sheet)
         self.assertTrue((ROOT / "MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch").is_file())
 
+    def test_rj45_module_boundaries(self):
+        sheet = read(ROOT / "rj45_remotes.kicad_sch")
+        units = [sheet[a:b] for a,b in spans(sheet)
+                 if re.match(r'\(symbol\s', sheet[a:b])
+                 and '(lib_id "Diploma_Custom:KLS12_108_1x4")' in sheet[a:b]]
+        self.assertEqual(len(units), 4)
+        self.assertEqual({re.search(r'\(unit\s+(\d+)\)', u).group(1) for u in units}, {"1","2","3","4"})
+        for unit in units:
+            self.assertIn('(property "Reference" "J2"', unit)
+        pins = [p for u in units for p in re.findall(r'\(pin\s+"([^"]+)"', u)]
+        fp = read(LIB / "KLS12_108_1x4_52pin_candidate.kicad_mod")
+        self.assertEqual(len(pins), 52)
+        self.assertEqual(set(pins), set(pad_names(fp)))
+        remote = read(LIB / "RJ45_single_9pin_candidate.kicad_mod")
+        symbol = find_instance(read(ROOT / "remote_sensor_node.kicad_sch"), "J6")
+        self.assertIn("Diploma_Electrical:RJ45_single_9pin_candidate", symbol)
+        self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', symbol)), set(pad_names(remote)) - {""})
+        self.assertEqual(set(pad_names(remote)) - {""}, {str(i) for i in range(1,9)} | {"SH"})
+
 if __name__ == "__main__":
     unittest.main()

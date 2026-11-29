@@ -5,7 +5,7 @@
 	(uuid "6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16")
 	(paper "A4")
 	(lib_symbols
-		(symbol "Connector:8P8C_Shielded"
+		(symbol "Diploma_Custom:RJ45_Shielded_Direct"
 			(pin_names
 				(offset 1.016)
 			)
@@ -25,7 +25,7 @@
 					(justify right)
 				)
 			)
-			(property "Value" "8P8C_Shielded"
+			(property "Value" "RJ45 direct shielded"
 				(at 2.54 13.97 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -36,7 +36,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:RJ45_single_9pin_candidate"
 				(at 0 0.635 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -91,7 +91,7 @@
 					)
 				)
 			)
-			(symbol "8P8C_Shielded_0_1"
+			(symbol "RJ45_Shielded_Direct_0_1"
 				(polyline
 					(pts
 						(xy -6.35 1.905) (xy -5.08 1.905) (xy -5.08 1.905)
@@ -214,7 +214,7 @@
 					)
 				)
 			)
-			(symbol "8P8C_Shielded_1_1"
+			(symbol "RJ45_Shielded_Direct_1_1"
 				(pin passive line
 					(at 10.16 -7.62 180)
 					(length 2.54)
@@ -6551,7 +6551,7 @@
 	)
 	
 	(symbol
-		(lib_id "Connector:8P8C_Shielded")
+		(lib_id "Diploma_Custom:RJ45_Shielded_Direct")
 		(at 27.94 38.1 0)
 		(unit 1)
 		(body_style 1)
@@ -6572,7 +6572,7 @@
 				)
 			)
 		)
-		(property "Value" "8P8C_Shielded"
+		(property "Value" "RJ45 direct shielded"
 			(at 27.94 22.86 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6582,7 +6582,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:RJ45_single_9pin_candidate"
 			(at 27.94 37.465 90)
 			(hide yes)
 			(show_name no)
