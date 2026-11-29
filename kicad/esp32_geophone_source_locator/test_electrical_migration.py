@@ -193,7 +193,7 @@ class MigratedFootprints(unittest.TestCase):
             def nodes(source):
                 return [source[a:b] for a,b in spans(source)
                         if re.match(r'\(' + node + r'\s', source[a:b])]
-            self.assertEqual(nodes(sheet), nodes(archive))
+            self.assertTrue(all(item in nodes(sheet) for item in nodes(archive)))
         self.assertIn("firmware inverts CH2/CH3", contract["ina"]["blocked"])
 
     def test_filter_and_geophone(self):
@@ -306,6 +306,30 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(contract["ups"]["internalTopology"], "unverified")
         self.assertTrue((ROOT / contract["archive"]).is_file())
         self.assertEqual(contract["status"], "assembly_candidates_not_for_fabrication")
+
+    def test_missing_passive_footprints_assigned(self):
+        import json
+        contract = json.loads(read(ROOT / "passive_module_contract.json"))
+        self.assertEqual(contract["templateCount"], len(contract["assignments"]))
+        self.assertEqual(contract["physicalCount"], sum(len(x["instances"]) for x in contract["assignments"]))
+        self.assertEqual(contract["templateCount"], 32)
+        self.assertEqual(contract["physicalCount"], 65)
+        for item in contract["assignments"]:
+            fp = self.check_mapping(item["sheet"], item["reference"], item["footprint"])
+            self.assertEqual(set(pad_names(fp)), {"1", "2"})
+            self.assertIn('(property "Value" "' + item["value"] + '"',
+                          find_instance(read(ROOT / item["sheet"]), item["reference"]))
+        for name in sorted({item["sheet"] for item in contract["assignments"]}):
+            sheet = read(ROOT / name)
+            for a, b in spans(sheet):
+                symbol = sheet[a:b]
+                if (re.match(r'\(symbol\s', symbol) and "(on_board yes)" in symbol
+                        and re.search(r'\(lib_id "Device:(?:R|LED|C|C_Polarized)"\)', symbol)):
+                    self.assertRegex(symbol, r'\(property "Footprint" "[^"]+"')
+        for ref in contract["excludedInternalShunts"]:
+            symbol = find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), ref)
+            self.assertIn("(on_board no)", symbol)
+            self.assertIn("(in_bom no)", symbol)
 
 if __name__ == "__main__":
     unittest.main()

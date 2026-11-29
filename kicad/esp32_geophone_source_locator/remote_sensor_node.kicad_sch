@@ -4200,7 +4200,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 156.21 43.688 90)
 			(hide yes)
 			(show_name no)
@@ -4393,7 +4393,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 156.21 52.578 90)
 			(hide yes)
 			(show_name no)
@@ -4489,7 +4489,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:LED_D5_2pin_candidate"
 			(at 148.59 60.96 0)
 			(hide yes)
 			(show_name no)
@@ -4596,7 +4596,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:LED_D5_2pin_candidate"
 			(at 148.59 69.85 0)
 			(hide yes)
 			(show_name no)
@@ -4800,7 +4800,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 60.96 44.958 90)
 			(hide yes)
 			(show_name no)
@@ -4896,7 +4896,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:LED_D5_2pin_candidate"
 			(at 148.59 50.8 0)
 			(hide yes)
 			(show_name no)
@@ -5003,7 +5003,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 156.21 62.738 90)
 			(hide yes)
 			(show_name no)
@@ -5196,7 +5196,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 60.96 34.798 90)
 			(hide yes)
 			(show_name no)
@@ -6411,7 +6411,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 257.81 127.508 90)
 			(hide yes)
 			(show_name no)
@@ -6507,7 +6507,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 156.21 71.628 90)
 			(hide yes)
 			(show_name no)
@@ -6721,7 +6721,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:LED_D5_2pin_candidate"
 			(at 148.59 41.91 0)
 			(hide yes)
 			(show_name no)

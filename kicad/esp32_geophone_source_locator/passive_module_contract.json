@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "status": "assigned_candidates_not_for_fabrication",
+  "sourceLicense": "KiCad library CC-BY-SA-4.0 with library exception; 3dmodels/LICENSE-KICAD.md",
+  "packages": [
+    {
+      "key": "LED",
+      "name": "LED_D5_2pin_candidate",
+      "dir": "LED_THT",
+      "up": "LED_D5.0mm",
+      "model": "LED_D5_candidate",
+      "footprintBlob": "f43d32e29e45454a9a0f99b8834179ac9f42d403",
+      "modelBlob": "fa757a490e7bad27ec60e670bc0558d4219c48a7",
+      "pitch": 2.54,
+      "size": 1.8,
+      "drill": 0.9,
+      "shape1": "rect",
+      "shape2": "circle",
+      "diameter": 5,
+      "notes": "External LED; pad 1 cathode, package and lens color provisional",
+      "footprintSource": "https://github.com/KiCad/kicad-footprints/blob/master/LED_THT.pretty/LED_D5.0mm.kicad_mod",
+      "modelSource": "https://github.com/KiCad/kicad-packages3D/blob/master/LED_THT.3dshapes/LED_D5.0mm.step",
+      "modelPath": "3dmodels/passives/LED_D5_candidate.step"
+    },
+    {
+      "key": "R",
+      "name": "R_DIN0207_P7.62_candidate",
+      "dir": "Resistor_THT",
+      "up": "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "model": "R_Axial_025W_candidate",
+      "footprintBlob": "146d32eb1a0008cd76a090869545f9605346be04",
+      "modelBlob": "f31415efa62ff6d784504815923d1bfe8e2cdaf0",
+      "pitch": 7.62,
+      "size": 1.6,
+      "drill": 0.8,
+      "shape1": "circle",
+      "shape2": "oval",
+      "diameter": 0,
+      "notes": "Generic axial package; power rating and actual dimensions unverified",
+      "footprintSource": "https://github.com/KiCad/kicad-footprints/blob/master/Resistor_THT.pretty/R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal.kicad_mod",
+      "modelSource": "https://github.com/KiCad/kicad-packages3D/blob/master/Resistor_THT.3dshapes/R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal.step",
+      "modelPath": "3dmodels/passives/R_Axial_025W_candidate.step"
+    },
+    {
+      "key": "C",
+      "name": "C_0805_candidate",
+      "dir": "Capacitor_SMD",
+      "up": "C_0805_2012Metric",
+      "model": "C_0805_sample",
+      "footprintBlob": "009be1971362a32851cf31438cd3f6d701a9560b",
+      "modelBlob": "f6167ad807a7d5036a6c55ae86e5749114f82ec2",
+      "pitch": 1.9,
+      "size": 1,
+      "drill": 0,
+      "shape1": "roundrect",
+      "shape2": "roundrect",
+      "diameter": 0,
+      "notes": "0805 candidate; voltage and capacitance derating unverified",
+      "footprintSource": "https://github.com/KiCad/kicad-footprints/blob/master/Capacitor_SMD.pretty/C_0805_2012Metric.kicad_mod",
+      "modelSource": "https://github.com/KiCad/kicad-packages3D/blob/master/Capacitor_SMD.3dshapes/C_0805_2012Metric.step",
+      "modelPath": "3dmodels/passives/C_0805_sample.step"
+    },
+    {
+      "key": "CP10",
+      "name": "CP_Radial_D6.3_P2.5_candidate",
+      "dir": "Capacitor_THT",
+      "up": "CP_Radial_D6.3mm_P2.50mm",
+      "model": "CP_Radial_D6.3mm_P2.50mm",
+      "footprintBlob": "06ada4958e0513a190d45b77055709a33871e8c1",
+      "modelBlob": "631b69fd261445f516f34ef55a5a5b6cdefebbf0",
+      "pitch": 2.5,
+      "size": 1.6,
+      "drill": 0.8,
+      "shape1": "rect",
+      "shape2": "circle",
+      "diameter": 6.3,
+      "notes": "10uF radial candidate; pad 1 positive, voltage and height unverified",
+      "footprintSource": "https://github.com/KiCad/kicad-footprints/blob/master/Capacitor_THT.pretty/CP_Radial_D6.3mm_P2.50mm.kicad_mod",
+      "modelSource": "https://github.com/KiCad/kicad-packages3D/blob/master/Capacitor_THT.3dshapes/CP_Radial_D6.3mm_P2.50mm.step",
+      "modelPath": "3dmodels/passives/CP_Radial_D6.3mm_P2.50mm.step"
+    },
+    {
+      "key": "CP220",
+      "name": "CP_Radial_D8_P3.5_candidate",
+      "dir": "Capacitor_THT",
+      "up": "CP_Radial_D8.0mm_P3.50mm",
+      "model": "CP_Radial_D8.0mm_P3.50mm",
+      "footprintBlob": "d74c1f3b732322058f0569cad7e6d2ac0dee7935",
+      "modelBlob": "75b5699a716afa623ba60e6ac784f7df4b369a43",
+      "pitch": 3.5,
+      "size": 1.6,
+      "drill": 0.8,
+      "shape1": "rect",
+      "shape2": "circle",
+      "diameter": 8,
+      "notes": "220uF radial candidate; pad 1 positive, voltage and height unverified",
+      "footprintSource": "https://github.com/KiCad/kicad-footprints/blob/master/Capacitor_THT.pretty/CP_Radial_D8.0mm_P3.50mm.kicad_mod",
+      "modelSource": "https://github.com/KiCad/kicad-packages3D/blob/master/Capacitor_THT.3dshapes/CP_Radial_D8.0mm_P3.50mm.step",
+      "modelPath": "3dmodels/passives/CP_Radial_D8.0mm_P3.50mm.step"
+    }
+  ],
+  "assignments": [
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "D203",
+      "instances": [
+        "D203"
+      ],
+      "value": "LED_GREEN",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "R203",
+      "instances": [
+        "R203"
+      ],
+      "value": "330",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "D202",
+      "instances": [
+        "D202"
+      ],
+      "value": "LED_YELLOW",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "R202",
+      "instances": [
+        "R202"
+      ],
+      "value": "330",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "D201",
+      "instances": [
+        "D201"
+      ],
+      "value": "LED_RED",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "R201",
+      "instances": [
+        "R201"
+      ],
+      "value": "330",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "R7",
+      "instances": [
+        "R7"
+      ],
+      "value": "10k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "ESP32-S3 MAIN.kicad_sch",
+      "reference": "C301",
+      "instances": [
+        "C301"
+      ],
+      "value": "220u",
+      "footprint": "CP_Radial_D8_P3.5_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "MAIN_PERIPHERALS_POWER.kicad_sch",
+      "reference": "R206",
+      "instances": [
+        "R206"
+      ],
+      "value": "20k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "MAIN_PERIPHERALS_POWER.kicad_sch",
+      "reference": "R205",
+      "instances": [
+        "R205"
+      ],
+      "value": "10k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "AD7606_ADC.kicad_sch",
+      "reference": "C8",
+      "instances": [
+        "C8"
+      ],
+      "value": "100n",
+      "footprint": "C_0805_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "AD7606_ADC.kicad_sch",
+      "reference": "C16",
+      "instances": [
+        "C16"
+      ],
+      "value": "10u",
+      "footprint": "C_0805_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "AD7606_ADC.kicad_sch",
+      "reference": "C9",
+      "instances": [
+        "C9"
+      ],
+      "value": "10u polarized",
+      "footprint": "CP_Radial_D6.3_P2.5_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "geophone_preamps.kicad_sch",
+      "reference": "RPOWER3",
+      "instances": [
+        "RPOWER3"
+      ],
+      "value": "10",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "geophone_preamps.kicad_sch",
+      "reference": "RPOWER2",
+      "instances": [
+        "RPOWER2"
+      ],
+      "value": "10",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "geophone_preamps.kicad_sch",
+      "reference": "RPOWER1",
+      "instances": [
+        "RPOWER1"
+      ],
+      "value": "10",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "geophone_preamps.kicad_sch",
+      "reference": "R308",
+      "instances": [
+        "R308"
+      ],
+      "value": "10",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "rj45_remotes.kicad_sch",
+      "reference": "R323",
+      "instances": [
+        "R323"
+      ],
+      "value": "5 k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "rj45_remotes.kicad_sch",
+      "reference": "R322",
+      "instances": [
+        "R322"
+      ],
+      "value": "5 k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "rj45_remotes.kicad_sch",
+      "reference": "R8",
+      "instances": [
+        "R8"
+      ],
+      "value": "10 k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "rj45_remotes.kicad_sch",
+      "reference": "C19",
+      "instances": [
+        "C19"
+      ],
+      "value": "100 n",
+      "footprint": "C_0805_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "D2",
+      "instances": [
+        "D2",
+        "D2002",
+        "D3002",
+        "D4002"
+      ],
+      "value": "LED",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R12",
+      "instances": [
+        "R12",
+        "R2012",
+        "R3012",
+        "R4012"
+      ],
+      "value": "1000",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R14",
+      "instances": [
+        "R14",
+        "R2014",
+        "R3014",
+        "R4014"
+      ],
+      "value": "270",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R13",
+      "instances": [
+        "R13",
+        "R2013",
+        "R3013",
+        "R4013"
+      ],
+      "value": "3.3 k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R11",
+      "instances": [
+        "R11",
+        "R2011",
+        "R3011",
+        "R4011"
+      ],
+      "value": "300",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "D3",
+      "instances": [
+        "D3",
+        "D2003",
+        "D3003",
+        "D4003"
+      ],
+      "value": "LED",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R15",
+      "instances": [
+        "R15",
+        "R2015",
+        "R3015",
+        "R4015"
+      ],
+      "value": "3.3 k",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "D5",
+      "instances": [
+        "D5",
+        "D2005",
+        "D3005",
+        "D4005"
+      ],
+      "value": "LED",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "D4",
+      "instances": [
+        "D4",
+        "D2004",
+        "D3004",
+        "D4004"
+      ],
+      "value": "LED",
+      "footprint": "LED_D5_2pin_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R10",
+      "instances": [
+        "R10",
+        "R2010",
+        "R3010",
+        "R4010"
+      ],
+      "value": "300",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    },
+    {
+      "sheet": "remote_sensor_node.kicad_sch",
+      "reference": "R9",
+      "instances": [
+        "R9",
+        "R2009",
+        "R3009",
+        "R4009"
+      ],
+      "value": "300",
+      "footprint": "R_DIN0207_P7.62_candidate",
+      "packageStatus": "candidate_unverified"
+    }
+  ],
+  "templateCount": 32,
+  "physicalCount": 65,
+  "excludedInternalShunts": [
+    "R1",
+    "R2",
+    "R103"
+  ],
+  "assumptions": [
+    "Existing nonempty footprint fields untouched.",
+    "Nominal 10 ohm preamp series resistor power rating remains unverified; generic DIN0207 does not establish power suitability.",
+    "Electrolytic diameter, height, voltage rating, lead pitch and installation orientation require measurement."
+  ]
+}
