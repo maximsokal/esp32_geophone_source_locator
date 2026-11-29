@@ -1,0 +1,107 @@
+"""Static checks for migrated module footprints; not a KiCad ERC/DRC substitute."""
+import re
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from activate_vendor_models import spans
+
+ROOT = Path(__file__).resolve().parent
+LIB = ROOT / "Diploma_Electrical.pretty"
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def find_instance(sheet, reference):
+    nodes = [sheet[a:b] for a, b in spans(sheet)]
+    matches = [node for node in nodes if re.match(r'\(symbol\s', node)
+               and re.search(r'\(property\s+"Reference"\s+"' + re.escape(reference) + '"', node)]
+    if len(matches) != 1:
+        raise ValueError("Expected one instance: " + reference)
+    return matches[0]
+
+
+def pad_names(footprint):
+    return re.findall(r'\(pad\s+"([^"]+)"', footprint)
+
+
+class MigratedFootprints(unittest.TestCase):
+    def check_mapping(self, sheet_name, ref, name):
+        symbol = find_instance(read(ROOT / sheet_name), ref)
+        footprint = read(LIB / (name + ".kicad_mod"))
+        self.assertIn('(property "Footprint" "Diploma_Electrical:' + name + '"', symbol)
+        self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', symbol)), set(pad_names(footprint)))
+        self.assertNotIn("board_only", footprint)
+        paths = re.findall(r'\(model\s+"\$\{KIPRJMOD\}/([^"]+)"', footprint)
+        self.assertTrue(paths)
+        for path in paths:
+            self.assertTrue((ROOT / path).is_file(), path)
+        return footprint
+
+    def test_esp32(self):
+        derived = self.check_mapping("ESP32-S3 MAIN.kicad_sch", "U22", "ESP32_S3_DevKitC")
+        original = read(ROOT / "PCM_Espressif.pretty/ESP32-S3-DevKitC.kicad_mod")
+        self.assertEqual(re.findall(r'\(pad[^\n]+', derived), re.findall(r'\(pad[^\n]+', original))
+        self.assertEqual(len(pad_names(derived)), 44)
+
+    def test_pololu(self):
+        footprint = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U302", "Pololu_2808_LV")
+        self.assertEqual(Counter(pad_names(footprint)), Counter(VIN=2, VOUT=2, GND=4, ON=1, OFF=1, CTRL=1, A=1, B=1))
+        pads = re.findall(r'\(pad\s+"([^"]+)"\s+thru_hole\s+\w+\s+\(at\s+([-\d.]+)\s+([-\d.]+)\)', footprint)
+        expected = {}
+        for x, names in [(-6.35, ["VIN","VIN","GND","GND","ON","OFF","CTRL"]),
+                         (6.35, ["VOUT","VOUT","GND","GND","B","A"])]:
+            for i, name in enumerate(names):
+                expected[(x, round(-7.62 + i * 2.54, 2))] = name
+        self.assertEqual({(float(x),float(y)): name for name,x,y in pads}, expected)
+
+
+    def test_xiao_candidates(self):
+        import json
+        contract = json.loads(read(ROOT / "xiao_module_pin_contract.json"))
+        for kind, count in [("DIP", 14), ("SMD", 34)]:
+            fp = read(LIB / ("XIAO_nRF54L15_" + kind + ".kicad_mod"))
+            self.assertEqual(set(pad_names(fp)), {str(i) for i in range(1, count + 1)})
+            self.assertEqual(len(pad_names(fp)), 28 if kind == "DIP" else 34)
+            paths = re.findall(r'\(model\s+"\$\{KIPRJMOD\}/([^"]+)"', fp)
+            self.assertEqual(paths, ["3dmodels/controllers/XIAO_nRF54L15.step"])
+            self.assertTrue((ROOT / paths[0]).is_file())
+            self.assertNotIn("AMZPATH", fp)
+        sheet = read(ROOT / "remote_sensor_node.kicad_sch")
+        symbol = find_instance(sheet, "U301")
+        symbol_pins = set(re.findall(r'\(pin\s+"([^"]+)"', symbol))
+        self.assertEqual(symbol_pins, set(contract["physical"]["smdPins"]))
+        self.assertEqual(symbol_pins, set(contract["schematic"]["pins"]))
+        self.assertIn('(property "Footprint" "Diploma_Electrical:XIAO_nRF54L15_SMD"', symbol)
+        rf = find_instance(sheet, "X302")
+        self.assertIn('(on_board no)', rf)
+        self.assertIn('(in_bom no)', rf)
+        self.assertEqual(re.findall(r'\(pin\s+"([^"]+)"', rf), ["Ext_Antenna"])
+        self.assertEqual(contract["status"], "assigned_smd_pending_kicad_validation")
+        self.assertIn('D9/P2.04/SPI_MISO', sheet)
+        self.assertNotIn('D9/P2.02/SPI_MISO', sheet)
+        self.assertNotIn('D9/P2.02/SPI_MISO', read(ROOT / "Diploma_Custom.kicad_sym"))
+
+
+    def test_pocketbeagle_single_module(self):
+        sheet = read(ROOT / "PocketBeagle2_A1.kicad_sch")
+        units = [sheet[a:b] for a, b in spans(sheet)
+                 if re.match(r'\(symbol\s', sheet[a:b])
+                 and '(lib_id "Diploma_PB2:PB2_A1_Module")' in sheet[a:b]]
+        self.assertEqual(len(units), 2)
+        self.assertEqual({re.search(r'\(unit\s+(\d+)\)', u).group(1) for u in units}, {"1", "2"})
+        for unit in units:
+            self.assertIn('(property "Reference" "J101"', unit)
+            self.assertIn('(on_board yes)', unit)
+            self.assertIn('(property "Footprint" "Diploma_Electrical:PocketBeagle2_A1_72pin_candidate"', unit)
+        pins = [pin for unit in units for pin in re.findall(r'\(pin\s+"([^"]+)"', unit)]
+        footprint = read(LIB / "PocketBeagle2_A1_72pin_candidate.kicad_mod")
+        self.assertEqual(len(pins), 72)
+        self.assertEqual(len(set(pins)), 72)
+        self.assertEqual(set(pins), set(pad_names(footprint)))
+        self.assertIn("PocketBeagle2_EVT.stp", footprint)
+
+if __name__ == "__main__":
+    unittest.main()
