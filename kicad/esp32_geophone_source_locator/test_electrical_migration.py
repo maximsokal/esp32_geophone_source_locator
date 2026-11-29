@@ -224,5 +224,36 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', symbol)), set(pad_names(remote)) - {""})
         self.assertEqual(set(pad_names(remote)) - {""}, {str(i) for i in range(1,9)} | {"SH"})
 
+    def test_four_remote_signal_hierarchy(self):
+        import json
+        contract = json.loads(read(ROOT / "rj45_module_contract.json"))
+        parent = read(ROOT / "rj45_remotes.kicad_sch")
+        child = read(ROOT / "remote_sensor_node.kicad_sch")
+        sheets = [parent[a:b] for a,b in spans(parent)
+                  if re.match(r'\(sheet\s', parent[a:b])]
+        self.assertEqual(len(sheets), 4)
+        self.assertEqual(set(re.findall(r'\(hierarchical_label "([^"]+)"', child)),
+                         {"GEO_P", "GEO_N", "TCAx_SCL", "TCAx_SDA"})
+        self.assertNotIn('(global_label "GEO', child)
+        self.assertEqual(contract["harnessStatus"], "unverified_conflict_do_not_energize")
+        refs = []
+        symbols = [child[a:b] for a,b in spans(child)
+                   if re.match(r'\(symbol\s', child[a:b])]
+        self.assertEqual(len(symbols), 32)
+        for entry in contract["remoteHierarchy"]["instances"]:
+            sheet, = [s for s in sheets if '(uuid "' + entry["uuid"] + '")' in s]
+            self.assertIn('(property "Sheetname" "' + entry["name"] + '"', sheet)
+            self.assertIn('(page "' + str(entry["page"]) + '")', sheet)
+            self.assertEqual(set(re.findall(r'\(pin "([^"]+)"', sheet)), set(entry["signals"]))
+            for net in entry["signals"].values():
+                self.assertGreaterEqual(len(re.findall(r'\((?:global_label|label) "' + net + '"', parent)), 2)
+            for symbol in symbols:
+                matches = re.findall(r'\(path "[^"]*/' + entry["uuid"] +
+                                     r'"\s*\(reference "([^"]+)"\)', symbol)
+                self.assertTrue(matches)
+                refs.append(matches[0])
+        self.assertEqual(len(refs), len(set(refs)))
+        self.assertEqual(len(refs), 128)
+
 if __name__ == "__main__":
     unittest.main()

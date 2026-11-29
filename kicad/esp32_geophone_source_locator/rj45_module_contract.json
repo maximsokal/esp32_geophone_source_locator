@@ -673,5 +673,78 @@
     "8": "G+"
   },
   "status": "assigned_geometry_candidates",
-  "notForFabrication": true
+  "notForFabrication": true,
+  "harnessStatus": "unverified_conflict_do_not_energize",
+  "observedSchematicPins": {
+    "main": {
+      "1": "SYS_5V_SW",
+      "2": "+3.3V",
+      "3": "GND",
+      "4": "GND",
+      "5": "TCAx_SCL",
+      "6": "TCAx_SDA",
+      "7": "GEOx_N",
+      "8": "GEOx_P"
+    },
+    "remote": {
+      "1": "REMOTE_5V",
+      "2": "NC",
+      "3": "REMOTE_GND",
+      "4": "REMOTE_GND",
+      "5": "TCAx_SCL",
+      "6": "TCAx_SDA",
+      "7": "GEO_N",
+      "8": "GEO_P"
+    }
+  },
+  "remoteHierarchy": {
+    "status": "four_signal_instances_power_unresolved",
+    "template": "remote_sensor_node.kicad_sch",
+    "instances": [
+      {
+        "name": "REMOTE_1",
+        "uuid": "06433963-dfa5-450f-a917-bf170d3bb840",
+        "page": 7,
+        "signals": {
+          "GEO_P": "GEO1_P",
+          "GEO_N": "GEO1_N",
+          "TCAx_SCL": "TCA0_SCL",
+          "TCAx_SDA": "TCA0_SDA"
+        }
+      },
+      {
+        "name": "REMOTE_2",
+        "uuid": "a1b73100-4e68-4ed2-9aa1-000000000002",
+        "page": 9,
+        "signals": {
+          "GEO_P": "GEO2_P",
+          "GEO_N": "GEO2_N",
+          "TCAx_SCL": "TCA1_SCL",
+          "TCAx_SDA": "TCA1_SDA"
+        }
+      },
+      {
+        "name": "REMOTE_3",
+        "uuid": "a1b73100-4e68-4ed2-9aa1-000000000003",
+        "page": 10,
+        "signals": {
+          "GEO_P": "GEO3_P",
+          "GEO_N": "GEO3_N",
+          "TCAx_SCL": "TCA2_SCL",
+          "TCAx_SDA": "TCA2_SDA"
+        }
+      },
+      {
+        "name": "REMOTE_4",
+        "uuid": "a1b73100-4e68-4ed2-9aa1-000000000004",
+        "page": 11,
+        "signals": {
+          "GEO_P": "GEO4_P",
+          "GEO_N": "GEO4_N",
+          "TCAx_SCL": "TCA3_SCL",
+          "TCAx_SDA": "TCA3_SDA"
+        }
+      }
+    ]
+  }
 }
