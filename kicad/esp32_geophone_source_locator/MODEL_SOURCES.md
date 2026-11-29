@@ -51,3 +51,21 @@ Added unmodified official KiCad STEP models with upstream blob IDs and license: 
 ## Original vendor STEP handoff
 
 See [local STEP instructions](3dmodels/vendor/README.md). Generated fallbacks remain intact until activation. ESP32 base retains 54 bodies without three RF placeholders. EVT is approved for visual use, not exact A1 fit. Initial offsets are provisional.
+
+## Connector accessories
+
+Added 7 original KiCad male/female 2.54 mm connector STEP files with upstream source SHA and license in manifest. Catalog sample row; not asserted installed quantities.
+
+## Removable storage and geophone
+
+Added separate full-size SD and microSD cards with standardized overall dimensions; contacts and notches approximate. Replaced bare geophone cylinder with a seven-body model of can, cap, terminal insulator and contacts (four existing placements use it). No additional fitted media count asserted. U304 is the existing LC EMI filter; a separate RC filter is not identified in the approved schematic.
+
+## Photo-based module corrections
+
+GY-BMI160 now has 7+5 pads and two approximate holes; KS0466 now has one isolated key plus four navigation keys and four 3mm holes. The actual PCB mounting locations are not measured. Source photographs and dimensions are recorded in the manifest.
+
+Added official 2x18 male/female and 1x22 female STEP connector samples (PocketBeagle/DevKit connector lengths); actual fitted part heights still unverified.
+
+## Remaining requested assemblies
+
+Reconstructed six-pin barometer board, LC filter, full-size SD reader and ILI9341 display from product photos or dimension drawing. Display uses MSP2806 reference mechanical dimensions; installed variant and connector detail require verification. U304 is a power-filter module represented by LC candidate; no separate RC assembly identified. Cards and connector samples are separate catalog items. No routing or schematic edits.
