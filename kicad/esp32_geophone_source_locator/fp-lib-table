@@ -2,4 +2,5 @@
   (version 7)
   (lib (name "PCM_Espressif")(type "KiCad")(uri "${KIPRJMOD}/PCM_Espressif.pretty")(options "")(descr "Espressif official ESP32-S3 DevKitC footprint"))
   (lib (name "Diploma_Footprints")(type "KiCad")(uri "${KIPRJMOD}/Diploma_Footprints.pretty")(options "")(descr "Mechanical catalog footprints, not electrical land patterns"))
+  (lib (name "Diploma_Electrical")(type "KiCad")(uri "${KIPRJMOD}/Diploma_Electrical.pretty")(options "")(descr "Electrical module footprints with local 3D models"))
 )

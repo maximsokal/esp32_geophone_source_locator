@@ -1,0 +1,7 @@
+# Stage 1: electrical footprint migration (partial)
+
+The existing project PCB is still the mechanical catalog, not an electrically synchronized assembly. Do not use it for fabrication. The exact catalog snapshot at 4cdacc0d39a8337581037013cf16901077d61aae is retained as `mechanical_catalog.kicad_pcb` in this directory; its local model paths remain valid. Existing catalog scripts still target the original project PCB until the migration is complete.
+
+U22 now uses `Diploma_Electrical:ESP32_S3_DevKitC`, derived from the unchanged Espressif footprint `PCM_Espressif.pretty/ESP32-S3-DevKitC.kicad_mod`. Its 44 pad definitions are retained byte-for-byte. The two active 3D model offsets are translated from the existing catalog frame to the electrical pad origin: X +11.43 mm, Y -30.84864 mm, Z unchanged. Y is up in the model frame and down in PCB coordinates. The recipe's 44 contact centers match the original pad centers; this is not a physical measurement or a rendered STEP alignment test. The WROOM offset is inherited from the existing catalog. See the upstream license in the original library and the copied license in the derived library.
+
+The schematic symbol library and cached U22 symbol footprint fields are updated without changing wiring, UUIDs or pin definitions. Full KiCad 10 ERC, schematic parity, F8 import and 3D rendering remain required. No other module footprint is migrated in this change. Do not interpret a catalog validation PASS as electrical parity.
