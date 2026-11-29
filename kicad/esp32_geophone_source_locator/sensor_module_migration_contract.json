@@ -113,7 +113,7 @@
   },
   "ina": {
     "reference": "U21",
-    "status": "candidate_not_assigned",
+    "status": "assigned_black_board_candidate_pending_hardware",
     "pads": [
       {
         "name": "GND",
@@ -167,7 +167,143 @@
       }
     ],
     "source": "https://store.nerokas.co.ke/SKU-3860",
-    "blocked": "Actual INA3221 module revision, channel isolation, terminal/extra header order and onboard shunts not confirmed. Do not substitute candidate for QFN schematic yet."
+    "blocked": "Physical revision, channel independence, VPU connection and geometry unverified; firmware inverts CH2/CH3 but schematic does not. Not for fabrication or energizing based on drawing.",
+    "previousCandidate": "INA3221_10terminal_candidate",
+    "activeFootprint": "INA3221_Black_Board_15terminal_candidate",
+    "archive": "MAIN_PERIPHERALS_POWER_before_ina_module.kicad_sch",
+    "pinMap": {
+      "1": "CH3-",
+      "2": "CH3+",
+      "3": "GND",
+      "4": "VS",
+      "6": "SCL",
+      "7": "SDA",
+      "8": "WAR",
+      "9": "CRI",
+      "10": "PV",
+      "11": "CH1-",
+      "12": "CH1+",
+      "13": "TC",
+      "14": "CH2-",
+      "15": "CH2+",
+      "16": "VPU"
+    },
+    "internalShunts": [
+      "R1",
+      "R2",
+      "R103"
+    ],
+    "activePads": [
+      {
+        "name": "CH1+",
+        "x": 11,
+        "y": 9.25
+      },
+      {
+        "name": "CH1-",
+        "x": 11,
+        "y": 12.75
+      },
+      {
+        "name": "CH2+",
+        "x": 11,
+        "y": -1.75
+      },
+      {
+        "name": "CH2-",
+        "x": 11,
+        "y": 1.75
+      },
+      {
+        "name": "CH3+",
+        "x": 11,
+        "y": -12.75
+      },
+      {
+        "name": "CH3-",
+        "x": 11,
+        "y": -9.25
+      },
+      {
+        "name": "VS",
+        "x": -12,
+        "y": -8.89
+      },
+      {
+        "name": "GND",
+        "x": -12,
+        "y": -6.35
+      },
+      {
+        "name": "SCL",
+        "x": -12,
+        "y": -3.81
+      },
+      {
+        "name": "SDA",
+        "x": -12,
+        "y": -1.27
+      },
+      {
+        "name": "PV",
+        "x": -12,
+        "y": 1.27
+      },
+      {
+        "name": "CRI",
+        "x": -12,
+        "y": 3.81
+      },
+      {
+        "name": "WAR",
+        "x": -12,
+        "y": 6.35
+      },
+      {
+        "name": "TC",
+        "x": -12,
+        "y": 8.89
+      },
+      {
+        "name": "VPU",
+        "x": -5.08,
+        "y": -16.5
+      },
+      {
+        "name": "GND",
+        "x": 0,
+        "y": -16.5
+      },
+      {
+        "name": "GND",
+        "x": 5.08,
+        "y": -16.5
+      }
+    ],
+    "modelPath": "3dmodels/power/INA3221_MCU3221_candidate.step",
+    "schematicNets": {
+      "CH1+": "CH1_power_sense_in",
+      "CH1-": "CH1_power_sense_out",
+      "CH2+": "SYS_5V_SW",
+      "CH2-": "ESP32_5V",
+      "CH3+": "FILTER_5V_in",
+      "CH3-": "AD7606_5V",
+      "VS": "+3.3V",
+      "VPU": "+3.3V",
+      "GND": "GND",
+      "SDA": "I2C_SDA",
+      "SCL": "I2C_SCL",
+      "PV": "NC",
+      "CRI": "NC",
+      "WAR": "NC",
+      "TC": "NC"
+    },
+    "sources": [
+      "https://kosmodrom.ua/strumovimiryuvalna-mikroshema/ina3221-black-board-2.html",
+      "https://www.smdx.ru/ina3221-black",
+      "https://done.land/components/power/measuringcurrent/viashunt/ina3221/",
+      "https://www.ti.com/product/INA3221"
+    ]
   },
   "geometry": "Existing generated STEP contact centers; row orientation, drill/land sizes and actual mounting remain provisional."
 }

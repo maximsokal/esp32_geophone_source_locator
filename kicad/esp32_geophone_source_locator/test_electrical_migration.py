@@ -176,8 +176,25 @@ class MigratedFootprints(unittest.TestCase):
                 self.assertIn('Diploma_Electrical:' + fp_name, inst)
         ina = read(LIB / "INA3221_10terminal_candidate.kicad_mod")
         self.assertEqual(set(pad_names(ina)), {p["name"] for p in contract["ina"]["pads"]})
-        self.assertEqual(contract["ina"]["status"], "candidate_not_assigned")
-        self.assertNotIn("Diploma_Electrical:INA3221_10terminal_candidate", find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), "U21"))
+        self.assertEqual(contract["ina"]["status"], "assigned_black_board_candidate_pending_hardware")
+        module = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U21",
+                                    contract["ina"]["activeFootprint"])
+        self.assertEqual(set(pad_names(module)), set(contract["ina"]["pinMap"].values()))
+        self.assertEqual(len(pad_names(module)), 17)
+        self.assertEqual(Counter(pad_names(module))["GND"], 3)
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        archive = read(ROOT / contract["ina"]["archive"])
+        for ref in contract["ina"]["internalShunts"]:
+            inst = find_instance(sheet, ref)
+            self.assertIn("(on_board no)", inst)
+            self.assertIn("(in_bom no)", inst)
+            self.assertIn('(property "Value" "0.1"', inst)
+        for node in ("wire", "junction", "no_connect"):
+            def nodes(source):
+                return [source[a:b] for a,b in spans(source)
+                        if re.match(r'\(' + node + r'\s', source[a:b])]
+            self.assertEqual(nodes(sheet), nodes(archive))
+        self.assertIn("firmware inverts CH2/CH3", contract["ina"]["blocked"])
 
     def test_filter_and_geophone(self):
         self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
