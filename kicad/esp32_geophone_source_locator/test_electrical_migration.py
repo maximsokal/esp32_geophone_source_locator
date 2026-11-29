@@ -195,5 +195,15 @@ class MigratedFootprints(unittest.TestCase):
         for name in ("T_CLK","T_CS","T_DIN","T_DO","T_IRQ"):
             self.assertIn('(name "' + name + '"', sheet)
 
+    def test_ks0466_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U306", "KS0466_3pin_candidate")
+        self.assertEqual(set(pad_names(fp)), {"S","V","G"})
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        for ref in ["SW8","SW9","SW10","SW11","SW12","R28","R19","R18","R17","R16"]:
+            self.assertNotIn('(property "Reference" "' + ref + '"', sheet)
+        find_instance(sheet, "SW13")
+        self.assertIn('(global_label "KEYPAD_ADC"', sheet)
+        self.assertTrue((ROOT / "MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch").is_file())
+
 if __name__ == "__main__":
     unittest.main()

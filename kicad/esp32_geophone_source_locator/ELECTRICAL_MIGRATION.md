@@ -49,3 +49,7 @@ U304 and GEO1 now use electrical terminal candidates with existing local STEP. A
 ## ILI9341 U24
 
 MSP2806 outline reference https://www.lcdwiki.com/res/MSP2807/MSP2806_Size_QD.pdf establishes pins 1..9 TFT and 10..14 touch rather than former SD/FLASH labels. Existing 1..9 positions/wiring and 10..14 NC retained. Four additional SD header contacts 15..18 modeled and NC, corresponding to existing STEP separate header. Actual populated touch contacts, SD header ordering and orientation unverified. Model retains prior 50x86 envelope approximation, not the exact 86.60 mm drawing variant. No fabrication claim.
+
+## KS0466 keypad U306
+
+The internal five-switch/five-resistor analog ladder is replaced by one ready-made module with V, G and S terminals. Original +3.3V/GND endpoints and KEYPAD_ADC label preserved. SW13 independent power button untouched. Original schematic archived byte-for-byte as MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch; module source https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html. Existing STEP reused; actual S/V/G order, mounting and drill/land geometry require hardware validation. No fabrication claim.

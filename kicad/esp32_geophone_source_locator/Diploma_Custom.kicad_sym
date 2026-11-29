@@ -5572,4 +5572,8 @@
 )
 			(embedded_fonts no)
 		)
+
+(symbol "KS0466_Module" (pin_names (offset 0.762)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "U" (at 0 10.16 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+(symbol "KS0466_Module_0_1" (rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background))))
+(symbol "KS0466_Module_1_1" (pin power_in line (at 7.62 7.62 270) (length 2.54) (name "V" (effects (font (size 1.02 1.02)))) (number "V" (effects (font (size 1.02 1.02))))) (pin power_in line (at 7.62 -7.62 90) (length 2.54) (name "G" (effects (font (size 1.02 1.02)))) (number "G" (effects (font (size 1.02 1.02))))) (pin output line (at -8.89 -7.62 90) (length 2.54) (name "S" (effects (font (size 1.02 1.02)))) (number "S" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
 )

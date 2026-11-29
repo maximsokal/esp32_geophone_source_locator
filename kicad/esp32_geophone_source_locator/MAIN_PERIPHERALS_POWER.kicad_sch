@@ -2991,6 +2991,10 @@
 			)
 			(embedded_fonts no)
 		)
+
+(symbol "Diploma_Custom:KS0466_Module" (pin_names (offset 0.762)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "U" (at 0 10.16 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+(symbol "KS0466_Module_0_1" (rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background))))
+(symbol "KS0466_Module_1_1" (pin power_in line (at 7.62 7.62 270) (length 2.54) (name "V" (effects (font (size 1.02 1.02)))) (number "V" (effects (font (size 1.02 1.02))))) (pin power_in line (at 7.62 -7.62 90) (length 2.54) (name "G" (effects (font (size 1.02 1.02)))) (number "G" (effects (font (size 1.02 1.02))))) (pin output line (at -8.89 -7.62 90) (length 2.54) (name "S" (effects (font (size 1.02 1.02)))) (number "S" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
 )
 
 	(rectangle
@@ -3028,30 +3032,15 @@
 		(uuid "7b3e1abb-c063-47ae-a605-5a3524c9c47d")
 	)
 	
-	(junction
-		(at 38.1 62.23)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "1dca3b5e-18ff-4171-a57c-aef30d562fce")
-	)
-	(junction
-		(at 54.61 73.66)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "4f91b418-62e7-41b1-932d-b22f98ed766a")
-	)
+	
+	
 	(junction
 		(at 190.5 24.13)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "57bb1cf4-0dfb-42e8-84bf-d070bc4b4ecc")
 	)
-	(junction
-		(at 54.61 97.79)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "5eade675-26f1-4026-b375-dfe3c2160f78")
-	)
+	
 	(junction
 		(at 190.5 41.91)
 		(diameter 0)
@@ -3059,12 +3048,7 @@
 		(uuid "685e16d4-2579-4421-a92c-dec18c1a4a6e")
 	)
 	
-	(junction
-		(at 54.61 85.09)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8c5c265c-1dad-408d-8c9d-c6594eec7db5")
-	)
+	
 	
 	(junction
 		(at 190.5 31.75)
@@ -3072,36 +3056,21 @@
 		(color 0 0 0 0)
 		(uuid "b4386c43-e6c4-49e1-82d3-162a378ab055")
 	)
-	(junction
-		(at 38.1 85.09)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "b4b3a946-fd9d-4fb6-a756-0d01cfbae00b")
-	)
+	
 	(junction
 		(at 190.5 44.45)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "c07bb035-b379-4f4a-8d69-dc0c9f24501c")
 	)
-	(junction
-		(at 54.61 62.23)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "c162bef9-6ccb-419c-b646-c1324128c252")
-	)
+	
 	(junction
 		(at 190.5 34.29)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "c6c9cb62-eb4b-4d50-8cab-5b99ca343f0e")
 	)
-	(junction
-		(at 54.61 52.07)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "c73b1444-0d87-43b2-8486-f8080443638e")
-	)
+	
 	
 	(junction
 		(at 190.5 52.07)
@@ -3109,18 +3078,8 @@
 		(color 0 0 0 0)
 		(uuid "dfdc0964-583c-4db1-adb0-2a3f28311d7e")
 	)
-	(junction
-		(at 38.1 97.79)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "e655fc48-e077-441b-bf9e-9ca2b43ce2fc")
-	)
-	(junction
-		(at 38.1 73.66)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "f585cdd5-0e80-4d46-a2dd-d349f6d4344b")
-	)
+	
+	
 	(no_connect
 		(at 82.55 29.21)
 		(uuid "05586053-d9ad-4d29-bf4c-77141c88fa3d")
@@ -3170,38 +3129,11 @@
 		(at 226.06 34.29)
 		(uuid "f417d0d6-bad4-43ff-a07b-c6861c5fe469")
 	)
-	(wire
-		(pts
-			(xy 38.1 62.23) (xy 38.1 63.5)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "04b6b8b2-edf8-444f-a565-0334ee4ea230")
-	)
 	
-	(wire
-		(pts
-			(xy 38.1 71.12) (xy 38.1 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0a988b27-cbd0-4063-a949-b6c6429b746d")
-	)
 	
-	(wire
-		(pts
-			(xy 38.1 73.66) (xy 44.45 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1159c0d3-22e7-42ba-90a7-871268d6fc17")
-	)
+	
+	
+	
 	
 	(wire
 		(pts
@@ -3263,26 +3195,8 @@
 		)
 		(uuid "2f9d5182-a635-4dfc-9eb7-affb9e8b76c1")
 	)
-	(wire
-		(pts
-			(xy 38.1 62.23) (xy 44.45 62.23)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3258b7df-cde7-411f-b80e-eb2822c54cd3")
-	)
-	(wire
-		(pts
-			(xy 38.1 85.09) (xy 38.1 82.55)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "387006fc-1d99-4a07-a06c-9b5cd26b6156")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 200.66 46.99) (xy 200.66 52.07)
@@ -3304,16 +3218,7 @@
 		(uuid "3c92ea2b-d0ac-41bc-81c8-a59b15caf778")
 	)
 	
-	(wire
-		(pts
-			(xy 38.1 52.07) (xy 44.45 52.07)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "40810975-0f91-42f5-8764-08c5790358ea")
-	)
+	
 	
 	
 	
@@ -3338,48 +3243,12 @@
 		)
 		(uuid "5e17e483-6931-4f80-8879-04999dac7e35")
 	)
-	(wire
-		(pts
-			(xy 54.61 62.23) (xy 54.61 73.66)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6aab95f5-7c32-449e-89e4-0f9a4f192e46")
-	)
-	(wire
-		(pts
-			(xy 44.45 85.09) (xy 38.1 85.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6e64415d-5b2c-4911-8790-d7c2d1912d45")
-	)
-	(wire
-		(pts
-			(xy 38.1 53.34) (xy 38.1 52.07)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "781fdd08-4cb2-4228-a5c2-b647bbd3fc74")
-	)
 	
 	
-	(wire
-		(pts
-			(xy 54.61 85.09) (xy 54.61 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7d9ce69f-6a20-4304-a51e-2ef8cf63b338")
-	)
+	
+	
+	
+	
 	(wire
 		(pts
 			(xy 175.26 34.29) (xy 190.5 34.29)
@@ -3400,16 +3269,7 @@
 		)
 		(uuid "876d4cb0-f52e-4e35-9150-93bae69e205b")
 	)
-	(wire
-		(pts
-			(xy 44.45 97.79) (xy 38.1 97.79)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8a992c66-9211-4382-9be9-48c907414c16")
-	)
+	
 	
 	(wire
 		(pts
@@ -3421,26 +3281,8 @@
 		)
 		(uuid "8d14aa0c-cda2-4d94-934d-050f76d1c984")
 	)
-	(wire
-		(pts
-			(xy 38.1 97.79) (xy 38.1 95.25)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9a884e9a-5f6d-49bf-96ac-ebe19084f14c")
-	)
-	(wire
-		(pts
-			(xy 54.61 36.83) (xy 54.61 52.07)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9de7239d-9917-4395-8b29-08d7978c2b34")
-	)
+	
+	
 	(wire
 		(pts
 			(xy 200.66 31.75) (xy 190.5 31.75)
@@ -3451,61 +3293,16 @@
 		)
 		(uuid "a000de48-43cd-449f-9fe0-d535b75902f5")
 	)
-	(wire
-		(pts
-			(xy 54.61 97.79) (xy 54.61 104.14)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a907e5ac-45e3-471f-b567-41188617700c")
-	)
-	(wire
-		(pts
-			(xy 38.1 85.09) (xy 38.1 87.63)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "aacec6d4-7dd6-4b35-939a-a411b1dd78f3")
-	)
 	
 	
 	
 	
-	(wire
-		(pts
-			(xy 38.1 73.66) (xy 38.1 74.93)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c0f5ce32-1afe-4fc9-b68d-d3d9c08d0361")
-	)
-	(wire
-		(pts
-			(xy 38.1 97.79) (xy 38.1 101.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c30659c5-2d0a-472a-8a12-7089752c0ae4")
-	)
 	
-	(wire
-		(pts
-			(xy 38.1 60.96) (xy 38.1 62.23)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c99e1618-62da-455c-b264-495258225fa0")
-	)
+	
+	
+	
+	
+	
 	(wire
 		(pts
 			(xy 200.66 41.91) (xy 200.66 39.37)
@@ -3528,16 +3325,7 @@
 		(uuid "d6c4269c-617c-410c-8c82-a7c6c2f028e2")
 	)
 	
-	(wire
-		(pts
-			(xy 54.61 52.07) (xy 54.61 62.23)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e4b84e45-b2a4-42e7-9250-a8084051c8c6")
-	)
+	
 	
 	(wire
 		(pts
@@ -3549,16 +3337,7 @@
 		)
 		(uuid "e80c0d7c-3624-471b-812f-0e6e727780b9")
 	)
-	(wire
-		(pts
-			(xy 54.61 73.66) (xy 54.61 85.09)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f6fada26-a0c8-4234-bca2-ca4f09c99dae")
-	)
+	
 	
 	(wire
 		(pts
@@ -4513,174 +4292,8 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 49.53 85.09 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "0c475334-a31f-4c16-8458-4febf09530b8")
-		(property "Reference" "SW11"
-			(at 49.53 77.47 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SW_Push"
-			(at 49.53 80.01 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 80.01 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 49.53 85.09 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "b58d109c-a6d3-4424-b1e6-9b1ee8082e60")
-		)
-		(pin "1"
-			(uuid "b405b4ba-5fc6-40c3-baeb-e127ad075714")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "SW11")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW11")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 49.53 97.79 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "104ccc64-f0db-4fb3-8855-12d70f4c675c")
-		(property "Reference" "SW12"
-			(at 49.53 90.17 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SW_Push"
-			(at 49.53 92.71 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 92.71 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 92.71 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 49.53 97.79 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "80e56f0d-52c7-4bc7-8926-b33720893e65")
-		)
-		(pin "1"
-			(uuid "6b8b459e-7236-4972-b8ec-63876dfb333a")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "SW12")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW12")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
+	
 	(symbol
 		(lib_id "power:GND")
 		(at 152.4 99.06 0)
@@ -5118,92 +4731,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 54.61 107.95 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "3b94fa66-4c46-4757-b823-72c1a93273fc")
-		(property "Reference" "R16"
-			(at 57.15 106.6799 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "33 k"
-			(at 57.15 109.2199 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 52.832 107.95 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 54.61 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 54.61 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "9c46d9aa-445e-4cf1-a8d7-0a6af553e748")
-		)
-		(pin "2"
-			(uuid "e5d5dbb9-253f-4239-a596-e5dddb79db92")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R16")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R16")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "power:GND")
 		(at 215.9 54.61 0)
@@ -5532,92 +5060,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 38.1 57.15 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "6bed9d7b-9d3e-4020-a60e-d8caf63d8046")
-		(property "Reference" "R28"
-			(at 40.64 55.8799 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10 k"
-			(at 40.64 58.4199 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 36.322 57.15 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 38.1 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 38.1 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "502c30d7-81ea-410d-b282-779a4684dd61")
-		)
-		(pin "2"
-			(uuid "421eade6-92ac-4560-a88a-cd698aa500f8")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R28")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R28")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "power:GND")
 		(at 54.61 111.76 0)
@@ -5819,90 +5262,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 49.53 52.07 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "91ad62d8-ff80-4e66-8eb4-2a8c19df8bd5")
-		(property "Reference" "SW8"
-			(at 49.53 44.45 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SW_Push"
-			(at 49.53 46.99 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 46.99 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 46.99 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 49.53 52.07 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "75831f39-97cd-4e43-a57a-42923ec1b451")
-		)
-		(pin "1"
-			(uuid "4329a989-1ccb-4043-ae59-3602eff2abd1")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "SW8")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW8")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	
 	(symbol
 		(lib_id "Switch:SW_Push")
@@ -6074,90 +5434,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 49.53 62.23 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "a1164cee-1732-416a-8bbe-5ea37688a1c8")
-		(property "Reference" "SW9"
-			(at 49.53 54.61 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SW_Push"
-			(at 49.53 57.15 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 57.15 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 49.53 62.23 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "9c0a067a-1106-41c2-8fa3-3ba06dab5fb4")
-		)
-		(pin "1"
-			(uuid "66656ce0-9d1f-479f-976a-b48989e6ca93")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "SW9")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW9")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
 	(symbol
 		(lib_id "Diploma_Custom:U_SD1_—_SD_SPI_MODULE_PROD589")
 		(at 100.33 77.47 0)
@@ -6428,175 +5705,8 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 49.53 73.66 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b6813ba4-9356-4ef9-a66f-18d727fd0860")
-		(property "Reference" "SW10"
-			(at 49.53 66.04 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "SW_Push"
-			(at 49.53 68.58 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 68.58 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 68.58 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 49.53 73.66 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "05bb3f94-d287-402f-aa2c-909ac5c9509c")
-		)
-		(pin "1"
-			(uuid "fc7238de-8ecf-48aa-b45b-403ff693fdcc")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "SW10")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "SW10")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 38.1 78.74 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "b876be12-7c04-4126-bbf9-099fd91cebbb")
-		(property "Reference" "R18"
-			(at 40.64 77.4699 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "4.3 k"
-			(at 39.624 80.01 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 36.322 78.74 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 38.1 78.74 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 38.1 78.74 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "d37f72cd-99be-46dc-a8ec-4d313c758e41")
-		)
-		(pin "2"
-			(uuid "b403193a-24b7-4044-97b1-682e7a48e188")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R18")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R18")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
+	
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 102.87 19.05 0)
@@ -7196,177 +6306,9 @@
 		)
 	)
 	
-	(symbol
-		(lib_id "Device:R")
-		(at 38.1 67.31 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "e2af2583-b1cc-41b7-93de-f255fc8a7d47")
-		(property "Reference" "R19"
-			(at 40.64 66.0399 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "2.4 k"
-			(at 40.132 68.58 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 36.322 67.31 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 38.1 67.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 38.1 67.31 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0a320b95-e5fb-4a14-99e3-bc8feceefac4")
-		)
-		(pin "2"
-			(uuid "e998af81-ec76-4675-a616-ea43b92fa622")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R19")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R19")
-					(unit 1)
-				)
-			)
-		)
-	)
 	
-	(symbol
-		(lib_id "Device:R")
-		(at 38.1 91.44 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "e998c53d-1f21-458d-b659-b47c6fec858c")
-		(property "Reference" "R17"
-			(at 40.64 90.1699 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "8.2 k"
-			(at 40.132 92.456 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 36.322 91.44 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 38.1 91.44 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 38.1 91.44 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "f73acc94-11ca-4f0c-9202-06425ff955c3")
-		)
-		(pin "2"
-			(uuid "60f477ab-e39f-460f-998c-4c007bbc3021")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "R17")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "R17")
-					(unit 1)
-				)
-			)
-		)
-	)
+	
+	
 	
 	(symbol
 		(lib_id "power:+3.3V")
@@ -7660,4 +6602,20 @@
 (no_connect (at 82.55 39.37) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000c"))
 (no_connect (at 82.55 41.91) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000d"))
 (no_connect (at 82.55 44.45) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000e"))
+
+(symbol (lib_id "Diploma_Custom:KS0466_Module") (at 46.99 73.66 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "91ad62d8-ff80-4e66-8eb4-2a8c19df8bd5") (property "Reference" "U306" (at 46.99 63.5 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 46.99 66.04 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 46.99 73.66 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "V" (uuid "a1b73400-4e68-4ed2-9aa1-000000000001")) (pin "G" (uuid "a1b73400-4e68-4ed2-9aa1-000000000002")) (pin "S" (uuid "a1b73400-4e68-4ed2-9aa1-000000000003")) (instances
+			(project "MAIN_PERIPHERALS_POWER"
+				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
+					(reference "U306")
+					(unit 1)
+				)
+			)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U306")
+					(unit 1)
+				)
+			)
+		))
+(wire (pts (xy 54.61 36.83) (xy 54.61 66.04)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000b"))
+(wire (pts (xy 54.61 81.28) (xy 54.61 111.76)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000c"))
+(wire (pts (xy 38.1 81.28) (xy 38.1 101.6)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000d"))
 )
