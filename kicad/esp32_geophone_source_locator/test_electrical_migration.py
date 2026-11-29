@@ -85,5 +85,23 @@ class MigratedFootprints(unittest.TestCase):
         self.assertNotIn('D9/P2.02/SPI_MISO', read(ROOT / "Diploma_Custom.kicad_sym"))
 
 
+    def test_pocketbeagle_single_module(self):
+        sheet = read(ROOT / "PocketBeagle2_A1.kicad_sch")
+        units = [sheet[a:b] for a, b in spans(sheet)
+                 if re.match(r'\(symbol\s', sheet[a:b])
+                 and '(lib_id "Diploma_PB2:PB2_A1_Module")' in sheet[a:b]]
+        self.assertEqual(len(units), 2)
+        self.assertEqual({re.search(r'\(unit\s+(\d+)\)', u).group(1) for u in units}, {"1", "2"})
+        for unit in units:
+            self.assertIn('(property "Reference" "J101"', unit)
+            self.assertIn('(on_board yes)', unit)
+            self.assertIn('(property "Footprint" "Diploma_Electrical:PocketBeagle2_A1_72pin_candidate"', unit)
+        pins = [pin for unit in units for pin in re.findall(r'\(pin\s+"([^"]+)"', unit)]
+        footprint = read(LIB / "PocketBeagle2_A1_72pin_candidate.kicad_mod")
+        self.assertEqual(len(pins), 72)
+        self.assertEqual(len(set(pins)), 72)
+        self.assertEqual(set(pins), set(pad_names(footprint)))
+        self.assertIn("PocketBeagle2_EVT.stp", footprint)
+
 if __name__ == "__main__":
     unittest.main()
