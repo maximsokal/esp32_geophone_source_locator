@@ -103,5 +103,25 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(set(pins), set(pad_names(footprint)))
         self.assertIn("PocketBeagle2_EVT.stp", footprint)
 
+    def test_dat378_four_modules(self):
+        import json
+        contract = json.loads(read(ROOT / "dat378_module_contract.json"))
+        sheet = read(ROOT / "geophone_preamps.kicad_sch")
+        footprint = read(LIB / "DAT378_AD620_8pin_candidate.kicad_mod")
+        self.assertEqual(Counter(pad_names(footprint)), Counter({"VIN":1,"GND":3,"S-":1,"S+":1,"V-":1,"VOUT":1}))
+        for channel in contract["channels"]:
+            instance = find_instance(sheet, channel["reference"])
+            self.assertIn('(property "Footprint" "Diploma_Electrical:DAT378_AD620_8pin_candidate"', instance)
+            self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', instance)), set(pad_names(footprint)))
+            self.assertIn('(on_board yes)', instance)
+            self.assertIn('(property "Value" "10"', find_instance(sheet, channel["powerResistor"]))
+        self.assertEqual(len(contract["channels"]), 4)
+        self.assertTrue((ROOT / contract["archive"]).is_file())
+        self.assertNotIn('(lib_id "Amplifier_Instrumentation:AD620")', sheet)
+        self.assertNotIn('(lib_id "Amplifier_Operational:LM358")', sheet)
+        self.assertIn('(property "Sheetfile" "rj45_remotes.kicad_sch"', sheet)
+        for net in contract["originalGlobalNets"]:
+            self.assertIn('(global_label "' + net + '"', sheet)
+
 if __name__ == "__main__":
     unittest.main()

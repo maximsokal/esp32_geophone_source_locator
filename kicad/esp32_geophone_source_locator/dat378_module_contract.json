@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "module": "DAT378 AD620",
+  "status": "schematic_assigned_geometry_candidate",
+  "sourceSheetBlob": "97270e07f42ee65832f75d0983120f7647b7a81d",
+  "source": "https://arduino.ua/ru/prod8390-preobrazovatel-ad620-voltage-amplifier-signal",
+  "pinOrderEvidence": "https://keszoox.com/products/ad620-instrumentation-amplifier-module-microvolt-3-12v",
+  "geometry": "existing candidate STEP modeled rows, not measured; 1 mm drill and 1.7 mm land provisional",
+  "padMap": [
+    {
+      "id": "VIN",
+      "x": -13,
+      "y": -3.81
+    },
+    {
+      "id": "GND",
+      "x": -13,
+      "y": -1.27
+    },
+    {
+      "id": "S-",
+      "x": -13,
+      "y": 1.27
+    },
+    {
+      "id": "S+",
+      "x": -13,
+      "y": 3.81
+    },
+    {
+      "id": "V-",
+      "x": 13,
+      "y": -3.81
+    },
+    {
+      "id": "GND",
+      "x": 13,
+      "y": -1.27
+    },
+    {
+      "id": "VOUT",
+      "x": 13,
+      "y": 1.27
+    },
+    {
+      "id": "GND",
+      "x": 13,
+      "y": 3.81
+    }
+  ],
+  "channels": [
+    {
+      "reference": "U6",
+      "channel": 1,
+      "powerResistor": "R308",
+      "externalNets": {
+        "VIN": "PRE1_VPLUS",
+        "GND": "GND",
+        "S-": "GEO1_N",
+        "S+": "GEO1_P",
+        "VOUT": "ADC_CH1",
+        "V-": null
+      }
+    },
+    {
+      "reference": "U9",
+      "channel": 2,
+      "powerResistor": "RPOWER1",
+      "externalNets": {
+        "VIN": "PRE2_VPLUS",
+        "GND": "GND",
+        "S-": "GEO2_N",
+        "S+": "GEO2_P",
+        "VOUT": "ADC_CH2",
+        "V-": null
+      }
+    },
+    {
+      "reference": "U12",
+      "channel": 3,
+      "powerResistor": "RPOWER2",
+      "externalNets": {
+        "VIN": "PRE3_VPLUS",
+        "GND": "GND",
+        "S-": "GEO3_N",
+        "S+": "GEO3_P",
+        "VOUT": "ADC_CH3",
+        "V-": null
+      }
+    },
+    {
+      "reference": "U15",
+      "channel": 4,
+      "powerResistor": "RPOWER3",
+      "externalNets": {
+        "VIN": "PRE4_VPLUS",
+        "GND": "GND",
+        "S-": "GEO4_N",
+        "S+": "GEO4_P",
+        "VOUT": "ADC_CH4",
+        "V-": null
+      }
+    }
+  ],
+  "originalGlobalNets": [
+    "ADC_CH1",
+    "ADC_CH2",
+    "ADC_CH3",
+    "ADC_CH4",
+    "GEO1_N",
+    "GEO1_P",
+    "GEO2_N",
+    "GEO2_P",
+    "GEO3_N",
+    "GEO3_P",
+    "GEO4_N",
+    "GEO4_P",
+    "SYS_5V_SW"
+  ],
+  "archive": "geophone_preamps_internal_reference.kicad_sch"
+}

@@ -3882,4 +3882,13 @@
 						)
 					)
 				)) (embedded_fonts no))
+
+(symbol "DAT378_AD620_Module" (pin_names (offset 1.016)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (duplicate_pin_numbers_are_jumpers no) (property "Reference" "U" (at 0 17.78 0) (effects (font (size 1.27 1.27)))) (property "Value" "DAT378 AD620" (at 0 15.24 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "Diploma_Electrical:DAT378_AD620_8pin_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Datasheet" "https://arduino.ua/ru/prod8390-preobrazovatel-ad620-voltage-amplifier-signal" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Description" "Ready-made AD620 differential amplifier with negative rail and buffered output" (at 0 0 0) (hide yes) (effects (font (size 1.27 1.27))))
+ (symbol "DAT378_AD620_Module_0_1" (rectangle (start -20.32 13.97) (end 20.32 -13.97) (stroke (width 0.254) (type default)) (fill (type background))))
+ (symbol "DAT378_AD620_Module_1_1" (pin power_in line (at -25.4 11.43 0) (length 5.08) (name "VIN" (effects (font (size 1.27 1.27)))) (number "VIN" (effects (font (size 1.27 1.27)))))
+(pin power_in line (at -25.4 3.81 0) (length 5.08) (name "GND" (effects (font (size 1.27 1.27)))) (number "GND" (effects (font (size 1.27 1.27)))))
+(pin input line (at -25.4 -3.81 0) (length 5.08) (name "S-" (effects (font (size 1.27 1.27)))) (number "S-" (effects (font (size 1.27 1.27)))))
+(pin input line (at -25.4 -11.43 0) (length 5.08) (name "S+" (effects (font (size 1.27 1.27)))) (number "S+" (effects (font (size 1.27 1.27)))))
+(pin power_out line (at 25.4 11.43 180) (length 5.08) (name "V-" (effects (font (size 1.27 1.27)))) (number "V-" (effects (font (size 1.27 1.27)))))
+(pin output line (at 25.4 -3.81 180) (length 5.08) (name "VOUT" (effects (font (size 1.27 1.27)))) (number "VOUT" (effects (font (size 1.27 1.27)))))) (embedded_fonts no))
 )
