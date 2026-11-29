@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from activate_vendor_models import spans
@@ -140,7 +141,7 @@ def main():
             report["dry_run"] = True
         print(json.dumps(report, indent=2))
         return 0
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as exc:
         print("Import refused: " + str(exc), file=sys.stderr)
         return 2
 

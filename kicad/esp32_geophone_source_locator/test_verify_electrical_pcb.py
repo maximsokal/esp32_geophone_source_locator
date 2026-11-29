@@ -37,5 +37,20 @@ class ElectricalSyncGate(unittest.TestCase):
         with self.assertRaises(ValueError):
             board_inventory('(kicad_pcb (footprint "a" (property "Reference" "U1")) (footprint "b" (property "Reference" "U1")))')
 
+    def test_candidate_footprint_mismatch(self):
+        board = '(kicad_pcb (footprint "Test:Wrong" (property "Reference" "U1") (pad "1" smd rect (net "GND"))) (footprint "Test:Pinless" (property "Reference" "AE1")))'
+        result = compare(netlist_inventory(XML), board_inventory(board, include_footprints=True))
+        self.assertFalse(result["synchronized"])
+        self.assertEqual(result["footprint_mismatches"][0]["ref"], "U1")
+
+    def test_extra_net_on_unlisted_pin(self):
+        result = compare(netlist_inventory(XML), {"U1": {"1": {"GND"}, "2": {"5V"}}, "AE1": {}})
+        self.assertFalse(result["synchronized"])
+        self.assertEqual(result["pin_net_mismatches"][0]["pin"], "2")
+
+    def test_escaped_net_name(self):
+        board = r'(kicad_pcb (footprint "Test:Module" (property "Reference" "U1") (pad "1" smd rect (net "A\"B\\C"))))'
+        self.assertEqual(board_inventory(board), {"U1": {"1": {'A"B\\C'}}})
+
 if __name__ == "__main__":
     unittest.main()

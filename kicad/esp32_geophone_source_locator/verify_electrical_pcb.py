@@ -19,7 +19,9 @@ def children(text, kind):
     return [text[a:b] for a, b in spans(text)
             if re.match(r'\(' + re.escape(kind) + r'(?:\s|\))', text[a:b])]
 
-def board_inventory(text):
+QUOTED = r'"(?:\\.|[^"\\])*"'
+
+def board_inventory(text, *, include_footprints=False):
     refs = {}
     for fp in children(text, "footprint"):
         match = re.search(r'\(property "Reference" "([^"]+)"', fp)
@@ -35,9 +37,15 @@ def board_inventory(text):
             number = re.match(r'\(pad "([^"]*)"', pad)
             if not number or not number.group(1):
                 continue
-            net = re.search(r'\(net\s+(?:\d+\s+)?"([^"]+)"\)', pad)
-            pads.setdefault(number.group(1), set()).add(net.group(1) if net else "")
-        refs[ref] = pads
+            net = re.search(r'\(net\s+(?:\d+\s+)?(' + QUOTED + r')\)', pad)
+            pads.setdefault(number.group(1), set()).add(json.loads(net.group(1)) if net else "")
+        if include_footprints:
+            identifier = re.match(r'\(footprint\s+(' + QUOTED + r')', fp)
+            if not identifier:
+                raise ValueError("Missing footprint identifier: " + ref)
+            refs[ref] = {"footprint": json.loads(identifier.group(1)), "pads": pads}
+        else:
+            refs[ref] = pads
     return refs
 
 def netlist_inventory(xml):
@@ -74,36 +82,45 @@ def compare(expected, actual):
     missing = sorted(set(expected) - set(actual))
     extra = sorted(set(actual) - set(expected))
     mismatches = []
+    footprint_mismatches = []
     for ref in sorted(set(expected) & set(actual)):
+        entry = actual[ref]
+        if "pads" in entry and isinstance(entry["pads"], dict):
+            if entry["footprint"] != expected[ref]["footprint"]:
+                footprint_mismatches.append({"ref": ref, "expected": expected[ref]["footprint"],
+                                             "actual": entry["footprint"]})
+            entry = entry["pads"]
         expected_pins = expected[ref]["nets"]
-        for pin in sorted(set(expected_pins) | set(actual[ref])):
+        for pin in sorted(set(expected_pins) | set(entry)):
             net = expected_pins.get(pin, "")
-            found = actual[ref].get(pin)
+            found = entry.get(pin)
             if found != {net}:
                 mismatches.append({"ref": ref, "pin": pin, "expected": net,
                                    "actual": sorted(found or [])})
     return {"expected_components": len(expected), "board_components": len(actual),
             "missing": missing, "extra": extra, "pin_net_mismatches": mismatches,
-            "synchronized": not (missing or extra or mismatches)}
+            "footprint_mismatches": footprint_mismatches,
+            "synchronized": not (missing or extra or mismatches or footprint_mismatches)}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--board", type=Path, help="Candidate PCB; defaults to project electrical PCB")
     parser.add_argument("--netlist", type=Path, help="Existing KiCad XML export; otherwise run KiCad CLI")
     parser.add_argument("--kicad-cli", default="kicad-cli")
     args = parser.parse_args()
-    board = args.root / BOARD
+    board = args.board or args.root / BOARD
     catalog = args.root / CATALOG
-    actual = board_inventory(board.read_text(encoding="utf-8"))
+    actual = board_inventory(board.read_text(encoding="utf-8"), include_footprints=True)
     report = {"board_footprints": len(actual),
-              "board_pad_numbers": sum(len(p) for p in actual.values()),
+              "board_pad_numbers": sum(len(p["pads"]) for p in actual.values()),
               "catalog_copy": board.read_bytes() == catalog.read_bytes()}
     if report["catalog_copy"] or report["board_pad_numbers"] == 0:
         report["synchronized"] = False
         report["reason"] = "Electrical PCB is a catalog copy or has no numbered pads"
         print(json.dumps(report, indent=2))
         return 2
-    if not any(net for pads in actual.values() for nets in pads.values() for net in nets):
+    if not any(net for entry in actual.values() for nets in entry["pads"].values() for net in nets):
         report["synchronized"] = False
         report["reason"] = "Placement seed has no assigned electrical nets"
         print(json.dumps(report, indent=2))
