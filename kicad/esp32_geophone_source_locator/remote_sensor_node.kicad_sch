@@ -1021,7 +1021,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "XIAO nRF54L15"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1031,7 +1031,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:XIAO_nRF54L15_SMD"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1084,125 +1084,20 @@
 						(justify left top)
 					)
 				)
-				(pin input line
-					(at -25.4 7.62 0)
-					(length 2.54)
-					(name "RESET"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "RESET"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
+				
+				
+				
 				(pin passive line
-					(at -25.4 5.08 0)
-					(length 2.54)
-					(name "Ext.Antenna"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "Ext_Antenna"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at -25.4 -13.97 0)
-					(length 2.54)
-					(name "N/A"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "N_A"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
 					(at -6.35 48.26 270)
 					(length 2.54)
-					(name "CHARGE_LED"
+					(name "54L15_TX20"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "CHARGE_LED"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at -2.54 48.26 270)
-					(length 2.54)
-					(name "USB_D-"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USB_D-"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at 2.54 48.26 270)
-					(length 2.54)
-					(name "USB_D+"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USB_D+"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 26.67 7.62 180)
-					(length 2.54)
-					(name "USER_BUTTON/P0.00"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USER_BUTTON_P0_00"
+					(number "15"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1211,16 +1106,16 @@
 					)
 				)
 				(pin passive line
-					(at 26.67 5.08 180)
+					(at -2.54 48.26 270)
 					(length 2.54)
-					(name "Int.Antenna"
+					(name "54L15_RX20"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "Int_Antenna"
+					(number "16"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1228,6 +1123,9 @@
 						)
 					)
 				)
+				
+				
+				
 				(pin bidirectional line
 					(at -25.4 25.4 0)
 					(length 2.54)
@@ -1393,7 +1291,7 @@
 				(pin bidirectional line
 					(at 26.67 15.24 180)
 					(length 2.54)
-					(name "D9/P2.02/SPI_MISO"
+					(name "D9/P2.04/SPI_MISO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2877,6 +2775,31 @@
 			)
 			(embedded_fonts no)
 		)
+
+	(symbol "Diploma_Custom:XIAO_RF_Port" (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
+ (property "Reference" "X" (at -19.05 7.62 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Value" "XIAO RF port (U301)" (at -19.05 2.54 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Logical RF connector already part of U301; not a carrier PCB pad" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (symbol "XIAO_RF_Port_1_1" (pin passive line
+					(at -25.4 5.08 0)
+					(length 2.54)
+					(name "Ext.Antenna"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "Ext_Antenna"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)) (embedded_fonts no))
 )
 
 	(rectangle
@@ -3054,18 +2977,12 @@
 		(at 115.57 166.37)
 		(uuid "2a77978f-acd1-4cb9-a3ee-c86634f8f941")
 	)
-	(no_connect
-		(at 182.88 66.04)
-		(uuid "2e3f41bd-7b85-43f3-9ee0-e4e6d636a8ea")
-	)
+	
 	(no_connect
 		(at 203.2 116.84)
 		(uuid "313cef13-b1c1-47dc-a613-18fc8288d9a5")
 	)
-	(no_connect
-		(at 243.84 68.58)
-		(uuid "44674042-f224-419e-a09e-eaeb06df0ef7")
-	)
+	
 	(no_connect
 		(at 215.9 116.84)
 		(uuid "4cebb969-341e-4d80-8ff9-eac1be927296")
@@ -3099,14 +3016,8 @@
 		(at 182.88 90.17)
 		(uuid "8a2f538c-fcde-4397-8378-2321f7888c46")
 	)
-	(no_connect
-		(at 243.84 66.04)
-		(uuid "8d39a5c2-8019-42d1-b777-43cced7e9fb7")
-	)
-	(no_connect
-		(at 182.88 87.63)
-		(uuid "8d4d9267-bc84-4b9a-bf69-b13f0c3be7ba")
-	)
+	
+	
 	(no_connect
 		(at 182.88 80.01)
 		(uuid "90811a84-677c-4703-b0e3-33cbba83dc3a")
@@ -3450,16 +3361,7 @@
 	)
 	
 	
-	(wire
-		(pts
-			(xy 182.88 87.63) (xy 185.42 87.63)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5c643592-b3d5-4957-aca9-e0d5fb8e14b0")
-	)
+	
 	(wire
 		(pts
 			(xy 35.56 156.21) (xy 35.56 171.45)
@@ -3653,16 +3555,7 @@
 	
 	
 	
-	(wire
-		(pts
-			(xy 243.84 66.04) (xy 237.49 66.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "9321127e-e6d0-435c-887a-7e2a166e738b")
-	)
+	
 	(wire
 		(pts
 			(xy 182.88 77.47) (xy 185.42 77.47)
@@ -3763,16 +3656,7 @@
 		(uuid "bb97a03e-658e-4c22-bb94-6ab9a4b01ea9")
 	)
 	
-	(wire
-		(pts
-			(xy 243.84 68.58) (xy 237.49 68.58)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c09d771e-e2bc-4dac-bcb2-987256f1229c")
-	)
+	
 	(wire
 		(pts
 			(xy 182.88 95.25) (xy 185.42 95.25)
@@ -3793,16 +3677,7 @@
 		)
 		(uuid "c36190c7-daf6-4f60-a554-1605187395ea")
 	)
-	(wire
-		(pts
-			(xy 182.88 66.04) (xy 185.42 66.04)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c36d9b6c-4eb7-4612-90a8-c8be8ee16a91")
-	)
+	
 	(wire
 		(pts
 			(xy 48.26 171.45) (xy 125.73 171.45)
@@ -4119,7 +3994,7 @@
 			)
 		)
 	)
-	(no_connect (at 213.36 25.4) (uuid "800b20d9-31d6-4519-8f59-a3bb97a3bd03"))
+	
 	(no_connect (at 208.28 25.4) (uuid "abb360f3-7642-4b6e-aded-343021e510c9"))
 	(global_label "GEO1_N"
 		(shape passive)
@@ -5644,7 +5519,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "XIAO nRF54L15"
 			(at 210.82 73.66 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5654,7 +5529,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:XIAO_nRF54L15_SMD"
 			(at 210.82 73.66 0)
 			(hide yes)
 			(show_name no)
@@ -5687,16 +5562,10 @@
 				)
 			)
 		)
-		(pin "RESET"
-			(uuid "f0048553-d9da-4559-8d4a-c1ca2bdc8fbc")
-		)
-		(pin "Ext_Antenna"
-			(uuid "f45c5a95-8df9-4a1a-9781-0be40a19d3e0")
-		)
-		(pin "N_A"
-			(uuid "04445a71-4d0f-4966-9834-d333cedb370c")
-		)
-		(pin "CHARGE_LED"
+		
+		
+		
+		(pin "15"
 			(uuid "4773021c-0dfa-40be-bc47-2220cbd60508")
 		)
 		(pin "3"
@@ -5708,7 +5577,7 @@
 		(pin "2"
 			(uuid "8552922e-3b67-4f9a-b767-87e5e957ad86")
 		)
-		(pin "USB_D-"
+		(pin "16"
 			(uuid "7499ef21-8476-4d6f-a4fe-b25bde7b1512")
 		)
 		(pin "9"
@@ -5732,18 +5601,14 @@
 		(pin "33"
 			(uuid "c7f319ba-9e21-4538-af33-fa262cdc02a9")
 		)
-		(pin "USB_D+"
-			(uuid "de59bea3-3f69-4f32-8166-5d58836cf04c")
-		)
+		
 		(pin "18"
 			(uuid "3797615b-976a-48f3-87ef-e0253c560373")
 		)
 		(pin "8"
 			(uuid "34d8a28c-6acf-4b28-82a9-f3af652290e9")
 		)
-		(pin "USER_BUTTON_P0_00"
-			(uuid "e1f5b51a-7ed3-4c62-98fd-1ec17871bee1")
-		)
+		
 		(pin "10"
 			(uuid "8280e592-a906-4d14-b383-ed08ddddf020")
 		)
@@ -5768,9 +5633,7 @@
 		(pin "29"
 			(uuid "cb73d26b-a1da-43aa-af0a-a63166920169")
 		)
-		(pin "Int_Antenna"
-			(uuid "80e47b89-ff7a-40c4-8e4b-50eb9f0247cc")
-		)
+		
 		(pin "22"
 			(uuid "e619c8ad-f5b7-4887-bd2c-6db8950b1255")
 		)
@@ -5826,6 +5689,33 @@
 			)
 		)
 	)
+	(symbol (lib_id "Diploma_Custom:XIAO_RF_Port") (at 210.82 73.66 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (dnp no)
+ (uuid "d4042c4c-9aa3-4e06-9d79-5ac199302401")
+ (property "Reference" "X302" (at 191.77 66.04 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Value" "XIAO RF port (U301)" (at 191.77 71.12 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 210.82 73.66 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 210.82 73.66 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Logical RF connector on U301" (at 210.82 73.66 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (pin "Ext_Antenna"
+			(uuid "f45c5a95-8df9-4a1a-9781-0be40a19d3e0")
+		) (instances
+			(project "remote_sensor_node"
+				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
+					(reference "X302")
+					(unit 1)
+				)
+			)
+			(project "AD7606_ADC"
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
+					(reference "X302")
+					(unit 1)
+				)
+			)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "X302")
+					(unit 1)
+				)
+			)
+		))
 	(symbol
 		(lib_id "Device:Antenna")
 		(at 152.4 76.2 0)

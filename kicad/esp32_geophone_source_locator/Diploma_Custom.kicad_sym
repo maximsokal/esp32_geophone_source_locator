@@ -843,7 +843,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "XIAO nRF54L15"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -853,7 +853,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:XIAO_nRF54L15_SMD"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -906,125 +906,20 @@
 						(justify left top)
 					)
 				)
-				(pin input line
-					(at -25.4 7.62 0)
-					(length 2.54)
-					(name "RESET"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "RESET"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
+				
+				
+				
 				(pin passive line
-					(at -25.4 5.08 0)
-					(length 2.54)
-					(name "Ext.Antenna"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "Ext_Antenna"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at -25.4 -13.97 0)
-					(length 2.54)
-					(name "N/A"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "N_A"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
 					(at -6.35 48.26 270)
 					(length 2.54)
-					(name "CHARGE_LED"
+					(name "54L15_TX20"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "CHARGE_LED"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at -2.54 48.26 270)
-					(length 2.54)
-					(name "USB_D-"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USB_D-"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at 2.54 48.26 270)
-					(length 2.54)
-					(name "USB_D+"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USB_D+"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin output line
-					(at 26.67 7.62 180)
-					(length 2.54)
-					(name "USER_BUTTON/P0.00"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "USER_BUTTON_P0_00"
+					(number "15"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1033,16 +928,16 @@
 					)
 				)
 				(pin passive line
-					(at 26.67 5.08 180)
+					(at -2.54 48.26 270)
 					(length 2.54)
-					(name "Int.Antenna"
+					(name "54L15_RX20"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "Int_Antenna"
+					(number "16"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1050,6 +945,9 @@
 						)
 					)
 				)
+				
+				
+				
 				(pin bidirectional line
 					(at -25.4 25.4 0)
 					(length 2.54)
@@ -1215,7 +1113,7 @@
 				(pin bidirectional line
 					(at 26.67 15.24 180)
 					(length 2.54)
-					(name "D9/P2.02/SPI_MISO"
+					(name "D9/P2.04/SPI_MISO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3959,4 +3857,29 @@
  (property "Description" "Existing external temporary geophone ADC divider; internal topology not verified; schematic interface only" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
  (symbol "External_TEMP_ADC_0_1" (rectangle (start -2.54 3.81) (end 17.78 -3.81) (stroke (width 0.254) (type default)) (fill (type background))))
  (symbol "External_TEMP_ADC_1_1" (pin passive line (at -5.08 1.27 0) (length 2.54) (name "ADC_OUT" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at -5.08 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+
+	(symbol "XIAO_RF_Port" (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
+ (property "Reference" "X" (at -19.05 7.62 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Value" "XIAO RF port (U301)" (at -19.05 2.54 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Footprint" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (property "Description" "Logical RF connector already part of U301; not a carrier PCB pad" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
+ (symbol "XIAO_RF_Port_1_1" (pin passive line
+					(at -25.4 5.08 0)
+					(length 2.54)
+					(name "Ext.Antenna"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "Ext_Antenna"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)) (embedded_fonts no))
 )
