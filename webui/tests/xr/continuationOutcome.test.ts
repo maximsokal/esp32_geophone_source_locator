@@ -38,6 +38,9 @@ describe('ContinuationLedger: exactly one terminal state per Continue', () => {
 describe('continuationGate: a Continue is merged only through a tag lock', () => {
   const lock = { yaw: 0, tx: 0, ty: 0, tz: 0 };
   it('CONT-01 a lock passes', () => { expect(continuationGate(lock, null)).toEqual({ ok: true }); });
+  it('a reference-space reset invalidates even a previously good seed', () => {
+    expect(continuationGate(lock, { baseTags: 4, found: 3, needed: 3, reason: 'origin_reset' })).toEqual({ ok: false, code: 'origin_reset' });
+  });
   it('CONT-02/03 fewer than three tags found is "tags_not_found"', () => {
     for (const found of [0, 1, 2]) expect(continuationGate(null, { baseTags: 4, found, needed: 3, reason: 'need_more_tags' })).toEqual({ ok: false, code: 'tags_not_found' });
   });

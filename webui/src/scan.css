@@ -259,6 +259,16 @@
   font-weight: 800;
 }
 
+.xr-overlay-card .xr-finish-button[data-finish="merge"] {
+  border-color: var(--ui-accent);
+  background: #163748;
+}
+
+.xr-overlay-card .xr-finish-button[data-finish="without-merge"] {
+  border-color: #f3b84b;
+  background: #683a0d;
+}
+
 .scan-toolbar { display: grid; gap: 8px; }
 .scan-toolbar-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .scan-layer-controls button { font-size: 0.72rem; }

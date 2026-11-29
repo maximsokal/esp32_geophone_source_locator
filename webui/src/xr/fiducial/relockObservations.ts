@@ -1,0 +1,76 @@
+import { RELOCK_MIN_OBSERVATIONS, RELOCK_MIN_VIEWS, RELOCK_TAG_RECENCY_MS, type RelockBaseTag } from './continuationRelocalization';
+import { fuseTagObservations, type TagObservation, type TagObservationFusion } from './tagObservationFusion';
+
+const MAX_SIGHTINGS_PER_TAG = 48;
+
+interface TagSightings {
+  received: number;
+  validPoses: number;
+  duplicateFrames: number;
+  lastFrameMs: number;
+  lastPoseRejection: string | null;
+  samples: TagObservation[];
+}
+
+/** Temporal corroboration for Continue. The registration reservoir still owns diverse viewpoint evidence. */
+export class RelockObservations {
+  private readonly baseIds: ReadonlySet<number>;
+  private readonly tags = new Map<number, TagSightings>();
+
+  constructor(base: readonly RelockBaseTag[]) {
+    this.baseIds = new Set(base.map((tag) => tag.tagId));
+  }
+
+  record(tagId: number, observation: TagObservation | null, rejection: string | null = null): void {
+    if (!Number.isInteger(tagId) || tagId < 0 || tagId > 4) return;
+    let tag = this.tags.get(tagId);
+    if (tag === undefined) {
+      tag = { received: 0, validPoses: 0, duplicateFrames: 0, lastFrameMs: -Infinity, lastPoseRejection: null, samples: [] };
+      this.tags.set(tagId, tag);
+    }
+    tag.received++;
+    if (observation === null) {
+      tag.lastPoseRejection = rejection;
+      return;
+    }
+    tag.validPoses++;
+    if (!this.baseIds.has(tagId)) return;
+    const time = observation.capturedAtMs;
+    if (time === undefined || !Number.isFinite(time)) return;
+    if (time <= tag.lastFrameMs) {
+      tag.duplicateFrames++;
+      return;
+    }
+    tag.lastFrameMs = time;
+    tag.samples.push(observation);
+    while (tag.samples.length > MAX_SIGHTINGS_PER_TAG || tag.samples[0].capturedAtMs! < time - RELOCK_TAG_RECENCY_MS) {
+      tag.samples.shift();
+    }
+  }
+
+  discardEvidence(): void {
+    for (const tag of this.tags.values()) tag.samples = [];
+  }
+
+  fuse(): TagObservationFusion {
+    return fuseTagObservations([...this.tags.values()].flatMap((tag) => tag.samples), {
+      minObservations: RELOCK_MIN_OBSERVATIONS, minIndependentViews: RELOCK_MIN_VIEWS,
+    });
+  }
+
+  report(fusion: TagObservationFusion, acceptedIds: readonly number[], usedIds: readonly number[] = []) {
+    return [...this.tags.entries()].sort(([a], [b]) => a - b).map(([id, tag]) => {
+      const fused = fusion.byTagId[id as keyof TagObservationFusion['byTagId']];
+      const inliers = fused?.inlierCount ?? 0;
+      const accepted = acceptedIds.includes(id);
+      const reason = accepted ? (usedIds.length > 0 && !usedIds.includes(id) ? 'geometry_outlier' : null) : !this.baseIds.has(id) ? 'not_in_base'
+        : tag.validPoses === 0 ? 'pose_rejected' : fused?.frameJump ? 'frame_jump' : 'more_evidence';
+      return {
+        id, received: tag.received, validPoses: tag.validPoses, retained: tag.samples.length,
+        discarded: tag.received - tag.samples.length, duplicateFrames: tag.duplicateFrames,
+        outliers: tag.samples.length - inliers, inliers, views: fused?.independentViewCount ?? 0,
+        accepted: accepted ? inliers : 0, reason, lastPoseRejection: tag.lastPoseRejection,
+      };
+    });
+  }
+}

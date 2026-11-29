@@ -4,6 +4,7 @@ import type { DeviceApi } from './api';
 import { encodeScanArtifact } from '../../../src/xr/scanArtifact';
 import { createScanIdentity } from '../../../src/xr/scanIdentity';
 import { defaultRegistrationTagSizes, encodeRegistrationArtifact, type RegistrationArtifact } from '../../../src/xr/fiducial/registrationArtifact';
+import { encodeTagPositions } from '../../../src/xr/fiducial/tagPositionsArtifact';
 import { makeValidScanSnapshot } from '../../xr/support/validScanSnapshot';
 import { openSection } from '../helpers/layout';
 
@@ -17,7 +18,7 @@ const tag = (node: 'MAIN' | 'G1' | 'G2', tagId: number, position: [number, numbe
   ({ tag_id: tagId, node, observation_count: 9, inlier_count: 8, position_scan_m: position, spread_m: 0.01 });
 
 /** The scan the device already holds, a tag registration bound to it, and the geometry the registration was made against. */
-export function installSavedScan(api: DeviceApi, withTags: boolean) {
+export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { usable: number; beforeLoad?: () => Promise<void> }) {
   const scan = encodeScanArtifact(makeValidScanSnapshot());
   const frameId = createScanIdentity(scan).frameId;
   const registration: RegistrationArtifact = {
@@ -28,7 +29,15 @@ export function installSavedScan(api: DeviceApi, withTags: boolean) {
     residual_rms_m: 0.01, threshold_m: 0.05, per_node: [], tier: 'minimum', valid: true, reason: null,
   };
   const registrationText = encodeRegistrationArtifact(registration);
-  const workflow = api.status.workflow!;
+  const tags = relock === undefined ? null : encodeTagPositions({
+    schema: 1, kind: 'tag_positions', frame: 'sensor_main_origin_z_up_mm', scan_frame_id: frameId,
+    created_at_ms: 600, main_scan_position_mm: [0, 0, 0], weakest_main_triangle_height_mm: 2000,
+    nodes: PODS.map((pod, id) => ({
+      node_id: id, tag_id: id, x_mm: pod.x_mm ?? 0, y_mm: pod.y_mm ?? 0, z_mm: 0,
+      uncertainty_mm: id === 0 ? 0 : 10, confirmed: id < relock.usable, observations: id < relock.usable ? 6 : 1, views: 1,
+    })),
+  });
+  const writes: string[] = [];
   api.overrides.set('GET /api/localization/runs', async route => {
     await route.fulfill({ json: { geometry: { available: true, pods: PODS }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] } });
   });
@@ -45,13 +54,17 @@ export function installSavedScan(api: DeviceApi, withTags: boolean) {
     }
     if (action === 'load') {
       const nodeBuffer = (globalThis as unknown as { Buffer: { from(bytes: Uint8Array | string): never } }).Buffer;
-      const body = kind === 'scan' ? nodeBuffer.from(scan) : kind === 'registration' ? nodeBuffer.from(registrationText) : null;
+      if (kind === 'tags') await relock?.beforeLoad?.();
+      const body = kind === 'scan' ? nodeBuffer.from(scan) : kind === 'registration' ? nodeBuffer.from(registrationText)
+        : kind === 'tags' && tags !== null ? nodeBuffer.from(tags) : null;
       if (body === null) await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
       else await route.fulfill({ status: 200, contentType: 'application/octet-stream', body });
       return;
     }
+    writes.push(`${action}:${kind}`);
     await route.fulfill({ json: { ok: true, action: kind } });
   });
+  return { scan, frameId, writes };
 }
 
 /** Objects -> the recorded session -> the 3D scan of that session, the screen the operator reads the scan information on. */

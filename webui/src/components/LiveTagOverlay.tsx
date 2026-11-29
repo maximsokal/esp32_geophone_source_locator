@@ -7,6 +7,7 @@ interface Props {
   runtime: WebXrRuntime;
   tracker: LiveTagTracker;
   active: boolean;
+  relock?: { known: readonly number[]; accepted: readonly number[] };
 }
 
 const STYLES: Record<OverlayQuad['style'], { stroke: string; dash: string | undefined; width: number; opacity: number }> = {
@@ -21,7 +22,7 @@ const STYLES: Record<OverlayQuad['style'], { stroke: string; dash: string | unde
  * decoded, no pose yet; solid green = anchored in the world and re-projected every frame; thick + check = confirmed from
  * several viewpoints; dim dashed = not decoded for a moment (the last anchored position is kept).
  */
-export function LiveTagOverlay({ runtime, tracker, active }: Props) {
+export function LiveTagOverlay({ runtime, tracker, active, relock }: Props) {
   const [quads, setQuads] = useState<OverlayQuad[]>([]);
   const lastKey = useRef('');
   useEffect(() => {
@@ -41,10 +42,16 @@ export function LiveTagOverlay({ runtime, tracker, active }: Props) {
   }, [active, runtime, tracker]);
 
   if (!active || quads.length === 0) return null;
+  const visible = quads.map((quad) => {
+    if (relock === undefined || quad.style === 'lost') return quad;
+    const style = relock.accepted.includes(quad.tagId) ? 'confirmed'
+      : relock.known.includes(quad.tagId) ? 'provisional' : 'lost';
+    return { ...quad, style } as OverlayQuad;
+  });
   return (
     <div className="xr-live-tags" data-testid="xr-live-tags" style={{ position: 'fixed', inset: 0, zIndex: 47, pointerEvents: 'none' }} aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-        {quads.map((quad) => {
+        {visible.map((quad) => {
           const style = STYLES[quad.style];
           return (
             <polygon
@@ -63,7 +70,7 @@ export function LiveTagOverlay({ runtime, tracker, active }: Props) {
           );
         })}
       </svg>
-      {quads.map((quad) => {
+      {visible.map((quad) => {
         const top = quad.points.reduce((best, point) => (point[1] < best[1] ? point : best), quad.points[0]);
         const style = STYLES[quad.style];
         return (

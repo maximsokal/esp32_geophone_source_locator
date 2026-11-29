@@ -7,7 +7,7 @@ for (const saved of [false, true]) {
   test(`Objects first scan tap uses the correct XR entry (saved=${saved})`, async ({ page, api }) => {
     await installJourneyXr(page, 'opaque', true);
     seismicResponses(api);
-    if (saved) installSavedScan(api, false);
+    if (saved) installSavedScan(api, false, { usable: 3 });
     api.expectedHttpErrors.add('/api/control');
     await enterObjects(page, api);
     await page.getByRole('button', { name: /S000001/ }).first().click();

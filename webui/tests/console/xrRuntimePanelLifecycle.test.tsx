@@ -806,6 +806,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     main_scan_position_mm:projectMm(TAGS[0]),weakest_main_triangle_height_mm:400,nodes:TAGS.map((tag,index)=>node(tag,index<confirmedCount))} as any);
   const props=(extra:Record<string,unknown>={})=>({objectId:'OBJ_A',sessionId:'SESSION_A',scanIntent:'continue' as const,baseScanFrameId:BASE_ID,getRelockBase:()=>artifact(),...extra});
   const hint=(renderer:ReactTestRenderer,kind:string)=>renderer.root.findAll((n)=>n.props['data-relock']===kind);
+  const finish=(renderer:ReactTestRenderer)=>renderer.root.findAllByType('button').find((button)=>button.props.className==='xr-finish-button')!;
   const observe=async(runtime:any,worker:any,tag:typeof TAGS[number],count:number,firstIndex:number,at?:{x:number;z:number})=>{
     for(let i=0;i<count;i+=1){runtime.emitTagFrame(tagFrame(firstIndex+i,[(firstIndex+i)*0.3,0,0]));await act(async()=>{emitTagDetection(worker,{tagId:tag.tagId,positionX:(at??tag).x,positionZ:(at??tag).z});await settleReact();});}
   };
@@ -846,17 +847,23 @@ describe('tag-locked Continue (issue #45)',()=>{
   it('never holds depth back: points are gathered from the first frame; the hint asks for 3 known tags and turns into the aligned status when the third is found (phone run 2026-11-22: a closed gate meant no points at all)',async()=>{
     const{renderer,runtime,worker}=await startContinue();
     expect(runtime.depthGateCalls).toEqual([]);
-    expect(textOf(hint(renderer,'searching')[0])).toBe(translate('en','xr.relock.find',{needed:3,found:0}));
-    await observe(runtime,worker,TAGS[0],4,1);
-    expect(textOf(hint(renderer,'searching')[0])).toBe(translate('en','xr.relock.find',{needed:3,found:1}));
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:0}));
+    expect(finish(renderer).props['data-finish']).toBe('without-merge');
+    await observe(runtime,worker,TAGS[0],1,1);
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.show_again',{tag:'MAIN'}));
+    expect(hint(renderer,'searching')[0].props['data-relock-found']).toBe(0);
+    await observe(runtime,worker,TAGS[0],3,2);
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:1}));
     await observe(runtime,worker,TAGS[0],6,10);                                    /* the same tag again is still one tag */
-    expect(textOf(hint(renderer,'searching')[0])).toBe(translate('en','xr.relock.find',{needed:3,found:1}));
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:1}));
     await observe(runtime,worker,TAGS[1],4,20);
-    expect(textOf(hint(renderer,'searching')[0])).toBe(translate('en','xr.relock.find',{needed:3,found:2}));
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:2}));
     await observe(runtime,worker,TAGS[2],4,30);
     expect(runtime.depthGateCalls).toEqual([]);
     expect(hint(renderer,'searching')).toHaveLength(0);
-    expect(textOf(hint(renderer,'aligned')[0])).toBe(translate('en','xr.relock.aligned'));
+    await act(async()=>{(globalThis as any).__runPanelTimeouts();await settleReact();});
+    expect(textOf(hint(renderer,'aligned')[0])).toBe(translate('en','xr.relock.aligned_progress',{needed:3}));
+    expect(textOf(finish(renderer))).toBe(translate('en','xr.relock.finish_save'));
     unmount(renderer);
   });
 
@@ -867,32 +874,39 @@ describe('tag-locked Continue (issue #45)',()=>{
     unmount(renderer);
   });
 
-  it('does nothing for a Fresh scan, and for a saved scan with fewer than 3 confirmed tags (the Continue then works as before)',async()=>{
-    let started=await startContinue({scanIntent:'fresh'});
+  it('does not show relock guidance for a Fresh scan',async()=>{
+    const started=await startContinue({scanIntent:'fresh'});
     expect(started.runtime.depthGateCalls).toEqual([]);
     expect(hint(started.renderer,'searching')).toHaveLength(0);
-    unmount(started.renderer);
-    panelHarness.runtimes=[];panelHarness.workers=[];
-    started=await startContinue({getRelockBase:()=>artifact(2)});
-    expect(started.runtime.depthGateCalls).toEqual([]);
-    expect(hint(started.renderer,'searching')).toHaveLength(0);
-    unmount(started.renderer);
-    panelHarness.runtimes=[];panelHarness.workers=[];
-    started=await startContinue({getRelockBase:()=>({...artifact(),scan_frame_id:'scan-crc32:bbbbbbbb'})});   /* tags of another scan anchor nothing */
-    expect(started.runtime.depthGateCalls).toEqual([]);
     unmount(started.renderer);
   });
 
-  it('voids the lock on a reference-space reset, drops what was seen before it, and needs the tags again',async()=>{
-    const{renderer,runtime,worker}=await startContinue();
+  it.each([
+    ['loading','xr.relock.base_loading'],
+    ['error','xr.relock.base_unreadable'],
+  ] as const)('explains an %s base independently of the number of tags',async(status,key)=>{
+    const renderer=await mountPanel(props({savedScanAvailable:true,relockBaseStatus:status,getRelockBase:()=>null}));
+    const warning=renderer.root.findByProps({'data-relock-base':status});
+    expect(textOf(warning)).toBe(translate('en',key));
+    const button=renderer.root.findAllByType('button').find((item)=>textOf(item)===translate('en','xr.continue_scan'));
+    expect(button?.props.disabled).toBe(true);
+    unmount(renderer);
+  });
+
+  it('voids the lock on a reference-space reset and refuses further relock until a new Continue',async()=>{
+    const ready=vi.fn();
+    const{renderer,runtime,worker}=await startContinue({onPointCloudReady:ready});
     for(let k=0;k<3;k+=1)await observe(runtime,worker,TAGS[k],4,1+k*10);
     expect(hint(renderer,'aligned')).toHaveLength(1);
     await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
     expect(hint(renderer,'aligned')).toHaveLength(0);
-    expect(textOf(hint(renderer,'searching')[0])).toBe(translate('en','xr.relock.find',{needed:3,found:0}));
+    expect(textOf(hint(renderer,'reset')[0])).toContain(translate('en','xr.relock.restart'));
+    expect(textOf(finish(renderer))).toBe(translate('en','xr.relock.finish_without_merge'));
     await act(async()=>{runtime.setPhase('running',{originReset:false});await settleReact();});
     for(let k=0;k<3;k+=1)await observe(runtime,worker,TAGS[k],4,100+k*10);
-    expect(hint(renderer,'aligned')).toHaveLength(1);
+    expect(hint(renderer,'aligned')).toHaveLength(0);
+    await act(async()=>{runtime.setPhase('ended',{pointCount:4334});await settleReact();});
+    expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({relockTransform:null,relock:{reason:'origin_reset'}});
     expect(runtime.depthGateCalls).toEqual([]);
     unmount(renderer);
   });
@@ -903,7 +917,38 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(hint(renderer,'aligned')).toHaveLength(1);
     await observe(runtime,worker,TAGS[2],5,200,{x:9,z:2});                          /* the same tag, 8 m away */
     expect(hint(renderer,'aligned')).toHaveLength(0);
-    expect(hint(renderer,'searching').length).toBeGreaterThan(0);
+    expect(textOf(hint(renderer,'lost')[0])).toContain(translate('en','xr.relock.lost'));
+    expect(finish(renderer).props['data-finish']).toBe('without-merge');
+    for(let k=0;k<3;k+=1)await observe(runtime,worker,TAGS[k],4,16000+k*10);
+    // Contradictory recent sightings still describe the moved tag. After fresh agreeing sightings, relock is allowed.
+    await observe(runtime,worker,TAGS[2],4,32000);
+    expect(hint(renderer,'aligned')).toHaveLength(1);
+    expect(finish(renderer).props['data-finish']).toBe('merge');
+    unmount(renderer);
+  });
+
+  it('shows 3/3 but keeps the warning if the three tags fail geometry',async()=>{
+    const{renderer,runtime,worker}=await startContinue();
+    for(let k=0;k<2;k+=1)await observe(runtime,worker,TAGS[k],4,1+k*10);
+    await observe(runtime,worker,TAGS[2],4,30,{x:9,z:-3});
+    expect(hint(renderer,'searching')[0].props['data-relock-found']).toBe(3);
+    expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.reason.distance_mismatch'));
+    expect(finish(renderer).props['data-finish']).toBe('without-merge');
+    unmount(renderer);
+  });
+
+  it('does not promote a late detection after clicking Finish without merging',async()=>{
+    const ready=vi.fn();
+    const{renderer,runtime,worker}=await startContinue({onPointCloudReady:ready});
+    for(let k=0;k<2;k+=1)await observe(runtime,worker,TAGS[k],3,1+k*10);
+    await observe(runtime,worker,TAGS[2],2,30);
+    runtime.emitTagFrame(tagFrame(33));
+    const stop=deferred<void>();
+    runtime.stop=()=>stop.promise;
+    await act(async()=>{finish(renderer).props.onClick();emitTagDetection(worker,{tagId:2,positionX:TAGS[2].x,positionZ:TAGS[2].z});await settleReact();});
+    expect(hint(renderer,'aligned')).toHaveLength(0);
+    await act(async()=>{runtime.setPhase('ended',{pointCount:4334});stop.resolve();await settleReact();});
+    expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({relockTransform:null});
     unmount(renderer);
   });
 

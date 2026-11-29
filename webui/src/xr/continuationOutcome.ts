@@ -29,7 +29,7 @@ export interface RelockSummary {
   reason: string | null;
 }
 
-export type ContinuationGateCode = 'base_tags_insufficient' | 'tags_not_found' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | 'tags_not_locked';
+export type ContinuationGateCode = 'base_tags_insufficient' | 'tags_not_found' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | 'tags_not_locked' | 'origin_reset';
 export type ContinuationGateResult = { ok: true } | { ok: false; code: ContinuationGateCode };
 
 /**
@@ -37,6 +37,7 @@ export type ContinuationGateResult = { ok: true } | { ok: false; code: Continuat
  * residual checks). Overlap between the clouds never replaces a missing lock: it only refines and validates a lock that exists (issue #43, TASK 05).
  */
 export function continuationGate(seed: unknown | null, summary: RelockSummary | null): ContinuationGateResult {
+  if (summary?.reason === 'origin_reset') return { ok: false, code: 'origin_reset' };
   if (seed !== null && seed !== undefined) return { ok: true };
   if (summary === null) return { ok: false, code: 'tags_not_locked' };
   if (summary.baseTags < summary.needed) return { ok: false, code: 'base_tags_insufficient' };

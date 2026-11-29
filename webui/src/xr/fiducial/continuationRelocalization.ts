@@ -4,8 +4,8 @@
  * Continue starts a new WebXR session B. Its frame is not the saved scan's frame A, so before any depth of B is allowed into A the phone must
  * prove where B is relative to A. The proof is the AprilTags that were confirmed in A and are seen again now:
  *
- *  - only DISTINCT tag ids known in A count (one tag seen eight times is one tag), each seen reliably in B: several sightings from at least two
- *    views, never a frame jump (`FusedTagObservation.frameJump`), never a tag A does not know or did not confirm;
+ *  - only DISTINCT tag ids known in A count (one tag seen eight times is one tag), each seen reliably in B across separate camera frames.
+ *    The sightings can share one viewpoint. A tag with a frame jump or no reliable entry in A does not count;
  *  - three correspondences constrain a rigid transform but do not protect against a wrong one, so the geometry is checked as well: the tags must
  *    not lie on a line, and every pair must be as far apart in B as it is in A (a moved or swapped tag shows up here);
  *  - the transform is yaw about the vertical plus a translation. Both frames are gravity aligned (WebXR local-floor and the project frame), so

@@ -335,6 +335,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The tag layout read back from the ESP32 (or last saved) for this object/session: the baseline a continuation inherits, and what survives a page reload. */
   /* The saved tag layout of the scan on screen, as state: it draws the sensors when there are no live anchors (a scan restored from the ESP32). */
   const [savedTagView, setSavedTagView] = useState<TagPositionsArtifact | null>(null);
+  const [savedTagLoad, setSavedTagLoad] = useState<{ key: string; status: 'ready' | 'error' } | null>(null);
+  const [savedTagWrite, setSavedTagWrite] = useState<{ key: string; status: 'ready' | 'loading' | 'error' } | null>(null);
   /* The mesh the viewer draws (the lighter copy from the reconstruction worker): the scanner draws the same one over the camera. */
   const savedScanMeshRef = useRef<{ snapshot: ScanPointCloudSnapshot; trianglePositions: Float32Array } | null>(null);
   const keepReferenceMesh = useCallback((snapshot: ScanPointCloudSnapshot, trianglePositions: Float32Array): void => {
@@ -718,6 +720,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     sessionEvidenceLoad.current = null;
     savedTagArtifactRef.current = null;
     setSavedTagView(null);
+    setSavedTagLoad(null);
+    setSavedTagWrite(null);
     savedTagLayoutRef.current = null;
     setScanReadRetryable(false);
     scanIntent.current = 'fresh';
@@ -779,6 +783,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       ]).then(([geometryResult, registrationResult, tagsResult]) => {
         if (cancelled || generation !== storageGeneration.current) return;
         /* The saved tag layout is the baseline: after a reload a weaker look must still not replace it, and a continuation inherits it (issue #38). */
+        let tagStatus: 'ready' | 'error' = tagsResult.ok ? 'ready' : 'error';
         if (tagsResult.ok && typeof tagsResult.json === 'string') {
           try {
             const artifact = decodeTagPositions(tagsResult.json);
@@ -786,9 +791,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             setSavedTagView(artifact);
             savedTagLayoutRef.current = { scanId: artifact.scan_frame_id ?? '', nodes: artifact.nodes.length, confirmed: artifact.nodes.filter((node) => node.confirmed).length };
           } catch (reason) {
+            tagStatus = 'error';
             clientDiagnostics.warn('TAG_POSITIONS_RESTORE_FAILED', { objectId, sessionId: scanSessionId, error: reason instanceof Error ? reason.message : String(reason) });
           }
         }
+        setSavedTagLoad({ key, status: tagStatus });
         /* A failed sub-request stays retryable (issue #22): only a fully loaded evidence set is remembered for this screen. */
         if (geometryResult.ok && registrationResult.ok) sessionEvidenceLoad.current = key;
         if (geometryResult.ok) {
@@ -1103,6 +1110,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           distance_mismatch: 'scan.continuation.tags.distance_mismatch',
           residual_too_high: 'scan.continuation.tags.residual_too_high',
           tags_not_locked: 'scan.continuation.tags.not_locked',
+          origin_reset: 'xr.relock.restart',
         } as const)[gate.code];
         const detail = translate(localeRef.current, detailKey, { count: relockSummary?.baseTags ?? 0, found: relockSummary?.found ?? 0, needed: relockSummary?.needed ?? 3 });
         setScanStorageError(TranslatedError.fromKey('scan.error.continue_requires_tags', { detail }));
@@ -1528,6 +1536,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   useEffect(() => {
     if (!tagAnchorsOwned || objectId === null || scanDurability.durableId === null) return;
     const scanId = scanDurability.durableId;
+    const relockKey = `${objectId}/${scanSessionId}/${scanId}`;
     const built = buildTagLayout(scanFrameAnchors);
     const artifact = built.layout === null ? null : tagPositionsFromLayout(built.layout, scanId, 0, geometryGenerationRef.current);
     /*
@@ -1545,6 +1554,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     tagUploadKeyRef.current = key;
     const savedForScan = savedTagLayoutRef.current?.scanId === scanId ? savedTagLayoutRef.current : null;
     if (!keepBaseline && !tagLayoutReplaces(built.layout, savedForScan)) {
+      setSavedTagWrite({ key: relockKey, status: 'ready' });
       clientDiagnostics.info('TAG_POSITIONS_KEPT', {
         objectId, sessionId: scanSessionId, saved: `${savedForScan?.confirmed}/${savedForScan?.nodes}`,
         candidate: built.layout === null ? `none:${built.reason}` : `${tagLayoutQuality(built.layout).confirmed}/${built.layout.nodes.length}`,
@@ -1552,6 +1562,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       void clientDiagnostics.flush();
       return;
     }
+    setSavedTagWrite({ key: relockKey, status: 'loading' });
     void (async () => {
       try {
         if (keepBaseline && baseline !== null && baselineQuality !== null) {
@@ -1578,11 +1589,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             triangles: built.layout.triangles.length, weakestMm: built.layout.weakestMainTriangleHeightMm, excluded: built.excluded.map((item) => `${item.node}:${item.reason}`).join(','),
           });
         }
+        if (tagUploadKeyRef.current === key) setSavedTagWrite({ key: relockKey, status: 'ready' });
         tagRetryAttempts.current = 0;
       } catch (reason) {
         clientDiagnostics.warn('TAG_POSITIONS_SAVE_FAILED', { objectId, sessionId: scanSessionId, error: reason instanceof Error ? reason.message : String(reason), attempt: tagRetryAttempts.current + 1 });
         /* Only the owner of the latest attempt may reopen it: a newer key (other scan, anchors or object) keeps its own state. */
         if (tagUploadKeyRef.current === key) {
+          setSavedTagWrite({ key: relockKey, status: 'error' });
           tagUploadKeyRef.current = null;
           if (tagRetryAttempts.current < TAG_UPLOAD_MAX_RETRIES) {
             const delayMs = TAG_UPLOAD_RETRY_BASE_MS * 3 ** tagRetryAttempts.current;
@@ -1800,6 +1813,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           const stored = savedTagArtifactRef.current;
           return stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId ? stored.artifact : null;
         }}
+        relockBaseStatus={savedTagView?.scan_frame_id === scanDurability.durableId && savedTagView !== null ? 'ready'
+          : scanStoragePhase === 'saved'
+            ? savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` ? savedTagWrite.status : 'loading'
+            : savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading'}
         onTagRegistrationResult={onTagRegistrationResult}
         onTagAnchors={(anchors) => { setLiveTagAnchors(anchors); setTagAnchorsDelivered(true); }}
       />
