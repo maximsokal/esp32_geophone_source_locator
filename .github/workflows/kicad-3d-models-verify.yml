@@ -35,10 +35,10 @@ jobs:
             kicad-cli version
             project=kicad/esp32_geophone_source_locator
             kicad-cli sch erc --severity-all --exit-code-violations --output kicad-3d-verification/erc.rpt "$project/esp32_geophone_source_locator.kicad_sch"
-            kicad-cli pcb export step --force --output kicad-3d-verification/catalog.step "$project/esp32_geophone_source_locator.kicad_pcb" > kicad-3d-verification/export.log 2>&1
+            kicad-cli pcb export step --force --output kicad-3d-verification/catalog.step "$project/mechanical_catalog.kicad_pcb" > kicad-3d-verification/export.log 2>&1
             cat kicad-3d-verification/export.log
             test -s kicad-3d-verification/catalog.step
-            kicad-cli pcb render --width 1600 --height 1200 --output kicad-3d-verification/catalog.png "$project/esp32_geophone_source_locator.kicad_pcb"
+            kicad-cli pcb render --width 1600 --height 1200 --output kicad-3d-verification/catalog.png "$project/mechanical_catalog.kicad_pcb"
             test -s kicad-3d-verification/catalog.png
           '
           if grep -Eiq 'could not load|failed to load|cannot load|unable to load|model .*not found|missing 3d model' kicad-3d-verification/export.log; then
@@ -87,10 +87,10 @@ jobs:
             for t in sym-lib-table fp-lib-table; do
               cp "/usr/share/kicad/template/$t" "$XDG_CONFIG_HOME/kicad/10.0/$t"
             done
-            kicad-cli pcb export step --force --output vendor-assembly.step project/esp32_geophone_source_locator.kicad_pcb > export.log 2>&1
+            kicad-cli pcb export step --force --output vendor-assembly.step project/mechanical_catalog.kicad_pcb > export.log 2>&1
             cat export.log
             test -s vendor-assembly.step
-            kicad-cli pcb render --width 1600 --height 1200 --output vendor-preview.png project/esp32_geophone_source_locator.kicad_pcb
+            kicad-cli pcb render --width 1600 --height 1200 --output vendor-preview.png project/mechanical_catalog.kicad_pcb
             test -s vendor-preview.png
           '
           if grep -Eiq 'could not load|failed to load|cannot load|unable to load|model .*not found|missing 3d model' .vendor-smoke/export.log; then

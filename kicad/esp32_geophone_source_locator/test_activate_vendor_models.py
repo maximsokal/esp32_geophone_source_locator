@@ -60,6 +60,21 @@ class VendorActivationTests(unittest.TestCase):
         activate(self.root, reset=True)
         self.assertEqual(self.original, self.snapshot())
 
+    def test_electrical_board_is_not_touched(self):
+        electrical = self.root / "esp32_geophone_source_locator.kicad_pcb"
+        sentinel = b'(kicad_pcb (version 20260206) (generator "test"))\n'
+        electrical.write_bytes(sentinel)
+        self.assertNotEqual(electrical.name, BOARD)
+        for item in self.items:
+            self.provide(item)
+        activate(self.root, check=True, require_all=True)
+        self.assertEqual(sentinel, electrical.read_bytes())
+        activate(self.root, require_all=True)
+        self.assertEqual(sentinel, electrical.read_bytes())
+        activate(self.root, reset=True)
+        self.assertEqual(sentinel, electrical.read_bytes())
+        self.assertEqual(self.original, self.snapshot())
+
     def test_corrupt_input_does_not_mutate(self):
         self.provide(self.items[0])
         self.provide(self.items[1])

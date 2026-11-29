@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BOARD = "esp32_geophone_source_locator.kicad_pcb"
+BOARD = "mechanical_catalog.kicad_pcb"
 REGISTRY = "vendor_cad_sources.json"
 MODEL_RE = re.compile(r'\(model\s+"\$\{KIPRJMOD\}/([^"]+)"')
 
@@ -148,7 +148,7 @@ def main():
         parser.exit(1, f"ERROR: {exc}\n")
     for name, state in states.items():
         print(f"{name}: {state}")
-    print("Check only; no files changed." if args.check else "Done. Reopen PCB and verify alignment in 3D Viewer.")
+    print("Check only; no files changed." if args.check else "Done. Reopen mechanical_catalog.kicad_pcb and verify alignment in 3D Viewer.")
 
 if __name__ == "__main__":
     main()
