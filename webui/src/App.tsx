@@ -22,8 +22,8 @@ import {
 import type { LocalizationRunListing, LocalizationSessionGeometry } from './api/deviceApi';
 import type { DeviceStatus } from './domain/device';
 import { readReconstructionMethod, writeReconstructionMethod } from './xr/reconstructionMethodSetting';
-import { buildSessionOccupancyArtifact, decodeOccupancySolverArtifact, type DecodedOccupancyArtifact } from './xr/occupancySolverArtifact';
-import { buildVoxelPreviewArtifact, decodeVoxelPreviewArtifact } from './xr/voxelPreview';
+import { buildSessionOccupancyArtifact, decodeOccupancySolverArtifact, solverOccupancyDiagnostics, type DecodedOccupancyArtifact } from './xr/occupancySolverArtifact';
+import { buildVoxelPreviewArtifact, decodeVoxelPreviewArtifact, VOXEL_PREVIEW_EMPTY_REASON } from './xr/voxelPreview';
 import { decodeRegistrationArtifact, encodeRegistrationArtifact, toOccupancyRegistration, type RegistrationArtifact } from './xr/fiducial/registrationArtifact';
 import { TAG_FINALIZE_WINDOW_MS } from './xr/fiducial/tagModeState';
 import {
@@ -867,6 +867,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
             await evidenceReady.current;
             const bytes = buildSessionOccupancyArtifact(restored, loadedIdentity, Date.now(), registrationEmbedFor(loadedScanId));
             decodedOccupancy = decodeOccupancySolverArtifact(bytes);
+            clientDiagnostics.info('SCAN_OCCUPANCY_DERIVED', { scan: loadedIdentity.frameId, ...solverOccupancyDiagnostics(restored, decodedOccupancy) });
             return bytes;
           };
           const buildPreview = async (occupancyArtifact: Uint8Array | null) => {
@@ -1303,6 +1304,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
       async () => {
         const bytes = buildSessionOccupancyArtifact(snapshot, identity, Date.now(), await embedRegistration());
         decodedOccupancy = decodeOccupancySolverArtifact(bytes);
+        clientDiagnostics.info('SCAN_OCCUPANCY_DERIVED', { scan: identity.frameId, ...solverOccupancyDiagnostics(snapshot, decodedOccupancy) });
         return bytes;
       },
       async (occupancyArtifact) => {
@@ -1370,6 +1372,8 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
         }
         if (state.preview === 'ready') {
           clientDiagnostics.info('SCAN_VOXEL_PREVIEW_SAVED', { objectId, sessionId: scanSessionId, ...voxels });
+        } else if (state.preview === 'unavailable' && state.previewError === VOXEL_PREVIEW_EMPTY_REASON) {
+          clientDiagnostics.info('SCAN_VOXEL_PREVIEW_EMPTY', { objectId, sessionId: scanSessionId, ...voxels });
         } else if (state.preview === 'failed' || state.preview === 'unavailable' || state.preview === 'stale') {
           clientDiagnostics.warn('SCAN_VOXEL_PREVIEW_SAVE_FAILED', {
             objectId, sessionId: scanSessionId, ...voxels, error: state.previewError,
@@ -1844,7 +1848,9 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
                 <p className="scan-volume-note" role="status">
                   {scanPersistence.preview === 'stale'
                     ? t('scan.preview.stale')
-                    : t('scan.volume.preview_not_ready')}
+                    : scanPersistence.previewError === VOXEL_PREVIEW_EMPTY_REASON
+                      ? t('scan.volume.preview_empty')
+                      : t('scan.volume.preview_not_ready')}
                 </p>
               )}
 

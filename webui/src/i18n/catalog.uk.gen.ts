@@ -1166,6 +1166,7 @@ export const uk: Record<I18nKey, string> = {
   "scan.volume.occupancy_full": "Карту простору заповнено",
   "scan.volume.occupancy_not_ready": "Дані локалізації будуть готові після збереження карти простору.",
   "scan.volume.preview": "Воксельний перегляд ESP32",
+  "scan.volume.preview_empty": "Воксельного перегляду ESP32 немає: у скані немає підтверджених зайнятих комірок. Замість них нічого не підставлено.",
   "scan.volume.preview_not_ready": "Воксельний перегляд ESP32 ще не готовий.",
   "scan.volume.ready": "ОБ’ЄМ ГОТОВИЙ",
   "scan.volume.registration": "Прив’язка датчиків",

@@ -6,6 +6,7 @@ import {
   type ScanArtifactInfo,
 } from '../api/deviceApi';
 import { createScanIdentity, recordControllerOwnedScanCopy, type ScanIdentity } from './scanIdentity';
+import { EmptyVoxelPreviewError } from './voxelPreview';
 
 export type ScanSaveState = 'saving' | 'verifying' | 'saved' | 'error' | 'unknown' | 'derived_stale' | 'blocked_recording';
 export type OccupancySaveState = 'pending' | 'saving' | 'ready' | 'failed' | 'stale' | 'unavailable';
@@ -115,7 +116,8 @@ export function transitionScanPersistence(
       if (state?.scan !== 'saved') return invalidTransition(state, event);
       return { ...state, occupancy: 'ready', occupancyError: null };
     case 'occupancy-failed':
-      if (state?.scan !== 'saved' || (state.occupancy !== 'saving' && state.occupancy !== 'pending' && state.occupancy !== 'stale')) return invalidTransition(state, event);
+      /* 'failed' again: the commit and a retry repeat a build that failed before */
+      if (state?.scan !== 'saved' || state.occupancy === 'ready' || state.occupancy === 'unavailable') return invalidTransition(state, event);
       return { ...state, occupancy: 'failed', occupancyError: event.error };
     case 'occupancy-unavailable':
       if (state?.scan !== 'saved') return invalidTransition(state, event);
@@ -134,7 +136,7 @@ export function transitionScanPersistence(
       if (state?.scan !== 'saved') return invalidTransition(state, event);
       return { ...state, preview: 'ready', previewError: null };
     case 'preview-failed':
-      if (state?.scan !== 'saved' || (state.preview !== 'saving' && state.preview !== 'pending' && state.preview !== 'stale')) return invalidTransition(state, event);
+      if (state?.scan !== 'saved' || state.preview === 'ready' || state.preview === 'unavailable') return invalidTransition(state, event);
       return { ...state, preview: 'failed', previewError: event.error };
     case 'preview-unavailable':
       if (state?.scan !== 'saved') return invalidTransition(state, event);
@@ -681,7 +683,8 @@ export class ScanPersistenceController {
           await wait;
           if (epoch !== this.epoch) return this.state;
         }
-        this.dispatch(epoch, { type: 'reconcile-preview-stale', error: 'Preview belongs to a different scan generation; rebuild it for the current scan.' });
+        /* an empty preview stays unavailable: there is nothing to rebuild the stale one from (the device refuses it for this scan) */
+        if (!this.previewIsUnavailable()) this.dispatch(epoch, { type: 'reconcile-preview-stale', error: 'Preview belongs to a different scan generation; rebuild it for the current scan.' });
       } else if (matchingPendingPreview) {
         this.dispatch(epoch, { type: 'reconcile-preview-missing-retryable' });
       } else {
@@ -690,8 +693,8 @@ export class ScanPersistenceController {
           await wait;
           if (epoch !== this.epoch) return this.state;
         }
-        if (this.pendingPreview === null) this.dispatch(epoch, { type: 'reconcile-preview-unavailable', error: 'Preview is missing and could not be rebuilt from the loaded scan.' });
-        else this.dispatch(epoch, { type: 'reconcile-preview-missing-retryable' });
+        if (this.pendingPreview !== null) this.dispatch(epoch, { type: 'reconcile-preview-missing-retryable' });
+        else if (!this.previewIsUnavailable()) this.dispatch(epoch, { type: 'reconcile-preview-unavailable', error: 'Preview is missing and could not be rebuilt from the loaded scan.' });
       }
     } else if (previewInfo.present) {
       this.dispatch(epoch, { type: 'reconcile-preview-stale', error: 'Preview belongs to a different scan generation.' });
@@ -704,6 +707,8 @@ export class ScanPersistenceController {
     return this.state;
   }
 
+  private previewIsUnavailable(): boolean { return this.state?.preview === 'unavailable'; }
+
   /** Returns a promise only for an asynchronous builder; a synchronous builder completes before returning. */
   private prepareOccupancy(epoch: number, pending: PendingScan): Promise<void> | undefined {
     const accept = (built: Uint8Array): void => {
@@ -711,7 +716,7 @@ export class ScanPersistenceController {
     };
     const fail = (reason: unknown): void => {
       this.pendingOccupancy = null;
-      if (this.state?.scan === 'saved' && this.state.occupancy !== 'ready') {
+      if (this.state?.scan === 'saved' && this.state.occupancy !== 'ready' && this.state.occupancy !== 'unavailable') {
         this.dispatch(epoch, { type: 'occupancy-failed', error: `Occupancy could not be prepared: ${errorText(reason)}` });
       }
     };
@@ -744,9 +749,9 @@ export class ScanPersistenceController {
     };
     const fail = (reason: unknown): void => {
       this.pendingPreview = null;
-      if (this.state?.scan === 'saved' && this.state.preview !== 'ready') {
-        this.dispatch(epoch, { type: 'preview-failed', error: `Preview could not be prepared: ${errorText(reason)}` });
-      }
+      if (this.state?.scan !== 'saved' || this.state.preview === 'ready') return;
+      if (reason instanceof EmptyVoxelPreviewError) this.dispatch(epoch, { type: 'preview-unavailable', error: reason.message });
+      else if (this.state.preview !== 'unavailable') this.dispatch(epoch, { type: 'preview-failed', error: `Preview could not be prepared: ${errorText(reason)}` });
     };
     let built: DerivativeBytes;
     try {

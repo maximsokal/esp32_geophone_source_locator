@@ -17,6 +17,7 @@ import {
   buildVoxelPreviewArtifact,
   buildVoxelPreviewGrid,
   decodeVoxelPreviewArtifact,
+  EmptyVoxelPreviewError,
   encodeVoxelPreviewArtifact,
   DEFAULT_MAX_SURFACE_VOXELS,
   MAX_VOXEL_PREVIEW_BYTES,
@@ -184,6 +185,14 @@ describe('voxel preview grid and preview-v1/v2 format', () => {
     } as unknown as Parameters<typeof buildVoxelPreviewGrid>[0];
     expect(buildVoxelPreviewGrid(base, scanA).indices).toHaveLength(1);
     expect(buildVoxelPreviewGrid({ ...base, occupiedSurfaceHitViews: [0, 3, 2] }, scanA).indices).toHaveLength(2);
+  });
+
+  it('refuses to make a preview when no OCCUPIED cell is confirmed, instead of drawing anything in its place', () => {
+    const none = { ...snapshot([], 0.18), occupiedSurfacePositions: new Float32Array(0) } as unknown as Parameters<typeof buildVoxelPreviewGrid>[0];
+    const unsupported = {
+      ...snapshot([], 0.18), occupiedSurfacePositions: new Float32Array([0.99, 0.09, 0.09]), positions: new Float32Array([0.09, 0.09, 0.09]), pointCount: 1,
+    } as unknown as Parameters<typeof buildVoxelPreviewGrid>[0];
+    for (const source of [none, unsupported]) expect(() => buildVoxelPreviewArtifact(source, scanA)).toThrow(EmptyVoxelPreviewError);
   });
 
   it('doubles voxel size until the exact requested surface budget fits', () => {

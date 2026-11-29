@@ -188,6 +188,33 @@ describe('App scan / registration lifecycle (MAX-405, MAX-403)', () => {
   });
 });
 
+describe('a finished scan with no confirmed OCCUPIED cell (issue #43)', () => {
+  it('is saved with its occupancy and no preview, says so, and logs what became UNKNOWN; no voxel is put in the preview\'s place', async () => {
+    const logged = vi.spyOn(clientDiagnostics, 'info');
+    const renderer = await mountApp();
+    /* the only OCCUPIED cell lies 40 cm from the only measured point and was hit from one direction */
+    const unsupported = { ...variantSnapshot(), occupiedSurfacePositions: new Float32Array([0.09, 0.2, 0.3]) };
+    await act(async () => { h.props.onScanIntent('fresh'); h.props.onPointCloudReady(null); });
+    await act(async () => { h.props.onPointCloudReady(unsupported); });
+    await act(async () => { h.props.onTagRegistrationResult(null, true); });
+    await flush();
+    expect(device.scan).not.toBeNull();
+    const occupancy = decodeOccupancySolverArtifact(device.occupancy!);
+    expect(occupancy.header.occupied_count).toBe(0);
+    expect(occupancy.header.free_count).toBe(1);
+    expect(h.savePrev).not.toHaveBeenCalled();
+    expect(device.preview).toBeNull();
+    expect(JSON.stringify(renderer.toJSON())).toContain(translate('en', 'scan.volume.preview_empty'));
+    const events = logged.mock.calls.map((call) => call[0]);
+    expect(events).toContain('SCAN_VOXEL_PREVIEW_EMPTY');
+    expect(events).not.toContain('SCAN_VOXEL_PREVIEW_SAVE_FAILED');
+    expect(logged.mock.calls.find((call) => call[0] === 'SCAN_OCCUPANCY_DERIVED')?.[1]).toMatchObject({
+      scan: scanIdOf(device.scan!), sourceOccupied: 1, droppedToUnknown: 1, keptBySurface: 0, keptByViews: 0, occupiedCells: 0, freeCells: 1, voxelMm: 60,
+    });
+    logged.mockRestore();
+  });
+});
+
 describe('registration and tag uploads name the SHA-256 of their scan (issue #34)', () => {
   it('sends the digest of the scan that was just uploaded with the registration and with the tag layout', async () => {
     const tag = (tagId: number, node: string, xr: [number, number, number]) =>

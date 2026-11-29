@@ -647,6 +647,7 @@
     "scan.volume.height_z": { "en": "Height Z", "uk": "Висота Z" },
     "scan.volume.occupancy_not_ready": { "en": "Localization data is not ready until occupancy is saved.", "uk": "Дані локалізації будуть готові після збереження карти простору." },
     "scan.volume.preview_not_ready": { "en": "The ESP32 voxel preview is not ready.", "uk": "Воксельний перегляд ESP32 ще не готовий." },
+    "scan.volume.preview_empty": { "en": "No ESP32 voxel preview: the scan has no confirmed occupied cells. Nothing was put in their place.", "uk": "Воксельного перегляду ESP32 немає: у скані немає підтверджених зайнятих комірок. Замість них нічого не підставлено." },
     "scan.retry.scan": { "en": "Retry scan save", "uk": "Повторити збереження скану" },
     "scan.retry.load": { "en": "Retry loading the scan", "uk": "Повторити завантаження скану" },
     "scan.retry.occupancy": { "en": "Retry occupancy save", "uk": "Повторити збереження карти простору" },

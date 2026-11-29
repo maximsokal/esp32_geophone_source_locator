@@ -1166,6 +1166,7 @@ export const en: Record<I18nKey, string> = {
   "scan.volume.occupancy_full": "Occupancy map full",
   "scan.volume.occupancy_not_ready": "Localization data is not ready until occupancy is saved.",
   "scan.volume.preview": "ESP32 voxel preview",
+  "scan.volume.preview_empty": "No ESP32 voxel preview: the scan has no confirmed occupied cells. Nothing was put in their place.",
   "scan.volume.preview_not_ready": "The ESP32 voxel preview is not ready.",
   "scan.volume.ready": "VOLUME READY",
   "scan.volume.registration": "Sensor registration",

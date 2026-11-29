@@ -37,6 +37,12 @@ describe('TSDF diagnostics: bounded events that the client log does not cut (TAS
     expect(line('SCAN_TSDF_READY', all).length).toBeGreaterThan(LOG_ENTRY_LIMIT);
   });
 
+  it('names the reconstruction that built the mesh, beside its triangle count and time', () => {
+    const ready = (overrides: Partial<TsdfDiagnosticsResult>) => tsdfDiagnosticEvents(result(overrides), context)[0].fields;
+    expect(ready({ reconstructionMethod: 'surface-nets', triangleCount: 2621, computeMs: 166.04 })).toMatchObject({ method: 'surface-nets', triangles: 2621, computeMs: 166 });
+    expect(ready({})).toMatchObject({ method: 'tsdf' });
+  });
+
   it('keeps the existing event name and carries the real metrics of the run, with no field lost', () => {
     const events = tsdfDiagnosticEvents(result(), context);
     expect(events.map((e) => e.event)).toEqual(['SCAN_TSDF_READY', 'SCAN_TSDF_COVERAGE', 'SCAN_TSDF_STITCH_STATS', 'SCAN_TSDF_FINAL_TOPOLOGY']);

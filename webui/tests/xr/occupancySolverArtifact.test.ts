@@ -10,6 +10,7 @@ import {
   buildSessionOccupancyArtifact,
   coarsenOccupancyForSolver,
   corroboratedOccupiedPositions,
+  solverOccupancyDiagnostics,
   deriveSolverOccupancy,
   OCCUPANCY_SOLVER_COARSE_VOXEL_SIZE_METERS,
 } from '../../src/xr/occupancySolverArtifact';
@@ -364,6 +365,18 @@ describe('solver occupancy grid for the ESP32', () => {
     expect(rows()).toMatchObject({ keptBySurface: 1, keptByViews: 0, dropped: 3 });
     expect(rows([0, 3, 4, 2])).toMatchObject({ keptBySurface: 1, keptByViews: 2, dropped: 1 });
     expect(rows([0, 2, 2, 2])).toMatchObject({ keptBySurface: 1, keptByViews: 0, dropped: 3 });
+  });
+
+  it('reports for the phone log what the rule did, and the grid and volumes the artifact holds', () => {
+    const snapshot = {
+      ...fineSnapshot([0.27, 0.09, 0.09, 0.45, 0.09, 0.09], [0.09, 0.09, 0.09, 1.71, 0.09, 0.09, 2.79, 0.09, 0.09], 0.18, [0.09, 0.09, 0.09]),
+      occupiedSurfaceHitViews: [1, 3, 2],
+    };
+    const decoded = decodeOccupancySolverArtifact(buildSessionOccupancyArtifact(snapshot, new Uint8Array([1]), 1));
+    expect(solverOccupancyDiagnostics(snapshot, decoded)).toEqual({
+      sourceOccupied: 3, keptBySurface: 1, keptByViews: 1, droppedToUnknown: 1, hitViewsRecorded: true, voxelMm: 180,
+      freeCells: 2, occupiedCells: 2, freeM3: 0.01, occupiedM3: 0.01,
+    });
   });
 
   it('measures the 25 cm from the cell, not from its centre', () => {

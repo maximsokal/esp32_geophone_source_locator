@@ -416,6 +416,28 @@ export function corroboratedOccupiedPositions(snapshot: Pick<SurfaceSupportSnaps
   return { positions: new Float32Array(kept), keptBySurface, keptByViews, dropped };
 }
 
+/** What the solver artifact holds and what the corroboration rule did to get there, for the phone log. */
+export function solverOccupancyDiagnostics(
+  snapshot: Parameters<typeof corroboratedOccupiedPositions>[0],
+  artifact: DecodedOccupancyArtifact,
+) {
+  const rule = corroboratedOccupiedPositions(snapshot);
+  const size = artifact.header.voxel_size_m;
+  const volume = (cells: number): number => Math.round(cells * size ** 3 * 100) / 100;
+  return {
+    sourceOccupied: snapshot.occupiedSurfacePositions.length / 3,
+    keptBySurface: rule.keptBySurface,
+    keptByViews: rule.keptByViews,
+    droppedToUnknown: rule.dropped,
+    hitViewsRecorded: snapshot.occupiedSurfaceHitViews !== undefined,
+    voxelMm: Math.round(size * 1000),
+    freeCells: artifact.header.free_count,
+    occupiedCells: artifact.header.occupied_count,
+    freeM3: volume(artifact.header.free_count),
+    occupiedM3: volume(artifact.header.occupied_count),
+  };
+}
+
 /** Volume that every cell of a `targetSize` grid shares with the fine cells at `positions`. */
 function overlapVolumes(positions: Float32Array, fine: number, targetSize: number): Map<string, number> {
   const volumes = new Map<string, number>();

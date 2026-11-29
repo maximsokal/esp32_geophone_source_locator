@@ -11,6 +11,7 @@ import {
 import type { ControlResult, ScanArtifactInfo } from '../../src/api/deviceApi';
 import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
 import { occupancyFrameIdForScan } from '../../src/xr/occupancySolverArtifact';
+import { buildVoxelPreviewArtifact, VOXEL_PREVIEW_EMPTY_REASON } from '../../src/xr/voxelPreview';
 import { createScanIdentity, getScanIdentityMetrics, resetScanIdentityMetrics } from '../../src/xr/scanIdentity';
 import { makeValidScanSnapshot } from '../xr/support/validScanSnapshot';
 import {
@@ -780,6 +781,86 @@ describe('asynchronous derivative builders (MAX-403)', () => {
     expect(calls).toEqual(['scan', 'preview']);
     expect(state).toMatchObject({ scan: 'saved', occupancy: 'failed', preview: 'ready' });
     expect(state?.occupancyError).toContain('registration unavailable');
+  });
+});
+
+describe('a scan with no OCCUPIED cell to preview, and derivative builds that fail more than once (issue #43)', () => {
+  function ports(overrides: Partial<ScanPersistencePorts> = {}) {
+    const calls: string[] = [];
+    const value: ScanPersistencePorts = {
+      saveScan: async () => { calls.push('scan'); return { ok: true, action: 'scan', id: occupancyFrameIdForScan(scanBytes) }; },
+      saveOccupancy: async () => { calls.push('occupancy'); return { ok: true, action: 'occupancy' }; },
+      savePreview: async () => { calls.push('preview'); return { ok: true, action: 'preview' }; },
+      fetchInfo: async () => ({ present: false, bytes: 0 } as ScanArtifactInfo),
+      ...overrides,
+    };
+    return { ports: value, calls };
+  }
+  /* the production preview builder on a scan whose OCCUPIED set is empty: it must refuse to draw anything */
+  const emptyPreview = (): Uint8Array => buildVoxelPreviewArtifact({ ...makeValidScanSnapshot(), occupiedSurfacePositions: new Float32Array(0), occupiedSurfaceVoxelCount: 0 }, scanBytes);
+  /* resolves only once the scan is saved: the early build then fails AFTER the commit began, and the commit builds again */
+  const afterScanSaved = <T>(controller: () => ScanPersistenceController, settle: () => T): Promise<T> => new Promise((resolve, reject) => {
+    const wait = (): void => {
+      if (controller().currentState?.scan === 'saved') { try { resolve(settle()); } catch (reason) { reject(reason); } } else setTimeout(wait, 1);
+    };
+    wait();
+  });
+
+  it('a failure repeated on a failed derivative is a state, not an invalid transition; a ready or unavailable one cannot fail', () => {
+    const failed = { ...serverState('saved', 'failed'), preview: 'failed' as const };
+    expect(transitionScanPersistence(failed, { type: 'occupancy-failed', error: 'again' })).toMatchObject({ occupancy: 'failed', occupancyError: 'again' });
+    expect(transitionScanPersistence(failed, { type: 'preview-failed', error: 'again' })).toMatchObject({ preview: 'failed', previewError: 'again' });
+    for (const done of ['ready', 'unavailable'] as const) {
+      expect(() => transitionScanPersistence({ ...serverState('saved', done), preview: done }, { type: 'occupancy-failed', error: 'x' })).toThrow(/Invalid/);
+      expect(() => transitionScanPersistence({ ...serverState('saved', done), preview: done }, { type: 'preview-failed', error: 'x' })).toThrow(/Invalid/);
+    }
+  });
+
+  it.each(['at once', 'after the scan was saved'] as const)('saves the scan and its occupancy, sends no preview and offers no retry (occupancy built %s)', async (when) => {
+    const { ports: stubs, calls } = ports();
+    const controller: ScanPersistenceController = new ScanPersistenceController(stubs);
+    const state = await controller.save('OBJ', 'SESSION', scanBytes,
+      () => (when === 'at once' ? occupancyBytes : afterScanSaved(() => controller, () => occupancyBytes)),
+      async () => emptyPreview());
+    expect(state).toMatchObject({ scan: 'saved', occupancy: 'ready', preview: 'unavailable', previewError: VOXEL_PREVIEW_EMPTY_REASON, occupancyError: null });
+    expect(calls).toEqual(['scan', 'occupancy']);
+    expect(controller.retryAvailable).toBe(false);
+    expect(controller.preparedDerivatives?.preview ?? null).toBeNull();
+  });
+
+  it('a preview build that fails early and again at the commit leaves the occupancy uploaded', async () => {
+    const { ports: stubs, calls } = ports();
+    const controller: ScanPersistenceController = new ScanPersistenceController(stubs);
+    const state = await controller.save('OBJ', 'SESSION', scanBytes,
+      () => afterScanSaved(() => controller, () => occupancyBytes), async () => { throw new Error('preview broke'); });
+    expect(state).toMatchObject({ scan: 'saved', occupancy: 'ready', preview: 'failed' });
+    expect(state?.previewError).toContain('preview broke');
+    expect(calls).toEqual(['scan', 'occupancy']);
+    expect(controller.retryAvailable).toBe(true);
+    await expect(controller.retry('OBJ', 'SESSION')).resolves.toMatchObject({ preview: 'failed' });          /* and again on a retry */
+  });
+
+  it('an occupancy build that fails early and again at the commit leaves the preview uploaded', async () => {
+    const { ports: stubs, calls } = ports();
+    const controller: ScanPersistenceController = new ScanPersistenceController(stubs);
+    const state = await controller.save('OBJ', 'SESSION', scanBytes,
+      () => afterScanSaved(() => controller, (): Uint8Array => { throw new Error('occupancy broke'); }), () => previewBytes);
+    expect(state).toMatchObject({ scan: 'saved', occupancy: 'failed', preview: 'ready' });
+    expect(calls).toEqual(['scan', 'preview']);
+  });
+
+  it.each([false, true])('on reopening such a scan the preview stays unavailable with its reason (a preview of another scan on the device: %s)', async (staleOnDevice) => {
+    const id = occupancyFrameIdForScan(scanBytes);
+    const { ports: stubs, calls } = ports({
+      fetchInfo: async (_o, _s, kind) => (kind === 'scan' ? { present: true, bytes: scanBytes.byteLength, id }
+        : kind === 'occupancy' ? { present: true, bytes: 8, id: null, sourceId: id }
+          : staleOnDevice ? { present: true, bytes: 8, id: null, sourceId: 'scan-crc32:00000000' } : { present: false, bytes: 0 }) as ScanArtifactInfo,
+    });
+    const controller = new ScanPersistenceController(stubs);
+    const state = await controller.reconcile('OBJ', 'SESSION', scanBytes.slice(), () => occupancyBytes, async () => emptyPreview());
+    expect(state).toMatchObject({ scan: 'saved', occupancy: 'ready', preview: 'unavailable', previewError: VOXEL_PREVIEW_EMPTY_REASON });
+    expect(calls).toEqual([]);
+    expect(controller.retryAvailable).toBe(false);
   });
 });
 

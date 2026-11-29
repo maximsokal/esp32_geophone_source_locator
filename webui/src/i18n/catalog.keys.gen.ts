@@ -1164,6 +1164,7 @@ export const i18nKeys = [
   "scan.volume.occupancy_full",
   "scan.volume.occupancy_not_ready",
   "scan.volume.preview",
+  "scan.volume.preview_empty",
   "scan.volume.preview_not_ready",
   "scan.volume.ready",
   "scan.volume.registration",

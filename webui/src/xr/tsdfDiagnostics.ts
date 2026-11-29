@@ -4,6 +4,8 @@
  * limit, carries the scan identity (`scan`) so the pieces can be joined, and holds only what its name says. Pure; the viewport only logs what this returns.
  */
 export interface TsdfDiagnosticsResult {
+  /** Absent on a TSDF result. */
+  reconstructionMethod?: string;
   sourcePointCount: number;
   integratedPointCount: number;
   coarsenings?: number;
@@ -49,7 +51,7 @@ export function tsdfDiagnosticEvents(result: TsdfDiagnosticsResult, context: Tsd
   const scan = context.scan.slice(0, 24);
   return [
     { event: 'SCAN_TSDF_READY', fields: {
-      scan, settings: context.settings, triangles: result.triangleCount, rawTriangles: result.rawTriangleCount, nodes: result.nodeCount,
+      scan, method: result.reconstructionMethod ?? 'tsdf', settings: context.settings, triangles: result.triangleCount, rawTriangles: result.rawTriangleCount, nodes: result.nodeCount,
       voxelMm: Math.round(result.voxelSizeMeters * 1000), truncationMm: Math.round(result.truncationMeters * 1000), coarsenings: result.coarsenings ?? 0,
       meshReadiness: r3(result.meshReadiness), meshNoiseScore: r3(result.meshNoiseScore), computeMs: r1(result.computeMs), roundTripMs: r1(context.roundTripMs),
     } },

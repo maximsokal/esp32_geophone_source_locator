@@ -210,6 +210,7 @@ describe('low-poly final reconstruction (signed Surface Nets)', () => {
   it('keeps the stored choice, and shows the default until a valid one is stored', () => {
     const stored = new Map<string, string>();
     const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value); } };
+    expect(DEFAULT_RECONSTRUCTION_METHOD).toBe('surface-nets');
     expect(readReconstructionMethod(storage)).toBe(DEFAULT_RECONSTRUCTION_METHOD);
     for (const method of ['surface-nets', 'tsdf'] as const) {
       writeReconstructionMethod(method, storage);

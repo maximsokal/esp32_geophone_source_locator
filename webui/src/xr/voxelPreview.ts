@@ -129,6 +129,17 @@ function matchingOccupancy(
   }
 }
 
+/** The persistence error of a scan whose preview would hold no voxel. */
+export const VOXEL_PREVIEW_EMPTY_REASON = 'The voxel preview is empty: the scan has no confirmed OCCUPIED cells.';
+
+/** No OCCUPIED cell to draw. Not a failure to retry: there is no preview for this scan, and nothing is put in its place. */
+export class EmptyVoxelPreviewError extends Error {
+  constructor() {
+    super(VOXEL_PREVIEW_EMPTY_REASON);
+    this.name = 'EmptyVoxelPreviewError';
+  }
+}
+
 function scanIdentityFor(value: Uint8Array | ScanIdentity, supplied?: ScanIdentity): ScanIdentity {
   if (!(value instanceof Uint8Array)) return value;
   return supplied ?? createScanIdentity(value);
@@ -186,7 +197,7 @@ function buildAtSize(
     maxX = Math.max(maxX, ix); maxY = Math.max(maxY, iy); maxZ = Math.max(maxZ, iz);
     surfaceMinZ = Math.min(surfaceMinZ, iz);
   });
-  if (cells.size === 0) throw new Error('Voxel preview has no occupied surface samples.');
+  if (cells.size === 0) throw new EmptyVoxelPreviewError();
 
   const candidateVolume = solverCandidateVolume(snapshot);
   let candidateMinZ = Infinity;
