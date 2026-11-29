@@ -661,31 +661,40 @@ static bool web_localization_search_volume_requested(httpd_req_t *request)
 }
 
 
-/*
- * Issue #50: the volume a calculation of this session searches, computed by the calculation itself, or why it will search near the sensors only. A
- * failed write at the recording's start is known without the card, so it is told even while recording; everything else needs the session's scan, which
- * is not read while a recording is protected.
- */
 static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, const char *object_id, const char *session_id)
 {
     const char *reason = NULL;
-    localization_session_search_volume_t volume;
-    memset(&volume, 0, sizeof(volume));
-    double horizontal_m = 0.0;
-    double below_m = 0.0;
+    localization_session_search_volume_t volume = {0};
+    esp_err_t err = seismic_recorder_get_active_search_volume(object_id, session_id, &volume);
     if (seismic_recorder_search_volume_write_error(object_id, session_id) != ESP_OK) {
         reason = "not_saved";
-    } else if (storage_bulk_admission_is_protected()) {
+    } else if (err == ESP_ERR_NOT_FOUND && storage_bulk_admission_is_protected()) {
         reason = "recording_active";
-    } else {
-        const esp_err_t read_err = seismic_recorder_read_session_search_volume(object_id, session_id, &horizontal_m, &below_m);
-        if (read_err != ESP_OK) {
-            reason = read_err == ESP_ERR_NOT_FOUND ? "not_recorded" : "unreadable";
-        } else {
-            const esp_err_t err = localization_calculate_session_search_volume(object_id, session_id, horizontal_m, below_m, &volume);
-            if (err == ESP_ERR_NO_MEM) return httpd_resp_send_err(request, 500, "Out of memory");
-            if (err != ESP_OK) reason = err == ESP_ERR_INVALID_STATE ? "geometry_unavailable" : "unavailable";
+    } else if (err == ESP_ERR_NOT_FOUND) {
+        esp_err_t storage_response = ESP_OK;
+        if (web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) return storage_response;
+        /* Serialize archive reads with recorder setup, and recheck admission after waiting. */
+        err = storage_manager_operation_begin();
+        if (err == ESP_OK) {
+            if (storage_bulk_admission_is_protected()) {
+                err = seismic_recorder_get_active_search_volume(object_id, session_id, &volume);
+                if (err == ESP_ERR_NOT_FOUND) reason = "recording_active";
+            } else {
+                double horizontal_m = 0.0;
+                double below_m = 0.0;
+                err = seismic_recorder_read_session_search_volume(object_id, session_id, &horizontal_m, &below_m);
+                if (err != ESP_OK) {
+                    reason = err == ESP_ERR_NOT_FOUND ? "not_recorded" : "unreadable";
+                } else {
+                    err = localization_calculate_session_search_volume(object_id, session_id, horizontal_m, below_m, &volume);
+                }
+            }
+            storage_manager_operation_end();
         }
+    }
+    if (reason == NULL && err != ESP_OK) {
+        if (err == ESP_ERR_NO_MEM) return httpd_resp_send_err(request, 500, "Out of memory");
+        reason = err == ESP_ERR_INVALID_STATE ? "geometry_unavailable" : "unavailable";
     }
 
     cJSON *root = cJSON_CreateObject();
@@ -704,6 +713,9 @@ static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, co
             web_localization_add_numbers(root, "box_min", volume.box_min, 3U) &&
             web_localization_add_numbers(root, "box_max", volume.box_max, 3U) &&
             web_localization_add_numbers(root, "sensor_to_frame", volume.sensor_to_frame, 16U);
+        if (ok && volume.occupancy_version_mismatch) {
+            ok = cJSON_AddBoolToObject(root, "occupancy_version_mismatch", true) != NULL;
+        }
     }
     char *body = ok ? cJSON_PrintUnformatted(root) : NULL;
     cJSON_Delete(root);
@@ -727,8 +739,9 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
         return web_localization_settings_handler(request, settings_object_id);
     }
 
+    const bool search_volume_requested = web_localization_search_volume_requested(request);
     esp_err_t storage_response = ESP_OK;
-    if (web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) {
+    if (!search_volume_requested && web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) {
         return storage_response;
     }
 
@@ -739,7 +752,7 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
         return httpd_resp_send_err(request, 400, "object_id and session_id are required");
     }
 
-    if (web_localization_search_volume_requested(request)) {
+    if (search_volume_requested) {
         return web_localization_search_volume_handler(request, object_id, session_id);
     }
 

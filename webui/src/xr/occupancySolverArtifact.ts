@@ -16,16 +16,15 @@
  *
  * RESTORED cells are small gaps in a measured flat surface, deduced from the measurements around them (see
  * occupancyGapRestoration.ts). They are a list of their own, never part of the measured OCCUPIED cells, so their origin
- * survives any reordering of either list. Every solver treats them as UNKNOWN. restored_count and the third list are
- * absent when there is none: such an artifact is byte for byte what it was before. A reader that does not know the
- * list refuses an artifact that has one (the length disagrees), rather than reading it as measured.
+ * survives any reordering of either list. Every solver treats them as UNKNOWN. The encoder uses schema 3 with
+ * restored_count and a third list when there are restored cells, and schema 2 for the two-list format.
  *
  * A voxel index is floor(coordinate / voxel_size_m) in the scan's project
  * frame (meters, Z up). UNKNOWN is implicit: every cell of the candidate
  * volume (the envelope extended below_surface_m downward) that is neither
  * FREE nor OCCUPIED. UNKNOWN is never stored as FREE.
  *
- * Schema 2 registrations map sensor Z-up coordinates into the project
+ * Schema 2 and 3 registrations map sensor Z-up coordinates into the project
  * Z-up frame. Schema 1 registered artifacts remain readable, but their
  * ambiguous-frame registration is ignored by both readers.
  */
@@ -39,7 +38,8 @@ import { restoreSurfaceGaps } from './occupancyGapRestoration';
 
 const MAGIC = new TextEncoder().encode('GOCCUPY1');
 const FIXED_HEADER_BYTES = 20;
-export const OCCUPANCY_ARTIFACT_SCHEMA = 2;
+export const OCCUPANCY_ARTIFACT_SCHEMA = 3;
+const REGISTERED_OCCUPANCY_ARTIFACT_SCHEMA = 2;
 export const LEGACY_OCCUPANCY_ARTIFACT_SCHEMA = 1;
 export const MAX_OCCUPANCY_ARTIFACT_BYTES = 1024 * 1024;
 /* Sanity bound only: production clamps fine voxels to 0.08..0.50 m, fixtures may use coarser grids. */
@@ -82,13 +82,13 @@ export interface OccupancyRegistration {
   source: string;
   /** The frozen session geometry version this registration was made against. */
   geometry_computed_at_ms: number;
-  /** Row-major sensor Z-up -> project Z-up matrix once encoded as schema 2. */
+  /** Row-major sensor Z-up -> project Z-up matrix encoded since schema 2. */
   sensor_to_scan: number[];
   /** RMS registration residual (meters). */
   residual_m: number;
   /**
    * Acceptance threshold (meters) the residual was judged against. REQUIRED (finite, > 0, and
-   * `residual_m <= threshold_m + 1e-9`) for every registration written to or read from a schema 2
+   * `residual_m <= threshold_m + 1e-9`) for every registration written to or read from a schema 2 or 3
    * artifact; it is optional in the type only because the preview builders reuse this shape for
    * in-memory transform checks that never reach the occupancy encoder.
    */
@@ -241,7 +241,7 @@ export function encodeOccupancySolverArtifact(
   const bounds = snapshot.occupancyEnvelopeBounds;
   if (bounds !== null && bounds !== undefined) assertOrderedEnvelope(bounds.min, bounds.max);
   const header: OccupancyArtifactHeader = {
-    schema: OCCUPANCY_ARTIFACT_SCHEMA,
+    schema: restored.length > 0 ? OCCUPANCY_ARTIFACT_SCHEMA : REGISTERED_OCCUPANCY_ARTIFACT_SCHEMA,
     frame_id: options.frameId,
     voxel_size_m: fineVoxelSizeMeters,
     below_surface_m: snapshot.occupancySolverCandidateBelowSurfaceMeters ?? 0,
@@ -301,7 +301,9 @@ export function decodeOccupancySolverArtifact(source: Uint8Array): DecodedOccupa
   const header = JSON.parse(
     new TextDecoder().decode(source.subarray(FIXED_HEADER_BYTES, FIXED_HEADER_BYTES + headerLength)),
   ) as OccupancyArtifactHeader;
-  if (header.schema !== LEGACY_OCCUPANCY_ARTIFACT_SCHEMA && header.schema !== OCCUPANCY_ARTIFACT_SCHEMA) {
+  if ((header.schema !== LEGACY_OCCUPANCY_ARTIFACT_SCHEMA && header.schema !== REGISTERED_OCCUPANCY_ARTIFACT_SCHEMA &&
+      header.schema !== OCCUPANCY_ARTIFACT_SCHEMA) ||
+      Object.hasOwn(header, 'restored_count') !== (header.schema === OCCUPANCY_ARTIFACT_SCHEMA)) {
     throw new Error('Unsupported occupancy artifact schema.');
   }
   if (!Number.isFinite(header.voxel_size_m) || !(header.voxel_size_m >= MIN_OCCUPANCY_VOXEL_SIZE_METERS) ||
@@ -322,18 +324,18 @@ export function decodeOccupancySolverArtifact(source: Uint8Array): DecodedOccupa
   const registrationPresent = header.registration !== null && header.registration !== undefined;
   const legacyRegistrationIgnored = header.schema === LEGACY_OCCUPANCY_ARTIFACT_SCHEMA && registrationPresent;
   const declaredRegistration = header.registration;
-  if (header.schema === OCCUPANCY_ARTIFACT_SCHEMA && declaredRegistration !== null && declaredRegistration !== undefined &&
+  if (header.schema >= REGISTERED_OCCUPANCY_ARTIFACT_SCHEMA && declaredRegistration !== null && declaredRegistration !== undefined &&
       (typeof declaredRegistration !== 'object' || declaredRegistration.frame !== 'project_z_up')) {
     throw new Error('Unknown occupancy registration frame; expected project_z_up.');
   }
-  if (header.schema === OCCUPANCY_ARTIFACT_SCHEMA && declaredRegistration !== null && declaredRegistration !== undefined) {
+  if (header.schema >= REGISTERED_OCCUPANCY_ARTIFACT_SCHEMA && declaredRegistration !== null && declaredRegistration !== undefined) {
     assertRegistrationQuality(declaredRegistration);
     const transformIssue = registrationTransformIssue(declaredRegistration.sensor_to_scan);
     if (transformIssue === 'reflected_transform') throw new Error('reflected_transform');
     if (transformIssue !== null) throw new Error('Occupancy registration transform must be a proper rigid transform.');
   }
-  const restoredCount = header.restored_count ?? 0;
-  if (!Number.isSafeInteger(restoredCount) || restoredCount < 0) throw new Error('Invalid occupancy restored_count.');
+  const restoredCount = header.schema === OCCUPANCY_ARTIFACT_SCHEMA ? header.restored_count : 0;
+  if (restoredCount === undefined || !Number.isSafeInteger(restoredCount) || restoredCount < 0) throw new Error('Invalid occupancy restored_count.');
   if (payloadLength !== 6 * (header.free_count + header.occupied_count + restoredCount)) {
     throw new Error('Occupancy artifact counts disagree with the payload.');
   }

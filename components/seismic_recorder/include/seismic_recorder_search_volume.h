@@ -1,6 +1,8 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
@@ -38,4 +40,35 @@ esp_err_t seismic_recorder_read_session_search_volume(
     const char *session_id,
     double *horizontal_m_out,
     double *below_m_out
+);
+
+/* Compact immutable snapshot of the volume; published with the recording cursor. */
+/* The search volume a calculation of one session uses (Issue #50), ready to be shown. */
+typedef struct
+{
+    /* localization_search_volume_reference_t: 1 the scanned envelope (box in the scan frame), 2 the sensors (box in the sensor frame). */
+    uint8_t reference;
+    double horizontal_m;
+    double below_m;
+    /* Three sensors only: the calculation searches a flat layer at the sensors' height, never below it. */
+    bool planar;
+    bool occupancy_version_mismatch;
+    /* The box in the reference frame; its top at the highest sensor (the search never goes above it), flat when planar. */
+    double box_min[3];
+    double box_max[3];
+    /* Row-major rigid transform sensor frame -> reference frame. */
+    double sensor_to_frame[16];
+
+} seismic_recorder_search_volume_t;
+
+typedef esp_err_t (*seismic_recorder_search_volume_prepare_t)(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+);
+
+/* Configure once during application startup, before accepting START. */
+void seismic_recorder_set_search_volume_prepare(seismic_recorder_search_volume_prepare_t prepare);
+
+/* RAM only. ESP_ERR_NOT_FOUND unless the requested session is currently recording. */
+esp_err_t seismic_recorder_get_active_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
 );

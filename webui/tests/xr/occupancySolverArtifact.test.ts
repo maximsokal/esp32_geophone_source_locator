@@ -509,7 +509,7 @@ describe('small gaps in a measured flat surface (issue #43)', () => {
     expect(decodeOccupancySolverArtifact(bytes).restored).toHaveLength(0);
   });
 
-  const RESTORED_VECTOR_PATH = resolve(__dirname, '../../../tests/vectors/scan_occupancy_restored_v2.bin');
+  const RESTORED_VECTOR_PATH = resolve(__dirname, '../../../tests/vectors/scan_occupancy_restored_v3.bin');
   /* one FREE, one measured OCCUPIED, two restored cells (the second above the envelope): the ESP32 host test reads these bytes */
   const restoredVector = (): Uint8Array => encodeOccupancySolverArtifact({
     freeAirPositions: new Float32Array(centre(0, 0, 0)), occupiedSurfacePositions: new Float32Array(centre(1, 0, 0)),
@@ -517,6 +517,14 @@ describe('small gaps in a measured flat surface (issue #43)', () => {
     occupancyEnvelopeBounds: { min: [-1, -1, -0.5], max: [1, 1, 0.5] }, occupancySolverCandidateBelowSurfaceMeters: 2,
     occupancyCellsSaturated: false, occupancyFineVoxelSizeMeters: SIZE, occupancyVoxelSizeMeters: SIZE,
   }, { frameId: 'scan-crc32:deadbeef', createdAtMs: 1700000000000 });
+
+  it('versions the third list separately and rejects a mislabeled schema 2 payload', () => {
+    const bytes = restoredVector();
+    expect(decodeOccupancySolverArtifact(bytes).header.schema).toBe(3);
+    expect(() => decodeOccupancySolverArtifact(rewriteHeader(bytes, (header) => {
+      header.schema = 2;
+    }))).toThrow(/schema/i);
+  });
 
   it.skipIf(process.env.WRITE_GOLDEN_VECTORS !== '1')('writes the restored-cells vector from the production encoder', () => {
     writeFileSync(RESTORED_VECTOR_PATH, restoredVector());

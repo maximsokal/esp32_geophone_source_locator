@@ -466,9 +466,11 @@ static unsigned s_job_status_calls;
 static const char *s_job_status_json =
     "{\"state\":\"running\",\"job_id\":3,\"current_method\":\"eikonal_scan_voids\",\"elapsed_ms\":4200}";
 
+static bool s_storage_ready = true;
+
 bool storage_manager_is_ready(void)
 {
-    return true;
+    return s_storage_ready;
 }
 
 esp_err_t localization_job_status_json(char **json_out)
@@ -561,6 +563,21 @@ static esp_err_t s_volume_read_error;
 static esp_err_t s_volume_compute_error;
 static unsigned s_volume_reads;
 static unsigned s_volume_computes;
+static bool s_active_volume_cached;
+
+esp_err_t seismic_recorder_get_active_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    if (!s_active_volume_cached || strcmp(object_id, "OBJ_0001") != 0 ||
+        strcmp(session_id, "S000001") != 0) return ESP_ERR_NOT_FOUND;
+    memset(out, 0, sizeof(*out));
+    out->reference = 2U;
+    out->horizontal_m = 20.0;
+    out->below_m = 20.0;
+    out->occupancy_version_mismatch = true;
+    return ESP_OK;
+}
 
 esp_err_t seismic_recorder_search_volume_write_error(const char *object_id, const char *session_id)
 {
@@ -1082,6 +1099,14 @@ static void test_search_volume_is_the_calculations_own_or_says_why_there_is_none
     s_volume_computes = 0U;
     assert(strstr(search_volume_response(response, sizeof(response)), "\"available\":false,\"reason\":\"recording_active\"") != NULL);
     assert(s_volume_reads == 0U && s_volume_computes == 0U);
+    s_active_volume_cached = true;
+    s_storage_ready = false;
+    body = search_volume_response(response, sizeof(response));
+    assert(strstr(body, "\"available\":true,\"reference\":\"sensors\"") != NULL);
+    assert(strstr(body, "\"occupancy_version_mismatch\":true") != NULL);
+    assert(s_volume_reads == 0U && s_volume_computes == 0U);
+    s_active_volume_cached = false;
+    s_storage_ready = true;
     /* ... and a failed write at that recording's start is told all the same: it must never be silent */
     s_volume_write_error = ESP_FAIL;
     assert(strstr(search_volume_response(response, sizeof(response)), "\"available\":false,\"reason\":\"not_saved\"") != NULL);

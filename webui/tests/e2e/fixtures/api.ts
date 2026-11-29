@@ -89,6 +89,13 @@ export class DeviceApi {
         if (request.method() === 'GET' && url.pathname === '/api/localization/runs' &&
             url.searchParams.get('object_id') === this.status.workflow?.object_id &&
             url.searchParams.get('session_id') === this.status.workflow?.session_id) {
+          if (url.searchParams.get('search_volume') === '1') {
+            await route.fulfill({ json: {
+              ok: true, object_id: url.searchParams.get('object_id'), session_id: url.searchParams.get('session_id'),
+              available: false, reason: 'geometry_unavailable',
+            } });
+            return;
+          }
           await route.fulfill({ json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] } });
           return;
         }

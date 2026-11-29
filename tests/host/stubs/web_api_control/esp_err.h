@@ -12,6 +12,7 @@ typedef int esp_err_t;
 #define ESP_ERR_NOT_FOUND     0x105
 #define ESP_ERR_NOT_SUPPORTED 0x106
 #define ESP_ERR_INVALID_RESPONSE 0x108
+#define ESP_ERR_INVALID_VERSION  0x10A
 
 static inline const char *esp_err_to_name(esp_err_t err)
 {
@@ -19,6 +20,7 @@ static inline const char *esp_err_to_name(esp_err_t err)
         case ESP_OK: return "ESP_OK";
         case ESP_ERR_INVALID_ARG: return "ESP_ERR_INVALID_ARG";
         case ESP_ERR_INVALID_STATE: return "ESP_ERR_INVALID_STATE";
+        case ESP_ERR_INVALID_VERSION: return "ESP_ERR_INVALID_VERSION";
         case ESP_ERR_INVALID_SIZE: return "ESP_ERR_INVALID_SIZE";
         case ESP_ERR_TIMEOUT: return "ESP_ERR_TIMEOUT";
         case ESP_ERR_NOT_FOUND: return "ESP_ERR_NOT_FOUND";

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "seismic_recorder_search_volume.h"
 #include "geophone_events.h"
 #include "localization_channel_health.h"
 #include "localization_propagation_model.h"
@@ -232,22 +233,7 @@ typedef struct
 } localization_calculate_summary_t;
 
 
-/* The search volume a calculation of one session uses (Issue #50), ready to be shown. */
-typedef struct
-{
-    /* localization_search_volume_reference_t: 1 the scanned envelope (box in the scan frame), 2 the sensors (box in the sensor frame). */
-    uint8_t reference;
-    double horizontal_m;
-    double below_m;
-    /* Three sensors only: the calculation searches a flat layer at the sensors' height, never below it. */
-    bool planar;
-    /* The box in the reference frame; its top at the highest sensor (the search never goes above it), flat when planar. */
-    double box_min[3];
-    double box_max[3];
-    /* Row-major rigid transform sensor frame -> reference frame. */
-    double sensor_to_frame[16];
-
-} localization_session_search_volume_t;
+typedef seismic_recorder_search_volume_t localization_session_search_volume_t;
 
 /*
  * Computed exactly as localization_calculate_run() does -- from the session's frozen geometry and, when its scan constraint applies, the scanned
@@ -260,6 +246,11 @@ esp_err_t localization_calculate_session_search_volume(
     double horizontal_m,
     double below_m,
     localization_session_search_volume_t *out
+);
+
+/* Recorder START hook. Runs before the recording cursor while START owns storage admission. */
+esp_err_t localization_calculate_prepare_recording_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
 );
 
 /*

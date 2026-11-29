@@ -28,6 +28,19 @@ function panelProps(step: string, actions: string[]): Props {
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
+  it('shows the cached Search Volume as soon as recording has a session', async () => {
+    const props = panelProps('RECORDING', ['STOP_RECORDING']);
+    Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: 'S000001', has_scan: false });
+    respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000001&search_volume=1', {
+      object_id: 'OBJ_0001', session_id: 'S000001', available: true, reference: 'scan_envelope',
+      horizontal_m: 20, below_m: 20, planar: false, box_min: [-21, -22, -20], box_max: [21, 22, 0],
+      sensor_to_frame: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    });
+    renderUi(<WorkflowPanel {...props} />, locale);
+    const volume = screen.getByLabelText(t('scan.search.heading'));
+    await waitFor(() => expect(volume.textContent).toContain('20'));
+  });
+
   it('shows saving without calculation or a saved-recording message', () => {
     renderUi(<WorkflowPanel {...panelProps('STOPPING', [])} />, locale);
     expect(screen.getByText(t('workflow.title.stopping'))).toBeTruthy();
@@ -184,6 +197,11 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   it.each(['PLACEMENT', 'RECORDING', 'CALCULATING'] as const)('does not offer the object recordings at %s', (step) => {
     const props = panelProps(step, ['BACK']);
     Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: 'S000002' });
+    if (step === 'RECORDING') {
+      respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000002&search_volume=1', {
+        object_id: 'OBJ_0001', session_id: 'S000002', available: false, reason: 'geometry_unavailable',
+      });
+    }
     renderUi(<WorkflowPanel {...props} onOpenRecordings={vi.fn()} />, locale);
     expect(screen.queryByRole('button', { name: t('workflow.open_recordings') })).toBeNull();
   });

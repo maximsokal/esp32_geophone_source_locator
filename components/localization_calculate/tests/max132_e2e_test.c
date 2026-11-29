@@ -160,6 +160,16 @@ int64_t esp_timer_get_time(void)
 
 /* The web handlers this test includes also serve the phone's download and result upload: nothing here calls them. */
 bool storage_bulk_admission_is_protected(void) { return false; }
+
+esp_err_t seismic_recorder_get_active_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    (void)object_id;
+    (void)session_id;
+    (void)out;
+    return ESP_ERR_NOT_FOUND;
+}
 esp_err_t storage_bulk_admission_run_chunk(esp_err_t (*fn)(void *), void *ctx) { return fn(ctx); }
 void localization_job_get_status(localization_job_status_t *status_out) { memset(status_out, 0, sizeof(*status_out)); }
 

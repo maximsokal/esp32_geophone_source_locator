@@ -9,10 +9,14 @@
 #include "seismic_recorder_internal.h"
 #include "storage_manager.h"
 
+#ifdef ESP_PLATFORM
+#include "freertos/FreeRTOS.h"
+static portMUX_TYPE s_write_error_lock = portMUX_INITIALIZER_UNLOCKED;
+#endif
+
 #define SEARCH_VOLUME_PATH_SIZE 288U
 #define SEARCH_VOLUME_ID_SIZE 64U
 
-/* the session whose volume could not be written, and why */
 static char s_failed_object[SEARCH_VOLUME_ID_SIZE];
 static char s_failed_session[SEARCH_VOLUME_ID_SIZE];
 static esp_err_t s_failed_error = ESP_OK;
@@ -80,21 +84,36 @@ esp_err_t seismic_recorder_write_session_search_volume(const char *object_id, co
     if (err == ESP_OK) {
         err = storage_manager_atomic_write_text(path, json);
     }
+    char failed_object[SEARCH_VOLUME_ID_SIZE] = {0};
+    char failed_session[SEARCH_VOLUME_ID_SIZE] = {0};
     if (err != ESP_OK) {
-        (void)snprintf(s_failed_object, sizeof(s_failed_object), "%s", object_id);
-        (void)snprintf(s_failed_session, sizeof(s_failed_session), "%s", session_id);
+        (void)snprintf(failed_object, sizeof(failed_object), "%s", object_id);
+        (void)snprintf(failed_session, sizeof(failed_session), "%s", session_id);
     }
+#ifdef ESP_PLATFORM
+    portENTER_CRITICAL(&s_write_error_lock);
+#endif
+    memcpy(s_failed_object, failed_object, sizeof(s_failed_object));
+    memcpy(s_failed_session, failed_session, sizeof(s_failed_session));
     s_failed_error = err;
+#ifdef ESP_PLATFORM
+    portEXIT_CRITICAL(&s_write_error_lock);
+#endif
     return err;
 }
 
 esp_err_t seismic_recorder_search_volume_write_error(const char *object_id, const char *session_id)
 {
-    if (object_id == NULL || session_id == NULL || s_failed_error == ESP_OK ||
-        strcmp(object_id, s_failed_object) != 0 || strcmp(session_id, s_failed_session) != 0) {
-        return ESP_OK;
-    }
-    return s_failed_error;
+    if (object_id == NULL || session_id == NULL) return ESP_OK;
+#ifdef ESP_PLATFORM
+    portENTER_CRITICAL(&s_write_error_lock);
+#endif
+    const esp_err_t err = s_failed_error != ESP_OK &&
+        strcmp(object_id, s_failed_object) == 0 && strcmp(session_id, s_failed_session) == 0 ? s_failed_error : ESP_OK;
+#ifdef ESP_PLATFORM
+    portEXIT_CRITICAL(&s_write_error_lock);
+#endif
+    return err;
 }
 
 esp_err_t seismic_recorder_read_session_search_volume(

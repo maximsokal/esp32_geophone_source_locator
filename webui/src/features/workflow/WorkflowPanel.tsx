@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import './workflow.css';
 import type { DeviceStatus, WorkflowCalibrationNode } from '../../domain/device';
-import { capturePhoneLocation, type WorkflowCommandResult } from '../../api/deviceApi';
+import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, type WorkflowCommandResult } from '../../api/deviceApi';
+import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
 import type { PhoneLocationInput } from '../../domain/device';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
@@ -370,11 +371,34 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
     error: 'workflow.state.failed',
   };
   const stateKey = state === undefined ? undefined : stateKeys[state];
+  const objectId = value?.workflow?.object_id || null;
+  const sessionId = value?.workflow?.session_id || null;
+  const key = objectId !== null && sessionId !== null ? `${objectId}/${sessionId}` : null;
+  const [volumeRead, setVolumeRead] = useState<{ key: string; state: SearchVolumeState } | null>(null);
+  const volumeState: SearchVolumeState = volumeRead !== null && volumeRead.key === key ? volumeRead.state : { kind: 'loading' };
+
+  useEffect(() => {
+    if (key === null || objectId === null || sessionId === null) return undefined;
+    let cancelled = false;
+    void retryPreemptedRead(() => fetchSessionSearchVolume(objectId, sessionId)).then((volume) => {
+      if (!cancelled) setVolumeRead({ key, state: { kind: 'read', volume } });
+    }).catch((reason: unknown) => {
+      if (!cancelled) setVolumeRead({ key, state: { kind: 'failed', error: String(reason) } });
+    });
+    return () => { cancelled = true; };
+  }, [key, objectId, sessionId]);
+
   return (
     <div>
       <p>{t('workflow.recording.live_status')}: {stateKey === undefined ? WORKFLOW_UNKNOWN : t(stateKey)}</p>
       <p>{t('workflow.recording.samples')}: {workflowNumberText(recording?.samples_written, locale)}</p>
       {recording?.session_id && <p>{t('workflow.recording.session')}: {recording.session_id}</p>}
+      {key !== null && (
+        <section aria-label={t('scan.search.heading')}>
+          <p><strong>{t('scan.search.heading')}</strong></p>
+          <p role={searchVolumeIsProblem(volumeState) ? 'alert' : 'status'}>{searchVolumeTexts(volumeState, locale).join(' ')}</p>
+        </section>
+      )}
     </div>
   );
 }

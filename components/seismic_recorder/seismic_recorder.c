@@ -1,4 +1,5 @@
 #include "seismic_recorder.h"
+#include "seismic_recorder_search_volume.h"
 
 #include "runtime_observability.h"
 
@@ -124,6 +125,9 @@ static int64_t s_last_flush_us = 0;
 static int64_t s_last_batch_log_us = 0;
 static bool s_stop_requested = false;
 static bool s_starting = false;
+static seismic_recorder_search_volume_prepare_t s_prepare_search_volume;
+static seismic_recorder_search_volume_t s_active_search_volume;
+static esp_err_t s_active_search_volume_status = ESP_FAIL;
 
 
 static void seismic_recorder_free_batch_buffers(void)
@@ -1805,6 +1809,11 @@ esp_err_t seismic_recorder_start(
         return err;
     }
 
+    seismic_recorder_search_volume_t search_volume = {0};
+    const esp_err_t search_volume_status = s_prepare_search_volume != NULL
+        ? s_prepare_search_volume(object_id, session_id, &search_volume)
+        : ESP_FAIL;
+
     /* Session setup may itself use SD. Capture the scheduler baseline directly
      * before the source cursor census so the cadence evidence is scoped to the
      * same recording boundary. Missing evidence never becomes a synthetic 0. */
@@ -1850,6 +1859,8 @@ esp_err_t seismic_recorder_start(
     }
 
     seismic_recorder_cache_reset(&s_cache);
+    s_active_search_volume = search_volume;
+    s_active_search_volume_status = search_volume_status == ESP_ERR_NOT_FOUND ? ESP_FAIL : search_volume_status;
     s_snapshot = initial_snapshot;
     s_cadence_start = cadence_start;
     s_profile = *profile;
@@ -2023,6 +2034,31 @@ esp_err_t seismic_recorder_wait_for_stop(void)
     seismic_recorder_snapshot_t snapshot;
     const esp_err_t err = seismic_recorder_get_snapshot(&snapshot);
     return err == ESP_OK ? snapshot.last_error : err;
+}
+
+
+void seismic_recorder_set_search_volume_prepare(seismic_recorder_search_volume_prepare_t prepare)
+{
+    s_prepare_search_volume = prepare;
+}
+
+
+esp_err_t seismic_recorder_get_active_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    if (object_id == NULL || session_id == NULL || out == NULL) return ESP_ERR_INVALID_ARG;
+    if (s_mutex == NULL) return ESP_ERR_NOT_FOUND;
+
+    esp_err_t err = ESP_ERR_NOT_FOUND;
+    seismic_recorder_lock();
+    if (s_snapshot.running && strcmp(object_id, s_snapshot.object_id) == 0 &&
+        strcmp(session_id, s_snapshot.session_id) == 0) {
+        *out = s_active_search_volume;
+        err = s_active_search_volume_status;
+    }
+    seismic_recorder_unlock();
+    return err;
 }
 
 

@@ -1566,6 +1566,7 @@ export type SessionSearchVolume =
     horizontalM: number;
     belowM: number;
     planar: boolean;
+    occupancyVersionMismatch?: true;
     boxMin: [number, number, number];
     boxMax: [number, number, number];
     /** Row-major rigid transform sensor frame -> the box's frame. */
@@ -1592,6 +1593,7 @@ export function decodeSessionSearchVolume(value: unknown, objectId: string, sess
     horizontalM: positive(value.horizontal_m),
     belowM: positive(value.below_m),
     planar: value.planar,
+    ...(value.occupancy_version_mismatch === true ? { occupancyVersionMismatch: true as const } : {}),
     boxMin: [boxMin[0], boxMin[1], boxMin[2]],
     boxMax: [boxMax[0], boxMax[1], boxMax[2]],
     sensorToFrame: numbers(value.sensor_to_frame, 16),

@@ -1946,8 +1946,7 @@ static void test_scan_identity_mismatch_and_unavailable_fail_closed(void)
 
 /*
  * A session with an occupancy artifact on disk that is not a valid/usable
- * scan (garbage bytes: fails scan_occupancy_parse's magic/CRC check, same
- * code path as "no valid sensor<->scan registration for this session").
+ * scan because the binary schema is unsupported.
  * The 8 scan-constrained variants must all be persisted as unsolved with
  * the "constraint not applied" reason, never silently solved and never
  * fused into the joint result.
@@ -1972,11 +1971,16 @@ static void test_unusable_scan_reports_constraint_not_applied(void)
         occupancy_path, sizeof(occupancy_path), "%s/%s/sessions/%s/occupancy-v1.bin",
         STORAGE_MANAGER_OBJECTS_PATH, object_id, session_id
     );
-    FILE *garbage = fopen(occupancy_path, "wb");
-    assert(garbage != NULL);
-    const char garbage_bytes[] = "not a valid scan occupancy artifact";
-    fwrite(garbage_bytes, 1U, sizeof(garbage_bytes), garbage);
-    fclose(garbage);
+    const char header[] = "{\"schema\":9}";
+    uint8_t artifact[20U + sizeof(header) - 1U] = {0};
+    memcpy(artifact, "GOCCUPY1", 8U);
+    test_write_u32_le(artifact, 8U, (uint32_t)(sizeof(header) - 1U));
+    memcpy(artifact + 20U, header, sizeof(header) - 1U);
+    test_write_u32_le(artifact, 16U, test_crc32(artifact + 20U, sizeof(header) - 1U));
+    FILE *incompatible = fopen(occupancy_path, "wb");
+    assert(incompatible != NULL);
+    assert(fwrite(artifact, 1U, sizeof(artifact), incompatible) == sizeof(artifact));
+    fclose(incompatible);
 
     localization_calculate_config_t config = default_test_config();
     localization_calculate_summary_t summary;
@@ -1990,7 +1994,7 @@ static void test_unusable_scan_reports_constraint_not_applied(void)
     assert(summary.methods_total == 21U && summary.methods_completed == 21U);
 
     static const char *const not_applied_reason =
-        "scan occupancy artifact unreadable or invalid: constraint not applied";
+        "incompatible scan occupancy format (occupancy_version_mismatch): constraint not applied; regenerate occupancy";
     for (size_t i = 0U; i < sizeof(scan_methods) / sizeof(scan_methods[0]); ++i) {
         const localization_run_record_t *record = find_record(scan_methods[i]);
         assert(record != NULL);

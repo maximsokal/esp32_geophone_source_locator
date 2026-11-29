@@ -156,9 +156,9 @@ static void write_u16(uint8_t *data, size_t offset, uint16_t value)
 static void test_restored_cells_stay_a_class_of_their_own_and_classify_as_unknown(void)
 {
     static const char *const candidates[] = {
-        "tests/vectors/scan_occupancy_restored_v2.bin",
-        "../../../tests/vectors/scan_occupancy_restored_v2.bin",
-        "../../../../tests/vectors/scan_occupancy_restored_v2.bin",
+        "tests/vectors/scan_occupancy_restored_v3.bin",
+        "../../../tests/vectors/scan_occupancy_restored_v3.bin",
+        "../../../../tests/vectors/scan_occupancy_restored_v3.bin",
     };
     FILE *file = NULL;
     for (size_t i = 0U; i < sizeof(candidates) / sizeof(candidates[0]) && file == NULL; ++i) {
@@ -183,6 +183,16 @@ static void test_restored_cells_stay_a_class_of_their_own_and_classify_as_unknow
     assert(scan_occupancy_classify(&occupancy, restored_above) == SCAN_OCCUPANCY_UNKNOWN);
     assert(scan_occupancy_classify(&occupancy, beside_it_above) == SCAN_OCCUPANCY_OUTSIDE);
     scan_occupancy_free(&occupancy);
+
+    /* The earlier three-list encoding declared schema 2. Reject it explicitly. */
+    const char schema_prefix[] = "{\"schema\":";
+    assert(memcmp(data + 20U, schema_prefix, sizeof(schema_prefix) - 1U) == 0);
+    uint8_t *schema = data + 20U + sizeof(schema_prefix) - 1U;
+    assert(*schema == '3');
+    *schema = '2';
+    write_u32(data, 16U, test_crc32(data + 20U, length - 20U));
+    assert(scan_occupancy_parse(data, length, &occupancy) == ESP_ERR_INVALID_VERSION);
+    *schema = '3';
 
     /* the restored list is checked like the others: here its first cell is rewritten to the measured OCCUPIED one */
     const size_t second_list = length - 2U * 6U;

@@ -84,6 +84,7 @@ static const localization_calculate_test_reason_class_t localization_calculate_t
     { "too few accepted P picks for the posterior", PICK_CLASS },
     { "Bayesian location call failed", INTERNAL_CLASS },
     { "scan occupancy artifact unreadable or invalid: constraint not applied", INTERNAL_CLASS },
+    { "incompatible scan occupancy format (occupancy_version_mismatch)", INTERNAL_CLASS },
     { "no valid sensor<->scan registration for this session geometry", GEOMETRY_CLASS },
     { "constraint not applied", GEOMETRY_CLASS | INTERNAL_CLASS },
     { "scan occupancy excluded every candidate or the search failed", GEOMETRY_CLASS },

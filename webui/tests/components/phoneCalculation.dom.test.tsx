@@ -39,6 +39,7 @@ describe.each(['en', 'uk'] as const)('calculate on the phone %s', (locale) => {
   it('does nothing until a finished session is known', () => {
     renderUi(<PhoneCalculation objectId={null} sessionId={null} loadRunner={runner as never} />, locale);
     expect((screen.getByRole('button', { name: t('workflow.phone.action') }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(t('workflow.phone.hint'))).toBeTruthy();
     expect(calculate).not.toHaveBeenCalled();
   });
 

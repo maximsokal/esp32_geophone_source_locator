@@ -495,7 +495,7 @@ static void run_layout(
     }
 
     static const char scan_skip_reason[] =
-        "scan occupancy artifact unreadable or invalid: constraint not applied";
+        "incompatible scan occupancy format (occupancy_version_mismatch): constraint not applied; regenerate occupancy";
     for (size_t i = 0U; i < sizeof(s_scan_methods) / sizeof(s_scan_methods[0]); ++i) {
         const localization_run_record_t *record = find_record(records, count, s_scan_methods[i]);
         assert(record != NULL && record->kind == LOCALIZATION_RUN_KIND_INDIVIDUAL_METHOD);

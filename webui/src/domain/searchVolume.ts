@@ -25,11 +25,14 @@ export function searchVolumeTexts(state: SearchVolumeState, locale: I18nLocale =
   return [
     translate(locale, volume.reference === 'scan_envelope' ? 'scan.search.shown' : 'scan.search.sensor_frame', extents),
     ...(volume.planar ? [translate(locale, 'scan.search.planar')] : []),
+    ...(volume.occupancyVersionMismatch ? [translate(locale, 'scan.search.occupancy_version_mismatch')] : []),
   ];
 }
 
 /** True where the operator must notice: the extended search is lost, not merely not shown yet. */
 export function searchVolumeIsProblem(state: SearchVolumeState): boolean {
-  return state.kind === 'failed' || (state.kind === 'read' && !state.volume.available &&
-    (state.volume.reason === 'not_saved' || state.volume.reason === 'unreadable'));
+  if (state.kind !== 'read') return state.kind === 'failed';
+  return state.volume.available
+    ? state.volume.occupancyVersionMismatch === true
+    : state.volume.reason === 'not_saved' || state.volume.reason === 'unreadable';
 }

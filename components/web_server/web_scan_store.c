@@ -14,6 +14,7 @@
 #endif
 #include "app_task_config.h"
 #include "cJSON.h"
+#include "scan_occupancy.h"
 #include "scan_sha256.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -371,7 +372,7 @@ static esp_err_t web_scan_send_json_extra(
     else if (result == ESP_ERR_NOT_FOUND) {
         httpd_resp_set_status(request, "404 Not Found");
     }
-    else if (result == ESP_ERR_INVALID_STATE || result == ESP_ERR_TIMEOUT) {
+    else if (result == ESP_ERR_INVALID_STATE || result == ESP_ERR_INVALID_VERSION || result == ESP_ERR_TIMEOUT) {
         httpd_resp_set_status(request, "409 Conflict");
     }
     else if (result != ESP_OK) {
@@ -2138,8 +2139,25 @@ static esp_err_t web_scan_validate_artifact(
         err = web_scan_seek_file(file, 20U, storage_locked);
         if (err == ESP_OK) err = web_scan_read_bounded(file, (unsigned char *)json, (size_t)json_length, storage_locked);
         uint32_t source_crc32 = 0U;
-        const bool parsed = err == ESP_OK && memchr(json, '\0', (size_t)json_length) == NULL &&
-            (json[json_length] = '\0', web_scan_parse_occupancy_frame_id(json, (size_t)json_length, &source_crc32));
+        bool parsed = false;
+        if (err == ESP_OK && memchr(json, '\0', (size_t)json_length) == NULL) {
+            json[json_length] = '\0';
+            cJSON *root = cJSON_Parse(json);
+            if (cJSON_IsObject(root)) {
+                const cJSON *schema = cJSON_GetObjectItemCaseSensitive(root, "schema");
+                const bool has_restored = cJSON_GetObjectItemCaseSensitive(root, "restored_count") != NULL;
+                if (!cJSON_IsNumber(schema) ||
+                    (schema->valuedouble != SCAN_OCCUPANCY_LEGACY_SCHEMA &&
+                     schema->valuedouble != SCAN_OCCUPANCY_REGISTERED_SCHEMA &&
+                     schema->valuedouble != SCAN_OCCUPANCY_SCHEMA) ||
+                    has_restored != (schema->valuedouble == SCAN_OCCUPANCY_SCHEMA)) {
+                    err = ESP_ERR_INVALID_VERSION;
+                } else {
+                    parsed = web_scan_parse_occupancy_frame_id(json, (size_t)json_length, &source_crc32);
+                }
+            }
+            cJSON_Delete(root);
+        }
         free(json);
         if (err != ESP_OK) return err;
         *valid_out = parsed;

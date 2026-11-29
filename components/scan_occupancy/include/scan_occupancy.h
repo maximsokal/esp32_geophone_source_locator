@@ -19,7 +19,8 @@
  * neither FREE nor OCCUPIED is UNKNOWN.
  */
 
-#define SCAN_OCCUPANCY_SCHEMA 2U
+#define SCAN_OCCUPANCY_SCHEMA 3U
+#define SCAN_OCCUPANCY_REGISTERED_SCHEMA 2U
 #define SCAN_OCCUPANCY_LEGACY_SCHEMA 1U
 #define SCAN_OCCUPANCY_MAX_BYTES (1024U * 1024U)
 #define SCAN_OCCUPANCY_FRAME_ID_SIZE 64U
@@ -41,7 +42,7 @@ typedef struct
     bool present;
     char source[SCAN_OCCUPANCY_SOURCE_SIZE];
     uint64_t geometry_computed_at_ms;
-    /* Schema 2: row-major sensor Z-up -> project Z-up transform. A schema 1
+    /* Schemas 2 and 3: row-major sensor Z-up -> project Z-up transform. A schema 1
      * registration is parsed for compatibility but is always marked absent. */
     double sensor_to_scan[16];
     double residual_m;
@@ -120,7 +121,7 @@ const char *scan_occupancy_registration_reason(
     uint64_t geometry_computed_at_ms
 );
 
-/* Applies a usable schema 2 transform: sensor Z-up -> project Z-up. */
+/* Applies a usable schema 2 or 3 transform: sensor Z-up -> project Z-up. */
 void scan_occupancy_sensor_to_scan(
     const scan_occupancy_t *occupancy,
     const double point_sensor[3],

@@ -536,7 +536,8 @@ static esp_err_t load_session_scan_frame_id(
     const char *object_id,
     const char *session_id,
     char frame_id[SCAN_OCCUPANCY_FRAME_ID_SIZE],
-    unsigned char sha256_out[SCAN_SHA256_BYTES]
+    unsigned char sha256_out[SCAN_SHA256_BYTES],
+    bool recording_setup
 )
 {
     if (object_id == NULL || session_id == NULL || frame_id == NULL || sha256_out == NULL) {
@@ -595,7 +596,8 @@ static esp_err_t load_session_scan_frame_id(
                         .requested_bytes = chunk_bytes,
                         .bytes_read = 0U,
                     };
-                    err = localization_scan_identity_run_chunk(&read);
+                    err = recording_setup ? localization_scan_identity_read_chunk(&read)
+                                          : localization_scan_identity_run_chunk(&read);
                     if (err == ESP_OK) {
                         crc = localization_scan_crc32_update(crc, buffer, read.bytes_read);
                         scan_sha256_update(&sha, buffer, read.bytes_read);
@@ -1452,20 +1454,29 @@ typedef struct
 
 } session_scan_constraint_t;
 
+static const char *scan_occupancy_failure_reason(esp_err_t err)
+{
+    return err == ESP_ERR_INVALID_VERSION
+        ? "incompatible scan occupancy format (occupancy_version_mismatch): constraint not applied; regenerate occupancy"
+        : "scan occupancy artifact unreadable or invalid: constraint not applied";
+}
+
+
 /* Loads the session's occupancy (the caller frees it when occupancy_err is ESP_OK) and, when usable, leaves its sensor -> scan transform ready. */
 static session_scan_constraint_t resolve_session_scan_constraint(
     const char *object_id,
     const char *session_id,
     uint64_t geometry_computed_at_ms,
     seismic_recorder_localization_geometry_source_t geometry_source,
-    scan_occupancy_t *occupancy
+    scan_occupancy_t *occupancy,
+    bool recording_setup
 )
 {
     const esp_err_t occupancy_err = load_session_occupancy(object_id, session_id, occupancy);
     char current_scan_frame_id[SCAN_OCCUPANCY_FRAME_ID_SIZE] = { 0 };
     unsigned char current_scan_sha256[SCAN_SHA256_BYTES] = { 0 };
     const esp_err_t scan_identity_err = occupancy_err == ESP_OK
-        ? load_session_scan_frame_id(object_id, session_id, current_scan_frame_id, current_scan_sha256)
+        ? load_session_scan_frame_id(object_id, session_id, current_scan_frame_id, current_scan_sha256, recording_setup)
         : ESP_ERR_NOT_FOUND;
     /* The CRC32 id is only a corruption check: when the occupancy names the SHA-256 of its scan (issue #34), another scan with the same CRC32 does not match. */
     const bool scan_identity_matches = occupancy_err == ESP_OK &&
@@ -1522,7 +1533,7 @@ static session_scan_constraint_t resolve_session_scan_constraint(
         memcpy(occupancy->registration.sensor_to_scan, identity, sizeof(identity));
     }
     const char *not_applied_reason = occupancy_err != ESP_OK
-        ? "scan occupancy artifact unreadable or invalid: constraint not applied"
+        ? scan_occupancy_failure_reason(occupancy_err)
         : (scan_identity_err != ESP_OK
             ? "current scan identity unavailable (scan_identity_unavailable): constraint not applied"
             : (!scan_identity_matches
@@ -1544,12 +1555,13 @@ static session_scan_constraint_t resolve_session_scan_constraint(
 }
 
 
-esp_err_t localization_calculate_session_search_volume(
+static esp_err_t calculate_session_search_volume(
     const char *object_id,
     const char *session_id,
     double horizontal_m,
     double below_m,
-    localization_session_search_volume_t *out
+    localization_session_search_volume_t *out,
+    bool recording_setup
 )
 {
     if (object_id == NULL || session_id == NULL || out == NULL || !localization_search_volume_extent_valid(horizontal_m, below_m)) {
@@ -1591,8 +1603,9 @@ esp_err_t localization_calculate_session_search_volume(
     session_scan_constraint_t constraint = { ESP_ERR_NOT_FOUND, false, NULL, LOCALIZATION_FAILURE_CLASS_INTERNAL };
     if (session_occupancy_probe(object_id, session_id) != ESP_ERR_NOT_FOUND) {
         constraint = resolve_session_scan_constraint(
-            object_id, session_id, localization_calculate_geometry_computed_at_ms(&geometry), geometry_source, occupancy);
+            object_id, session_id, localization_calculate_geometry_computed_at_ms(&geometry), geometry_source, occupancy, recording_setup);
     }
+    out->occupancy_version_mismatch = constraint.occupancy_err == ESP_ERR_INVALID_VERSION;
     const bool planar = dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
     const localization_calculate_config_t extents = { .search_horizontal_m = horizontal_m, .search_below_m = below_m };
     calculate_search_init(search, &extents, constraint.usable ? occupancy : NULL, positions, position_count, &near_bounds, planar);
@@ -1627,6 +1640,24 @@ esp_err_t localization_calculate_session_search_volume(
     free(occupancy);
     free(search);
     return present ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+
+esp_err_t localization_calculate_session_search_volume(
+    const char *object_id, const char *session_id, double horizontal_m, double below_m,
+    localization_session_search_volume_t *out
+)
+{
+    return calculate_session_search_volume(object_id, session_id, horizontal_m, below_m, out, false);
+}
+
+
+esp_err_t localization_calculate_prepare_recording_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    return calculate_session_search_volume(object_id, session_id, SEISMIC_RECORDER_SEARCH_HORIZONTAL_M,
+                                           SEISMIC_RECORDER_SEARCH_BELOW_M, out, true);
 }
 
 
@@ -2251,7 +2282,7 @@ esp_err_t localization_calculate_run(
     const bool volume_wanted = config->search_horizontal_m > 0.0;
     if (volume_wanted && scan_variants_planned) {
         scan_constraint = resolve_session_scan_constraint(
-            object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy
+            object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy, false
         );
         scan_constraint_resolved = true;
     }
@@ -2962,13 +2993,13 @@ esp_err_t localization_calculate_run(
     if (scan_variants_planned) {
         if (!scan_constraint_resolved) {
             scan_constraint = resolve_session_scan_constraint(
-                object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy
+                object_id, session_id, geometry_computed_at_ms, geometry_source, &occupancy, false
             );
         } else if (scan_constraint.occupancy_err == ESP_OK) {
             const esp_err_t reload_err = load_session_occupancy(object_id, session_id, &occupancy);
             if (reload_err != ESP_OK) {
                 scan_constraint = (session_scan_constraint_t) {
-                    reload_err, false, "scan occupancy artifact unreadable or invalid: constraint not applied",
+                    reload_err, false, scan_occupancy_failure_reason(reload_err),
                     LOCALIZATION_FAILURE_CLASS_INTERNAL,
                 };
             } else if (scan_constraint.usable) {

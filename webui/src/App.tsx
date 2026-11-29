@@ -1462,11 +1462,13 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
 
   const hasMeasuredScan = resultControlsAvailable(scanDurability) && scanSnapshot !== null && scanSnapshot.pointCount > 0;
   const durableViewport = scanViewportProvenance === 'durable' && scanAuthority !== null && scanAuthority === scanSnapshot;
-  /* Issue #50: the recording's calculation volume, read while the Search Volume view shows it; while recording it is asked again until readable. */
+  // The active recording can publish its volume before SD admission allows loading the scan.
+  const showRecordingSearchVolume = storageActionsDisabled && sessionId !== null && !durableViewport && !xrSessionActive;
+  const showSearchVolume = showRecordingSearchVolume || (scanMode === 'search-volume' && durableViewport);
   const searchVolumeKey = objectId === null || sessionId === null ? null : `${objectId}/${sessionId}/${scanDurability.durableId ?? ''}`;
   const [searchVolumeRead, setSearchVolumeRead] = useState<{ key: string; state: SearchVolumeState } | null>(null);
   useEffect(() => {
-    if (scanMode !== 'search-volume' || !durableViewport || objectId === null || sessionId === null || searchVolumeKey === null) return undefined;
+    if (!showSearchVolume || objectId === null || sessionId === null || searchVolumeKey === null) return undefined;
     let cancelled = false;
     let again: ReturnType<typeof setTimeout> | undefined;
     const read = (): void => {
@@ -1487,7 +1489,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
       cancelled = true;
       if (again !== undefined) clearTimeout(again);
     };
-  }, [scanMode, durableViewport, objectId, sessionId, searchVolumeKey]);
+  }, [showSearchVolume, storageActionsDisabled, objectId, sessionId, searchVolumeKey]);
   const searchVolumeState: SearchVolumeState = sessionId === null ? { kind: 'waiting_session' }
     : searchVolumeRead !== null && searchVolumeRead.key === searchVolumeKey ? searchVolumeRead.state : { kind: 'loading' };
   const viewportDurableScanId = scanSnapshot !== null && scanSnapshot === scanDurability.durableSnapshot
@@ -1695,6 +1697,15 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
             rotation: `${formatNumber(locale, Math.round(registrationNotice.yawDeg * 10) / 10)}°`,
           })}
         </div>
+      )}
+
+      {showRecordingSearchVolume && (
+        <section className="panel-card" aria-label={t('scan.search.heading')} data-search-volume={searchVolumeState.kind}>
+          <div className="panel-title">{t('scan.search.heading')}</div>
+          <p role={searchVolumeIsProblem(searchVolumeState) ? 'alert' : 'status'}>
+            {searchVolumeTexts(searchVolumeState, locale).join(' ')}
+          </p>
+        </section>
       )}
 
       {!xrSessionActive && hasMeasuredScan && (

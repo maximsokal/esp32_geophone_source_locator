@@ -897,6 +897,34 @@ Budgets on the device (numerical strategy, not physics): 40000 eikonal nodes, 80
 
 Posterior regions cover the model as well as the picks. Each pick's sigma adds, in quadrature, the forward model's own error: for `bayesian_scan_voids` 1.5 % of the travel time (the measured fast-marching bound) plus cell / (v sqrt 6) for a void edge discretized at the eikonal or scan cell. Both Bayesian runs then check the MAP fit: when chi^2 exceeds its mean + 3 sd, every sigma is scaled by the Birge ratio sqrt(chi^2 / dof) and the posterior recomputed, so a region only ever widens (`uncertainty.sigma_inflation` in the run record; the WebUI says "widened x N"). With correctly stated sigmas the check stayed off in 60/60 Monte Carlo events; straight rays past the scanned trench trigger it (x21) instead of reporting a falsely tight region.
 
+### Search Volume and far-pass methods
+
+Search Volume uses the recording's frozen sensor geometry. A verified, registered scan supplies the envelope. Otherwise the device uses the sensor bounds. The default volume extends 20 m horizontally on each side and up to 20 m below its reference. A three-sensor calculation searches a plane.
+
+START writes the configured extents and prepares the bounds after session metadata and scan references are in place, before the recorder takes its first source cursor. The active session's HTTP response uses the RAM snapshot. Archive requests use the saved extents when storage is available. If the extents could not be saved, the calculation uses the near search and the API reports the write failure.
+
+#### Occupancy compatibility
+
+The `GOCCUPY1` magic identifies the artifact family. Schema 1 and schema 2 both contain FREE and OCCUPIED lists. Schema 1 registration is ignored because it has no reliable frame declaration. Schema 2 accepts registered project Z-up coordinates. Schema 3 retains that registration contract and adds the RESTORED list, with an explicit `restored_count`. The WebUI emits schema 2 for a two-list artifact and schema 3 when it has restored cells.
+
+RESTORED cells classify as UNKNOWN for calculation. An unknown schema or a third list declared under schema 1 or 2 is incompatible. The device rejects an incompatible upload, and a saved incompatible artifact produces `occupancy_version_mismatch` in the scan-constrained calculation and a warning in Search Volume. Regenerate the occupancy from the saved scan to apply scan constraints again.
+
+#### Far-pass resolution
+
+| Method | How the far pass evaluates candidates |
+| --- | --- |
+| SUEA, SUEA with scan voids | Coarse lattice seeds followed by a bounded finer local lattice. A seed can retain its coarse result when local refinement cannot be trusted. |
+| Eikonal, Eikonal with scan voids | Coarse travel-time fields seed the search. The method can rebuild finer fields in a local window around a finalist, with the same coarse fallback. |
+| Semblance with Eikonal scan-void fields | Refines the candidate grid over the shared **coarse** travel-time fields. It does not rebuild the fields around the finalist. |
+| Bayesian with scan voids | Integrates the domain-wide posterior mass on coarse fields and attempts finer local fields for the competing region. The mass comparison retains the coarse-field model and its discretization error. |
+| Travel-time inversion and straight-ray semblance, with or without scan constraints | Refine candidate grids using direct travel-time evaluation. There are no Eikonal fields to refine. |
+| XCorr TDOA, robust travel-time, P/S travel-time | Run their respective solvers in bounded far regions, using their direct models. |
+| Bayesian without scan voids | Integrates the posterior over the wider domain and solves the competing region using the direct model. |
+
+A completed far pass says that the method evaluated a wider region. Field spacing, candidate spacing, model error, and observation quality determine how to interpret the result. Finer candidate spacing over a coarse field gives no finer field resolution. Physical accuracy across methods requires validation against known source positions.
+
+Phone/WASM calculation searches near the sensors. Extended search with scan constraints is tracked in [issue #61](https://github.com/maximsokal/esp32_geophone_source_locator/issues/61).
+
 ### "Calculate source" as a background job
 
 A full run takes seconds and several KiB of stack, so it never runs in an HTTP handler (8 KiB HTTPS task, 12 s WebUI timeout):

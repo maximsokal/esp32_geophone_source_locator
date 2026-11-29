@@ -88,6 +88,9 @@ describe('Issue #50 the calculation search volume', () => {
     const sensors = read({ ...ANSWER, reference: 'sensors' });
     expect(searchVolumeSceneBounds(sensors)).toBeNull();
     expect(searchVolumeTexts(sensors)[0]).toContain('not drawn on the scan');
+    const mismatch = read({ ...ANSWER, reference: 'sensors', occupancy_version_mismatch: true });
+    expect(searchVolumeIsProblem(mismatch)).toBe(true);
+    expect(searchVolumeTexts(mismatch).join(' ')).toContain('Regenerate occupancy');
     expect(searchVolumeTexts(read({ ...ANSWER, planar: true })).join(' ')).toContain('flat layer');
     expect(searchVolumeSceneBounds({ kind: 'loading' })).toBeNull();
     expect(searchVolumeSceneBounds({ kind: 'waiting_session' })).toBeNull();
@@ -100,7 +103,7 @@ describe('Issue #50 the calculation search volume', () => {
     expect(searchVolumeIsProblem(none('not_saved'))).toBe(true);
     expect(searchVolumeIsProblem(none('unreadable'))).toBe(true);
     expect(searchVolumeIsProblem(none('recording_active'))).toBe(false);
-    expect(searchVolumeTexts(none('recording_active'))[0]).toContain('when the recording stops');
+    expect(searchVolumeTexts(none('recording_active'))[0]).toContain('unavailable for this session while recording');
     expect(searchVolumeTexts(none('not_recorded'), 'uk')[0]).toContain('немає об’єму пошуку');
     expect(searchVolumeSceneBounds(none('not_saved'))).toBeNull();
     expect(searchVolumeIsProblem({ kind: 'failed', error: 'HTTP 500' })).toBe(true);

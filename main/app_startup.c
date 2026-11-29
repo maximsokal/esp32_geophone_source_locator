@@ -17,6 +17,7 @@
 #include "hw_inventory.h"
 #include "keypad.h"
 #include "localization_job.h"
+#include "localization_calculate.h"
 #include "measurement_service.h"
 #include "object_recovery.h"
 #include "object_service.h"
@@ -53,6 +54,19 @@
 
 static const char *TAG =
     "APP";
+
+
+static esp_err_t app_startup_prepare_recording_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    const esp_err_t err = seismic_recorder_write_session_search_volume(object_id, session_id);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "REC_SEARCH_VOLUME not saved: %s", esp_err_to_name(err));
+        return err;
+    }
+    return localization_calculate_prepare_recording_search_volume(object_id, session_id, out);
+}
 
 
 static app_startup_module_policy_t app_startup_snapshot_module_policy(void)
@@ -440,6 +454,7 @@ static void app_startup_initialize_services(
         object_service_init()
     );
 
+    seismic_recorder_set_search_volume_prepare(app_startup_prepare_recording_search_volume);
     ESP_ERROR_CHECK(
         measurement_service_init()
     );

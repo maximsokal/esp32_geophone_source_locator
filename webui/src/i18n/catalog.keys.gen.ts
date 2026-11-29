@@ -1120,6 +1120,7 @@ export const i18nKeys = [
   "scan.search.failed",
   "scan.search.heading",
   "scan.search.loading",
+  "scan.search.occupancy_version_mismatch",
   "scan.search.planar",
   "scan.search.reason.geometry_unavailable",
   "scan.search.reason.not_recorded",

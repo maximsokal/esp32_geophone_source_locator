@@ -57,6 +57,21 @@
 
 bool ad7606_acquisition_test_start_with_tconv(uint32_t tconv_ns);
 
+static esp_err_t prepare_search_volume(
+    const char *object_id, const char *session_id, seismic_recorder_search_volume_t *out
+)
+{
+    seismic_recorder_snapshot_t snapshot = {0};
+    assert(seismic_recorder_get_snapshot(&snapshot) == ESP_OK && !snapshot.running);
+    assert(strcmp(last_metadata_status, "recording") == 0);
+    assert(strcmp(object_id, "OBJ_0007") == 0 && strcmp(session_id, "S000001") == 0);
+    assert(seismic_recorder_get_active_search_volume(object_id, session_id, out) == ESP_ERR_NOT_FOUND);
+    out->horizontal_m = 20.0;
+    out->below_m = 20.0;
+    out->reference = 1U;
+    return ESP_OK;
+}
+
 int main(void)
 {
     if (max435_existing_recorder_integration_main() != 0) {
@@ -78,6 +93,7 @@ int main(void)
     assert(acquisition_started);
     fake_acquisition.running = acquisition_started;
 
+    seismic_recorder_set_search_volume_prepare(prepare_search_volume);
     const esp_err_t recorder_result = seismic_recorder_start("OBJ_0007");
     seismic_recorder_snapshot_t recorder_status = {0};
     const esp_err_t snapshot_result = seismic_recorder_get_snapshot(&recorder_status);
@@ -85,6 +101,11 @@ int main(void)
         snapshot_result == ESP_OK && recorder_status.running &&
         recorder_status.state == SEISMIC_RECORDER_RECORDING;
     if (passed) {
+        seismic_recorder_search_volume_t volume = {0};
+        assert(seismic_recorder_get_active_search_volume("OBJ_0007", "S000001", &volume) == ESP_OK);
+        assert(volume.horizontal_m == 20.0 && volume.below_m == 20.0 && volume.reference == 1U);
+        assert(seismic_recorder_get_active_search_volume("OBJ_0007", "S000002", &volume) == ESP_ERR_NOT_FOUND);
+        assert(seismic_recorder_get_active_search_volume("OBJ_0008", "S000001", &volume) == ESP_ERR_NOT_FOUND);
         puts("MAX435 T8 PASS");
         return 0;
     }

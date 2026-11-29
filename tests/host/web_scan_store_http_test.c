@@ -1338,6 +1338,19 @@ static void test_occupancy_kind_is_stored_beside_the_scan(void)
     assert(save_kind("scan=save&kind=occupancy&object_id=OBJ_0001&session_id=S000001", occupancy, occupancy_size));
     assert(save_kind("scan=save&kind=preview&object_id=OBJ_0001&session_id=S000001", preview, preview_size));
 
+    unsigned char incompatible[sizeof(occupancy)];
+    memcpy(incompatible, occupancy, occupancy_size);
+    const char schema_prefix[] = "{\"schema\":";
+    assert(memcmp(incompatible + 20U, schema_prefix, sizeof(schema_prefix) - 1U) == 0);
+    incompatible[20U + sizeof(schema_prefix) - 1U] = '9';
+    write_u32_le(incompatible + 16U, reference_crc32(incompatible + 20U, occupancy_size - 20U));
+    char rejected[512] = {0};
+    httpd_req_t rejected_request = make_request("scan=save&kind=occupancy&object_id=OBJ_0001&session_id=S000001",
+                                      incompatible, occupancy_size, rejected, sizeof(rejected));
+    bool rejected_handled = false;
+    assert(web_scan_store_try_handle(&rejected_request, &rejected_handled) == ESP_OK && rejected_handled);
+    assert(strstr(rejected, "ESP_ERR_INVALID_VERSION") != NULL);
+
     char response[512] = {0};
     assert(load_kind("scan=load&kind=occupancy&object_id=OBJ_0001&session_id=S000001", response, sizeof(response)) == occupancy_size);
     assert(memcmp(response, occupancy, occupancy_size) == 0);

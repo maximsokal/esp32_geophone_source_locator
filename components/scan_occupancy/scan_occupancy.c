@@ -133,7 +133,7 @@ static bool parse_registration(
         !json_number_to_uint64(geometry_ms, &geometry_at_ms) ||
         !read_number(item, "residual_m", &residual) ||
         !cJSON_IsArray(matrix) || cJSON_GetArraySize(matrix) != 16 ||
-        (schema == SCAN_OCCUPANCY_SCHEMA &&
+        (schema >= SCAN_OCCUPANCY_REGISTERED_SCHEMA &&
          (!read_number(item, "threshold_m", &threshold) || !(threshold > 0.0) ||
           !cJSON_IsString(frame) || strcmp(frame->valuestring, "project_z_up") != 0))
     ) {
@@ -150,7 +150,7 @@ static bool parse_registration(
     out->geometry_computed_at_ms = geometry_at_ms;
     out->residual_m = residual;
     out->threshold_m = threshold;
-    if (schema == SCAN_OCCUPANCY_SCHEMA) {
+    if (schema >= SCAN_OCCUPANCY_REGISTERED_SCHEMA) {
         out->present = true;
     } else {
         memset(out, 0, sizeof(*out));
@@ -189,10 +189,13 @@ static esp_err_t parse_header(const char *json, size_t length, scan_occupancy_t 
     const cJSON *envelope = cJSON_GetObjectItemCaseSensitive(root, "envelope");
     const cJSON *saturated = cJSON_GetObjectItemCaseSensitive(root, "saturated");
 
+    const cJSON *restoreds = cJSON_GetObjectItemCaseSensitive(root, "restored_count");
     esp_err_t err = ESP_OK;
     if (!read_number(root, "schema", &schema_value) ||
         (schema_value != (double)SCAN_OCCUPANCY_SCHEMA &&
-         schema_value != (double)SCAN_OCCUPANCY_LEGACY_SCHEMA)) {
+         schema_value != (double)SCAN_OCCUPANCY_REGISTERED_SCHEMA &&
+         schema_value != (double)SCAN_OCCUPANCY_LEGACY_SCHEMA) ||
+        (restoreds != NULL) != (schema_value == (double)SCAN_OCCUPANCY_SCHEMA)) {
         err = ESP_ERR_INVALID_VERSION;
     } else if (
         !cJSON_IsString(frame_id) || frame_id->valuestring[0] == '\0' ||
@@ -245,7 +248,6 @@ static esp_err_t parse_header(const char *json, size_t length, scan_occupancy_t 
         *occupied_count = occupied_cells;
         /* absent in an artifact without restored cells */
         *restored_count = 0U;
-        const cJSON *restoreds = cJSON_GetObjectItemCaseSensitive(root, "restored_count");
         double restored_value = 0.0;
         if (err == ESP_OK && restoreds != NULL &&
             (!read_number(root, "restored_count", &restored_value) || !json_number_to_size(restored_value, restored_count))) {
