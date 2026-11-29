@@ -37,3 +37,7 @@ Migrated U19 to 24-pin module footprint and a new reproducible 31 x 21 mm STEP w
 ## BMI160 and BMP280/BME280 module boundary
 
 U18 now uses 12-contact GY-BMI160 candidate, U120 and U305 use six-contact GY-BMP280 candidate. Preserved existing external wires except the redundant BMI chip-supply stub and its unused junction; merged duplicated raw-chip supply/ground representations into module VCC/GND. BMI 3V3 directly powered and VIN externally NC is a documented candidate, not a measurement of the real soldered lead. Existing CS and address wiring kept. BMP remote SDO pull-up preserved (requires verification against actual observed address); MAIN existing four wires retained, CSB/SDO external NC and obsolete AHT20 graphic removed. All current external passives retained until physically verified. Pin names and row geometry from vendor pinout and existing detailed STEP; orientation and hole/land size provisional. Main module detected historically as BMP280 0x76. INA3221 10-terminal candidate generated and kept unassigned: actual module revision, channel isolation, extra pads and shunt mounting are unresolved. Do not fabricate using candidates. See sensor_module_migration_contract.json.
+
+## LC filter and ZF-24HP
+
+U304 and GEO1 now use electrical terminal candidates with existing local STEP. All symbol pin IDs and wires retained. LC terminal polarity positions and lug dimensions are preliminary, not fabrication geometry. GEO1 remains one remote template, not yet four schematic instances. KiCad validation pending.

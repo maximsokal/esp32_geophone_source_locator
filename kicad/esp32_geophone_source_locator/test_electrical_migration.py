@@ -179,5 +179,9 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(contract["ina"]["status"], "candidate_not_assigned")
         self.assertNotIn("Diploma_Electrical:INA3221_10terminal_candidate", find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), "U21"))
 
+    def test_filter_and_geophone(self):
+        self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
+        self.check_mapping("remote_sensor_node.kicad_sch", "GEO1", "ZF24HP_2terminal_candidate")
+
 if __name__ == "__main__":
     unittest.main()

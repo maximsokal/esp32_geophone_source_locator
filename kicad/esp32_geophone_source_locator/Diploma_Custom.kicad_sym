@@ -396,7 +396,7 @@
 					)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "LC power filter"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -406,7 +406,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:LC_EMI_4A_4terminal_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1555,7 +1555,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:ZF24HP_2terminal_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
