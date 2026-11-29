@@ -125,6 +125,7 @@ import { formatDistance, formatNumber } from './i18n/format';
  * was never shown. In the scanner's own chunk the viewer arrives with the scanner, before any scan exists.
  */
 import { ScanPointCloudViewport } from './components/ScanPointCloudViewport';
+import type { ScanLaunch } from './xr/scanLaunch';
 import { searchVolumeIsProblem, searchVolumeSceneBounds, searchVolumeTexts, type SearchVolumeState } from './domain/searchVolume';
 import { SearchVolumeProjection } from './components/SearchVolumeProjection';
 
@@ -143,12 +144,15 @@ type ScanStoragePhase =
   | 'deleting'
   | 'error';
 
+
 interface AppProps {
   objectId: string | null;
   /* Existing session scans remain session-owned; null marks an explicit
    * workflow scan that is saved to pre-record object staging. */
   sessionId: string | null;
   status: DeviceStatus | null;
+  preparedScan?: ScanLaunch;
+  onPreparedScanDiscard?: () => void;
   onScanSaved?: () => void | Promise<void>;
   /** Every Continue ends in exactly one observable terminal state; the host shows it wherever the operator is (TASK 05). */
   onContinuationOutcome?: (outcome: ContinuationOutcome) => void;
@@ -283,7 +287,7 @@ function persistedScanStorageLabel(
 const TAG_UPLOAD_MAX_RETRIES = 3;
 const TAG_UPLOAD_RETRY_BASE_MS = 5000;
 
-export default function App({ objectId, sessionId, status, onScanSaved, onContinuationOutcome }: AppProps) {
+export default function App({ objectId, sessionId, status, preparedScan, onPreparedScanDiscard, onScanSaved, onContinuationOutcome }: AppProps) {
   const { locale } = useLocale();
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -1773,7 +1777,10 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
         sessionId={sessionId}
         savedScanAvailable={storageGood && durableViewport && hasMeasuredScan}
         savedScanBusy={storageBusy}
-        scanLaunchReady={(scanStoragePhase === 'none' || (sessionId === null && objectId !== null)) && !savedScanAvailable(scanDurability)}
+        preparedScan={preparedScan}
+        onPreparedScanDiscard={onPreparedScanDiscard}
+        preparedScanDecision={savedScanAvailable(scanDurability) || scanStoragePhase === 'error' || storageActionsDisabled
+          ? 'discard' : scanStoragePhase === 'none' ? 'ready' : 'waiting'}
         onScanIntent={handleScanIntent}
         onDeleteSavedScan={deleteSavedScan}
         onSessionActiveChange={handleSessionActiveChange}

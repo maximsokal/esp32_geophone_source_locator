@@ -19,7 +19,7 @@ import {
   recordingStartUnavailable,
 } from './recordingGate';
 import { recordingGateReason, recordingGateWarning } from './recordingGateUi';
-import { requestScanLaunch } from '../../xr/scanLaunchIntent';
+import { fetchScanInfo } from '../../api/deviceApi';
 import '../seismic/SavedSeismicViewer.css';
 import '../workflow/workflow.css';
 
@@ -55,6 +55,8 @@ interface Props {
   /* MAX-167: a 3D scan belongs to one recording/session, never the object
    * directly -- the caller must know which session it's attaching to. */
   onOpenScanner: (objectId: string, sessionId: string) => void;
+  onStartFreshScan?: (objectId: string, sessionId: string) => void;
+  scanLaunchLoading?: boolean;
 }
 
 type GpsMessage = { kind: 'requesting' } | { kind: 'saved'; accuracy: number } | { kind: 'error'; message: unknown };
@@ -148,6 +150,23 @@ export default function ObjectsFeature(props: Props) {
     : [];
   const openSession = selectedSessions.find((session) =>
     session.session_id === openSessionId && (session.readable ?? session.complete)) ?? null;
+  const objectIdForScan = selected?.id ?? null;
+  const sessionIdForScan = openSession?.session_id ?? null;
+  const scanKey = objectIdForScan !== null && sessionIdForScan !== null ? `${objectIdForScan}/${sessionIdForScan}` : null;
+  const scanLaunchEnabled = props.onStartFreshScan !== undefined;
+  const [scanPresence, setScanPresence] = useState<{ key: string; present: boolean | null } | null>(null);
+  const scanPresenceKnown = scanPresence !== null && scanPresence.key === scanKey;
+  const freshScan = scanPresenceKnown && scanPresence.present === false;
+  useEffect(() => {
+    if (!scanLaunchEnabled || scanKey === null || objectIdForScan === null || sessionIdForScan === null || busy) return;
+    let cancelled = false;
+    void fetchScanInfo(objectIdForScan, sessionIdForScan).then(
+      ({ present }) => { if (!cancelled) setScanPresence({ key: scanKey, present }); },
+      () => { if (!cancelled) setScanPresence({ key: scanKey, present: null }); },
+    );
+    return () => { cancelled = true; };
+  }, [scanLaunchEnabled, scanKey, objectIdForScan, sessionIdForScan, busy]);
+
   const liveAvailable = status?.acquisition.running === true;
 
   const { preselectSessionId, onPreselectConsumed } = props;
@@ -464,9 +483,12 @@ export default function ObjectsFeature(props: Props) {
                   <p>{t('objects.scan_description', { session: openSession.session_id })}</p>
                   <div className="console-actions">
                     <button
-                      disabled={busy}
+                      disabled={busy || (scanLaunchEnabled && (!scanPresenceKnown || (freshScan && props.scanLaunchLoading === true)))}
                       className="secondary"
-                      onClick={() => { requestScanLaunch(selected.id, openSession.session_id); props.onOpenScanner(selected.id, openSession.session_id); }}
+                      onClick={() => {
+                        if (freshScan && props.onStartFreshScan !== undefined) props.onStartFreshScan(selected.id, openSession.session_id);
+                        else props.onOpenScanner(selected.id, openSession.session_id);
+                      }}
                     >{t('objects.scan_add')}</button>
                     <button
                       disabled={busy}

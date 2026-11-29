@@ -214,7 +214,7 @@ interface XrWebGlLayerLike {
   framebuffer:WebGLFramebuffer|null; framebufferWidth:number; framebufferHeight:number;
   getViewport(view:CoverageRenderView):CoverageRenderViewport;
 }
-interface XrSessionLike extends EventTarget {
+export interface XrSessionLike extends EventTarget {
   requestReferenceSpace(type:'local-floor'|'local'):Promise<XrReferenceSpaceLike>;
   requestAnimationFrame(callback:XrFrameCallback):number;
   cancelAnimationFrame?(handle:number):void;
@@ -341,6 +341,20 @@ export async function probeWebXrCapabilities():Promise<WebXrCapabilities>{
     videoInputCount:videoInputs.videoInputCount,videoInputLabelsExposed:videoInputs.labelsExposed,
     hardwareDepthSensor:videoInputs.hardwareDepthSensor,...compute,
   };
+}
+
+/** Must be called from a trusted tap when acquiring a new immersive session. */
+export function requestImmersiveAr(): Promise<XrSessionLike> {
+  const xr = (navigator as NavigatorWithXr).xr;
+  if (!window.isSecureContext) throw new Error('Trusted HTTPS is required for WebXR.');
+  if (xr === undefined || (window as WindowWithXr).XRWebGLLayer === undefined) {
+    throw new Error('WebXR is not available in this browser.');
+  }
+  const depthFormats=['luminance-alpha','unsigned-short','float32'];
+  return xr.requestSession('immersive-ar',{
+    optionalFeatures:['local-floor','dom-overlay','depth-sensing','light-estimation','camera-access','plane-detection'],domOverlay:{root:document.body},
+    depthSensing:{usagePreference:['cpu-optimized','gpu-optimized'],dataFormatPreference:depthFormats,depthTypeRequest:['raw','smooth'],matchDepthView:true},
+  });
 }
 
 export type LiveMeshMode='auto'|'on'|'off';
@@ -493,25 +507,23 @@ export class WebXrRuntime{
   }
   undoLastManualPoint():void{if(this.evidenceFrozen)return;const removed=this.manualPoints.removeLast();if(removed===null)return;this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.publish({manualPointCount:this.manualPoints.size,manualPointError:null,manualPointErrorKey:null});clientDiagnostics.info('XR_MANUAL_POINT_UNDO',{id:removed.id,remaining:this.manualPoints.size});void clientDiagnostics.flush();}
 
-  async start():Promise<void>{
-    if(this.disposed||!this.attached||this.detachPromise!==null||this.fatalFrameTeardown||this.session!==null||this.state.phase==='starting')return;clientDiagnostics.info('XR_START_REQUEST');void clientDiagnostics.flush();
+  async start(preparedSession?: XrSessionLike):Promise<void>{
+    if(this.disposed||!this.attached||this.detachPromise!==null||this.fatalFrameTeardown||this.session!==null||this.state.phase==='starting'){
+      if(preparedSession!==undefined&&preparedSession!==this.session)await this.endObsoleteSession(preparedSession);
+      return;
+    }
+    if(preparedSession===undefined){clientDiagnostics.info('XR_START_REQUEST');void clientDiagnostics.flush();}
     const generation=++this.lifecycleGeneration;
     const ownsAttempt=():boolean=>!this.disposed&&this.lifecycleGeneration===generation;
     const xr=(navigator as NavigatorWithXr).xr;const Layer=(window as WindowWithXr).XRWebGLLayer;
-    if(!window.isSecureContext){this.publish({phase:'error',error:'Trusted HTTPS is required for WebXR.'});return;}
-    if(xr===undefined){this.publish({phase:'error',error:'WebXR is not available in this browser.'});return;}
-    if(Layer===undefined){this.publish({phase:'error',error:'XRWebGLLayer is unavailable.'});return;}
-    this.finalSnapshot=null;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',monocularPriorStatus:optionalMonocularPrior.status});if(!ownsAttempt())return;
-    let session:XrSessionLike|null=null;
+    let session:XrSessionLike|null=preparedSession ?? null;
     try{
-      // luminance-alpha remains first because every depth-capable UA MUST support
-      // it; unsigned-short is the cleaner current 16-bit representation when
-      // available, and float32 remains the final compatibility fallback.
-      const depthFormats=['luminance-alpha','unsigned-short','float32'];
-      session=await xr.requestSession('immersive-ar',{
-        optionalFeatures:['local-floor','dom-overlay','depth-sensing','light-estimation','camera-access','plane-detection'],domOverlay:{root:document.body},
-        depthSensing:{usagePreference:['cpu-optimized','gpu-optimized'],dataFormatPreference:depthFormats,depthTypeRequest:['raw','smooth'],matchDepthView:true},
-      });
+      if(!window.isSecureContext)throw new Error('Trusted HTTPS is required for WebXR.');
+      if(xr===undefined)throw new Error('WebXR is not available in this browser.');
+      if(Layer===undefined)throw new Error('XRWebGLLayer is unavailable.');
+      this.finalSnapshot=null;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',monocularPriorStatus:optionalMonocularPrior.status});
+      if(!ownsAttempt()){if(session!==null)await this.endObsoleteSession(session);return;}
+      session=preparedSession ?? await requestImmersiveAr();
       if(!ownsAttempt()){await this.endObsoleteSession(session);return;}
       this.attachSession(session,generation);
       const gl=createWebGlContext();if(gl===null)throw new Error('Unable to create WebGL for WebXR.');this.gl=gl;this.attachWebGlContextHandlers(gl,session,generation);

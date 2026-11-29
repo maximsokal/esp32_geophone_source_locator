@@ -1,5 +1,29 @@
 import { test, expect, catalog } from './fixtures/device';
-import { enterObjects, gate, objectCommands, scenarioScreenshot } from './fixtures/scenarios';
+import { enterObjects, gate, objectCommands, scenarioScreenshot, seismicResponses } from './fixtures/scenarios';
+import { installJourneyXr, journeyXrState } from './fixtures/xr-session';
+import { installSavedScan } from './fixtures/saved-scan';
+
+for (const saved of [false, true]) {
+  test(`Objects first scan tap uses the correct XR entry (saved=${saved})`, async ({ page, api }) => {
+    await installJourneyXr(page, 'opaque', true);
+    seismicResponses(api);
+    if (saved) installSavedScan(api, false);
+    api.expectedHttpErrors.add('/api/control');
+    await enterObjects(page, api);
+    await page.getByRole('button', { name: /S000001/ }).first().click();
+    await page.getByRole('button', { name: catalog.en['objects.scan_add'], exact: true }).click();
+    await expect(page.locator('.scanner-feature-shell')).toBeVisible();
+    if (saved) {
+      const continueScan = page.getByRole('button', { name: catalog.en['xr.continue_scan'], exact: true });
+      await expect(continueScan).toBeEnabled();
+      expect(await journeyXrState(page)).toEqual({ requests: 0, active: false });
+      await continueScan.click();
+    }
+    await expect.poll(() => page.evaluate(() => (window as any).__journeyXr.hasCapture())).toBe(true);
+    expect(await journeyXrState(page)).toEqual({ requests: 1, active: true });
+    expect(api.controls).toEqual([]);
+  });
+}
 
 for (const locale of ['en', 'uk'] as const) {
   test.describe(locale, () => {

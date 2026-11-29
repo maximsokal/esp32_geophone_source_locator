@@ -67,11 +67,12 @@ import { LocaleProvider, translate } from '../../src/i18n';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
-import { deferred } from '../xr/support/xrFakes';
+import { deferred, FakeXrSession } from '../xr/support/xrFakes';
+import { ScanLaunch } from '../../src/xr/scanLaunch';
+import { WebXrRuntime, type XrSessionLike } from '../../src/xr/webxrRuntime';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { liveComputeScheduler } from '../../src/xr/liveComputeScheduler';
 import { optionalMonocularPrior } from '../../src/xr/monocularPriorRuntime';
-import { clearScanLaunchIntent, hasScanLaunchIntent, requestScanLaunch, SCAN_LAUNCH_STAGING_SESSION } from '../../src/xr/scanLaunchIntent';
 
 const mounted:ReactTestRenderer[]=[];
 type BrowserListener=EventListenerOrEventListenerObject;
@@ -756,107 +757,42 @@ describe('XrRuntimePanel lifecycle',()=>{
   });
 });
 
-describe('one-tap scan launch (issue #21)',()=>{
-  const live=()=>vi.stubGlobal('navigator',{userActivation:{isActive:true}});
-  const starts=()=>panelHarness.runtimes.reduce((sum:number,runtime:any)=>sum+runtime.generation,0);
-  beforeEach(()=>{clearScanLaunchIntent();});
-  afterEach(()=>{clearScanLaunchIntent();});
+describe('prepared XR session handoff (issue #21)', () => {
+  async function reserve() {
+    const runtime = new WebXrRuntime();
+    const session = new FakeXrSession();
+    const preparedScan = new ScanLaunch(runtime);
+    await preparedScan.reserve(Promise.resolve(session as unknown as XrSessionLike));
+    return { preparedScan, runtime, session };
+  }
 
-  it('starts exactly one Fresh scan from the tap that opened the scanner, with no second Start tap',async()=>{
-    live();expect(requestScanLaunch('OBJ_1','S_1')).toBe(true);
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(1);
-    expect(panelHarness.runtimes[0].state.phase).toBe('starting');
-    expect(hasScanLaunchIntent()).toBe(false);
+  it('uses one runtime and does not detach or request again on Strict Mode replay or a remount', async () => {
+    const { preparedScan, runtime } = await reserve();
+    const props = { preparedScan, preparedScanDecision: 'ready' as const, objectId: 'OBJ_1', sessionId: null };
+    let renderer = await mountPanel(props, true);
+    expect(runtime.getLifecycleGeneration()).toBe(1);
+    expect(panelHarness.runtimes).toEqual([runtime]);
+    expect(panelHarness.runtimes[0].attachCalls).toBe(1);
     unmount(renderer);
+    renderer = await mountPanel(props, true);
+    expect(runtime.getLifecycleGeneration()).toBe(1);
+    expect(panelHarness.runtimes[0].detachCalls).toBe(0);
+    unmount(renderer);
+    await preparedScan.close();
+    expect(panelHarness.runtimes[0].disposed).toBe(1);
   });
 
-  it('does not start when the tap carried no live activation: the Start button remains the way in',async()=>{
-    vi.stubGlobal('navigator',{userActivation:{isActive:false}});
-    expect(requestScanLaunch('OBJ_1','S_1')).toBe(false);
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);
-    expect(panelHarness.runtimes[0].state.phase).toBe('idle');
-    expect(renderer.root.findAll((node)=>node.props.className==='xr-start-button').length).toBeGreaterThan(0);
-    unmount(renderer);
-  });
-
-  it('waits for the saved-scan restore: nothing starts while it is pending, then one start when it found no scan',async()=>{
-    live();requestScanLaunch('OBJ_1','S_1');
-    const props={objectId:'OBJ_1',sessionId:'S_1'};
-    const renderer=await mountPanel({...props,scanLaunchReady:false});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);
-    await act(async()=>{renderer.update(createElement(LocaleProvider,{initialLocale:'en'},createElement(XrRuntimePanel,{...props,scanLaunchReady:true})));await settleReact();});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(1);
-    unmount(renderer);
-  });
-
-  it('never starts over a saved scan: it opens as viewer and the intent is dropped',async()=>{
-    live();requestScanLaunch('OBJ_1','S_1');
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true,savedScanAvailable:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);
-    expect(hasScanLaunchIntent()).toBe(false);
-    unmount(renderer);
-  });
-
-  it('ignores an intent for another session and an expired one',async()=>{
-    live();requestScanLaunch('OBJ_1','S_OTHER');
-    let renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);unmount(renderer);
-
-    panelHarness.runtimes=[];
-    requestScanLaunch('OBJ_1','S_1',Date.now()-60_000);
-    renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);unmount(renderer);
-  });
-
-  it('cannot repeat: Strict Mode double effects and a later remount start a scan only once',async()=>{
-    live();requestScanLaunch('OBJ_1','S_1');
-    let renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true},true);
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(1);
-    unmount(renderer);
-
-    panelHarness.runtimes=[];
-    renderer=await mountPanel({objectId:'OBJ_1',sessionId:'S_1',scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);
-    unmount(renderer);
-  });
-  it('does not start the scan in a Strict Mode run that is about to be cleaned up: the surviving runtime is started and never detached',async()=>{
-    live();requestScanLaunch('OBJ_1',SCAN_LAUNCH_STAGING_SESSION);
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:null,scanLaunchReady:true},true);
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(1);
-    const started=panelHarness.runtimes.filter((runtime:any)=>runtime.generation>0);
-    expect(started).toHaveLength(1);
-    expect(started[0].attached).toBe(true);
-    expect(started[0].detachedAfterStart).toBe(0);
-    unmount(renderer);
-  });
-
-  it('starts the staged workflow scan (no session id yet) from the intent left by the workflow tap',async()=>{
-    live();expect(requestScanLaunch('OBJ_1',SCAN_LAUNCH_STAGING_SESSION)).toBe(true);
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:null,scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(1);
-    expect(hasScanLaunchIntent()).toBe(false);
-    unmount(renderer);
-  });
-
-  it('does not start the staged scan for an intent of another object',async()=>{
-    live();requestScanLaunch('OBJ_OTHER',SCAN_LAUNCH_STAGING_SESSION);
-    const renderer=await mountPanel({objectId:'OBJ_1',sessionId:null,scanLaunchReady:true});
-    await act(async()=>{await settleReact();(globalThis as any).__runPanelTimeouts();await settleReact();});
-    expect(starts()).toBe(0);
-    unmount(renderer);
+  it('does not start capture before restore or replace a newly found saved scan', async () => {
+    const { preparedScan, runtime, session } = await reserve();
+    const waiting = await mountPanel({ preparedScan, preparedScanDecision: 'waiting' }, true);
+    expect(runtime.getLifecycleGeneration()).toBe(0);
+    unmount(waiting);
+    const discard = vi.fn(() => { void preparedScan.close(); });
+    const viewer = await mountPanel({ preparedScan, preparedScanDecision: 'discard', savedScanAvailable: true, onPreparedScanDiscard: discard });
+    expect(runtime.getLifecycleGeneration()).toBe(0);
+    expect(discard).toHaveBeenCalled();
+    expect(session.endCalls).toBe(1);
+    unmount(viewer);
   });
 });
 

@@ -9,7 +9,6 @@ import type { PhoneLocationInput } from '../../domain/device';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
 import MaterialSettingsForm from '../objects/MaterialSettingsForm';
-import { requestScanLaunch, SCAN_LAUNCH_STAGING_SESSION } from '../../xr/scanLaunchIntent';
 import WorkflowResultViewer from './WorkflowResultViewer';
 import PhoneCalculation from './PhoneCalculation';
 import ManualDistanceForm from './ManualDistanceForm';
@@ -55,6 +54,10 @@ interface Props {
   onRefreshStatus: () => Promise<boolean>;
   onWorkflowUpdate: (workflow: NonNullable<DeviceStatus['workflow']>) => void;
   onOpenScanner: (objectId: string, sessionId: string | null) => void;
+  onStartFreshScan?: (objectId: string, sessionId: null, generation: number) => void;
+  scanLaunchLoading?: boolean;
+  scanLaunchPending?: boolean;
+  scanLaunchError?: string | null;
   /** Starts/stops the geophone signal preview; without it the live-signal toggle is not offered. */
   onAcquisition?: (running: boolean) => Promise<void>;
   /** Chooses the recording sample rate of the next run; without it the selector is not offered. */
@@ -576,6 +579,10 @@ export default function WorkflowPanel({
   onRefreshStatus,
   onWorkflowUpdate,
   onOpenScanner,
+  onStartFreshScan,
+  scanLaunchLoading = false,
+  scanLaunchPending = false,
+  scanLaunchError = null,
   onAcquisition,
   onSampleRate,
   onOpenRecordings,
@@ -629,11 +636,6 @@ export default function WorkflowPanel({
       setDeleteArmed(false);
       setNotice(null);
       setError(null);
-      if (result.workflow.step === 'SCANNING' && result.workflow.object_id) {
-        /* The tap that chose "scan on phone" also starts the scan (issue #21): the scanner consumes this intent while the tap's activation is live. */
-        requestScanLaunch(result.workflow.object_id, SCAN_LAUNCH_STAGING_SESSION);
-        onOpenScanner(result.workflow.object_id, null);
-      }
       return true;
     }
     if (result.reason === 'stale' || result.reason === 'not_allowed') {
@@ -693,6 +695,14 @@ export default function WorkflowPanel({
       return;
     }
 
+    if (action.command.toUpperCase() === 'SCAN_START') {
+      if (workflow.object_id) {
+        if (workflow.has_scan === true) onOpenScanner(workflow.object_id, null);
+        else onStartFreshScan?.(workflow.object_id, null, workflow.generation);
+      }
+      return;
+    }
+
     setPendingCommand(action.command);
     setError(null);
     const requestsGps = action.command.toUpperCase() === 'REQUEST_GPS';
@@ -738,6 +748,8 @@ export default function WorkflowPanel({
         </div>
         {notice !== null && <p className="console-alert" role="status">{notice}</p>}
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
+        {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
+        {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
         {model.sections.map((section, index) => (
           <WorkflowSection key={`${section.kind}-${index}`} section={section} status={status}
             onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
@@ -793,7 +805,7 @@ export default function WorkflowPanel({
             <ActionButton
               key={action.command}
               action={action}
-              pending={pendingCommand !== null}
+              pending={pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && workflow?.has_scan !== true && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

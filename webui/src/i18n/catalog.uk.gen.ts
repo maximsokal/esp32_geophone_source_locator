@@ -2059,6 +2059,8 @@ export const uk: Record<I18nKey, string> = {
   "xr.label.depth": "Глибина",
   "xr.label.rgb": "RGB",
   "xr.label.screen": "Екран",
+  "xr.launch.activation": "Для запуску AR натисніть кнопку сканування.",
+  "xr.launch.unsupported": "Імерсивна AR недоступна на цьому пристрої або в браузері.",
   "xr.live_mesh.auto": "Авто (лише коли телефон не перевантажений)",
   "xr.live_mesh.label": "Живий меш під час сканування",
   "xr.live_mesh.off": "Вимкнено",

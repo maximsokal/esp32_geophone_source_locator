@@ -14,6 +14,7 @@ import type { ApiRequestOwner } from './api/deviceApi';
 import { DeviceStatusValidationError } from './api/deviceStatusSchema';
 import type {
   DeviceStatus,
+  DeviceWorkflowStatus,
   ObjectStoreState,
   PhoneLocationInput,
   RecordingSessionCollection,
@@ -37,10 +38,16 @@ import PowerBanner from './components/PowerBanner';
 import StorageUnavailableBanner from './components/StorageUnavailableBanner';
 import { formatErrorText, TranslatedError, translate, useLocale, useT } from './i18n';
 import type { ContinuationOutcome } from './xr/continuationOutcome';
-import ScannerFeatureHost from './features/scanner/ScannerFeatureHost';
+import ScannerFeatureHost, { preloadScannerFeature } from './features/scanner/ScannerFeatureHost';
+import { clientDiagnostics } from './data/clientDiagnostics';
+import { ScanLaunch, confirmsScanStart } from './xr/scanLaunch';
+import { canAttemptImmersiveAr } from './xr/xrLaunchPolicy';
 import WorkflowPanel from './features/workflow/WorkflowPanel';
 import { workflowStatusPollDelay } from './features/workflow/workflowPolling';
 
+type XrModule = typeof import('./xr/webxrRuntime');
+type ScanPreparation = { module: XrModule; supported: boolean } | { error: unknown };
+type PendingScan = { origin: Screen; launch: ScanLaunch | null; cancelled: boolean };
 type Screen = 'dashboard' | 'objects' | 'sensors' | 'workflow' | 'scanner';
 const MAX_CONSOLE_ERROR_LENGTH = 200;
 
@@ -91,6 +98,56 @@ export default function DeviceConsoleApp() {
   /* Session scans use both IDs; the workflow intentionally passes a null
    * session so the scanner saves into the object's pre-record staging area. */
   const [scannerSessionId, setScannerSessionId] = useState<string | null>(null);
+  const [scanPreparation, setScanPreparation] = useState<ScanPreparation | null>(null);
+  const scanPreparationRef = useRef<ScanPreparation | null>(null);
+  const pendingScan = useRef<PendingScan | null>(null);
+  const [scanStarting, setScanStarting] = useState(false);
+  const [scanLaunchError, setScanLaunchError] = useState<unknown>(null);
+  const [preparedScan, setPreparedScan] = useState<ScanLaunch>();
+  const scannerLaunch = useRef<ScanLaunch | undefined>(undefined);
+  const disposedLaunch = (launch: ScanLaunch): Promise<void> => launch.close().catch((reason: unknown) => {
+    clientDiagnostics.warn('XR_ONE_TAP_END_FAILED', reason);
+  });
+
+  useEffect(() => () => {
+    const pending = pendingScan.current;
+    if (pending !== null) {
+      pending.cancelled = true;
+      if (pending.launch !== null) void disposedLaunch(pending.launch);
+    }
+    if (scannerLaunch.current !== undefined) void disposedLaunch(scannerLaunch.current);
+  }, []);
+
+  useEffect(() => {
+    if ((screen !== 'workflow' && screen !== 'objects') || scanPreparationRef.current !== null) return;
+    let current = true;
+    void Promise.all([import('./xr/webxrRuntime'), preloadScannerFeature()]).then(async ([module]) => {
+      const capabilities = await module.probeWebXrCapabilities();
+      if (!current) return;
+      const prepared = { module, supported: canAttemptImmersiveAr(capabilities) };
+      scanPreparationRef.current = prepared;
+      setScanPreparation(prepared);
+    }).catch((error: unknown) => {
+      if (!current) return;
+      scanPreparationRef.current = { error };
+      setScanPreparation({ error });
+    });
+    return () => { current = false; };
+  }, [screen]);
+
+  useEffect(() => {
+    const pending = pendingScan.current;
+    if (pending !== null && pending.origin !== screen) {
+      pending.cancelled = true;
+      if (pending.launch !== null) void disposedLaunch(pending.launch);
+    }
+    if (screen !== 'scanner' && scannerLaunch.current !== undefined) {
+      void disposedLaunch(scannerLaunch.current);
+      scannerLaunch.current = undefined;
+      setPreparedScan(undefined);
+    }
+  }, [screen]);
+
   /* The recording the workflow just made: Objects opens with it selected, once. */
   const [preselectSessionId, setPreselectSessionId] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<unknown | null>(null);
@@ -131,6 +188,7 @@ export default function DeviceConsoleApp() {
     const previousStep = observedWorkflowStepRef.current;
     observedWorkflowStepRef.current = workflow?.step;
     if (workflow === undefined) return;
+    if (workflow.step === 'SCANNING' && pendingScan.current !== null) return;
     if (workflow.step === 'SCANNING' && previousStep !== 'SCANNING') {
       workflowResumeAppliedRef.current = true;
       if (workflow.object_id) setSelectedId(workflow.object_id);
@@ -616,6 +674,126 @@ export default function DeviceConsoleApp() {
     setScreen('objects');
   };
 
+
+  const openScanner = (objectId: string, sessionId: string | null): void => {
+    setSelectedId(objectId);
+    setScannerSessionId(sessionId);
+    setScreen('scanner');
+  };
+
+  const startFreshScan = (objectId: string, sessionId: string | null, generation?: number): void => {
+    if (pendingScan.current !== null || scannerLaunch.current !== undefined) {
+      clientDiagnostics.info('XR_ONE_TAP_SKIPPED', { reason: 'launch_already_owned', objectId, sessionId });
+      return;
+    }
+    const prepared = scanPreparationRef.current;
+    const reject = (cause: string, error: unknown): void => {
+      clientDiagnostics.warn('XR_ONE_TAP_FAILED', { cause, objectId, sessionId, generation, error: String(error) });
+      setScanLaunchError(error);
+      void clientDiagnostics.flush();
+    };
+    if (prepared === null || 'error' in prepared) {
+      reject('preparation', prepared === null ? TranslatedError.fromKey('console.loading_xr') : prepared.error);
+      return;
+    }
+    if (!prepared.supported) {
+      reject('unsupported', TranslatedError.fromKey('xr.launch.unsupported'));
+      return;
+    }
+    if (navigator.userActivation?.isActive === false) {
+      reject('activation', TranslatedError.fromKey('xr.launch.activation'));
+      return;
+    }
+
+    const pending: PendingScan = { origin: screen, launch: null, cancelled: false };
+    pendingScan.current = pending;
+    let request: ReturnType<XrModule['requestImmersiveAr']> | undefined;
+    let launch: ScanLaunch;
+    try {
+      clientDiagnostics.info('XR_ONE_TAP_LAUNCH', { objectId, sessionId, generation });
+      clientDiagnostics.info('XR_START_REQUEST', { objectId, sessionId, generation });
+      request = prepared.module.requestImmersiveAr();
+      launch = new ScanLaunch(new prepared.module.WebXrRuntime());
+    } catch (error) {
+      void request?.then((session) => session.end()).catch((reason: unknown) => {
+        clientDiagnostics.warn('XR_ONE_TAP_END_FAILED', reason);
+      });
+      pendingScan.current = null;
+      reject('browser_request', error);
+      return;
+    }
+    pending.launch = launch;
+    setScanStarting(true);
+    setScanLaunchError(null);
+    void clientDiagnostics.flush();
+
+    void (async () => {
+      let handedOff = false;
+      let failureStage = 'browser_request';
+      try {
+        if (!await launch.reserve(request) || pending.cancelled) return;
+        clientDiagnostics.info('XR_ONE_TAP_GRANTED', { objectId, sessionId, generation });
+
+        let confirmed: DeviceWorkflowStatus | undefined;
+        if (generation !== undefined) {
+          failureStage = 'workflow';
+          const result = await sendWorkflowCommand('SCAN_START', generation);
+          if (result.ok) {
+            confirmed = result.workflow;
+          } else if (result.reason === 'unknown_outcome') {
+            clientDiagnostics.warn('XR_SCAN_START_RECONCILE', { objectId, generation });
+            const latest = await fetchDeviceStatus(false, undefined, { preemptible: false });
+            confirmed = latest.workflow;
+            if (!confirmsScanStart(confirmed, objectId, generation)) {
+              observedWorkflowStepRef.current = latest.workflow?.step;
+              setStatus(latest);
+              throw new ControlOutcomeUnknownError();
+            }
+          } else {
+            if (result.reason === 'stale' || result.reason === 'not_allowed') await refreshStatus();
+            throw result.reason === 'error' ? new Error(result.message) : TranslatedError.fromKey('workflow.state_changed');
+          }
+
+          if (!confirmsScanStart(confirmed, objectId, generation)) {
+            await refreshStatus();
+            throw TranslatedError.fromKey('workflow.state_changed');
+          }
+
+          if (!launch.active || pending.cancelled) {
+            clientDiagnostics.info('XR_SCAN_START_CANCELLED', { objectId, generation: confirmed!.generation });
+            // BACK uses the acknowledged generation as a compare-and-set. Never undo a later workflow.
+            const rollback = await sendWorkflowCommand('BACK', confirmed!.generation);
+            if (rollback.ok) setStatus((current) => current === null ? current : { ...current, workflow: rollback.workflow });
+            else {
+              await refreshStatus();
+              throw TranslatedError.fromKey('workflow.state_changed');
+            }
+            return;
+          }
+          setStatus((current) => current === null ? current : { ...current, workflow: confirmed });
+          clientDiagnostics.info('XR_SCAN_START_CONFIRMED', { objectId, generation: confirmed!.generation });
+          if (confirmed!.has_scan === true) {
+            await disposedLaunch(launch);
+            openScanner(objectId, sessionId);
+            return;
+          }
+        }
+
+        if (!launch.active || pending.cancelled) return;
+        scannerLaunch.current = launch;
+        setPreparedScan(launch);
+        handedOff = true;
+        openScanner(objectId, sessionId);
+      } catch (error) {
+        if (!pending.cancelled) reject(failureStage, error);
+      } finally {
+        if (!handedOff) await disposedLaunch(launch);
+        pendingScan.current = null;
+        setScanStarting(false);
+      }
+    })();
+  };
+
   const returnToWorkflowFromScanner = async (): Promise<void> => {
     if (scannerSessionId !== null) {
       setScreen('objects');
@@ -678,6 +856,13 @@ export default function DeviceConsoleApp() {
           objectId={scannerObjectId}
           sessionId={scannerSessionId}
           status={status}
+          preparedScan={preparedScan}
+          onPreparedScanDiscard={() => {
+            const launch = scannerLaunch.current;
+            if (launch !== undefined) void disposedLaunch(launch);
+            scannerLaunch.current = undefined;
+            setPreparedScan(undefined);
+          }}
           onBack={() => { void returnToWorkflowFromScanner(); }}
           onDashboard={() => setScreen('dashboard')}
           onScanSaved={completeWorkflowScan}
@@ -689,6 +874,7 @@ export default function DeviceConsoleApp() {
 
   const apiOnline = status !== null && linkError === null;
   const apiLabel = status === null && linkError === null ? t('console.api_connecting') : apiOnline ? t('console.api_link') : t('console.api_error');
+  const scanLaunchMessage = scanLaunchError === null ? null : boundErrorText(formatErrorText(locale, scanLaunchError));
   const pageErrorReason = workspaceError ?? linkError;
   const pageError = pageErrorReason === null ? null : boundErrorText(formatErrorText(locale, pageErrorReason));
 
@@ -754,7 +940,7 @@ export default function DeviceConsoleApp() {
           preselectSessionId={preselectSessionId}
           onPreselectConsumed={() => setPreselectSessionId(null)}
           busy={busy}
-          error={pageError}
+          error={scanLaunchMessage ?? pageError}
           onSelect={setSelectedId}
           onCreate={(name) => runControl('create_object', name ? { name } : {})}
           onActivate={async (id) => { await runControl('activate_object', { object_id: id }); }}
@@ -786,7 +972,9 @@ export default function DeviceConsoleApp() {
             await runControl(running ? 'measurement_start' : 'measurement_stop', running ? { object_id: id } : {});
           }}
           onStartWorkflow={(id) => { setSelectedId(id); setScreen('workflow'); }}
-          onOpenScanner={(id, sessionId) => { setSelectedId(id); setScannerSessionId(sessionId); setScreen('scanner'); }}
+          onOpenScanner={openScanner}
+          onStartFreshScan={startFreshScan}
+          scanLaunchLoading={scanPreparation === null || scanStarting}
         />
       )}
 
@@ -810,7 +998,11 @@ export default function DeviceConsoleApp() {
           onWorkflowUpdate={(workflow) => {
             setStatus((current) => current === null ? current : { ...current, workflow });
           }}
-          onOpenScanner={(id, sessionId) => { setSelectedId(id); setScannerSessionId(sessionId); setScreen('scanner'); }}
+          onOpenScanner={openScanner}
+          onStartFreshScan={startFreshScan}
+          scanLaunchLoading={scanPreparation === null}
+          scanLaunchPending={scanStarting}
+          scanLaunchError={scanLaunchMessage}
           onAcquisition={async (running) => {
             if (await runControl(running ? 'acquisition_start' : 'acquisition_stop')) {
               setWebPreview(running);

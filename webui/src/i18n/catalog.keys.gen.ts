@@ -2057,6 +2057,8 @@ export const i18nKeys = [
   "xr.label.depth",
   "xr.label.rgb",
   "xr.label.screen",
+  "xr.launch.activation",
+  "xr.launch.unsupported",
   "xr.live_mesh.auto",
   "xr.live_mesh.label",
   "xr.live_mesh.off",

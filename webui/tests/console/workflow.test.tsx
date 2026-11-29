@@ -786,7 +786,7 @@ describe('workflow operator actions', () => {
     act(() => renderer.unmount());
   });
 
-  it('accepts a fresh fix only through GPS_ACCEPT and opens the phone scanner only after SCAN_START', async () => {
+  it('accepts a fresh fix only through GPS_ACCEPT and delegates the scan tap to its launch owner', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const getCurrentPosition = vi.fn((success: PositionCallback) => {
       success({
@@ -841,8 +841,7 @@ describe('workflow operator actions', () => {
       }],
     ]);
 
-    const scanResult = workflow('SCANNING', ['BACK'], { object_id: 'OBJ_0001' });
-    sendCommand.mockImplementation(async () => ({ ok: true, workflow: scanResult }));
+    const onStartFreshScan = vi.fn();
     await act(async () => {
       renderer.update(createElement(WorkflowPanel, {
         status: statusFor('SCAN_CHOICE', ACTIONS_BY_STEP.SCAN_CHOICE),
@@ -851,6 +850,7 @@ describe('workflow operator actions', () => {
         onRefreshStatus: async () => true,
         onWorkflowUpdate: () => undefined,
         onOpenScanner,
+        onStartFreshScan,
       }));
     });
     const scanButton = renderer.root.findAllByType('button').find((button) =>
@@ -860,7 +860,9 @@ describe('workflow operator actions', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(onOpenScanner).toHaveBeenCalledWith('OBJ_0001', null);
+    expect(onStartFreshScan).toHaveBeenCalledExactlyOnceWith('OBJ_0001', null, 7);
+    expect(onOpenScanner).not.toHaveBeenCalled();
+    expect(sendCommand).toHaveBeenCalledTimes(2);
     act(() => renderer.unmount());
   });
 

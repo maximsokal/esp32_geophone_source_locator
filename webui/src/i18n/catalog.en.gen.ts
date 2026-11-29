@@ -2059,6 +2059,8 @@ export const en: Record<I18nKey, string> = {
   "xr.label.depth": "Depth",
   "xr.label.rgb": "RGB",
   "xr.label.screen": "Screen",
+  "xr.launch.activation": "Use a tap on the scan button to start AR.",
+  "xr.launch.unsupported": "Immersive AR is unavailable on this device or browser.",
   "xr.live_mesh.auto": "Auto (only when the phone has headroom)",
   "xr.live_mesh.label": "Live mesh while scanning",
   "xr.live_mesh.off": "Off",

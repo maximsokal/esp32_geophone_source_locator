@@ -1,7 +1,8 @@
 // Phone Lab dev-server middleware: a software stand-in for the ESP32 API the scanner flow needs, a log/telemetry receiver and
 // the telemetry-script injection. Development only. Every file it writes lives under a directory it chose itself.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { join, relative } from 'node:path';
 import { isAllowedPeer } from './lan.mjs';
 
 export const MAX_JSON_BYTES = 512 * 1024;
@@ -290,18 +291,45 @@ export function peerGuard(req, res, next) {
   res.end('private network only');
 }
 
-/** Vite plugin wrapper: peer guard and middleware first, telemetry script at the top of index.html. */
+/** Hash the files served or used to configure this development app, including dirty and untracked source. */
+export function phoneLabBuildId(root) {
+  const files = ['index.html', 'package.json', 'package-lock.json', 'vite.phone-lab.config.ts', 'scripts/run-phone-lab.mjs'];
+  for (const dir of ['src', 'public', 'scripts/phone-lab']) {
+    if (!existsSync(join(root, dir))) continue;
+    for (const file of readdirSync(join(root, dir), { recursive: true, withFileTypes: true })) {
+      if (!file.isFile()) continue;
+      const full = join(file.parentPath, file.name);
+      files.push(relative(root, full).replaceAll('\\', '/'));
+    }
+  }
+  for (const name of ['tsconfig.json', '../tools/apriltag_sheet/tag_patterns.gen.json']) {
+    if (existsSync(join(root, name))) files.push(name);
+  }
+  const digest = createHash('sha256');
+  for (const name of files.sort()) {
+    const bytes = readFileSync(join(root, name));
+    digest.update(JSON.stringify([name, bytes.length])).update(bytes);
+  }
+  return digest.digest('hex').slice(0, 20);
+}
+
+/** Vite plugin wrapper: peer guard and middleware first, metadata and script at the top of index.html. */
 export function phoneLabPlugin(options) {
+  let root;
   return {
     name: 'geolocator-phone-lab',
     configureServer(server) {
+      root = server.config.root;
       const lab = createPhoneLab({ ...options, loadModule: (path) => server.ssrLoadModule(path) });
       options.onReady?.(lab);
       server.middlewares.use(peerGuard);
       server.middlewares.use((req, res, next) => { void lab.middleware(req, res, next); });
     },
     transformIndexHtml() {
-      return [{ tag: 'script', attrs: { src: '/lab/telemetry.js' }, injectTo: 'head-prepend' }];
+      return [
+        { tag: 'meta', attrs: { name: 'geolocator-webui-build', content: phoneLabBuildId(root) }, injectTo: 'head-prepend' },
+        { tag: 'script', attrs: { src: '/lab/telemetry.js' }, injectTo: 'head-prepend' },
+      ];
     },
   };
 }

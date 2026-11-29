@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 // @ts-expect-error plain .mjs dev scripts without type declarations
-import { createPhoneLab, peerGuard, resetDeviceStore, sanitizeLabEvent } from '../../scripts/phone-lab/plugin.mjs';
+import { createPhoneLab, peerGuard, phoneLabPlugin, resetDeviceStore, sanitizeLabEvent } from '../../scripts/phone-lab/plugin.mjs';
 
 const webuiRoot = resolve(import.meta.dirname, '../..');
 const base = resolve(webuiRoot, '../.test-build/phone-lab-api-test');
@@ -26,6 +26,28 @@ async function start() {
 afterEach(async () => { while (servers.length > 0) { const s = servers.pop()!; s.closeAllConnections(); await new Promise<void>((r) => s.close(() => r())); } });
 
 describe('phone lab fake device API', () => {
+  it('stamps the served HTML with a stable fingerprint that changes with uncommitted source', () => {
+    const root = join(base, `build-id-${process.pid}-${n += 1}`);
+    mkdirSync(join(root, 'src'), { recursive: true });
+    for (const name of ['index.html', 'package.json', 'package-lock.json', 'vite.phone-lab.config.ts']) {
+      writeFileSync(join(root, name), name);
+    }
+    mkdirSync(join(root, 'scripts'));
+    writeFileSync(join(root, 'scripts/run-phone-lab.mjs'), 'runner');
+    const source = join(root, 'src/main.ts');
+    writeFileSync(source, 'first source');
+    const plugin = phoneLabPlugin({ runDir: join(root, 'logs'), runId: 'build-id', storeDir: join(root, 'store') });
+    plugin.configureServer({ config: { root }, middlewares: { use() {} } });
+    const buildId = () => plugin.transformIndexHtml().find((tag: { tag: string }) => tag.tag === 'meta')?.attrs.content;
+    const first = buildId();
+    expect(first).toMatch(/^[a-f0-9]{20}$/);
+    expect(buildId()).toBe(first);
+    writeFileSync(source, 'uncommitted edit');
+    expect(buildId()).not.toBe(first);
+    writeFileSync(source, 'first source');
+    expect(buildId()).toBe(first);
+  });
+
   it('serves the full device status in SCAN_CHOICE and drives SCAN_START/BACK with generation checks', async () => {
     const { call } = await start();
     const status = await (await call('/api/status')).json();

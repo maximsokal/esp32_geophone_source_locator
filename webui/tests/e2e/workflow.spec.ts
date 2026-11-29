@@ -1,6 +1,131 @@
 import { test, expect, catalog } from './fixtures/device';
 import { gate, savedSnapshot, scenarioScreenshot, seismicResponses } from './fixtures/scenarios';
 import { prepareVisualState, workflowActions } from './fixtures/visual-states';
+import { installJourneyXr, journeyXrState } from './fixtures/xr-session';
+import type { DeviceApi } from './fixtures/api';
+
+function emptyScannerRestores(api: DeviceApi, sessionId = 'staging') {
+  const objectId = api.status.workflow!.object_id;
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set(`GET /api/localization/runs?object_id=${objectId}&session_id=${sessionId}`, async (route) => {
+    await route.fulfill({ json: { object_id: objectId, session_id: sessionId, geometry: { available: false, pods: [] }, runs: [] } });
+  });
+}
+
+for (const delay of [0, 1000, 3000, 6000, 10000]) {
+  test(`first tap owns one XR session before SCAN_START acknowledgement (${delay} ms)`, async ({ page, api }) => {
+    await installJourneyXr(page, 'opaque', true);
+    emptyScannerRestores(api);
+    const workflow = api.status.workflow!;
+    Object.assign(workflow, { step: 'SCAN_CHOICE', has_scan: false, allowed_actions: ['SCAN_START', 'SCAN_SKIP', 'BACK'] });
+    let commands = 0;
+    api.overrides.set('POST /api/control', async (route) => {
+      if (new URL(route.request().url()).searchParams.has('scan')) {
+        await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
+        return;
+      }
+      expect(route.request().postDataJSON().command).toBe('SCAN_START');
+      commands++;
+      expect(await journeyXrState(page)).toEqual({ requests: 1, active: true });
+      expect(await page.evaluate(() => (window as any).__journeyXr.hasCapture())).toBe(false);
+      if (delay > 0) expect(await page.evaluate(() => navigator.userActivation.isActive)).toBe(false);
+      if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+      expect(await page.evaluate(() => (window as any).__journeyXr.hasCapture())).toBe(false);
+      Object.assign(workflow, { step: 'SCANNING', generation: workflow.generation + 1, allowed_actions: ['BACK'] });
+      await route.fulfill({ json: { ok: true, workflow } });
+    });
+    await page.goto('/');
+    const launch = page.locator('[data-command="SCAN_START"]');
+    if (delay === 1000) await launch.dblclick();
+    else await launch.click();
+    await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
+    await expect.poll(() => page.evaluate(() => (window as any).__journeyXr.hasCapture()), { timeout: 15000 }).toBe(true);
+    expect(commands).toBe(1);
+    await expect(page.getByRole('button', { name: catalog.en['xr.start_scan'], exact: true })).toHaveCount(0);
+    expect(await journeyXrState(page)).toEqual({ requests: 1, active: true });
+  });
+}
+
+test('exiting AR before the server acknowledges returns Workflow to scan choice', async ({ page, api }) => {
+  await installJourneyXr(page, 'opaque', true);
+  const workflow = api.status.workflow!;
+  Object.assign(workflow, { step: 'SCAN_CHOICE', has_scan: false, allowed_actions: ['SCAN_START'] });
+  const hold = gate();
+  const seen: string[] = [];
+  const originalGeneration = workflow.generation;
+  api.overrides.set('POST /api/control', async (route) => {
+    const command = route.request().postDataJSON();
+    seen.push(command.command);
+    if (command.command === 'SCAN_START') {
+      await hold.promise;
+      Object.assign(workflow, { step: 'SCANNING', generation: originalGeneration + 1, allowed_actions: ['BACK'] });
+    } else {
+      expect(command).toMatchObject({ command: 'BACK', generation: originalGeneration + 1 });
+      Object.assign(workflow, { step: 'SCAN_CHOICE', generation: originalGeneration + 2, allowed_actions: ['SCAN_START'] });
+    }
+    await route.fulfill({ json: { ok: true, workflow } });
+  });
+  await page.goto('/');
+  const launch = page.locator('[data-command="SCAN_START"]');
+  await launch.click();
+  await expect.poll(() => seen).toEqual(['SCAN_START']);
+  await page.evaluate(() => (window as any).__journeyXr.end());
+  hold.release();
+  await expect.poll(() => seen).toEqual(['SCAN_START', 'BACK']);
+  await expect(launch).toBeEnabled();
+  expect(await journeyXrState(page)).toEqual({ requests: 1, active: false });
+  expect(await page.evaluate(() => (window as any).__journeyXr.hasCapture())).toBe(false);
+});
+
+for (const failure of ['server', 'camera', 'webxr'] as const) {
+  test(`first tap reports ${failure} failure and owns no lasting XR session`, async ({ page, api }) => {
+    await installJourneyXr(page, 'opaque', true, failure === 'server' ? undefined : failure);
+    Object.assign(api.status.workflow!, { step: 'SCAN_CHOICE', has_scan: false, allowed_actions: ['SCAN_START'] });
+    api.expectedHttpErrors.add('/api/control');
+    api.overrides.set('POST /api/control', async (route) => {
+      expect(failure).toBe('server');
+      expect(await journeyXrState(page)).toEqual({ requests: 1, active: true });
+      await route.fulfill({ status: 500, json: { error: 'scan storage unavailable' } });
+    });
+    await page.goto('/');
+    await page.locator('[data-command="SCAN_START"]').click();
+    await expect(page.getByRole('alert')).toContainText(failure === 'server' ? '500' : failure === 'camera' ? 'Camera permission denied' : 'Immersive AR is unavailable');
+    await expect.poll(() => journeyXrState(page)).toEqual({ requests: failure === 'webxr' ? 0 : 1, active: false });
+    expect(api.controls).toHaveLength(failure === 'server' ? 1 : 0);
+  });
+}
+
+for (const authoritative of ['same', 'other_object', 'other_generation'] as const) {
+  test(`missing SCAN_START acknowledgement checks object and generation (${authoritative})`, async ({ page, api }) => {
+    await installJourneyXr(page, 'opaque', true);
+    emptyScannerRestores(api);
+    const workflow = api.status.workflow!;
+    Object.assign(workflow, { step: 'SCAN_CHOICE', has_scan: false, allowed_actions: ['SCAN_START'] });
+    let commands = 0;
+    api.overrides.set('POST /api/control', async (route) => {
+      if (new URL(route.request().url()).searchParams.has('scan')) {
+        await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
+        return;
+      }
+      expect(route.request().postDataJSON().command).toBe('SCAN_START');
+      commands++;
+      Object.assign(workflow, {
+        step: 'SCANNING', generation: workflow.generation + (authoritative === 'other_generation' ? 2 : 1),
+        object_id: authoritative === 'other_object' ? 'OBJ_OTHER' : workflow.object_id, allowed_actions: ['BACK'],
+      });
+      await route.abort('connectionreset');
+    });
+    await page.goto('/');
+    await page.locator('[data-command="SCAN_START"]').click();
+    if (authoritative === 'same') {
+      await expect.poll(() => page.evaluate(() => (window as any).__journeyXr.hasCapture())).toBe(true);
+    } else {
+      await expect(page.getByRole('alert')).toContainText(catalog.en['api.error_control_outcome_unknown']);
+    }
+    expect(commands).toBe(1);
+    await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: authoritative === 'same' });
+  });
+}
 
 test('registered Search Volume is visible at recording start, in the scanner, and after reload', async ({ page, api }) => {
   const objectId = api.status.workflow!.object_id!;

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { clientDiagnostics } from '../data/clientDiagnostics';
 import { MotionSwitchStats } from '../xr/motionStats';
-import { clearScanLaunchIntent, consumeScanLaunchIntent, SCAN_LAUNCH_STAGING_SESSION } from '../xr/scanLaunchIntent';
+import type { ScanLaunch } from '../xr/scanLaunch';
+import type { XrSessionLike } from '../xr/webxrRuntime';
 import { formatErrorText, translate, useLocale, useT } from '../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../i18n/format';
 import {
@@ -84,7 +85,9 @@ interface XrRuntimePanelProps {
   savedScanAvailable?: boolean;
   savedScanBusy?: boolean;
   /** The saved-scan restore finished and found no scan: a pending one-tap intent may start a Fresh scan now (issue #21). */
-  scanLaunchReady?: boolean;
+  preparedScan?: ScanLaunch;
+  preparedScanDecision?: 'waiting' | 'ready' | 'discard';
+  onPreparedScanDiscard?: () => void;
   onScanIntent?: (intent: ScanStartIntent) => boolean;
   onDeleteSavedScan?: () => void;
   onSessionActiveChange?: (active:boolean)=>void;
@@ -145,7 +148,9 @@ export function XrRuntimePanel({
   sessionId=null,
   savedScanAvailable=false,
   savedScanBusy=false,
-  scanLaunchReady=false,
+  preparedScan,
+  preparedScanDecision = 'waiting',
+  onPreparedScanDiscard,
   onScanIntent,
   onDeleteSavedScan,
   onSessionActiveChange,
@@ -162,7 +167,7 @@ export function XrRuntimePanel({
   onScanLaunchAborted,
 }:XrRuntimePanelProps){
   const {locale}=useLocale();const t=useT();
-  const runtime=useMemo(()=>new WebXrRuntime(),[]);const[capabilities,setCapabilities]=useState<WebXrCapabilities|null>(null);const[runtimeState,setRuntimeState]=useState<WebXrRuntimeState>(emptyRuntimeState);const[manualMode,setManualMode]=useState(false);const[aiStagingAllowed,setAiStagingAllowed]=useState(true);const[computePreparing,setComputePreparing]=useState(false);const[activeScanIntent,setActiveScanIntent]=useState<ScanStartIntent>('fresh');const[,setAiPriorRevision]=useState(0);const[,setCertifiedGeometryRevision]=useState(0);
+  const runtime=useMemo(()=>preparedScan?.runtime ?? new WebXrRuntime(),[preparedScan]);const[capabilities,setCapabilities]=useState<WebXrCapabilities|null>(null);const[runtimeState,setRuntimeState]=useState<WebXrRuntimeState>(emptyRuntimeState);const[manualMode,setManualMode]=useState(false);const[aiStagingAllowed,setAiStagingAllowed]=useState(true);const[computePreparing,setComputePreparing]=useState(false);const[activeScanIntent,setActiveScanIntent]=useState<ScanStartIntent>('fresh');const[,setAiPriorRevision]=useState(0);const[,setCertifiedGeometryRevision]=useState(0);
   /* Issue #45, gate 1: a Continue scan is tied to the saved scan by known tags before any depth of the new session is used. The gate on the runtime keeps
      depth out while the lock is open; it opens on a lock and closes again when the frame moves. A saved scan with fewer than three confirmed tags cannot
      be re-located this way, and then the Continue works as before (overlap registration after the capture). */
@@ -235,7 +240,7 @@ export function XrRuntimePanel({
   /* The AI depth check is automatic. It is always armed; the frame it will analyse after the scan is only STAGED while the phone has headroom
      (scheduler pressure low, at most half of the live worker budget busy), so it never competes with the scan. Staging that already happened is kept. */
   useEffect(()=>{optionalMonocularPrior.setEnabled(true);},[]);
-  useEffect(()=>{runtime.attach();tagMountedRef.current=true;bleMountedRef.current=true;const unsubscribe=runtime.subscribe(setRuntimeState);let cancelled=false;void probeWebXrCapabilities().then((result)=>{clientDiagnostics.info('XR_CAPABILITIES',result);void clientDiagnostics.flush();if(!cancelled){setCapabilities(result);onCapabilitiesChangeRef.current?.(result);}});return()=>{cancelled=true;tagMountedRef.current=false;bleMountedRef.current=false;tagGeometryEpoch.current+=1;bleIntentRef.current+=1;teardownTagModeForUnmount();const pointer=manualPointer.current;if(pointer?.timer!=null)window.clearTimeout(pointer.timer);manualPointer.current=null;unsubscribe();void runtime.detach();};},[runtime]);
+  useEffect(()=>{if(preparedScan===undefined)runtime.attach();tagMountedRef.current=true;bleMountedRef.current=true;const unsubscribe=runtime.subscribe(setRuntimeState);let cancelled=false;void probeWebXrCapabilities().then((result)=>{clientDiagnostics.info('XR_CAPABILITIES',result);void clientDiagnostics.flush();if(!cancelled){setCapabilities(result);onCapabilitiesChangeRef.current?.(result);}});return()=>{cancelled=true;tagMountedRef.current=false;bleMountedRef.current=false;tagGeometryEpoch.current+=1;bleIntentRef.current+=1;teardownTagModeForUnmount();const pointer=manualPointer.current;if(pointer?.timer!=null)window.clearTimeout(pointer.timer);manualPointer.current=null;unsubscribe();if(preparedScan===undefined)void runtime.detach();};},[runtime,preparedScan]);
   useEffect(()=>{tagGeometryEpoch.current+=1;tagGeometryRef.current=null;setTagGeometry(null);setTagGeometryAt(null);setTagGeometryLoading(false);setTagModeError(null);setTagRegistrationLabel(null);return()=>{tagGeometryEpoch.current+=1;};},[objectId,sessionId]);
   useEffect(()=>{const active=runtimeState.phase==='starting'||runtimeState.phase==='running'||runtimeState.phase==='stopping';onSessionActiveChangeRef.current?.(active);if(!active){setManualMode(false);manualPointer.current=null;}},[runtimeState.phase]);
   useEffect(()=>{
@@ -494,13 +499,13 @@ export function XrRuntimePanel({
   };
   const handleManualPointerCancel=(event:React.PointerEvent<HTMLDivElement>):void=>{const pointer=manualPointer.current;clearManualTimer();if(pointer?.captureActive){try{event.currentTarget.releasePointerCapture(event.pointerId);}catch{/*released*/}}manualPointer.current=null;setManualCursor((current)=>({...current,phase:'scan-more'}));clientDiagnostics.info('XR_MANUAL_POINTER_CANCEL');};
   const toggleManualMode=():void=>{setManualMode((value)=>{const next=!value;if(!next){clearManualTimer();manualPointer.current=null;setManualCursor((current)=>({...current,phase:'scan-more',preview:null,distanceMeters:null}));}else refreshManualPreview(.5,.5,true);clientDiagnostics.info('XR_MANUAL_MODE',{enabled:next,points:runtimeState.manualPointCount});void clientDiagnostics.flush();return next;});};
-  const startPreparedScan=async(intent:ScanStartIntent):Promise<void>=>{
-    if(computePreparing||!canStart)return;
+  const startPreparedScan=async(intent:ScanStartIntent,session?: XrSessionLike):Promise<void>=>{
+    if(computePreparing||(!canStart && session===undefined))return;
     if(onScanIntent?.(intent)===false)return;
     setActiveScanIntent(intent);scanIntentRef.current=intent;sessionTagResultRef.current=null;
     setComputePreparing(true);
     try{
-      await launchImmersiveArFromUserGesture({beginScan:()=>liveComputeScheduler.beginScan(),startRuntime:()=>runtime.start(),prepareCompute:()=>liveComputeScheduler.prepare(),onPrepared:(prepared)=>{clientDiagnostics.info('XR_COMPUTE_BUDGET_PREPARED',{maximumWorkers:prepared.maximumBudget,effectiveWorkers:prepared.effectiveBudget,pressure:prepared.pressure,degraded:prepared.degraded,scanIntent:intent});void clientDiagnostics.flush();}});
+      await launchImmersiveArFromUserGesture({beginScan:()=>liveComputeScheduler.beginScan(),startRuntime:()=>session === undefined ? runtime.start() : runtime.start(session),prepareCompute:()=>liveComputeScheduler.prepare(),onPrepared:(prepared)=>{clientDiagnostics.info('XR_COMPUTE_BUDGET_PREPARED',{maximumWorkers:prepared.maximumBudget,effectiveWorkers:prepared.effectiveBudget,pressure:prepared.pressure,degraded:prepared.degraded,scanIntent:intent});void clientDiagnostics.flush();}});
     }finally{
       setComputePreparing(false);
       const phase=runtime.getState().phase;
@@ -508,22 +513,18 @@ export function XrRuntimePanel({
     }
   };
 
-  /* One-tap start: a tap on "3D scan" left a single-use intent (scanLaunchIntent.ts). It is honoured only for a session with no saved scan, while the
-     browser activation of that tap is still live; otherwise the Start button below stays the way in. A saved scan drops the intent: it opens as viewer. */
-  useEffect(()=>{
-    if(savedScanAvailable){clearScanLaunchIntent();return;}
-    if(!scanLaunchReady||!canStart||objectId===null)return;
-    /* Deferred by one task: a development Strict Mode replay mounts, cleans up and mounts again within the same task. Starting inside the first run
-       asked for the session, then the cleanup detached the runtime and the session was ended as obsolete a second later (phone run 2026-11-21 23:05:
-       XR_SESSION_STARTED then XR_SESSION_ENDED, and the operator had to press Start again). The cleanup cancels the timer, so only the surviving mount starts. */
-    const timer=window.setTimeout(()=>{
-      if(!consumeScanLaunchIntent(objectId,sessionId??SCAN_LAUNCH_STAGING_SESSION))return;
-      clientDiagnostics.info('XR_ONE_TAP_LAUNCH',{objectId,sessionId});
-      void startPreparedScan('fresh');
-    },0);
-    return()=>window.clearTimeout(timer);
-  },[scanLaunchReady,canStart,savedScanAvailable,objectId,sessionId]);
+  useEffect(() => {
+    if (preparedScan === undefined || preparedScan.claimed || preparedScanDecision === 'waiting') return;
+    if (preparedScanDecision === 'discard' || !preparedScan.active) {
+      clientDiagnostics.info('XR_ONE_TAP_SKIPPED', { reason: preparedScan.active ? 'scan_restore' : 'session_already_ended', objectId, sessionId });
+      onPreparedScanDiscard?.();
+      return;
+    }
+    const session = preparedScan.claim();
+    if (session !== null) void startPreparedScan('fresh', session);
+  }, [preparedScan, preparedScanDecision, onPreparedScanDiscard]);
 
+  const usingPreparedScan = preparedScan !== undefined && (!preparedScan.claimed || busy || running);
   const continuationSampleReady=runtimeState.pointCount>=120;
 
   return <>
@@ -531,7 +532,7 @@ export function XrRuntimePanel({
       <div className="xr-runtime-heading"><div><div className="panel-title">{t('xr.heading')}</div></div><span className={`xr-phase ${qualityClass(runtimeState)}`}>{phaseLabel(runtimeState,locale)}</span></div>
       <div className="xr-compact-status"><span className={capabilities?.immersiveAr?'good-text':'bad-text'}>WebXR {capabilities?.immersiveAr?'✓':capabilities===null?t('xr.value.checking'):'—'}</span><span className={runtimeState.depthAvailable?'good-text':''}>{t('xr.label.depth')} {runtimeState.depthAvailable?'✓':runtimeState.phase==='idle'?t('xr.value.on_start'):'—'}</span><span className={runtimeState.rgbGuidanceAvailable?'good-text':''}>{t('xr.label.rgb')} {runtimeState.rgbGuidanceAvailable?'✓':capabilities?.rawXrRgbApi?t('xr.value.on_start'):'—'}</span><span className={runtimeState.wakeLockActive?'good-text':''}>{t('xr.label.screen')} {runtimeState.wakeLockActive?t('xr.value.awake'):capabilities?.wakeLockApi?t('xr.value.wake_ready'):t('xr.value.wake_lock_off')}</span></div>
       <div className="xr-runtime-controls xr-runtime-controls-compact">
-        {savedScanAvailable ? <>
+        {usingPreparedScan ? <span role="status">{t('xr.starting_ar')}</span> : savedScanAvailable ? <>
           <button type="button" className="xr-start-button" disabled={!canStart||savedScanBusy} onClick={()=>void startPreparedScan('continue')}>{computePreparing?t('xr.starting_ar'):t('xr.continue_scan')}</button>
           <button type="button" className="xr-undo-button" disabled={!canStart||savedScanBusy} onClick={()=>void startPreparedScan('fresh')}>{t('xr.scan_again')}</button>
           {onDeleteSavedScan!==undefined&&<button type="button" className="xr-undo-button" disabled={busy||savedScanBusy} onClick={onDeleteSavedScan}>{t('xr.delete_saved_scan')}</button>}

@@ -1049,6 +1049,8 @@
     "xr.motion.new_angle": { "en": "NEW ANGLE", "uk": "НОВИЙ КУТ ОГЛЯДУ" },
     "xr.motion.too_fast": { "en": "TOO FAST", "uk": "ЗАНАДТО ШВИДКО" },
     "xr.motion.initializing": { "en": "INITIALIZING", "uk": "ІНІЦІАЛІЗАЦІЯ" },
+    "xr.launch.unsupported": { "en": "Immersive AR is unavailable on this device or browser.", "uk": "Імерсивна AR недоступна на цьому пристрої або в браузері." },
+    "xr.launch.activation": { "en": "Use a tap on the scan button to start AR.", "uk": "Для запуску AR натисніть кнопку сканування." },
     "xr.starting_ar": { "en": "Starting AR…", "uk": "Запуск AR…" },
     "xr.continue_scan": { "en": "Continue scanning", "uk": "Продовжити сканування" },
     "xr.scan_again": { "en": "Scan again", "uk": "Сканувати ще раз" },

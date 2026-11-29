@@ -1,13 +1,13 @@
 import type { ComponentProps } from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 /* The evidence card of an opened session talks to the device (scan info); this file models only the scanner entry. */
 vi.mock('../../src/features/objects/RecordingEvidenceCard', () => ({ default: () => null }));
 import ObjectsFeature from '../../src/features/objects/ObjectsFeature';
 import DeviceConsoleApp from '../../src/DeviceConsoleApp';
 import { translate } from '../../src/i18n';
-import { clearScanLaunchIntent, hasScanLaunchIntent } from '../../src/xr/scanLaunchIntent';
+import * as deviceApi from '../../src/api/deviceApi';
 import { readyStatus, renderUi, respondJson } from './setup';
 
 type Props = ComponentProps<typeof ObjectsFeature>;
@@ -142,12 +142,6 @@ it('production console admits only one create request while the response is pend
 });
 
 describe('one-tap scan entry from the objects list (issue #21)', () => {
-  const navigatorWithActivation = navigator as Navigator & { userActivation?: { isActive: boolean } };
-  afterEach(() => {
-    clearScanLaunchIntent();
-    delete navigatorWithActivation.userActivation;
-  });
-
   function propsWithSession(): Props {
     return {
       ...objectProps(),
@@ -161,17 +155,22 @@ describe('one-tap scan entry from the objects list (issue #21)', () => {
     };
   }
 
-  it.each([[true], [false]])('the "3D scan" tap opens the scanner once and leaves a launch intent only with a live activation (%s)', async (active) => {
-    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: active } });
+  it.each([true, false])('opens a saved viewer or invokes the first-tap launcher (%s present)', async (present) => {
+    vi.spyOn(deviceApi, 'fetchScanInfo').mockResolvedValue({ present, bytes: present ? 100 : 0 });
     respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000001', { object_id: 'OBJ_0001', session_id: 'S000001', runs: [], geometry: { available: false, pods: [] } });
     respondJson('/api/seismic/session?object_id=OBJ_0001&session_id=S000001&start_frame=0&points=240', {});
     const user = userEvent.setup();
     const props = propsWithSession();
-    renderUi(<ObjectsFeature {...props} />, 'en');
+    const start = vi.fn();
+    renderUi(<ObjectsFeature {...props} onStartFreshScan={start} />, 'en');
     await user.click(screen.getByRole('button', { name: /S000001/ }));
-    expect(hasScanLaunchIntent()).toBe(false);                       /* opening a session is not a scan request */
-    await user.click(screen.getByRole('button', { name: translate('en', 'objects.scan_add') }));
-    expect(props.onOpenScanner).toHaveBeenCalledExactlyOnceWith('OBJ_0001', 'S000001');
-    expect(hasScanLaunchIntent()).toBe(active);
+    const button = await screen.findByRole('button', { name: translate('en', 'objects.scan_add') }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(start).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(deviceApi.fetchScanInfo).toHaveBeenCalledWith('OBJ_0001', 'S000001');
+    const expected = present ? props.onOpenScanner : start;
+    expect(expected).toHaveBeenCalledExactlyOnceWith('OBJ_0001', 'S000001');
+    expect(present ? start : props.onOpenScanner).not.toHaveBeenCalled();
   });
 });

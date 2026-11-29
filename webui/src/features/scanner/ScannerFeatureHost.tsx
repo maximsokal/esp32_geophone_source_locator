@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { useT } from '../../i18n';
 import type { DeviceStatus } from '../../domain/device';
+import type { ScanLaunch } from '../../xr/scanLaunch';
 import type { ContinuationOutcome } from '../../xr/continuationOutcome';
 
 export const SCANNER_MAX_IN_PLACE_RETRIES = 3;
@@ -10,6 +11,8 @@ export interface ScannerFeatureProps {
   objectId: string | null;
   sessionId: string | null;
   status: DeviceStatus | null;
+  preparedScan?: ScanLaunch;
+  onPreparedScanDiscard?: () => void;
   onScanSaved?: () => void | Promise<void>;
   /** The terminal state of every Continue scan, whether or not the scanner is still on screen. */
   onContinuationOutcome?: (outcome: ContinuationOutcome) => void;
@@ -31,7 +34,7 @@ export interface ScannerFeatureHostProps extends ScannerFeatureProps {
   sessionStorage?: ScannerSessionStorage;
 }
 
-const loadScannerModule: ScannerFeatureLoader = () => import('../../App');
+export const preloadScannerFeature: ScannerFeatureLoader = () => import('../../App');
 
 function getSessionStorage(injected?: ScannerSessionStorage): ScannerSessionStorage | undefined {
   if (injected !== undefined) return injected;
@@ -89,11 +92,13 @@ export default function ScannerFeatureHost({
   objectId,
   sessionId,
   status,
+  preparedScan,
+  onPreparedScanDiscard,
   onScanSaved,
   onContinuationOutcome,
   onBack,
   onDashboard,
-  loadScanner = loadScannerModule,
+  loadScanner = preloadScannerFeature,
   reloadPage,
   sessionStorage: injectedSessionStorage,
 }: ScannerFeatureHostProps) {
@@ -163,7 +168,7 @@ export default function ScannerFeatureHost({
   return (
     <ScannerLoadBoundary key={attempt} fallback={failureUi}>
       <Suspense fallback={<main className="console-loading">{t('console.loading_xr')}</main>}>
-        <ScannerFeature objectId={objectId} sessionId={sessionId} status={status} onScanSaved={onScanSaved} onContinuationOutcome={onContinuationOutcome} />
+        <ScannerFeature objectId={objectId} sessionId={sessionId} status={status} preparedScan={preparedScan} onPreparedScanDiscard={onPreparedScanDiscard} onScanSaved={onScanSaved} onContinuationOutcome={onContinuationOutcome} />
       </Suspense>
     </ScannerLoadBoundary>
   );
