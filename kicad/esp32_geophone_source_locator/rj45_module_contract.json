@@ -1,0 +1,677 @@
+{
+  "schema": 1,
+  "main": {
+    "reference": "J2",
+    "oldReferences": [
+      "J2",
+      "J3",
+      "J4",
+      "J5"
+    ],
+    "units": 4,
+    "pads": [
+      {
+        "n": "P1.1",
+        "type": "thru_hole",
+        "shape": "rect",
+        "x": -27.181,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.3",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -25.149,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.5",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -23.117,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.7",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -21.085,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.2",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -26.165,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.4",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -24.133,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.6",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -22.101,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.8",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -20.069,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.9",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -30.481,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.10",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -28.191,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.11",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -19.051,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.12",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -16.761,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P1.SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -23.625,
+        "y": -8.89,
+        "w": 2.6,
+        "h": 2.6,
+        "dr": 1.7
+      },
+      {
+        "n": "P2.1",
+        "type": "thru_hole",
+        "shape": "rect",
+        "x": -11.431,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.3",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -9.399,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.5",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -7.367,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.7",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -5.335,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.2",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -10.415,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.4",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -8.383,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.6",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -6.351,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.8",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -4.319,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.9",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -14.731,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.10",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -12.441,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.11",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -3.301,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.12",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -1.011,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P2.SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -7.875,
+        "y": -8.89,
+        "w": 2.6,
+        "h": 2.6,
+        "dr": 1.7
+      },
+      {
+        "n": "P3.1",
+        "type": "thru_hole",
+        "shape": "rect",
+        "x": 4.319,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.3",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 6.351,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.5",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 8.383,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.7",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 10.415,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.2",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 5.335,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.4",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 7.367,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.6",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 9.399,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.8",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 11.431,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.9",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 1.019,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.10",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 3.309,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.11",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 12.449,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.12",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 14.739,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P3.SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 7.875,
+        "y": -8.89,
+        "w": 2.6,
+        "h": 2.6,
+        "dr": 1.7
+      },
+      {
+        "n": "P4.1",
+        "type": "thru_hole",
+        "shape": "rect",
+        "x": 20.069,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.3",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 22.101,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.5",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 24.133,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.7",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 26.165,
+        "y": 1.27,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.2",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 21.085,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.4",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 23.117,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.6",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 25.149,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.8",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 27.181,
+        "y": 3.05,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.9",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 16.769,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.10",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 19.059,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.11",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 28.199,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.12",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 30.489,
+        "y": 7.87,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "P4.SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 23.625,
+        "y": -8.89,
+        "w": 2.6,
+        "h": 2.6,
+        "dr": 1.7
+      }
+    ],
+    "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
+    "candidateGeometrySourceBlob": "56ef8a65a184ef3a7e6301e66c100e0e1f4cff20",
+    "notes": "15.75 mm port pitch per KLS drawing; data/LED offsets from comparable Amphenol footprint, shield placement provisional, KLS mounting holes omitted pending drawing verification. Shields physically common, all original NC retained."
+  },
+  "remote": {
+    "reference": "J6",
+    "pads": [
+      {
+        "n": "1",
+        "type": "thru_hole",
+        "shape": "rect",
+        "x": -3.556,
+        "y": 0.125,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "3",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -1.524,
+        "y": 0.125,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "5",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 0.508,
+        "y": 0.125,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "7",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 2.54,
+        "y": 0.125,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "2",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -2.54,
+        "y": 1.905,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "4",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -0.508,
+        "y": 1.905,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "6",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 1.524,
+        "y": 1.905,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "8",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 3.556,
+        "y": 1.905,
+        "w": 1.5,
+        "h": 1.5,
+        "dr": 0.89
+      },
+      {
+        "n": "",
+        "type": "np_thru_hole",
+        "shape": "circle",
+        "x": -6.346,
+        "y": -2.415,
+        "w": 3.25,
+        "h": 3.25,
+        "dr": 3.25
+      },
+      {
+        "n": "",
+        "type": "np_thru_hole",
+        "shape": "circle",
+        "x": 6.354,
+        "y": -2.415,
+        "w": 3.25,
+        "h": 3.25,
+        "dr": 3.25
+      },
+      {
+        "n": "SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": 8.134,
+        "y": 1.015,
+        "w": 2.3,
+        "h": 2.3,
+        "dr": 1.57
+      },
+      {
+        "n": "SH",
+        "type": "thru_hole",
+        "shape": "circle",
+        "x": -8.126,
+        "y": 1.015,
+        "w": 2.3,
+        "h": 2.3,
+        "dr": 1.57
+      }
+    ],
+    "sourceBlob": "8df195770f2aa097239c46b6265a2653ef238f75",
+    "notes": "Comparable Amphenol direct jack land pattern centered on existing envelope; actual part and model registration unverified."
+  },
+  "harness": {
+    "1": "GND",
+    "2": "+3.3V",
+    "3": "GND",
+    "4": "GND",
+    "5": "SCL",
+    "6": "SDA",
+    "7": "G-",
+    "8": "G+"
+  },
+  "status": "assigned_geometry_candidates",
+  "notForFabrication": true
+}

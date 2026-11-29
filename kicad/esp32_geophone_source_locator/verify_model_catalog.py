@@ -7,11 +7,11 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
-from activate_vendor_models import read_registry, spans, local_model_paths, expected_paths, validate_step
+from activate_vendor_models import BOARD, read_registry, spans, local_model_paths, expected_paths, validate_step
 
 ROOT = Path(__file__).resolve().parent
 manifest = json.loads((ROOT / "model_manifest.json").read_text(encoding="utf-8"))
-board = (ROOT / "esp32_geophone_source_locator.kicad_pcb").read_text(encoding="utf-8")
+board = (ROOT / BOARD).read_text(encoding="utf-8")
 
 def require(condition, message):
     if not condition:

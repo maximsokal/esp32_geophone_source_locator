@@ -14,6 +14,6 @@ Close PCB Editor. From repository root:
 python kicad/esp32_geophone_source_locator/activate_vendor_models.py --require-all
 ```
 
-Omit --require-all to activate only available files. --check previews; --reset restores fallback references. The script changes the local PCB and three footprint references only, not the committed generated STEP files. Vendor files are ignored until redistribution permission is established. Do not commit local activation changes without the corresponding distribution decision.
+Omit --require-all to activate only available files. --check previews; --reset restores fallback references. The script changes `mechanical_catalog.kicad_pcb` and the three mechanical library footprints in `Diploma_Footprints.pretty` only, not the electrical project PCB, electrical footprints or committed generated STEP files. Vendor files are ignored until redistribution permission is established. Do not commit local activation changes without the corresponding distribution decision.
 
 PocketBeagle EVT is deliberately not A1. WROOM-1 is the RF module only, not the full DevKit. Pololu and EVT initial offsets are zero; WROOM starts at the published footprint transform plus approximate module location. Inspect alignment in 3D Viewer. Optional ignored alignment.json allows overrides in mm/degrees, e.g. {"Pololu_2808_LV":{"offset":[0,0,0],"rotate":[0,0,0]}}. Rerun activation after editing alignment.

@@ -5,7 +5,7 @@
 	(uuid "7a0536e6-dcc5-4ea1-b9e2-51c17218af0f")
 	(paper "A4")
 	(lib_symbols
-		(symbol "Connector:8P8C_LED_Shielded"
+		(symbol "Diploma_Custom:KLS12_108_1x4"
 			(pin_names
 				(offset 1.016)
 			)
@@ -25,7 +25,7 @@
 					(justify right)
 				)
 			)
-			(property "Value" "8P8C_LED_Shielded"
+			(property "Value" "KLS12-108 1x4"
 				(at 1.27 13.97 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -36,7 +36,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:KLS12_108_1x4_52pin_candidate"
 				(at 0 0.635 90)
 				(show_name no)
 				(do_not_autoplace no)
@@ -91,7 +91,7 @@
 					)
 				)
 			)
-			(symbol "8P8C_LED_Shielded_0_1"
+			(symbol "KLS12_108_1x4_0_1"
 				(polyline
 					(pts
 						(xy -7.62 10.16) (xy -6.35 10.16)
@@ -454,7 +454,7 @@
 					)
 				)
 			)
-			(symbol "8P8C_LED_Shielded_1_1"
+			(symbol "KLS12_108_1x4_1_1"
 				(pin passive line
 					(at 10.16 -7.62 180)
 					(length 2.54)
@@ -465,7 +465,7 @@
 							)
 						)
 					)
-					(number "1"
+					(number "P1.1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -483,7 +483,7 @@
 							)
 						)
 					)
-					(number "2"
+					(number "P1.2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -501,7 +501,7 @@
 							)
 						)
 					)
-					(number "3"
+					(number "P1.3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -519,7 +519,7 @@
 							)
 						)
 					)
-					(number "4"
+					(number "P1.4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -537,7 +537,7 @@
 							)
 						)
 					)
-					(number "5"
+					(number "P1.5"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -555,7 +555,7 @@
 							)
 						)
 					)
-					(number "6"
+					(number "P1.6"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -573,7 +573,7 @@
 							)
 						)
 					)
-					(number "7"
+					(number "P1.7"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -591,7 +591,7 @@
 							)
 						)
 					)
-					(number "8"
+					(number "P1.8"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -609,7 +609,7 @@
 							)
 						)
 					)
-					(number "9"
+					(number "P1.9"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -627,7 +627,7 @@
 							)
 						)
 					)
-					(number "10"
+					(number "P1.10"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -645,7 +645,7 @@
 							)
 						)
 					)
-					(number "11"
+					(number "P1.11"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -663,7 +663,7 @@
 							)
 						)
 					)
-					(number "12"
+					(number "P1.12"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -681,7 +681,715 @@
 							)
 						)
 					)
-					(number "SH"
+					(number "P1.SH"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+(symbol "KLS12_108_1x4_2_1"
+				(pin passive line
+					(at 10.16 -7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 0 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 10.16 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 10.16 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -5.08 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.12"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -12.7 90)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P2.SH"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+(symbol "KLS12_108_1x4_3_1"
+				(pin passive line
+					(at 10.16 -7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 0 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 10.16 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 10.16 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -5.08 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.12"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -12.7 90)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P3.SH"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+(symbol "KLS12_108_1x4_4_1"
+				(pin passive line
+					(at 10.16 -7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 -2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 0 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 2.54 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 5.08 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 7.62 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 10.16 10.16 180)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 10.16 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.9"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -5.08 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -10.16 -7.62 0)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.12"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -12.7 90)
+					(length 2.54)
+					(name ""
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "P4.SH"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -3058,9 +3766,9 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:8P8C_LED_Shielded")
+		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 137.16 0)
-		(unit 1)
+		(unit 4)
 		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3069,7 +3777,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "20c5d8a0-a416-4e5b-b463-d94068f95455")
-		(property "Reference" "J5"
+		(property "Reference" "J2"
 			(at 38.1 119.38 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3079,7 +3787,7 @@
 				)
 			)
 		)
-		(property "Value" "8P8C_LED_Shielded"
+		(property "Value" "KLS12-108 1x4"
 			(at 38.1 121.92 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3089,7 +3797,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:KLS12_108_1x4_52pin_candidate"
 			(at 38.1 136.525 90)
 			(hide yes)
 			(show_name no)
@@ -3122,54 +3830,54 @@
 				)
 			)
 		)
-		(pin "4"
+		(pin "P4.4"
 			(uuid "02a55580-84b8-4137-8a33-0d6382fcadc7")
 		)
-		(pin "5"
+		(pin "P4.5"
 			(uuid "aff2ef5f-d18b-46d2-9c61-cb60f67f3255")
 		)
-		(pin "3"
+		(pin "P4.3"
 			(uuid "c0a9473b-701b-46dd-b15a-9aac6f1b0b9a")
 		)
-		(pin "7"
+		(pin "P4.7"
 			(uuid "f99e3d61-05c7-4961-b399-3989979d3a1d")
 		)
-		(pin "1"
+		(pin "P4.1"
 			(uuid "f2ce1255-d5cb-484b-8856-5d6896410e58")
 		)
-		(pin "SH"
+		(pin "P4.SH"
 			(uuid "e9a55f97-8b06-4975-812f-0121a07e22b9")
 		)
-		(pin "6"
+		(pin "P4.6"
 			(uuid "364f9131-fdd9-4824-a847-6bac7046e4d8")
 		)
-		(pin "10"
+		(pin "P4.10"
 			(uuid "6912ea33-2f1a-4351-bd0d-26ee9eb2509c")
 		)
-		(pin "12"
+		(pin "P4.12"
 			(uuid "61c875c3-aa8b-439c-b797-de24bd6f67f8")
 		)
-		(pin "11"
+		(pin "P4.11"
 			(uuid "535c7ea0-af3f-4fd8-825b-d9974084ac15")
 		)
-		(pin "8"
+		(pin "P4.8"
 			(uuid "eeb9bc00-f163-49e6-a547-97365fb41d1d")
 		)
-		(pin "2"
+		(pin "P4.2"
 			(uuid "9d9b914b-ab37-47d6-9564-aa9e9fa99dee")
 		)
-		(pin "9"
+		(pin "P4.9"
 			(uuid "a03f5163-aee0-4647-9bb6-b2c6888978bb")
 		)
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "J5")
-					(unit 1)
+					(reference "J2")
+					(unit 4)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J5")
-					(unit 1)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J2")
+					(unit 4)
 				)
 			)
 		)
@@ -3844,9 +4552,9 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:8P8C_LED_Shielded")
+		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 104.14 0)
-		(unit 1)
+		(unit 3)
 		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -3855,7 +4563,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "54f9fb76-17e9-484c-8a55-cd4849e914ea")
-		(property "Reference" "J4"
+		(property "Reference" "J2"
 			(at 38.1 86.36 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3865,7 +4573,7 @@
 				)
 			)
 		)
-		(property "Value" "8P8C_LED_Shielded"
+		(property "Value" "KLS12-108 1x4"
 			(at 38.1 88.9 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3875,7 +4583,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:KLS12_108_1x4_52pin_candidate"
 			(at 38.1 103.505 90)
 			(hide yes)
 			(show_name no)
@@ -3908,54 +4616,54 @@
 				)
 			)
 		)
-		(pin "4"
+		(pin "P3.4"
 			(uuid "1dafdc15-197c-4342-95d3-8bd218358179")
 		)
-		(pin "5"
+		(pin "P3.5"
 			(uuid "2049255a-e0fc-4b45-9848-90bb67387ea5")
 		)
-		(pin "3"
+		(pin "P3.3"
 			(uuid "9a163aaf-797a-4070-a6f4-b9a81c388ead")
 		)
-		(pin "7"
+		(pin "P3.7"
 			(uuid "d8b91259-286f-4cd2-93e2-c8fc8dfa45e1")
 		)
-		(pin "1"
+		(pin "P3.1"
 			(uuid "ccd1dc14-fd97-4992-9fec-8893c014e1a6")
 		)
-		(pin "SH"
+		(pin "P3.SH"
 			(uuid "e496c960-6331-4a42-b86e-934ba1f0636c")
 		)
-		(pin "6"
+		(pin "P3.6"
 			(uuid "5321276a-4dd9-412c-b3df-b519980636e5")
 		)
-		(pin "10"
+		(pin "P3.10"
 			(uuid "d60c7b80-6c16-4d47-bc1a-ffd386886709")
 		)
-		(pin "12"
+		(pin "P3.12"
 			(uuid "00b10204-6b3b-4253-844b-b3136e2c5d7c")
 		)
-		(pin "11"
+		(pin "P3.11"
 			(uuid "5fd6a3b4-3bc0-4f23-ad48-3f447e7b71ed")
 		)
-		(pin "8"
+		(pin "P3.8"
 			(uuid "ba7e51eb-4b29-43fe-b76b-94cebf7dd7fe")
 		)
-		(pin "2"
+		(pin "P3.2"
 			(uuid "9b1bb1db-34af-447d-b931-9161c455a8fc")
 		)
-		(pin "9"
+		(pin "P3.9"
 			(uuid "fe0d76fc-b7b9-4058-bdf0-39e75dff3293")
 		)
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "J4")
-					(unit 1)
+					(reference "J2")
+					(unit 3)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J4")
-					(unit 1)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J2")
+					(unit 3)
 				)
 			)
 		)
@@ -4044,7 +4752,7 @@
 	)
 	(global_label "SYS_5V_SW" (shape passive) (at 48.26 111.76 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "6ca87de9-c1bf-44c7-95d7-2102d49a5e32") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 48.26 111.76 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(symbol
-		(lib_id "Connector:8P8C_LED_Shielded")
+		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 39.37 0)
 		(unit 1)
 		(body_style 1)
@@ -4065,7 +4773,7 @@
 				)
 			)
 		)
-		(property "Value" "8P8C_LED_Shielded"
+		(property "Value" "KLS12-108 1x4"
 			(at 38.1 24.13 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4075,7 +4783,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:KLS12_108_1x4_52pin_candidate"
 			(at 38.1 38.735 90)
 			(hide yes)
 			(show_name no)
@@ -4108,43 +4816,43 @@
 				)
 			)
 		)
-		(pin "4"
+		(pin "P1.4"
 			(uuid "0466dfbd-686e-4181-8f1a-1e0ae5ec583a")
 		)
-		(pin "5"
+		(pin "P1.5"
 			(uuid "e3691ba8-f975-4125-a31f-e95c0a7dffb2")
 		)
-		(pin "3"
+		(pin "P1.3"
 			(uuid "7b45241c-d0f1-4a3f-92c6-3a0de336f6c2")
 		)
-		(pin "7"
+		(pin "P1.7"
 			(uuid "869c510e-88e3-47d8-bcd6-9c0d2f966c07")
 		)
-		(pin "1"
+		(pin "P1.1"
 			(uuid "8cc1d8c5-d48e-4632-be0a-523a5617dd98")
 		)
-		(pin "SH"
+		(pin "P1.SH"
 			(uuid "38aa15e6-634b-4dfe-9ab8-dcba6342bfb4")
 		)
-		(pin "6"
+		(pin "P1.6"
 			(uuid "ebeb946d-a658-4d62-b4a3-ff95dbab7729")
 		)
-		(pin "10"
+		(pin "P1.10"
 			(uuid "5f516903-ba39-430f-8b48-49af2371a47f")
 		)
-		(pin "12"
+		(pin "P1.12"
 			(uuid "e8cea421-b2f5-4dcc-aa4c-8a53eff0a818")
 		)
-		(pin "11"
+		(pin "P1.11"
 			(uuid "9a649733-c93b-4902-9873-4a110e3e2921")
 		)
-		(pin "8"
+		(pin "P1.8"
 			(uuid "7a77cfb3-1578-4f21-ae03-f23a13863259")
 		)
-		(pin "2"
+		(pin "P1.2"
 			(uuid "8e18a077-f3e4-461c-97fa-200a72cefd38")
 		)
-		(pin "9"
+		(pin "P1.9"
 			(uuid "b57254d5-746c-407d-a5d8-7a5a46da197b")
 		)
 		(instances
@@ -4909,9 +5617,9 @@
 		)
 	)
 	(symbol
-		(lib_id "Connector:8P8C_LED_Shielded")
+		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 72.39 0)
-		(unit 1)
+		(unit 2)
 		(body_style 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -4920,7 +5628,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "cddbcb7a-88d7-4554-8ae1-72c44002406a")
-		(property "Reference" "J3"
+		(property "Reference" "J2"
 			(at 38.1 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4930,7 +5638,7 @@
 				)
 			)
 		)
-		(property "Value" "8P8C_LED_Shielded"
+		(property "Value" "KLS12-108 1x4"
 			(at 38.1 57.15 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4940,7 +5648,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:KLS12_108_1x4_52pin_candidate"
 			(at 38.1 71.755 90)
 			(hide yes)
 			(show_name no)
@@ -4973,54 +5681,54 @@
 				)
 			)
 		)
-		(pin "4"
+		(pin "P2.4"
 			(uuid "4d41c5f0-b4f3-45c9-bf5e-9e94d6b48838")
 		)
-		(pin "5"
+		(pin "P2.5"
 			(uuid "22a08cc5-c557-4c47-ad1e-e392f1f196bf")
 		)
-		(pin "3"
+		(pin "P2.3"
 			(uuid "c13bef41-17d6-4e7e-bbf9-cb776b6ddd39")
 		)
-		(pin "7"
+		(pin "P2.7"
 			(uuid "58d6d247-7f2f-4b20-adf0-e7fd15213421")
 		)
-		(pin "1"
+		(pin "P2.1"
 			(uuid "e6cf8964-0a45-4ae8-8736-e65d5910c305")
 		)
-		(pin "SH"
+		(pin "P2.SH"
 			(uuid "53f4942b-b285-43df-9831-3e51633371ac")
 		)
-		(pin "6"
+		(pin "P2.6"
 			(uuid "a03c79a6-30b1-441d-a0ca-72c7362c9ea2")
 		)
-		(pin "10"
+		(pin "P2.10"
 			(uuid "66587d8a-f119-466a-b905-6e35d6ac532a")
 		)
-		(pin "12"
+		(pin "P2.12"
 			(uuid "110bae2a-2308-47b4-9f1c-4d97f82c30c5")
 		)
-		(pin "11"
+		(pin "P2.11"
 			(uuid "8dd51765-024f-4279-96f6-0f7271ff0b7d")
 		)
-		(pin "8"
+		(pin "P2.8"
 			(uuid "b6b61f3a-86ba-48ab-b415-5a8fe68f5e4b")
 		)
-		(pin "2"
+		(pin "P2.2"
 			(uuid "0ba3f90e-212e-4a03-b5ce-d80313dbea27")
 		)
-		(pin "9"
+		(pin "P2.9"
 			(uuid "5711310d-ff5d-4530-83e0-b8cbb8e33783")
 		)
 		(instances
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "J3")
-					(unit 1)
+					(reference "J2")
+					(unit 2)
 				)
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J3")
-					(unit 1)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "J2")
+					(unit 2)
 				)
 			)
 		)

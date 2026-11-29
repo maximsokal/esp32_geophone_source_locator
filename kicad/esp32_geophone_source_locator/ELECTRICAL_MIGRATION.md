@@ -1,6 +1,6 @@
 # Stage 1: electrical footprint migration (partial)
 
-The existing project PCB is still the mechanical catalog, not an electrically synchronized assembly. Do not use it for fabrication. The exact catalog snapshot at 4cdacc0d39a8337581037013cf16901077d61aae is retained as `mechanical_catalog.kicad_pcb` in this directory; its local model paths remain valid. Existing catalog scripts still target the original project PCB until the migration is complete.
+The existing project PCB is still the mechanical catalog, not an electrically synchronized assembly. Do not use it for fabrication. The exact catalog snapshot at 4cdacc0d39a8337581037013cf16901077d61aae is retained as `mechanical_catalog.kicad_pcb` in this directory; its local model paths remain valid. Catalog verification, vendor activation and catalog STEP/render workflow now target only `mechanical_catalog.kicad_pcb`. The original project PCB remains unchanged until electrical synchronization. Vendor activation modifies only the mechanical catalog and `Diploma_Footprints.pretty`, not `Diploma_Electrical.pretty`; electrical model updates require a separate alignment review.
 
 U22 now uses `Diploma_Electrical:ESP32_S3_DevKitC`, derived from the unchanged Espressif footprint `PCM_Espressif.pretty/ESP32-S3-DevKitC.kicad_mod`. Its 44 pad definitions are retained byte-for-byte. The two active 3D model offsets are translated from the existing catalog frame to the electrical pad origin: X +11.43 mm, Y -30.84864 mm, Z unchanged. Y is up in the model frame and down in PCB coordinates. The recipe's 44 contact centers match the original pad centers; this is not a physical measurement or a rendered STEP alignment test. The WROOM offset is inherited from the existing catalog. See the upstream license in the original library and the copied license in the derived library.
 
@@ -37,3 +37,23 @@ Migrated U19 to 24-pin module footprint and a new reproducible 31 x 21 mm STEP w
 ## BMI160 and BMP280/BME280 module boundary
 
 U18 now uses 12-contact GY-BMI160 candidate, U120 and U305 use six-contact GY-BMP280 candidate. Preserved existing external wires except the redundant BMI chip-supply stub and its unused junction; merged duplicated raw-chip supply/ground representations into module VCC/GND. BMI 3V3 directly powered and VIN externally NC is a documented candidate, not a measurement of the real soldered lead. Existing CS and address wiring kept. BMP remote SDO pull-up preserved (requires verification against actual observed address); MAIN existing four wires retained, CSB/SDO external NC and obsolete AHT20 graphic removed. All current external passives retained until physically verified. Pin names and row geometry from vendor pinout and existing detailed STEP; orientation and hole/land size provisional. Main module detected historically as BMP280 0x76. INA3221 10-terminal candidate generated and kept unassigned: actual module revision, channel isolation, extra pads and shunt mounting are unresolved. Do not fabricate using candidates. See sensor_module_migration_contract.json.
+
+## LC filter and ZF-24HP
+
+U304 and GEO1 now use electrical terminal candidates with existing local STEP. All symbol pin IDs and wires retained. LC terminal polarity positions and lug dimensions are preliminary, not fabrication geometry. GEO1 remains one remote template, not yet four schematic instances. KiCad validation pending.
+
+## PROD589 SD U303
+
+16-contact candidate models two duplicated rows of eight, seven logical pins including separate 3V3 externally NC. Existing VCC 5V and SPI wiring unchanged. Seller https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi confirms paired pins and 50x33 PCB. Order inferred from comparable full-size module https://forum.hobbycomponents.com/viewtopic.php?p=2527; actual silk, orientation and geometry not verified. Existing local STEP retained. Not for fabrication.
+
+## ILI9341 U24
+
+MSP2806 outline reference https://www.lcdwiki.com/res/MSP2807/MSP2806_Size_QD.pdf establishes pins 1..9 TFT and 10..14 touch rather than former SD/FLASH labels. Existing 1..9 positions/wiring and 10..14 NC retained. Four additional SD header contacts 15..18 modeled and NC, corresponding to existing STEP separate header. Actual populated touch contacts, SD header ordering and orientation unverified. Model retains prior 50x86 envelope approximation, not the exact 86.60 mm drawing variant. No fabrication claim.
+
+## KS0466 keypad U306
+
+The internal five-switch/five-resistor analog ladder is replaced by one ready-made module with V, G and S terminals. Original +3.3V/GND endpoints and KEYPAD_ADC label preserved. SW13 independent power button untouched. Original schematic archived byte-for-byte as MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch; module source https://docs.keyestudio.com/projects/KS0466/en/latest/docs/KS0466.html. Existing STEP reused; actual S/V/G order, mounting and drill/land geometry require hardware validation. No fabrication claim.
+
+## RJ45 module boundary
+
+The mechanical catalog identifies one KLS12-108 1x4 block for J2..J5. Active schematic now uses J2 units A..D, preserving all existing pin positions, UUIDs, wires, labels and NC markers, with 52 distinct logical terminal IDs (12 + shield per port). One local STEP and one footprint. 15.75 mm pitch from KLS datasheet; provisional contact geometry based on comparable Amphenol RJHSE538X, shield positions and mounting holes require exact physical drawing/photo. Shield terminals represent the common physical shell; original NC retained. J6 remote uses a single direct non-magnetic shielded 8P8C footprint candidate with eight signals and repeated SH pads (Amphenol RJHSE5380 geometry), existing local envelope STEP; exact purchased part unverified. These candidates are for wired assembly representation, not carrier manufacture. See rj45_module_contract.json. No firmware or original cable pin mapping changes. Four REMOTE instances still require hierarchy migration.

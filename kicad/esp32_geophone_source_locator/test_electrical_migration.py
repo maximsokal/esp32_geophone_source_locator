@@ -179,5 +179,50 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(contract["ina"]["status"], "candidate_not_assigned")
         self.assertNotIn("Diploma_Electrical:INA3221_10terminal_candidate", find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), "U21"))
 
+    def test_filter_and_geophone(self):
+        self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
+        self.check_mapping("remote_sensor_node.kicad_sch", "GEO1", "ZF24HP_2terminal_candidate")
+
+    def test_prod589_sd_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U303", "PROD589_SD_16pin_candidate")
+        self.assertEqual(Counter(pad_names(fp)), Counter({"GND":4,"3V3":2,"VCC":2,"CS":2,"SCK":2,"MOSI":2,"MISO":2}))
+        self.assertIn("(no_connect (at 111.76 77.47)", read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"))
+
+    def test_ili9341_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U24", "ILI9341_28_18pin_candidate")
+        self.assertEqual(set(pad_names(fp)), {str(i) for i in range(1,19)})
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        for name in ("T_CLK","T_CS","T_DIN","T_DO","T_IRQ"):
+            self.assertIn('(name "' + name + '"', sheet)
+
+    def test_ks0466_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U306", "KS0466_3pin_candidate")
+        self.assertEqual(set(pad_names(fp)), {"S","V","G"})
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        for ref in ["SW8","SW9","SW10","SW11","SW12","R28","R19","R18","R17","R16"]:
+            self.assertNotIn('(property "Reference" "' + ref + '"', sheet)
+        find_instance(sheet, "SW13")
+        self.assertIn('(global_label "KEYPAD_ADC"', sheet)
+        self.assertTrue((ROOT / "MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch").is_file())
+
+    def test_rj45_module_boundaries(self):
+        sheet = read(ROOT / "rj45_remotes.kicad_sch")
+        units = [sheet[a:b] for a,b in spans(sheet)
+                 if re.match(r'\(symbol\s', sheet[a:b])
+                 and '(lib_id "Diploma_Custom:KLS12_108_1x4")' in sheet[a:b]]
+        self.assertEqual(len(units), 4)
+        self.assertEqual({re.search(r'\(unit\s+(\d+)\)', u).group(1) for u in units}, {"1","2","3","4"})
+        for unit in units:
+            self.assertIn('(property "Reference" "J2"', unit)
+        pins = [p for u in units for p in re.findall(r'\(pin\s+"([^"]+)"', u)]
+        fp = read(LIB / "KLS12_108_1x4_52pin_candidate.kicad_mod")
+        self.assertEqual(len(pins), 52)
+        self.assertEqual(set(pins), set(pad_names(fp)))
+        remote = read(LIB / "RJ45_single_9pin_candidate.kicad_mod")
+        symbol = find_instance(read(ROOT / "remote_sensor_node.kicad_sch"), "J6")
+        self.assertIn("Diploma_Electrical:RJ45_single_9pin_candidate", symbol)
+        self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', symbol)), set(pad_names(remote)) - {""})
+        self.assertEqual(set(pad_names(remote)) - {""}, {str(i) for i in range(1,9)} | {"SH"})
+
 if __name__ == "__main__":
     unittest.main()
