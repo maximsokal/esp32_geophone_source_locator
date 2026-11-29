@@ -2,6 +2,42 @@ import { test, expect, catalog } from './fixtures/device';
 import { gate, savedSnapshot, scenarioScreenshot, seismicResponses } from './fixtures/scenarios';
 import { prepareVisualState, workflowActions } from './fixtures/visual-states';
 
+test('registered Search Volume is visible at recording start, in the scanner, and after reload', async ({ page, api }) => {
+  const objectId = api.status.workflow!.object_id!;
+  const sessionId = 'S000042';
+  Object.assign(api.status.workflow!, { step: 'RECORD_READY', has_scan: false, allowed_actions: ['START_RECORDING'] });
+  api.once('POST /api/control', async (route) => {
+    expect(route.request().postDataJSON().command).toBe('START_RECORDING');
+    Object.assign(api.status.workflow!, {
+      step: 'RECORDING', session_id: sessionId, has_scan: true, allowed_actions: ['STOP_RECORDING'],
+    });
+    Object.assign(api.status.recording!, { object_id: objectId, session_id: sessionId, state: 'RECORDING', running: true });
+    if (api.status.measurement !== undefined) api.status.measurement.state = 'RECORDING';
+    await route.fulfill({ json: { ok: true, workflow: api.status.workflow } });
+  });
+  const volumeRequest = `GET /api/localization/runs?object_id=${objectId}&session_id=${sessionId}&search_volume=1`;
+  api.overrides.set(volumeRequest, async (route) => {
+    await route.fulfill({ json: {
+      ok: true, object_id: objectId, session_id: sessionId, available: true, reference: 'scan_envelope',
+      horizontal_m: 20, below_m: 20, planar: false, box_min: [-21, -22, -20], box_max: [21, 22, 0],
+      sensor_to_frame: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    } });
+  });
+
+  await page.goto('/');
+  await page.locator('[data-command="START_RECORDING"]').click();
+  const projection = page.locator('svg[data-search-volume-projection]');
+  await expect(projection).toBeVisible();
+  await page.getByRole('button', { name: catalog.en['workflow.open_3d'] }).click();
+  await expect(page.locator('.scanner-feature-shell').locator(projection)).toBeVisible();
+  const requestsBeforeReload = api.requests.filter((request) => request === volumeRequest).length;
+  await page.reload();
+  await expect(projection).toBeVisible();
+  expect(api.requests.filter((request) => request === volumeRequest)).toHaveLength(requestsBeforeReload + 1);
+  expect(api.requests.filter((request) => request.includes('/api/control?scan=') ||
+    (request.startsWith('GET /api/localization/runs') && request !== volumeRequest))).toEqual([]);
+});
+
 for (const locale of ['en', 'uk'] as const) {
   test.describe(`uncertain geometry locale ${locale}`, () => {
     test.use({ appLocale: locale });

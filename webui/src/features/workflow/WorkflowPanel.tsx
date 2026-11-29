@@ -3,6 +3,8 @@ import './workflow.css';
 import type { DeviceStatus, WorkflowCalibrationNode } from '../../domain/device';
 import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, type WorkflowCommandResult } from '../../api/deviceApi';
 import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
+import { SearchVolumeProjection } from '../../components/SearchVolumeProjection';
+import { scannerStorageActionsDisabled } from '../objects/measurementTransition';
 import type { PhoneLocationInput } from '../../domain/device';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
@@ -31,10 +33,9 @@ const LiveSeismicPanel = lazy(() => import('../seismic/LiveSeismicPanel'));
 const WorkflowScanView = lazy(() => import('./WorkflowScanView'));
 
 /**
- * The 3D scan of the placement is shown from the moment it is saved (also while the operator is back at the scan question: a scan that was taken is
- * never hidden behind "Yes, scan on phone"), through the recording, and with the result afterwards.
+ * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
  */
-const SCAN_VIEW_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RECORD_READY', 'RECORDING', 'STOPPED', 'RESULT']);
+const SCAN_VIEW_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RECORD_READY', 'STOPPED', 'RESULT']);
 /** Until a recording exists the scan lives in staging, which the viewer reads with no session id. */
 const STAGED_SCAN_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
 
@@ -396,6 +397,7 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
       {key !== null && (
         <section aria-label={t('scan.search.heading')}>
           <p><strong>{t('scan.search.heading')}</strong></p>
+          <SearchVolumeProjection state={volumeState} />
           <p role={searchVolumeIsProblem(volumeState) ? 'alert' : 'status'}>{searchVolumeTexts(volumeState, locale).join(' ')}</p>
         </section>
       )}
@@ -755,7 +757,7 @@ export default function WorkflowPanel({
             />
           </>
         )}
-        {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && (
+        {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && !scannerStorageActionsDisabled(status) && (
           <Suspense fallback={<p role="status">{t('workflow.scan3d.loading')}</p>}>
             <WorkflowScanView
               objectId={workflow.object_id}

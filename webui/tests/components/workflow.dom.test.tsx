@@ -28,17 +28,26 @@ function panelProps(step: string, actions: string[]): Props {
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
-  it('shows the cached Search Volume as soon as recording has a session', async () => {
+  it('draws the cached registered Search Volume on recording start and cold mount', async () => {
     const props = panelProps('RECORDING', ['STOP_RECORDING']);
-    Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: 'S000001', has_scan: false });
+    Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: 'S000001', has_scan: true });
+    props.status!.recording = { available: true, running: true, state: 'RECORDING' };
+    if (props.status!.measurement !== undefined) props.status!.measurement.state = 'RECORDING';
     respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000001&search_volume=1', {
       object_id: 'OBJ_0001', session_id: 'S000001', available: true, reference: 'scan_envelope',
       horizontal_m: 20, below_m: 20, planar: false, box_min: [-21, -22, -20], box_max: [21, 22, 0],
       sensor_to_frame: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
     });
-    renderUi(<WorkflowPanel {...props} />, locale);
+    const started = renderUi(<WorkflowPanel {...props} />, locale);
     const volume = screen.getByLabelText(t('scan.search.heading'));
-    await waitFor(() => expect(volume.textContent).toContain('20'));
+    await waitFor(() => expect(volume.querySelector('svg[data-search-volume-projection] path')).not.toBeNull());
+    expect(volume.textContent).toContain('20');
+
+    started.unmount();
+    renderUi(<WorkflowPanel {...props} />, locale);
+    const reopened = screen.getByLabelText(t('scan.search.heading'));
+    await waitFor(() => expect(reopened.querySelector('svg[data-search-volume-projection] path')).not.toBeNull());
+    expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).includes('search_volume=1'))).toBe(true);
   });
 
   it('shows saving without calculation or a saved-recording message', () => {

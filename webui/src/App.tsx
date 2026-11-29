@@ -126,6 +126,7 @@ import { formatDistance, formatNumber } from './i18n/format';
  */
 import { ScanPointCloudViewport } from './components/ScanPointCloudViewport';
 import { searchVolumeIsProblem, searchVolumeSceneBounds, searchVolumeTexts, type SearchVolumeState } from './domain/searchVolume';
+import { SearchVolumeProjection } from './components/SearchVolumeProjection';
 
 
 type ScanStoragePhase =
@@ -290,7 +291,9 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
   onContinuationOutcomeRef.current = onContinuationOutcome;
   const t = useT();
   const scanSessionId = scanPersistenceSessionId(sessionId);
-  const storageActionsDisabled = scannerStorageActionsDisabled(status);
+  // The START response can advance the workflow before the next measurement status arrives.
+  const storageActionsDisabled = scannerStorageActionsDisabled(status) ||
+    status?.workflow?.step === 'RECORDING' || status?.workflow?.step === 'STOPPING';
   const [xrSessionActive, setXrSessionActive] = useState(false);
   const [xrCapabilities, setXrCapabilities] = useState<WebXrCapabilities | null>(null);
   const [computeProfile, setComputeProfile] = useState<DeviceComputeProfile | null>(null);
@@ -1702,6 +1705,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
       {showRecordingSearchVolume && (
         <section className="panel-card" aria-label={t('scan.search.heading')} data-search-volume={searchVolumeState.kind}>
           <div className="panel-title">{t('scan.search.heading')}</div>
+          <SearchVolumeProjection state={searchVolumeState} />
           <p role={searchVolumeIsProblem(searchVolumeState) ? 'alert' : 'status'}>
             {searchVolumeTexts(searchVolumeState, locale).join(' ')}
           </p>
