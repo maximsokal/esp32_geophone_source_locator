@@ -83,9 +83,7 @@ class AssemblySeed(unittest.TestCase):
                     continue
                 ref = item["reference"]
                 if index > 1:
-                    ref = re.sub(r'\d+
-    unittest.main()
-, lambda m: str(int(m.group()) - index * 1000), ref)
+                    ref = re.sub(r'\d+$', lambda m: str(int(m.group()) - index * 1000), ref)
                 layout[ref] = tuple(round(v - (x if i % 2 == 0 else y), 4)
                                     for i,v in enumerate(item["envelopeMm"]))
             self.assertEqual(len(layout), 29)
