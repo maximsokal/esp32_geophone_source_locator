@@ -1115,7 +1115,7 @@
 					)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "PROD589 SD SPI"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1125,7 +1125,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:PROD589_SD_16pin_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1392,7 +1392,9 @@
 						)
 					)
 				)
-			)
+			
+(pin passive line (at 11.43 0 180) (length 2.54) (name "3V3" (effects (font (size 1.02 1.02)))) (number "3V3" (effects (font (size 1.02 1.02)))))
+)
 			(embedded_fonts no)
 		)
 		(symbol "Driver_Display:CR2013-MI2120"
@@ -6173,7 +6175,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "PROD589 SD SPI"
 			(at 100.33 77.47 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6183,7 +6185,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:PROD589_SD_16pin_candidate"
 			(at 100.33 77.47 0)
 			(hide yes)
 			(show_name no)
@@ -6234,7 +6236,8 @@
 		(pin "CS"
 			(uuid "4a6fc281-d01e-4098-9221-fd82da5fc612")
 		)
-		(instances
+		(pin "3V3" (uuid "a1b73200-4e68-4ed2-9aa1-000000000001"))
+(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
 					(reference "U303")
@@ -7641,4 +7644,6 @@
  (no_connect (at 134.62 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
  (no_connect (at 142.24 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
  (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
+
+(no_connect (at 111.76 77.47) (uuid "a1b73200-4e68-4ed2-9aa1-000000000002"))
 )

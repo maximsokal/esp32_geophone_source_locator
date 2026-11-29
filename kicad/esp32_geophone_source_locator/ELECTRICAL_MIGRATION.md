@@ -41,3 +41,7 @@ U18 now uses 12-contact GY-BMI160 candidate, U120 and U305 use six-contact GY-BM
 ## LC filter and ZF-24HP
 
 U304 and GEO1 now use electrical terminal candidates with existing local STEP. All symbol pin IDs and wires retained. LC terminal polarity positions and lug dimensions are preliminary, not fabrication geometry. GEO1 remains one remote template, not yet four schematic instances. KiCad validation pending.
+
+## PROD589 SD U303
+
+16-contact candidate models two duplicated rows of eight, seven logical pins including separate 3V3 externally NC. Existing VCC 5V and SPI wiring unchanged. Seller https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi confirms paired pins and 50x33 PCB. Order inferred from comparable full-size module https://forum.hobbycomponents.com/viewtopic.php?p=2527; actual silk, orientation and geometry not verified. Existing local STEP retained. Not for fabrication.

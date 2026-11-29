@@ -183,5 +183,10 @@ class MigratedFootprints(unittest.TestCase):
         self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
         self.check_mapping("remote_sensor_node.kicad_sch", "GEO1", "ZF24HP_2terminal_candidate")
 
+    def test_prod589_sd_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U303", "PROD589_SD_16pin_candidate")
+        self.assertEqual(Counter(pad_names(fp)), Counter({"GND":4,"3V3":2,"VCC":2,"CS":2,"SCK":2,"MOSI":2,"MISO":2}))
+        self.assertIn("(no_connect (at 111.76 77.47)", read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"))
+
 if __name__ == "__main__":
     unittest.main()

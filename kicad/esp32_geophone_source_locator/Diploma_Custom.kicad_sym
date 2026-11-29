@@ -545,7 +545,7 @@
 					)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "PROD589 SD SPI"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -555,7 +555,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:PROD589_SD_16pin_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -822,7 +822,9 @@
 						)
 					)
 				)
-			)
+			
+(pin passive line (at 11.43 0 180) (length 2.54) (name "3V3" (effects (font (size 1.02 1.02)))) (number "3V3" (effects (font (size 1.02 1.02)))))
+)
 			(embedded_fonts no)
 		)
 	(symbol "XIAO_nRF54L15"
