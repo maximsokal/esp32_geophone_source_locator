@@ -111,5 +111,13 @@
       "U120:VCC"
     ]
   ],
-  "policy": "No physical power rewiring in this audit. No fabrication, routing or energization until critical blockers are resolved."
+  "policy": "No physical power rewiring in this audit. No fabrication, routing or energization until critical blockers are resolved.",
+  "currentPlacementSeed": {
+    "status": "placement_seed_not_electrically_synchronized",
+    "footprints": 167,
+    "pads": 900,
+    "netsAssigned": 0,
+    "inventory": "pcb_assembly_inventory.json",
+    "catalogCopy": false
+  }
 }

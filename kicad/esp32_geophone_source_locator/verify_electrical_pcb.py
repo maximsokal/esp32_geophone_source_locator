@@ -101,6 +101,11 @@ def main():
         report["reason"] = "Electrical PCB is a catalog copy or has no numbered pads"
         print(json.dumps(report, indent=2))
         return 2
+    if not any(net for pads in actual.values() for nets in pads.values() for net in nets):
+        report["synchronized"] = False
+        report["reason"] = "Placement seed has no assigned electrical nets"
+        print(json.dumps(report, indent=2))
+        return 2
     try:
         if args.netlist:
             xml = args.netlist.read_bytes()
