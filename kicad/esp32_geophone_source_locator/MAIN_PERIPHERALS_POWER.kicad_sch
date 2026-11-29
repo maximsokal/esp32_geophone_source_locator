@@ -1397,7 +1397,7 @@
 )
 			(embedded_fonts no)
 		)
-		(symbol "Driver_Display:CR2013-MI2120"
+		(symbol "Diploma_Custom:ILI9341_28_Module"
 			(pin_names
 				(offset 0.762)
 			)
@@ -1417,7 +1417,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "CR2013-MI2120"
+			(property "Value" "ILI9341 2.8 SPI"
 				(at 1.905 13.97 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1428,7 +1428,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" "Display:CR2013-MI2120"
+			(property "Footprint" "Diploma_Electrical:ILI9341_28_18pin_candidate"
 				(at 0 -17.78 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1483,7 +1483,7 @@
 					)
 				)
 			)
-			(symbol "CR2013-MI2120_0_0"
+			(symbol "ILI9341_28_Module_0_0"
 				(text "ILI9341"
 					(at -5.461 4.572 0)
 					(effects
@@ -1524,7 +1524,7 @@
 					)
 				)
 			)
-			(symbol "CR2013-MI2120_0_1"
+			(symbol "ILI9341_28_Module_0_1"
 				(rectangle
 					(start -17.78 12.7)
 					(end 17.78 -12.7)
@@ -1548,7 +1548,7 @@
 					)
 				)
 			)
-			(symbol "CR2013-MI2120_1_1"
+			(symbol "ILI9341_28_Module_1_1"
 				(pin power_in line
 					(at 0 15.24 270)
 					(length 2.54)
@@ -1711,10 +1711,10 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at -20.32 10.16 0)
 					(length 2.54)
-					(name "SD_CS"
+					(name "T_CLK"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1729,10 +1729,10 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at -20.32 7.62 0)
 					(length 2.54)
-					(name "SD_MOSI"
+					(name "T_CS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1747,10 +1747,10 @@
 						)
 					)
 				)
-				(pin output line
+				(pin passive line
 					(at -20.32 5.08 0)
 					(length 2.54)
-					(name "SD_MISO"
+					(name "T_DIN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1765,10 +1765,10 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at -20.32 2.54 0)
 					(length 2.54)
-					(name "SD_SCK"
+					(name "T_DO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1783,10 +1783,10 @@
 						)
 					)
 				)
-				(pin input line
+				(pin passive line
 					(at -20.32 0 0)
 					(length 2.54)
-					(name "FLASH_CD"
+					(name "T_IRQ"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1801,7 +1801,12 @@
 						)
 					)
 				)
-			)
+			
+(pin passive line (at -20.32 -2.54 0) (length 5.08) (name "SD_CS" (effects (font (size 1.02 1.02)))) (number "15" (effects (font (size 1.02 1.02)))))
+(pin passive line (at -20.32 -5.08 0) (length 5.08) (name "SD_MOSI" (effects (font (size 1.02 1.02)))) (number "16" (effects (font (size 1.02 1.02)))))
+(pin passive line (at -20.32 -7.62 0) (length 5.08) (name "SD_MISO" (effects (font (size 1.02 1.02)))) (number "17" (effects (font (size 1.02 1.02)))))
+(pin passive line (at -20.32 -10.16 0) (length 5.08) (name "SD_SCK" (effects (font (size 1.02 1.02)))) (number "18" (effects (font (size 1.02 1.02)))))
+)
 			(embedded_fonts no)
 		)
 		(symbol "Power_Management:INA3221"
@@ -6850,7 +6855,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Driver_Display:CR2013-MI2120")
+		(lib_id "Diploma_Custom:ILI9341_28_Module")
 		(at 102.87 34.29 0)
 		(unit 1)
 		(body_style 1)
@@ -6872,7 +6877,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "CR2013-MI2120"
+		(property "Value" "ILI9341 2.8 SPI"
 			(at 105.0133 19.05 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6883,7 +6888,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Display:CR2013-MI2120"
+		(property "Footprint" "Diploma_Electrical:ILI9341_28_18pin_candidate"
 			(at 102.87 52.07 0)
 			(hide yes)
 			(show_name no)
@@ -6958,7 +6963,11 @@
 		(pin "10"
 			(uuid "5e5f933c-beed-4098-9fbf-673eab66db50")
 		)
-		(instances
+		(pin "15" (uuid "a1b73300-4e68-4ed2-9aa1-000000000001"))
+(pin "16" (uuid "a1b73300-4e68-4ed2-9aa1-000000000002"))
+(pin "17" (uuid "a1b73300-4e68-4ed2-9aa1-000000000003"))
+(pin "18" (uuid "a1b73300-4e68-4ed2-9aa1-000000000004"))
+(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
 					(reference "U24")
@@ -7646,4 +7655,9 @@
  (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
 
 (no_connect (at 111.76 77.47) (uuid "a1b73200-4e68-4ed2-9aa1-000000000002"))
+
+(no_connect (at 82.55 36.83) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000b"))
+(no_connect (at 82.55 39.37) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000c"))
+(no_connect (at 82.55 41.91) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000d"))
+(no_connect (at 82.55 44.45) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000e"))
 )

@@ -188,5 +188,12 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual(Counter(pad_names(fp)), Counter({"GND":4,"3V3":2,"VCC":2,"CS":2,"SCK":2,"MOSI":2,"MISO":2}))
         self.assertIn("(no_connect (at 111.76 77.47)", read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"))
 
+    def test_ili9341_module(self):
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U24", "ILI9341_28_18pin_candidate")
+        self.assertEqual(set(pad_names(fp)), {str(i) for i in range(1,19)})
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        for name in ("T_CLK","T_CS","T_DIN","T_DO","T_IRQ"):
+            self.assertIn('(name "' + name + '"', sheet)
+
 if __name__ == "__main__":
     unittest.main()

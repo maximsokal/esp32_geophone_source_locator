@@ -45,3 +45,7 @@ U304 and GEO1 now use electrical terminal candidates with existing local STEP. A
 ## PROD589 SD U303
 
 16-contact candidate models two duplicated rows of eight, seven logical pins including separate 3V3 externally NC. Existing VCC 5V and SPI wiring unchanged. Seller https://arduino.ua/prod589-modyl-sd-card-dlya-arduino-spi confirms paired pins and 50x33 PCB. Order inferred from comparable full-size module https://forum.hobbycomponents.com/viewtopic.php?p=2527; actual silk, orientation and geometry not verified. Existing local STEP retained. Not for fabrication.
+
+## ILI9341 U24
+
+MSP2806 outline reference https://www.lcdwiki.com/res/MSP2807/MSP2806_Size_QD.pdf establishes pins 1..9 TFT and 10..14 touch rather than former SD/FLASH labels. Existing 1..9 positions/wiring and 10..14 NC retained. Four additional SD header contacts 15..18 modeled and NC, corresponding to existing STEP separate header. Actual populated touch contacts, SD header ordering and orientation unverified. Model retains prior 50x86 envelope approximation, not the exact 86.60 mm drawing variant. No fabrication claim.
