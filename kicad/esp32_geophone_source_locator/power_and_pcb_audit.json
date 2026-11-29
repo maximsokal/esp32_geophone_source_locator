@@ -119,5 +119,11 @@
     "netsAssigned": 0,
     "inventory": "pcb_assembly_inventory.json",
     "catalogCopy": false
+  },
+  "nativeNetImport": {
+    "status": "tool_added_native_export_not_run",
+    "script": "import_electrical_nets.py",
+    "outputPolicy": "new preview only",
+    "blockedBy": "native KiCad 10 CLI unavailable in current execution environment"
   }
 }

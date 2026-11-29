@@ -75,7 +75,9 @@ def compare(expected, actual):
     extra = sorted(set(actual) - set(expected))
     mismatches = []
     for ref in sorted(set(expected) & set(actual)):
-        for pin, net in sorted(expected[ref]["nets"].items()):
+        expected_pins = expected[ref]["nets"]
+        for pin in sorted(set(expected_pins) | set(actual[ref])):
+            net = expected_pins.get(pin, "")
             found = actual[ref].get(pin)
             if found != {net}:
                 mismatches.append({"ref": ref, "pin": pin, "expected": net,
