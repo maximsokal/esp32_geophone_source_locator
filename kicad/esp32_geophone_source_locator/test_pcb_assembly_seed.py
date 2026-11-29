@@ -51,5 +51,46 @@ class AssemblySeed(unittest.TestCase):
         uuids = re.findall(r'\(uuid "([^"]+)"', self.board)
         self.assertEqual(len(uuids), len(set(uuids)))
 
+    def test_mechanical_study_positions_and_bounds(self):
+        study = self.inv["layout"]["mechanicalStudy"]
+        self.assertEqual(len(study["mainZones"]), 5)
+        self.assertEqual(len(study["remotes"]), 4)
+        self.assertGreaterEqual(study["minimumMainEnvelopeGapMm"], 3)
+        self.assertGreaterEqual(study["minimumRemoteEnvelopeGapMm"], 1.5)
+        for item in self.inv["components"]:
+            fp = self.fps[item["reference"]]
+            at = children(fp, "at")[0]
+            position = list(map(float, re.findall(r'[-+]?\d+(?:\.\d+)?', at)))
+            self.assertEqual(position[:2], item["positionMm"])
+            bounds = (study["mainZones"][item["mechanicalZone"]]["boundsMm"]
+                      if item["group"] == "MAIN" else
+                      study["remotes"][item["group"]]["innerBoundsMm"])
+            x1,y1,x2,y2 = item["envelopeMm"]
+            self.assertGreaterEqual(x1, bounds[0] - 1e-4)
+            self.assertGreaterEqual(y1, bounds[1] - 1e-4)
+            self.assertLessEqual(x2, bounds[2] + 1e-4)
+            self.assertLessEqual(y2, bounds[3] + 1e-4)
+
+    def test_remote_layout_repeated(self):
+        study = self.inv["layout"]["mechanicalStudy"]
+        layouts = []
+        for index in range(1, 5):
+            group = f"REMOTE_{index}"
+            x,y,*_ = study["remotes"][group]["innerBoundsMm"]
+            layout = {}
+            for item in self.inv["components"]:
+                if item["group"] != group:
+                    continue
+                ref = item["reference"]
+                if index > 1:
+                    ref = re.sub(r'\d+
+    unittest.main()
+, lambda m: str(int(m.group()) - index * 1000), ref)
+                layout[ref] = tuple(round(v - (x if i % 2 == 0 else y), 4)
+                                    for i,v in enumerate(item["envelopeMm"]))
+            self.assertEqual(len(layout), 29)
+            layouts.append(layout)
+        self.assertTrue(all(layout == layouts[0] for layout in layouts))
+
 if __name__ == "__main__":
     unittest.main()
