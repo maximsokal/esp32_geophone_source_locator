@@ -58,5 +58,26 @@ class MigratedFootprints(unittest.TestCase):
         self.assertEqual({(float(x),float(y)): name for name,x,y in pads}, expected)
 
 
+    def test_xiao_candidates(self):
+        import json
+        contract = json.loads(read(ROOT / "xiao_module_pin_contract.json"))
+        for kind, count in [("DIP", 14), ("SMD", 34)]:
+            fp = read(LIB / ("XIAO_nRF54L15_" + kind + ".kicad_mod"))
+            self.assertEqual(set(pad_names(fp)), {str(i) for i in range(1, count + 1)})
+            self.assertEqual(len(pad_names(fp)), 28 if kind == "DIP" else 34)
+            paths = re.findall(r'\(model\s+"\$\{KIPRJMOD\}/([^"]+)"', fp)
+            self.assertEqual(paths, ["3dmodels/controllers/XIAO_nRF54L15.step"])
+            self.assertTrue((ROOT / paths[0]).is_file())
+            self.assertNotIn("AMZPATH", fp)
+        symbol = find_instance(read(ROOT / "remote_sensor_node.kicad_sch"), "U301")
+        symbol_pins = set(re.findall(r'\(pin\s+"([^"]+)"', symbol))
+        physical_pins = set(contract["physical"]["smdPins"])
+        self.assertEqual(symbol_pins, set(contract["schematic"]["pins"]))
+        self.assertEqual(physical_pins - symbol_pins, set(contract["schematic"]["unrepresentedPhysicalPins"]))
+        self.assertEqual(symbol_pins - physical_pins, set(contract["schematic"]["nonPhysicalSymbolPins"]))
+        self.assertNotIn("Diploma_Electrical:XIAO_nRF54L15_", symbol)
+        self.assertEqual(contract["status"], "blocked_pending_module_boundary")
+
+
 if __name__ == "__main__":
     unittest.main()
