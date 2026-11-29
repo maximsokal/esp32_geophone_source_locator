@@ -2732,7 +2732,137 @@
 						)
 					)
 				)) (embedded_fonts no))
+
+	(symbol "Diploma_Custom:External_Antenna_Logical"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim yes)
+			(in_bom no)
+			(on_board no)
+			(in_pos_files no)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "XRF"
+				(at -1.905 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Value" "External antenna (logical RF)"
+				(at -1.905 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Antenna"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "antenna"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "External_Antenna_Logical_0_1"
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0 -3.81)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 2.54) (xy 0 -2.54) (xy -1.27 2.54)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "External_Antenna_Logical_1_1"
+				(pin passive line
+					(at 0 -5.08 90)
+					(length 2.54)
+					(name "A"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+(symbol "Diploma_Custom:External_2p4GHz_Antenna_Envelope" (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files no) (property "Reference" "AE" (at 0 5.08 0) (effects (font (size 1.02 1.02)))) (property "Value" "2.4 GHz antenna assembly" (at 0 -5.08 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Pinless mechanical placeholder for off-board antenna; RF path is separate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "External_2p4GHz_Antenna_Envelope_0_1" (rectangle (start -7.62 2.54) (end 7.62 -2.54) (stroke (width 0.254) (type default)) (fill (type none)))) (embedded_fonts no))
 )
+
 
 	(rectangle
 		(start 16.51 132.715)
@@ -5590,18 +5720,18 @@
 			)
 		))
 	(symbol
-		(lib_id "Device:Antenna")
+		(lib_id "Diploma_Custom:External_Antenna_Logical")
 		(at 152.4 76.2 0)
 		(unit 1)
 		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
+		(exclude_from_sim yes)
+		(in_bom no)
+		(on_board no)
+		(in_pos_files no)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "9cff3fd5-9f2d-4db9-8c90-e6dcc6574990")
-		(property "Reference" "AE1"
+		(uuid "a1b73500-4e68-4ed2-9aa1-000000000001")
+		(property "Reference" "XRF1"
 			(at 154.94 75.5649 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5612,7 +5742,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "Antenna"
+		(property "Value" "External antenna (logical RF)"
 			(at 154.94 78.1049 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5662,25 +5792,25 @@
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "AE1")
+					(reference "XRF1")
 					(unit 1)
 				)
 			)
 			(project "AD7606_ADC"
 				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "AE1")
+					(reference "XRF1")
 					(unit 1)
 				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "AE2001") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "AE3001") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "AE4001") (unit 1))
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "XRF2001") (unit 1))
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "XRF3001") (unit 1))
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "XRF4001") (unit 1))
 			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "AE1")
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "XRF1")
 					(unit 1)
 				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "AE2001") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "AE3001") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "AE4001") (unit 1))
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "XRF2001") (unit 1))
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "XRF3001") (unit 1))
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "XRF4001") (unit 1))
 			)
 		)
 	)
@@ -6948,4 +7078,29 @@
  (no_connect (at 128.27 148.59) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
  (text "BMI160: direct 3V3 supply candidate; check VIN/3V3 and CS harness against actual HW-661." (at 81.28 180.34 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002"))
  (text "BMP280/BME280: existing SDO pull-up retained; verify actual strap (0x76 vs 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
+
+	(symbol (lib_id "Diploma_Custom:External_2p4GHz_Antenna_Envelope") (at 144.78 101.6 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files no) (dnp no) (uuid "9cff3fd5-9f2d-4db9-8c90-e6dcc6574990") (property "Reference" "AE1" (at 144.78 96.52 0) (effects (font (size 1.02 1.02)))) (property "Value" "2.4 GHz antenna assembly" (at 144.78 106.67999999999999 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Off-board antenna envelope only; no carrier RF pads" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (instances
+			(project "remote_sensor_node"
+				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
+					(reference "AE1")
+					(unit 1)
+				)
+			)
+			(project "AD7606_ADC"
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
+					(reference "AE1")
+					(unit 1)
+				)
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "AE2001") (unit 1))
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "AE3001") (unit 1))
+				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "AE4001") (unit 1))
+			)
+			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "AE1")
+					(unit 1)
+				)
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "AE2001") (unit 1))
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "AE3001") (unit 1))
+				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "AE4001") (unit 1))
+			)
+		))
 )

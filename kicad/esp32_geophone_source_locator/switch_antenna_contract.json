@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "status": "assembly_candidates_pending_hardware",
+  "switch": {
+    "ref": "SW13",
+    "footprint": "Diploma_Electrical:PBS33B_2terminal_candidate",
+    "model": "3dmodels/mechanical/PBS33B_button_candidate.step",
+    "contacts": {
+      "1": "UPS_5V_OUT",
+      "2": "BUTTON_ON_5V"
+    },
+    "geometry": "5 mm terminal pitch derived from approximate recipe; bore and physical SKU unverified"
+  },
+  "antenna": {
+    "symbol": "Diploma_Custom:External_2p4GHz_Antenna_Envelope",
+    "logicalSymbol": "Diploma_Custom:External_Antenna_Logical",
+    "footprint": "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly",
+    "model": "3dmodels/mechanical/External_2p4GHz_Antenna_Envelope.step",
+    "dimensionsMm": [
+      30,
+      8,
+      1
+    ],
+    "dimensionsStatus": "arbitrary placeholder only",
+    "instances": [
+      [
+        "U307",
+        "AE5001",
+        "XRF5001",
+        "XRF5002"
+      ],
+      [
+        "U301",
+        "AE1",
+        "XRF1",
+        "X302"
+      ],
+      [
+        "U2301",
+        "AE2001",
+        "XRF2001",
+        "X2302"
+      ],
+      [
+        "U3301",
+        "AE3001",
+        "XRF3001",
+        "X3302"
+      ],
+      [
+        "U4301",
+        "AE4001",
+        "XRF4001",
+        "X4302"
+      ]
+    ],
+    "rfRouting": "off-board cable; logical symbols not in BOM/PCB; physical assembly pinless",
+    "firmwareSource": "nRF54L15/zephyr/app.overlay",
+    "firmwareDocConflict": "README says ceramic while app.overlay selects external; verify actual build and update separately",
+    "blocked": [
+      "actual antenna SKU, connector type, cable length, mounting, clearance",
+      "KiCad pinless component import and STEP render"
+    ]
+  }
+}

@@ -331,5 +331,27 @@ class MigratedFootprints(unittest.TestCase):
             self.assertIn("(on_board no)", symbol)
             self.assertIn("(in_bom no)", symbol)
 
+    def test_panel_switch_and_offboard_antenna_assemblies(self):
+        import json
+        contract = json.loads(read(ROOT / "switch_antenna_contract.json"))
+        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "SW13",
+                                "PBS33B_2terminal_candidate")
+        self.assertEqual(set(pad_names(fp)), {"1", "2"})
+        antenna = contract["antenna"]
+        self.assertEqual(len(antenna["instances"]), 5)
+        for sheet, physical, logical, port in [
+            ("XIAO_MAIN.kicad_sch", "AE5001", "XRF5001", "XRF5002"),
+            ("remote_sensor_node.kicad_sch", "AE1", "XRF1", "X302"),
+        ]:
+            self.check_mapping(sheet, physical, "External_2p4GHz_Antenna_Envelope_assembly")
+            source = read(ROOT / sheet)
+            for ref in (logical, port):
+                instance = find_instance(source, ref)
+                self.assertIn("(on_board no)", instance)
+                self.assertIn("(in_bom no)", instance)
+            self.assertIn("(in_bom yes)", find_instance(source, physical))
+        self.assertEqual(pad_names(read(LIB / "External_2p4GHz_Antenna_Envelope_assembly.kicad_mod")), [])
+        self.assertTrue((ROOT / antenna["model"]).is_file())
+
 if __name__ == "__main__":
     unittest.main()
