@@ -142,6 +142,8 @@ class MigratedFootprints(unittest.TestCase):
         self.assertTrue((ROOT / contract["archive"]).is_file())
         self.assertTrue((ROOT / contract["modelPath"]).is_file())
         self.assertIn("(fp_rect (start -20.2 -15.2) (end 20.2 15.2)", footprint)
+        self.assertIn('(symbol "HW_AD7606_F4_Module_0_1" (rectangle (start -25.4 52.07) (end 25.4 -52.07)', sheet)
+        self.assertIn('(symbol "HW_AD7606_F4_Module_0_1" (rectangle (start -25.4 52.07) (end 25.4 -52.07)', read(ROOT / "Diploma_Custom.kicad_sym"))
 
 if __name__ == "__main__":
     unittest.main()
