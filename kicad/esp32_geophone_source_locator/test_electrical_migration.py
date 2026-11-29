@@ -145,5 +145,20 @@ class MigratedFootprints(unittest.TestCase):
         self.assertIn('(symbol "HW_AD7606_F4_Module_0_1" (rectangle (start -25.4 52.07) (end 25.4 -52.07)', sheet)
         self.assertIn('(symbol "HW_AD7606_F4_Module_0_1" (rectangle (start -25.4 52.07) (end 25.4 -52.07)', read(ROOT / "Diploma_Custom.kicad_sym"))
 
+    def test_cjmcu_9548_module(self):
+        import json
+        contract = json.loads(read(ROOT / "cjmcu_9548_module_contract.json"))
+        sheet = read(ROOT / "rj45_remotes.kicad_sch")
+        instance = find_instance(sheet, "U19")
+        fp = read(LIB / "CJMCU_9548_24pin_candidate.kicad_mod")
+        self.assertEqual(len(pad_names(fp)), 24)
+        self.assertEqual(set(pad_names(fp)), set(re.findall(r'\(pin\s+"([^"]+)"', instance)))
+        self.assertIn('(property "Footprint" "Diploma_Electrical:CJMCU_9548_24pin_candidate"', instance)
+        for item in contract["correctedChannelLabels"]:
+            x, y = item["at"]
+            matches = re.findall(r'\(label\s+"' + item["to"] + r'"\s+\(at\s+([\d.]+)\s+([\d.]+)', sheet)
+            self.assertIn((float(x), float(y)), [(float(a),float(b)) for a,b in matches])
+        self.assertTrue((ROOT / contract["modelPath"]).is_file())
+
 if __name__ == "__main__":
     unittest.main()

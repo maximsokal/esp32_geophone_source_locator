@@ -1,0 +1,234 @@
+{
+  "reference": "U19",
+  "status": "assigned_geometry_candidate",
+  "source": "https://www.plusivo.ph/index.php?controller=attachment&id_attachment=327",
+  "tiSource": "https://www.ti.com/lit/ds/symlink/tca9548a.pdf",
+  "pads": [
+    {
+      "pin": "24",
+      "name": "VCC",
+      "x": -13.97,
+      "y": -8.89
+    },
+    {
+      "pin": "12",
+      "name": "GND",
+      "x": -11.43,
+      "y": -8.89
+    },
+    {
+      "pin": "23",
+      "name": "SDA",
+      "x": -8.89,
+      "y": -8.89
+    },
+    {
+      "pin": "22",
+      "name": "SCL",
+      "x": -6.35,
+      "y": -8.89
+    },
+    {
+      "pin": "3",
+      "name": "RESET",
+      "x": -3.81,
+      "y": -8.89
+    },
+    {
+      "pin": "1",
+      "name": "A0",
+      "x": -1.27,
+      "y": -8.89
+    },
+    {
+      "pin": "2",
+      "name": "A1",
+      "x": 1.27,
+      "y": -8.89
+    },
+    {
+      "pin": "21",
+      "name": "A2",
+      "x": 3.81,
+      "y": -8.89
+    },
+    {
+      "pin": "4",
+      "name": "SD0",
+      "x": 6.35,
+      "y": -8.89
+    },
+    {
+      "pin": "5",
+      "name": "SC0",
+      "x": 8.89,
+      "y": -8.89
+    },
+    {
+      "pin": "6",
+      "name": "SD1",
+      "x": 11.43,
+      "y": -8.89
+    },
+    {
+      "pin": "7",
+      "name": "SC1",
+      "x": 13.97,
+      "y": -8.89
+    },
+    {
+      "pin": "8",
+      "name": "SD2",
+      "x": -13.97,
+      "y": 8.89
+    },
+    {
+      "pin": "9",
+      "name": "SC2",
+      "x": -11.43,
+      "y": 8.89
+    },
+    {
+      "pin": "10",
+      "name": "SD3",
+      "x": -8.89,
+      "y": 8.89
+    },
+    {
+      "pin": "11",
+      "name": "SC3",
+      "x": -6.35,
+      "y": 8.89
+    },
+    {
+      "pin": "13",
+      "name": "SD4",
+      "x": -3.81,
+      "y": 8.89
+    },
+    {
+      "pin": "14",
+      "name": "SC4",
+      "x": -1.27,
+      "y": 8.89
+    },
+    {
+      "pin": "15",
+      "name": "SD5",
+      "x": 1.27,
+      "y": 8.89
+    },
+    {
+      "pin": "16",
+      "name": "SC5",
+      "x": 3.81,
+      "y": 8.89
+    },
+    {
+      "pin": "17",
+      "name": "SD6",
+      "x": 6.35,
+      "y": 8.89
+    },
+    {
+      "pin": "18",
+      "name": "SC6",
+      "x": 8.89,
+      "y": 8.89
+    },
+    {
+      "pin": "19",
+      "name": "SD7",
+      "x": 11.43,
+      "y": 8.89
+    },
+    {
+      "pin": "20",
+      "name": "SC7",
+      "x": 13.97,
+      "y": 8.89
+    }
+  ],
+  "correctedChannelLabels": [
+    {
+      "pin": "SD0",
+      "from": "TCA0_SCL",
+      "to": "TCA0_SDA",
+      "at": [
+        127,
+        27.94
+      ]
+    },
+    {
+      "pin": "SC0",
+      "from": "TCA0_SDA",
+      "to": "TCA0_SCL",
+      "at": [
+        127,
+        25.4
+      ]
+    },
+    {
+      "pin": "SD1",
+      "from": "TCA1_SCL",
+      "to": "TCA1_SDA",
+      "at": [
+        127,
+        33.02
+      ]
+    },
+    {
+      "pin": "SC1",
+      "from": "TCA1_SDA",
+      "to": "TCA1_SCL",
+      "at": [
+        127,
+        30.48
+      ]
+    },
+    {
+      "pin": "SD2",
+      "from": "TCA2_SCL",
+      "to": "TCA2_SDA",
+      "at": [
+        127,
+        38.1
+      ]
+    },
+    {
+      "pin": "SC2",
+      "from": "TCA2_SDA",
+      "to": "TCA2_SCL",
+      "at": [
+        127,
+        35.56
+      ]
+    },
+    {
+      "pin": "SD3",
+      "from": "TCA3_SCL",
+      "to": "TCA3_SDA",
+      "at": [
+        127,
+        43.18
+      ]
+    },
+    {
+      "pin": "SC3",
+      "from": "TCA3_SDA",
+      "to": "TCA3_SCL",
+      "at": [
+        127,
+        40.64
+      ]
+    }
+  ],
+  "modelPath": "3dmodels/controllers/CJMCU_9548_24pin_candidate.step",
+  "externalPassivesRetained": [
+    "R8",
+    "R322",
+    "R323",
+    "C19"
+  ],
+  "note": "Header order per module schematic, provisional physical orientation; confirm external passives versus onboard components before BOM finalization."
+}

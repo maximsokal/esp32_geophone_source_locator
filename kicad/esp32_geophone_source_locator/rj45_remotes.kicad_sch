@@ -987,7 +987,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Interface_Expansion:TCA9548APWR"
+		(symbol "Diploma_Custom:CJMCU_9548_Module"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -1004,7 +1004,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "TCA9548APWR"
+			(property "Value" "CJMCU-9548"
 				(at 1.016 21.59 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1015,7 +1015,7 @@
 					(justify left)
 				)
 			)
-			(property "Footprint" "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm"
+			(property "Footprint" "Diploma_Electrical:CJMCU_9548_24pin_candidate"
 				(at 0 -25.4 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1070,7 +1070,7 @@
 					)
 				)
 			)
-			(symbol "TCA9548APWR_0_1"
+			(symbol "CJMCU_9548_Module_0_1"
 				(rectangle
 					(start -7.62 20.32)
 					(end 7.62 -22.86)
@@ -1083,7 +1083,7 @@
 					)
 				)
 			)
-			(symbol "TCA9548APWR_1_1"
+			(symbol "CJMCU_9548_Module_1_1"
 				(pin input line
 					(at -10.16 -12.7 0)
 					(length 2.54)
@@ -2091,7 +2091,7 @@
 		)
 		(uuid "c698f343-efcf-4b8a-b9c2-b07dc9f5cb1c")
 	)
-	(label "TCA3_SCL"
+	(label "TCA3_SDA"
 		(at 127 43.18 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2101,7 +2101,7 @@
 			(justify left bottom)
 		)
 		(uuid "25219d5c-e396-42f2-9e23-bb39fb1cde5f")
-		(property "TCA3_SCL" ""
+		(property "TCA3_SDA" ""
 			(at 127 44.45 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2114,7 +2114,7 @@
 			)
 		)
 	)
-	(label "TCA0_SCL"
+	(label "TCA0_SDA"
 		(at 127 27.94 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2124,7 +2124,7 @@
 			(justify left bottom)
 		)
 		(uuid "2f370ec3-648f-4c95-9bf3-f038b5ff62fd")
-		(property "TCA0_SCL" ""
+		(property "TCA0_SDA" ""
 			(at 127 29.21 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2183,7 +2183,7 @@
 			)
 		)
 	)
-	(label "TCA0_SDA"
+	(label "TCA0_SCL"
 		(at 127 25.4 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2193,7 +2193,7 @@
 			(justify left bottom)
 		)
 		(uuid "4fcb474a-6519-4817-83d8-082564b68be8")
-		(property "TCA0_SDA" ""
+		(property "TCA0_SCL" ""
 			(at 127 26.67 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2229,7 +2229,7 @@
 			)
 		)
 	)
-	(label "TCA2_SDA"
+	(label "TCA2_SCL"
 		(at 127 35.56 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2239,7 +2239,7 @@
 			(justify left bottom)
 		)
 		(uuid "63120e46-b63e-4e92-9761-510fa4776a7e")
-		(property "TCA2_SDA" ""
+		(property "TCA2_SCL" ""
 			(at 127 36.83 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2252,7 +2252,7 @@
 			)
 		)
 	)
-	(label "TCA2_SCL"
+	(label "TCA2_SDA"
 		(at 127 38.1 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2262,7 +2262,7 @@
 			(justify left bottom)
 		)
 		(uuid "79744dbf-5dd6-46b1-9c16-06e809e4aa90")
-		(property "TCA2_SCL" ""
+		(property "TCA2_SDA" ""
 			(at 127 39.37 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2298,7 +2298,7 @@
 			)
 		)
 	)
-	(label "TCA3_SDA"
+	(label "TCA3_SCL"
 		(at 127 40.64 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2308,7 +2308,7 @@
 			(justify left bottom)
 		)
 		(uuid "b0a3c1eb-40c4-47f5-bfd2-9914d65798e5")
-		(property "TCA3_SDA" ""
+		(property "TCA3_SCL" ""
 			(at 127 41.91 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2344,7 +2344,7 @@
 			)
 		)
 	)
-	(label "TCA1_SCL"
+	(label "TCA1_SDA"
 		(at 127 33.02 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2354,7 +2354,7 @@
 			(justify left bottom)
 		)
 		(uuid "ba08cd40-ab7f-42a4-b18e-98d9a98ac982")
-		(property "TCA1_SCL" ""
+		(property "TCA1_SDA" ""
 			(at 127 34.29 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2413,7 +2413,7 @@
 			)
 		)
 	)
-	(label "TCA1_SDA"
+	(label "TCA1_SCL"
 		(at 127 30.48 0)
 		(fields_autoplaced yes)
 		(effects
@@ -2423,7 +2423,7 @@
 			(justify left bottom)
 		)
 		(uuid "e3a17e7d-7d75-4dd0-967e-2cabdd4303d2")
-		(property "TCA1_SDA" ""
+		(property "TCA1_SCL" ""
 			(at 127 31.75 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5358,7 +5358,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Interface_Expansion:TCA9548APWR")
+		(lib_id "Diploma_Custom:CJMCU_9548_Module")
 		(at 116.84 43.18 0)
 		(unit 1)
 		(body_style 1)
@@ -5380,7 +5380,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "TCA9548APWR"
+		(property "Value" "CJMCU-9548"
 			(at 118.9833 20.32 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -5391,7 +5391,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm"
+		(property "Footprint" "Diploma_Electrical:CJMCU_9548_24pin_candidate"
 			(at 116.84 68.58 0)
 			(hide yes)
 			(show_name no)
