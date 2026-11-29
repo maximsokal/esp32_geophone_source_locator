@@ -57,6 +57,8 @@ export function projectRegistrationSnapshot() {
   return {
     freeAirPositions: new Float32Array([0.99, -2.97, 2.07]),
     occupiedSurfacePositions: new Float32Array([0.99, 2.07, 2.97]),
+    positions: new Float32Array([0.99, 2.07, 2.97]),
+    pointCount: 1,
     occupancyEnvelopeBounds: { min: [0, -4, 1] as const, max: [2, 3, 4] as const },
     occupancySolverCandidateBelowSurfaceMeters: 1,
     occupancyCellsSaturated: false,

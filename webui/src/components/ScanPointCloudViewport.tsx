@@ -50,7 +50,8 @@ import {
 } from '../xr/scanViewportScene';
 import { SparseTsdfMeshClient } from '../xr/sparseTsdfClient';
 import type { DisplayEvidence } from '../xr/meshDisplayCleanup';
-import type { SparseTsdfMesh } from '../xr/sparseTsdf';
+import type { ReconstructionMethod, SparseTsdfMesh } from '../xr/sparseTsdf';
+import { readReconstructionMethod } from '../xr/reconstructionMethodSetting';
 import { TsdfMeshCache, tsdfGeometryFingerprint, tsdfSettingsKey } from '../xr/tsdfMeshCache';
 import { tsdfDiagnosticEvents, type TsdfDiagnosticsResult } from '../xr/tsdfDiagnostics';
 import { Esp32VoxelScene, esp32VoxelSource, type Esp32VoxelView, type VoxelPick } from './Esp32VoxelLayers';
@@ -79,6 +80,8 @@ interface ScanPointCloudViewportProps {
   sensorMarkers?: readonly SensorPlacementMarker[];
   /** The operator's choice in Layers and quality: the triangle edges over the surface. */
   meshWireframe?: boolean;
+  /** The operator's choice in Layers and quality: low-poly or the TSDF kept for comparison. The stored choice when absent. */
+  meshMethod?: ReconstructionMethod;
   /** The drawn mesh of `snapshot` (project frame triangle soup), reported when it is computed or served from the cache; a Continue draws it over the camera. */
   onMeshReady?: (snapshot: ScanPointCloudSnapshot, trianglePositions: Float32Array) => void;
   selectedSensorNode?: SensorPlacementNode | null;
@@ -426,6 +429,7 @@ export function ScanPointCloudViewport({
   voxelsSelected = false,
   sensorMarkers = NO_SENSOR_MARKERS,
   meshWireframe = false,
+  meshMethod = readReconstructionMethod(),
   onMeshReady,
   selectedSensorNode,
   onSensorMarkerSelect,
@@ -626,7 +630,7 @@ export function ScanPointCloudViewport({
     }
 
     /* Idempotent by scan identity and settings: showing the Mesh layer again, an admission change or a re-render never recomputes a mesh we hold. */
-    const settingsKey = tsdfSettingsKey({ allowOptionalAi: admission.admitted.optionalAi });
+    const settingsKey = tsdfSettingsKey({ allowOptionalAi: admission.admitted.optionalAi, method: meshMethod });
     const fingerprint = tsdfGeometryFingerprint({ ...snapshot, occupancyFineVoxelSizeMeters: fineOccupancyVoxelSizeMeters(snapshot) });
     const cachedMesh = display.mesh && admission.admitted.tsdfReconstruction ? tsdfCache.get(fingerprint, settingsKey) : null;
     if (cachedMesh !== null) {
@@ -647,6 +651,7 @@ export function ScanPointCloudViewport({
       (input) => tsdfClient.reconstruct(input, {
         postScanWorkerBudget: admission.bytes.workerConcurrency,
         allowOptionalAi: admission.admitted.optionalAi,
+        method: meshMethod,
         displayEvidence: displayEvidenceOf(snapshot),
       }),
     );

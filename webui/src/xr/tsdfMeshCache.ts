@@ -8,6 +8,8 @@
  * voxel sizes) plus the settings that can change the geometry, and the cache is shared by every viewer. It is bounded: a few entries and a byte budget,
  * least recently used first, so holding one more scan can never grow memory without limit (the post-scan memory budget is tight on phones).
  */
+import type { ReconstructionMethod } from './sparseTsdf';
+
 export interface TsdfFingerprintSource {
   /** All measured points: they decide which loose pieces the cached drawn copy keeps. */
   positions?: Float32Array;
@@ -92,6 +94,7 @@ export class TsdfMeshCache<Mesh> {
 }
 
 /** The reconstruction settings that can change the geometry. Worker concurrency changes only how fast it is computed, not what is computed. */
-export function tsdfSettingsKey(options: { allowOptionalAi: boolean }): string {
-  return options.allowOptionalAi ? 'optional-ai' : 'baseline';
+export function tsdfSettingsKey(options: { allowOptionalAi: boolean; method?: ReconstructionMethod }): string {
+  const prior = options.allowOptionalAi ? 'optional-ai' : 'baseline';
+  return options.method === 'surface-nets' ? `surface-nets/${prior}` : prior;
 }

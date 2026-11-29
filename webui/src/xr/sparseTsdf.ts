@@ -25,7 +25,14 @@ export interface SparseTsdfInput {
   coarseningScale?: number;
 }
 
+/** How the final mesh is reconstructed: the low-poly signed Surface Nets (finalSurfaceNets.ts) or the TSDF kept for comparison. */
+export type ReconstructionMethod = 'surface-nets' | 'tsdf';
+
 export interface SparseTsdfMesh {
+  /** Absent on a TSDF result. */
+  reconstructionMethod?: ReconstructionMethod;
+  /** Why the flat areas of a low-poly mesh were not thinned (the mesh is complete either way). */
+  simplifierUnavailable?: string;
   /** The cleaned, lighter copy that is drawn, built in the reconstruction worker and cached with the reconstruction (meshDisplayCleanup.ts). */
   display?: DisplayMesh & { buildMs: number };
   /** Why there is no such copy although one was asked for: the reconstruction is then drawn as it is. */

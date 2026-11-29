@@ -115,7 +115,7 @@ const METADATA_FIELDS = [
   'residualRejectedSamples', 'staleTentativePruned', 'averageStableResidualMeters',
   'occupancyVoxelSizeMeters', 'knownFreeVoxelCount', 'occupiedSurfaceVoxelCount',
   'unknownCandidateVoxelCount', 'occupancyCellsSaturated', 'occupancyFineVoxelSizeMeters',
-  'occupancyDroppedCellUpdates', 'occupancyEnvelopeBounds',
+  'occupancyDroppedCellUpdates', 'occupiedSurfaceHitViews', 'occupancyEnvelopeBounds',
   'occupancySolverCandidateBelowSurfaceMeters', 'occupancyEnvelopeComponentCount',
   'occupancyQuarantinedSurfaceComponentCount', 'occupancyQuarantinedSurfacePointCount',
   'occupancyBridgeRescanComponentCount', 'occupancyBridgeEvidenceTruncated',
@@ -506,6 +506,14 @@ function normalizeSnapshot(value: unknown, normalConfidenceAlreadyValidated = fa
   }
   const occupancyDroppedCellUpdates = optionalCounterField(value, 'occupancyDroppedCellUpdates');
   if (occupancyDroppedCellUpdates !== undefined) normalized.occupancyDroppedCellUpdates = occupancyDroppedCellUpdates;
+  if (hasOwn(value, 'occupiedSurfaceHitViews') && value.occupiedSurfaceHitViews !== undefined) {
+    const views = value.occupiedSurfaceHitViews;
+    if (!Array.isArray(views) || views.length !== normalized.occupiedSurfaceVoxelCount ||
+        !views.every((count) => Number.isInteger(count) && count >= 0 && count <= 255)) {
+      invalidField('occupiedSurfaceHitViews', 'must hold one count from 0 through 255 per OCCUPIED voxel');
+    }
+    normalized.occupiedSurfaceHitViews = views as number[];
+  }
   const occupancySolverCandidateBelowSurfaceMeters =
     optionalFiniteNumberField(value, 'occupancySolverCandidateBelowSurfaceMeters', true);
   if (occupancySolverCandidateBelowSurfaceMeters !== undefined) {

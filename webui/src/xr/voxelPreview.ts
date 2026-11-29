@@ -6,6 +6,7 @@
  */
 
 import {
+  corroboratedOccupiedPositions,
   decodeOccupancySolverArtifact,
   occupancyCrc32,
   type DecodedOccupancyArtifact,
@@ -77,7 +78,8 @@ export interface VoxelPreviewGrid {
 }
 
 type VoxelGridSnapshot = Pick<ScanPointCloudSnapshot,
-  'occupiedSurfacePositions' | 'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters'
+  'occupiedSurfacePositions' | 'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters' |
+  'occupiedSurfaceHitViews' | 'positions' | 'pointCount'
 > & Partial<Pick<ScanPointCloudSnapshot,
   'bounds' | 'occupancyEnvelopeBounds' | 'occupancySolverCandidateBelowSurfaceMeters'
 >>;
@@ -149,8 +151,9 @@ function eachOccupiedSample(
     return;
   }
 
-  const positions = snapshot.occupiedSurfacePositions;
-  if (positions.length % 3 !== 0) throw new Error('Voxel preview surface positions must contain XYZ triples.');
+  if (snapshot.occupiedSurfacePositions.length % 3 !== 0) throw new Error('Voxel preview surface positions must contain XYZ triples.');
+  /* the same cells the solver artifact would hold (see corroboratedOccupiedPositions) */
+  const positions = corroboratedOccupiedPositions(snapshot).positions;
   for (let i = 0; i < positions.length; i += 3) {
     visit(positions[i], positions[i + 1], positions[i + 2]);
   }

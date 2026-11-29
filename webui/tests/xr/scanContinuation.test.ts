@@ -1194,9 +1194,16 @@ describe('saved 3D scan continuation', () => {
       occupancyBridgeEvidenceTruncated: true,
     });
 
+    /* the extension saw the base's first OCCUPIED cell from more directions, and its second from fewer: the larger count stays */
+    base.occupiedSurfaceHitViews = Array.from({ length: occupied.length / 3 }, () => 2);
+    extension.occupiedSurfacePositions = occupied.slice(0, 6);
+    extension.occupiedSurfaceVoxelCount = 2;
+    extension.occupiedSurfaceHitViews = [4, 1];
+
     const result = registerAndMergeScanContinuation(base, extension);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    expect(result.snapshot.occupiedSurfaceHitViews).toEqual([4, 2, 2, 2]);
     expect(result.snapshot.knownFreeVoxelCount).toBe(4);
     expect(result.snapshot.occupiedSurfaceVoxelCount).toBe(4);
     expect(result.snapshot.unknownCandidateVoxelCount).toBe(result.snapshot.unknownCandidatePositions.length / 3);

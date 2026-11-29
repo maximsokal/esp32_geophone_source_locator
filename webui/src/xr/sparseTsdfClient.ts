@@ -9,7 +9,7 @@ import { MeshReconstructionPreflightClient } from './meshReconstructionPreflight
 import { optionalMonocularPrior } from './monocularPriorRuntime';
 import { ParallelDirectionalTsdfClient } from './parallelDirectionalTsdfClient';
 import SparseTsdfWorker from './sparseTsdf.worker?worker&inline';
-import type { SparseTsdfMesh } from './sparseTsdf';
+import type { ReconstructionMethod, SparseTsdfMesh } from './sparseTsdf';
 
 export interface SparseTsdfReconstructInput {
   positions: Float32Array;
@@ -26,6 +26,7 @@ type WorkerReply = { requestId: number; epoch: number } & (
   | { type: 'result'; result: SparseTsdfMesh }
   | { type: 'display-result'; display: NonNullable<SparseTsdfMesh['display']> }
   | { type: 'display-error'; error: string }
+  | { type: 'error'; error: string }
 );
 
 interface Pending {
@@ -38,6 +39,8 @@ interface Pending {
 export interface SparseTsdfReconstructOptions {
   postScanWorkerBudget?: number;
   allowOptionalAi?: boolean;
+  /** The TSDF (also when absent) or the low-poly Surface Nets, which is drawn as it is. */
+  method?: ReconstructionMethod;
   /** Asks for the drawn copy too (result.display). The arrays are handed over to the worker: pass copies. */
   displayEvidence?: DisplayEvidence;
 }
@@ -186,7 +189,8 @@ export class SparseTsdfMeshClient {
     const reconstruction = this.reconstructMesh(input, options);
     const generation = this.generation;                        /* taken after the call: it has just started this request's generation */
     const mesh = await reconstruction;
-    if (options.displayEvidence === undefined || mesh.trianglePositions.length === 0) return mesh;
+    /* the drawn copy of the TSDF closes small holes; the low-poly mesh leaves every border as measured and is already light */
+    if (options.displayEvidence === undefined || mesh.trianglePositions.length === 0 || options.method === 'surface-nets') return mesh;
     return this.withDisplayCopy(mesh, options.displayEvidence, generation);
   }
 
@@ -271,7 +275,8 @@ export class SparseTsdfMeshClient {
         roundTripMs: Number(physicalPreflightElapsed.toFixed(1)),
       });
       void clientDiagnostics.flush();
-      return deferredMesh(physicalInput, physicalPreflight, physicalPreflightElapsed);
+      const deferred = deferredMesh(physicalInput, physicalPreflight, physicalPreflightElapsed);
+      return options.method === 'surface-nets' ? { ...deferred, reconstructionMethod: 'surface-nets' } : deferred;
     }
 
     let reconstructionInput = physicalInput;
@@ -351,7 +356,8 @@ export class SparseTsdfMeshClient {
       throw new Error('Sparse TSDF reconstruction superseded during compute-budget negotiation.');
     }
     const postScanWorkerBudget = options.postScanWorkerBudget ?? computeProfile.postScanWorkerBudget;
-    if (postScanWorkerBudget >= 2) {
+    const lowPoly = options.method === 'surface-nets';
+    if (!lowPoly && postScanWorkerBudget >= 2) {
       clientDiagnostics.info('SCAN_TSDF_MULTI_CORE_ENABLED', {
         postScanWorkerBudget,
         logicalProcessors: computeProfile.reportedLogicalProcessors,
@@ -384,7 +390,9 @@ export class SparseTsdfMeshClient {
       freeSpaceVoxelSizeMeters: reconstructionInput.freeSpaceVoxelSizeMeters,
       maxInputPoints: reconstructionInput.maxInputPoints,
       maxTriangles: reconstructionInput.maxTriangles,
+      ...(lowPoly ? { method: options.method } : {}),
     }), transfer);
+    if (reply.type === 'error') throw new Error(reply.error);
     if (reply.type !== 'result') throw new Error('Sparse TSDF worker answered a reconstruction with something else.');
     return reply.result;
   }
@@ -439,7 +447,7 @@ export class SparseTsdfMeshClient {
     const message = event.data;
     const pending = this.pending;
     if (
-      pending === null || (message?.type !== 'result' && message?.type !== 'display-result' && message?.type !== 'display-error') ||
+      pending === null || (message?.type !== 'result' && message?.type !== 'display-result' && message?.type !== 'display-error' && message?.type !== 'error') ||
       message.requestId !== pending.id || message.epoch !== pending.epoch || message.epoch !== this.epoch
     ) return;
     this.pending = null;

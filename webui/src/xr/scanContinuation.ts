@@ -1239,6 +1239,24 @@ function mapToPositions(map: ReadonlyMap<string, readonly [number, number, numbe
   return result;
 }
 
+/** The larger of the two independent-view counts of every merged OCCUPIED cell: two sessions may have looked from the same places. */
+function mergedHitViews(
+  occupied: ReadonlyMap<string, unknown>,
+  sides: readonly { positions: Float32Array; views: readonly number[] | undefined }[],
+  voxelSize: number,
+): number[] | undefined {
+  if (sides.every((side) => side.views === undefined)) return undefined;
+  const best = new Map<string, number>();
+  for (const side of sides) {
+    for (let index = 0; index < pointCount(side.positions); index += 1) {
+      const offset = index * 3;
+      const key = voxelKey(side.positions[offset], side.positions[offset + 1], side.positions[offset + 2], voxelSize);
+      best.set(key, Math.max(best.get(key) ?? 0, side.views?.[index] ?? 0));
+    }
+  }
+  return Array.from(occupied.keys(), (key) => best.get(key) ?? 0);
+}
+
 function mergeOccupancy(
   base: ScanPointCloudSnapshot,
   extension: ScanPointCloudSnapshot,
@@ -1247,6 +1265,7 @@ function mergeOccupancy(
 ): {
   freeAirPositions: Float32Array;
   occupiedSurfacePositions: Float32Array;
+  occupiedSurfaceHitViews: number[] | undefined;
   unknownCandidatePositions: Float32Array;
   occupancyVoxelSizeMeters: number;
 } | null {
@@ -1254,7 +1273,12 @@ function mergeOccupancy(
   const voxel = fineOccupancyVoxelSize(base);
   if (Math.abs(voxel - fineOccupancyVoxelSize(extension)) > 1e-6) return null;
   const occupied = positionsMap(base.occupiedSurfacePositions, voxel);
-  for (const [key, point] of positionsMap(transformPositions(extension.occupiedSurfacePositions, transform), voxel)) occupied.set(key, point);
+  const extensionOccupied = transformPositions(extension.occupiedSurfacePositions, transform);
+  for (const [key, point] of positionsMap(extensionOccupied, voxel)) occupied.set(key, point);
+  const occupiedSurfaceHitViews = mergedHitViews(occupied, [
+    { positions: base.occupiedSurfacePositions, views: base.occupiedSurfaceHitViews },
+    { positions: extensionOccupied, views: extension.occupiedSurfaceHitViews },
+  ], voxel);
   const free = positionsMap(base.freeAirPositions, voxel);
   for (const [key, point] of positionsMap(transformPositions(extension.freeAirPositions, transform), voxel)) {
     if (!occupied.has(key)) free.set(key, point);
@@ -1268,6 +1292,7 @@ function mergeOccupancy(
   return {
     freeAirPositions: mapToPositions(free),
     occupiedSurfacePositions: mapToPositions(occupied),
+    occupiedSurfaceHitViews,
     unknownCandidatePositions: unknown.unknownCandidatePositions,
     occupancyVoxelSizeMeters: unknown.occupancyVoxelSizeMeters,
   };
@@ -1763,6 +1788,7 @@ export function registerAndMergeScanContinuation(
     readyCoverageCellCount: base.readyCoverageCellCount + extension.readyCoverageCellCount,
     freeAirPositions: occupancy.freeAirPositions,
     occupiedSurfacePositions: occupancy.occupiedSurfacePositions,
+    occupiedSurfaceHitViews: occupancy.occupiedSurfaceHitViews,
     unknownCandidatePositions: occupancy.unknownCandidatePositions,
     occupancyVoxelSizeMeters: occupancy.occupancyVoxelSizeMeters,
     knownFreeVoxelCount: pointCount(occupancy.freeAirPositions),

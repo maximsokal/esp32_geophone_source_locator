@@ -2,6 +2,7 @@ import {
   classifyDepthNeighbourhood,
   clamp01,
   lowDiscrepancySample2D,
+  registerIndependentView,
 } from './surfelEvidence';
 
 export type OccupancyPoint = readonly [number, number, number];
@@ -83,6 +84,11 @@ export interface OccupancySnapshot {
   occupancyFineVoxelSizeMeters?: number;
   /** Evidence updates discarded because the cell budget was exhausted. */
   occupancyDroppedCellUpdates?: number;
+  /**
+   * One entry per occupiedSurfacePositions cell: how many depth hits came from camera directions at least 8 degrees
+   * apart (counted up to 4). Absent in scans saved before the field.
+   */
+  occupiedSurfaceHitViews?: number[];
 }
 
 /**
@@ -104,6 +110,9 @@ interface OccupancyCell {
   missKeyframes: number;
   lastHitKeyframe: number;
   lastMissKeyframe: number;
+  /** Packed camera directions of the independent hits (surfelEvidence.registerIndependentView). */
+  hitViewCodes: number;
+  hitViewCount: number;
 }
 
 const DEFAULT_VOXEL_SIZE_METERS = 0.18;
@@ -479,7 +488,10 @@ export class SparseOccupancyGrid {
     // win over free-ray evidence within that frame.
     for (const key of occupiedKeys.keys()) freeKeys.delete(key);
     for (const [key, weight] of freeKeys) this.updateCell(key, false, weight, context.keyframeId);
-    for (const [key, weight] of occupiedKeys) this.updateCell(key, true, weight, context.keyframeId);
+    for (const [key, weight] of occupiedKeys) {
+      this.updateCell(key, true, weight, context.keyframeId);
+      this.registerHitView(key, context.cameraProjectPosition);
+    }
     this.lastIntegratedKeyframe = context.keyframeId;
 
     return {
@@ -545,6 +557,7 @@ export class SparseOccupancyGrid {
     const occupiedSurfacePositions = new Float32Array(occupiedSurfaceVoxelCount * 3);
     writeVoxelCenters(this.freeCellKeys, this.voxelSizeMeters, freeAirPositions);
     writeVoxelCenters(this.occupiedCellKeys, this.voxelSizeMeters, occupiedSurfacePositions);
+    const occupiedSurfaceHitViews = Array.from(this.occupiedCellKeys, (key) => this.cells.get(key)!.hitViewCount);
     const saturation = {
       occupancyCellsSaturated: this.droppedCellUpdates > 0,
       occupancyDroppedCellUpdates: this.droppedCellUpdates,
@@ -563,9 +576,20 @@ export class SparseOccupancyGrid {
       unknownCandidateVoxelCount: unknown.unknownCandidateVoxelCount,
       freeAirPositions,
       occupiedSurfacePositions,
+      occupiedSurfaceHitViews,
       unknownCandidatePositions: unknown.unknownCandidatePositions,
       ...saturation,
     };
+  }
+
+  private registerHitView(key: string, camera: OccupancyPoint): void {
+    const cell = this.cells.get(key);
+    if (cell === undefined) return;                       /* dropped by the cell budget */
+    const center = voxelCenterFromKey(key, this.voxelSizeMeters);
+    const update = registerIndependentView(cell.hitViewCodes, cell.hitViewCount,
+      [camera[0] - center[0], camera[1] - center[1], camera[2] - center[2]]);
+    cell.hitViewCodes = update.packed;
+    cell.hitViewCount = update.count;
   }
 
   private classifyCell(cell: OccupancyCell | undefined): OccupancyState {
@@ -596,6 +620,8 @@ export class SparseOccupancyGrid {
         missKeyframes: 0,
         lastHitKeyframe: -1,
         lastMissKeyframe: -1,
+        hitViewCodes: 0,
+        hitViewCount: 0,
       };
       this.cells.set(key, cell);
     }

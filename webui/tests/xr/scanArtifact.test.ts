@@ -97,6 +97,19 @@ describe('3D scan artifact', () => {
     expect(restored.bounds).toEqual(original.bounds);
   });
 
+  it('keeps the independent hit views of the OCCUPIED cells in the metadata, and refuses a table that does not match them', () => {
+    const encoded = encodeScanArtifact({ ...snapshot(), occupiedSurfaceHitViews: [3] });
+    const headerLength = new DataView(encoded.buffer).getUint32(8, true);
+    const header = JSON.parse(new TextDecoder().decode(encoded.subarray(20, 20 + headerLength)));
+    expect(header.metadata.occupiedSurfaceHitViews).toEqual([3]);
+    expect(Object.keys(header.lengths)).not.toContain('occupiedSurfaceHitViews');
+    expect(decodeScanArtifact(encoded).occupiedSurfaceHitViews).toEqual([3]);
+    expect(decodeScanArtifact(encodeScanArtifact(snapshot())).occupiedSurfaceHitViews).toBeUndefined();
+    for (const bad of [[], [1, 2], [-1], [1.5], [256]]) {
+      expect(() => encodeScanArtifact({ ...snapshot(), occupiedSurfaceHitViews: bad })).toThrow(/occupiedSurfaceHitViews/);
+    }
+  });
+
   it('stores normalConfidence in the binary table and restores it as a bounded Float32Array', () => {
     const encoded = encodeScanArtifact(snapshot());
     const headerLength = new DataView(encoded.buffer).getUint32(8, true);

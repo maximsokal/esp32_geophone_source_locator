@@ -130,6 +130,22 @@ describe('OctoMap-style free / occupied / unknown evidence', () => {
     expect(noCandidates.unknownCandidateVoxelCount).toBe(noEnvelope.unknownCandidateVoxelCount);
   });
 
+  it('counts the hits of a cell from camera directions at least 8 degrees apart, not the repeated ones', () => {
+    /* a wall at x = 0..: the camera looks along -Z from (x, 0, 0); in the project frame the wall is at y = 1.5 */
+    const hitViews = (cameraX: readonly number[]) => {
+      const grid = new SparseOccupancyGrid();
+      cameraX.forEach((x, index) => grid.integrateDepthFrame(flatDepth(), translatedView(x), context(index + 1, true, [x, 0, 0])));
+      const snapshot = grid.snapshot(null);
+      expect(snapshot.occupiedSurfaceHitViews).toHaveLength(snapshot.occupiedSurfaceVoxelCount);
+      expect(snapshot.occupiedSurfaceVoxelCount).toBeGreaterThan(0);
+      return Math.max(...snapshot.occupiedSurfaceHitViews!);
+    };
+    /* the same place eight times: still one direction */
+    expect(hitViews([0, 0, 0, 0, 0, 0, 0, 0])).toBe(1);
+    /* places 0.6 m apart see a cell 1.5 m away from directions about 20 degrees apart */
+    expect(hitViews([0, 0, 0.6, 0.6, -0.6, -0.6])).toBeGreaterThanOrEqual(3);
+  });
+
   it('does not let polish frames alter occupancy', () => {
     const grid = new SparseOccupancyGrid();
     const result = grid.integrateDepthFrame(flatDepth(), view, context(1, false));

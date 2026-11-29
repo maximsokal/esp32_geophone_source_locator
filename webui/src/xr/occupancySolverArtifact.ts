@@ -50,12 +50,22 @@ function assertOrderedEnvelope(min: readonly number[], max: readonly number[]): 
 const INT16_MIN = -32768;
 const INT16_MAX = 32767;
 /*
- * The smallest voxel the ESP32 source calculation receives. The search targets a source within about 2 cubic metres
- * (a cube of ~1.26 m): 0.25 m cells still split that into five per axis, while the phone's finer evidence (0.18 m by
- * default) would only multiply the cells the device parses and looks up per candidate. The phone keeps its fine grid
- * for display; only the solver artifact is coarsened (see coarsenOccupancyForSolver).
+ * The ESP32 receives the phone's own FREE/OCCUPIED grid (0.18 m by default): re-gridding it to 0.25 m inflated the
+ * occupied volume about 1.5 times and moved cells away from the measurement. A whole session holds at most 50,000
+ * cells (300 KB of payload), so the grid fits MAX_OCCUPANCY_ARTIFACT_BYTES. Only a scan grown beyond that by several
+ * Continues is re-gridded to this size (see coarsenOccupancyForSolver).
  */
-export const OCCUPANCY_SOLVER_MIN_VOXEL_SIZE_METERS = 0.25;
+export const OCCUPANCY_SOLVER_COARSE_VOXEL_SIZE_METERS = 0.25;
+/** Room kept in the byte budget for the JSON header and the registration. */
+const OCCUPANCY_HEADER_RESERVE_BYTES = 4096;
+
+/*
+ * An OCCUPIED cell is sent only when something else supports it: a stable measured surface point within this distance of
+ * the cell, or depth hits from this many camera directions at least 8 degrees apart. A surface point needs 2 such views;
+ * a cell with no surface needs one more. A rejected cell becomes UNKNOWN, never FREE. The saved scan keeps every cell.
+ */
+export const OCCUPANCY_SURFACE_SUPPORT_METERS = 0.25;
+export const OCCUPANCY_MIN_INDEPENDENT_HIT_VIEWS = 3;
 
 export interface OccupancyRegistration {
   /** Omitted only by legacy in-memory callers; those matrices are local-floor. */
@@ -351,17 +361,100 @@ function cellSet(positions: Float32Array, size: number): Set<string> {
   return result;
 }
 
+type SurfaceSupportSnapshot = OccupancyGridSnapshot & Pick<ScanPointCloudSnapshot, 'positions' | 'pointCount' | 'occupiedSurfaceHitViews'>;
+
+export interface CorroboratedOccupancy {
+  /** Centres of the OCCUPIED cells that are sent, on the fine grid. */
+  positions: Float32Array;
+  keptBySurface: number;
+  keptByViews: number;
+  /** Cells that become UNKNOWN. */
+  dropped: number;
+}
+
+/** The OCCUPIED cells that something besides their own hit count supports (see OCCUPANCY_SURFACE_SUPPORT_METERS). */
+export function corroboratedOccupiedPositions(snapshot: Pick<SurfaceSupportSnapshot,
+  'occupiedSurfacePositions' | 'occupiedSurfaceHitViews' | 'positions' | 'pointCount' |
+  'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters'>): CorroboratedOccupancy {
+  const fine = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
+  const occupied = snapshot.occupiedSurfacePositions;
+  if (!(fine > 0)) throw new Error('Invalid occupancy voxel size.');
+  const bucketSize = OCCUPANCY_SURFACE_SUPPORT_METERS + fine / 2;
+  const buckets = new Map<string, number[]>();
+  const surface = snapshot.positions;
+  const surfaceCount = Math.min(snapshot.pointCount, Math.floor(surface.length / 3));
+  for (let point = 0; point < surfaceCount; point += 1) {
+    const key = cellKey(Math.floor(surface[point * 3] / bucketSize), Math.floor(surface[point * 3 + 1] / bucketSize),
+      Math.floor(surface[point * 3 + 2] / bucketSize));
+    const bucket = buckets.get(key);
+    if (bucket === undefined) buckets.set(key, [point]); else bucket.push(point);
+  }
+  const limit = OCCUPANCY_SURFACE_SUPPORT_METERS * OCCUPANCY_SURFACE_SUPPORT_METERS + 1e-9;
+  /* distance from the CELL (a box), not from its centre, to the measured point */
+  const nearSurface = (offset: number): boolean => {
+    const base = [0, 1, 2].map((axis) => Math.floor(occupied[offset + axis] / bucketSize));
+    for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) for (let dz = -1; dz <= 1; dz += 1) {
+      for (const point of buckets.get(cellKey(base[0] + dx, base[1] + dy, base[2] + dz)) ?? []) {
+        let squared = 0;
+        for (let axis = 0; axis < 3; axis += 1) {
+          const outside = Math.max(0, Math.abs(surface[point * 3 + axis] - occupied[offset + axis]) - fine / 2);
+          squared += outside * outside;
+        }
+        if (squared <= limit) return true;
+      }
+    }
+    return false;
+  };
+  const kept: number[] = [];
+  let keptBySurface = 0, keptByViews = 0, dropped = 0;
+  for (let cell = 0; cell * 3 + 2 < occupied.length; cell += 1) {
+    if (nearSurface(cell * 3)) keptBySurface += 1;
+    else if ((snapshot.occupiedSurfaceHitViews?.[cell] ?? 0) >= OCCUPANCY_MIN_INDEPENDENT_HIT_VIEWS) keptByViews += 1;
+    else { dropped += 1; continue; }
+    kept.push(occupied[cell * 3], occupied[cell * 3 + 1], occupied[cell * 3 + 2]);
+  }
+  return { positions: new Float32Array(kept), keptBySurface, keptByViews, dropped };
+}
+
+/** Volume that every cell of a `targetSize` grid shares with the fine cells at `positions`. */
+function overlapVolumes(positions: Float32Array, fine: number, targetSize: number): Map<string, number> {
+  const volumes = new Map<string, number>();
+  const epsilon = fine * 1e-6;
+  for (let offset = 0; offset + 2 < positions.length; offset += 3) {
+    const low = [0, 1, 2].map((axis) => (Math.floor(positions[offset + axis] / fine)) * fine);
+    const first = low.map((value) => Math.floor((value + epsilon) / targetSize));
+    const last = low.map((value) => Math.floor((value + fine - epsilon) / targetSize));
+    for (let ix = first[0]; ix <= last[0]; ix += 1) for (let iy = first[1]; iy <= last[1]; iy += 1) for (let iz = first[2]; iz <= last[2]; iz += 1) {
+      let volume = 1;
+      [ix, iy, iz].forEach((cell, axis) => {
+        volume *= Math.min(low[axis] + fine, (cell + 1) * targetSize) - Math.max(low[axis], cell * targetSize);
+      });
+      const key = cellKey(ix, iy, iz);
+      volumes.set(key, (volumes.get(key) ?? 0) + volume);
+    }
+  }
+  return volumes;
+}
+
 /*
  * Re-grids the FREE / OCCUPIED evidence at `targetSize` without ever inventing empty space: FREE excludes source
  * candidates on the ESP32, so a coarse cell is FREE only when every fine cell overlapping it was observed FREE (and none
- * of them is OCCUPIED). A coarse cell holding any OCCUPIED fine centre is OCCUPIED; every other cell stays UNKNOWN,
- * which the device never treats as empty. Fine and coarse grids need not nest (0.18 m into 0.25 m).
+ * of them is OCCUPIED). OCCUPIED follows the exact overlap of the cells, not their centres: a coarse cell is OCCUPIED
+ * when fine OCCUPIED cells overlap it and either a measured surface point lies in it (a thin surface stays) or they
+ * fill no less of it than fine FREE cells do. Every other cell stays UNKNOWN, which the device never treats as empty.
  */
-export function coarsenOccupancyForSolver<T extends OccupancyGridSnapshot>(snapshot: T, targetSize = OCCUPANCY_SOLVER_MIN_VOXEL_SIZE_METERS): T {
+export function coarsenOccupancyForSolver<T extends OccupancyGridSnapshot & Partial<Pick<ScanPointCloudSnapshot, 'positions' | 'pointCount'>>>(
+  snapshot: T, targetSize = OCCUPANCY_SOLVER_COARSE_VOXEL_SIZE_METERS): T {
   const fine = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
   if (!(fine > 0) || !(targetSize > 0) || fine >= targetSize) return snapshot;
   const fineFree = cellSet(snapshot.freeAirPositions, fine);
-  const coarseOccupied = cellSet(snapshot.occupiedSurfacePositions, targetSize);
+  const occupiedOverlap = overlapVolumes(snapshot.occupiedSurfacePositions, fine, targetSize);
+  const freeOverlap = overlapVolumes(snapshot.freeAirPositions, fine, targetSize);
+  const surfaceCells = cellSet((snapshot.positions ?? new Float32Array(0)).subarray(0, (snapshot.pointCount ?? 0) * 3), targetSize);
+  const coarseOccupied = new Set<string>();
+  for (const [key, volume] of occupiedOverlap) {
+    if (surfaceCells.has(key) || volume >= (freeOverlap.get(key) ?? 0) * (1 - 1e-6)) coarseOccupied.add(key);
+  }
   const candidates = cellSet(snapshot.freeAirPositions, targetSize);
   const epsilon = fine * 1e-6;
   const free: number[] = [];
@@ -395,20 +488,30 @@ export function coarsenOccupancyForSolver<T extends OccupancyGridSnapshot>(snaps
 }
 
 /**
+ * The grid the ESP32 receives: the corroborated OCCUPIED cells and all measured FREE cells on the phone's own grid,
+ * re-gridded only when that grid does not fit `maxBytes`.
+ */
+export function deriveSolverOccupancy<T extends SurfaceSupportSnapshot>(snapshot: T, maxBytes = MAX_OCCUPANCY_ARTIFACT_BYTES): T {
+  const corroborated: T = { ...snapshot, occupiedSurfacePositions: corroboratedOccupiedPositions(snapshot).positions };
+  const payloadBytes = (corroborated.freeAirPositions.length + corroborated.occupiedSurfacePositions.length) * Int16Array.BYTES_PER_ELEMENT;
+  return payloadBytes + OCCUPANCY_HEADER_RESERVE_BYTES <= maxBytes ? corroborated : coarsenOccupancyForSolver(corroborated);
+}
+
+/**
  * MAX-162: the compact occupancy saved beside a session's scan, bound to
  * exactly that scan by its CRC. Until an AprilTag sensor<->scan
  * registration exists (MAX-145) `registration` stays null and the ESP32
  * keeps the constraint disabled (fail closed).
  */
 export function buildSessionOccupancyArtifact(
-  snapshot: Parameters<typeof encodeOccupancySolverArtifact>[0],
+  snapshot: SurfaceSupportSnapshot,
   scanArtifact: Uint8Array | ScanIdentity,
   createdAtMs: number,
   registration: OccupancyRegistration | null = null,
   identity?: ScanIdentity,
 ): Uint8Array {
   const scanIdentity = scanArtifact instanceof Uint8Array ? identity ?? createScanIdentity(scanArtifact) : scanArtifact;
-  return encodeOccupancySolverArtifact(coarsenOccupancyForSolver(snapshot), {
+  return encodeOccupancySolverArtifact(deriveSolverOccupancy(snapshot), {
     frameId: scanIdentity.frameId,
     createdAtMs,
     registration,

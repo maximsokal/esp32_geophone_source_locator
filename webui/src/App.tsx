@@ -21,6 +21,7 @@ import {
 } from './api/deviceApi';
 import type { LocalizationRunListing, LocalizationSessionGeometry } from './api/deviceApi';
 import type { DeviceStatus } from './domain/device';
+import { readReconstructionMethod, writeReconstructionMethod } from './xr/reconstructionMethodSetting';
 import { buildSessionOccupancyArtifact, decodeOccupancySolverArtifact, type DecodedOccupancyArtifact } from './xr/occupancySolverArtifact';
 import { buildVoxelPreviewArtifact, decodeVoxelPreviewArtifact } from './xr/voxelPreview';
 import { decodeRegistrationArtifact, encodeRegistrationArtifact, toOccupancyRegistration, type RegistrationArtifact } from './xr/fiducial/registrationArtifact';
@@ -344,6 +345,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
   const [display, setDisplay] = useState<ScanDisplayOptions>(() => displayForScanMode('quality'));
   const [scanMode, setScanMode] = useState<ScanMode | null>('quality');
   const [meshWireframe, setMeshWireframe] = useState(false);
+  const [meshMethod, setMeshMethod] = useState(() => readReconstructionMethod());
   const [viewCommand] = useState<ViewCommand>({
     preset: 'perspective',
     sequence: 0,
@@ -1699,6 +1701,16 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
             <button type="button" aria-pressed={display.dimensions} onClick={() => toggleDisplay('dimensions')}>{t('scan.layer.dimensions')}</button>
             <button type="button" aria-pressed={meshWireframe} disabled={!display.mesh} onClick={() => { setMeshWireframe(!meshWireframe); clientDiagnostics.info('SCAN_RESULT_LAYER_TOGGLE', { layer: 'wireframe', enabled: !meshWireframe }); }}>{t('scan.layer.wireframe')}</button>
           </div>
+
+          <div className="scan-toolbar-group" role="group" aria-label={t('scan.mesh_method.label')}>
+            {(['surface-nets', 'tsdf'] as const).map((method) => (
+              <button type="button" key={method} aria-pressed={meshMethod === method} onClick={() => {
+                setMeshMethod(method);
+                writeReconstructionMethod(method);
+                clientDiagnostics.info('SCAN_MESH_METHOD', { method });
+              }}>{t('scan.mesh_method.label')}: {t(method === 'tsdf' ? 'scan.mesh_method.tsdf' : 'scan.mesh_method.low_poly')}</button>
+            ))}
+          </div>
           </details>
         </section>
       )}
@@ -1764,6 +1776,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
                 snapshot={scanSnapshot}
                 onMeshReady={keepReferenceMesh}
                 meshWireframe={meshWireframe}
+                meshMethod={meshMethod}
                 viewCommand={viewCommand}
                 display={display}
                 mode={scanMode}

@@ -102,5 +102,7 @@ describe('post-scan TSDF mesh cache (issue #43 and TASK 06: no second reconstruc
   it('keys the settings by what changes the geometry only', () => {
     expect(tsdfSettingsKey({ allowOptionalAi: false })).toBe('baseline');
     expect(tsdfSettingsKey({ allowOptionalAi: true })).toBe('optional-ai');
+    expect(tsdfSettingsKey({ allowOptionalAi: false, method: 'tsdf' })).toBe('baseline');
+    expect(tsdfSettingsKey({ allowOptionalAi: false, method: 'surface-nets' })).toBe('surface-nets/baseline');
   });
 });

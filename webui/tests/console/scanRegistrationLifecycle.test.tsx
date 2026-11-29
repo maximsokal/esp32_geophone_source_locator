@@ -114,7 +114,7 @@ afterEach(() => {
 /** A different scan (new generation) than scanBytes(). */
 function variantSnapshot() {
   const point: readonly [number, number, number] = [0.5, 0.2, 0.3];
-  return { ...makeValidScanSnapshot(), positions: new Float32Array(point), bounds: { min: point, max: point }, fullBounds: { min: point, max: point } };
+  return { ...makeValidScanSnapshot(), positions: new Float32Array(point), occupiedSurfacePositions: new Float32Array(point), bounds: { min: point, max: point }, fullBounds: { min: point, max: point } };
 }
 
 async function retryOccupancy(renderer: ReactTestRenderer): Promise<void> {

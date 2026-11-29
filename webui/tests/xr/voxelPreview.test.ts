@@ -30,6 +30,9 @@ function snapshot(cells: readonly (readonly [number, number, number])[], voxelSi
   const occupiedSurfacePositions = new Float32Array(cells.flatMap(([x, y, z]) => [x + 0.5, y + 0.5, z + 0.5]));
   return {
     occupiedSurfacePositions,
+    /* a measured surface point in every cell, so every cell is a supported one */
+    positions: occupiedSurfacePositions,
+    pointCount: cells.length,
     occupancyFineVoxelSizeMeters: voxelSize,
     occupancyVoxelSizeMeters: voxelSize,
   } as ScanPointCloudSnapshot;
@@ -137,7 +140,7 @@ describe('voxel preview grid and preview-v1/v2 format', () => {
   it('extends preview dimensions into candidate depth without adding occupied voxels and round-trips', () => {
     const occupiedSurfacePositions = new Float32Array([0.05, 0.05, 0.05, 0.05, 0.05, 0.15]);
     const surfaceOnly = {
-      ...snapshot([], 0.1), occupiedSurfacePositions,
+      ...snapshot([], 0.1), occupiedSurfacePositions, positions: occupiedSurfacePositions, pointCount: 2,
     } as unknown as Parameters<typeof buildVoxelPreviewGrid>[0];
     const candidate = {
       ...surfaceOnly,
@@ -171,6 +174,16 @@ describe('voxel preview grid and preview-v1/v2 format', () => {
     expect(grid.origin[2]).toBe(-65_534);
     expect(grid.candidateDepthClamped).toBe(true);
     expect(grid.indices).toHaveLength(1);
+  });
+
+  it('without a matching artifact draws only the OCCUPIED cells that a measured surface or three independent views support', () => {
+    const base = {
+      ...snapshot([], 0.18),
+      occupiedSurfacePositions: new Float32Array([0.09, 0.09, 0.09, 0.99, 0.09, 0.09, 1.71, 0.09, 0.09]),
+      positions: new Float32Array([0.09, 0.09, 0.09]), pointCount: 1,
+    } as unknown as Parameters<typeof buildVoxelPreviewGrid>[0];
+    expect(buildVoxelPreviewGrid(base, scanA).indices).toHaveLength(1);
+    expect(buildVoxelPreviewGrid({ ...base, occupiedSurfaceHitViews: [0, 3, 2] }, scanA).indices).toHaveLength(2);
   });
 
   it('doubles voxel size until the exact requested surface budget fits', () => {

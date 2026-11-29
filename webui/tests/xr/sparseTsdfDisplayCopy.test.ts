@@ -69,6 +69,34 @@ const SINGLE = { postScanWorkerBudget: 1, allowOptionalAi: false };
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+describe('the low-poly mesh from the reconstruction worker', () => {
+  it('is built there in one worker even on a multi-core budget, and gets no drawn copy (nothing closes its holes)', async () => {
+    const worker = await realWorker();
+    const mesh = await worker.client.reconstruct(wall(), { postScanWorkerBudget: 4, allowOptionalAi: false, method: 'surface-nets', displayEvidence: evidence() });
+    expect(mesh.reconstructionMethod).toBe('surface-nets');
+    expect(mesh.triangleCount).toBeGreaterThan(0);
+    expect(mesh.display).toBeUndefined();
+    expect(worker.types()).toEqual(['reset', 'reconstruct']);
+    expect(worker.posted[1].method).toBe('surface-nets');
+    worker.client.dispose();
+  });
+
+  it('answers a failed build with an error instead of leaving the request open', async () => {
+    const worker = await realWorker();
+    const broken = { ...wall(), normals: null as unknown as Float32Array };
+    await expect(worker.client.reconstruct(broken, { ...SINGLE, method: 'surface-nets' })).rejects.toThrow();
+    worker.client.dispose();
+  });
+
+  it('leaves the TSDF request as it was', async () => {
+    const worker = await realWorker();
+    const mesh = await worker.client.reconstruct(wall(), { ...SINGLE, method: 'tsdf' });
+    expect(mesh.reconstructionMethod).toBeUndefined();
+    expect(worker.posted[1]).not.toHaveProperty('method');
+    worker.client.dispose();
+  });
+});
+
 describe('the drawn copy comes from the reconstruction worker', () => {
   it('is built there after the reconstruction, thinner than it, and leaves the reconstruction as it is without a copy', async () => {
     const plain = await realWorker();

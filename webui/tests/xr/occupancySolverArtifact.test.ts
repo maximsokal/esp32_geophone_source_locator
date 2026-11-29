@@ -9,7 +9,9 @@ import {
   occupancyCrc32,
   buildSessionOccupancyArtifact,
   coarsenOccupancyForSolver,
-  OCCUPANCY_SOLVER_MIN_VOXEL_SIZE_METERS,
+  corroboratedOccupiedPositions,
+  deriveSolverOccupancy,
+  OCCUPANCY_SOLVER_COARSE_VOXEL_SIZE_METERS,
 } from '../../src/xr/occupancySolverArtifact';
 import { createProjectFrameRegistration, projectRegistrationSnapshot } from './support/projectFrameRegistration';
 
@@ -252,11 +254,15 @@ describe('compact occupancy solver artifact (MAX-162)', () => {
 });
 
 /*
- * The grid the ESP32 receives: never finer than 0.25 m (the source is searched within ~2 cubic metres), and coarsened
- * without inventing empty space -- FREE removes source candidates on the device, UNKNOWN never does.
+ * The grid the ESP32 receives: the phone's own grid, with only the corroborated OCCUPIED cells. It is re-gridded only
+ * when it does not fit the byte budget, and then without inventing empty space -- FREE removes source candidates on the
+ * device, UNKNOWN never does.
  */
 describe('solver occupancy grid for the ESP32', () => {
-  const fineSnapshot = (free: number[], occupied: number[], fine = 0.05) => ({
+  /* `surface`: stable measured points; by default one in every OCCUPIED cell */
+  const fineSnapshot = (free: number[], occupied: number[], fine = 0.05, surface: number[] = occupied) => ({
+    positions: new Float32Array(surface),
+    pointCount: surface.length / 3,
     freeAirPositions: new Float32Array(free),
     occupiedSurfacePositions: new Float32Array(occupied),
     occupancyEnvelopeBounds: { min: [-2, -2, -2] as [number, number, number], max: [2, 2, 2] as [number, number, number] },
@@ -287,16 +293,28 @@ describe('solver occupancy grid for the ESP32', () => {
     const full = block(0, 0, 0, 0.25, fine);                    /* cell (0,0,0): every fine cell FREE */
     const partial = block(0.25, 0, 0, 0.25, fine).slice(0, -3); /* cell (1,0,0): one fine cell never seen */
     const coarse = coarsenOccupancyForSolver(fineSnapshot([...full, ...partial], []));
-    expect(coarse.occupancyFineVoxelSizeMeters).toBe(OCCUPANCY_SOLVER_MIN_VOXEL_SIZE_METERS);
+    expect(coarse.occupancyFineVoxelSizeMeters).toBe(OCCUPANCY_SOLVER_COARSE_VOXEL_SIZE_METERS);
     expect([...cells(coarse.freeAirPositions, 0.25)]).toEqual(['0:0:0']);
   });
 
-  it('a cell holding any OCCUPIED evidence is OCCUPIED, never FREE', () => {
+  it('re-gridding: one OCCUPIED cell in a mostly FREE one gives UNKNOWN without a surface point, OCCUPIED with it, never FREE', () => {
     const fine = 0.05;
-    const free = block(0, 0, 0, 0.25, fine);
-    const coarse = coarsenOccupancyForSolver(fineSnapshot(free.slice(3), [0.025, 0.025, 0.025]));
+    const free = block(0, 0, 0, 0.25, fine).slice(3);
+    const bare = coarsenOccupancyForSolver(fineSnapshot(free, [0.025, 0.025, 0.025], fine, []));
+    expect(cells(bare.freeAirPositions, 0.25).size).toBe(0);
+    expect(cells(bare.occupiedSurfacePositions, 0.25).size).toBe(0);
+    const thin = coarsenOccupancyForSolver(fineSnapshot(free, [0.025, 0.025, 0.025]));
+    expect(cells(thin.freeAirPositions, 0.25).size).toBe(0);
+    expect([...cells(thin.occupiedSurfacePositions, 0.25)]).toEqual(['0:0:0']);
+  });
+
+  it('re-gridding follows the overlap of the cells, not their centres', () => {
+    /* fine cell 1 spans [0.18, 0.36): its centre 0.27 is in coarse cell 1, but 0.07 of its 0.18 lie in coarse cell 0,
+       where the measured surface (0.20) is. */
+    const occupied = [0.27, 0.09, 0.09];
+    const coarse = coarsenOccupancyForSolver(fineSnapshot([], occupied, 0.18, [0.2, 0.09, 0.09]));
+    expect([...cells(coarse.occupiedSurfacePositions, 0.25)].sort()).toEqual(['0:0:0', '1:0:0']);
     expect(cells(coarse.freeAirPositions, 0.25).size).toBe(0);
-    expect([...cells(coarse.occupiedSurfacePositions, 0.25)]).toEqual(['0:0:0']);
   });
 
   it('non-nesting 0.18 m evidence is FREE at 0.25 m only where every overlapping fine cell is FREE', () => {
@@ -322,13 +340,46 @@ describe('solver occupancy grid for the ESP32', () => {
     expect(coarsenOccupancyForSolver(snapshot)).toBe(snapshot);
   });
 
-  it('the session artifact carries 0.25 m voxels built from the phone fine 0.18 m evidence', () => {
+  it('the session artifact carries the phone 0.18 m grid: the same FREE cells and every supported OCCUPIED cell', () => {
     const fine = 0.18;
-    const snapshot = fineSnapshot(block(-0.36, -0.36, -0.36, 1.08, fine), [0.09, 0.09, -0.27], fine);
+    const free = block(-0.36, -0.36, -0.36, 1.08, fine);
+    const snapshot = fineSnapshot(free, [0.09, 0.09, -0.45], fine);
     const decoded = decodeOccupancySolverArtifact(buildSessionOccupancyArtifact(snapshot, new Uint8Array([1, 2, 3]), 1));
-    expect(decoded.header.voxel_size_m).toBe(0.25);
-    expect(decoded.header.free_count).toBeGreaterThan(0);
-    expect(decoded.header.occupied_count).toBe(1);
+    expect(decoded.header.voxel_size_m).toBe(0.18);
+    expect(decoded.header.free_count).toBe(free.length / 3);
+    expect(Array.from(decoded.occupied)).toEqual([0, 0, -3]);
+  });
+
+  it('a grid over the byte budget is re-gridded, and one inside it is not', () => {
+    const snapshot = fineSnapshot(block(-0.36, -0.36, -0.36, 1.08, 0.18), [], 0.18);
+    expect(deriveSolverOccupancy(snapshot, 1024 * 1024).occupancyFineVoxelSizeMeters).toBe(0.18);
+    expect(deriveSolverOccupancy(snapshot, 4096 + 6 * 216 - 1).occupancyFineVoxelSizeMeters).toBe(0.25);
+  });
+
+  it('an OCCUPIED cell farther than 25 cm from every stable point becomes UNKNOWN, unless three independent views hit it', () => {
+    /* cells span x [0, 0.18), [0.36, 0.54), [0.54, 0.72), [1.62, 1.80); the only stable point is at x = 0.01 */
+    const occupied = [0.09, 0.09, 0.09, 0.45, 0.09, 0.09, 0.63, 0.09, 0.09, 1.71, 0.09, 0.09];
+    const surface = [0.01, 0.09, 0.09];
+    const rows = (views?: number[]) => corroboratedOccupiedPositions({ ...fineSnapshot([], occupied, 0.18, surface), occupiedSurfaceHitViews: views });
+    expect(rows()).toMatchObject({ keptBySurface: 1, keptByViews: 0, dropped: 3 });
+    expect(rows([0, 3, 4, 2])).toMatchObject({ keptBySurface: 1, keptByViews: 2, dropped: 1 });
+    expect(rows([0, 2, 2, 2])).toMatchObject({ keptBySurface: 1, keptByViews: 0, dropped: 3 });
+  });
+
+  it('measures the 25 cm from the cell, not from its centre', () => {
+    const occupied = [0.45, 0.09, 0.09];                       /* cell spans x [0.36, 0.54) */
+    const at = (x: number) => corroboratedOccupiedPositions(fineSnapshot([], occupied, 0.18, [x, 0.09, 0.09])).keptBySurface;
+    expect(at(0.115)).toBe(1);                                 /* 0.245 from the cell, 0.335 from its centre */
+    expect(at(0.105)).toBe(0);                                 /* 0.255 from the cell */
+  });
+
+  it('dropping an unsupported OCCUPIED cell never adds a FREE cell, and the saved evidence is left as it was', () => {
+    const snapshot = fineSnapshot([0.27, 0.09, 0.09], [0.09, 0.09, 0.09, 1.71, 0.09, 0.09], 0.18, [0.09, 0.09, 0.09]);
+    const kept = Float32Array.from(snapshot.occupiedSurfacePositions);
+    const derived = deriveSolverOccupancy(snapshot);
+    expect(derived.freeAirPositions).toEqual(snapshot.freeAirPositions);
+    expect(derived.occupiedSurfacePositions).toHaveLength(3);
+    expect(snapshot.occupiedSurfacePositions).toEqual(kept);
   });
 });
 

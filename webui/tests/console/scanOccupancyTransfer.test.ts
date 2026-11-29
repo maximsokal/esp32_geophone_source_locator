@@ -163,9 +163,11 @@ async function startVirtualEsp32() {
   };
 }
 
-/* A small saved-scan snapshot: 0.18 m cells, two FREE, one OCCUPIED. */
+/* A small saved-scan snapshot: 0.18 m cells, two FREE, one OCCUPIED, with a measured surface point in it. */
 function scanSnapshot() {
   return {
+    positions: new Float32Array([0.09, 0.09, -0.09]),
+    pointCount: 1,
     freeAirPositions: new Float32Array([0.09, 0.09, 0.27, 0.27, 0.09, 0.27]),
     occupiedSurfacePositions: new Float32Array([0.09, 0.09, -0.09]),
     occupancyEnvelopeBounds: { min: [0, 0, -0.18] as [number, number, number], max: [0.36, 0.36, 0.36] as [number, number, number] },
@@ -210,13 +212,12 @@ describe('3D scan empty/filled sectors -> ESP32', () => {
         present: true, bytes: scan.byteLength, id: scanId, sourceId: null,
       });
 
-      // What the ESP32 holds decodes to the scan's sectors on the 0.25 m solver grid: two isolated 0.18 m FREE cells
-      // cannot prove any 0.25 m cell empty (FREE removes candidates), so none is FREE; the OCCUPIED one carries over.
+      // What the ESP32 holds decodes to the scan's sectors on the phone's own 0.18 m grid: both FREE cells and the OCCUPIED one.
       const stored = esp.files.get('OBJ_0003/sessions/S000002/occupancy-v1.bin');
       expect(stored).toBeDefined();
       const decoded = decodeOccupancySolverArtifact(stored as Uint8Array);
-      expect(decoded.header.voxel_size_m).toBe(0.25);
-      expect(Array.from(decoded.free)).toEqual([]);
+      expect(decoded.header.voxel_size_m).toBe(0.18);
+      expect(Array.from(decoded.free)).toEqual([0, 0, 1, 1, 0, 1]);
       expect(Array.from(decoded.occupied)).toEqual([0, 0, -1]);
       expect(decoded.header.below_surface_m).toBe(1.5);
       expect(decoded.header.frame_id).toBe(occupancyFrameIdForScan(scan));
