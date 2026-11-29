@@ -4985,7 +4985,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:PBS33B_2terminal_candidate"
 			(at 205.74 102.87 0)
 			(hide yes)
 			(show_name no)

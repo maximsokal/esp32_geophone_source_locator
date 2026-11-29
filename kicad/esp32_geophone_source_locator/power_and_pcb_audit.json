@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "status": "blocked_pending_physical_verification",
+  "auditBase": "30a0dda692aadeaef41e5068224070ced1b7e531",
+  "staticInventory": {
+    "visits": 12,
+    "uniquePhysicalRefs": 167,
+    "groups": {
+      "MAIN": 51,
+      "REMOTE_1": 29,
+      "REMOTE_2": 29,
+      "REMOTE_3": 29,
+      "REMOTE_4": 29
+    },
+    "boardFootprints": 96,
+    "boardPads": 0,
+    "catalogIdentical": true,
+    "errors": []
+  },
+  "blockers": [
+    {
+      "id": "PWR-01",
+      "severity": "critical",
+      "scope": "MAIN",
+      "observed": "CH1_power_sense_in/out only reach U21/R1; neither reaches UPS nor raw cells",
+      "required": "Identify actual battery-side shunt insertion and polarity; do not connect raw cells to regulated 5 V."
+    },
+    {
+      "id": "PWR-02",
+      "severity": "critical",
+      "scope": "MAIN",
+      "observed": "CH2+ SYS_5V_SW and CH2- ESP32_5V; CH3+ FILTER_5V_in and CH3- AD7606_5V, while firmware negates both channels",
+      "required": "Verify physical polarity and adjust schematic or firmware only with measurement."
+    },
+    {
+      "id": "PWR-03",
+      "severity": "critical",
+      "scope": "REMOTE_1..4",
+      "observed": "RJ45 legacy pin1 GND vs present 5V; pin2 legacy 3V3 vs remote NC; power/ground hierarchy not connected",
+      "required": "Confirm actual harness pinout and continuity before adding 5V/GND hierarchy."
+    },
+    {
+      "id": "PWR-04",
+      "severity": "critical",
+      "scope": "MAIN XIAO",
+      "observed": "U307 VBUS and 3V3 have separate pending labels; supply source unconfirmed",
+      "required": "Confirm supply input and prevent backfeeding from ESP32 I2C."
+    },
+    {
+      "id": "PWR-05",
+      "severity": "critical",
+      "scope": "PocketBeagle",
+      "observed": "Separate USB-C supply; common signal GND; final switch/isolation circuit TBD",
+      "required": "Confirm final power ownership, power budget and shutdown isolation before joining supply rails."
+    },
+    {
+      "id": "PWR-06",
+      "severity": "high",
+      "scope": "UPS/INA",
+      "observed": "Cell orientation/topology and INA channel independence, VPU and A0 unverified",
+      "required": "Verify physical modules; no fabrication or energizing based on candidates."
+    },
+    {
+      "id": "PCB-01",
+      "severity": "high",
+      "scope": "PCB",
+      "observed": "Electrical board byte-identical to 96-footprint padless mechanical catalog",
+      "required": "Import actual KiCad netlist, separate MAIN and REMOTE physical board scopes, compare references and pin nets."
+    }
+  ],
+  "confirmedPaths": [
+    [
+      "U308:1",
+      "UPS_5V_OUT",
+      "U302:VIN"
+    ],
+    [
+      "U302:VOUT",
+      "SYS_5V_SW",
+      "U21:CH2+",
+      "U304:VIN+"
+    ],
+    [
+      "U21:CH2-",
+      "ESP32_5V",
+      "U22:5V",
+      "U303:VCC"
+    ],
+    [
+      "U304:VOUT+",
+      "FILTER_5V_in",
+      "U21:CH3+"
+    ],
+    [
+      "U21:CH3-",
+      "AD7606_5V",
+      "U4:VI"
+    ],
+    [
+      "U4:VO",
+      "AD7606_VIO"
+    ],
+    [
+      "U301:14",
+      "REMOTE_5V"
+    ],
+    [
+      "U301:12",
+      "REMOTE_3V3",
+      "U18:3V3",
+      "U120:VCC"
+    ]
+  ],
+  "policy": "No physical power rewiring in this audit. No fabrication, routing or energization until critical blockers are resolved.",
+  "currentPlacementSeed": {
+    "status": "placement_seed_not_electrically_synchronized",
+    "footprints": 167,
+    "pads": 900,
+    "netsAssigned": 0,
+    "inventory": "pcb_assembly_inventory.json",
+    "catalogCopy": false
+  },
+  "nativeNetImport": {
+    "status": "tool_added_native_export_not_run",
+    "script": "import_electrical_nets.py",
+    "outputPolicy": "new preview only",
+    "blockedBy": "native KiCad 10 CLI unavailable in current execution environment"
+  }
+}

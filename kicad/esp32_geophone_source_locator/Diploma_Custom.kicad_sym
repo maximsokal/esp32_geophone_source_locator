@@ -7723,4 +7723,133 @@
 
 	(symbol "AOC940_UPS_Module" (pin_numbers (hide yes)) (pin_names (offset 0) (hide yes)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "U" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Value" "AOC940 UPS 5V" (at 0 -7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:AOC940_UPS_6contact_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Integrated charger and boost module; holder contact mapping and land geometry provisional" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "AOC940_UPS_Module_0_1" (rectangle (start -7.62 3.81) (end 7.62 -3.81) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "AOC940_UPS_Module_1_1" (pin passive line (at 0 5.08 270) (length 1.27) (name "OUT_5V" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at 0 -5.08 90) (length 1.27) (name "OUT_GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 3.81 180) (length 2.54) (name "B1+" (effects (font (size 1.02 1.02)))) (number "B1+" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 1.27 180) (length 2.54) (name "B1-" (effects (font (size 1.02 1.02)))) (number "B1-" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 -1.27 180) (length 2.54) (name "B2+" (effects (font (size 1.02 1.02)))) (number "B2+" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 -3.81 180) (length 2.54) (name "B2-" (effects (font (size 1.02 1.02)))) (number "B2-" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
 (symbol "EVE_INR18650_30P_Cell" (pin_numbers (hide yes)) (pin_names (offset 0) (hide yes)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "BT" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Value" "EVE INR18650 30P" (at 0 -7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Removable Li-ion cell; contact envelope only, not a solder land pattern" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "EVE_INR18650_30P_Cell_0_1" (polyline (pts (xy -2.54 2.54) (xy 2.54 2.54)) (stroke (width 0.254) (type default)) (fill (type none))) (polyline (pts (xy -1.27 -2.54) (xy 1.27 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))) (symbol "EVE_INR18650_30P_Cell_1_1" (pin passive line (at 0 5.08 270) (length 2.54) (name "+" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at 0 -5.08 90) (length 2.54) (name "-" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+
+	(symbol "External_Antenna_Logical"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 1.016)
+				(hide yes)
+			)
+			(exclude_from_sim yes)
+			(in_bom no)
+			(on_board no)
+			(in_pos_files no)
+			(duplicate_pin_numbers_are_jumpers no)
+			(property "Reference" "XRF"
+				(at -1.905 1.905 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Value" "External antenna (logical RF)"
+				(at -1.905 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify right)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Description" "Antenna"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "antenna"
+				(at 0 0 0)
+				(show_name no)
+				(do_not_autoplace no)
+				(hide yes)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(symbol "External_Antenna_Logical_0_1"
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0 -3.81)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 2.54) (xy 0 -2.54) (xy -1.27 2.54)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "External_Antenna_Logical_1_1"
+				(pin passive line
+					(at 0 -5.08 90)
+					(length 2.54)
+					(name "A"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+(symbol "External_2p4GHz_Antenna_Envelope" (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files no) (property "Reference" "AE" (at 0 5.08 0) (effects (font (size 1.02 1.02)))) (property "Value" "2.4 GHz antenna assembly" (at 0 -5.08 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Pinless mechanical placeholder for off-board antenna; RF path is separate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "External_2p4GHz_Antenna_Envelope_0_1" (rectangle (start -7.62 2.54) (end 7.62 -2.54) (stroke (width 0.254) (type default)) (fill (type none)))) (embedded_fonts no))
 )

@@ -31949,5 +31949,40 @@
     ],
     "source": "https://www.plusivo.ph/index.php?controller=attachment&id_attachment=327",
     "note": "CJMCU-9548 31x21 board and two 12-position rows; header signal order per JP1/JP2 schematic; top-view orientation and row spacing provisional."
+  },
+  "External_2p4GHz_Antenna_Envelope": {
+    "category": "mechanical",
+    "parts": [
+      {
+        "name": "placeholder_envelope",
+        "poly": [
+          [
+            -15,
+            -4
+          ],
+          [
+            15,
+            -4
+          ],
+          [
+            15,
+            4
+          ],
+          [
+            -15,
+            4
+          ]
+        ],
+        "z": 0,
+        "h": 1,
+        "color": [
+          0.33,
+          0.36,
+          0.4
+        ]
+      }
+    ],
+    "source": "Project placeholder; actual antenna SKU and geometry unknown",
+    "note": "Arbitrary 30 x 8 x 1 mm envelope only; no claim of actual antenna construction or connector/cable fit."
   }
 }

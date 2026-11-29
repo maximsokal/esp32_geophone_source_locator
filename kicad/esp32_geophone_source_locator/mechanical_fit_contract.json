@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "sourceCommit": "041160749d72e868816e022ecddcdeade88f2434",
+  "status": "mechanical_study_not_validated_for_fabrication",
+  "previewFile": "mechanical_fit_preview.kicad_pcb",
+  "electricalBoardUnchanged": true,
+  "battery": {
+    "source": "existing UPS recipe and EVE STEP",
+    "poses": {
+      "BT1": {
+        "positionMm": [
+          148.5,
+          167.1
+        ],
+        "angle": 90,
+        "z": 1.6
+      },
+      "BT2": {
+        "positionMm": [
+          148.5,
+          146.9
+        ],
+        "angle": 90,
+        "z": 1.6
+      }
+    },
+    "lengthMm": 65.15,
+    "diameterMm": 18.35,
+    "holderInnerLengthMm": 64.2,
+    "endWallInterferenceMm": 0.95,
+    "cellToCellGapMm": 1.85,
+    "cellTopZMm": 19.95,
+    "status": "interference_in_candidate_model; actual spring travel and holder dimensions unverified",
+    "polarity": "orientation visual only; no wiring inference"
+  },
+  "panel": {
+    "referencePlaneZMm": 18,
+    "modelOffsetsMm": {
+      "U24": 5.22,
+      "U306": 4,
+      "SW13": 0
+    },
+    "features": [
+      {
+        "ref": "U24",
+        "kind": "display_window_candidate",
+        "boundsMm": [
+          29.4,
+          41.8,
+          73.6,
+          100.4
+        ],
+        "clearanceMm": 0.5,
+        "source": "active_area recipe"
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_1_opening_candidate",
+        "boundsMm": [
+          23.75,
+          135.75,
+          35.25,
+          147.25
+        ],
+        "clearanceMm": 0.5
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_2_opening_candidate",
+        "boundsMm": [
+          45.75,
+          135.75,
+          57.25,
+          147.25
+        ],
+        "clearanceMm": 0.5
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_3_opening_candidate",
+        "boundsMm": [
+          58.75,
+          145.75,
+          70.25,
+          157.25
+        ],
+        "clearanceMm": 0.5
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_4_opening_candidate",
+        "boundsMm": [
+          58.75,
+          125.75,
+          70.25,
+          137.25
+        ],
+        "clearanceMm": 0.5
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_5_opening_candidate",
+        "boundsMm": [
+          71.75,
+          135.75,
+          83.25,
+          147.25
+        ],
+        "clearanceMm": 0.5
+      },
+      {
+        "ref": "SW13",
+        "kind": "panel_bore_candidate",
+        "centerMm": [
+          23,
+          170.5
+        ],
+        "diameterMm": 12,
+        "source": "thread_body recipe"
+      },
+      {
+        "ref": "D201",
+        "kind": "LED_bore_candidate",
+        "centerMm": [
+          18,
+          35
+        ],
+        "diameterMm": 5.2,
+        "source": "assumed 5 mm LED body + 0.2 mm; verify actual bezel"
+      },
+      {
+        "ref": "D202",
+        "kind": "LED_bore_candidate",
+        "centerMm": [
+          18,
+          43
+        ],
+        "diameterMm": 5.2,
+        "source": "assumed 5 mm LED body + 0.2 mm; verify actual bezel"
+      },
+      {
+        "ref": "D203",
+        "kind": "LED_bore_candidate",
+        "centerMm": [
+          18,
+          51
+        ],
+        "diameterMm": 5.2,
+        "source": "assumed 5 mm LED body + 0.2 mm; verify actual bezel"
+      },
+      {
+        "ref": "U24",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          29.5,
+          112.08
+        ],
+        "diameterMm": 3.2,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U24",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          29.5,
+          36
+        ],
+        "diameterMm": 3.2,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U24",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          73.5,
+          112.08
+        ],
+        "diameterMm": 3.2,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U24",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          73.5,
+          36
+        ],
+        "diameterMm": 3.2,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U306",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          21,
+          156.5
+        ],
+        "diameterMm": 3,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U306",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          21,
+          126.5
+        ],
+        "diameterMm": 3,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U306",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          82,
+          156.5
+        ],
+        "diameterMm": 3,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      },
+      {
+        "ref": "U306",
+        "kind": "mounting_center_reference_only",
+        "centerMm": [
+          82,
+          126.5
+        ],
+        "diameterMm": 3,
+        "source": "existing approximate model hole pattern; not a drill instruction"
+      }
+    ],
+    "status": "candidate panel study only; no drill or cutout applied to electrical PCB"
+  },
+  "remotes": {
+    "caseModel": "3dmodels/mechanical/N1M_open_base_candidate.step",
+    "solidNames": [
+      "bottom",
+      "wall_left",
+      "wall_right",
+      "wall_front",
+      "wall_back"
+    ],
+    "caseCount": 4,
+    "assumedFloorMm": 2,
+    "assumedLidBottomZMm": 44,
+    "nominalGeophoneTopZMm": 35.3,
+    "nominalGeophoneToLidGapMm": 8.7,
+    "status": "open base visualization; no lid, bosses, ports or cable access validation"
+  },
+  "connectorAccess": [
+    {
+      "ref": "J6",
+      "scope": "REMOTE_1",
+      "edgeCandidate": "north",
+      "boundsMm": [
+        105.18,
+        238.38,
+        125.18,
+        268.38
+      ],
+      "depthMm": 30,
+      "widthMm": 20,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [],
+      "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
+    },
+    {
+      "ref": "J2006",
+      "scope": "REMOTE_2",
+      "edgeCandidate": "north",
+      "boundsMm": [
+        270.18,
+        238.38,
+        290.18,
+        268.38
+      ],
+      "depthMm": 30,
+      "widthMm": 20,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [],
+      "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
+    },
+    {
+      "ref": "J3006",
+      "scope": "REMOTE_3",
+      "edgeCandidate": "north",
+      "boundsMm": [
+        105.18,
+        335.24,
+        125.18,
+        365.24
+      ],
+      "depthMm": 30,
+      "widthMm": 20,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [],
+      "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
+    },
+    {
+      "ref": "J4006",
+      "scope": "REMOTE_4",
+      "edgeCandidate": "north",
+      "boundsMm": [
+        270.18,
+        335.24,
+        290.18,
+        365.24
+      ],
+      "depthMm": 30,
+      "widthMm": 20,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [],
+      "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
+    },
+    {
+      "ref": "J2",
+      "scope": "MAIN",
+      "edgeCandidate": "north",
+      "boundsMm": [
+        244.375,
+        136.5,
+        308.375,
+        171.5
+      ],
+      "depthMm": 35,
+      "widthMm": 64,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [
+        "C19",
+        "R322",
+        "U303"
+      ],
+      "clearanceStatus": "candidate_obstructed"
+    },
+    {
+      "ref": "U303",
+      "scope": "MAIN",
+      "edgeCandidate": "east",
+      "boundsMm": [
+        294.5,
+        139,
+        329.5,
+        165
+      ],
+      "depthMm": 35,
+      "widthMm": 26,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [
+        "C19",
+        "R323"
+      ],
+      "clearanceStatus": "candidate_obstructed"
+    },
+    {
+      "ref": "U308",
+      "scope": "MAIN",
+      "edgeCandidate": "west",
+      "boundsMm": [
+        71,
+        151,
+        96,
+        163
+      ],
+      "depthMm": 25,
+      "widthMm": 12,
+      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "intersectsFootprintEnvelopes": [
+        "U306"
+      ],
+      "clearanceStatus": "candidate_obstructed"
+    }
+  ],
+  "blockers": [
+    "actual MAIN enclosure dimensions",
+    "UPS holder inner length and spring travel",
+    "panel actual face heights and hole positions",
+    "RJ45 insertion direction, SD extraction, USB plug clearance, cable bend radius",
+    "geophone ground coupling and case mounting",
+    "KiCad native 3D collision and render"
+  ]
+}
