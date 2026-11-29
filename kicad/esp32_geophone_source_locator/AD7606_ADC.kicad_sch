@@ -774,7 +774,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:CP_Radial_D6.3_P2.5_candidate"
 			(at 100.0252 29.21 0)
 			(hide yes)
 			(show_name no)
@@ -860,7 +860,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:C_0805_candidate"
 			(at 53.6448 21.59 0)
 			(hide yes)
 			(show_name no)
@@ -1028,7 +1028,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:C_0805_candidate"
 			(at 75.8952 29.21 0)
 			(hide yes)
 			(show_name no)

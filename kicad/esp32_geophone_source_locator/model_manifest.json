@@ -1234,7 +1234,7 @@
       "x": 271,
       "y": 407,
       "schematic": [
-        "D2"
+        "D2002"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1244,7 +1244,7 @@
       "x": 271,
       "y": 435,
       "schematic": [
-        "R9"
+        "R2009"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1254,7 +1254,7 @@
       "x": 284,
       "y": 407,
       "schematic": [
-        "D3"
+        "D2003"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1264,7 +1264,7 @@
       "x": 284,
       "y": 435,
       "schematic": [
-        "R10"
+        "R2010"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1274,7 +1274,7 @@
       "x": 297,
       "y": 407,
       "schematic": [
-        "D4"
+        "D2004"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1284,7 +1284,7 @@
       "x": 297,
       "y": 435,
       "schematic": [
-        "R11"
+        "R2011"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1294,7 +1294,7 @@
       "x": 180,
       "y": 419,
       "schematic": [
-        "D5"
+        "D2005"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1304,7 +1304,7 @@
       "x": 180,
       "y": 447,
       "schematic": [
-        "R12"
+        "R2012"
       ],
       "group": "REMOTE2_PACKAGE_CANDIDATE"
     },
@@ -1314,7 +1314,7 @@
       "x": 193,
       "y": 419,
       "schematic": [
-        "D2"
+        "D3002"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1324,7 +1324,7 @@
       "x": 193,
       "y": 447,
       "schematic": [
-        "R9"
+        "R3009"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1334,7 +1334,7 @@
       "x": 206,
       "y": 419,
       "schematic": [
-        "D3"
+        "D3003"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1344,7 +1344,7 @@
       "x": 206,
       "y": 447,
       "schematic": [
-        "R10"
+        "R3010"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1354,7 +1354,7 @@
       "x": 219,
       "y": 419,
       "schematic": [
-        "D4"
+        "D3004"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1364,7 +1364,7 @@
       "x": 219,
       "y": 447,
       "schematic": [
-        "R11"
+        "R3011"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1374,7 +1374,7 @@
       "x": 232,
       "y": 419,
       "schematic": [
-        "D5"
+        "D3005"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1384,7 +1384,7 @@
       "x": 232,
       "y": 447,
       "schematic": [
-        "R12"
+        "R3012"
       ],
       "group": "REMOTE3_PACKAGE_CANDIDATE"
     },
@@ -1394,7 +1394,7 @@
       "x": 245,
       "y": 419,
       "schematic": [
-        "D2"
+        "D4002"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1404,7 +1404,7 @@
       "x": 245,
       "y": 447,
       "schematic": [
-        "R9"
+        "R4009"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1414,7 +1414,7 @@
       "x": 258,
       "y": 419,
       "schematic": [
-        "D3"
+        "D4003"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1424,7 +1424,7 @@
       "x": 258,
       "y": 447,
       "schematic": [
-        "R10"
+        "R4010"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1434,7 +1434,7 @@
       "x": 271,
       "y": 419,
       "schematic": [
-        "D4"
+        "D4004"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1444,7 +1444,7 @@
       "x": 271,
       "y": 447,
       "schematic": [
-        "R11"
+        "R4011"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1454,7 +1454,7 @@
       "x": 284,
       "y": 419,
       "schematic": [
-        "D5"
+        "D4005"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },
@@ -1464,7 +1464,7 @@
       "x": 284,
       "y": 447,
       "schematic": [
-        "R12"
+        "R4012"
       ],
       "group": "REMOTE4_PACKAGE_CANDIDATE"
     },

@@ -301,7 +301,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 44.45 25.908 90)
 			(hide yes)
 			(show_name no)
@@ -417,7 +417,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 44.45 72.898 90)
 			(hide yes)
 			(show_name no)
@@ -533,7 +533,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 44.45 119.888 90)
 			(hide yes)
 			(show_name no)
@@ -649,7 +649,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
 			(at 44.45 166.878 90)
 			(hide yes)
 			(show_name no)
