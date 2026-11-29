@@ -8,6 +8,7 @@ import { formatNumber, formatPercent } from '../../src/i18n/format';
 import {
   JOB_WAIT_GRACE_MS,
   jobProgressText,
+  jobSearchVolumeText,
   jobTimingRows,
   stackText,
   waitForLocalizationJob,
@@ -36,6 +37,21 @@ const seconds = (ms: number): string => `${formatNumber('en', ms / 1000, { minim
 function status(overrides: Partial<LocalizationJobStatus> = {}): LocalizationJobStatus {
   return { ...(JSON.parse(FIRMWARE_DONE) as LocalizationJobStatus), ...overrides };
 }
+
+describe('Issue #50: the job says when the extended search is unavailable', () => {
+  const render = (value: LocalizationJobStatus): string => renderToStaticMarkup(createElement(LocalizationJobReport, { status: value }));
+
+  it('warns when the recording volume was not saved or cannot be read, and only notes an older recording', () => {
+    for (const lost of ['not_saved', 'unreadable'] as const) {
+      const markup = render(status({ search_volume: lost }));
+      expect(markup).toContain('Extended search unavailable');
+      expect(markup).toMatch(new RegExp(`role="alert" data-search-volume="${lost}"`));
+    }
+    expect(render(status({ search_volume: 'not_recorded' }))).not.toContain('role="alert"');
+    expect(jobSearchVolumeText(status({ search_volume: 'ok' }))).toBe('');
+    expect(render(status())).not.toContain('data-search-volume');
+  });
+});
 
 describe('waiting for the device job', () => {
   it('reports progress and returns the finished status of this session', async () => {

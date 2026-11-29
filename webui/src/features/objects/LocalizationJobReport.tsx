@@ -1,5 +1,6 @@
 import {
   jobProgressText,
+  jobSearchVolumeText,
   jobTimingRows,
   stackText,
   type LocalizationJobStatus,
@@ -19,9 +20,16 @@ export default function LocalizationJobReport({ status }: { status: Localization
   const finished = status.state === 'succeeded' || status.state === 'failed';
   const rows = finished ? jobTimingRows(status) : [];
   const stack = finished ? stackText(status, locale) : '';
+  const volume = jobSearchVolumeText(status, locale);
+  const volumeLost = status.search_volume === 'not_saved' || status.search_volume === 'unreadable';
   return (
     <section className="localization-job" aria-label={t('calc.job_aria')} aria-live="polite">
       <p className="overlay-note" data-job-state={status.state}>{jobProgressText(status, locale)}</p>
+      {volume !== '' && (
+        <p className={volumeLost ? 'console-alert' : 'overlay-note'} role={volumeLost ? 'alert' : undefined} data-search-volume={status.search_volume}>
+          {volume}
+        </p>
+      )}
       {rows.length > 0 && (
         <details className="settings-details">
           <summary>{t('calc.job_measured', { count: formatNumber(locale, rows.length) })}</summary>

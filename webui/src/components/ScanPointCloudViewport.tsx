@@ -60,6 +60,7 @@ import { MESH_MIN_POINTS } from '../xr/surfaceComponents';
 import type { ScanPointCloudSnapshot } from '../xr/webxrRuntime';
 import { SceneViewport, type ViewCommand } from './SceneViewport';
 import { uiTheme } from '../theme';
+import { SearchVolumeBox } from './SearchVolumeBox';
 import {
   resultViewportIdentityKey,
   VIEWPORT_FAILURE_MAX_ATTEMPTS,
@@ -78,6 +79,8 @@ interface ScanPointCloudViewportProps {
   display: ScanDisplayOptions;
   mode: ScanMode | null;
   sensorMarkers?: readonly SensorPlacementMarker[];
+  /** Issue #50: the calculation's search volume in the scan frame, drawn as one translucent box outside the camera fit. */
+  searchVolume?: { min: readonly [number, number, number]; max: readonly [number, number, number] } | null;
   /** The operator's choice in Layers and quality: the triangle edges over the surface. */
   meshWireframe?: boolean;
   /** The operator's choice in Layers and quality: low-poly or the TSDF kept for comparison. The stored choice when absent. */
@@ -382,7 +385,8 @@ function LayerView({ layer, extent, selectedNode, onSensorSelect }: {
   }
 }
 
-function SceneLayers({ voxelView, onVoxelPick, prepared, display, meshPositions, wireframe, sensorMarkers, sourceHighlights, selectedNode, onSensorSelect, identityKey, overlayResetKeys, onOverlayFailure, onOverlayRecovered }: {
+function SceneLayers({ searchVolume, voxelView, onVoxelPick, prepared, display, meshPositions, wireframe, sensorMarkers, sourceHighlights, selectedNode, onSensorSelect, identityKey, overlayResetKeys, onOverlayFailure, onOverlayRecovered }: {
+  searchVolume: { min: readonly [number, number, number]; max: readonly [number, number, number] } | null;
   voxelView: Esp32VoxelView | null;
   onVoxelPick: (pick: VoxelPick | null) => void;
   prepared: PreparedScanScene;
@@ -407,6 +411,9 @@ function SceneLayers({ voxelView, onVoxelPick, prepared, display, meshPositions,
     <SurfaceLights />
     {baseLayers.map((layer) => <LayerView key={layer.id} layer={layer} extent={prepared.extent} selectedNode={selectedNode} onSensorSelect={onSensorSelect} />)}
     {voxelView !== null && <Esp32VoxelScene view={voxelView} centre={{ x: prepared.centerX, y: prepared.centerY, z: prepared.centerZ }} onPick={onVoxelPick} />}
+    {searchVolume !== null && <SearchVolumeBox
+      from={toViewport(searchVolume.min[0], searchVolume.min[1], searchVolume.min[2], prepared.centerX, prepared.centerY, prepared.centerZ)}
+      to={toViewport(searchVolume.max[0], searchVolume.max[1], searchVolume.max[2], prepared.centerX, prepared.centerY, prepared.centerZ)} />}
     <ViewportFailureBoundary
       key={identityKey}
       resetKeys={overlayResetKeys}
@@ -428,6 +435,7 @@ export function ScanPointCloudViewport({
   esp32Voxels = null,
   voxelsSelected = false,
   sensorMarkers = NO_SENSOR_MARKERS,
+  searchVolume = null,
   meshWireframe = false,
   meshMethod = readReconstructionMethod(),
   onMeshReady,
@@ -727,7 +735,7 @@ export function ScanPointCloudViewport({
   };
 
   return <div ref={shellRef} className="viewport-shell scan-viewport" aria-label={t('scan.aria_label')} data-scan-mode={mode ?? 'custom'} data-layer-fingerprint={fingerprint} data-camera-revision={interactionRevision} data-camera-distance={cameraDistance.toFixed(4)} data-source-highlight-reason={sourceHighlights.reason ?? undefined}>
-    <Canvas className="scan-webgl-canvas" camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={meshWireframe} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
+    <Canvas className="scan-webgl-canvas" camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers searchVolume={searchVolume} voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={meshWireframe} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
     {/* Layout (TASK 07): the hints stack from the top, the inset, the voxel details, the camera strip and the axis note stack from the bottom, in normal flow, so a text that wraps can never slide under a button. */}
     <div className="scan-viewport-badges">
       <div className="scan-source-badge">{scanSourceBadgeText(snapshot, locale)}</div>

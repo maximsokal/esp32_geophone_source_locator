@@ -1124,6 +1124,7 @@ esp_err_t localization_suea_locate(
     for (size_t k = 0U; k < problem.count; ++k) {
         const double length = localization_suea_field_length_at(grid, &problem.field[k], &best);
         const double straight = vf_distance(best, problem.sensor[k]);
+        result->path_length_m[problem.pick_index[k]] = isfinite(length) ? length : 0.0;
         if (isfinite(length) && length - straight > detour) {
             detour = length - straight;
         }

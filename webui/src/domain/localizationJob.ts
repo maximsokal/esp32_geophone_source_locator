@@ -30,6 +30,8 @@ export interface LocalizationJobStatus {
   elapsed_ms: number;
   budget_ms: number;
   error?: string;
+  /** Issue #50: the recording's search volume as the run read it; anything but 'ok' means the near search only. Absent until read. */
+  search_volume?: 'ok' | 'not_recorded' | 'not_saved' | 'unreadable';
   summary: {
     participating_channel_count: number;
     methods_attempted: number;
@@ -88,6 +90,16 @@ export function jobProgressText(status: LocalizationJobStatus, locale: I18nLocal
       });
     default:
       return translate(locale, 'calc.job_idle');
+  }
+}
+
+/** Why the run searches near the sensors only, '' when it has the recording's volume (or has not read it yet). */
+export function jobSearchVolumeText(status: LocalizationJobStatus, locale: I18nLocale = 'en'): string {
+  switch (status.search_volume) {
+    case 'not_saved': return translate(locale, 'calc.job_volume_not_saved');
+    case 'unreadable': return translate(locale, 'calc.job_volume_unreadable');
+    case 'not_recorded': return translate(locale, 'calc.job_volume_not_recorded');
+    default: return '';
   }
 }
 

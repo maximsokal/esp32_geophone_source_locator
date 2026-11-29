@@ -149,6 +149,50 @@ static void write_u16(uint8_t *data, size_t offset, uint16_t value)
     data[offset + 1U] = (uint8_t)(value >> 8U);
 }
 
+/*
+ * Issue #43: the vector the WebUI writes with restored cells (webui/tests/xr/occupancySolverArtifact.test.ts). One FREE cell (0,0,0), one measured
+ * OCCUPIED cell (1,0,0) and two RESTORED cells: (2,0,0) and, above the envelope, (0,0,9); 0.18 m cells.
+ */
+static void test_restored_cells_stay_a_class_of_their_own_and_classify_as_unknown(void)
+{
+    static const char *const candidates[] = {
+        "tests/vectors/scan_occupancy_restored_v2.bin",
+        "../../../tests/vectors/scan_occupancy_restored_v2.bin",
+        "../../../../tests/vectors/scan_occupancy_restored_v2.bin",
+    };
+    FILE *file = NULL;
+    for (size_t i = 0U; i < sizeof(candidates) / sizeof(candidates[0]) && file == NULL; ++i) {
+        file = fopen(candidates[i], "rb");
+    }
+    assert(file != NULL && "restored occupancy golden vector not found");
+    uint8_t data[2048];
+    const size_t length = fread(data, 1U, sizeof(data), file);
+    fclose(file);
+    assert(length > 20U && length < sizeof(data));
+
+    scan_occupancy_t occupancy;
+    assert(scan_occupancy_parse(data, length, &occupancy) == ESP_OK);
+    assert(occupancy.free_count == 1U && occupancy.occupied_count == 1U && occupancy.restored_count == 2U);
+
+    const double measured[3] = { 0.27, 0.09, 0.09 };
+    const double restored[3] = { 0.45, 0.09, 0.09 };
+    const double restored_above[3] = { 0.09, 0.09, 1.71 };     /* over the envelope top, where an empty cell would be open air */
+    const double beside_it_above[3] = { 0.27, 0.09, 1.71 };
+    assert(scan_occupancy_classify(&occupancy, measured) == SCAN_OCCUPANCY_OCCUPIED);
+    assert(scan_occupancy_classify(&occupancy, restored) == SCAN_OCCUPANCY_UNKNOWN);
+    assert(scan_occupancy_classify(&occupancy, restored_above) == SCAN_OCCUPANCY_UNKNOWN);
+    assert(scan_occupancy_classify(&occupancy, beside_it_above) == SCAN_OCCUPANCY_OUTSIDE);
+    scan_occupancy_free(&occupancy);
+
+    /* the restored list is checked like the others: here its first cell is rewritten to the measured OCCUPIED one */
+    const size_t second_list = length - 2U * 6U;
+    memcpy(data + second_list, data + second_list - 6U, 6U);
+    write_u32(data, 16U, test_crc32(data + 20U, length - 20U));
+    assert(scan_occupancy_parse(data, length, &occupancy) == ESP_ERR_INVALID_ARG);
+    assert(occupancy.restored_keys == NULL && occupancy.restored_count == 0U);
+}
+
+
 static uint8_t *make_header_only_artifact(const char *header, size_t *length_out)
 {
     const size_t header_length = strlen(header);
@@ -660,6 +704,7 @@ static void test_header_counts_and_timestamps_must_be_exact_integers_in_range(vo
 int main(void)
 {
     test_golden_vector_parses_and_classifies();
+    test_restored_cells_stay_a_class_of_their_own_and_classify_as_unknown();
     test_project_frame_v2_registration_and_candidate_classification();
     test_inverted_or_nonfinite_envelope_is_rejected();
     test_scan_sha256_is_optional_and_strict();

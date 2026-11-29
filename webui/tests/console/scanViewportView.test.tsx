@@ -210,7 +210,7 @@ describe('in-canvas camera controls (issue #41)', () => {
     it.each(['en', 'uk'] as const)('the solver view names OCCUPIED / FREE counts and says UNKNOWN is not transmitted (%s)', (locale) => {
       const occupancy = {
         header: { schema: 2, frame_id: 'scan-crc32:00000001', voxel_size_m: 0.25, below_surface_m: 0, envelope: null, free_count: 1, occupied_count: 2, saturated: false, created_at_ms: 0, registration: null },
-        free: Int16Array.from([3, 0, 0]), occupied: Int16Array.from([0, 0, 0, 1, 0, 0]), legacyRegistrationIgnored: false,
+        free: Int16Array.from([3, 0, 0]), occupied: Int16Array.from([0, 0, 0, 1, 0, 0]), restored: new Int16Array(0), legacyRegistrationIgnored: false,
       };
       const html = render(scanViewForMode('mesh'), snapshot(), 'perspective', { esp32Voxels: { kind: 'solver', occupancy, status: 'saved' } }, locale);
       expect(html).toContain(translate(locale, 'scan.representation.esp32_solver'));
@@ -218,6 +218,12 @@ describe('in-canvas camera controls (issue #41)', () => {
       expect(html).toContain(translate(locale, 'scan.solver.unknown_note'));
       expect(html).toContain('data-voxel-kind="solver"');
       expect(html).toContain('data-voxel-status="saved"');
+      expect(html).not.toContain('data-restored-cells');
+      /* restored cells are named apart from the measured ones (issue #43) */
+      const restored = render(scanViewForMode('mesh'), snapshot(), 'perspective',
+        { esp32Voxels: { kind: 'solver', occupancy: { ...occupancy, restored: Int16Array.from([2, 0, 0]) }, status: 'saved' } }, locale);
+      expect(restored).toContain('data-restored-cells="1"');
+      expect(restored).toContain(translate(locale, 'scan.solver.restored_note', { restored: formatNumber(locale, 1) }));
     });
 
     it('VOX-09: with a voxel representation SELECTED but no voxel data (loading, missing), the scan layers are not drawn and the mesh is not passed off as voxels', () => {

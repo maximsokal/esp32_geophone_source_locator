@@ -17,6 +17,15 @@ def orchestrator_source() -> str:
     return read("components/localization_calculate/localization_calculate.c")
 
 
+def assert_only_after_the_fused_prefix(source: str, *markers: str) -> None:
+    """Inside localization_calculate_run nothing named here comes before the fused prefix ends; it does come after it."""
+    run_start = source.index("esp_err_t localization_calculate_run(")
+    fused_index = source.index("const size_t fused_record_count = record_count;", run_start)
+    for marker in markers:
+        assert marker not in source[run_start:fused_index], marker
+        assert marker in source[fused_index:], marker
+
+
 def test_component_is_registered_in_cmake():
     cmake = read("components/localization_calculate/CMakeLists.txt")
     assert "localization_calculate_policy.c" in cmake
@@ -47,7 +56,7 @@ def test_run_never_invents_a_physically_measured_parameter():
     # uncertainty must come from the caller's config, never a literal
     # default assigned to the solver-facing config structs.
     validate_start = source.index("esp_err_t localization_calculate_run(")
-    validate_block = source[validate_start:source.index("object_store_geometry_t geometry;")]
+    validate_block = source[validate_start:source.index("object_store_geometry_t geometry;", validate_start)]
     assert "config->propagation_speed_mps > 0.0" in validate_block
     assert "config->propagation_speed_uncertainty_mps >= 0.0" in validate_block
     assert "config->timing_uncertainty_us > 0.0" in validate_block
@@ -205,7 +214,8 @@ def test_scan_constraint_is_session_scoped_fail_closed_and_never_fused():
     assert "const bool usable = scan_identity_matches && registration_reason == NULL;" in source
     # Both the search volume (issue #50) and the scan variants take their verdict from this one function.
     assert "const bool usable = scan_constraint.usable;" in source
-    assert source.count("resolve_session_scan_constraint(") == 3
+    # its definition, the run's volume, the run's variants, and the volume the Web API shows
+    assert source.count("resolve_session_scan_constraint(") == 4
     assert "constraint not applied" in source
     assert '"traveltime_scan_constrained"' in source
     assert '"semblance_scan_constrained"' in source
@@ -233,7 +243,7 @@ def test_scan_constraints_require_the_current_whole_file_generation():
     assert "const bool usable = scan_identity_matches && registration_reason == NULL;" in source
     # Both the search volume (issue #50) and the scan variants take their verdict from this one function.
     assert "const bool usable = scan_constraint.usable;" in source
-    assert source.count("resolve_session_scan_constraint(") == 3
+    assert source.count("resolve_session_scan_constraint(") == 4
     assert "scan_constraint_applied[i]" in source
 
 
@@ -266,9 +276,11 @@ def test_velocity_free_methods_run_on_the_same_picks_and_are_fused_once():
 
 def test_velocity_free_scan_variants_are_constrained_and_never_fused():
     source = orchestrator_source()
-    fused_index = source.index("const size_t fused_record_count = record_count;")
-    for name in ('"tdcas_scan_constrained"', '"psafuvs_scan_constrained"', '"suea_scan_voids"'):
-        assert source.index(name) > fused_index, name
+    assert_only_after_the_fused_prefix(
+        source, '"tdcas_scan_constrained"', '"psafuvs_scan_constrained"', "calculate_scan_suea_record(",
+        "localization_calculate_scan_suea_cell", "scan_suea_config",
+    )
+    assert 'snprintf(record->method_name, sizeof(record->method_name), "%s", "suea_scan_voids");' in source
     # Straight-ray methods get both the FREE-air candidate filter and the
     # void ray screening; SUEA gets the scan-classified grid.
     assert ".clear = localization_calculate_scan_ray_clear," in source
@@ -370,14 +382,14 @@ def test_eikonal_scan_variants_use_the_scan_voids_and_are_never_fused():
     eikonal fields drive location, semblance focusing and the posterior,
     each with the FREE-air candidate filter, all after the fused prefix."""
     source = orchestrator_source()
-    fused_index = source.index("const size_t fused_record_count = record_count;")
-    for name in ('"eikonal_scan_voids"', '"semblance_eikonal_voids"', '"bayesian_scan_voids"'):
-        assert source.index(name) > fused_index, name
-    assign = source.index("localization_calculate_scan_eikonal_velocity")
-    assert assign > fused_index
+    assert_only_after_the_fused_prefix(
+        source, '"semblance_eikonal_voids"', '"bayesian_scan_voids"', "calculate_scan_eikonal_record(",
+        "localization_calculate_scan_eikonal_velocity", "calculate_scan_lattice_velocity", "scan_bayes_config",
+    )
+    assert 'context, err == ESP_OK ? result : NULL, "eikonal_scan_voids",' in source
     assert ".sample_radius_m = eikonal_model_err == ESP_OK ? 0.5 * eikonal_model->cell_m : 0.0," in source
     assert "eikonal_semblance_config.travel_time_model.travel_time = localization_eikonal_travel_time;" in source
-    assert "scan_config.travel_time_model.travel_time = localization_eikonal_travel_time;" in source
+    assert "scan_bayes_config.travel_time_model.travel_time = localization_eikonal_travel_time;" in source
     # Nothing leaks: fields after the scan block, the model at the end.
     assert "localization_eikonal_fields_free(&workspace->eikonal_fields);" in source
     assert "localization_eikonal_model_free(eikonal_model);" in source

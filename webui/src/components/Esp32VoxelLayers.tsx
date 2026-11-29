@@ -9,7 +9,7 @@ import {
   type VoxelCell,
   type VoxelSceneCentre,
 } from '../xr/esp32VoxelScene';
-import { buildSolverVoxelGeometry, solverVoxelCell, type SolverVoxelCell } from '../xr/esp32OccupancyScene';
+import { buildSolverVoxelGeometry, solverVoxelCell, type SolverVoxelCell, type SolverVoxelClass } from '../xr/esp32OccupancyScene';
 import type { DecodedOccupancyArtifact } from '../xr/occupancySolverArtifact';
 import type { VoxelPreviewArtifact } from '../xr/voxelPreview';
 
@@ -66,18 +66,22 @@ function PreviewVoxelMesh({ artifact, centre, onPick }: { artifact: VoxelPreview
   }}><meshBasicMaterial vertexColors transparent opacity={0.92} side={THREE.FrontSide} /></mesh>;
 }
 
-/** The solver's OCCUPIED cells (solid) and FREE cells (faint, so what is behind stays readable); UNKNOWN is never drawn. */
+/** The solver's OCCUPIED cells (solid), RESTORED cells (solid, amber: deduced, not measured) and FREE cells (faint, so what is behind stays
+ * readable); UNKNOWN is never drawn. */
 function SolverVoxelMesh({ occupancy, centre, onPick }: { occupancy: DecodedOccupancyArtifact; centre: VoxelSceneCentre; onPick: (pick: VoxelPick | null) => void }) {
   const built = useMemo(() => buildSolverVoxelGeometry(occupancy, centre), [occupancy, centre.x, centre.y, centre.z]);
   const occupiedGeometry = useBatchedGeometry(built.occupied, uiTheme.accent);
   const freeGeometry = useBatchedGeometry(built.free, '#5aa9ff');
-  const pick = (cls: 'occupied' | 'free', geometry: Esp32VoxelGeometry) => (event: { stopPropagation: () => void; faceIndex?: number | null }) => {
+  const restoredGeometry = useBatchedGeometry(built.restored, uiTheme.warning);
+  const pick = (cls: SolverVoxelClass, geometry: Esp32VoxelGeometry) => (event: { stopPropagation: () => void; faceIndex?: number | null }) => {
     event.stopPropagation();
     const triangle = event.faceIndex;
     onPick(triangle === undefined || triangle === null ? null : { kind: 'solver', cell: solverVoxelCell(built, cls, geometry.triangleCell[triangle]) });
   };
   return <>
     {built.occupied.triangleCount > 0 && <mesh geometry={occupiedGeometry} renderOrder={3} onClick={pick('occupied', built.occupied)}>
+      <meshBasicMaterial vertexColors transparent opacity={0.92} side={THREE.FrontSide} /></mesh>}
+    {built.restored.triangleCount > 0 && <mesh geometry={restoredGeometry} renderOrder={3} onClick={pick('restored', built.restored)}>
       <meshBasicMaterial vertexColors transparent opacity={0.92} side={THREE.FrontSide} /></mesh>}
     {built.free.triangleCount > 0 && <mesh geometry={freeGeometry} renderOrder={2} onClick={pick('free', built.free)}>
       <meshBasicMaterial vertexColors transparent opacity={0.28} side={THREE.FrontSide} depthWrite={false} /></mesh>}

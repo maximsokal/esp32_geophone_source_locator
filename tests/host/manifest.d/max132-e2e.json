@@ -11,6 +11,7 @@
         "components/localization_calculate/localization_calculate.c",
         "components/localization_calculate/localization_search_volume.c",
         "components/localization_calculate/localization_search_passes.c",
+        "components/localization_calculate/localization_search_refine.c",
         "components/localization_calculate/localization_channel_health.c",
         "components/localization_calculate/localization_calculate_policy.c",
         "components/seismic_recorder/seismic_recorder_geometry_policy.c",
@@ -42,6 +43,7 @@
         "components/localization_comparison/localization_comparison.c",
         "components/localization_results/localization_event_run_record.c",
         "components/scan_occupancy/scan_occupancy.c",
+        "components/seismic_recorder/seismic_recorder_search_volume.c",
         "components/seismic_dsp/seismic_dsp.c",
         "components/seismic_buffer/seismic_buffer.c",
         "tests/host/stubs/recorder_scan_session_via_range_ex_stub.c",
@@ -86,6 +88,7 @@
         "components/object_store/include",
         "components/object_format/include",
         "components/localization_run_store/include",
+        "components/seismic_acquisition/include",
         "components/web_server",
         "tests/host/stubs/web_api_control",
         "components/storage_manager/include"

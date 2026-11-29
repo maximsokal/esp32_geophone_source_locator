@@ -43,9 +43,12 @@
 /* ==== Fake clock (esp_timer_get_time) ==================================== */
 
 static int64_t g_now_us = 1000000;
+/* 0: time stands still; otherwise every reading takes this long */
+static int64_t g_tick_us;
 
 int64_t esp_timer_get_time(void)
 {
+    g_now_us += g_tick_us;
     return g_now_us;
 }
 
@@ -2582,6 +2585,21 @@ static void test_search_volume_follows_the_registered_scan_envelope(void)
     const localization_run_record_t *unconstrained = find_record("traveltime_inversion");
     assert(unconstrained != NULL && unconstrained->search.volume_reference == 1U && !unconstrained->scan_constraint_applied);
     assert(g_recorded_count == 21U);
+    /* the methods round the scan's voids search the volume too, each to the end */
+    static const char *const void_methods[] = { "suea_scan_voids", "eikonal_scan_voids", "semblance_eikonal_voids", "bayesian_scan_voids" };
+    for (size_t m = 0U; m < sizeof(void_methods) / sizeof(void_methods[0]); ++m) {
+        const localization_run_record_t *record = find_record(void_methods[m]);
+        assert(record != NULL && record->scan_constraint_applied && record->search.expanded && record->search.volume_reference == 1U);
+        printf("  volume, registered scan: %-24s solved=%d far_status=%u from_far=%d ambiguous=%d error %.2f m\n", void_methods[m],
+               record->solved, (unsigned)record->search.far_status, record->search.from_far_pass, record->search.ambiguous,
+               record->solved ? distance_between(record->source_position, s_far_source) : -1.0);
+        assert(record->search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_COMPLETED && record->search.far_pass_run);
+        /* a result that changed for the volume is at least as close as the near search could come, or says it is one of several */
+        assert(!record->search.from_far_pass || record->search.ambiguous || distance_between(record->source_position, s_far_source) < 2.5);
+    }
+    /* a method with no extended search says nothing about one */
+    const localization_run_record_t *plain = find_record("tdoa_gauss_newton");
+    assert(plain != NULL && plain->search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_NONE);
     remove_test_scan_artifacts(object_id, session_id);
     free(scan);
 }
@@ -2593,6 +2611,17 @@ static void expire_after_the_last_near_method(const char *method_name, bool comp
     (void)total;
     if (completed && strcmp(method_name, "eikonal_fmm") == 0) {
         g_now_us = *(const int64_t *)context + 1;
+    }
+}
+
+/* From the end of the last near method every reading of the clock takes a second, and two and a half remain. */
+static void tick_after_the_last_near_method(const char *method_name, bool completed, size_t done, size_t total, void *context)
+{
+    (void)done;
+    (void)total;
+    if (completed && strcmp(method_name, "eikonal_fmm") == 0) {
+        g_now_us = *(const int64_t *)context - 2500000;
+        g_tick_us = 1000000;
     }
 }
 
@@ -2617,6 +2646,7 @@ static void test_search_volume_far_passes_stay_within_the_deadline(void)
         g_now_us = started_us;
         const localization_run_record_t record = run_and_take("OBJ50", "S050007", &config, methods[m]);
         assert(record.search.expanded && !record.search.far_pass_run && !record.search.from_far_pass && !record.search.ambiguous);
+        assert(!near[m].solved || record.search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_NOT_STARTED);
         assert(record.solved == near[m].solved);
         assert(memcmp(&record.source_position, &near[m].source_position, sizeof(record.source_position)) == 0);
         assert(record.uncertainty_too_high == near[m].uncertainty_too_high);
@@ -2627,6 +2657,20 @@ static void test_search_volume_far_passes_stay_within_the_deadline(void)
     g_now_us = started_us;
     const localization_run_record_t record = run_and_take("OBJ50", "S050007", &config, "traveltime_inversion");
     assert(record.search.far_pass_run && record.search.from_far_pass);
+    assert(record.search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_COMPLETED);
+
+    /* time for one unit of the first far pass: it is interrupted, the ones after it never start, and every near result stands */
+    deadline_us = started_us + 60000000;
+    config.deadline_us = deadline_us;
+    config.progress = tick_after_the_last_near_method;
+    g_now_us = started_us;
+    const localization_run_record_t interrupted = run_and_take("OBJ50", "S050007", &config, "traveltime_inversion");
+    g_tick_us = 0;
+    assert(interrupted.search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_INTERRUPTED);
+    assert(!interrupted.search.far_pass_run && !interrupted.search.from_far_pass);
+    assert(memcmp(&interrupted.source_position, &near[0].source_position, sizeof(interrupted.source_position)) == 0);
+    const localization_run_record_t *later = find_record("eikonal_fmm");
+    assert(later != NULL && later->search.far_status == (uint8_t)LOCALIZATION_RUN_FAR_NOT_STARTED);
 }
 
 static void test_search_volume_extents_are_validated(void)

@@ -179,8 +179,8 @@ typedef struct
  * oct-tree). Every cell's density is corrected for its size: a source anywhere in the cell spreads the predicted arrivals, so coarse cells carry the
  * mass of peaks narrower than themselves instead of missing them. Likelihood family, velocity prior and pick sigmas are the configured ones, every sigma
  * scaled by `sigma_inflation` (>= 1) everywhere alike. `initial_cell_m` > 0 sets the starting lattice (with max_evaluations 0: that lattice only);
- * otherwise it is chosen within max_evaluations. Straight rays only (a travel-time model is ESP_ERR_INVALID_ARG); ESP_ERR_NOT_FOUND when the
- * candidate filter admits nothing.
+ * otherwise it is chosen within max_evaluations. Straight rays or the configured travel-time model (its gradient over a cell taken from its own times);
+ * a cell whose centre is excluded or unreached counts the parts of it that are not. ESP_ERR_NOT_FOUND when nothing is admitted and reached.
  */
 esp_err_t localization_bayes_integrate_mass(
     const localization_bayes_pick_t *picks,

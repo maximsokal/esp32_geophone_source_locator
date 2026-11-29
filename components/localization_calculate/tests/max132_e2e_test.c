@@ -51,6 +51,7 @@
 #include "seismic_dsp.h"
 #include "seismic_recorder.h"
 #include "seismic_recorder_geometry_policy.h"
+#include "seismic_recorder_search_volume.h"
 #include "storage_manager.h"
 #include "web_server_internal.h"
 
@@ -1345,6 +1346,87 @@ static void e2e_assert_remote_only_registered_positions(void)
         "the control run (wrong frame) is not clearly worse, so the registered positions prove nothing");
 }
 
+/* The path of a session's files, as the recorder builds it; the search volume's writer and reader are the production ones. */
+esp_err_t seismic_recorder_fs_build_session_path(const char *object_id, const char *session_id, char *path, size_t path_size)
+{
+    const int written = snprintf(path, path_size, "%s/%s/sessions/%s", STORAGE_MANAGER_OBJECTS_PATH, object_id, session_id);
+    return written > 0 && (size_t)written < path_size ? ESP_OK : ESP_ERR_INVALID_SIZE;
+}
+
+/*
+ * Issue #50 end to end: a recording writes its search volume, the calculation reads it back and places a source deeper than the 2 m the near search
+ * reaches below the sensors; the Web API reports the very volume it searched. A recording whose write failed says so.
+ */
+static void e2e_assert_search_volume_full_path(void)
+{
+    /* below and beside the near box: straight below it, these four sensors cannot tell the depth from a shallower one */
+    static const localization_point3d_t deep_source = { 3.0, 3.0, -3.0 };
+    const char *session_id = "S013250";
+    double p_truth_s[AD7606_CHANNEL_COUNT] = { 0.0 };
+    e2e_build_geometry_and_raw_fixture(p_truth_s, AD7606_CHANNEL_COUNT, deep_source);
+    e2e_prepare_run_store(session_id);
+
+    e2e_require(seismic_recorder_write_session_search_volume(E2E_OBJECT_ID, session_id) == ESP_OK,
+        "search volume", "the recorder could not write search-volume.json");
+    e2e_require(seismic_recorder_search_volume_write_error(E2E_OBJECT_ID, session_id) == ESP_OK,
+        "search volume", "a successful write was remembered as a failure");
+    localization_calculate_config_t config = e2e_calculation_config();
+    /* picks at 20 kHz are good to a sample or so: at the 400 us above, a shallower place at the near bottom explains them just as well */
+    config.timing_uncertainty_us = 60.0;
+    e2e_require(
+        seismic_recorder_read_session_search_volume(E2E_OBJECT_ID, session_id, &config.search_horizontal_m, &config.search_below_m) == ESP_OK,
+        "search volume", "the volume written at the recording's start was not read back");
+    localization_calculate_summary_t summary;
+    memset(&summary, 0, sizeof(summary));
+    e2e_require(localization_calculate_run(E2E_OBJECT_ID, session_id, &config, E2E_COMPUTED_AT_MS + 5U, &summary) == ESP_OK,
+        "search volume", "the calculation with the volume did not complete");
+    localization_run_record_t records[LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION];
+    size_t count = 0U;
+    e2e_require(
+        localization_run_store_list(E2E_OBJECT_ID, session_id, records, LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION, &count) == ESP_OK,
+        "search volume", "run store did not reload the records");
+    const localization_run_record_t *traveltime = e2e_find_run(records, count, "traveltime_inversion");
+    e2e_require(traveltime != NULL && traveltime->solved && traveltime->search.expanded && traveltime->search.volume_reference == 2U &&
+        traveltime->search.horizontal_m == 20.0f && traveltime->search.below_m == 20.0f,
+        "search volume", "the persisted record does not name the recording's volume");
+    e2e_require(traveltime->search.from_far_pass && traveltime->search.far_status == LOCALIZATION_RUN_FAR_COMPLETED,
+        "search volume", "the persisted record does not say the extended search completed and found the source");
+    (void)printf("[MAX-132 E2E] search volume: traveltime placed the deep source at z=%.2f m, error %.3f m\n",
+        traveltime->source_position.z_m, e2e_distance_m(&traveltime->source_position, &deep_source));
+    e2e_require(traveltime->source_position.z_m < -2.0 && e2e_distance_m(&traveltime->source_position, &deep_source) < 0.5,
+        "search volume", "the source deeper than 2 m was not placed where the signals put it");
+
+    memset(s_e2e_http_response, 0, sizeof(s_e2e_http_response));
+    httpd_req_t request = {
+        .uri = "/api/localization/runs",
+        .query = "object_id=" E2E_OBJECT_ID "&session_id=S013250&search_volume=1",
+        .response_body = s_e2e_http_response,
+        .response_capacity = sizeof(s_e2e_http_response),
+    };
+    e2e_require(web_localization_runs_handler(&request) == ESP_OK, "search volume", "the API handler failed");
+    /* the sensors' box (0..2 m), 20 m beside and below it, its top at the highest sensor */
+    e2e_require(strstr(s_e2e_http_response, "\"available\":true,\"reference\":\"sensors\"") != NULL &&
+        strstr(s_e2e_http_response, "\"planar\":false,\"box_min\":[-20,-20,-20],\"box_max\":[22,22,2]") != NULL,
+        "search volume", "the API does not report the volume the calculation searched");
+
+    /* a recording whose volume could not be written is told apart from one made before the volume */
+    e2e_require(seismic_recorder_write_session_search_volume(E2E_OBJECT_ID, "S013251") != ESP_OK &&
+        seismic_recorder_search_volume_write_error(E2E_OBJECT_ID, "S013251") != ESP_OK &&
+        seismic_recorder_search_volume_write_error(E2E_OBJECT_ID, session_id) == ESP_OK,
+        "search volume", "a failed write was not remembered for its own session only");
+    memset(s_e2e_http_response, 0, sizeof(s_e2e_http_response));
+    httpd_req_t failed = {
+        .uri = "/api/localization/runs",
+        .query = "object_id=" E2E_OBJECT_ID "&session_id=S013251&search_volume=1",
+        .response_body = s_e2e_http_response,
+        .response_capacity = sizeof(s_e2e_http_response),
+    };
+    e2e_require(web_localization_runs_handler(&failed) == ESP_OK &&
+        strstr(s_e2e_http_response, "\"available\":false,\"reason\":\"not_saved\"") != NULL,
+        "search volume", "the failed write is silent towards the operator");
+    (void)printf("[MAX-132 E2E] search volume: written, read back, searched, reported; a failed write is told\n");
+}
+
 int main(void)
 {
     double p_truth_s[AD7606_CHANNEL_COUNT] = { 0.0 };
@@ -1373,6 +1455,7 @@ int main(void)
     e2e_assert_golden_json();
     e2e_assert_three_sensor_method_matrix();
     e2e_assert_remote_only_registered_positions();
+    e2e_assert_search_volume_full_path();
 
     free(s_e2e_raw_frames);
     free(s_e2e_decoded_frames);

@@ -165,8 +165,8 @@ typedef struct
      * Issue #50: how far the search volume extends beyond the scanned envelope (without a usable scan, beyond the sensors' box): on both sides in X
      * and Y, and downward. The added space is an implicit UNKNOWN. Both 0: only the near search above (sessions recorded before the volume). The near
      * search is unchanged; a second, far pass searches the volume: traveltime, semblance (and their scan-constrained forms), Bayesian, cross-correlation
-     * TDOA, robust, joint P and S, and - without scan voids - SUEA and eikonal. All far passes run after every near method, within the same
-     * deadline_us, which they never move: the near methods run exactly as without a volume, and a far pass the deadline stops leaves its near result
+     * TDOA, robust, joint P and S, SUEA and eikonal (both also round the scan's voids, on two levels), semblance and Bayesian with the eikonal
+     * times. All far passes run after every near method, within the same deadline_us, which they never move: the near methods run exactly as without a volume, and a far pass the deadline stops leaves its near result
      * (see localization_search_deadline_t).
      */
     double search_horizontal_m;
@@ -231,6 +231,36 @@ typedef struct
 
 } localization_calculate_summary_t;
 
+
+/* The search volume a calculation of one session uses (Issue #50), ready to be shown. */
+typedef struct
+{
+    /* localization_search_volume_reference_t: 1 the scanned envelope (box in the scan frame), 2 the sensors (box in the sensor frame). */
+    uint8_t reference;
+    double horizontal_m;
+    double below_m;
+    /* Three sensors only: the calculation searches a flat layer at the sensors' height, never below it. */
+    bool planar;
+    /* The box in the reference frame; its top at the highest sensor (the search never goes above it), flat when planar. */
+    double box_min[3];
+    double box_max[3];
+    /* Row-major rigid transform sensor frame -> reference frame. */
+    double sensor_to_frame[16];
+
+} localization_session_search_volume_t;
+
+/*
+ * Computed exactly as localization_calculate_run() does -- from the session's frozen geometry and, when its scan constraint applies, the scanned
+ * envelope -- without reading any sample. `horizontal_m` and `below_m` are the session's own (search-volume.json). ESP_ERR_INVALID_STATE with too few
+ * placed sensors, ESP_ERR_NOT_FOUND when no volume can be built.
+ */
+esp_err_t localization_calculate_session_search_volume(
+    const char *object_id,
+    const char *session_id,
+    double horizontal_m,
+    double below_m,
+    localization_session_search_volume_t *out
+);
 
 /*
  * Runs every available method against object_id/session_id's frozen

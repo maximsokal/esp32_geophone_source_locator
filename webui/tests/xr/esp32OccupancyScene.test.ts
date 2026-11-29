@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 import { buildSolverVoxelGeometry, exposedFaceMasks, solverVoxelCell } from '../../src/xr/esp32OccupancyScene';
 import { decodeOccupancySolverArtifact, type DecodedOccupancyArtifact } from '../../src/xr/occupancySolverArtifact';
 
-const decoded = (occupied: number[], free: number[], size = 0.25): DecodedOccupancyArtifact => ({
+const decoded = (occupied: number[], free: number[], size = 0.25, restored: number[] = []): DecodedOccupancyArtifact => ({
   header: {
     schema: 2, frame_id: 'scan-crc32:00000001', voxel_size_m: size, below_surface_m: 0, envelope: null,
     free_count: free.length / 3, occupied_count: occupied.length / 3, saturated: false, created_at_ms: 0, registration: null,
   },
   free: Int16Array.from(free),
   occupied: Int16Array.from(occupied),
+  restored: Int16Array.from(restored),
   legacyRegistrationIgnored: false,
 });
 const centre = { x: 0, y: 0, z: 0 };
@@ -49,6 +50,14 @@ describe('solver occupancy geometry GOCCUPY1 (issue #44)', () => {
     expect(geometry.free.faceCount).toBe(6);                  /* an OCCUPIED neighbour does not hide a FREE face */
     expect(geometry.occupiedCount).toBe(1);
     expect(geometry.freeCount).toBe(1);
+  });
+
+  it('draws and picks restored cells as a class of their own, never among the measured ones (issue #43)', () => {
+    const geometry = buildSolverVoxelGeometry(decoded([0, 0, 0], [5, 5, 5], 0.25, [1, 0, 0]), centre);
+    expect([geometry.occupiedCount, geometry.restoredCount, geometry.freeCount]).toEqual([1, 1, 1]);
+    expect([geometry.occupied.cellCount, geometry.restored.cellCount]).toEqual([1, 1]);
+    expect(solverVoxelCell(geometry, 'restored', 0)).toMatchObject({ cls: 'restored', grid: [1, 0, 0] });
+    expect(() => solverVoxelCell(geometry, 'occupied', 1)).toThrow(RangeError);
   });
 
   it('never invents UNKNOWN cells: only the transmitted lists are drawn', () => {

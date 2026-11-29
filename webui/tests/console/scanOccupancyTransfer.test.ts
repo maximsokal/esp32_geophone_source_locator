@@ -167,6 +167,8 @@ async function startVirtualEsp32() {
 function scanSnapshot() {
   return {
     positions: new Float32Array([0.09, 0.09, -0.09]),
+    normals: new Float32Array([0, 0, 1]),
+    tentativePositions: new Float32Array(0),
     pointCount: 1,
     freeAirPositions: new Float32Array([0.09, 0.09, 0.27, 0.27, 0.09, 0.27]),
     occupiedSurfacePositions: new Float32Array([0.09, 0.09, -0.09]),

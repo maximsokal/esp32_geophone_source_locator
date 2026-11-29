@@ -5,6 +5,7 @@ import './scan.css';
 import {
   deleteObjectScanArtifact,
   fetchLocalizationRuns,
+  fetchSessionSearchVolume,
   fetchScanInfo,
   loadSessionTagPositions,
   isRequestCancellation,
@@ -124,6 +125,7 @@ import { formatDistance, formatNumber } from './i18n/format';
  * was never shown. In the scanner's own chunk the viewer arrives with the scanner, before any scan exists.
  */
 import { ScanPointCloudViewport } from './components/ScanPointCloudViewport';
+import { searchVolumeIsProblem, searchVolumeSceneBounds, searchVolumeTexts, type SearchVolumeState } from './domain/searchVolume';
 
 
 type ScanStoragePhase =
@@ -161,6 +163,8 @@ export function resultViewportKey(
 
 /** Wait for the final tag result slightly longer than the panel own bounded window (never delays the scan upload). */
 const TAG_RESULT_WAIT_MS = TAG_FINALIZE_WINDOW_MS + 500;
+/* the recording protects the card: the search volume is asked again until it has stopped */
+const SEARCH_VOLUME_RETRY_MS = 5000;
 
 type RegistrationStageState = 'idle' | 'pending' | 'saving' | 'saved' | 'failed';
 
@@ -1458,6 +1462,34 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
 
   const hasMeasuredScan = resultControlsAvailable(scanDurability) && scanSnapshot !== null && scanSnapshot.pointCount > 0;
   const durableViewport = scanViewportProvenance === 'durable' && scanAuthority !== null && scanAuthority === scanSnapshot;
+  /* Issue #50: the recording's calculation volume, read while the Search Volume view shows it; while recording it is asked again until readable. */
+  const searchVolumeKey = objectId === null || sessionId === null ? null : `${objectId}/${sessionId}/${scanDurability.durableId ?? ''}`;
+  const [searchVolumeRead, setSearchVolumeRead] = useState<{ key: string; state: SearchVolumeState } | null>(null);
+  useEffect(() => {
+    if (scanMode !== 'search-volume' || !durableViewport || objectId === null || sessionId === null || searchVolumeKey === null) return undefined;
+    let cancelled = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const read = (): void => {
+      void retryPreemptedRead(() => fetchSessionSearchVolume(objectId, sessionId)).then((volume) => {
+        if (cancelled) return;
+        setSearchVolumeRead({ key: searchVolumeKey, state: { kind: 'read', volume } });
+        clientDiagnostics.info('SCAN_SEARCH_VOLUME', { objectId, sessionId, ...volume });
+        if (!volume.available && volume.reason === 'recording_active') again = setTimeout(read, SEARCH_VOLUME_RETRY_MS);
+      }).catch((reason: unknown) => {
+        if (cancelled) return;
+        const error = reason instanceof Error ? reason.message : String(reason);
+        setSearchVolumeRead({ key: searchVolumeKey, state: { kind: 'failed', error } });
+        clientDiagnostics.warn('SCAN_SEARCH_VOLUME_FAILED', { objectId, sessionId, error });
+      });
+    };
+    read();
+    return () => {
+      cancelled = true;
+      if (again !== undefined) clearTimeout(again);
+    };
+  }, [scanMode, durableViewport, objectId, sessionId, searchVolumeKey]);
+  const searchVolumeState: SearchVolumeState = sessionId === null ? { kind: 'waiting_session' }
+    : searchVolumeRead !== null && searchVolumeRead.key === searchVolumeKey ? searchVolumeRead.state : { kind: 'loading' };
   const viewportDurableScanId = scanSnapshot !== null && scanSnapshot === scanDurability.durableSnapshot
     ? scanDurability.durableId
     : null;
@@ -1796,6 +1828,7 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
                 persistenceBusy={scanStoragePhase === 'preparing' || scanStoragePhase === 'saving'}
                 postScanGeneration={storageGeneration.current}
                 computeProfile={computeProfile}
+                searchVolume={durableViewport && scanMode === 'search-volume' ? searchVolumeSceneBounds(searchVolumeState) : null}
                 localizationRuns={durableViewport && localizationRunListing?.object_id === objectId && localizationRunListing.session_id === sessionId
                   ? localizationRunListing.runs
                   : undefined}
@@ -1811,6 +1844,12 @@ export default function App({ objectId, sessionId, status, onScanSaved, onContin
                 <div><dt>{t('scan.volume.occupancy')}</dt><dd>{occupancyStatusLabel(scanPersistence, locale)}</dd></div>
                 <div><dt>{t('scan.volume.preview')}</dt><dd>{previewStatusLabel(scanPersistence, locale)}</dd></div>
                 <div><dt>{t('scan.volume.registration')}</dt><dd>{registrationStatusText}</dd></div>
+                {scanMode === 'search-volume' && durableViewport && (
+                  <div data-search-volume={searchVolumeState.kind}><dt>{t('scan.search.heading')}</dt>
+                    <dd className={searchVolumeIsProblem(searchVolumeState) ? 'console-alert' : undefined} role={searchVolumeIsProblem(searchVolumeState) ? 'alert' : undefined}>
+                      {searchVolumeTexts(searchVolumeState, locale).join(' ')}
+                    </dd></div>
+                )}
                 <div><dt>{t('scan.volume.stable_points')}</dt><dd>{formatNumber(locale, scanSnapshot.pointCount)}</dd></div>
                 <div><dt>{t('scan.volume.tentative_points')}</dt><dd>{formatNumber(locale, scanSnapshot.tentativePointCount)}</dd></div>
                 <div><dt>{t('scan.volume.manual_pins')}</dt><dd>{formatNumber(locale, scanSnapshot.manualControlPoints.length)}</dd></div>

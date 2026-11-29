@@ -1086,6 +1086,9 @@ export interface LocalizationRunUncertainty {
 
 export type LocalizationDeterminability = 'not_applicable' | 'determined' | 'not_computed_planar' | 'not_determinable';
 
+export const LOCALIZATION_FAR_STATUSES = ['none', 'not_started', 'interrupted', 'completed', 'failed'] as const;
+export type LocalizationFarStatus = (typeof LOCALIZATION_FAR_STATUSES)[number];
+
 /**
  * Issue #50: where a run searched and what the data can tell about its position. The volume extends beyond the scanned envelope (or the sensors);
  * its added space is unobserved, never measured material.
@@ -1102,6 +1105,8 @@ export interface LocalizationRunSearch {
   at_boundary: boolean;
   depth: LocalizationDeterminability;
   range: LocalizationDeterminability;
+  /** How this method's extended search ended; absent in records written before it. */
+  far_status?: LocalizationFarStatus;
 }
 
 export type LocalizationVelocityRangeSource = 'unknown' | 'preset' | 'user' | 'scalar_derived' | 'measured_reserved';
@@ -1242,7 +1247,8 @@ function validLocalizationSearch(value: unknown): boolean {
   return isOneOf(value.volume, LOCALIZATION_SEARCH_VOLUMES)
     && isOneOf(value.depth, LOCALIZATION_DETERMINABILITIES) && isOneOf(value.range, LOCALIZATION_DETERMINABILITIES)
     && extent(value.horizontal_m) && extent(value.below_m)
-    && ['far_pass', 'from_far_pass', 'ambiguous', 'at_boundary'].every((key) => typeof value[key] === 'boolean');
+    && ['far_pass', 'from_far_pass', 'ambiguous', 'at_boundary'].every((key) => typeof value[key] === 'boolean')
+    && (value.far_status === undefined || isOneOf(value.far_status, LOCALIZATION_FAR_STATUSES));
 }
 
 /** Decodes additive MAX-414 and MAX-132 fields while leaving legacy records valid. */
@@ -1540,6 +1546,62 @@ export function fetchLocalizationRuns(
     'normal',
     options,
   ).then(decodeLocalizationRunListing);
+}
+
+export const SESSION_SEARCH_VOLUME_REASONS = [
+  'not_saved', 'recording_active', 'not_recorded', 'unreadable', 'geometry_unavailable', 'unavailable',
+] as const;
+export type SessionSearchVolumeReason = (typeof SESSION_SEARCH_VOLUME_REASONS)[number];
+
+/**
+ * Issue #50: the volume the device's calculation of a recording searches beyond the near bounds, as the calculation itself builds it, or why it
+ * searches near the sensors only. The box is in the scan frame for 'scan_envelope' and in the sensor frame for 'sensors'; its top is at the highest
+ * sensor, and a planar (three-sensor) search is a flat layer. The added space is unobserved, never measured material.
+ */
+export type SessionSearchVolume =
+  | { available: false; reason: SessionSearchVolumeReason }
+  | {
+    available: true;
+    reference: 'scan_envelope' | 'sensors';
+    horizontalM: number;
+    belowM: number;
+    planar: boolean;
+    boxMin: [number, number, number];
+    boxMax: [number, number, number];
+    /** Row-major rigid transform sensor frame -> the box's frame. */
+    sensorToFrame: number[];
+  };
+
+export function decodeSessionSearchVolume(value: unknown, objectId: string, sessionId: string): SessionSearchVolume {
+  const invalid = (): never => { throw new Error('Invalid search volume response.'); };
+  if (!isRecord(value) || value.object_id !== objectId || value.session_id !== sessionId) return invalid();
+  if (value.available === false) {
+    return isOneOf(value.reason, SESSION_SEARCH_VOLUME_REASONS) ? { available: false, reason: value.reason } : invalid();
+  }
+  const numbers = (field: unknown, length: number): number[] => (
+    Array.isArray(field) && field.length === length && field.every((entry) => typeof entry === 'number' && Number.isFinite(entry))
+      ? field as number[] : invalid());
+  const boxMin = numbers(value.box_min, 3);
+  const boxMax = numbers(value.box_max, 3);
+  const positive = (field: unknown): number => (typeof field === 'number' && Number.isFinite(field) && field > 0 ? field : invalid());
+  if (value.available !== true || (value.reference !== 'scan_envelope' && value.reference !== 'sensors') || typeof value.planar !== 'boolean' ||
+      boxMin.some((low, axis) => low > boxMax[axis])) return invalid();
+  return {
+    available: true,
+    reference: value.reference,
+    horizontalM: positive(value.horizontal_m),
+    belowM: positive(value.below_m),
+    planar: value.planar,
+    boxMin: [boxMin[0], boxMin[1], boxMin[2]],
+    boxMax: [boxMax[0], boxMax[1], boxMax[2]],
+    sensorToFrame: numbers(value.sensor_to_frame, 16),
+  };
+}
+
+export function fetchSessionSearchVolume(objectId: string, sessionId: string, options: ApiRequestOptions = {}): Promise<SessionSearchVolume> {
+  const query = new URLSearchParams({ object_id: objectId, session_id: sessionId, search_volume: '1' });
+  return jsonRequest<unknown>(`/api/localization/runs?${query.toString()}`, {}, DEVICE_API_EXTENDED_TIMEOUT_MS, 'normal', options)
+    .then((value) => decodeSessionSearchVolume(value, objectId, sessionId));
 }
 
 /** What the phone needs to calculate a finished session itself: the numbers and the frozen geometry. */

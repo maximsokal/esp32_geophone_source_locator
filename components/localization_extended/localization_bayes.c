@@ -556,10 +556,71 @@ typedef struct
 
 /* At most this many cells before any is split. */
 #define MASS_INITIAL_CELLS 512U
+/* A travel-time model's gradient is taken over half a cell each way, over no less than this: its own lattice makes smaller differences noise. */
+#define MASS_MODEL_GRADIENT_MIN_STEP_M 0.05
 
 static double leaf_measure(const mass_leaf_t *leaf, bool planar)
 {
     return (double)leaf->size[0] * (double)leaf->size[1] * (planar ? 1.0 : (double)leaf->size[2]);
+}
+
+/*
+ * The reference travel time from pick `i`'s sensor to `point` and its gradient over a cell of this size: straight rays, or the travel-time model with
+ * the gradient taken from its own times (where it has none on either side, the straight ray's). False where the model does not reach `point`.
+ */
+static bool cell_travel(
+    const bayes_problem_t *problem,
+    size_t i,
+    const localization_point3d_t *point,
+    const float size[3],
+    bool planar,
+    double *travel,
+    double gradient[3]
+)
+{
+    const localization_bayes_config_t *config = problem->config;
+    const localization_point3d_t sensor = problem->picks[i].sensor_position;
+    const double distance = ext_distance(*point, sensor);
+    const double scale = distance > 1.0e-6 ? 1.0 / (distance * config->velocity_mps) : 0.0;
+    gradient[0] = (point->x_m - sensor.x_m) * scale;
+    gradient[1] = (point->y_m - sensor.y_m) * scale;
+    gradient[2] = planar ? 0.0 : (point->z_m - sensor.z_m) * scale;
+    if (config->travel_time_model.travel_time == NULL) {
+        *travel = distance / config->velocity_mps;
+        return true;
+    }
+    void *context = config->travel_time_model.context;
+    if (!config->travel_time_model.travel_time(i, point, travel, context) || !isfinite(*travel)) {
+        return false;
+    }
+    for (size_t axis = 0U; axis < (planar ? 2U : 3U); ++axis) {
+        const double step = fmax(0.5 * (double)size[axis], MASS_MODEL_GRADIENT_MIN_STEP_M);
+        localization_point3d_t after = *point;
+        localization_point3d_t before = *point;
+        double *after_axis = axis == 0U ? &after.x_m : (axis == 1U ? &after.y_m : &after.z_m);
+        double *before_axis = axis == 0U ? &before.x_m : (axis == 1U ? &before.y_m : &before.z_m);
+        *after_axis += step;
+        *before_axis -= step;
+        double later = 0.0;
+        double earlier = 0.0;
+        const bool has_after = config->travel_time_model.travel_time(i, &after, &later, context) && isfinite(later);
+        const bool has_before = config->travel_time_model.travel_time(i, &before, &earlier, context) && isfinite(earlier);
+        if (has_after && has_before) {
+            gradient[axis] = (later - earlier) / (2.0 * step);
+        } else if (has_after) {
+            gradient[axis] = (later - *travel) / step;
+        } else if (has_before) {
+            gradient[axis] = (*travel - earlier) / step;
+        }
+    }
+    /* a first arrival changes by at most one slowness per metre: nothing steeper is real */
+    const double steepness = sqrt(gradient[0] * gradient[0] + gradient[1] * gradient[1] + gradient[2] * gradient[2]);
+    if (steepness * config->velocity_mps > 1.0) {
+        for (size_t axis = 0U; axis < 3U; ++axis) {
+            gradient[axis] /= steepness * config->velocity_mps;
+        }
+    }
+    return true;
 }
 
 /*
@@ -583,13 +644,9 @@ static double cell_log_density(const bayes_problem_t *problem, const localizatio
         if (!(problem->weight[i] > 0.0)) {
             continue;
         }
-        const localization_point3d_t sensor = problem->picks[i].sensor_position;
-        const double distance = ext_distance(*point, sensor);
-        travel[m] = distance / config->velocity_mps;
-        const double scale = distance > 1.0e-6 ? 1.0 / (distance * config->velocity_mps) : 0.0;
-        gradient[m][0] = (point->x_m - sensor.x_m) * scale;
-        gradient[m][1] = (point->y_m - sensor.y_m) * scale;
-        gradient[m][2] = planar ? 0.0 : (point->z_m - sensor.z_m) * scale;
+        if (!cell_travel(problem, i, point, size, planar, &travel[m], gradient[m])) {
+            return -INFINITY;
+        }
         used[m++] = i;
     }
     double spread[LOCALIZATION_EXTENDED_MAX_SENSORS][LOCALIZATION_EXTENDED_MAX_SENSORS];
@@ -673,7 +730,30 @@ static double cell_log_density(const bayes_problem_t *problem, const localizatio
 static void evaluate_leaf(const bayes_problem_t *problem, mass_leaf_t *leaf, bool planar)
 {
     const localization_point3d_t centre = { leaf->centre[0], leaf->centre[1], leaf->centre[2] };
-    const double density = cell_log_density(problem, &centre, leaf->size, planar);
+    double density = cell_log_density(problem, &centre, leaf->size, planar);
+    if (!isfinite(density) && (problem->config->candidate_filter.allowed != NULL || problem->config->travel_time_model.travel_time != NULL)) {
+        /* a cell whose centre is excluded or unreached may still hold admitted places: its parts speak for their shares of it */
+        const unsigned parts = planar ? 4U : 8U;
+        const float half[3] = { 0.5f * leaf->size[0], 0.5f * leaf->size[1], planar ? leaf->size[2] : 0.5f * leaf->size[2] };
+        double values[8];
+        double peak = -INFINITY;
+        for (unsigned part = 0U; part < parts; ++part) {
+            const localization_point3d_t inside = {
+                leaf->centre[0] + ((part & 1U) != 0U ? 0.25 : -0.25) * leaf->size[0],
+                leaf->centre[1] + ((part & 2U) != 0U ? 0.25 : -0.25) * leaf->size[1],
+                leaf->centre[2] + (planar ? 0.0 : ((part & 4U) != 0U ? 0.25 : -0.25) * leaf->size[2]),
+            };
+            values[part] = cell_log_density(problem, &inside, half, planar);
+            peak = fmax(peak, values[part]);
+        }
+        if (isfinite(peak)) {
+            double sum = 0.0;
+            for (unsigned part = 0U; part < parts; ++part) {
+                sum += exp(values[part] - peak);
+            }
+            density = peak + log(sum / (double)parts);
+        }
+    }
     leaf->log_mass = isfinite(density) ? density + log(leaf_measure(leaf, planar)) : -INFINITY;
 }
 
@@ -1078,9 +1158,6 @@ esp_err_t localization_bayes_integrate_mass(
         return ESP_ERR_INVALID_ARG;
     }
     memset(out, 0, sizeof(*out));
-    if (config->travel_time_model.travel_time != NULL) {
-        return ESP_ERR_INVALID_ARG;                                /* the cell correction needs straight-ray gradients */
-    }
     bayes_problem_t *problem = malloc(sizeof(*problem));
     if (problem == NULL) {
         return ESP_ERR_NO_MEM;

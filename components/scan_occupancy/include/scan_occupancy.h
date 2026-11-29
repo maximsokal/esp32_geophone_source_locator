@@ -70,6 +70,12 @@ typedef struct
     size_t free_count;
     int64_t *occupied_keys;
     size_t occupied_count;
+    /*
+     * Issue #43: cells of small gaps in a measured flat surface, deduced from the surface around them. A list of their own (never part of the
+     * measured OCCUPIED cells, so sorting either list cannot mix their origins); scan_occupancy_classify answers UNKNOWN for them.
+     */
+    int64_t *restored_keys;
+    size_t restored_count;
 
 } scan_occupancy_t;
 

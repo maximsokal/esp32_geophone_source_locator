@@ -21,7 +21,7 @@ static object_store_lease_t s_lifetime_lease = {0};
 
 
 /* Issue #50: the source search volume this recording is made for. Without it the calculation searches near the sensors only, so a failure to
- * write it does not stop the recording. */
+ * write it does not stop the recording; it is remembered and reported to the operator (seismic_recorder_search_volume_write_error). */
 static void seismic_recorder_keep_search_volume(void)
 {
     seismic_recorder_snapshot_t snapshot;
@@ -31,7 +31,7 @@ static void seismic_recorder_keep_search_volume(void)
         err = seismic_recorder_write_session_search_volume(snapshot.object_id, snapshot.session_id);
     }
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "REC_SEARCH_VOLUME not saved: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "REC_SEARCH_VOLUME not saved, this recording will be searched near the sensors only: %s", esp_err_to_name(err));
     }
 }
 

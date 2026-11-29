@@ -225,6 +225,9 @@ static const char *const s_search_volume_names[] = {
 static const char *const s_determinability_names[] = {
     "not_applicable", "determined", "not_computed_planar", "not_determinable",
 };
+static const char *const s_far_status_names[] = {
+    "none", "not_started", "interrupted", "completed", "failed",
+};
 
 
 /* Nothing searched and nothing to tell: the object is not written. */
@@ -242,6 +245,9 @@ static bool search_valid(const localization_run_search_t *s)
         s->expanded == (s->volume_reference != 0U) &&
         (s->expanded || (!s->far_pass_run && !s->from_far_pass)) &&
         (s->far_pass_run || !s->from_far_pass) &&
+        s->far_status < VELOCITY_NAME_COUNT(s_far_status_names) &&
+        (s->far_status == LOCALIZATION_RUN_FAR_NONE ||
+            (s->expanded && s->far_pass_run == (s->far_status == LOCALIZATION_RUN_FAR_COMPLETED))) &&
         isfinite(s->horizontal_m) && isfinite(s->below_m) &&
         (s->expanded ? (s->horizontal_m > 0.0f && s->below_m > 0.0f) : (s->horizontal_m == 0.0f && s->below_m == 0.0f));
 }
@@ -256,6 +262,7 @@ static bool add_search(cJSON *root, const localization_run_search_t *s)
         cJSON_AddNumberToObject(search, "below_m", (double)s->below_m) != NULL &&
         cJSON_AddBoolToObject(search, "far_pass", s->far_pass_run) != NULL &&
         cJSON_AddBoolToObject(search, "from_far_pass", s->from_far_pass) != NULL &&
+        cJSON_AddStringToObject(search, "far_status", s_far_status_names[s->far_status]) != NULL &&
         cJSON_AddBoolToObject(search, "ambiguous", s->ambiguous) != NULL &&
         cJSON_AddBoolToObject(search, "at_boundary", s->at_boundary) != NULL &&
         cJSON_AddStringToObject(search, "depth", s_determinability_names[s->depth_status]) != NULL &&
@@ -719,6 +726,13 @@ static bool read_search(const cJSON *root, localization_run_record_t *record)
         !read_bool(search, "ambiguous", &s->ambiguous) ||
         !read_bool(search, "at_boundary", &s->at_boundary)
     ) {
+        return false;
+    }
+    /* absent in records written before it */
+    const cJSON *far_status = cJSON_GetObjectItemCaseSensitive(search, "far_status");
+    if (far_status != NULL &&
+        (!cJSON_IsString(far_status) ||
+         !velocity_name_index(s_far_status_names, VELOCITY_NAME_COUNT(s_far_status_names), far_status->valuestring, &s->far_status))) {
         return false;
     }
     s->horizontal_m = (float)horizontal;

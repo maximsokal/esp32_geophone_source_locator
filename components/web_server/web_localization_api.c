@@ -16,6 +16,7 @@
 #include "localization_run_store.h"
 #include "object_store.h"
 #include "seismic_recorder.h"
+#include "seismic_recorder_search_volume.h"
 #include "storage_bulk_admission.h"
 #include "storage_manager.h"
 #include "web_localization_storage.h"
@@ -128,6 +129,8 @@ static void web_localization_write_partial_errors(web_json_writer_t *writer, uin
  * failures that can retain valid entries are exposed through `partial_error`
  * and stable `partial_errors` codes. A missing run directory and hard run
  * listing failures retain their existing HTTP status responses.
+ *
+ * `?search_volume=1` reports the volume a calculation of this session searches beyond the near bounds (Issue #50), or why there is none.
  *
  * `?job=status` instead reports the background "Calculate source" job
  * (localization_job): state, method running, elapsed / budget, every
@@ -632,6 +635,87 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     return httpd_resp_send(request, reply, HTTPD_RESP_USE_STRLEN);
 }
 
+static bool web_localization_add_numbers(cJSON *root, const char *name, const double *values, size_t count)
+{
+    cJSON *array = cJSON_AddArrayToObject(root, name);
+    if (array == NULL) return false;
+    for (size_t i = 0U; i < count; ++i) {
+        cJSON *number = cJSON_CreateNumber(values[i]);
+        if (number == NULL || !cJSON_AddItemToArray(array, number)) {
+            cJSON_Delete(number);
+            return false;
+        }
+    }
+    return true;
+}
+
+
+static bool web_localization_search_volume_requested(httpd_req_t *request)
+{
+    char query[160];
+    char value[4];
+    return
+        web_localization_query_copy(request, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "search_volume", value, sizeof(value)) == ESP_OK &&
+        strcmp(value, "1") == 0;
+}
+
+
+/*
+ * Issue #50: the volume a calculation of this session searches, computed by the calculation itself, or why it will search near the sensors only. A
+ * failed write at the recording's start is known without the card, so it is told even while recording; everything else needs the session's scan, which
+ * is not read while a recording is protected.
+ */
+static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, const char *object_id, const char *session_id)
+{
+    const char *reason = NULL;
+    localization_session_search_volume_t volume;
+    memset(&volume, 0, sizeof(volume));
+    double horizontal_m = 0.0;
+    double below_m = 0.0;
+    if (seismic_recorder_search_volume_write_error(object_id, session_id) != ESP_OK) {
+        reason = "not_saved";
+    } else if (storage_bulk_admission_is_protected()) {
+        reason = "recording_active";
+    } else {
+        const esp_err_t read_err = seismic_recorder_read_session_search_volume(object_id, session_id, &horizontal_m, &below_m);
+        if (read_err != ESP_OK) {
+            reason = read_err == ESP_ERR_NOT_FOUND ? "not_recorded" : "unreadable";
+        } else {
+            const esp_err_t err = localization_calculate_session_search_volume(object_id, session_id, horizontal_m, below_m, &volume);
+            if (err == ESP_ERR_NO_MEM) return httpd_resp_send_err(request, 500, "Out of memory");
+            if (err != ESP_OK) reason = err == ESP_ERR_INVALID_STATE ? "geometry_unavailable" : "unavailable";
+        }
+    }
+
+    cJSON *root = cJSON_CreateObject();
+    bool ok = root != NULL &&
+        cJSON_AddBoolToObject(root, "ok", true) != NULL &&
+        cJSON_AddStringToObject(root, "object_id", object_id) != NULL &&
+        cJSON_AddStringToObject(root, "session_id", session_id) != NULL &&
+        cJSON_AddBoolToObject(root, "available", reason == NULL) != NULL;
+    if (ok && reason != NULL) {
+        ok = cJSON_AddStringToObject(root, "reason", reason) != NULL;
+    } else if (ok) {
+        ok = cJSON_AddStringToObject(root, "reference", volume.reference == 1U ? "scan_envelope" : "sensors") != NULL &&
+            cJSON_AddNumberToObject(root, "horizontal_m", volume.horizontal_m) != NULL &&
+            cJSON_AddNumberToObject(root, "below_m", volume.below_m) != NULL &&
+            cJSON_AddBoolToObject(root, "planar", volume.planar) != NULL &&
+            web_localization_add_numbers(root, "box_min", volume.box_min, 3U) &&
+            web_localization_add_numbers(root, "box_max", volume.box_max, 3U) &&
+            web_localization_add_numbers(root, "sensor_to_frame", volume.sensor_to_frame, 16U);
+    }
+    char *body = ok ? cJSON_PrintUnformatted(root) : NULL;
+    cJSON_Delete(root);
+    if (body == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
+    httpd_resp_set_type(request, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    const esp_err_t sent = httpd_resp_send(request, body, HTTPD_RESP_USE_STRLEN);
+    cJSON_free(body);
+    return sent;
+}
+
+
 static esp_err_t web_localization_runs_handler(httpd_req_t *request)
 {
     if (web_localization_job_status_requested(request)) {
@@ -653,6 +737,10 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
 
     if (web_localization_runs_request_options(request, object_id, session_id) != ESP_OK) {
         return httpd_resp_send_err(request, 400, "object_id and session_id are required");
+    }
+
+    if (web_localization_search_volume_requested(request)) {
+        return web_localization_search_volume_handler(request, object_id, session_id);
     }
 
     char export_mode[12];

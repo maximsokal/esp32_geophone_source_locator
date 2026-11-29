@@ -19,7 +19,12 @@ export function searchStatusTexts(
       horizontal: formatNumber(locale, search.horizontal_m),
       below: formatNumber(locale, search.below_m),
     }));
-    if (!search.far_pass) keys.push('calc.search.near_only');
+    /* the extended search says how it ended: completed, interrupted, not started and failed are told apart */
+    if (search.far_status === 'not_started') keys.push('calc.search.far_not_started');
+    else if (search.far_status === 'interrupted') keys.push('calc.search.far_interrupted');
+    else if (search.far_status === 'failed') keys.push('calc.search.far_failed');
+    else if (search.far_status === 'completed') keys.push('calc.search.far_completed');
+    else if (!search.far_pass) keys.push('calc.search.near_only');
     if (search.from_far_pass) keys.push('calc.search.from_far');
   }
   if (search?.ambiguous === true) keys.push('calc.search.ambiguous');

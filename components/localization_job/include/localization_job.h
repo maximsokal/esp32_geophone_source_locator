@@ -51,6 +51,18 @@ typedef enum
 } localization_job_state_id_t;
 
 
+/* Issue #50: what the run knows of the recording's search volume; anything but OK means the near search only. */
+typedef enum
+{
+    LOCALIZATION_JOB_VOLUME_UNKNOWN = 0,    /* not read yet */
+    LOCALIZATION_JOB_VOLUME_OK,
+    LOCALIZATION_JOB_VOLUME_NOT_RECORDED,   /* the recording has none (made before the volume) */
+    LOCALIZATION_JOB_VOLUME_NOT_SAVED,      /* writing it at the start of this recording failed */
+    LOCALIZATION_JOB_VOLUME_UNREADABLE
+
+} localization_job_volume_t;
+
+
 typedef struct
 {
     localization_job_state_id_t state;
@@ -65,6 +77,7 @@ typedef struct
     uint32_t progress_percent;
 
     esp_err_t error;                /* FAILED: why */
+    localization_job_volume_t search_volume;
     localization_calculate_summary_t summary;
 
     uint32_t stack_size_bytes;
@@ -122,6 +135,9 @@ esp_err_t localization_job_state_submit(
     uint32_t budget_ms,
     uint64_t computed_at_ms
 );
+
+/* The running job's search volume. */
+void localization_job_state_search_volume(localization_job_state_t *state, localization_job_volume_t volume);
 
 /* QUEUED -> RUNNING: copies the job out with its deadline set. */
 bool localization_job_state_start(

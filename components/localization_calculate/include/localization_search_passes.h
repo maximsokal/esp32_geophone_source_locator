@@ -41,6 +41,18 @@
 /* The near solution at [0], then one per region that had an admitted candidate. */
 #define LOCALIZATION_SEARCH_MAX_CANDIDATES (LOCALIZATION_SEARCH_REGION_COUNT + 1U)
 
+/* A far candidate: inside `box` (a refinement may step outside the box it was given), outside `searched` (the near bounds), and allowed by `inner`. */
+typedef struct
+{
+    localization_search_box_t box;
+    localization_search_box_t searched;
+    localization_candidate_filter_t inner;
+
+} localization_search_box_filter_t;
+
+/* A localization_candidate_filter_t function over a localization_search_box_filter_t. */
+bool localization_search_admitted_in_box(const localization_point3d_t *candidate, void *context);
+
 typedef struct
 {
     localization_search_candidate_t items[LOCALIZATION_SEARCH_MAX_CANDIDATES];
@@ -113,6 +125,8 @@ esp_err_t localization_search_traveltime_far(
  * when it is significantly more coherent AND explains the picked arrivals (`arrivals`, with their timing uncertainty) - within the 95 % chi-square of
  * their redundancy, and no worse than the near answer does - AND is a peak inside the volume: a maximum on its side or bottom is not resolved. A more
  * coherent peak that fails any of these leaves the near answer and marks it ambiguous; with fewer than two arrivals nothing can confirm a far peak.
+ * With a travel-time model in `config` the arrivals are judged by it (arrivals[i] belongs to its sensor i), at `timing_uncertainty_us` -- which then
+ * has to hold the model's own error too.
  */
 esp_err_t localization_search_semblance_far(
     const localization_semblance_channel_t *channels,
@@ -182,6 +196,25 @@ bool localization_search_judge_pair(
     localization_search_outcome_t *outcome
 );
 
+/* The near bounds grown by half their size on each side (downward only in depth), within the volume: where the array tells positions apart best. */
+localization_search_box_t localization_search_surroundings(
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max
+);
+
+/*
+ * The verdicts for candidates a caller has filled in -- the near one at [0], far ones after it with their own steps: the best far one (more
+ * observations first, then the better fit) replaces the near one when significantly better. Returns the winner's index.
+ */
+size_t localization_search_judge_set(
+    localization_search_candidates_t *candidates,
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    localization_search_outcome_t *outcome
+);
+
 /*
  * `result` holds the near posterior on entry. The probability of each place comes from the integrated mass over the near bounds and the volume together,
  * never from posteriors normalized on their own. The near answer stays unless its region holds less than 1 - credible level and the competing place
@@ -195,6 +228,26 @@ esp_err_t localization_search_bayes_far(
     const localization_extended_bounds_t *near_bounds,
     const localization_search_box_t *volume_box,
     const localization_bayes_config_t *config,
+    localization_bayes_result_t *result,
+    localization_bayes_result_t *scratch,
+    localization_search_deadline_t *deadline,
+    localization_search_outcome_t *outcome
+);
+
+/*
+ * The finer model a competing place is solved on: the settings to use inside `competing` (valid until the next call), or NULL to keep the domain's.
+ * Only the competing local posterior uses it; the mass over the whole domain is integrated on `config`'s model alone.
+ */
+typedef const localization_bayes_config_t *(*localization_search_bayes_local_fn)(const localization_search_box_t *competing, void *context);
+
+esp_err_t localization_search_bayes_far_local(
+    const localization_bayes_pick_t *picks,
+    size_t pick_count,
+    const localization_extended_bounds_t *near_bounds,
+    const localization_search_box_t *volume_box,
+    const localization_bayes_config_t *config,
+    localization_search_bayes_local_fn local,
+    void *local_context,
     localization_bayes_result_t *result,
     localization_bayes_result_t *scratch,
     localization_search_deadline_t *deadline,

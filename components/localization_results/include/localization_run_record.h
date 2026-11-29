@@ -125,6 +125,21 @@ typedef struct
  * nothing to report. The volume is the scanned envelope (or, without a usable scan, the sensors' box) extended horizontally and downward; its added
  * space is unobserved, never measured material.
  */
+/* How this method's search of the volume ended (Issue #50). */
+typedef enum
+{
+    /* No extended search belongs to this record: the method has none, or its near search left nothing to compare; also records before the field. */
+    LOCALIZATION_RUN_FAR_NONE = 0,
+    /* The time budget ran out before it started. */
+    LOCALIZATION_RUN_FAR_NOT_STARTED,
+    /* The time budget stopped it part way: the position is the near search's. */
+    LOCALIZATION_RUN_FAR_INTERRUPTED,
+    LOCALIZATION_RUN_FAR_COMPLETED,
+    /* It could not run (memory, an invalid lattice): the position is the near search's. */
+    LOCALIZATION_RUN_FAR_FAILED,
+
+} localization_run_far_status_t;
+
 typedef struct
 {
     /* A volume was searched for this session; false: only the near bounds (older sessions). */
@@ -141,6 +156,8 @@ typedef struct
     /* localization_determinability_t: 0 not applicable, 1 determined, 2 not computed (planar 2D), 3 not determinable. */
     uint8_t depth_status;
     uint8_t range_status;
+    /* localization_run_far_status_t. */
+    uint8_t far_status;
     float horizontal_m;
     float below_m;
 

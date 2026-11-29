@@ -254,6 +254,8 @@ typedef struct
     /* Largest (path length - straight distance) over the used sensors at
      * the best position: how far the empty areas bent the rays. */
     double max_detour_m;
+    /* Shortest travel path from each used pick's sensor to the best position, by pick index (0: pick not used). */
+    double path_length_m[LOCALIZATION_SUEA_MAX_SENSORS];
 
     size_t empty_cell_count;
     double cell_m_used;

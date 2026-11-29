@@ -263,6 +263,8 @@ describe('solver occupancy grid for the ESP32', () => {
   /* `surface`: stable measured points; by default one in every OCCUPIED cell */
   const fineSnapshot = (free: number[], occupied: number[], fine = 0.05, surface: number[] = occupied) => ({
     positions: new Float32Array(surface),
+    normals: new Float32Array(surface.map((_, index) => (index % 3 === 2 ? 1 : 0))),
+    tentativePositions: new Float32Array(0),
     pointCount: surface.length / 3,
     freeAirPositions: new Float32Array(free),
     occupiedSurfacePositions: new Float32Array(occupied),
@@ -374,7 +376,7 @@ describe('solver occupancy grid for the ESP32', () => {
     };
     const decoded = decodeOccupancySolverArtifact(buildSessionOccupancyArtifact(snapshot, new Uint8Array([1]), 1));
     expect(solverOccupancyDiagnostics(snapshot, decoded)).toEqual({
-      sourceOccupied: 3, keptBySurface: 1, keptByViews: 1, droppedToUnknown: 1, hitViewsRecorded: true, voxelMm: 180,
+      sourceOccupied: 3, keptBySurface: 1, keptByViews: 1, droppedToUnknown: 1, freeWithSurfaceToUnknown: 0, restoredCells: 0, hitViewsRecorded: true, voxelMm: 180,
       freeCells: 2, occupiedCells: 2, freeM3: 0.01, occupiedM3: 0.01,
     });
   });
@@ -393,6 +395,145 @@ describe('solver occupancy grid for the ESP32', () => {
     expect(derived.freeAirPositions).toEqual(snapshot.freeAirPositions);
     expect(derived.occupiedSurfacePositions).toHaveLength(3);
     expect(snapshot.occupiedSurfacePositions).toEqual(kept);
+  });
+});
+
+/*
+ * Issue #43: holes in the voxelised floor. The fixtures are built on 0.18 m cells: a floor of surfels 3 cm apart, facing up, 2 cm above the lower face
+ * of cell layer 0 (the surface near the far face of its cell, which the rays passing over it mark FREE).
+ */
+describe('small gaps in a measured flat surface (issue #43)', () => {
+  const SIZE = 0.18;
+  const HEIGHT = 0.02;
+  const centre = (x: number, y: number, z: number): number[] => [(x + 0.5) * SIZE, (y + 0.5) * SIZE, (z + 0.5) * SIZE];
+  const keyOf = (x: number, y: number, z: number): string => `${x},${y},${z}`;
+  const cellKeys = (positions: ArrayLike<number>): Set<string> => {
+    const out = new Set<string>();
+    for (let o = 0; o + 2 < positions.length; o += 3) out.add(keyOf(...[0, 1, 2].map((a) => Math.floor(positions[o + a] / SIZE)) as [number, number, number]));
+    return out;
+  };
+  interface Floor {
+    /** floor columns, [0, width) x [0, depth) */
+    width: number; depth: number;
+    /** columns of the floor that have no measured OCCUPIED cell */
+    unoccupied?: Array<[number, number]>;
+    /** ...of which these have no surfel either */
+    bare?: Array<[number, number]>;
+    /** columns that are not floor at all (no surfel, no cell) */
+    absent?: (x: number, y: number) => boolean;
+    free?: number[]; depthHits?: Array<[number, number, number]>; extraSurface?: number[][];
+  }
+  const floor = (spec: Floor) => {
+    const surface: number[] = [], normals: number[] = [], occupied: number[] = [];
+    const listed = (list: Array<[number, number]> | undefined, x: number, y: number) => (list ?? []).some(([a, b]) => a === x && b === y);
+    for (let x = 0; x < spec.width; x += 1) for (let y = 0; y < spec.depth; y += 1) {
+      if (spec.absent?.(x, y) === true) continue;
+      if (!listed(spec.unoccupied, x, y) && !listed(spec.bare, x, y)) occupied.push(...centre(x, y, 0));
+      if (listed(spec.bare, x, y)) continue;
+      for (let i = 0; i < 6; i += 1) for (let j = 0; j < 6; j += 1) { surface.push(x * SIZE + 0.015 + i * 0.03, y * SIZE + 0.015 + j * 0.03, HEIGHT); normals.push(0, 0, 1); }
+    }
+    for (const point of spec.extraSurface ?? []) { surface.push(point[0], point[1], point[2]); normals.push(0, 0, 1); }
+    const source = [...occupied, ...(spec.depthHits ?? []).flatMap(([x, y, z]) => centre(x, y, z))];
+    return {
+      positions: new Float32Array(surface), normals: new Float32Array(normals), pointCount: surface.length / 3, tentativePositions: new Float32Array(0),
+      freeAirPositions: new Float32Array(spec.free ?? []), occupiedSurfacePositions: new Float32Array(source),
+      occupiedSurfaceHitViews: undefined, occupancyEnvelopeBounds: { min: [-1, -1, -1] as const, max: [4, 4, 1] as const },
+      occupancySolverCandidateBelowSurfaceMeters: 2, occupancyCellsSaturated: false, occupancyFineVoxelSizeMeters: SIZE, occupancyVoxelSizeMeters: SIZE,
+    };
+  };
+  const decodedOf = (snapshot: ReturnType<typeof floor>) => decodeOccupancySolverArtifact(buildSessionOccupancyArtifact(snapshot, new Uint8Array([1]), 1));
+  const triples = (values: Int16Array): string[] => Array.from({ length: values.length / 3 }, (_, i) => keyOf(values[i * 3], values[i * 3 + 1], values[i * 3 + 2])).sort();
+
+  it('a FREE cell that holds a stable surfel is never sent as FREE; FREE cells without one stay', () => {
+    const snapshot = floor({ width: 3, depth: 3, unoccupied: [[1, 1]], free: [...centre(1, 1, 0), ...centre(1, 1, 3)] });
+    const decoded = decodedOf(snapshot);
+    expect(triples(decoded.free)).toEqual([keyOf(1, 1, 3)]);
+    expect(cellKeys(snapshot.freeAirPositions).size, 'the saved scan keeps its evidence').toBe(2);
+  });
+
+  it('restores one enclosed cell with measured surface in it, as a class of its own: neither measured OCCUPIED nor FREE', () => {
+    const decoded = decodedOf(floor({ width: 5, depth: 5, unoccupied: [[2, 2]], free: [...centre(2, 2, 0)] }));
+    expect(triples(decoded.restored)).toEqual([keyOf(2, 2, 0)]);
+    expect(triples(decoded.occupied)).toHaveLength(24);
+    expect(triples(decoded.occupied)).not.toContain(keyOf(2, 2, 0));
+    expect(decoded.header.restored_count).toBe(1);
+  });
+
+  it('restores a connected gap of four cells and refuses one of five', () => {
+    const four: Array<[number, number]> = [[2, 2], [3, 2], [2, 3], [3, 3]];
+    expect(triples(decodedOf(floor({ width: 6, depth: 6, unoccupied: four })).restored)).toEqual(four.map(([x, y]) => keyOf(x, y, 0)).sort());
+    expect(decodedOf(floor({ width: 7, depth: 6, unoccupied: [...four, [4, 2]] })).restored).toHaveLength(0);
+  });
+
+  it('needs a measurement inside the cell: an unmeasured spot stays UNKNOWN, a depth hit there restores it', () => {
+    expect(decodedOf(floor({ width: 5, depth: 5, bare: [[2, 2]] })).restored).toHaveLength(0);
+    /* a point that did not become stable is a measurement inside the cell too */
+    const withHit = floor({ width: 5, depth: 5, bare: [[2, 2]] });
+    const tentative = { ...withHit, tentativePositions: new Float32Array(centre(2, 2, 0).map((v, axis) => (axis === 2 ? HEIGHT : v))) };
+    expect(triples(decodedOf(tentative).restored)).toEqual([keyOf(2, 2, 0)]);
+    /* 13 cm over the plane, still inside the cell: not a measurement of this surface */
+    const above = { ...withHit, tentativePositions: new Float32Array(centre(2, 2, 0).map((v, axis) => (axis === 2 ? HEIGHT + 0.13 : v))) };
+    expect(decodedOf(above).restored).toHaveLength(0);
+  });
+
+  it('keeps a real opening open: free air seen behind the surface, even with a stray measurement inside the cell', () => {
+    const snapshot = floor({ width: 5, depth: 5, unoccupied: [[2, 2]], free: [...centre(2, 2, -1), ...centre(2, 2, -2)] });
+    expect(decodedOf(snapshot).restored).toHaveLength(0);
+  });
+
+  it('keeps a real opening open: another surface measured under it, where the cell has no stable surfel of its own', () => {
+    const lower: number[][] = [];
+    for (let i = 0; i < 6; i += 1) for (let j = 0; j < 6; j += 1) lower.push([2 * SIZE + 0.015 + i * 0.03, 2 * SIZE + 0.015 + j * 0.03, HEIGHT - 0.3]);
+    const snapshot = floor({ width: 5, depth: 5, bare: [[2, 2]], extraSurface: lower });
+    const tentative = { ...snapshot, tentativePositions: new Float32Array(centre(2, 2, 0).map((v, axis) => (axis === 2 ? HEIGHT : v))) };
+    expect(decodedOf(tentative).restored).toHaveLength(0);
+  });
+
+  it('does not extend past an edge, into the notch of an L, or across an opening that reaches the border', () => {
+    /* each cell below has a stray measurement on the plane inside it, so only its open side keeps it out */
+    const withStray = (spec: Floor, x: number, y: number) => ({ ...floor(spec), tentativePositions: new Float32Array(centre(x, y, 0).map((v, axis) => (axis === 2 ? HEIGHT : v))) });
+    expect(decodedOf(withStray({ width: 4, depth: 5 }, 4, 2)).restored, 'past the edge of the surface').toHaveLength(0);
+    /* L: the quadrant x >= 3, y >= 3 is not floor; its inner corner cell touches floor on two sides only */
+    expect(decodedOf(withStray({ width: 6, depth: 6, absent: (x, y) => x >= 3 && y >= 3 }, 3, 3)).restored, 'the notch of an L').toHaveLength(0);
+    /* a doorway: a one-cell-wide slot that reaches the border */
+    expect(decodedOf(withStray({ width: 5, depth: 5, absent: (x, y) => x === 2 && y <= 2 }, 2, 2)).restored, 'a slot open to the border').toHaveLength(0);
+    /* the control: the same stray measurement in a hole that is surrounded is restored */
+    expect(decodedOf(withStray({ width: 5, depth: 5, bare: [[2, 2]] }, 2, 2)).restored).toHaveLength(3);
+  });
+
+  it('writes no third list and no restored_count when nothing is restored, so the bytes are what they were', () => {
+    const bytes = encodeOccupancySolverArtifact(projectRegistrationSnapshot(), { frameId: 'scan-crc32:deadbeef', createdAtMs: 1 });
+    const empty = encodeOccupancySolverArtifact({ ...projectRegistrationSnapshot(), restoredSurfacePositions: new Float32Array(0) }, { frameId: 'scan-crc32:deadbeef', createdAtMs: 1 });
+    expect(Array.from(empty)).toEqual(Array.from(bytes));
+    expect(new TextDecoder().decode(bytes)).not.toContain('restored');
+    expect(decodeOccupancySolverArtifact(bytes).restored).toHaveLength(0);
+  });
+
+  const RESTORED_VECTOR_PATH = resolve(__dirname, '../../../tests/vectors/scan_occupancy_restored_v2.bin');
+  /* one FREE, one measured OCCUPIED, two restored cells (the second above the envelope): the ESP32 host test reads these bytes */
+  const restoredVector = (): Uint8Array => encodeOccupancySolverArtifact({
+    freeAirPositions: new Float32Array(centre(0, 0, 0)), occupiedSurfacePositions: new Float32Array(centre(1, 0, 0)),
+    restoredSurfacePositions: new Float32Array([...centre(2, 0, 0), ...centre(0, 0, 9)]),
+    occupancyEnvelopeBounds: { min: [-1, -1, -0.5], max: [1, 1, 0.5] }, occupancySolverCandidateBelowSurfaceMeters: 2,
+    occupancyCellsSaturated: false, occupancyFineVoxelSizeMeters: SIZE, occupancyVoxelSizeMeters: SIZE,
+  }, { frameId: 'scan-crc32:deadbeef', createdAtMs: 1700000000000 });
+
+  it.skipIf(process.env.WRITE_GOLDEN_VECTORS !== '1')('writes the restored-cells vector from the production encoder', () => {
+    writeFileSync(RESTORED_VECTOR_PATH, restoredVector());
+  });
+
+  it('matches the restored-cells golden vector shared with the ESP32 parser, and rejects a restored cell that is also measured or FREE', () => {
+    expect(Array.from(new Uint8Array(readFileSync(RESTORED_VECTOR_PATH)))).toEqual(Array.from(restoredVector()));
+    const decoded = decodeOccupancySolverArtifact(restoredVector());
+    expect(Array.from(decoded.restored)).toEqual([2, 0, 0, 0, 0, 9]);
+    expect(Array.from(decoded.occupied)).toEqual([1, 0, 0]);
+    for (const doubled of [centre(1, 0, 0), centre(0, 0, 0)]) {
+      expect(() => decodeOccupancySolverArtifact(encodeOccupancySolverArtifact({
+        freeAirPositions: new Float32Array(centre(0, 0, 0)), occupiedSurfacePositions: new Float32Array(centre(1, 0, 0)),
+        restoredSurfacePositions: new Float32Array(doubled), occupancyEnvelopeBounds: null, occupancySolverCandidateBelowSurfaceMeters: 0,
+        occupancyCellsSaturated: false, occupancyFineVoxelSizeMeters: SIZE, occupancyVoxelSizeMeters: SIZE,
+      }, { frameId: 'x', createdAtMs: 1 }))).toThrow(/duplicate/i);
+    }
   });
 });
 

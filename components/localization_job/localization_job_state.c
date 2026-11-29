@@ -103,6 +103,14 @@ esp_err_t localization_job_state_submit(
 }
 
 
+void localization_job_state_search_volume(localization_job_state_t *state, localization_job_volume_t volume)
+{
+    if (state->status.state == LOCALIZATION_JOB_RUNNING) {
+        state->status.search_volume = volume;
+    }
+}
+
+
 bool localization_job_state_start(
     localization_job_state_t *state,
     int64_t now_us,
@@ -125,6 +133,20 @@ static uint32_t elapsed_ms(int64_t from_us, int64_t to_us)
 {
     const int64_t ms = (to_us - from_us) / 1000;
     return ms > 0 ? (uint32_t)(ms > (int64_t)UINT32_MAX ? UINT32_MAX : ms) : 0U;
+}
+
+
+/* NULL while unknown. */
+static const char *search_volume_name(localization_job_volume_t volume)
+{
+    switch (volume) {
+        case LOCALIZATION_JOB_VOLUME_OK: return "ok";
+        case LOCALIZATION_JOB_VOLUME_NOT_RECORDED: return "not_recorded";
+        case LOCALIZATION_JOB_VOLUME_NOT_SAVED: return "not_saved";
+        case LOCALIZATION_JOB_VOLUME_UNREADABLE: return "unreadable";
+        case LOCALIZATION_JOB_VOLUME_UNKNOWN:
+        default: return NULL;
+    }
 }
 
 
@@ -284,6 +306,10 @@ esp_err_t localization_job_status_to_json(const localization_job_status_t *statu
         cJSON_AddNumberToObject(root, "methods_total", (double)status->summary.methods_total) != NULL &&
         cJSON_AddNumberToObject(root, "methods_completed", (double)status->summary.methods_completed) != NULL &&
         cJSON_AddNumberToObject(root, "progress_percent", status->progress_percent) != NULL;
+    const char *volume = search_volume_name(status->search_volume);
+    if (ok && volume != NULL) {
+        ok = cJSON_AddStringToObject(root, "search_volume", volume) != NULL;
+    }
     if (ok && status->state == LOCALIZATION_JOB_FAILED) {
         ok = cJSON_AddStringToObject(root, "error", error_name(status->error)) != NULL;
     }

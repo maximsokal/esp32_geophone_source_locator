@@ -3,6 +3,7 @@ idf_component_register(
         "localization_calculate_policy.c"
         "localization_search_volume.c"
         "localization_search_passes.c"
+        "localization_search_refine.c"
         "localization_event_rank.c"
         "localization_channel_health.c"
         "localization_calculate.c"

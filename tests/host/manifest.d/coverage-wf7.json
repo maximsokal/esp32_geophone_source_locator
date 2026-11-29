@@ -247,6 +247,7 @@
         "components/localization_calculate/localization_calculate.c",
         "components/localization_calculate/localization_search_volume.c",
         "components/localization_calculate/localization_search_passes.c",
+        "components/localization_calculate/localization_search_refine.c",
         "components/localization_calculate/localization_channel_health.c",
         "components/localization_calculate/localization_calculate_policy.c",
         "components/localization/localization.c",

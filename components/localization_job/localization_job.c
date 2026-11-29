@@ -78,9 +78,17 @@ static void localization_job_task(void *argument)
         const esp_err_t volume_err = seismic_recorder_read_session_search_volume(
             object_id, session_id, &s_config.search_horizontal_m, &s_config.search_below_m
         );
-        if (volume_err != ESP_OK && volume_err != ESP_ERR_NOT_FOUND) {
-            ESP_LOGW(TAG, "LOC_SEARCH volume unreadable, near search only: %s", esp_err_to_name(volume_err));
+        const localization_job_volume_t volume =
+            volume_err == ESP_OK ? LOCALIZATION_JOB_VOLUME_OK
+            : seismic_recorder_search_volume_write_error(object_id, session_id) != ESP_OK ? LOCALIZATION_JOB_VOLUME_NOT_SAVED
+            : volume_err == ESP_ERR_NOT_FOUND ? LOCALIZATION_JOB_VOLUME_NOT_RECORDED
+            : LOCALIZATION_JOB_VOLUME_UNREADABLE;
+        if (volume != LOCALIZATION_JOB_VOLUME_OK && volume != LOCALIZATION_JOB_VOLUME_NOT_RECORDED) {
+            ESP_LOGW(TAG, "LOC_SEARCH extended search unavailable, near search only: %s", esp_err_to_name(volume_err));
         }
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        localization_job_state_search_volume(&s_state, volume);
+        xSemaphoreGive(s_mutex);
         ESP_LOGI(TAG, "LOC_SEARCH horizontal_m=%.1f below_m=%.1f", s_config.search_horizontal_m, s_config.search_below_m);
         memset(&s_summary, 0, sizeof(s_summary));
         ESP_LOGI(TAG, "job %u: %s/%s started", (unsigned)job_id, object_id, session_id);

@@ -552,6 +552,50 @@ esp_err_t localization_run_store_write_picks(
     return ESP_OK;
 }
 
+/* ---- Issue #50: the search volume the calculation would use ---------------------------------------------------------- */
+
+#include "../../components/localization_calculate/include/localization_calculate.h"
+
+static esp_err_t s_volume_write_error;
+static esp_err_t s_volume_read_error;
+static esp_err_t s_volume_compute_error;
+static unsigned s_volume_reads;
+static unsigned s_volume_computes;
+
+esp_err_t seismic_recorder_search_volume_write_error(const char *object_id, const char *session_id)
+{
+    (void)object_id;
+    (void)session_id;
+    return s_volume_write_error;
+}
+
+esp_err_t seismic_recorder_read_session_search_volume(const char *object_id, const char *session_id, double *horizontal_m, double *below_m)
+{
+    (void)object_id;
+    (void)session_id;
+    ++s_volume_reads;
+    *horizontal_m = s_volume_read_error == ESP_OK ? 20.0 : 0.0;
+    *below_m = s_volume_read_error == ESP_OK ? 20.0 : 0.0;
+    return s_volume_read_error;
+}
+
+esp_err_t localization_calculate_session_search_volume(
+    const char *object_id, const char *session_id, double horizontal_m, double below_m, localization_session_search_volume_t *out)
+{
+    (void)object_id;
+    (void)session_id;
+    ++s_volume_computes;
+    memset(out, 0, sizeof(*out));
+    if (s_volume_compute_error != ESP_OK) return s_volume_compute_error;
+    out->reference = 1U;
+    out->horizontal_m = horizontal_m;
+    out->below_m = below_m;
+    out->box_min[0] = -21.5; out->box_min[1] = -22.0; out->box_min[2] = -20.25;
+    out->box_max[0] = 23.0; out->box_max[1] = 24.0; out->box_max[2] = 0.5;
+    out->sensor_to_frame[0] = out->sensor_to_frame[5] = out->sensor_to_frame[10] = out->sensor_to_frame[15] = 1.0;
+    return ESP_OK;
+}
+
 #define static
 #include "../../components/web_server/web_localization_api.c"
 #undef static
@@ -1005,6 +1049,58 @@ static void test_job_status_shares_the_runs_route(void)
     assert(s_job_status_calls == 1U);
 }
 
+static const char *search_volume_response(char *response, size_t capacity)
+{
+    memset(response, 0, capacity);
+    httpd_req_t request = make_request("object_id=OBJ_0001&session_id=S000001&search_volume=1", response, capacity);
+    assert(web_localization_runs_handler(&request) == ESP_OK);
+    assert(request.response_status == NULL);
+    assert(request.cache_control != NULL && strcmp(request.cache_control, "no-store") == 0);
+    return response;
+}
+
+static void test_search_volume_is_the_calculations_own_or_says_why_there_is_none(void)
+{
+    reset_fakes();
+    reset_export_fakes();
+    s_volume_write_error = ESP_OK;
+    s_volume_read_error = ESP_OK;
+    s_volume_compute_error = ESP_OK;
+    s_volume_reads = 0U;
+    s_volume_computes = 0U;
+    char response[1024];
+
+    const char *body = search_volume_response(response, sizeof(response));
+    assert(strstr(body, "\"available\":true,\"reference\":\"scan_envelope\",\"horizontal_m\":20,\"below_m\":20,\"planar\":false") != NULL);
+    assert(strstr(body, "\"box_min\":[-21.5,-22,-20.25],\"box_max\":[23,24,0.5]") != NULL);
+    assert(strstr(body, "\"sensor_to_frame\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]") != NULL);
+    assert(s_volume_computes == 1U && s_list_calls == 0U);
+
+    /* while a recording protects the card nothing is read from it ... */
+    s_bulk_protected = true;
+    s_volume_reads = 0U;
+    s_volume_computes = 0U;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"available\":false,\"reason\":\"recording_active\"") != NULL);
+    assert(s_volume_reads == 0U && s_volume_computes == 0U);
+    /* ... and a failed write at that recording's start is told all the same: it must never be silent */
+    s_volume_write_error = ESP_FAIL;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"available\":false,\"reason\":\"not_saved\"") != NULL);
+    s_bulk_protected = false;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"reason\":\"not_saved\"") != NULL);
+    s_volume_write_error = ESP_OK;
+
+    s_volume_read_error = ESP_ERR_NOT_FOUND;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"reason\":\"not_recorded\"") != NULL);
+    s_volume_read_error = ESP_ERR_INVALID_RESPONSE;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"reason\":\"unreadable\"") != NULL);
+    assert(s_volume_computes == 0U);
+    s_volume_read_error = ESP_OK;
+    s_volume_compute_error = ESP_ERR_INVALID_STATE;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"reason\":\"geometry_unavailable\"") != NULL);
+    s_volume_compute_error = ESP_ERR_NOT_FOUND;
+    assert(strstr(search_volume_response(response, sizeof(response)), "\"reason\":\"unavailable\"") != NULL);
+}
+
 static void test_settings_read_returns_valid_json_or_null(void)
 {
     reset_fakes();
@@ -1313,6 +1409,7 @@ int main(void)
     test_runs_listing_surfaces_unexpected_errors_as_500();
     test_runs_listing_rejects_query_string_too_long();
     test_job_status_shares_the_runs_route();
+    test_search_volume_is_the_calculations_own_or_says_why_there_is_none();
     test_settings_read_returns_valid_json_or_null();
     test_export_meta_gives_the_numbers_and_the_geometry_the_calculation_needs();
     test_export_refuses_an_unfinished_or_unknown_session();

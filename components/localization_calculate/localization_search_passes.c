@@ -4,21 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct
+bool localization_search_admitted_in_box(const localization_point3d_t *candidate, void *context)
 {
-    localization_search_box_t box;
-    localization_search_box_t searched;                            /* the near bounds */
-    localization_candidate_filter_t inner;
-
-} box_filter_t;
-
-/*
- * Inside the volume's box (a solver's refinement may step outside the box it was given), outside the near bounds, and whatever the caller's own filter
- * allows.
- */
-static bool admitted_in_box(const localization_point3d_t *candidate, void *context)
-{
-    const box_filter_t *filter = (const box_filter_t *)context;
+    const localization_search_box_filter_t *filter = (const localization_search_box_filter_t *)context;
     if (candidate->x_m < filter->box.min_corner.x_m - 1.0e-9 || candidate->x_m > filter->box.max_corner.x_m + 1.0e-9 ||
         candidate->y_m < filter->box.min_corner.y_m - 1.0e-9 || candidate->y_m > filter->box.max_corner.y_m + 1.0e-9 ||
         candidate->z_m < filter->box.min_corner.z_m - 1.0e-9 || candidate->z_m > filter->box.max_corner.z_m + 1.0e-9) {
@@ -44,7 +32,24 @@ static localization_search_box_t box_around(const localization_point3d_t *centre
     return box;
 }
 
-/* The tiles, then the near bounds grown by half their size on each side, within the volume. Returns the region count. */
+localization_search_box_t localization_search_surroundings(
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max
+)
+{
+    const double grow_x = 0.5 * (near_max->x_m - near_min->x_m);
+    const double grow_y = 0.5 * (near_max->y_m - near_min->y_m);
+    const double grow_z = near_max->z_m - near_min->z_m;           /* downward only: the top is the sensors' own height */
+    return (localization_search_box_t) {
+        { fmax(near_min->x_m - grow_x, volume_box->min_corner.x_m), fmax(near_min->y_m - grow_y, volume_box->min_corner.y_m),
+          fmax(near_min->z_m - grow_z, volume_box->min_corner.z_m) },
+        { fmin(near_max->x_m + grow_x, volume_box->max_corner.x_m), fmin(near_max->y_m + grow_y, volume_box->max_corner.y_m),
+          volume_box->max_corner.z_m },
+    };
+}
+
+/* The tiles, then the surroundings of the near bounds. Returns the region count. */
 static size_t search_regions(
     const localization_search_box_t *volume_box,
     const localization_point3d_t *near_min,
@@ -56,15 +61,7 @@ static size_t search_regions(
     if (tiles == 0U) {
         return 0U;
     }
-    const double grow_x = 0.5 * (near_max->x_m - near_min->x_m);
-    const double grow_y = 0.5 * (near_max->y_m - near_min->y_m);
-    const double grow_z = near_max->z_m - near_min->z_m;           /* downward only: the top is the sensors' own height */
-    regions[tiles] = (localization_search_box_t) {
-        { fmax(near_min->x_m - grow_x, volume_box->min_corner.x_m), fmax(near_min->y_m - grow_y, volume_box->min_corner.y_m),
-          fmax(near_min->z_m - grow_z, volume_box->min_corner.z_m) },
-        { fmin(near_max->x_m + grow_x, volume_box->max_corner.x_m), fmin(near_max->y_m + grow_y, volume_box->max_corner.y_m),
-          volume_box->max_corner.z_m },
-    };
+    regions[tiles] = localization_search_surroundings(volume_box, near_min, near_max);
     return tiles + 1U;
 }
 
@@ -264,10 +261,10 @@ esp_err_t localization_search_traveltime_far(
     const size_t tile_count = search_regions(volume_box, &near_bounds->min_corner, &near_bounds->max_corner, tiles);
     localization_traveltime_result_t far_results[LOCALIZATION_SEARCH_MAX_CANDIDATES];
     memset(far_results, 0, sizeof(far_results));
-    box_filter_t filter = { *volume_box, { near_bounds->min_corner, near_bounds->max_corner }, config->candidate_filter };
+    localization_search_box_filter_t filter = { *volume_box, { near_bounds->min_corner, near_bounds->max_corner }, config->candidate_filter };
     localization_traveltime_config_t far_config = *config;
     far_config.retain_surface = false;
-    far_config.candidate_filter.allowed = admitted_in_box;
+    far_config.candidate_filter.allowed = localization_search_admitted_in_box;
     far_config.candidate_filter.context = &filter;
 
     far_config.max_coarse_candidates = LOCALIZATION_SEARCH_FAR_COARSE_CANDIDATES / LOCALIZATION_SEARCH_REGION_COUNT;
@@ -354,11 +351,46 @@ static double chi_square_limit(size_t dof)
     return fmax(LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, (double)dof + 2.0 * sqrt(2.0 * (double)dof));
 }
 
+/*
+ * The arrival chi-square at `point` under the solver's own travel times: straight rays at its speed, or its travel-time model, whose sensor i is the
+ * sensor of arrivals[i]. Infinity where the model does not reach.
+ */
+static double arrivals_chi_square(
+    const localization_observation_t *arrivals,
+    size_t count,
+    const localization_point3d_t *point,
+    const localization_semblance_config_t *config,
+    double timing_uncertainty_us
+)
+{
+    if (config->travel_time_model.travel_time == NULL) {
+        return localization_search_arrival_chi_square(arrivals, count, point, config->propagation_speed_mps, timing_uncertainty_us);
+    }
+    if (count < 2U || count > LOCALIZATION_MAX_SENSORS || !(timing_uncertainty_us > 0.0)) {
+        return INFINITY;
+    }
+    double residual[LOCALIZATION_MAX_SENSORS];
+    double mean = 0.0;
+    for (size_t i = 0U; i < count; ++i) {
+        double travel_s = 0.0;
+        if (!config->travel_time_model.travel_time(i, point, &travel_s, config->travel_time_model.context) || !isfinite(travel_s)) {
+            return INFINITY;
+        }
+        residual[i] = (double)arrivals[i].arrival_time_us - travel_s * 1.0e6;
+        mean += residual[i] / (double)count;
+    }
+    double chi_square = 0.0;
+    for (size_t i = 0U; i < count; ++i) {
+        chi_square += ((residual[i] - mean) / timing_uncertainty_us) * ((residual[i] - mean) / timing_uncertainty_us);
+    }
+    return chi_square;
+}
+
 /* The picked arrivals confirm `challenger`: it explains them as a position, and no worse than `holder` does. */
 static bool arrivals_allow(
     const localization_observation_t *arrivals,
     size_t arrival_count,
-    double speed_mps,
+    const localization_semblance_config_t *config,
     double timing_uncertainty_us,
     const localization_search_candidate_t *challenger,
     const localization_search_candidate_t *holder
@@ -367,7 +399,7 @@ static bool arrivals_allow(
     if (arrival_count < 2U) {
         return false;
     }
-    const double far_chi = localization_search_arrival_chi_square(arrivals, arrival_count, &challenger->position, speed_mps, timing_uncertainty_us);
+    const double far_chi = arrivals_chi_square(arrivals, arrival_count, &challenger->position, config, timing_uncertainty_us);
     /* arrivals less the three coordinates and the origin time */
     if (!(far_chi <= chi_square_limit(arrival_count > 5U ? arrival_count - 4U : 1U))) {
         return false;
@@ -375,7 +407,7 @@ static bool arrivals_allow(
     if (!holder->valid) {
         return true;
     }
-    const double near_chi = localization_search_arrival_chi_square(arrivals, arrival_count, &holder->position, speed_mps, timing_uncertainty_us);
+    const double near_chi = arrivals_chi_square(arrivals, arrival_count, &holder->position, config, timing_uncertainty_us);
     return far_chi <= near_chi + LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE;
 }
 
@@ -408,9 +440,9 @@ esp_err_t localization_search_semblance_far(
     const size_t tile_count = search_regions(volume_box, &near_bounds->min_corner, &near_bounds->max_corner, tiles);
     localization_semblance_result_t far_results[LOCALIZATION_SEARCH_MAX_CANDIDATES];
     memset(far_results, 0, sizeof(far_results));
-    box_filter_t filter = { *volume_box, { near_bounds->min_corner, near_bounds->max_corner }, config->candidate_filter };
+    localization_search_box_filter_t filter = { *volume_box, { near_bounds->min_corner, near_bounds->max_corner }, config->candidate_filter };
     localization_semblance_config_t far_config = *config;
-    far_config.candidate_filter.allowed = admitted_in_box;
+    far_config.candidate_filter.allowed = localization_search_admitted_in_box;
     far_config.candidate_filter.context = &filter;
 
     size_t searched = result->candidates_searched;
@@ -473,8 +505,7 @@ esp_err_t localization_search_semblance_far(
     if (have_far &&
         localization_search_candidate_replaces(&candidates->items[best], &candidates->items[0], LOCALIZATION_SEARCH_SEMBLANCE_SIGNIFICANCE) &&
         !localization_search_at_boundary(&searched_all, &candidates->items[best].position, 0.5 * candidates->step_m[best]) &&
-        arrivals_allow(arrivals, arrival_count, config->propagation_speed_mps, timing_uncertainty_us,
-                       &candidates->items[best], &candidates->items[0])) {
+        arrivals_allow(arrivals, arrival_count, config, timing_uncertainty_us, &candidates->items[best], &candidates->items[0])) {
         winner = best;
         *result = far_results[best];
         outcome->from_far_pass = true;
@@ -588,6 +619,40 @@ esp_err_t localization_search_shell_far(
     return ESP_OK;
 }
 
+size_t localization_search_judge_set(
+    localization_search_candidates_t *candidates,
+    const localization_search_box_t *volume_box,
+    const localization_point3d_t *near_min,
+    const localization_point3d_t *near_max,
+    localization_search_outcome_t *outcome
+)
+{
+    if (candidates == NULL || candidates->count == 0U || candidates->count > LOCALIZATION_SEARCH_MAX_CANDIDATES || volume_box == NULL ||
+        near_min == NULL || near_max == NULL || outcome == NULL) {
+        return 0U;
+    }
+    memset(outcome, 0, sizeof(*outcome));
+    size_t far_best = 0U;
+    for (size_t i = 1U; i < candidates->count; ++i) {
+        const localization_search_candidate_t *candidate = &candidates->items[i];
+        if (candidate->valid && (far_best == 0U || candidate->observations > candidates->items[far_best].observations ||
+                (candidate->observations == candidates->items[far_best].observations &&
+                 candidate->objective < candidates->items[far_best].objective))) {
+            far_best = i;
+        }
+    }
+    outcome->far_pass_run = true;
+    size_t winner = 0U;
+    if (far_best != 0U && localization_search_candidate_replaces(
+            &candidates->items[far_best], &candidates->items[0], LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE)) {
+        winner = far_best;
+        outcome->from_far_pass = true;
+    }
+    judge_outcome(&candidates->items[winner], candidates->step_m[winner], candidates, volume_box, near_min, near_max,
+                  LOCALIZATION_SEARCH_SIGNIFICANT_CHI_SQUARE, outcome);
+    return winner;
+}
+
 bool localization_search_judge_pair(
     const localization_search_candidate_t *near_candidate,
     const localization_search_candidate_t *far_candidate,
@@ -665,6 +730,23 @@ esp_err_t localization_search_bayes_far(
     localization_search_outcome_t *outcome
 )
 {
+    return localization_search_bayes_far_local(picks, pick_count, near_bounds, volume_box, config, NULL, NULL, result, scratch, deadline, outcome);
+}
+
+esp_err_t localization_search_bayes_far_local(
+    const localization_bayes_pick_t *picks,
+    size_t pick_count,
+    const localization_extended_bounds_t *near_bounds,
+    const localization_search_box_t *volume_box,
+    const localization_bayes_config_t *config,
+    localization_search_bayes_local_fn local,
+    void *local_context,
+    localization_bayes_result_t *result,
+    localization_bayes_result_t *scratch,
+    localization_search_deadline_t *deadline,
+    localization_search_outcome_t *outcome
+)
+{
     if (picks == NULL || near_bounds == NULL || volume_box == NULL || config == NULL || result == NULL || scratch == NULL || outcome == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -703,7 +785,10 @@ esp_err_t localization_search_bayes_far(
             outcome->stopped_by_deadline = true;
             return ESP_OK;
         }
-        err = localization_bayes_locate(picks, pick_count, &bounds, config, scratch);
+        /* the competing place on a finer model of its own where there is one; the mass below stays on one model for the whole domain */
+        const localization_search_box_t competing = { bounds.min_corner, bounds.max_corner };
+        const localization_bayes_config_t *finer = local != NULL ? local(&competing, local_context) : NULL;
+        err = localization_bayes_locate(picks, pick_count, &bounds, finer != NULL ? finer : config, scratch);
         localization_search_unit_end(deadline);
         if (err != ESP_OK) {
             return err;

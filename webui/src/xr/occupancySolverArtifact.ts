@@ -7,11 +7,18 @@
  *
  *   0  "GOCCUPY1"                 magic/version
  *   8  u32 header_length          UTF-8 JSON header bytes
- *   12 u32 payload_length         = 6 * (free_count + occupied_count)
+ *   12 u32 payload_length         = 6 * (free_count + occupied_count + restored_count)
  *   16 u32 crc32                  over every byte from offset 20 to the end
  *   20 header JSON
  *   .. free_count     x (i16 ix, i16 iy, i16 iz)   FREE voxel indices
- *   .. occupied_count x (i16 ix, i16 iy, i16 iz)   OCCUPIED voxel indices
+ *   .. occupied_count x (i16 ix, i16 iy, i16 iz)   OCCUPIED voxel indices (measured)
+ *   .. restored_count x (i16 ix, i16 iy, i16 iz)   RESTORED voxel indices
+ *
+ * RESTORED cells are small gaps in a measured flat surface, deduced from the measurements around them (see
+ * occupancyGapRestoration.ts). They are a list of their own, never part of the measured OCCUPIED cells, so their origin
+ * survives any reordering of either list. Every solver treats them as UNKNOWN. restored_count and the third list are
+ * absent when there is none: such an artifact is byte for byte what it was before. A reader that does not know the
+ * list refuses an artifact that has one (the length disagrees), rather than reading it as measured.
  *
  * A voxel index is floor(coordinate / voxel_size_m) in the scan's project
  * frame (meters, Z up). UNKNOWN is implicit: every cell of the candidate
@@ -28,6 +35,7 @@ import { localFloorMatrixToProject } from './projectFrame';
 import { registrationTransformIssue } from './registrationApplicability';
 import { crc32 } from './crc32';
 import { createScanIdentity, type ScanIdentity } from './scanIdentity';
+import { restoreSurfaceGaps } from './occupancyGapRestoration';
 
 const MAGIC = new TextEncoder().encode('GOCCUPY1');
 const FIXED_HEADER_BYTES = 20;
@@ -95,6 +103,8 @@ export interface OccupancyArtifactHeader {
   envelope: { min: [number, number, number]; max: [number, number, number] } | null;
   free_count: number;
   occupied_count: number;
+  /** Absent when there is no restored cell. */
+  restored_count?: number;
   saturated: boolean;
   created_at_ms: number;
   registration: OccupancyRegistration | null;
@@ -106,6 +116,8 @@ export interface DecodedOccupancyArtifact {
   header: OccupancyArtifactHeader;
   free: Int16Array;
   occupied: Int16Array;
+  /** Cells deduced from the surface around them: neither measured nor FREE; empty when the artifact has none. */
+  restored: Int16Array;
   legacyRegistrationIgnored: boolean;
 }
 
@@ -180,9 +192,9 @@ function voxelIndices(positions: Float32Array, voxelSize: number, label: string)
   return result;
 }
 
-function assertUniqueVoxelKeys(free: Int16Array, occupied: Int16Array): void {
+function assertUniqueVoxelKeys(...lists: Int16Array[]): void {
   const seen = new Set<number>();
-  for (const values of [free, occupied]) {
+  for (const values of lists) {
     for (let index = 0; index < values.length; index += 3) {
       const key = (((values[index] + 32768) * 65536 + (values[index + 1] + 32768)) * 65536) +
         values[index + 2] + 32768;
@@ -212,7 +224,10 @@ export function encodeOccupancySolverArtifact(
   snapshot: Pick<ScanPointCloudSnapshot,
     'freeAirPositions' | 'occupiedSurfacePositions' | 'occupancyEnvelopeBounds' |
     'occupancySolverCandidateBelowSurfaceMeters' | 'occupancyCellsSaturated' |
-    'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters'>,
+    'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters'> & {
+    /** Centres of the restored cells (see occupancyGapRestoration.ts); never measured ones. */
+    restoredSurfacePositions?: Float32Array;
+  },
   options: OccupancyArtifactOptions,
 ): Uint8Array {
   const fineVoxelSizeMeters = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
@@ -222,6 +237,7 @@ export function encodeOccupancySolverArtifact(
 
   const free = voxelIndices(snapshot.freeAirPositions, fineVoxelSizeMeters, 'FREE');
   const occupied = voxelIndices(snapshot.occupiedSurfacePositions, fineVoxelSizeMeters, 'OCCUPIED');
+  const restored = voxelIndices(snapshot.restoredSurfacePositions ?? new Float32Array(0), fineVoxelSizeMeters, 'RESTORED');
   const bounds = snapshot.occupancyEnvelopeBounds;
   if (bounds !== null && bounds !== undefined) assertOrderedEnvelope(bounds.min, bounds.max);
   const header: OccupancyArtifactHeader = {
@@ -234,6 +250,7 @@ export function encodeOccupancySolverArtifact(
       : { min: [bounds.min[0], bounds.min[1], bounds.min[2]], max: [bounds.max[0], bounds.max[1], bounds.max[2]] },
     free_count: free.length / 3,
     occupied_count: occupied.length / 3,
+    ...(restored.length === 0 ? {} : { restored_count: restored.length / 3 }),
     saturated: snapshot.occupancyCellsSaturated === true,
     created_at_ms: options.createdAtMs,
     registration,
@@ -242,7 +259,7 @@ export function encodeOccupancySolverArtifact(
   if (header.scan_sha256 !== undefined && !/^[0-9a-f]{64}$/.test(header.scan_sha256)) throw new Error('Invalid scan SHA-256 for the occupancy artifact.');
 
   const headerBytes = new TextEncoder().encode(JSON.stringify(header));
-  const payloadBytes = (free.length + occupied.length) * Int16Array.BYTES_PER_ELEMENT;
+  const payloadBytes = (free.length + occupied.length + restored.length) * Int16Array.BYTES_PER_ELEMENT;
   const total = FIXED_HEADER_BYTES + headerBytes.length + payloadBytes;
   if (total > MAX_OCCUPANCY_ARTIFACT_BYTES) throw new Error(`Occupancy artifact is too large (${total} bytes).`);
 
@@ -253,7 +270,7 @@ export function encodeOccupancySolverArtifact(
   view.setUint32(12, payloadBytes, true);
   result.set(headerBytes, FIXED_HEADER_BYTES);
   let offset = FIXED_HEADER_BYTES + headerBytes.length;
-  for (const values of [free, occupied]) {
+  for (const values of [free, occupied, restored]) {
     for (let index = 0; index < values.length; index += 1) {
       view.setInt16(offset, values[index], true);
       offset += 2;
@@ -315,7 +332,9 @@ export function decodeOccupancySolverArtifact(source: Uint8Array): DecodedOccupa
     if (transformIssue === 'reflected_transform') throw new Error('reflected_transform');
     if (transformIssue !== null) throw new Error('Occupancy registration transform must be a proper rigid transform.');
   }
-  if (payloadLength !== 6 * (header.free_count + header.occupied_count)) {
+  const restoredCount = header.restored_count ?? 0;
+  if (!Number.isSafeInteger(restoredCount) || restoredCount < 0) throw new Error('Invalid occupancy restored_count.');
+  if (payloadLength !== 6 * (header.free_count + header.occupied_count + restoredCount)) {
     throw new Error('Occupancy artifact counts disagree with the payload.');
   }
   let offset = FIXED_HEADER_BYTES + headerLength;
@@ -329,11 +348,13 @@ export function decodeOccupancySolverArtifact(source: Uint8Array): DecodedOccupa
   };
   const free = read(header.free_count);
   const occupied = read(header.occupied_count);
-  assertUniqueVoxelKeys(free, occupied);
+  const restored = read(restoredCount);
+  assertUniqueVoxelKeys(free, occupied, restored);
   return {
     header: legacyRegistrationIgnored ? { ...header, registration: null } : header,
     free,
     occupied,
+    restored,
     legacyRegistrationIgnored,
   };
 }
@@ -361,7 +382,23 @@ function cellSet(positions: Float32Array, size: number): Set<string> {
   return result;
 }
 
-type SurfaceSupportSnapshot = OccupancyGridSnapshot & Pick<ScanPointCloudSnapshot, 'positions' | 'pointCount' | 'occupiedSurfaceHitViews'>;
+type SurfaceSupportSnapshot = OccupancyGridSnapshot & Pick<ScanPointCloudSnapshot, 'positions' | 'pointCount' | 'occupiedSurfaceHitViews' | 'normals' | 'tentativePositions'>;
+
+/** The FREE cells that do not hold a stable surfel, and how many were withdrawn because they do. */
+export function freeCellsWithoutSurface(snapshot: Pick<SurfaceSupportSnapshot,
+  'freeAirPositions' | 'positions' | 'pointCount' | 'occupancyFineVoxelSizeMeters' | 'occupancyVoxelSizeMeters'>): { positions: Float32Array; withdrawn: number } {
+  const fine = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
+  if (!(fine > 0)) throw new Error('Invalid occupancy voxel size.');
+  const surface = cellSet(snapshot.positions.subarray(0, Math.min(snapshot.pointCount * 3, snapshot.positions.length)), fine);
+  const free = snapshot.freeAirPositions;
+  const kept: number[] = [];
+  let withdrawn = 0;
+  for (let offset = 0; offset + 2 < free.length; offset += 3) {
+    if (surface.has(cellKey(Math.floor(free[offset] / fine), Math.floor(free[offset + 1] / fine), Math.floor(free[offset + 2] / fine)))) withdrawn += 1;
+    else kept.push(free[offset], free[offset + 1], free[offset + 2]);
+  }
+  return { positions: withdrawn === 0 ? free : Float32Array.from(kept), withdrawn };
+}
 
 export interface CorroboratedOccupancy {
   /** Centres of the OCCUPIED cells that are sent, on the fine grid. */
@@ -418,17 +455,20 @@ export function corroboratedOccupiedPositions(snapshot: Pick<SurfaceSupportSnaps
 
 /** What the solver artifact holds and what the corroboration rule did to get there, for the phone log. */
 export function solverOccupancyDiagnostics(
-  snapshot: Parameters<typeof corroboratedOccupiedPositions>[0],
+  snapshot: Parameters<typeof corroboratedOccupiedPositions>[0] & Parameters<typeof freeCellsWithoutSurface>[0],
   artifact: DecodedOccupancyArtifact,
 ) {
   const rule = corroboratedOccupiedPositions(snapshot);
   const size = artifact.header.voxel_size_m;
+  const restoredCells = artifact.restored.length / 3;
   const volume = (cells: number): number => Math.round(cells * size ** 3 * 100) / 100;
   return {
     sourceOccupied: snapshot.occupiedSurfacePositions.length / 3,
     keptBySurface: rule.keptBySurface,
     keptByViews: rule.keptByViews,
     droppedToUnknown: rule.dropped,
+    freeWithSurfaceToUnknown: freeCellsWithoutSurface(snapshot).withdrawn,
+    restoredCells,
     hitViewsRecorded: snapshot.occupiedSurfaceHitViews !== undefined,
     voxelMm: Math.round(size * 1000),
     freeCells: artifact.header.free_count,
@@ -510,13 +550,25 @@ export function coarsenOccupancyForSolver<T extends OccupancyGridSnapshot & Part
 }
 
 /**
- * The grid the ESP32 receives: the corroborated OCCUPIED cells and all measured FREE cells on the phone's own grid,
- * re-gridded only when that grid does not fit `maxBytes`.
+ * The grid the ESP32 receives, on the phone's own cells: the corroborated OCCUPIED cells; the FREE cells, except those
+ * that hold a stable surfel (a measured surface is in them, whatever the rays that passed it say: they become UNKNOWN);
+ * and, as a class of their own, the restored cells of small gaps in a measured flat surface. Re-gridded only when it
+ * does not fit `maxBytes`; a re-gridded artifact carries no restored cell. The saved scan keeps its evidence as it was.
  */
-export function deriveSolverOccupancy<T extends SurfaceSupportSnapshot>(snapshot: T, maxBytes = MAX_OCCUPANCY_ARTIFACT_BYTES): T {
-  const corroborated: T = { ...snapshot, occupiedSurfacePositions: corroboratedOccupiedPositions(snapshot).positions };
-  const payloadBytes = (corroborated.freeAirPositions.length + corroborated.occupiedSurfacePositions.length) * Int16Array.BYTES_PER_ELEMENT;
-  return payloadBytes + OCCUPANCY_HEADER_RESERVE_BYTES <= maxBytes ? corroborated : coarsenOccupancyForSolver(corroborated);
+export function deriveSolverOccupancy<T extends SurfaceSupportSnapshot>(snapshot: T, maxBytes = MAX_OCCUPANCY_ARTIFACT_BYTES):
+  T & { restoredSurfacePositions?: Float32Array } {
+  const fine = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
+  const occupied = corroboratedOccupiedPositions(snapshot).positions;
+  const free = freeCellsWithoutSurface(snapshot).positions;
+  const corroborated: T = { ...snapshot, freeAirPositions: free, occupiedSurfacePositions: occupied };
+  const restored = restoreSurfaceGaps({
+    voxelSizeMeters: fine, positions: snapshot.positions, normals: snapshot.normals, pointCount: snapshot.pointCount,
+    tentativePositions: snapshot.tentativePositions, occupied, free, depthHits: snapshot.occupiedSurfacePositions,
+  }).positions;
+  const payloadBytes = (free.length + occupied.length + restored.length) * Int16Array.BYTES_PER_ELEMENT;
+  return payloadBytes + OCCUPANCY_HEADER_RESERVE_BYTES <= maxBytes
+    ? { ...corroborated, restoredSurfacePositions: restored }
+    : coarsenOccupancyForSolver(corroborated);
 }
 
 /**

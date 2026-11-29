@@ -2,7 +2,8 @@
  * The solver occupancy (GOCCUPY1) as 3D geometry (issue #44): what the ESP32 localisation actually receives, which is NOT the TFT preview and NOT
  * the phone's own display counters.
  *
- *  - OCCUPIED and FREE are the transmitted cell lists, drawn at their exact int16 grid cells (cell i spans [i*size, (i+1)*size], project frame, Z up);
+ *  - OCCUPIED, FREE and RESTORED are the transmitted cell lists, drawn at their exact int16 grid cells (cell i spans [i*size, (i+1)*size], project frame,
+ *    Z up); RESTORED (cells deduced from the surface around them) is a class of its own, never drawn as measured;
  *  - UNKNOWN is never transmitted: it is the implicit remainder of the candidate envelope, so it is reported as a label and NEVER drawn as cells
  *    (drawing it would turn "not observed" into something that looks measured, and the volume can be huge);
  *  - only the faces a cell does not share with a cell of the same class are built, as one batched geometry per class, capped so a 1 MiB artifact
@@ -14,7 +15,7 @@ import { buildCellFaceGeometry, type Esp32VoxelGeometry, type VoxelSceneCentre }
 
 export const MAX_SOLVER_VOXEL_FACES = 120_000;
 
-export type SolverVoxelClass = 'occupied' | 'free';
+export type SolverVoxelClass = 'occupied' | 'free' | 'restored';
 
 export interface SolverVoxelCell {
   readonly cls: SolverVoxelClass;
@@ -26,14 +27,17 @@ export interface SolverVoxelCell {
 export interface SolverVoxelGeometry {
   occupied: Esp32VoxelGeometry;
   free: Esp32VoxelGeometry;
+  restored: Esp32VoxelGeometry;
   voxelSizeMeters: number;
   occupiedCount: number;
   freeCount: number;
+  restoredCount: number;
   /** Cells whose faces were left out because the face cap was reached (0 = everything is drawn). */
   omittedCells: number;
   /** Every cell of each class in the transmitted order, for picking. */
   occupiedCells: Int16Array;
   freeCells: Int16Array;
+  restoredCells: Int16Array;
 }
 
 function key(x: number, y: number, z: number): number {
@@ -88,23 +92,27 @@ function classGeometry(cells: Int16Array, size: number, centre: VoxelSceneCentre
 
 export function buildSolverVoxelGeometry(decoded: DecodedOccupancyArtifact, centre: VoxelSceneCentre, maxFaces = MAX_SOLVER_VOXEL_FACES): SolverVoxelGeometry {
   const size = decoded.header.voxel_size_m;
-  /* OCCUPIED first: it is what the solver constrains with, so it gets the budget before the FREE context does. */
+  /* OCCUPIED first, then the few RESTORED cells, then the FREE context, which gets what is left of the budget. */
   const occupied = classGeometry(decoded.occupied, size, centre, maxFaces);
-  const free = classGeometry(decoded.free, size, centre, Math.max(0, maxFaces - occupied.geometry.faceCount));
+  const restored = classGeometry(decoded.restored, size, centre, Math.max(0, maxFaces - occupied.geometry.faceCount));
+  const free = classGeometry(decoded.free, size, centre, Math.max(0, maxFaces - occupied.geometry.faceCount - restored.geometry.faceCount));
   return {
     occupied: occupied.geometry,
     free: free.geometry,
+    restored: restored.geometry,
     voxelSizeMeters: size,
     occupiedCount: decoded.occupied.length / 3,
     freeCount: decoded.free.length / 3,
-    omittedCells: occupied.omitted + free.omitted,
+    restoredCount: decoded.restored.length / 3,
+    omittedCells: occupied.omitted + free.omitted + restored.omitted,
     occupiedCells: decoded.occupied,
     freeCells: decoded.free,
+    restoredCells: decoded.restored,
   };
 }
 
 export function solverVoxelCell(geometry: SolverVoxelGeometry, cls: SolverVoxelClass, ordinal: number): SolverVoxelCell {
-  const cells = cls === 'occupied' ? geometry.occupiedCells : geometry.freeCells;
+  const cells = cls === 'occupied' ? geometry.occupiedCells : cls === 'free' ? geometry.freeCells : geometry.restoredCells;
   if (!Number.isInteger(ordinal) || ordinal < 0 || ordinal * 3 + 2 >= cells.length) throw new RangeError(`Solver voxel ordinal ${ordinal} is outside the artifact.`);
   const size = geometry.voxelSizeMeters;
   const grid: [number, number, number] = [cells[ordinal * 3], cells[ordinal * 3 + 1], cells[ordinal * 3 + 2]];

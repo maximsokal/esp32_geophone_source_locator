@@ -20,6 +20,13 @@ esp_err_t seismic_recorder_read_session_search_volume(const char *object_id, con
     return ESP_ERR_NOT_FOUND;
 }
 
+esp_err_t seismic_recorder_search_volume_write_error(const char *object_id, const char *session_id)
+{
+    (void)object_id;
+    (void)session_id;
+    return ESP_OK;
+}
+
 static unsigned s_sem_create_calls;
 static unsigned s_sem_delete_calls;
 static unsigned s_task_create_calls;
@@ -115,6 +122,11 @@ bool localization_job_state_start(
 {
     (void)state; (void)now_us; (void)config_out;
     return false;
+}
+
+void localization_job_state_search_volume(localization_job_state_t *state, localization_job_volume_t volume)
+{
+    (void)state; (void)volume;
 }
 
 void localization_job_state_stage_progress(localization_job_state_t *state, uint32_t percent, int64_t now_us)

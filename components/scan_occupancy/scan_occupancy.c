@@ -159,7 +159,8 @@ static bool parse_registration(
 }
 
 
-static esp_err_t parse_header(const char *json, size_t length, scan_occupancy_t *out, size_t *free_count, size_t *occupied_count)
+static esp_err_t parse_header(const char *json, size_t length, scan_occupancy_t *out, size_t *free_count, size_t *occupied_count,
+                              size_t *restored_count)
 {
     /* NUL-terminated copy: the header is not terminated inside the file. */
     char *text = malloc(length + 1U);
@@ -242,6 +243,14 @@ static esp_err_t parse_header(const char *json, size_t length, scan_occupancy_t 
         }
         *free_count = free_cells;
         *occupied_count = occupied_cells;
+        /* absent in an artifact without restored cells */
+        *restored_count = 0U;
+        const cJSON *restoreds = cJSON_GetObjectItemCaseSensitive(root, "restored_count");
+        double restored_value = 0.0;
+        if (err == ESP_OK && restoreds != NULL &&
+            (!read_number(root, "restored_count", &restored_value) || !json_number_to_size(restored_value, restored_count))) {
+            err = ESP_ERR_INVALID_ARG;
+        }
     }
 
     cJSON_Delete(root);
@@ -329,14 +338,17 @@ esp_err_t scan_occupancy_parse(
 
     size_t free_count = 0U;
     size_t occupied_count = 0U;
+    size_t restored_count = 0U;
     esp_err_t err = parse_header(
-        (const char *)(data + FIXED_HEADER_BYTES), header_length, out, &free_count, &occupied_count
+        (const char *)(data + FIXED_HEADER_BYTES), header_length, out, &free_count, &occupied_count, &restored_count
     );
     if (err != ESP_OK) {
         memset(out, 0, sizeof(*out));
         return err;
     }
-    if ((uint64_t)payload_length != 6ULL * ((uint64_t)free_count + (uint64_t)occupied_count)) {
+    /* each count is bounded by the payload before they are added: the sum cannot wrap */
+    if (free_count > payload_length / 6U || occupied_count > payload_length / 6U || restored_count > payload_length / 6U ||
+        (uint64_t)payload_length != 6ULL * ((uint64_t)free_count + (uint64_t)occupied_count + (uint64_t)restored_count)) {
         memset(out, 0, sizeof(*out));
         return ESP_ERR_INVALID_SIZE;
     }
@@ -344,15 +356,20 @@ esp_err_t scan_occupancy_parse(
     const uint8_t *payload = data + FIXED_HEADER_BYTES + header_length;
     out->free_keys = read_keys(payload, free_count);
     out->occupied_keys = read_keys(payload + 6U * free_count, occupied_count);
-    if (out->free_keys == NULL || out->occupied_keys == NULL) {
+    out->restored_keys = read_keys(payload + 6U * (free_count + occupied_count), restored_count);
+    if (out->free_keys == NULL || out->occupied_keys == NULL || out->restored_keys == NULL) {
         scan_occupancy_free(out);
         return ESP_ERR_NO_MEM;
     }
     out->free_count = free_count;
     out->occupied_count = occupied_count;
+    out->restored_count = restored_count;
     if (has_duplicate_keys(out->free_keys, free_count) ||
         has_duplicate_keys(out->occupied_keys, occupied_count) ||
-        key_lists_intersect(out->free_keys, free_count, out->occupied_keys, occupied_count)) {
+        has_duplicate_keys(out->restored_keys, restored_count) ||
+        key_lists_intersect(out->free_keys, free_count, out->occupied_keys, occupied_count) ||
+        key_lists_intersect(out->free_keys, free_count, out->restored_keys, restored_count) ||
+        key_lists_intersect(out->occupied_keys, occupied_count, out->restored_keys, restored_count)) {
         scan_occupancy_free(out);
         return ESP_ERR_INVALID_ARG;
     }
@@ -367,6 +384,7 @@ void scan_occupancy_free(scan_occupancy_t *occupancy)
     }
     free(occupancy->free_keys);
     free(occupancy->occupied_keys);
+    free(occupancy->restored_keys);
     memset(occupancy, 0, sizeof(*occupancy));
 }
 
@@ -398,6 +416,10 @@ scan_occupancy_class_t scan_occupancy_classify(
     }
     if (contains_key(occupancy->occupied_keys, occupancy->occupied_count, key)) {
         return SCAN_OCCUPANCY_OCCUPIED;
+    }
+    /* a restored cell is not a measurement: UNKNOWN wherever it lies (above the envelope, "outside" would mean open air) */
+    if (contains_key(occupancy->restored_keys, occupancy->restored_count, key)) {
+        return SCAN_OCCUPANCY_UNKNOWN;
     }
 
     if (occupancy->has_envelope) {

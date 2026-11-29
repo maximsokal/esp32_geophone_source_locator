@@ -8,6 +8,7 @@ import {
   type OccupancyFrameContext,
   type OccupancyViewLike,
 } from '../../src/xr/occupancyEvidence';
+import { deriveSolverOccupancy } from '../../src/xr/occupancySolverArtifact';
 import { DepthPointCloudAccumulator } from '../../src/xr/depthPointCloud';
 
 const projection = new Float32Array([
@@ -144,6 +145,65 @@ describe('OctoMap-style free / occupied / unknown evidence', () => {
     expect(hitViews([0, 0, 0, 0, 0, 0, 0, 0])).toBe(1);
     /* places 0.6 m apart see a cell 1.5 m away from directions about 20 degrees apart */
     expect(hitViews([0, 0, 0.6, 0.6, -0.6, -0.6])).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a continuous floor just above a cell boundary leaves holes; the sent grid withdraws FREE from measured surface and fills only enclosed gaps (issue #43)', () => {
+    /* the camera walks 1.2 m above a floor 2 cm over a cell boundary; 3 cm depth noise; no object, no opening */
+    const floorZ = 0.02, noise = 0.03;
+    const camera = new Float32Array([1.4, 0, 0, 0, 0, 1.9, 0, 0, 0, 0, -1, -1, 0, 0, -0.1, 0]);
+    let state = 11;
+    const uniform = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return (state + 0.5) / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform());
+    const grid = new SparseOccupancyGrid();
+    for (let step = 0; step < 240; step += 1) {
+      const t = step / 240;
+      const yaw = 1.2 * Math.sin(t * Math.PI * 6), pitch = -(0.55 + 0.25 * Math.sin(t * Math.PI * 10));
+      const at = [1.4 * Math.sin(t * Math.PI * 2), floorZ + 1.2, 1.0 * Math.cos(t * Math.PI * 2)];       /* WebXR: y up */
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const m = new Float32Array([cy, 0, -sy, 0, sy * sp, cp, cy * sp, 0, sy * cp, -sp, cy * cp, 0, at[0], at[1], at[2], 1]);
+      grid.integrateDepthFrame({
+        width: 160, height: 90, projectionMatrix: camera, transform: { matrix: m },
+        getDepthInMeters: (u: number, v: number) => {
+          const vx = (u * 2 - 1) / camera[0], vy = (1 - v * 2) / camera[5];
+          const up = m[1] * vx + m[5] * vy - m[9];
+          if (up >= -1e-3) return 0;
+          const d = (floorZ - at[1]) / up;
+          return d > 0 && d < 5 ? d + noise * gauss() : 0;
+        },
+      }, { projectionMatrix: camera, transform: { matrix: m } }, context(step + 1, true, [at[0], -at[2], at[1]], 0.8));
+    }
+    const evidence = grid.snapshot(null);
+    /* the stable surfels of that floor: a 4 cm grid over the central 2 m x 2 m, which the camera saw many times */
+    const surface: number[] = [], normals: number[] = [];
+    for (let x = -1.06; x < 1.06; x += 0.04) for (let y = -1.06; y < 1.06; y += 0.04) { surface.push(x, y, floorZ); normals.push(0, 0, 1); }
+    const snapshot = {
+      ...evidence, positions: new Float32Array(surface), normals: new Float32Array(normals), pointCount: surface.length / 3,
+      tentativePositions: new Float32Array(0), occupancyEnvelopeBounds: null, occupancySolverCandidateBelowSurfaceMeters: 0,
+    };
+    const keys = (positions: Float32Array) => {
+      const out = new Set<string>();
+      for (let o = 0; o + 2 < positions.length; o += 3) out.add([0, 1, 2].map((a) => Math.floor(positions[o + a] / 0.18)).join(','));
+      return out;
+    };
+    const surfelCells = keys(snapshot.positions);
+    const freeOnSurface = [...keys(snapshot.freeAirPositions)].filter((k) => surfelCells.has(k));
+    expect(freeOnSurface.length, 'the measured grid calls some cells of the floor itself FREE').toBeGreaterThan(0);
+    const derived = deriveSolverOccupancy(snapshot);
+    const sentFree = keys(derived.freeAirPositions), sentOccupied = keys(derived.occupiedSurfacePositions), restored = keys(derived.restoredSurfacePositions!);
+    const holes = (covered: (k: string) => boolean): number => {
+      let count = 0;
+      for (let x = -5; x <= 4; x += 1) for (let y = -5; y <= 4; y += 1) if (!covered(`${x},${y},0`) && !covered(`${x},${y},-1`)) count += 1;
+      return count;
+    };
+    expect(holes((k) => keys(evidence.occupiedSurfacePositions).has(k)), 'the measured grid has through holes in a continuous floor').toBeGreaterThan(3);
+    expect([...sentFree].filter((k) => surfelCells.has(k)), 'no FREE where surface was measured').toEqual([]);
+    for (const k of sentFree) expect(keys(evidence.freeAirPositions).has(k), 'no FREE that was not measured').toBe(true);
+    expect(restored.size).toBeGreaterThan(0);
+    expect(holes((k) => sentOccupied.has(k) || restored.has(k))).toBeLessThan(holes((k) => sentOccupied.has(k)));
+    for (const k of restored) {
+      expect(sentOccupied.has(k) || sentFree.has(k)).toBe(false);
+      expect(k.endsWith(',0'), 'restored only on the floor layer').toBe(true);
+    }
   });
 
   it('does not let polish frames alter occupancy', () => {

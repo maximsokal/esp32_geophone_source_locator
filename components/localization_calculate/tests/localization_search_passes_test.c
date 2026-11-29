@@ -6,6 +6,7 @@
 
 #include "localization_robust.h"
 #include "localization_search_passes.h"
+#include "localization_search_refine.h"
 
 /*
  * The two search passes (Issue #50) over a rubble array: MAIN at the origin, four nodes about 3 m around it, not quite level. The near box is what
@@ -690,6 +691,357 @@ static void test_the_integrated_mass_matches_a_fine_reference(void)
                600U, 0.1);
 }
 
+/* --- the two-level grid searches round a void (Issue #50) ----------------- */
+
+/* An empty wall of the whole depth between the sensors and a far source: the waves go round its ends, outside the straight box. */
+static const localization_point3d_t s_behind_wall = { 8.5, -1.0, -4.0 };
+/* wide and deep enough to tell the range of a source beyond the wall, which the flat 3 m ring cannot */
+static const localization_point3d_t s_wide[SENSORS] = {
+    { 3.0, 0.0, 0.0 }, { -4.0, 4.0, -0.5 }, { -4.0, -5.0, -3.0 }, { 2.0, 6.0, -2.5 }, { 2.0, -7.5, -0.5 },
+};
+static const localization_point3d_t s_wide_near_min = { -7.2, -8.5, -4.7 };
+static const localization_point3d_t s_wide_near_max = { 6.0, 7.2, 0.1 };
+
+/* the wall's faces: a moderate one, unless a test sets another */
+static double s_wall_x0 = 4.5, s_wall_x1 = 5.5, s_wall_y0 = -3.0, s_wall_y1 = 1.5;
+
+static void set_wall(double x0, double x1, double y0, double y1)
+{
+    s_wall_x0 = x0;
+    s_wall_x1 = x1;
+    s_wall_y0 = y0;
+    s_wall_y1 = y1;
+}
+
+static bool in_wall(const localization_point3d_t *p)
+{
+    return p->x_m >= s_wall_x0 && p->x_m <= s_wall_x1 && p->y_m >= s_wall_y0 && p->y_m <= s_wall_y1;
+}
+
+/* The exact shortest path from a sensor short of the wall to a point beyond it: straight, or by two corners, unrolled over the depth. */
+static double path_round_wall(localization_point3d_t sensor, localization_point3d_t source)
+{
+    const double dz = source.z_m - sensor.z_m;
+    bool crosses = false;
+    for (unsigned i = 0U; i <= 2000U && !crosses; ++i) {
+        const double t = (double)i / 2000.0;
+        const localization_point3d_t p = { sensor.x_m + t * (source.x_m - sensor.x_m), sensor.y_m + t * (source.y_m - sensor.y_m), 0.0 };
+        crosses = in_wall(&p);
+    }
+    if (!crosses) {
+        return distance(sensor, source);
+    }
+    double flat = INFINITY;
+    for (unsigned end = 0U; end < 2U; ++end) {
+        const double edge = end == 0U ? s_wall_y1 : s_wall_y0;
+        flat = fmin(flat, hypot(s_wall_x0 - sensor.x_m, edge - sensor.y_m) + (s_wall_x1 - s_wall_x0) + hypot(source.x_m - s_wall_x1, source.y_m - edge));
+    }
+    return hypot(flat, dz);
+}
+
+static int64_t arrival_round_wall(size_t sensor)
+{
+    return (int64_t)llround((1.0 + path_round_wall(s_wide[sensor], s_behind_wall) / SPEED_MPS) * 1.0e6);
+}
+
+static localization_suea_cell_t wall_cell(const localization_point3d_t *point, void *context)
+{
+    (void)context;
+    return in_wall(point) ? LOCALIZATION_SUEA_CELL_EMPTY : LOCALIZATION_SUEA_CELL_UNKNOWN;
+}
+
+static double wall_velocity(const localization_point3d_t *point, double cell_m, void *context)
+{
+    (void)cell_m;
+    (void)context;
+    return in_wall(point) ? 0.0 : SPEED_MPS;
+}
+
+static double wall_velocity_near(const localization_point3d_t *point, void *context)
+{
+    return wall_velocity(point, 0.0, context);
+}
+
+static localization_search_box_t wide_volume_box(void)
+{
+    localization_search_volume_t volume;
+    assert(localization_search_volume_from_sensors(s_wide, SENSORS, 20.0, 20.0, &volume));
+    localization_search_box_t box;
+    assert(localization_search_volume_sensor_bounds(&volume, 0.1, &box));
+    return box;
+}
+
+static void test_the_detour_domain_holds_every_path_up_to_the_length(void)
+{
+    const localization_point3d_t sensor = { 0.0, 0.0, 0.0 };
+    const double reach = 12.0;
+    const localization_search_box_t window = { { 10.0, 0.0, 0.0 }, { 10.0, 0.0, 0.0 } };
+    const localization_search_box_t limit = { { -50.0, -50.0, -50.0 }, { 50.0, 50.0, 50.0 } };
+    localization_search_box_t box;
+    assert(localization_search_detour_domain(&sensor, &reach, 1U, &window, &limit, &box));
+    /* the ellipsoid with foci 10 m apart and 12 m of path: 11 m along, sqrt(36 - 25) m across -- no more, no less */
+    assert(fabs(box.min_corner.x_m + 1.0) < 1.0e-9 && fabs(box.max_corner.x_m - 11.0) < 1.0e-9);
+    assert(fabs(box.max_corner.y_m - sqrt(11.0)) < 1.0e-9 && fabs(box.min_corner.z_m + sqrt(11.0)) < 1.0e-9);
+    /* no path of that length leaves it */
+    for (double x = -3.0; x <= 13.0; x += 0.25) {
+        for (double y = -5.0; y <= 5.0; y += 0.25) {
+            const localization_point3d_t p = { x, y, 0.0 };
+            if (distance(p, sensor) + distance(p, window.min_corner) <= reach) {
+                assert(x >= box.min_corner.x_m - 1.0e-9 && x <= box.max_corner.x_m + 1.0e-9 && fabs(y) <= box.max_corner.y_m + 1.0e-9);
+            }
+        }
+    }
+    const localization_search_box_t clip = { { 0.0, -1.0, 0.0 }, { 10.0, 1.0, 0.0 } };
+    assert(localization_search_detour_domain(&sensor, &reach, 1U, &window, &clip, &box));
+    assert(box.min_corner.x_m == 0.0 && box.max_corner.y_m == 1.0 && box.min_corner.z_m == 0.0 && box.max_corner.z_m == 0.0);
+}
+
+typedef struct
+{
+    localization_suea_pick_t picks[SENSORS];
+    localization_suea_config_t config;
+    localization_search_suea_problem_t problem;
+    localization_search_suea_scratch_t scratch;
+    localization_suea_result_t near;
+    localization_suea_result_t result;
+    localization_search_candidates_t candidates;
+    localization_search_outcome_t outcome;
+    double near_cell_m;
+
+} suea_wall_run_t;
+
+static suea_wall_run_t s_suea_wall;
+
+static void prepare_suea_wall(suea_wall_run_t *run)
+{
+    memset(run, 0, sizeof(*run));
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        run->picks[i] = (localization_suea_pick_t) { s_wide[i], arrival_round_wall(i), 1.0 };
+    }
+    run->config = (localization_suea_config_t) {
+        .timing_uncertainty_us = 600.0, .prior_velocity_mps = SPEED_MPS, .prior_velocity_sigma_mps = 0.0, .refine_divisor = 4U,
+    };
+    run->problem = (localization_search_suea_problem_t) {
+        .picks = run->picks, .pick_count = SENSORS, .config = &run->config, .classify = wall_cell, .step_m = 0.1,
+    };
+    localization_suea_grid_t grid;
+    assert(localization_suea_grid_init(&grid, &s_wide_near_min, &s_wide_near_max, 0.1, 0U) == ESP_OK);
+    localization_suea_grid_classify(&grid, wall_cell, NULL);
+    assert(localization_suea_locate(&grid, run->picks, SENSORS, &run->config, &run->near) == ESP_OK);
+    run->near_cell_m = grid.cell_m;
+    localization_suea_grid_free(&grid);
+    run->result = run->near;
+}
+
+static esp_err_t run_suea_wall(suea_wall_run_t *run, localization_search_deadline_t *deadline)
+{
+    const localization_search_box_t box = wide_volume_box();
+    return localization_search_suea_far(&run->problem, &box, &s_wide_near_min, &s_wide_near_max, run->near_cell_m, &run->result, &run->scratch,
+                                        &run->candidates, deadline, &run->outcome);
+}
+
+static void test_suea_refines_round_a_void_on_a_local_lattice(void)
+{
+    suea_wall_run_t *run = &s_suea_wall;
+    prepare_suea_wall(run);
+    /* the two levels on their own: with no near answer the far one stands, whatever it is */
+    run->near.status = LOCALIZATION_SUEA_NO_REACHABLE_CANDIDATE;
+    run->result = run->near;
+    assert(run_suea_wall(run, NULL) == ESP_OK);
+    const double error = distance(run->result.best_position, s_behind_wall);
+    printf("  suea round a wall: volume cell %.2f m, surroundings cell %.2f m, refined cell %.2f m, error %.2f m\n",
+           run->scratch.coarse[0].cell_m_used, run->scratch.coarse[1].cell_m_used, run->result.cell_m_used, error);
+    assert(run->outcome.far_pass_run && run->outcome.from_far_pass && !run->outcome.stopped_by_deadline);
+    assert(run->scratch.coarse[1].cell_m_used < 0.7 * run->scratch.coarse[0].cell_m_used);
+    assert(run->result.cell_m_used < 0.6 * run->scratch.coarse[0].cell_m_used);
+    assert(error < 0.6);
+    /* the paths it was placed with go round the wall, as the true ones do: a lattice cut to the straight box could not hold them */
+    unsigned detours = 0U;
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        const double truth = path_round_wall(s_wide[i], s_behind_wall);
+        detours += truth > distance(s_wide[i], s_behind_wall) + 0.2 ? 1U : 0U;
+        assert(fabs(run->result.path_length_m[i] - truth) < 0.7);
+    }
+    assert(detours >= 2U);
+
+    /* against the real near answer: five sensors barely tell this range, so the near one stays unless clearly worse -- and never silently */
+    prepare_suea_wall(run);
+    assert(run_suea_wall(run, NULL) == ESP_OK);
+    printf("  suea round a wall: near answer %.2f m off, kept=%d ambiguous=%d\n", distance(run->near.best_position, s_behind_wall),
+           !run->outcome.from_far_pass, run->outcome.ambiguous);
+    if (!run->outcome.from_far_pass) {
+        assert(memcmp(&run->result, &run->near, sizeof(run->result)) == 0);
+        assert(distance(run->near.best_position, s_behind_wall) < 0.8 || run->outcome.ambiguous);
+    }
+
+    /*
+     * A thicker, longer wall: the volume's coarse cells put their best place into a broad false valley at the far edge, where the data hardly tell
+     * the range. The surroundings' finer lattice keeps the search out of it -- round such a wall the grid model places no better than metres.
+     */
+    set_wall(4.0, 6.0, -6.0, 4.0);
+    prepare_suea_wall(run);
+    run->config.timing_uncertainty_us = 200.0;
+    run->near.status = LOCALIZATION_SUEA_NO_REACHABLE_CANDIDATE;
+    run->result = run->near;
+    assert(run_suea_wall(run, NULL) == ESP_OK);
+    const double volume_alone = distance(run->scratch.finalist[0].best_position, s_behind_wall);
+    const double both = distance(run->result.best_position, s_behind_wall);
+    printf("  suea round a thick wall: the volume's seed alone %.2f m off, with the surroundings' seed %.2f m\n", volume_alone, both);
+    set_wall(4.5, 5.5, -3.0, 1.5);
+    assert(volume_alone > 8.0);
+    assert(both < 5.0);
+}
+
+typedef struct
+{
+    localization_eikonal_pick_t picks[SENSORS];
+    localization_eikonal_locate_config_t config;
+    localization_search_eikonal_field_t field;
+    localization_search_eikonal_cache_t cache;
+    localization_search_eikonal_scratch_t scratch;
+    localization_eikonal_result_t near;
+    localization_eikonal_result_t result;
+    localization_search_candidates_t candidates;
+    localization_search_outcome_t outcome;
+    double near_cell_m;
+
+} eikonal_wall_run_t;
+
+static eikonal_wall_run_t s_eikonal_wall;
+
+static void test_eikonal_refines_on_a_local_lattice_and_keeps_its_lattices(void)
+{
+    eikonal_wall_run_t *run = &s_eikonal_wall;
+    memset(run, 0, sizeof(*run));
+    /* uniform ground: what the refinement adds is read without the lattice's error round a void's edges */
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        run->picks[i] = (localization_eikonal_pick_t) {
+            (int64_t)llround((1.0 + distance(s_wide[i], s_behind_wall) / SPEED_MPS) * 1.0e6), 1.0,
+        };
+    }
+    run->config = (localization_eikonal_locate_config_t) { .timing_uncertainty_us = 600.0, .velocity_scale_sigma = 0.0, .refine_divisor = 4U };
+    /* the two levels on their own: with no near answer the far one stands */
+    run->near.status = LOCALIZATION_EIKONAL_NO_REACHABLE_CANDIDATE;
+    run->result = run->near;
+    run->near_cell_m = 0.4;
+    const localization_search_box_t box = wide_volume_box();
+    run->field = (localization_search_eikonal_field_t) {
+        .sensors = s_wide, .sensor_count = SENSORS, .velocity_mps = SPEED_MPS,
+        .domain = localization_search_eikonal_domain(&box, &s_wide_near_min, &s_wide_near_max), .step_m = 0.1, .max_nodes = 40000U,
+    };
+    assert(localization_search_eikonal_far(&run->field, &run->cache, run->picks, &run->config, &box, &s_wide_near_min, &s_wide_near_max,
+                                           run->near_cell_m, &run->result, &run->scratch, &run->candidates, NULL, &run->outcome) == ESP_OK);
+    const double error = distance(run->result.position, s_behind_wall);
+    printf("  eikonal two levels: volume cell %.2f m, refined cell %.2f m, error %.2f m, lattices %u\n", run->scratch.coarse[0].cell_m,
+           run->result.cell_m, error, run->cache.lattices_computed);
+    assert(run->outcome.far_pass_run && run->outcome.from_far_pass);
+    assert(run->result.cell_m < 0.6 * run->scratch.coarse[0].cell_m);
+    assert(error < 0.8);
+
+    /* what another method asks of the same field is not computed again ... */
+    const unsigned computed = run->cache.lattices_computed;
+    assert(localization_search_eikonal_coarse(&run->field, &run->cache) == ESP_OK);
+    const localization_search_box_t kept = run->cache.local_box;
+    assert(localization_search_eikonal_local(&run->field, &run->cache, &kept) == ESP_OK);
+    assert(run->cache.lattices_computed == computed);
+    /* ... but a small place elsewhere is not served by a lattice much wider than it */
+    const localization_search_box_t small = { { 9.0, -2.0, -4.0 }, { 11.0, 0.0, -2.0 } };
+    assert(localization_search_eikonal_local(&run->field, &run->cache, &small) == ESP_OK);
+    assert(run->cache.lattices_computed == computed + 1U);
+    localization_search_eikonal_cache_free(&run->cache);
+
+    /* round the wall: the local domain for a place behind it holds the corners the shortest ways go by, which the straight box would cut */
+    run->field.velocity = wall_velocity;
+    assert(localization_search_eikonal_coarse(&run->field, &run->cache) == ESP_OK);
+    const localization_search_box_t window = { { 8.0, -1.5, -4.5 }, { 9.0, -0.5, -3.5 } };
+    localization_search_box_t domain;
+    assert(localization_search_eikonal_window_domain(&run->field, &run->cache, &s_behind_wall, &window, &domain));
+    unsigned detours = 0U;
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        const double truth = path_round_wall(s_wide[i], s_behind_wall);
+        if (truth <= distance(s_wide[i], s_behind_wall) + 0.2) {
+            continue;
+        }
+        ++detours;
+        for (unsigned end = 0U; end < 2U; ++end) {
+            const double edge = end == 0U ? s_wall_y1 : s_wall_y0;
+            const double flat = hypot(s_wall_x0 - s_wide[i].x_m, edge - s_wide[i].y_m) + (s_wall_x1 - s_wall_x0) +
+                hypot(s_behind_wall.x_m - s_wall_x1, s_behind_wall.y_m - edge);
+            if (fabs(hypot(flat, s_behind_wall.z_m - s_wide[i].z_m) - truth) < 1.0e-9) {
+                assert(domain.min_corner.y_m <= edge && domain.max_corner.y_m >= edge);
+                assert(domain.min_corner.x_m <= s_wall_x0 && domain.max_corner.x_m >= s_wall_x1);
+            }
+        }
+    }
+    assert(detours >= 2U);
+    localization_search_eikonal_cache_free(&run->cache);
+}
+
+static void test_a_two_level_search_the_deadline_stops_keeps_the_near_answer(void)
+{
+    suea_wall_run_t *run = &s_suea_wall;
+    prepare_suea_wall(run);
+    localization_search_deadline_t deadline;
+    /* time for the coarse lattice and not for the finer one */
+    s_clock_us = 0;
+    s_tick_us = 1000;
+    localization_search_deadline_init(&deadline, fake_clock, 3500, 1000);
+    assert(run_suea_wall(run, &deadline) == ESP_OK);
+    assert(run->outcome.stopped_by_deadline && !run->outcome.far_pass_run && !run->outcome.from_far_pass && deadline.measured);
+    assert(memcmp(&run->result, &run->near, sizeof(run->result)) == 0);
+    /* and none even for that: nothing ran */
+    prepare_suea_wall(run);
+    s_clock_us = 0;
+    localization_search_deadline_init(&deadline, fake_clock, 1500, 1000);
+    assert(run_suea_wall(run, &deadline) == ESP_OK);
+    assert(run->outcome.stopped_by_deadline && !deadline.measured);
+    assert(memcmp(&run->result, &run->near, sizeof(run->result)) == 0);
+}
+
+/* --- the posterior mass over a travel-time model --------------------------- */
+
+static bool straight_travel_time(size_t sensor, const localization_point3d_t *point, double *seconds, void *context)
+{
+    (void)context;
+    *seconds = distance(*point, s_sensors[sensor]) / SPEED_MPS;
+    return true;
+}
+
+static bool only_a_thin_slab(const localization_point3d_t *point, void *context)
+{
+    (void)context;
+    return fabs(point->z_m + 7.0) <= 0.3;
+}
+
+static void test_the_mass_over_a_travel_time_model_matches_the_straight_rays(void)
+{
+    const localization_point3d_t source = { 9.0, 4.0, -7.0 };
+    localization_bayes_pick_t picks[SENSORS];
+    for (size_t i = 0U; i < SENSORS; ++i) {
+        picks[i] = (localization_bayes_pick_t) { s_sensors[i], (int64_t)llround((1.0 + distance(source, s_sensors[i]) / SPEED_MPS) * 1.0e6), 1.0 };
+    }
+    const localization_extended_bounds_t domain = { { -12.0, -12.0, -20.0 }, { 12.0, 12.0, 0.0 }, 0.1 };
+    const localization_bayes_region_t around[1] = { { { 7.0, 2.0, -9.0 }, { 11.0, 6.0, -5.0 } } };
+    localization_bayes_config_t config = gaussian_config(SPEED_MPS, 300.0);
+    localization_bayes_mass_t straight;
+    assert(localization_bayes_integrate_mass(picks, SENSORS, &domain, &config, 1.0, around, 1U, 0.0, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS,
+                                             &straight) == ESP_OK);
+    config.travel_time_model.travel_time = straight_travel_time;
+    localization_bayes_mass_t modelled;
+    assert(localization_bayes_integrate_mass(picks, SENSORS, &domain, &config, 1.0, around, 1U, 0.0, LOCALIZATION_SEARCH_BAYES_MASS_EVALUATIONS,
+                                             &modelled) == ESP_OK);
+    printf("  mass over a model: around the source %.4f, straight rays %.4f\n", modelled.region_share[0], straight.region_share[0]);
+    assert(straight.region_share[0] > 0.3 && fabs(modelled.region_share[0] - straight.region_share[0]) < 0.02);
+    assert(distance(modelled.mean_position, straight.mean_position) < 0.15);
+
+    /* a place no cell centre of the first lattice falls into is still counted by the parts of the cells that reach it */
+    config.candidate_filter.allowed = only_a_thin_slab;
+    localization_bayes_mass_t slab;
+    assert(localization_bayes_integrate_mass(picks, SENSORS, &domain, &config, 1.0, around, 1U, 4.0, 0U, &slab) == ESP_OK);
+    /* the first lattice places it no finer than half a cell; without the parts it would find nothing at all */
+    assert(fabs(slab.mean_position.z_m + 7.0) <= 2.0);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);                              /* the measured errors must survive a failed assertion */
@@ -708,6 +1060,11 @@ int main(void)
     test_a_far_pass_never_starts_what_cannot_end_before_the_deadline();
     test_shell_regions_cover_the_volume_outside_the_near_bounds_once();
     test_shell_pass_finds_a_far_source_and_keeps_a_near_one();
+    test_the_detour_domain_holds_every_path_up_to_the_length();
+    test_suea_refines_round_a_void_on_a_local_lattice();
+    test_eikonal_refines_on_a_local_lattice_and_keeps_its_lattices();
+    test_a_two_level_search_the_deadline_stops_keeps_the_near_answer();
+    test_the_mass_over_a_travel_time_model_matches_the_straight_rays();
     puts("localization_search_passes: OK");
     return 0;
 }

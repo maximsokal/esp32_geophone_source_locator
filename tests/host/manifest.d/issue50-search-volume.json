@@ -25,6 +25,9 @@
       "name": "localization_search_passes",
       "sources": [
         "components/localization_calculate/localization_search_passes.c",
+        "components/localization_calculate/localization_search_refine.c",
+        "components/localization_velocity_free/localization_suea.c",
+        "components/localization_extended/localization_eikonal.c",
         "components/localization_calculate/localization_search_volume.c",
         "components/scan_occupancy/scan_occupancy.c",
         "tests/host/stubs/object_store_profile/cJSON.c",
