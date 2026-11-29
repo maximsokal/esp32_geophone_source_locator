@@ -123,5 +123,25 @@ class MigratedFootprints(unittest.TestCase):
         for net in contract["originalGlobalNets"]:
             self.assertIn('(global_label "' + net + '"', sheet)
 
+    def test_ad7606_f4_module(self):
+        import json
+        contract = json.loads(read(ROOT / "ad7606_module_contract.json"))
+        sheet = read(ROOT / "AD7606_ADC.kicad_sch")
+        footprint = read(LIB / "HW_AD7606_F4_candidate.kicad_mod")
+        instance = find_instance(sheet, "U5")
+        self.assertEqual(len(pad_names(footprint)), 46)
+        self.assertEqual(set(pad_names(footprint)), set(contract["netMap"]))
+        self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', instance)), set(pad_names(footprint)))
+        self.assertIn('(property "Footprint" "Diploma_Electrical:HW_AD7606_F4_candidate"', instance)
+        for ref in contract["keptExternalRefs"]:
+            find_instance(sheet, ref)
+        self.assertEqual([contract["netMap"][p] for p in ("V1","V2","V5","V6")], ["ADC_CH1","ADC_CH2","ADC_CH3","ADC_CH4"])
+        self.assertEqual(contract["netMap"]["CVA"], contract["netMap"]["CVB"])
+        self.assertEqual(contract["netMap"]["DB7"], "AD7606_MISO")
+        self.assertEqual(contract["netMap"]["DB8"], "AD7606_DOUTB")
+        self.assertTrue((ROOT / contract["archive"]).is_file())
+        self.assertTrue((ROOT / contract["modelPath"]).is_file())
+        self.assertIn("(fp_rect (start -20.2 -15.2) (end 20.2 15.2)", footprint)
+
 if __name__ == "__main__":
     unittest.main()

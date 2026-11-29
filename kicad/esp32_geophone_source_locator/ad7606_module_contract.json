@@ -1,0 +1,304 @@
+{
+  "schema": 1,
+  "reference": "U5",
+  "status": "assigned_geometry_candidate",
+  "archive": "AD7606_ADC_internal_reference.kicad_sch",
+  "sourceSheetBlob": "08b5a7d4ff35a30f09441eb18939405fb9832cc1",
+  "dimensionsMm": [
+    40.4,
+    30.4,
+    11
+  ],
+  "dimensionsEvidence": "https://manuals.plus/ae/1005007128135600",
+  "pinOrderEvidence": "https://ullisroboterseite.de/projekte-AD7606.html",
+  "moduleEvidence": "https://shop.cpu.com.tw/product/65466/info/",
+  "geometry": "Digital 2x15 and analog 2x8, pitch 2.54; provisional top-view ordering, row positions, drill, land, component height; physical photo/measurement required",
+  "pads": [
+    {
+      "id": "GND",
+      "x": -17.78,
+      "y": 11.43
+    },
+    {
+      "id": "+5V",
+      "x": -17.78,
+      "y": 8.89
+    },
+    {
+      "id": "OS1",
+      "x": -15.24,
+      "y": 11.43
+    },
+    {
+      "id": "OS0",
+      "x": -15.24,
+      "y": 8.89
+    },
+    {
+      "id": "RAGE",
+      "x": -12.7,
+      "y": 11.43
+    },
+    {
+      "id": "OS2",
+      "x": -12.7,
+      "y": 8.89
+    },
+    {
+      "id": "CVB",
+      "x": -10.16,
+      "y": 11.43
+    },
+    {
+      "id": "CVA",
+      "x": -10.16,
+      "y": 8.89
+    },
+    {
+      "id": "RD",
+      "x": -7.62,
+      "y": 11.43
+    },
+    {
+      "id": "RST",
+      "x": -7.62,
+      "y": 8.89
+    },
+    {
+      "id": "BUSY",
+      "x": -5.08,
+      "y": 11.43
+    },
+    {
+      "id": "CS",
+      "x": -5.08,
+      "y": 8.89
+    },
+    {
+      "id": "FRST",
+      "x": -2.54,
+      "y": 11.43
+    },
+    {
+      "id": "VIO",
+      "x": -2.54,
+      "y": 8.89
+    },
+    {
+      "id": "DB1",
+      "x": 0,
+      "y": 11.43
+    },
+    {
+      "id": "DB0",
+      "x": 0,
+      "y": 8.89
+    },
+    {
+      "id": "DB3",
+      "x": 2.54,
+      "y": 11.43
+    },
+    {
+      "id": "DB2",
+      "x": 2.54,
+      "y": 8.89
+    },
+    {
+      "id": "DB5",
+      "x": 5.08,
+      "y": 11.43
+    },
+    {
+      "id": "DB4",
+      "x": 5.08,
+      "y": 8.89
+    },
+    {
+      "id": "DB7",
+      "x": 7.62,
+      "y": 11.43
+    },
+    {
+      "id": "DB6",
+      "x": 7.62,
+      "y": 8.89
+    },
+    {
+      "id": "DB9",
+      "x": 10.16,
+      "y": 11.43
+    },
+    {
+      "id": "DB8",
+      "x": 10.16,
+      "y": 8.89
+    },
+    {
+      "id": "DB11",
+      "x": 12.7,
+      "y": 11.43
+    },
+    {
+      "id": "DB10",
+      "x": 12.7,
+      "y": 8.89
+    },
+    {
+      "id": "DB13",
+      "x": 15.24,
+      "y": 11.43
+    },
+    {
+      "id": "DB12",
+      "x": 15.24,
+      "y": 8.89
+    },
+    {
+      "id": "DB15",
+      "x": 17.78,
+      "y": 11.43
+    },
+    {
+      "id": "DB14",
+      "x": 17.78,
+      "y": 8.89
+    },
+    {
+      "id": "V1",
+      "x": -8.89,
+      "y": -11.43
+    },
+    {
+      "id": "V1GND",
+      "x": -8.89,
+      "y": -8.89
+    },
+    {
+      "id": "V2",
+      "x": -6.35,
+      "y": -11.43
+    },
+    {
+      "id": "V2GND",
+      "x": -6.35,
+      "y": -8.89
+    },
+    {
+      "id": "V3",
+      "x": -3.81,
+      "y": -11.43
+    },
+    {
+      "id": "V3GND",
+      "x": -3.81,
+      "y": -8.89
+    },
+    {
+      "id": "V4",
+      "x": -1.27,
+      "y": -11.43
+    },
+    {
+      "id": "V4GND",
+      "x": -1.27,
+      "y": -8.89
+    },
+    {
+      "id": "V5",
+      "x": 1.27,
+      "y": -11.43
+    },
+    {
+      "id": "V5GND",
+      "x": 1.27,
+      "y": -8.89
+    },
+    {
+      "id": "V6",
+      "x": 3.81,
+      "y": -11.43
+    },
+    {
+      "id": "V6GND",
+      "x": 3.81,
+      "y": -8.89
+    },
+    {
+      "id": "V7",
+      "x": 6.35,
+      "y": -11.43
+    },
+    {
+      "id": "V7GND",
+      "x": 6.35,
+      "y": -8.89
+    },
+    {
+      "id": "V8",
+      "x": 8.89,
+      "y": -11.43
+    },
+    {
+      "id": "V8GND",
+      "x": 8.89,
+      "y": -8.89
+    }
+  ],
+  "netMap": {
+    "+5V": "AD7606_5V",
+    "VIO": "AD7606_VIO",
+    "GND": "GND",
+    "CVA": "AD7606_CONVST",
+    "CVB": "AD7606_CONVST",
+    "RD": "AD7606_SCLK",
+    "RST": "AD7606_RESET",
+    "BUSY": "AD7606_BUSY",
+    "CS": "AD7606_CS",
+    "FRST": "AD7606_FRSTDATA",
+    "DB7": "AD7606_MISO",
+    "DB8": "AD7606_DOUTB",
+    "V1": "ADC_CH1",
+    "V2": "ADC_CH2",
+    "V5": "ADC_CH3",
+    "V6": "ADC_CH4",
+    "OS1": "GND",
+    "OS0": "GND",
+    "RAGE": "GND",
+    "OS2": "GND",
+    "DB1": "GND",
+    "DB0": "GND",
+    "DB3": "GND",
+    "DB2": "GND",
+    "DB5": "GND",
+    "DB4": "GND",
+    "DB6": "GND",
+    "DB9": "GND",
+    "DB11": "GND",
+    "DB10": "GND",
+    "DB13": "GND",
+    "DB12": "GND",
+    "DB15": "GND",
+    "DB14": "GND",
+    "V1GND": "GND",
+    "V2GND": "GND",
+    "V3": "GND",
+    "V3GND": "GND",
+    "V4": "GND",
+    "V4GND": "GND",
+    "V5GND": "GND",
+    "V6GND": "GND",
+    "V7": "GND",
+    "V7GND": "GND",
+    "V8": "GND",
+    "V8GND": "GND"
+  },
+  "keptExternalRefs": [
+    "U4",
+    "C8",
+    "C9",
+    "C16",
+    "#PWR07"
+  ],
+  "modelPath": "3dmodels/sensors/HW_AD7606_F4_candidate.step"
+}

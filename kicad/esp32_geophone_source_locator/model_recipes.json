@@ -31067,5 +31067,152 @@
     ],
     "source": "https://www.sdcard.org/developers/sd-standard-overview/capacity-sd-sdhc-sdxc-sduc/",
     "note": "SD Association standard overall dimensions 11 x 15 x 1 mm. Contact-side-up catalog model; notch and contact geometry illustrative."
+  },
+  "HW_AD7606_F4_candidate": {
+    "category": "sensors",
+    "parts": [
+      {
+        "name": "PCB",
+        "poly": [
+          [
+            -20.2,
+            -15.2
+          ],
+          [
+            20.2,
+            -15.2
+          ],
+          [
+            20.2,
+            15.2
+          ],
+          [
+            -20.2,
+            15.2
+          ]
+        ],
+        "z": 0,
+        "h": 1.6,
+        "color": [
+          0.05,
+          0.27,
+          0.16
+        ]
+      },
+      {
+        "name": "AD7606",
+        "poly": [
+          [
+            -5,
+            -5
+          ],
+          [
+            5,
+            -5
+          ],
+          [
+            5,
+            5
+          ],
+          [
+            -5,
+            5
+          ]
+        ],
+        "z": 1.6,
+        "h": 1.5,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "analog_header",
+        "poly": [
+          [
+            -10.16,
+            7.62
+          ],
+          [
+            10.16,
+            7.62
+          ],
+          [
+            10.16,
+            12.7
+          ],
+          [
+            -10.16,
+            12.7
+          ]
+        ],
+        "z": 1.6,
+        "h": 9.4,
+        "color": [
+          0.08,
+          0.22,
+          0.63
+        ]
+      },
+      {
+        "name": "logic_header",
+        "poly": [
+          [
+            -19.05,
+            -12.7
+          ],
+          [
+            19.05,
+            -12.7
+          ],
+          [
+            19.05,
+            -7.62
+          ],
+          [
+            -19.05,
+            -7.62
+          ]
+        ],
+        "z": 1.6,
+        "h": 5,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "regulator",
+        "poly": [
+          [
+            -16.5,
+            -2
+          ],
+          [
+            -11.5,
+            -2
+          ],
+          [
+            -11.5,
+            2
+          ],
+          [
+            -16.5,
+            2
+          ]
+        ],
+        "z": 1.6,
+        "h": 2,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      }
+    ],
+    "source": "https://manuals.plus/ae/1005007128135600",
+    "note": "40.4x30.4 board outline from module documentation; connector locations/orientation, component placement and 11mm height are provisional; do not manufacture."
   }
 }
