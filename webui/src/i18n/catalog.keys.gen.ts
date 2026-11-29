@@ -2157,6 +2157,7 @@ export const i18nKeys = [
   "xr.relock.hold_steady",
   "xr.relock.lost",
   "xr.relock.never_locked",
+  "xr.relock.new_tag",
   "xr.relock.reason.collinear",
   "xr.relock.reason.distance_mismatch",
   "xr.relock.reason.residual_too_high",

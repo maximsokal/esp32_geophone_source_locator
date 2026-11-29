@@ -41,7 +41,7 @@ import { fuseTagObservations, type TagObservation, type TagObservationFusion } f
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { evaluateRelock, INITIAL_RELOCK_STATE, relockBaseTags, relockLostByJump, relockStillHolds, RELOCK_MIN_TAGS, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { consistentRelockTagIds, evaluateRelock, INITIAL_RELOCK_STATE, relockBaseTags, relockLostByJump, relockStillHolds, relockTransformDelta, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import type { TagPositionsArtifact } from '../xr/fiducial/tagPositionsArtifact';
 import { buildReferenceMeshOverlay, buildReferenceOverlay } from '../xr/fiducial/referenceOverlay';
@@ -173,7 +173,8 @@ export function XrRuntimePanel({
   const runtime=useMemo(()=>preparedScan?.runtime ?? new WebXrRuntime(),[preparedScan]);const[capabilities,setCapabilities]=useState<WebXrCapabilities|null>(null);const[runtimeState,setRuntimeState]=useState<WebXrRuntimeState>(emptyRuntimeState);const[manualMode,setManualMode]=useState(false);const[aiStagingAllowed,setAiStagingAllowed]=useState(true);const[computePreparing,setComputePreparing]=useState(false);const[activeScanIntent,setActiveScanIntent]=useState<ScanStartIntent>('fresh');const[,setAiPriorRevision]=useState(0);const[,setCertifiedGeometryRevision]=useState(0);
   const[liveMeshMode,setLiveMeshModeState]=useState<LiveMeshMode>(()=>readLiveMeshMode());
   useEffect(()=>{runtime.setLiveMeshMode(liveMeshMode);},[runtime,liveMeshMode]);
-  const[relock,setRelock]=useState<RelockState|null>(null);const[relockAligned,setRelockAligned]=useState(false);
+  const [relock, setRelock] = useState<RelockState | null>(null);
+  const [relockMarkers, setRelockMarkers] = useState<{ confirmed: readonly number[]; support: readonly number[] }>({ confirmed: [], support: [] });
   const [relockLoss, setRelockLoss] = useState<'lost' | 'reset' | null>(null);
   const [relockNeeds, setRelockNeeds] = useState<{ id: number; reason: string }[]>([]);
   const relockEvidence = useRef<RelockObservations | null>(null);
@@ -182,10 +183,14 @@ export function XrRuntimePanel({
   const finishWithoutMerge = useRef(false);
   const availableRelockBase = relockBaseTags(getRelockBase?.() ?? null, baseScanFrameId);
   const continueAvailable = relockBaseStatus === 'ready' && availableRelockBase.length >= RELOCK_MIN_TAGS;
-  const relockBaseCountRef=useRef(0);const relockLastRef=useRef<{found:number;reason:string|null}>({found:0,reason:null});const relockArmedRef=useRef(false);const relockBaseRef=useRef<RelockBaseTag[]>([]);const relockTransformRef=useRef<RelockTransform|null>(null);const relockUsedRef=useRef<number[]>([]);
+  const relockBaseCountRef = useRef(0);
+  const relockCandidate = useRef<RelockState | null>(null);
+  const relockRejection = useRef<string | null>(null);
+  const relockHeld = useRef<HeldRelock | null>(null);
+  const relockArmedRef=useRef(false);const relockBaseRef=useRef<RelockBaseTag[]>([]);
   const getRelockBaseRef=useRef(getRelockBase);getRelockBaseRef.current=getRelockBase;const getReferencePointsRef=useRef(getReferencePoints);getReferencePointsRef.current=getReferencePoints;const getReferenceMeshRef=useRef(getReferenceMesh);getReferenceMeshRef.current=getReferenceMesh;
   const placeReferenceMesh=(transform:RelockTransform|null):void=>{const mesh=getReferenceMeshRef.current?.()??null;runtime.setReferenceMesh(mesh===null||transform===null?null:buildReferenceMeshOverlay(mesh,transform));};
-  const disarmRelock=():void=>{relockArmedRef.current=false;relockBaseRef.current=[];relockTransformRef.current=null;relockUsedRef.current=[];runtime.setReferenceOverlay(null);runtime.setReferenceMesh(null);setRelock(null);setRelockAligned(false);setRelockLoss(null);setRelockNeeds([]);relockEvidence.current=null;};
+  const disarmRelock=():void=>{relockArmedRef.current=false;relockBaseRef.current=[];relockHeld.current=null;runtime.setReferenceOverlay(null);runtime.setReferenceMesh(null);setRelock(null);setRelockMarkers({confirmed:[],support:[]});setRelockLoss(null);setRelockNeeds([]);relockEvidence.current=null;};
   const armRelock=():void=>{
     disarmRelock();
     setActiveScanIntent(scanIntentRef.current);
@@ -194,60 +199,71 @@ export function XrRuntimePanel({
     relockDecisionKey.current = '';
     if(scanIntentRef.current!=='continue')return;
     const base=relockBaseTags(getRelockBaseRef.current?.()??null,baseScanFrameIdRef.current);
-    relockBaseCountRef.current=base.length;relockLastRef.current={found:0,reason:'need_more_tags'};
+    relockBaseCountRef.current=base.length;
+    relockCandidate.current = null;
+    relockRejection.current = null;
     if(base.length<RELOCK_MIN_TAGS){clientDiagnostics.info('XR_RELOCK_UNAVAILABLE',{baseTags:base.length});return;}
     relockBaseRef.current=base;relockArmedRef.current=true;setRelock({...INITIAL_RELOCK_STATE});
     relockEvidence.current = new RelockObservations(base);
     clientDiagnostics.info('XR_RELOCK_START',{baseTags:base.map((tag)=>tag.tagId).join(',')});
   };
-  const dropRelockLock = (cause: string, reset = false): void => {
-    const used = relockUsedRef.current;
-    relockTransformRef.current = null;
-    relockUsedRef.current = [];
-    relockLastRef.current = { found: 0, reason: cause };
+  const dropRelockLock = (cause: string, reset = false, details?: object): void => {
+    const used = relockHeld.current?.usedTagIds ?? [];
+    relockHeld.current = null;
+    relockRejection.current = cause;
     relockEvidence.current?.discardEvidence();
     relockDecisionKey.current = '';
     runtime.setReferenceOverlay(null);
     runtime.setReferenceMesh(null);
-    setRelockAligned(false);
+    setRelockMarkers({ confirmed: [], support: [] });
     setRelock({ ...INITIAL_RELOCK_STATE });
     setRelockNeeds([]);
     setRelockLoss(reset ? 'reset' : 'lost');
-    clientDiagnostics.warn(reset ? 'XR_RELOCK_RESET' : 'XR_RELOCK_LOST', { cause, used });
+    clientDiagnostics.warn(reset ? 'XR_RELOCK_RESET' : 'XR_RELOCK_LOST', { cause, used, ...details });
   };
   const updateRelock=():void=>{
     const evidence = relockEvidence.current;
     if (!relockArmedRef.current || evidence === null || relockReset.current || runtime.getState().originReset || finishWithoutMerge.current) return;
     const fusion=evidence.fuse();
-    const next=evaluateRelock(relockBaseRef.current,fusion);const held=relockTransformRef.current;relockLastRef.current={found:next.found,reason:next.reason};
-    const accepted = held !== null && next.phase !== 'locked' ? relockUsedRef.current : next.foundTagIds;
-    const report = evidence.report(fusion, accepted, next.usedTagIds);
-    const stateKey = JSON.stringify([next.phase, next.reason, accepted, report.map(({ id, reason }) => [id, reason])]);
+    const next = evaluateRelock(relockBaseRef.current, fusion);
+    relockCandidate.current = next;
+    relockRejection.current = null;
+    const held = relockHeld.current;
+    const delta = held !== null && next.transform !== null ? relockTransformDelta(held.transform, next.transform) : null;
+    if (held !== null) {
+      const jumped = relockLostByJump(held.usedTagIds, fusion);
+      if (jumped || !relockStillHolds(held.transform, next)) {
+        dropRelockLock(jumped ? 'frame_jump' : next.reason ?? 'transform_shift', false, {
+          candidate: next.usedTagIds, found: next.foundTagIds, candidateReason: next.reason,
+          ...delta, exceededShift: delta !== null && delta.shiftMm > RELOCK_ADOPT_MAX_SHIFT_MM,
+          exceededTurn: delta !== null && delta.turnRad > RELOCK_ADOPT_MAX_TURN_RAD,
+        });
+        return;
+      }
+    }
+    if (next.transform !== null && (held === null || (delta !== null && delta.shiftMm > 2) || Math.abs(next.transform.yaw - held.transform.yaw) > 0.002)) {
+      relockHeld.current = { transform: next.transform, usedTagIds: next.usedTagIds, fusion };
+      relockRejection.current = null;
+      setRelockLoss(null);
+      const reference = getReferencePointsRef.current?.() ?? null;
+      runtime.setReferenceOverlay(reference === null ? null : buildReferenceOverlay(reference, next.transform));
+      placeReferenceMesh(next.transform);
+      clientDiagnostics.info(held === null ? 'XR_RELOCK_LOCKED' : 'XR_RELOCK_REFINED', {
+        tags: next.usedTagIds.join(','), previous: held?.usedTagIds,
+        ...delta, rmsMm: next.rmsMm, transform: next.transform,
+      });
+    }
+    const active = relockHeld.current;
+    const support = active?.usedTagIds ?? [];
+    const confirmed = active === null ? [] : consistentRelockTagIds(relockBaseRef.current, fusion, active);
+    const accepted = active === null ? next.foundTagIds : confirmed;
+    const report = evidence.report(fusion, accepted, active === null ? next.usedTagIds : []);
+    const stateKey = JSON.stringify([active !== null, support, next.foundTagIds, next.usedTagIds, next.reason, confirmed, report.map(({ id, reason }) => [id, reason])]);
     if (stateKey !== relockDecisionKey.current) {
       relockDecisionKey.current = stateKey;
+      setRelockMarkers({ confirmed, support });
       setRelockNeeds(report.flatMap(({id, reason}) => reason === 'pose_rejected' || reason === 'more_evidence' || reason === 'frame_jump' ? [{id, reason}] : []));
-      clientDiagnostics.info('XR_RELOCK_PROGRESS', { phase: next.phase, found: next.foundTagIds, used: next.usedTagIds, reason: next.reason, tags: report });
-    }
-    if(held!==null){
-      const jumped = relockLostByJump(relockUsedRef.current,fusion);
-      if(jumped||!relockStillHolds(held,next)){dropRelockLock(jumped ? 'frame_jump' : next.reason ?? 'transform_shift');return;}
-      /* The same lock, now informed by more sightings: adopt the better fit (the merge is seeded with the latest) and move the overlay with it. */
-      if(next.phase==='locked'&&next.transform!==null){
-        const moved=Math.hypot(next.transform.tx-held.tx,next.transform.ty-held.ty,next.transform.tz-held.tz)*1000;const turned=Math.abs(next.transform.yaw-held.yaw);
-        if(moved>2||turned>0.002){
-          relockTransformRef.current=next.transform;relockUsedRef.current=next.usedTagIds;
-          const reference=getReferencePointsRef.current?.()??null;runtime.setReferenceOverlay(reference===null?null:buildReferenceOverlay(reference,next.transform));placeReferenceMesh(next.transform);
-          clientDiagnostics.info('XR_RELOCK_REFINED',{tags:next.usedTagIds.join(','),movedMm:Math.round(moved*10)/10,turnedDeg:Math.round(turned*5729.578)/100,rmsMm:Math.round((next.rmsMm??0)*10)/10});
-        }
-      }
-      return;
-    }
-    if(next.phase==='locked'&&next.transform!==null){
-      relockTransformRef.current=next.transform;relockUsedRef.current=next.usedTagIds;setRelockAligned(true);
-      setRelockLoss(null);
-      const reference=getReferencePointsRef.current?.()??null;
-      runtime.setReferenceOverlay(reference===null?null:buildReferenceOverlay(reference,next.transform));placeReferenceMesh(next.transform);
-      clientDiagnostics.info('XR_RELOCK_LOCKED',{tags:next.usedTagIds.join(','),rmsMm:Math.round((next.rmsMm??0)*10)/10,yawDeg:Math.round(next.transform.yaw*5729.578)/100,txM:Math.round(next.transform.tx*1000)/1000,tyM:Math.round(next.transform.ty*1000)/1000,tzM:Math.round(next.transform.tz*1000)/1000});
+      clientDiagnostics.info('XR_RELOCK_PROGRESS', { locked: active !== null, support, confirmed, candidate: { found: next.foundTagIds, used: next.usedTagIds, reason: next.reason, ...delta }, tags: report });
     }
     setRelock((previous)=>previous!==null&&previous.phase===next.phase&&previous.foundTagIds.join()===next.foundTagIds.join()&&previous.reason===next.reason?previous:next);
   };
@@ -312,21 +328,29 @@ export function XrRuntimePanel({
     }else if((runtimeState.phase==='ended'||runtimeState.phase==='interrupted')&&previous!==runtimeState.phase){
       tagGeometryEpoch.current+=1;
       const finishedRaw=runtimeState.phase==='ended'&&runtimeState.pointCount>0;
-      const neverLocked=relockArmedRef.current&&relockTransformRef.current===null;
+      const held = relockHeld.current;
+      const candidate = relockCandidate.current;
+      const neverLocked=relockArmedRef.current&&held===null;
       const reset = relockReset.current || runtimeState.originReset;
-      const lockedForMerge=finishWithoutMerge.current || reset ? null : relockTransformRef.current;
+      const lockedForMerge=finishWithoutMerge.current || reset ? null : held;
       const finished=finishedRaw;
-      const relockSummary:RelockSummary|null=scanIntentRef.current==='continue'?{baseTags:relockBaseCountRef.current,found:relockLastRef.current.found,needed:RELOCK_MIN_TAGS,reason:reset ? 'origin_reset' : relockLastRef.current.reason}:null;
+      const relockSummary: RelockSummary | null = scanIntentRef.current === 'continue' ? {
+        baseTags: relockBaseCountRef.current, found: lockedForMerge?.usedTagIds.length ?? (relockRejection.current === null ? candidate?.found ?? 0 : 0), needed: RELOCK_MIN_TAGS,
+        reason: reset ? 'origin_reset' : lockedForMerge !== null ? null : relockRejection.current ?? candidate?.reason ?? 'need_more_tags',
+        ...(lockedForMerge === null ? {} : { supportTagIds: lockedForMerge.usedTagIds }),
+        ...(candidate === null ? {} : { lastCandidate: { foundTagIds: candidate.foundTagIds, usedTagIds: candidate.usedTagIds, reason: candidate.reason } }),
+      } : null;
       const evidence = relockEvidence.current;
       if (evidence !== null) {
         const fusion = evidence.fuse();
-        const used = lockedForMerge === null ? [] : relockUsedRef.current;
-        clientDiagnostics.info('XR_RELOCK_FINAL', { summary: relockSummary, used, tags: evidence.report(fusion, evaluateRelock(relockBaseRef.current, fusion).foundTagIds, used) });
+        const used = lockedForMerge?.usedTagIds ?? [];
+        const confirmed = lockedForMerge === null ? candidate?.foundTagIds ?? [] : consistentRelockTagIds(relockBaseRef.current, fusion, lockedForMerge);
+        clientDiagnostics.info('XR_RELOCK_FINAL', { summary: relockSummary, used, confirmed, tags: evidence.report(fusion, confirmed) });
       }
       if(runtimeState.phase==='ended'&&neverLocked)clientDiagnostics.warn('XR_RELOCK_NEVER_LOCKED',{pointCount:runtimeState.pointCount});
       disarmRelock();
       /* MAX-403: the Finished scan is primary evidence and is handed over at once; tag finalization is a separate bounded stage. */
-      if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{relockTransform:lockedForMerge,relock:relockSummary});
+      if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{relockTransform:lockedForMerge?.transform ?? null,relock:relockSummary});
       void (async()=>{
         let artifact:RegistrationArtifact|null=null;
         try{artifact=await tagStopRef.current({discard:!finished});}catch{artifact=null;}
@@ -577,13 +601,13 @@ export function XrRuntimePanel({
 
   const usingPreparedScan = preparedScan !== undefined && (!preparedScan.claimed || busy || running);
   const continuing = activeScanIntent === 'continue';
-  const heldRelock = relockAligned && relockLoss === null && !runtimeState.originReset;
+  const heldRelock = relockMarkers.support.length > 0 && relockLoss === null && !runtimeState.originReset;
   const noMerge = continuing && !heldRelock;
-  const acceptedRelockTags = heldRelock ? relockUsedRef.current : relock?.foundTagIds ?? [];
+  const acceptedRelockTags = heldRelock ? relockMarkers.confirmed : relock?.foundTagIds ?? [];
   const relockTargets = relockBaseRef.current.filter(({tagId}) => !acceptedRelockTags.includes(tagId)).map(({tagId}) => tagNodeForId(tagId));
   const relockCoaching = relockNeeds.find(({reason}) => reason === 'pose_rejected') ?? relockNeeds[0];
   const finishScan = async (): Promise<void> => {
-    finishWithoutMerge.current = continuing && (relockTransformRef.current === null || relockReset.current || runtime.getState().originReset);
+    finishWithoutMerge.current = continuing && (relockHeld.current === null || relockReset.current || runtime.getState().originReset);
     await runtime.stop();
     if (runtime.getState().phase === 'running') finishWithoutMerge.current = false;
   };
@@ -627,7 +651,7 @@ export function XrRuntimePanel({
       </dl></details>
     </section>
     <StructuralGuideOverlay runtime={runtime} runtimeState={runtimeState} interactionEnabled={running&&!manualMode} tagTracker={tagModeEnabled?tagLiveRef.current:null} onStatus={setGuideStatus} meshReadinessWanted={technicalOpen}/>
-    <LiveTagOverlay runtime={runtime} tracker={tagLiveRef.current} active={running&&tagModeEnabled} relock={continuing ? { known: relockBaseRef.current.map(({tagId}) => tagId), accepted: acceptedRelockTags } : undefined}/>
+    <LiveTagOverlay runtime={runtime} tracker={tagLiveRef.current} active={running&&tagModeEnabled} relock={continuing ? { known: relockBaseRef.current.map(({tagId}) => tagId), confirmed: heldRelock ? relockMarkers.confirmed : [], support: heldRelock ? relockMarkers.support : [] } : undefined}/>
     <div className="xr-immersive-overlay" aria-live="polite">
       {running&&bleActive&&<BleRoughPlacementHud estimates={bleEstimates} pose={runtimeState.pose}/>}
       <div className="xr-overlay-card xr-overlay-card-compact">{/* developer figures (counts, motion, CPU) are in the log, not over the camera */}

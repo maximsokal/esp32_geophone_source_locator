@@ -1096,12 +1096,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       const relockSummary = relockSummaryRef.current;
       const token = continuationLedger.current!.begin();
       continuationIncoming.current = { snapshot: incoming, seed, relock: relockSummary };
-      clientDiagnostics.info('SCAN_CONTINUATION_STARTED', {
-        objectId, operation: token, basePoints: base.pointCount, extensionPoints: incoming.pointCount, locked: seed !== null,
-        tagsInSavedScan: relockSummary?.baseTags ?? null, tagsFound: relockSummary?.found ?? null, tagsNeeded: relockSummary?.needed ?? null, lockReason: relockSummary?.reason ?? null,
-      });
-      /* Gate: the extension is merged only when three suitable tags tied it to the saved scan. Overlap never replaces a missing lock (issue #43, TASK 05). */
+      /* Overlap refines an existing tag lock. It cannot replace one. */
       const gate = continuationGate(seed, relockSummary);
+      clientDiagnostics.info('SCAN_CONTINUATION_STARTED', {
+        objectId, operation: token, basePoints: base.pointCount, extensionPoints: incoming.pointCount, locked: gate.ok,
+        tagsInSavedScan: relockSummary?.baseTags ?? null, tagsFound: relockSummary?.found ?? null, tagsNeeded: relockSummary?.needed ?? null,
+        lockReason: gate.ok ? null : relockSummary?.reason ?? gate.code,
+        supportTagIds: relockSummary?.supportTagIds, lastCandidate: relockSummary?.lastCandidate,
+      });
       if (!gate.ok) {
         const detailKey = ({
           base_tags_insufficient: 'scan.continuation.tags.base_insufficient',

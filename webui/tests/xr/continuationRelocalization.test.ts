@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  consistentRelockTagIds,
   evaluateRelock,
   INITIAL_RELOCK_STATE,
   RELOCK_MAX_RMS_MM,
@@ -54,6 +55,17 @@ describe('tag-locked re-localisation of a Continue scan (issue #45, gate 1)', ()
     const one = evaluateRelock(A, fusionOf(fused(0, toB(A[0].positionMm, TRUTH), { observationCount: 80, inlierCount: 80, independentViewCount: 20 })));
     expect(one).toMatchObject({ phase: 'relocalizing', found: 1, reason: 'need_more_tags' });
     expect(evaluateRelock(A, seen([0, 1]))).toMatchObject({ phase: 'relocalizing', found: 2, foundTagIds: [0, 1], reason: 'need_more_tags' });
+  });
+
+  it('validates each spare individually against the adopted fit and its pair distances', () => {
+    const fusion = seen([0, 1, 2], { yaw: 0, tx: 0, ty: 0, tz: 0 });
+    const fit = evaluateRelock(A, fusion);
+    const held = { transform: fit.transform!, usedTagIds: fit.usedTagIds, fusion };
+    const onlySpares = seen([3, 4], held.transform, (id, [x, y, z]) => [x, y + (id === 4 ? 0.030 : 0.003), z]);
+    // A 30 mm error can be hidden in a four-point RMS. It cannot pass the individual 20 mm check.
+    expect(consistentRelockTagIds(A, onlySpares, held)).toEqual([0, 1, 2, 3]);
+    const overPairLimit = seen([3], held.transform, (_, [x, y, z]) => [x - 0.019, y, z]);
+    expect(consistentRelockTagIds(A, overPairLimit, held)).toEqual([0, 1, 2]);
   });
 
   it('does not count tags A does not know, A did not confirm, or B has not seen reliably', () => {

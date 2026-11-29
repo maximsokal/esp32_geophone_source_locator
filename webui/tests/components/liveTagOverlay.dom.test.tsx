@@ -24,6 +24,24 @@ function anchored(tracker: LiveTagTracker, tagId = 2): void {
 const polygon = (container: HTMLElement, id: number) => container.querySelector(`polygon[data-tag-id="${id}"]`);
 
 describe('LiveTagOverlay', () => {
+  it('distinguishes a visible new MAIN, a green spare and adopted support among four REMOTEs', async () => {
+    const tracker = new LiveTagTracker({ staleMs: 100 });
+    const { runtime } = fakeRuntime();
+    for (const id of [0, 1, 2, 3, 4]) anchored(tracker, id);
+    const relock = { known: [1, 2, 3, 4], confirmed: [1, 2, 3, 4], support: [1, 2, 4] };
+    const { container, rerender } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active relock={relock} />);
+    await waitFor(() => expect(polygon(container, 0)?.getAttribute('data-style')).toBe('new'));
+    expect(container.querySelector('[data-tag-label="MAIN"]')?.textContent).toContain('New tag');
+    expect(polygon(container, 3)?.getAttribute('data-style')).toBe('anchored');
+    expect(container.querySelector('[data-tag-label="G3"]')?.textContent).toBe('G3');
+    expect(container.querySelector('[data-tag-label="G1"]')?.textContent).toBe('G1 ✓');
+    rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active relock={{ ...relock, support: [2, 3, 4] }} />);
+    expect(container.querySelector('[data-tag-label="G1"]')?.textContent).toBe('G1');
+    expect(container.querySelector('[data-tag-label="G3"]')?.textContent).toBe('G3 ✓');
+    tracker.tick(1000);
+    await waitFor(() => expect(polygon(container, 0)?.getAttribute('data-style')).toBe('lost'));
+  });
+
   it('draws the anchored tag square with its device name, and follows the camera', async () => {
     const tracker = new LiveTagTracker();
     const { camera, runtime } = fakeRuntime();

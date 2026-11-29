@@ -25,8 +25,10 @@ export interface RelockSummary {
   /** Distinct known tags seen reliably in the new scan right now. */
   found: number;
   needed: number;
-  /** The last reason the FSM gave for not locking: 'need_more_tags' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | null. */
+  /** Why no active lock is available. Null when a validated transform is held. */
   reason: string | null;
+  supportTagIds?: readonly number[];
+  lastCandidate?: { foundTagIds: readonly number[]; usedTagIds: readonly number[]; reason: string | null };
 }
 
 export type ContinuationGateCode = 'base_tags_insufficient' | 'tags_not_found' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | 'tags_not_locked' | 'origin_reset';

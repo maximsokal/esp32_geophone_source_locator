@@ -1201,6 +1201,7 @@
     "xr.relock.find": { "en": "Find {needed} known tags · {found}/{needed}", "uk": "Знайдіть {needed} відомі мітки · {found}/{needed}" },
     "xr.relock.aligned_progress": { "en": "Aligned to the saved scan · {needed}/{needed}", "uk": "Прив’язано до збереженого скану · {needed}/{needed}" },
     "xr.relock.targets": { "en": "Look for: {tags}", "uk": "Знайдіть мітки: {tags}" },
+    "xr.relock.new_tag": { "en": "New tag", "uk": "Нова мітка" },
     "xr.relock.hold_steady": { "en": "{tag} detected. Hold the camera steady and show the tag again.", "uk": "Мітку {tag} виявлено. Тримайте камеру стабільніше й покажіть мітку ще раз." },
     "xr.relock.show_again": { "en": "{tag} detected. Show it again or find another listed tag.", "uk": "Мітку {tag} виявлено. Покажіть її ще раз або знайдіть іншу мітку зі списку." },
     "xr.relock.base_loading": { "en": "Checking the saved scan’s tags…", "uk": "Перевіряємо мітки збереженого скану…" },

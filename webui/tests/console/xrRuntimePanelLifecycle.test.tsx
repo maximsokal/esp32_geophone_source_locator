@@ -63,6 +63,7 @@ vi.mock('../../src/xr/fiducial/registrationArtifact',async(importOriginal)=>{
 });
 
 import { XrRuntimePanel } from '../../src/components/XrRuntimePanel';
+import { LiveTagOverlay } from '../../src/components/LiveTagOverlay';
 import { LocaleProvider, translate } from '../../src/i18n';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
@@ -814,6 +815,51 @@ describe('tag-locked Continue (issue #45)',()=>{
     const renderer=await mountPanel(props(extra));const runtime=panelHarness.runtimes[0];await startGeometry(runtime);
     await act(async()=>{await settleReact();});const worker=panelHarness.workers[0];return{renderer,runtime,worker};
   }
+
+  async function observeGroup(runtime:any, worker:any, tags:readonly {tagId:number;x:number;z:number}[], time:number, count:number, shiftX=0){
+    for(let i=0;i<count;i++){
+      runtime.emitTagFrame(tagFrame(time+i));
+      const request=worker.messages.filter((item:any)=>item.type==='detect').at(-1);
+      const detections=tags.map(({tagId,x,z})=>({tagId,corners:[[x+shiftX,z],[x+shiftX+1,z],[x+shiftX+1,z+1],[x+shiftX,z+1]],hammingDistance:0}));
+      await act(async()=>{worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections});await settleReact();});
+    }
+  }
+
+  it('keeps agreeing spare REMOTEs green, switches adopted support and separates final collinear refinement',async()=>{
+    const remote=[{tagId:1,x:1,z:0},{tagId:2,x:1.1,z:0.5},{tagId:3,x:1.5,z:0},{tagId:4,x:2,z:0}];
+    const [g1,g2,g3,g4]=remote;
+    const ready=vi.fn();
+    const {renderer,runtime,worker}=await startContinue({onPointCloudReady:ready,getRelockBase:()=>({...artifact(),nodes:[node(TAGS[0],false),...remote.map((tag)=>node(tag))]})});
+    const markers=()=>renderer.root.findByType(LiveTagOverlay).props.relock;
+    await observeGroup(runtime,worker,[g1,g2,g4],1,3);
+    await observeGroup(runtime,worker,[g3,TAGS[0]],10,3);
+    expect(markers()).toEqual({known:[1,2,3,4],confirmed:[1,2,3,4],support:[1,2,4]});
+
+    await observeGroup(runtime,worker,[g1],20000,1,0.006);
+    await observeGroup(runtime,worker,[g2,g3,g4],20010,3,0.006);
+    expect(markers().support).toEqual([2,3,4]);
+    await observeGroup(runtime,worker,[g1],20020,3,0.006);
+    expect(markers()).toEqual({known:[1,2,3,4],confirmed:[1,2,3,4],support:[2,3,4]});
+
+    await observeGroup(runtime,worker,[g2],40000,1,0.006);
+    expect(markers().support).toEqual([2,3,4]);
+    expect(hint(renderer,'aligned')).toHaveLength(1);
+    await act(async()=>{runtime.setPhase('ended',{pointCount:100});await settleReact();});
+    expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({
+      relockTransform: {tx:expect.closeTo(-0.006,5)},
+      relock: {reason:null,supportTagIds:[2,3,4],lastCandidate:{reason:'collinear',foundTagIds:[1,3,4],usedTagIds:[]}},
+    });
+  });
+
+  it('reports the exceeded transform bound even when candidate support is unchanged',async()=>{
+    const warn=vi.spyOn(clientDiagnostics,'warn');
+    const {renderer,runtime,worker}=await startContinue();
+    await observeGroup(runtime,worker,TAGS,1,3);
+    await observeGroup(runtime,worker,TAGS,20000,3,0.12);
+    expect(hint(renderer,'lost')).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith('XR_RELOCK_LOST',expect.objectContaining({cause:'transform_shift',used:[0,1,2],candidate:[0,1,2],shiftMm:expect.closeTo(120,5),exceededShift:true,exceededTurn:false}));
+    warn.mockRestore();
+  });
 
   describe('the live mesh setting',()=>{
     const selectOf=(renderer:ReactTestRenderer)=>renderer.root.findAll((node)=>node.type==='select'&&node.parent?.props.className==='xr-live-mesh-setting')[0];

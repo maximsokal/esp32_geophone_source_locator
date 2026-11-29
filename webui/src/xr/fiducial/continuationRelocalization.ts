@@ -171,7 +171,7 @@ function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number
  * The state of the lock for the tags of ONE reference-space epoch of B. `fusion` is the fusion of B's observations (any thresholds: reliability for
  * the lock is judged here); `base` the confirmed tags of A. A caller that sees a reference-space reset starts over with an empty fusion.
  */
-export function evaluateRelock(base: readonly RelockBaseTag[], fusion: TagObservationFusion): RelockState {
+function relockPairs(base: readonly RelockBaseTag[], fusion: TagObservationFusion): Pair[] {
   const baseById = new Map(base.map((tag) => [tag.tagId, tag]));
   const pairs: Pair[] = [];
   for (const [id, tag] of Object.entries(fusion.byTagId)) {
@@ -185,6 +185,11 @@ export function evaluateRelock(base: readonly RelockBaseTag[], fusion: TagObserv
     });
   }
   pairs.sort((x, y) => x.tagId - y.tagId);
+  return pairs;
+}
+
+export function evaluateRelock(base: readonly RelockBaseTag[], fusion: TagObservationFusion): RelockState {
+  const pairs = relockPairs(base, fusion);
   const foundTagIds = pairs.map((pair) => pair.tagId);
   const waiting = (reason: RelockReason, extra: Partial<RelockState> = {}): RelockState => ({
     phase: 'relocalizing', found: pairs.length, needed: RELOCK_MIN_TAGS, foundTagIds, reason, transform: null, rmsMm: null, usedTagIds: [], ...extra,
@@ -244,14 +249,44 @@ export function evaluateRelock(base: readonly RelockBaseTag[], fusion: TagObserv
 export const RELOCK_ADOPT_MAX_SHIFT_MM = 100;
 export const RELOCK_ADOPT_MAX_TURN_RAD = 0.05;
 
+export function relockTransformDelta(held: RelockTransform, candidate: RelockTransform) {
+  const yaw = candidate.yaw - held.yaw;
+  return {
+    shiftMm: Math.hypot(candidate.tx - held.tx, candidate.ty - held.ty, candidate.tz - held.tz) * 1000,
+    turnRad: Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))),
+  };
+}
+
 export function relockStillHolds(locked: RelockTransform, current: RelockState, toleranceMm = RELOCK_ADOPT_MAX_SHIFT_MM, maxTurnRad = RELOCK_ADOPT_MAX_TURN_RAD): boolean {
   /* Fewer tags in view, or too few reliable ones, contradicts nothing. Three or more tags that disagree with each other or with A do: the frame under B has changed. */
   if (current.phase !== 'locked' || current.transform === null) {
     return !(current.found >= RELOCK_MIN_TAGS && (current.reason === 'distance_mismatch' || current.reason === 'residual_too_high'));
   }
-  const shiftMm = Math.hypot(current.transform.tx - locked.tx, current.transform.ty - locked.ty, current.transform.tz - locked.tz) * 1000;
-  const turn = Math.abs(Math.atan2(Math.sin(current.transform.yaw - locked.yaw), Math.cos(current.transform.yaw - locked.yaw)));
-  return shiftMm <= toleranceMm && turn <= maxTurnRad;
+  const { shiftMm, turnRad } = relockTransformDelta(locked, current.transform);
+  return shiftMm <= toleranceMm && turnRad <= maxTurnRad;
+}
+
+export interface HeldRelock {
+  transform: RelockTransform;
+  usedTagIds: readonly number[];
+  /** The accepted observations of the fit, even if a support tag leaves the current view. */
+  fusion: TagObservationFusion;
+}
+
+/** Check each spare against the applied transform and its original support. This never fits or changes the lock. */
+export function consistentRelockTagIds(base: readonly RelockBaseTag[], fusion: TagObservationFusion, held: HeldRelock): number[] {
+  const support = relockPairs(base, held.fusion).filter((pair) => held.usedTagIds.includes(pair.tagId));
+  const { yaw, tx, ty, tz } = held.transform;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const consistent = relockPairs(base, fusion).filter((candidate) => {
+    if (held.usedTagIds.includes(candidate.tagId)) return false;
+    const [x, y, z] = candidate.b;
+    const mapped: Vec3 = [c * x - s * y + tx * 1000, s * x + c * y + ty * 1000, z + tz * 1000];
+    return distance(mapped, candidate.a) <= RELOCK_MAX_RMS_MM &&
+      support.every((anchor) => pairAgreement([anchor, candidate]).worstExcessMm <= 0);
+  });
+  return [...held.usedTagIds, ...consistent.map((pair) => pair.tagId)].sort((a, b) => a - b);
 }
 
 /** A tag the lock was fitted to has since jumped: the frame shifted under it, so the lock is void whatever the other tags say. */

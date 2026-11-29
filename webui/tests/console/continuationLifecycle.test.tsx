@@ -58,7 +58,7 @@ vi.mock('../../src/xr/continuationWorker?worker&inline', () => ({
 
 import App from '../../src/App';
 import { processContinuationWorkerMessage } from '../../src/xr/continuationWorker';
-import { evaluateRelock } from '../../src/xr/fiducial/continuationRelocalization';
+import { evaluateRelock, relockBaseTags } from '../../src/xr/fiducial/continuationRelocalization';
 import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { LocaleProvider } from '../../src/i18n';
@@ -879,6 +879,43 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     const stored = h.props.getRelockBase();
     expect(stored).not.toBeNull();
     expect(stored.scan_frame_id).toBe(baseId);
+  });
+
+  it('saves strong MAIN with four REMOTEs and can reuse it with two REMOTEs after a reload', async () => {
+    const G4 = tag(4, 'G4', [1.5, 1.1, -1.9]);
+    const all = [MAIN, G1, G2, G3, G4];
+    const baseId = scanId(encodeScanArtifact(makeValidScanSnapshot()));
+    const original = [ { ...MAIN, confirmed:false, observationCount:2, independentViewCount:1 }, G1, G2, G3, G4 ];
+    h.loadTags.mockResolvedValue(savedLayoutFor(baseId, original));
+    h.saveTags.mockImplementation(async (_object, _session, json) => {
+      h.loadTags.mockResolvedValue(json);
+      return { ok:true };
+    });
+    const {renderer} = await openSavedBase();
+    expect(relockBaseTags(h.props.getRelockBase(), baseId).map(({tagId}) => tagId)).toEqual([1,2,3,4]);
+
+    const info = vi.spyOn(clientDiagnostics,'info');
+    await act(async () => { expect(h.props.onScanIntent('continue')).toBe(true); h.props.onPointCloudReady(null); });
+    await flush();
+    await act(async () => { h.props.onPointCloudReady(makeValidScanSnapshot(), {relockTransform:LOCK,relock:{baseTags:4,found:3,needed:3,reason:null,supportTagIds:[2,3,4],lastCandidate:{reason:'collinear',foundTagIds:[1,3,4],usedTagIds:[]}}}); });
+    await flush();
+    expect(info).toHaveBeenCalledWith('SCAN_CONTINUATION_STARTED',expect.objectContaining({locked:true,lockReason:null,supportTagIds:[2,3,4],lastCandidate:expect.objectContaining({reason:'collinear'})}));
+    info.mockRestore();
+    await act(async () => { h.props.onTagAnchors(all); h.props.onTagRegistrationResult(null,true); });
+    const worker=h.workers.at(-1);
+    const merged=changedSnapshot();
+    const mergedId=scanId(encodeScanArtifact(merged));
+    await act(async()=>{worker.send({type:'result',requestId:worker.request.requestId,generation:worker.request.generation,result:workerSuccess(merged)});});
+    await flush();
+    expect(h.saveTags).toHaveBeenCalledTimes(1);
+    act(()=>renderer.unmount());
+    mounted.splice(mounted.indexOf(renderer),1);
+    await mount();
+    expect(h.props.baseScanFrameId).toBe(mergedId);
+    const reloaded=relockBaseTags(h.props.getRelockBase(),mergedId);
+    expect(reloaded.map(({tagId})=>tagId)).toEqual([0,1,2,3,4]);
+    const onlyThree=[MAIN,G1,G2].flatMap(({tagId,positionScan})=>[1,2,3].map(capturedAtMs=>({tagId,positionScan,capturedAtMs})));
+    expect(evaluateRelock(reloaded,fuseTagObservations(onlyThree))).toMatchObject({phase:'locked',usedTagIds:[0,1,2]});
   });
 
   async function mergeWithExtensionTags(extensionTags: ReturnType<typeof tag>[]): Promise<string> {

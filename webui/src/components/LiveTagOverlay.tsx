@@ -2,27 +2,30 @@ import { useEffect, useRef, useState } from 'react';
 
 import { liveTagOverlayQuads, type LiveTagTracker, type OverlayQuad } from '../xr/fiducial/liveTagTracker';
 import type { WebXrRuntime } from '../xr/webxrRuntime';
+import { useT } from '../i18n';
 
 interface Props {
   runtime: WebXrRuntime;
   tracker: LiveTagTracker;
   active: boolean;
-  relock?: { known: readonly number[]; accepted: readonly number[] };
+  relock?: { known: readonly number[]; confirmed: readonly number[]; support: readonly number[] };
 }
 
-const STYLES: Record<OverlayQuad['style'], { stroke: string; dash: string | undefined; width: number; opacity: number }> = {
+type MarkerStyle = OverlayQuad['style'] | 'new';
+const STYLES: Record<MarkerStyle, { stroke: string; dash: string | undefined; width: number; opacity: number }> = {
   provisional: { stroke: '#f3b84b', dash: '1.2 1', width: 3, opacity: 0.95 },
   anchored: { stroke: '#4be08f', dash: undefined, width: 3, opacity: 1 },
   confirmed: { stroke: '#36ff9a', dash: undefined, width: 5, opacity: 1 },
   lost: { stroke: '#9aa4b2', dash: '1.2 1.6', width: 2, opacity: 0.55 },
+  new: { stroke: '#83d9ff', dash: undefined, width: 3, opacity: 1 },
 };
 
 /**
- * Live tag outlines drawn over the AR view. Symbols only (device name, check mark), no translatable text: dashed amber =
- * decoded, no pose yet; solid green = anchored in the world and re-projected every frame; thick + check = confirmed from
- * several viewpoints; dim dashed = not decoded for a moment (the last anchored position is kept).
+ * Live tag outlines are reprojected against the current view. Continue distinguishes visible new tags,
+ * geometry-confirmed tags and the support of the applied transform. Gray indicates tracking loss.
  */
 export function LiveTagOverlay({ runtime, tracker, active, relock }: Props) {
+  const t = useT();
   const [quads, setQuads] = useState<OverlayQuad[]>([]);
   const lastKey = useRef('');
   useEffect(() => {
@@ -44,9 +47,10 @@ export function LiveTagOverlay({ runtime, tracker, active, relock }: Props) {
   if (!active || quads.length === 0) return null;
   const visible = quads.map((quad) => {
     if (relock === undefined || quad.style === 'lost') return quad;
-    const style = relock.accepted.includes(quad.tagId) ? 'confirmed'
-      : relock.known.includes(quad.tagId) ? 'provisional' : 'lost';
-    return { ...quad, style } as OverlayQuad;
+    const style: MarkerStyle = relock.support.includes(quad.tagId) ? 'confirmed'
+      : relock.confirmed.includes(quad.tagId) ? 'anchored'
+        : relock.known.includes(quad.tagId) ? 'provisional' : 'new';
+    return { ...quad, style };
   });
   return (
     <div className="xr-live-tags" data-testid="xr-live-tags" style={{ position: 'fixed', inset: 0, zIndex: 47, pointerEvents: 'none' }} aria-hidden="true">
@@ -83,7 +87,7 @@ export function LiveTagOverlay({ runtime, tracker, active, relock }: Props) {
               font: '700 13px system-ui, sans-serif', whiteSpace: 'nowrap',
             }}
           >
-            {quad.node}{quad.style === 'confirmed' ? ' ✓' : ''}
+            {quad.node}{quad.style === 'confirmed' ? ' ✓' : quad.style === 'new' ? ` · ${t('xr.relock.new_tag')}` : ''}
           </div>
         );
       })}
