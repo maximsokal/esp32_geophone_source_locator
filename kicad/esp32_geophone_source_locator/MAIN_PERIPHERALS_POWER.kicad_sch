@@ -791,7 +791,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Diploma_Custom:U_ENV_MAIN"
+		(symbol "Diploma_Custom:GY_BMP280_MAIN_Module"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -807,7 +807,7 @@
 					)
 				)
 			)
-			(property "Value" ""
+			(property "Value" "BMP280 MAIN module"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -817,7 +817,7 @@
 					)
 				)
 			)
-			(property "Footprint" ""
+			(property "Footprint" "Diploma_Electrical:GY_BMP280_6pin_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -850,7 +850,7 @@
 					)
 				)
 			)
-			(symbol "U_ENV_MAIN_0_1"
+			(symbol "GY_BMP280_MAIN_Module_0_1"
 				(rectangle
 					(start -12.7 5.08)
 					(end 12.7 -5.08)
@@ -864,8 +864,8 @@
 					)
 				)
 			)
-			(symbol "U_ENV_MAIN_1_1"
-				(text "AHT20 + BMP280 module"
+			(symbol "GY_BMP280_MAIN_Module_1_1"
+				(text "BMP280 module"
 					(at 0 -3.81 0)
 					(effects
 						(font
@@ -930,14 +930,14 @@
 				(pin power_in line
 					(at 8.89 7.62 270)
 					(length 2.54)
-					(name "VDD"
+					(name "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "VDD"
+					(number "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -945,7 +945,9 @@
 						)
 					)
 				)
-			)
+			
+(pin input line (at -3.81 -7.62 90) (length 2.54) (name "CSB" (effects (font (size 1.02 1.02)))) (number "CSB" (effects (font (size 1.02 1.02)))))
+(pin input line (at 3.81 -7.62 90) (length 2.54) (name "SDO" (effects (font (size 1.02 1.02)))) (number "SDO" (effects (font (size 1.02 1.02))))))
 			(embedded_fonts no)
 		)
 		(symbol "Diploma_Custom:U_FILTER"
@@ -6752,7 +6754,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Diploma_Custom:U_ENV_MAIN")
+		(lib_id "Diploma_Custom:GY_BMP280_MAIN_Module")
 		(at 138.43 147.32 0)
 		(unit 1)
 		(body_style 1)
@@ -6784,7 +6786,7 @@
 				)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "Diploma_Electrical:GY_BMP280_6pin_candidate"
 			(at 138.43 147.32 0)
 			(hide yes)
 			(show_name no)
@@ -6826,9 +6828,11 @@
 		(pin "SDA"
 			(uuid "2da3b3cf-34c5-4773-906b-d0947eb9949c")
 		)
-		(pin "VDD"
+		(pin "VCC"
 			(uuid "a8e64596-31cf-4f20-9df5-889aaa9e0b02")
 		)
+(pin "CSB" (uuid "a1b73100-4e68-4ed2-9aa1-000000000004"))
+(pin "SDO" (uuid "a1b73100-4e68-4ed2-9aa1-000000000005"))
 		(instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
@@ -7633,4 +7637,8 @@
 	(wire (pts (xy 237.49 127) (xy 237.49 130.81)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000013"))
 	(global_label "GND" (shape passive) (at 237.49 130.81 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000014") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 237.49 130.81 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(text "Previously measured 2026-09-03: VIN -> button -> ON; 10k / 20k divider -> GPIO21 ~3.3V. Verify unchanged hardware; no new wiring implied." (at 166.37 137.16 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000015"))
+
+ (no_connect (at 134.62 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
+ (no_connect (at 142.24 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
+ (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
 )

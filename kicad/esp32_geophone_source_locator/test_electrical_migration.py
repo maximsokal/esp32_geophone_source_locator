@@ -160,5 +160,24 @@ class MigratedFootprints(unittest.TestCase):
             self.assertIn((float(x), float(y)), [(float(a),float(b)) for a,b in matches])
         self.assertTrue((ROOT / contract["modelPath"]).is_file())
 
+    def test_sensor_module_footprints(self):
+        import json
+        contract = json.loads(read(ROOT / "sensor_module_migration_contract.json"))
+        for section, fp_name, cases in [
+            ("bmi", "GY_BMI160_12pin_candidate", [("remote_sensor_node.kicad_sch", "U18")]),
+            ("bmp", "GY_BMP280_6pin_candidate", [("remote_sensor_node.kicad_sch", "U120"), ("MAIN_PERIPHERALS_POWER.kicad_sch", "U305")]),
+        ]:
+            fp = read(LIB / (fp_name + ".kicad_mod"))
+            expected = {p["name"] for p in contract[section]["pads"]}
+            self.assertEqual(set(pad_names(fp)), expected)
+            for sheet, ref in cases:
+                inst = find_instance(read(ROOT / sheet), ref)
+                self.assertEqual(set(re.findall(r'\(pin\s+"([^"]+)"', inst)), expected)
+                self.assertIn('Diploma_Electrical:' + fp_name, inst)
+        ina = read(LIB / "INA3221_10terminal_candidate.kicad_mod")
+        self.assertEqual(set(pad_names(ina)), {p["name"] for p in contract["ina"]["pads"]})
+        self.assertEqual(contract["ina"]["status"], "candidate_not_assigned")
+        self.assertNotIn("Diploma_Electrical:INA3221_10terminal_candidate", find_instance(read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"), "U21"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -2067,7 +2067,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Sensor:BME280"
+		(symbol "Diploma_Custom:GY_BMP280_Module"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -2083,7 +2083,7 @@
 					)
 				)
 			)
-			(property "Value" "BME280"
+			(property "Value" "BMP280 / BME280 module"
 				(at 7.62 11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2093,7 +2093,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering"
+			(property "Footprint" "Diploma_Electrical:GY_BMP280_6pin_candidate"
 				(at 38.1 -11.43 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2148,7 +2148,7 @@
 					)
 				)
 			)
-			(symbol "BME280_0_1"
+			(symbol "GY_BMP280_Module_0_1"
 				(rectangle
 					(start -10.16 10.16)
 					(end 10.16 -10.16)
@@ -2161,7 +2161,7 @@
 					)
 				)
 			)
-			(symbol "BME280_1_1"
+			(symbol "GY_BMP280_Module_1_1"
 				(pin power_in line
 					(at -2.54 -15.24 90)
 					(length 5.08)
@@ -2172,7 +2172,7 @@
 							)
 						)
 					)
-					(number "1"
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2190,7 +2190,7 @@
 							)
 						)
 					)
-					(number "2"
+					(number "CSB"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2201,14 +2201,14 @@
 				(pin bidirectional line
 					(at 15.24 -2.54 180)
 					(length 5.08)
-					(name "SDI"
+					(name "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "3"
+					(number "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2219,14 +2219,14 @@
 				(pin input line
 					(at 15.24 2.54 180)
 					(length 5.08)
-					(name "SCK"
+					(name "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "4"
+					(number "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2244,7 +2244,7 @@
 							)
 						)
 					)
-					(number "5"
+					(number "SDO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2255,32 +2255,14 @@
 				(pin power_in line
 					(at -2.54 15.24 270)
 					(length 5.08)
-					(name "VDDIO"
+					(name "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 2.54 -15.24 90)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "7"
+					(number "VCC"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2288,28 +2270,12 @@
 						)
 					)
 				)
-				(pin power_in line
-					(at 2.54 15.24 270)
-					(length 5.08)
-					(name "VDD"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "8"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
+				
+				
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Sensor_Motion:BMI160"
+		(symbol "Diploma_Custom:GY_BMI160_Module"
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -2326,7 +2292,7 @@
 					(justify left)
 				)
 			)
-			(property "Value" "BMI160"
+			(property "Value" "GY-BMI160 HW-661"
 				(at 7.62 8.89 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2337,7 +2303,7 @@
 					(justify right)
 				)
 			)
-			(property "Footprint" "Package_LGA:Bosch_LGA-14_3x2.5mm_P0.5mm"
+			(property "Footprint" "Diploma_Electrical:GY_BMI160_12pin_candidate"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -2392,7 +2358,7 @@
 					)
 				)
 			)
-			(symbol "BMI160_1_1"
+			(symbol "GY_BMI160_Module_1_1"
 				(rectangle
 					(start -10.16 7.62)
 					(end 7.62 -10.16)
@@ -2407,14 +2373,14 @@
 				(pin bidirectional line
 					(at -12.7 5.08 0)
 					(length 2.54)
-					(name "SDO"
+					(name "SAO"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "1"
+					(number "SAO"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2425,14 +2391,14 @@
 				(pin bidirectional line
 					(at 10.16 2.54 180)
 					(length 2.54)
-					(name "ASDx"
+					(name "ASDX"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "2"
+					(number "ASDX"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2443,14 +2409,14 @@
 				(pin output line
 					(at 10.16 0 180)
 					(length 2.54)
-					(name "ASCx"
+					(name "ASCX"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "3"
+					(number "ASCX"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2468,7 +2434,7 @@
 							)
 						)
 					)
-					(number "4"
+					(number "INT1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2479,14 +2445,14 @@
 				(pin power_in line
 					(at -2.54 10.16 270)
 					(length 2.54)
-					(name "VDDIO"
+					(name "3V3"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "5"
+					(number "3V3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2497,24 +2463,6 @@
 				(pin power_in line
 					(at -2.54 -12.7 90)
 					(length 2.54)
-					(name "GNDIO"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "6"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 0 -12.7 90)
-					(length 2.54)
 					(name "GND"
 						(effects
 							(font
@@ -2522,7 +2470,7 @@
 							)
 						)
 					)
-					(number "7"
+					(number "GND"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2530,17 +2478,18 @@
 						)
 					)
 				)
+				
 				(pin power_in line
 					(at 0 10.16 270)
 					(length 2.54)
-					(name "VDD"
+					(name "VIN"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "8"
+					(number "VIN"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2558,7 +2507,7 @@
 							)
 						)
 					)
-					(number "9"
+					(number "INT2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2569,32 +2518,14 @@
 				(pin bidirectional line
 					(at 10.16 -2.54 180)
 					(length 2.54)
-					(name "OCSB"
+					(name "OCS"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "10"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin bidirectional line
-					(at 10.16 -5.08 180)
-					(length 2.54)
-					(name "OSDO"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "11"
+					(number "OCS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2602,17 +2533,18 @@
 						)
 					)
 				)
+				
 				(pin input line
 					(at -12.7 -2.54 0)
 					(length 2.54)
-					(name "CSB"
+					(name "CS"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "12"
+					(number "CS"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2623,14 +2555,14 @@
 				(pin input line
 					(at -12.7 0 0)
 					(length 2.54)
-					(name "SCx"
+					(name "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "13"
+					(number "SCL"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2641,14 +2573,14 @@
 				(pin bidirectional line
 					(at -12.7 2.54 0)
 					(length 2.54)
-					(name "SDx"
+					(name "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "14"
+					(number "SDA"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -2912,12 +2844,7 @@
 		(color 0 0 0 0)
 		(uuid "8f1b6bf2-59b8-43be-84ff-380d79ebd0d7")
 	)
-	(junction
-		(at 125.73 148.59)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "92772b3e-f0d7-49ea-8242-ac00bc9f63b3")
-	)
+	
 	
 	
 	(junction
@@ -3062,10 +2989,7 @@
 		(at 243.84 60.96)
 		(uuid "e3ed81e2-cceb-425e-a3b3-768a2ad3591c")
 	)
-	(no_connect
-		(at 138.43 163.83)
-		(uuid "f657715d-f542-4254-b187-37b25b43ab66")
-	)
+	
 	(wire
 		(pts
 			(xy 34.29 78.74) (xy 34.29 83.82)
@@ -3688,16 +3612,7 @@
 		)
 		(uuid "c42f68d5-f649-4bff-8451-61a399622715")
 	)
-	(wire
-		(pts
-			(xy 125.73 148.59) (xy 128.27 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c4c49678-6cbd-4ec3-b070-cfac0dd09792")
-	)
+	
 	
 	
 	(wire
@@ -3909,14 +3824,14 @@
 	(label "REMOTE_5V" (at 246.38 48.26 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000e"))
 	(label "REMOTE_3V3" (at 77.47 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000f"))
 	(label "REMOTE_5V" (at 40.64 45.72 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000010"))
-	(label "REMOTE_3V3" (at 128.27 148.59 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000011"))
+	
 	(label "REMOTE_3V3" (at 246.38 53.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000012"))
 	
-	(label "REMOTE_GND" (at 128.27 171.45 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000013"))
+	
 	
 	(label "REMOTE_GND" (at 246.38 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000014"))
 	(label "REMOTE_3V3" (at 52.07 78.74 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000015"))
-	(label "REMOTE_GND" (at 57.15 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000016"))
+	
 	
 	(label "REMOTE_GND" (at 40.64 38.1 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000017"))
 	
@@ -4069,7 +3984,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Sensor_Motion:BMI160")
+		(lib_id "Diploma_Custom:GY_BMI160_Module")
 		(at 128.27 158.75 0)
 		(unit 1)
 		(body_style 1)
@@ -4090,7 +4005,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "BMI160"
+		(property "Value" "GY-BMI160 HW-661"
 			(at 130.302 147.32 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4101,7 +4016,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Package_LGA:Bosch_LGA-14_3x2.5mm_P0.5mm"
+		(property "Footprint" "Diploma_Electrical:GY_BMI160_12pin_candidate"
 			(at 128.27 158.75 0)
 			(hide yes)
 			(show_name no)
@@ -4134,46 +4049,42 @@
 				)
 			)
 		)
-		(pin "9"
+		(pin "INT2"
 			(uuid "ed6eac21-af6a-4496-b262-9febd43f9e1a")
 		)
-		(pin "11"
-			(uuid "db72dd4f-51b0-466a-ba29-9dc701d0dba7")
-		)
-		(pin "14"
+		
+		(pin "SDA"
 			(uuid "b64a4cdf-d10b-4604-b4b0-f238536bfeb6")
 		)
-		(pin "2"
+		(pin "ASDX"
 			(uuid "9434583f-9c05-49b1-9675-896528009e1a")
 		)
-		(pin "4"
+		(pin "INT1"
 			(uuid "e1c30c36-8c64-4963-ab9f-f4e3798fa0f8")
 		)
-		(pin "8"
+		(pin "VIN"
 			(uuid "6caf8cef-de86-4586-bafb-dcd8014274f8")
 		)
-		(pin "5"
+		(pin "3V3"
 			(uuid "756fa46a-6f09-4683-affe-15e2388b5536")
 		)
-		(pin "3"
+		(pin "ASCX"
 			(uuid "ad9a32b1-98bb-41de-9c9d-79cfd714e334")
 		)
-		(pin "1"
+		(pin "SAO"
 			(uuid "7c5d374e-c0e9-482f-a362-e41dda9abccd")
 		)
-		(pin "6"
+		(pin "GND"
 			(uuid "dd513340-d5dd-47ba-b330-f75463a014df")
 		)
-		(pin "7"
-			(uuid "6a624e00-db2e-44bf-9608-a5d6588c743f")
-		)
-		(pin "10"
+		
+		(pin "OCS"
 			(uuid "574936ea-1dcf-40c1-adf7-3478e9731ffc")
 		)
-		(pin "12"
+		(pin "CS"
 			(uuid "290fdc98-897f-4575-a876-7d6f3c99801c")
 		)
-		(pin "13"
+		(pin "SCL"
 			(uuid "990d1f60-8654-4045-a2d0-5c7fd135e93b")
 		)
 		(instances
@@ -5986,7 +5897,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Sensor:BME280")
+		(lib_id "Diploma_Custom:GY_BMP280_Module")
 		(at 54.61 93.98 0)
 		(unit 1)
 		(body_style 1)
@@ -6008,7 +5919,7 @@
 				(justify right)
 			)
 		)
-		(property "Value" "BME280"
+		(property "Value" "BMP280 / BME280 module"
 			(at 43.18 95.2499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6019,7 +5930,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering"
+		(property "Footprint" "Diploma_Electrical:GY_BMP280_6pin_candidate"
 			(at 92.71 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -6052,30 +5963,26 @@
 				)
 			)
 		)
-		(pin "1"
+		(pin "GND"
 			(uuid "2594245e-5a96-4d0e-a0ae-0e0e7ba02787")
 		)
-		(pin "2"
+		(pin "CSB"
 			(uuid "8cefd086-a889-46f7-824f-b90a5d5f7e10")
 		)
-		(pin "3"
+		(pin "SDA"
 			(uuid "884e3ffb-1bab-410f-a112-7aaab9321bcb")
 		)
-		(pin "5"
+		(pin "SDO"
 			(uuid "4e45f248-e1ef-4cdf-b3c0-6f9cf3b02ad0")
 		)
-		(pin "4"
+		(pin "SCL"
 			(uuid "b491faad-e0b7-4814-83a0-f159d0b44757")
 		)
-		(pin "6"
+		(pin "VCC"
 			(uuid "5d491305-4458-4e3b-a140-786fcfd7eb8a")
 		)
-		(pin "7"
-			(uuid "7770634e-c7a1-422f-967d-d7df3129508e")
-		)
-		(pin "8"
-			(uuid "945b8522-2ab2-4e21-987a-e8248df186be")
-		)
+		
+		
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
@@ -6991,4 +6898,8 @@
 	(symbol (lib_id "power:PWR_FLAG") (at 40.64 40.64 270) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73000-4e68-4ed2-9aa1-000000000202") (property "Reference" "#FLG302" (at 40.64 40.64 90) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 44.45 40.64 90) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73000-4e68-4ed2-9aa1-000000001202")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "#FLG302") (unit 1)))))
 
 	(text "USB D+/D- are onboard service signals; no external USB data wiring in REMOTE harness." (at 180.34 20.32 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
+
+ (no_connect (at 128.27 148.59) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
+ (text "BMI160: direct 3V3 supply candidate; check VIN/3V3 and CS harness against actual HW-661." (at 81.28 180.34 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002"))
+ (text "BMP280/BME280: existing SDO pull-up retained; verify actual strap (0x76 vs 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
 )

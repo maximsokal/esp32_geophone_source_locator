@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "bmi": {
+    "reference": "U18",
+    "status": "assigned_candidate",
+    "pads": [
+      {
+        "name": "VIN",
+        "x": -5,
+        "y": -7.62
+      },
+      {
+        "name": "3V3",
+        "x": -5,
+        "y": -5.08
+      },
+      {
+        "name": "GND",
+        "x": -5,
+        "y": -2.54
+      },
+      {
+        "name": "ASDX",
+        "x": -5,
+        "y": 0
+      },
+      {
+        "name": "ASCX",
+        "x": -5,
+        "y": 2.54
+      },
+      {
+        "name": "INT1",
+        "x": -5,
+        "y": 5.08
+      },
+      {
+        "name": "INT2",
+        "x": -5,
+        "y": 7.62
+      },
+      {
+        "name": "OCS",
+        "x": 5,
+        "y": -5.08
+      },
+      {
+        "name": "CS",
+        "x": 5,
+        "y": -2.54
+      },
+      {
+        "name": "SCL",
+        "x": 5,
+        "y": 0
+      },
+      {
+        "name": "SDA",
+        "x": 5,
+        "y": 2.54
+      },
+      {
+        "name": "SAO",
+        "x": 5,
+        "y": 5.08
+      }
+    ],
+    "supply": "3V3 direct; VIN NC candidate, verify actual wire",
+    "cs": "existing CS to REMOTE_3V3 preserved; historical CS disconnected experiments noted",
+    "source": "https://xpart.org/product/bmi160-6-axis-rate-gyro-gravity-accelerometer-sensor-module/"
+  },
+  "bmp": {
+    "references": [
+      "U120",
+      "U305"
+    ],
+    "status": "assigned_candidate",
+    "pads": [
+      {
+        "name": "SDO",
+        "x": -6.35,
+        "y": -4
+      },
+      {
+        "name": "CSB",
+        "x": -3.81,
+        "y": -4
+      },
+      {
+        "name": "SDA",
+        "x": -1.27,
+        "y": -4
+      },
+      {
+        "name": "SCL",
+        "x": 1.27,
+        "y": -4
+      },
+      {
+        "name": "GND",
+        "x": 3.81,
+        "y": -4
+      },
+      {
+        "name": "VCC",
+        "x": 6.35,
+        "y": -4
+      }
+    ],
+    "remote": "Existing SDO resistor and CSB pull-up kept; address strap requires physical verification.",
+    "main": "Four existing wired nets kept; two physical pads externally NC, observed 0x76; AHT20 graphic removed.",
+    "source": "https://components101.com/sites/default/files/component_datasheet/GY-BMP280-3.3%20Module%20Datasheet.pdf"
+  },
+  "ina": {
+    "reference": "U21",
+    "status": "candidate_not_assigned",
+    "pads": [
+      {
+        "name": "GND",
+        "x": -12,
+        "y": -3.81
+      },
+      {
+        "name": "VCC",
+        "x": -12,
+        "y": -1.27
+      },
+      {
+        "name": "SDA",
+        "x": -12,
+        "y": 1.27
+      },
+      {
+        "name": "SCL",
+        "x": -12,
+        "y": 3.81
+      },
+      {
+        "name": "CH1+",
+        "x": 11,
+        "y": 9.25
+      },
+      {
+        "name": "CH1-",
+        "x": 11,
+        "y": 12.75
+      },
+      {
+        "name": "CH2+",
+        "x": 11,
+        "y": -1.75
+      },
+      {
+        "name": "CH2-",
+        "x": 11,
+        "y": 1.75
+      },
+      {
+        "name": "CH3+",
+        "x": 11,
+        "y": -12.75
+      },
+      {
+        "name": "CH3-",
+        "x": 11,
+        "y": -9.25
+      }
+    ],
+    "source": "https://store.nerokas.co.ke/SKU-3860",
+    "blocked": "Actual INA3221 module revision, channel isolation, terminal/extra header order and onboard shunts not confirmed. Do not substitute candidate for QFN schematic yet."
+  },
+  "geometry": "Existing generated STEP contact centers; row orientation, drill/land sizes and actual mounting remain provisional."
+}
