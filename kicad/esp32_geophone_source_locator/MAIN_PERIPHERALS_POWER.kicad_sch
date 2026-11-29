@@ -2961,7 +2961,11 @@
 (symbol "Diploma_Custom:KS0466_Module" (pin_names (offset 0.762)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "U" (at 0 10.16 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
 (symbol "KS0466_Module_0_1" (rectangle (start -10.16 5.08) (end 10.16 -5.08) (stroke (width 0.254) (type default)) (fill (type background))))
 (symbol "KS0466_Module_1_1" (pin power_in line (at 7.62 7.62 270) (length 2.54) (name "V" (effects (font (size 1.02 1.02)))) (number "V" (effects (font (size 1.02 1.02))))) (pin power_in line (at 7.62 -7.62 90) (length 2.54) (name "G" (effects (font (size 1.02 1.02)))) (number "G" (effects (font (size 1.02 1.02))))) (pin output line (at -8.89 -7.62 90) (length 2.54) (name "S" (effects (font (size 1.02 1.02)))) (number "S" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+
+	(symbol "Diploma_Custom:AOC940_UPS_Module" (pin_numbers (hide yes)) (pin_names (offset 0) (hide yes)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "U" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Value" "AOC940 UPS 5V" (at 0 -7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:AOC940_UPS_6contact_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Integrated charger and boost module; holder contact mapping and land geometry provisional" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "AOC940_UPS_Module_0_1" (rectangle (start -7.62 3.81) (end 7.62 -3.81) (stroke (width 0.254) (type default)) (fill (type background)))) (symbol "AOC940_UPS_Module_1_1" (pin passive line (at 0 5.08 270) (length 1.27) (name "OUT_5V" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at 0 -5.08 90) (length 1.27) (name "OUT_GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 3.81 180) (length 2.54) (name "B1+" (effects (font (size 1.02 1.02)))) (number "B1+" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 1.27 180) (length 2.54) (name "B1-" (effects (font (size 1.02 1.02)))) (number "B1-" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 -1.27 180) (length 2.54) (name "B2+" (effects (font (size 1.02 1.02)))) (number "B2+" (effects (font (size 1.02 1.02))))) (pin passive line (at 10.16 -3.81 180) (length 2.54) (name "B2-" (effects (font (size 1.02 1.02)))) (number "B2-" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
+(symbol "Diploma_Custom:EVE_INR18650_30P_Cell" (pin_numbers (hide yes)) (pin_names (offset 0) (hide yes)) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (property "Reference" "BT" (at 0 7.62 0) (effects (font (size 1.02 1.02)))) (property "Value" "EVE INR18650 30P" (at 0 -7.62 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Removable Li-ion cell; contact envelope only, not a solder land pattern" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02)))) (symbol "EVE_INR18650_30P_Cell_0_1" (polyline (pts (xy -2.54 2.54) (xy 2.54 2.54)) (stroke (width 0.254) (type default)) (fill (type none))) (polyline (pts (xy -1.27 -2.54) (xy 1.27 -2.54)) (stroke (width 0.254) (type default)) (fill (type none)))) (symbol "EVE_INR18650_30P_Cell_1_1" (pin passive line (at 0 5.08 270) (length 2.54) (name "+" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at 0 -5.08 90) (length 2.54) (name "-" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
 )
+
 
 	(rectangle
 		(start 19.05 125.095)
@@ -4946,125 +4950,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:Battery")
-		(at 147.32 39.37 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "8b9e3fc5-1464-4ceb-bb21-20f1587670e9")
-		(property "Reference" "BT1"
-			(at 151.13 37.5284 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Battery"
-			(at 151.13 40.0684 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 147.32 37.846 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 147.32 37.846 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Multiple-cell battery"
-			(at 147.32 39.37 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Device" "V"
-			(at 147.32 39.37 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Type" "DC"
-			(at 147.32 39.37 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Pins" "1=+ 2=-"
-			(at 147.32 39.37 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "1870dd77-dfbc-4815-8cfd-2cdd8cb94dd5")
-		)
-		(pin "2"
-			(uuid "f5887694-2aed-4eb2-81ed-63c254a9873c")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "BT1")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "BT1")
-					(unit 1)
-				)
-			)
-		)
-	)
+	(symbol (lib_id "Diploma_Custom:AOC940_UPS_Module") (at 147.32 39.37 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "8b9e3fc5-1464-4ceb-bb21-20f1587670e9") (property "Reference" "U308" (at 143.51 38.1 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Value" "AOC940 UPS 5V" (at 143.51 40.64 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Footprint" "Diploma_Electrical:AOC940_UPS_6contact_candidate" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "5 V source boundary; internal battery topology unverified" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "1870dd77-dfbc-4815-8cfd-2cdd8cb94dd5")) (pin "2" (uuid "f5887694-2aed-4eb2-81ed-63c254a9873c")) (pin "B1+" (uuid "a1b73400-4e68-4ed2-9aa1-000000000001")) (pin "B1-" (uuid "a1b73400-4e68-4ed2-9aa1-000000000002")) (pin "B2+" (uuid "a1b73400-4e68-4ed2-9aa1-000000000003")) (pin "B2-" (uuid "a1b73400-4e68-4ed2-9aa1-000000000004")) (instances (project "MAIN_PERIPHERALS_POWER" (path "/85b60e0d-1541-4d16-9455-88965704f4ab" (reference "U308") (unit 1))) (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U308") (unit 1)))))
 	
 	
 	(symbol
@@ -6419,4 +6305,24 @@
 (wire (pts (xy 38.1 81.28) (xy 38.1 101.6)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000d"))
 
 	(text "U21 R1/R2/R103 are onboard shunts shown logically only. CH2/CH3 polarity differs from firmware; verify physical wiring and VPU before energizing." (at 15.24 187.96 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73200-4e68-4ed2-9aa1-000000000001"))
+
+	(wire (pts (xy 157.48 35.56) (xy 160.02 35.56)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000005"))
+	(label "B1+" (at 160.02 35.56 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000006"))
+	(wire (pts (xy 157.48 38.1) (xy 160.02 38.1)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000007"))
+	(label "B1-" (at 160.02 38.1 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000008"))
+	(wire (pts (xy 157.48 40.64) (xy 160.02 40.64)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000009"))
+	(label "B2+" (at 160.02 40.64 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000010"))
+	(wire (pts (xy 157.48 43.18) (xy 160.02 43.18)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000011"))
+	(label "B2-" (at 160.02 43.18 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000012"))
+	(symbol (lib_id "Diploma_Custom:EVE_INR18650_30P_Cell") (at 50.8 166.37 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73400-4e68-4ed2-9aa1-000000000013") (property "Reference" "BT1" (at 46.99 165.1 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Value" "EVE INR18650 30P" (at 46.99 167.64 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Footprint" "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate" (at 50.8 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf" (at 50.8 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Removable cell in U308 holder; polarity placement provisional" (at 50.8 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73400-4e68-4ed2-9aa1-000000000014")) (pin "2" (uuid "a1b73400-4e68-4ed2-9aa1-000000000015")) (instances (project "MAIN_PERIPHERALS_POWER" (path "/85b60e0d-1541-4d16-9455-88965704f4ab" (reference "BT1") (unit 1))) (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "BT1") (unit 1)))))
+	(wire (pts (xy 50.8 161.29) (xy 55.88 161.29)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000016"))
+	(label "B1+" (at 55.88 161.29 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000017"))
+	(wire (pts (xy 50.8 171.45) (xy 55.88 171.45)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000018"))
+	(label "B1-" (at 55.88 171.45 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000019"))
+	(symbol (lib_id "Diploma_Custom:EVE_INR18650_30P_Cell") (at 96.52 166.37 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b73400-4e68-4ed2-9aa1-000000000020") (property "Reference" "BT2" (at 92.71 165.1 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Value" "EVE INR18650 30P" (at 92.71 167.64 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Footprint" "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate" (at 96.52 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf" (at 96.52 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Removable cell in U308 holder; polarity placement provisional" (at 96.52 166.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b73400-4e68-4ed2-9aa1-000000000021")) (pin "2" (uuid "a1b73400-4e68-4ed2-9aa1-000000000022")) (instances (project "MAIN_PERIPHERALS_POWER" (path "/85b60e0d-1541-4d16-9455-88965704f4ab" (reference "BT2") (unit 1))) (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "BT2") (unit 1)))))
+	(wire (pts (xy 96.52 161.29) (xy 101.6 161.29)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000023"))
+	(label "B2+" (at 101.6 161.29 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000024"))
+	(wire (pts (xy 96.52 171.45) (xy 101.6 171.45)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000025"))
+	(label "B2-" (at 101.6 171.45 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000026"))
+	(text "U308 holder contacts B1/B2: internal series/parallel topology and CH1 insertion unverified. No raw cell net is tied to UPS_5V_OUT." (at 15.24 194.31 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000027"))
 )

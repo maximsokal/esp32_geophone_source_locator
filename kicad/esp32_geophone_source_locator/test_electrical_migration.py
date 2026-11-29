@@ -289,5 +289,23 @@ class MigratedFootprints(unittest.TestCase):
         self.assertNotIn("PB2_UART", sheet)
         self.assertNotIn("REMOTE_LOCAL_", sheet)
 
+    def test_ups_and_two_removable_cells(self):
+        import json
+        contract = json.loads(read(ROOT / "ups_module_contract.json"))
+        sheet = read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        ups = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U308",
+                                 "AOC940_UPS_6contact_candidate")
+        self.assertEqual(set(pad_names(ups)), {"1", "2", "B1+", "B1-", "B2+", "B2-"})
+        for cell in contract["cells"]:
+            fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch",
+                                    cell["reference"], "EVE_INR18650_30P_2contact_candidate")
+            self.assertEqual(set(pad_names(fp)), {"1", "2"})
+            for name in cell["pinMap"].values():
+                self.assertEqual(len(re.findall(r'\(label "' + re.escape(name) + '"', sheet)), 2)
+        self.assertIn('(label "UPS_5V_OUT"', sheet)
+        self.assertEqual(contract["ups"]["internalTopology"], "unverified")
+        self.assertTrue((ROOT / contract["archive"]).is_file())
+        self.assertEqual(contract["status"], "assembly_candidates_not_for_fabrication")
+
 if __name__ == "__main__":
     unittest.main()

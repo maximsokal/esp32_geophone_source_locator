@@ -915,7 +915,7 @@
       "x": 340,
       "y": 50,
       "schematic": [
-        "BT1"
+        "BT2"
       ],
       "group": "MAIN"
     },
@@ -1048,7 +1048,7 @@
       "x": 65,
       "y": 350,
       "schematic": [
-        "BT1"
+        "U308"
       ],
       "group": "MAIN"
     },
@@ -1618,9 +1618,11 @@
       "item": "AOC940 integrated battery holder and connectors",
       "qty": 1,
       "refs": [
-        "BT1"
+        "U308",
+        "BT1",
+        "BT2"
       ],
-      "reason": "Holder represented by approximate rails/contacts; exact mold, spring and connector dimensions unverified."
+      "reason": "Electrical assembly candidate assigned; exact output contacts, cell polarity/orientation, internal topology, holder spring/mold geometry and CH1 insertion pending."
     },
     {
       "item": "External passive packages and mounting",
