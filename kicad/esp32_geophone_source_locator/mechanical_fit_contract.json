@@ -243,7 +243,7 @@
         "source": "existing approximate model hole pattern; not a drill instruction"
       }
     ],
-    "status": "candidate panel slab and model-height study only; no mounting drill or fabrication acceptance",
+    "status": "candidate panel slab and mounting bosses; physical fit and fabrication unverified",
     "insideZMm": 18.5,
     "outsideZMm": 20.5,
     "plateModel": "3dmodels/mechanical/MAIN_front_panel_candidate.step",
@@ -627,6 +627,191 @@
         "mounting bosses",
         "wiring"
       ]
+    },
+    "mounting": {
+      "model": "3dmodels/mechanical/MAIN_panel_mount_bosses_candidate.step",
+      "ref": "PANEL_MAIN_MOUNTS",
+      "positionMm": [
+        50,
+        101.5
+      ],
+      "outerRadiusMm": 2.5,
+      "pilotMinRadiusMm": 1.05,
+      "shankReservationRadiusMm": 1.25,
+      "headReservationRadiusMm": 2.3,
+      "headReservationHeightMm": 2,
+      "sectorCount": 12,
+      "points": [
+        {
+          "ref": "U24",
+          "centerMm": [
+            29.5,
+            112.08
+          ],
+          "localModelCenterMm": [
+            -22,
+            -36.08
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.98,
+            "shank": 0.336311778,
+            "head": 3.279507147,
+            "panelAperture": 9.18
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            29.5,
+            36
+          ],
+          "localModelCenterMm": [
+            -22,
+            40
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.9,
+            "shank": 0.336311778,
+            "head": 19.7,
+            "panelAperture": 3.3
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            73.5,
+            112.08
+          ],
+          "localModelCenterMm": [
+            22,
+            -36.08
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.98,
+            "shank": 0.336311778,
+            "head": 3.279507147,
+            "panelAperture": 9.18
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            73.5,
+            36
+          ],
+          "localModelCenterMm": [
+            22,
+            40
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.9,
+            "shank": 0.336311778,
+            "head": 32.605730189,
+            "panelAperture": 3.3
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            21,
+            156.5
+          ],
+          "localModelCenterMm": [
+            -30.5,
+            -15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7.462429423,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 5.307350886
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            21,
+            126.5
+          ],
+          "localModelCenterMm": [
+            -30.5,
+            15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7.462429423,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 7.150129533
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            82,
+            156.5
+          ],
+          "localModelCenterMm": [
+            30.5,
+            -15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 6.75
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            82,
+            126.5
+          ],
+          "localModelCenterMm": [
+            30.5,
+            15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 6.75
+          }
+        }
+      ],
+      "status": "candidate blind pilot bosses only; actual fastener/thread/insert, board copper keepout, material and mounting loads unverified"
     }
   },
   "remotes": {
@@ -929,7 +1114,9 @@
     "KiCad native 3D collision and render",
     "REMOTE candidate RJ45 cutout, 4 mm electronics lift, actual support, wiring and lid clearance require measurement",
     "MAIN perimeter layout retains transitional U303; final A1 microSD access and internal USB link unverified",
-    "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification"
+    "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification",
+    "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified",
+    "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -1121,6 +1308,944 @@
       "nativeMicroSdAccess": "unverified underside extraction",
       "internalUsbLink": "candidate under #5/#54; no approved wiring",
       "status": "not a final A1 enclosure layout"
+    },
+    "supports": {
+      "model": "3dmodels/mechanical/MAIN_module_supports_candidate.step",
+      "ref": "SUPPORTS_MAIN",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "baseZMm": -4,
+      "points": [
+        {
+          "ref": "U22",
+          "model": "ESP32_S3_DevKitC",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -4,
+            -23
+          ],
+          "centerMm": [
+            128.93,
+            219.86174
+          ],
+          "seatZMm": 3,
+          "baseZMm": -4,
+          "undersideGapMm": 3.351572875,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U22",
+          "model": "ESP32_S3_DevKitC",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -4,
+            23
+          ],
+          "centerMm": [
+            128.93,
+            173.86174
+          ],
+          "seatZMm": 3,
+          "baseZMm": -4,
+          "undersideGapMm": 3.351572875,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U22",
+          "model": "ESP32_S3_DevKitC",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            4,
+            -23
+          ],
+          "centerMm": [
+            136.93,
+            219.86174
+          ],
+          "seatZMm": 3,
+          "baseZMm": -4,
+          "undersideGapMm": 3.351572875,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U22",
+          "model": "ESP32_S3_DevKitC",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            4,
+            23
+          ],
+          "centerMm": [
+            136.93,
+            173.86174
+          ],
+          "seatZMm": 3,
+          "baseZMm": -4,
+          "undersideGapMm": 3.351572875,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "J101",
+          "model": "PocketBeagle2_A1",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -20,
+            -13.5
+          ],
+          "centerMm": [
+            191,
+            227.5
+          ],
+          "seatZMm": 3.2,
+          "baseZMm": -4,
+          "undersideGapMm": 1.378679656,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "J101",
+          "model": "PocketBeagle2_A1",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -20,
+            13.5
+          ],
+          "centerMm": [
+            164,
+            227.5
+          ],
+          "seatZMm": 3.2,
+          "baseZMm": -4,
+          "undersideGapMm": 7.378679656,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "J101",
+          "model": "PocketBeagle2_A1",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            20,
+            -13.5
+          ],
+          "centerMm": [
+            191,
+            187.5
+          ],
+          "seatZMm": 3.2,
+          "baseZMm": -4,
+          "undersideGapMm": 24.608812466,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "J101",
+          "model": "PocketBeagle2_A1",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            20,
+            13.5
+          ],
+          "centerMm": [
+            164,
+            187.5
+          ],
+          "seatZMm": 3.2,
+          "baseZMm": -4,
+          "undersideGapMm": 26.030056177,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "U5",
+          "model": "HW_AD7606_F4_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -14,
+            -10
+          ],
+          "centerMm": [
+            215.2,
+            114.2
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U5",
+          "model": "HW_AD7606_F4_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -14,
+            10
+          ],
+          "centerMm": [
+            215.2,
+            94.2
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U5",
+          "model": "HW_AD7606_F4_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            14,
+            -10
+          ],
+          "centerMm": [
+            243.2,
+            114.2
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U5",
+          "model": "HW_AD7606_F4_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            14,
+            10
+          ],
+          "centerMm": [
+            243.2,
+            94.2
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U6",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            -7
+          ],
+          "centerMm": [
+            218,
+            81
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U6",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            7
+          ],
+          "centerMm": [
+            218,
+            67
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U6",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            -7
+          ],
+          "centerMm": [
+            240,
+            81
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U6",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            7
+          ],
+          "centerMm": [
+            240,
+            67
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U9",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            -7
+          ],
+          "centerMm": [
+            218,
+            141
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U9",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            7
+          ],
+          "centerMm": [
+            218,
+            127
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U9",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            -7
+          ],
+          "centerMm": [
+            240,
+            141
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U9",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            7
+          ],
+          "centerMm": [
+            240,
+            127
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U12",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            -7
+          ],
+          "centerMm": [
+            220,
+            55
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U12",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            7
+          ],
+          "centerMm": [
+            220,
+            41
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U12",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            -7
+          ],
+          "centerMm": [
+            242,
+            55
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U12",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            7
+          ],
+          "centerMm": [
+            242,
+            41
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U15",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            -7
+          ],
+          "centerMm": [
+            258,
+            125
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U15",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            7
+          ],
+          "centerMm": [
+            258,
+            111
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U15",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            -7
+          ],
+          "centerMm": [
+            280,
+            125
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U15",
+          "model": "DAT378_AD620_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            7
+          ],
+          "centerMm": [
+            280,
+            111
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U308",
+          "model": "AOC940_UPS_5V",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -36,
+            -15
+          ],
+          "centerMm": [
+            22.5,
+            226
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U308",
+          "model": "AOC940_UPS_5V",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -36,
+            15
+          ],
+          "centerMm": [
+            22.5,
+            196
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U308",
+          "model": "AOC940_UPS_5V",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            36,
+            -15
+          ],
+          "centerMm": [
+            94.5,
+            226
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U308",
+          "model": "AOC940_UPS_5V",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            36,
+            15
+          ],
+          "centerMm": [
+            94.5,
+            196
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U21",
+          "model": "INA3221_MCU3221_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            -14
+          ],
+          "centerMm": [
+            168.1,
+            160.05
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U21",
+          "model": "INA3221_MCU3221_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -11,
+            14
+          ],
+          "centerMm": [
+            168.1,
+            132.05
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U21",
+          "model": "INA3221_MCU3221_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            -14
+          ],
+          "centerMm": [
+            190.1,
+            160.05
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U21",
+          "model": "INA3221_MCU3221_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            11,
+            14
+          ],
+          "centerMm": [
+            190.1,
+            132.05
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U19",
+          "model": "CJMCU_9548_24pin_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -10,
+            -6
+          ],
+          "centerMm": [
+            268.5,
+            155.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U19",
+          "model": "CJMCU_9548_24pin_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -10,
+            6
+          ],
+          "centerMm": [
+            268.5,
+            143.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U19",
+          "model": "CJMCU_9548_24pin_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            10,
+            -6
+          ],
+          "centerMm": [
+            288.5,
+            155.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U19",
+          "model": "CJMCU_9548_24pin_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            10,
+            6
+          ],
+          "centerMm": [
+            288.5,
+            143.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 2
+        },
+        {
+          "ref": "U302",
+          "model": "Pololu_2808_LV",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -4,
+            -5
+          ],
+          "centerMm": [
+            104.62,
+            172.89
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "U302",
+          "model": "Pololu_2808_LV",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -4,
+            5
+          ],
+          "centerMm": [
+            104.62,
+            162.89
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "U302",
+          "model": "Pololu_2808_LV",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            4,
+            -5
+          ],
+          "centerMm": [
+            112.62,
+            172.89
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "U302",
+          "model": "Pololu_2808_LV",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            4,
+            5
+          ],
+          "centerMm": [
+            112.62,
+            162.89
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1.5
+        },
+        {
+          "ref": "U305",
+          "model": "BMP280_GY6_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            -2.3,
+            0
+          ],
+          "centerMm": [
+            276.45,
+            168.75
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1
+        },
+        {
+          "ref": "U305",
+          "model": "BMP280_GY6_candidate",
+          "kind": "underside_support_pad",
+          "localCenterMm": [
+            2.3,
+            0
+          ],
+          "centerMm": [
+            281.05,
+            168.75
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "halfWidthMm": 1
+        },
+        {
+          "ref": "U304",
+          "model": "LC_EMI_4A_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            -22.5,
+            -11.5
+          ],
+          "centerMm": [
+            111.5,
+            152.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.487167291,
+          "headGapMm": 3.7
+        },
+        {
+          "ref": "U304",
+          "model": "LC_EMI_4A_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            -22.5,
+            11.5
+          ],
+          "centerMm": [
+            111.5,
+            129.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.487167291,
+          "headGapMm": 3.7
+        },
+        {
+          "ref": "U304",
+          "model": "LC_EMI_4A_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            22.5,
+            -11.5
+          ],
+          "centerMm": [
+            156.5,
+            152.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.487167291,
+          "headGapMm": 3.7
+        },
+        {
+          "ref": "U304",
+          "model": "LC_EMI_4A_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            22.5,
+            11.5
+          ],
+          "centerMm": [
+            156.5,
+            129.5
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.487167291,
+          "headGapMm": 3.7
+        },
+        {
+          "ref": "U303",
+          "model": "PROD589_SD_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            -22,
+            -13.5
+          ],
+          "centerMm": [
+            280,
+            100
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.437595048,
+          "headGapMm": 1.54
+        },
+        {
+          "ref": "U303",
+          "model": "PROD589_SD_candidate",
+          "kind": "blind_pilot_boss",
+          "localCenterMm": [
+            -22,
+            13.5
+          ],
+          "centerMm": [
+            280,
+            73
+          ],
+          "seatZMm": 0,
+          "baseZMm": -4,
+          "undersideGapMm": null,
+          "outerRadiusMm": 2.2,
+          "pilotMinRadiusMm": 0.85,
+          "shankRadiusMm": 1,
+          "headRadiusMm": 1.8,
+          "shankGapMm": 0.437595048,
+          "headGapMm": 1.54
+        }
+      ],
+      "pb2MicroSdLocalReserveMm": [
+        -35,
+        -11,
+        -5.5,
+        5
+      ],
+      "deferredRefs": [
+        "J2",
+        "U307",
+        "U4",
+        "AE5001"
+      ],
+      "status": "support study only; no actual base, restraint, screw thread, copper clearance, solder tails or manufacturing acceptance"
     }
   }
 }
