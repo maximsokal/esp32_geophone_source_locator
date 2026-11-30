@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 172)
+        self.assertEqual(len(self.fps), 173)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -136,6 +136,8 @@ class RepositoryClearance(unittest.TestCase):
             cases['CASE_'+group] = (((x1+x2)/2,(y1+y2)/2,0), ((self.study['remotes']['caseModel'],(0,0,0),(1,1,1),(0,0,0)),))
         panel = self.study['panel']
         cases[panel['plateRef']] = ((*panel['platePositionMm'],0), ((panel['plateModel'],(0,0,0),(1,1,1),(0,0,0)),))
+        mount = panel['mounting']
+        cases[mount['ref']] = ((*mount['positionMm'],0), ((mount['model'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -250,6 +252,64 @@ class RepositoryClearance(unittest.TestCase):
             self.assertAlmostEqual(11.6+offsets[ref]-p['outsideZMm'],3.6)
             self.assertLess(4+offsets[ref],p['insideZMm'])
         self.assertTrue(p['candidateFit']['unverified'])
+
+
+    def test_panel_mount_boss_geometry_and_board_clearance(self):
+        import math
+        p = self.study['panel']
+        mount = p['mounting']
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        recipe = recipes[Path(mount['model']).stem]
+        self.assertEqual(len(mount['points']), 8)
+        self.assertEqual(len(recipe['parts']), 96)
+        self.assertEqual(mount['positionMm'], p['platePositionMm'])
+        self.assertEqual(mount['outerRadiusMm'], 2.5)
+        self.assertEqual(mount['pilotMinRadiusMm'], 1.05)
+        self.assertEqual(mount['sectorCount'], 12)
+        self.assertEqual(len({tuple(a['centerMm']) for a in mount['points']}), 8)
+        expected_centers = {(a['ref'],tuple(a['centerMm'])) for a in p['features'] if a['kind']=='mounting_center_reference_only'}
+        self.assertEqual({(a['ref'],tuple(a['centerMm'])) for a in mount['points']},expected_centers)
+
+        def polygon_distance(point, poly):
+            inside, minimum = False, math.inf
+            x,y = point
+            for (ax,ay),(bx,by) in zip(poly,poly[1:]+poly[:1]):
+                dx,dy=bx-ax,by-ay
+                length=dx*dx+dy*dy
+                t=max(0,min(1,((x-ax)*dx+(y-ay)*dy)/length)) if length else 0
+                minimum=min(minimum,math.hypot(x-ax-t*dx,y-ay-t*dy))
+                if (ay>y)!=(by>y) and x<(bx-ax)*(y-ay)/(by-ay)+ax:
+                    inside=not inside
+            return 0 if inside else minimum
+
+        for i,m in enumerate(mount['points'],1):
+            owner=m['ref']
+            model=recipes['ILI9341_28_candidate' if owner=='U24' else 'KS0466_Keypad']
+            origin=(51.5,76) if owner=='U24' else (51.5,141.5)
+            x,y=m['centerMm']
+            local=(x-origin[0],origin[1]-y)
+            self.assertEqual(tuple(m['localModelCenterMm']),local)
+            z=p['modelOffsetsMm'][owner]
+            top=z+(9.98 if owner=='U24' else 1.6)
+            self.assertAlmostEqual(m['seatZMm'],top)
+            self.assertAlmostEqual(m['heightMm'],3.3 if owner=='U24' else 10.4)
+            self.assertAlmostEqual(m['seatZMm']+m['heightMm'],p['insideZMm'])
+            for lo,hi,radius in ((top,p['insideZMm'],mount['outerRadiusMm']),
+                                 (top-1.6,top,mount['shankReservationRadiusMm']),
+                                 (top-1.6-mount['headReservationHeightMm'],top-1.6,mount['headReservationRadiusMm'])):
+                for part in model['parts']:
+                    if min(hi,z+part['z']+part['h'])-max(lo,z+part['z'])>1e-6:
+                        self.assertGreaterEqual(polygon_distance(local,part['poly'])-radius,0.2-1e-6,(owner,part['name']))
+            for aperture in p['apertures']:
+                self.assertGreaterEqual(polygon_distance((x,y),aperture['poly'])-mount['outerRadiusMm'],0.2)
+            sectors=[a for a in recipe['parts'] if a['name'].startswith(f'mount_{i}_sector_')]
+            self.assertEqual(len(sectors),12)
+            cx,cy=x-mount['positionMm'][0],mount['positionMm'][1]-y
+            for part in sectors:
+                self.assertAlmostEqual(part['z'],m['seatZMm'])
+                self.assertAlmostEqual(part['h'],m['heightMm'])
+                self.assertAlmostEqual(polygon_distance((cx,cy),part['poly']),1.05,places=6)
+                self.assertTrue(all(math.hypot(px-cx,py-cy)<=2.5+1e-6 for px,py in part['poly']))
 
 
 if __name__ == "__main__":

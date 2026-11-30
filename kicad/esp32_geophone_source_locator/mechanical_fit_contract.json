@@ -243,7 +243,7 @@
         "source": "existing approximate model hole pattern; not a drill instruction"
       }
     ],
-    "status": "candidate panel slab and model-height study only; no mounting drill or fabrication acceptance",
+    "status": "candidate panel slab and mounting bosses; physical fit and fabrication unverified",
     "insideZMm": 18.5,
     "outsideZMm": 20.5,
     "plateModel": "3dmodels/mechanical/MAIN_front_panel_candidate.step",
@@ -627,6 +627,191 @@
         "mounting bosses",
         "wiring"
       ]
+    },
+    "mounting": {
+      "model": "3dmodels/mechanical/MAIN_panel_mount_bosses_candidate.step",
+      "ref": "PANEL_MAIN_MOUNTS",
+      "positionMm": [
+        50,
+        101.5
+      ],
+      "outerRadiusMm": 2.5,
+      "pilotMinRadiusMm": 1.05,
+      "shankReservationRadiusMm": 1.25,
+      "headReservationRadiusMm": 2.3,
+      "headReservationHeightMm": 2,
+      "sectorCount": 12,
+      "points": [
+        {
+          "ref": "U24",
+          "centerMm": [
+            29.5,
+            112.08
+          ],
+          "localModelCenterMm": [
+            -22,
+            -36.08
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.98,
+            "shank": 0.336311778,
+            "head": 3.279507147,
+            "panelAperture": 9.18
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            29.5,
+            36
+          ],
+          "localModelCenterMm": [
+            -22,
+            40
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.9,
+            "shank": 0.336311778,
+            "head": 19.7,
+            "panelAperture": 3.3
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            73.5,
+            112.08
+          ],
+          "localModelCenterMm": [
+            22,
+            -36.08
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.98,
+            "shank": 0.336311778,
+            "head": 3.279507147,
+            "panelAperture": 9.18
+          }
+        },
+        {
+          "ref": "U24",
+          "centerMm": [
+            73.5,
+            36
+          ],
+          "localModelCenterMm": [
+            22,
+            40
+          ],
+          "boardHoleDiameterMm": 3.2,
+          "seatZMm": 15.2,
+          "boardBottomZMm": 13.6,
+          "heightMm": 3.3,
+          "clearanceMm": {
+            "boss": 0.9,
+            "shank": 0.336311778,
+            "head": 32.605730189,
+            "panelAperture": 3.3
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            21,
+            156.5
+          ],
+          "localModelCenterMm": [
+            -30.5,
+            -15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7.462429423,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 5.307350886
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            21,
+            126.5
+          ],
+          "localModelCenterMm": [
+            -30.5,
+            15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7.462429423,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 7.150129533
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            82,
+            156.5
+          ],
+          "localModelCenterMm": [
+            30.5,
+            -15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 6.75
+          }
+        },
+        {
+          "ref": "U306",
+          "centerMm": [
+            82,
+            126.5
+          ],
+          "localModelCenterMm": [
+            30.5,
+            15
+          ],
+          "boardHoleDiameterMm": 3,
+          "seatZMm": 8.1,
+          "boardBottomZMm": 6.5,
+          "heightMm": 10.4,
+          "clearanceMm": {
+            "boss": 7,
+            "shank": 0.237167291,
+            "head": null,
+            "panelAperture": 6.75
+          }
+        }
+      ],
+      "status": "candidate blind pilot bosses only; actual fastener/thread/insert, board copper keepout, material and mounting loads unverified"
     }
   },
   "remotes": {
@@ -929,7 +1114,8 @@
     "KiCad native 3D collision and render",
     "REMOTE candidate RJ45 cutout, 4 mm electronics lift, actual support, wiring and lid clearance require measurement",
     "MAIN perimeter layout retains transitional U303; final A1 microSD access and internal USB link unverified",
-    "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification"
+    "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification",
+    "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
