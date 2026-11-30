@@ -98,6 +98,7 @@
   (pad "3" thru_hole circle (at 5.08 0) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (uuid "a1b73b10-4e68-4ed2-9aa1-000000000057") (net "REMOTE_LED_YELLOW"))
   (pad "4" thru_hole circle (at 7.62 0) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (uuid "a1b73b10-4e68-4ed2-9aa1-000000000058") (net "REMOTE_LED_RED"))
   (pad "5" thru_hole circle (at 10.16 0) (size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (uuid "a1b73b10-4e68-4ed2-9aa1-000000000059") (net "REMOTE_GND"))
+  (model "${KIPRJMOD}/3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
  )
  (segment (start 39.84 44.5) (end 39.75 44.5) (width 0.25) (layer "F.Cu") (net "CANDIDATE_LOCAL_2_R9_1") (uuid "a1b73b20-4e68-4ed2-9aa1-000000000001"))
  (segment (start 39.84 44.5) (end 39.75 44.5) (width 0.25) (layer "B.Cu") (net "CANDIDATE_LOCAL_2_R9_1") (uuid "a1b73b20-4e68-4ed2-9aa1-000000000002"))

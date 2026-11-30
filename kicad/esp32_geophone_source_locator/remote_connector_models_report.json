@@ -1,0 +1,432 @@
+{
+  "baselineCommit": "0560208c96044e6a676eee8991a67d1762ee4b55",
+  "status": "model bindings complete; provisional geometry; collision review pending; no native STEP export or electrical release",
+  "models": {
+    "2x6": {
+      "id": "REMOTE_Harness_2x6_P2p54_candidate",
+      "pins": [
+        {
+          "pin": 1,
+          "xy": [
+            0,
+            0
+          ]
+        },
+        {
+          "pin": 2,
+          "xy": [
+            2.54,
+            0
+          ]
+        },
+        {
+          "pin": 3,
+          "xy": [
+            0,
+            2.54
+          ]
+        },
+        {
+          "pin": 4,
+          "xy": [
+            2.54,
+            2.54
+          ]
+        },
+        {
+          "pin": 5,
+          "xy": [
+            0,
+            5.08
+          ]
+        },
+        {
+          "pin": 6,
+          "xy": [
+            2.54,
+            5.08
+          ]
+        },
+        {
+          "pin": 7,
+          "xy": [
+            0,
+            7.62
+          ]
+        },
+        {
+          "pin": 8,
+          "xy": [
+            2.54,
+            7.62
+          ]
+        },
+        {
+          "pin": 9,
+          "xy": [
+            0,
+            10.16
+          ]
+        },
+        {
+          "pin": 10,
+          "xy": [
+            2.54,
+            10.16
+          ]
+        },
+        {
+          "pin": 11,
+          "xy": [
+            0,
+            12.7
+          ]
+        },
+        {
+          "pin": 12,
+          "xy": [
+            2.54,
+            12.7
+          ]
+        }
+      ],
+      "bounds": [
+        -1.25,
+        -1.25,
+        -2.5,
+        3.79,
+        13.95,
+        8.5
+      ],
+      "solids": 25
+    },
+    "1x6": {
+      "id": "REMOTE_Harness_1x6_P2p54_candidate",
+      "pins": [
+        {
+          "pin": 1,
+          "xy": [
+            0,
+            0
+          ]
+        },
+        {
+          "pin": 2,
+          "xy": [
+            0,
+            2.54
+          ]
+        },
+        {
+          "pin": 3,
+          "xy": [
+            0,
+            5.08
+          ]
+        },
+        {
+          "pin": 4,
+          "xy": [
+            0,
+            7.62
+          ]
+        },
+        {
+          "pin": 5,
+          "xy": [
+            0,
+            10.16
+          ]
+        },
+        {
+          "pin": 6,
+          "xy": [
+            0,
+            12.7
+          ]
+        }
+      ],
+      "bounds": [
+        -1.25,
+        -1.25,
+        -2.5,
+        1.25,
+        13.95,
+        8.5
+      ],
+      "solids": 13
+    },
+    "1x2": {
+      "id": "REMOTE_Harness_1x2_P2p54_candidate",
+      "pins": [
+        {
+          "pin": 1,
+          "xy": [
+            0,
+            0
+          ]
+        },
+        {
+          "pin": 2,
+          "xy": [
+            0,
+            2.54
+          ]
+        }
+      ],
+      "bounds": [
+        -1.25,
+        -1.25,
+        -2.5,
+        1.25,
+        3.79,
+        8.5
+      ],
+      "solids": 5
+    },
+    "5x1": {
+      "id": "REMOTE_Harness_5x1_P2p54_candidate",
+      "pins": [
+        {
+          "pin": 1,
+          "xy": [
+            0,
+            0
+          ]
+        },
+        {
+          "pin": 2,
+          "xy": [
+            2.54,
+            0
+          ]
+        },
+        {
+          "pin": 3,
+          "xy": [
+            5.08,
+            0
+          ]
+        },
+        {
+          "pin": 4,
+          "xy": [
+            7.62,
+            0
+          ]
+        },
+        {
+          "pin": 5,
+          "xy": [
+            10.16,
+            0
+          ]
+        }
+      ],
+      "bounds": [
+        -1.25,
+        -1.25,
+        -2.5,
+        11.41,
+        1.25,
+        8.5
+      ],
+      "solids": 11
+    }
+  },
+  "boards": {
+    "main": {
+      "file": "remote_main_gnd_zone_candidate.kicad_pcb",
+      "footprints": 20,
+      "modelCount": 20,
+      "newBindings": 5,
+      "electricalLinesUnchanged": 484
+    },
+    "indicator": {
+      "file": "remote_indicator_routing_candidate.kicad_pcb",
+      "footprints": 9,
+      "modelCount": 9,
+      "newBindings": 1,
+      "electricalLinesUnchanged": 184
+    }
+  },
+  "bindings": [
+    {
+      "board": "main",
+      "ref": "JX1",
+      "model": "REMOTE_Harness_2x6_P2p54_candidate",
+      "pads": 12,
+      "originModelMm": [
+        -22,
+        16,
+        6
+      ],
+      "boundsMm": [
+        -23.25,
+        14.75,
+        3.5,
+        -18.21,
+        29.95,
+        14.5
+      ],
+      "mechanicalEnvelopeOverlaps": [
+        {
+          "ref": "U301",
+          "overlapMm": [
+            5.04,
+            15.2,
+            8.39
+          ]
+        }
+      ]
+    },
+    {
+      "board": "main",
+      "ref": "JG1",
+      "model": "REMOTE_Harness_1x6_P2p54_candidate",
+      "pads": 6,
+      "originModelMm": [
+        20,
+        16,
+        6
+      ],
+      "boundsMm": [
+        18.75,
+        14.75,
+        3.5,
+        21.25,
+        29.95,
+        14.5
+      ],
+      "mechanicalEnvelopeOverlaps": [
+        {
+          "ref": "U18",
+          "overlapMm": [
+            2.5,
+            15.2,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "board": "main",
+      "ref": "JB1",
+      "model": "REMOTE_Harness_1x6_P2p54_candidate",
+      "pads": 6,
+      "originModelMm": [
+        20,
+        -30,
+        6
+      ],
+      "boundsMm": [
+        18.75,
+        -31.25,
+        3.5,
+        21.25,
+        -16.05,
+        14.5
+      ],
+      "mechanicalEnvelopeOverlaps": [
+        {
+          "ref": "U120",
+          "overlapMm": [
+            2.5,
+            11.5,
+            7.25
+          ]
+        }
+      ]
+    },
+    {
+      "board": "main",
+      "ref": "JGE1",
+      "model": "REMOTE_Harness_1x2_P2p54_candidate",
+      "pads": 2,
+      "originModelMm": [
+        -8,
+        -21,
+        6
+      ],
+      "boundsMm": [
+        -9.25,
+        -22.25,
+        3.5,
+        -6.75,
+        -17.21,
+        14.5
+      ],
+      "mechanicalEnvelopeOverlaps": []
+    },
+    {
+      "board": "main",
+      "ref": "JL1",
+      "model": "REMOTE_Harness_5x1_P2p54_candidate",
+      "pads": 5,
+      "originModelMm": [
+        11,
+        34,
+        6
+      ],
+      "boundsMm": [
+        9.75,
+        32.75,
+        3.5,
+        22.41,
+        35.25,
+        14.5
+      ],
+      "mechanicalEnvelopeOverlaps": []
+    },
+    {
+      "board": "indicator",
+      "ref": "JL2",
+      "model": "REMOTE_Harness_5x1_P2p54_candidate",
+      "pads": 5,
+      "originModelMm": [
+        -5.08,
+        19.5,
+        22.6
+      ],
+      "boundsMm": [
+        -6.33,
+        18.25,
+        20.1,
+        6.33,
+        20.75,
+        31.1
+      ],
+      "mechanicalEnvelopeOverlaps": []
+    }
+  ],
+  "transforms": {
+    "source": "remote_pcb_partition_contract.json",
+    "pcbCoordinatesToAssembly": {
+      "main": "(x - 50, 50 - y, 6 + zLocal)",
+      "indicator": "(x - 50, 77 - y, 22.6 + zLocal)"
+    },
+    "localZ": "top copper surface is zLocal=0; STEP exporter origin and z convention require independent CAD check",
+    "boardRanges": {
+      "main": [
+        4.4,
+        6
+      ],
+      "indicator": [
+        21,
+        22.6
+      ]
+    },
+    "indicatorCenter": [
+      0,
+      27,
+      21.8
+    ]
+  },
+  "limits": [
+    "Generic header geometry, not verified manufacturer or mating connector",
+    "AABB overlaps use provisional module envelopes, not exact collision solids",
+    "Existing board models checked for binding presence, not solid shape",
+    "No native KiCad, fill, ERC/DRC, STEP export or assembly integration",
+    "Do not fabricate or energize; RJ45 pinout unresolved"
+  ]
+}
