@@ -5,7 +5,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 const panelHarness=vi.hoisted(()=>({
   runtimes:[] as any[],workers:[] as any[],
   fetchLocalizationRuns:vi.fn(),loadSessionRegistration:vi.fn(),saveSessionRegistration:vi.fn(),probeCapabilities:vi.fn(),
-  makeState:(()=>({})) as (()=>any)|null,panelRenders:0,
+  makeState:(()=>({})) as (()=>any)|null,runRealGuide:false,guideJobs:[] as string[],guideRenders:0,panelRenders:0,
 }));
 
 vi.mock('../../src/api/deviceApi',async(importOriginal)=>{
@@ -25,6 +25,11 @@ vi.mock('../../src/xr/webxrRuntime',()=>({
     tagCaptureEnables=0;setTagCaptureEnabled=(enabled:boolean)=>{if(enabled)this.tagCaptureEnables+=1;else this.tagCaptureDisables+=1;return null;};
     getPointCloudSnapshot=()=>this.finalSnapshot;getLastManualPointId=()=>null;getStructuralGuideSnapshot=()=>({positions:new Float32Array(),normals:new Float32Array(),confidence:new Float32Array(),pointCount:0,keyframeCount:0,voxelSizeMeters:0});
     projectProjectPointToNormalized=()=>null;addSuggestedManualPoint=()=>null;queueManualPointAtNormalized=()=>undefined;undoLastManualPoint=()=>undefined;
+    requestStructuralWorkerSnapshot=vi.fn(async()=>({
+      positions:new Float32Array(300),normals:new Float32Array(300),confidence:new Float32Array(100),keyframeCount:20,voxelSizeMeters:0.04,
+    }));
+    requestStructuralGuideSnapshot=vi.fn();
+    setStructuralGuideEnabled=vi.fn();
     private publish(phase:string,patch:Record<string,unknown>={}){this.state={...this.state,...patch,phase};for(const listener of this.listeners)listener(this.state);}
     setPhase=(phase:string,patch:Record<string,unknown>={})=>{if(['ended','interrupted','error'].includes(phase)&&this.state.phase!==phase)this.generation+=1;this.publish(phase,patch);};
     depthGate:boolean|null=null;depthGateCalls:boolean[]=[];setDepthGate=(blocked:boolean)=>{this.depthGate=blocked;this.depthGateCalls.push(blocked);};
@@ -44,8 +49,20 @@ vi.mock('../../src/xr/xrLaunchPolicy',()=>({
   launchImmersiveArFromUserGesture:async(options:any)=>options.startRuntime(),
 }));
 vi.mock('../../src/xr/optionalMonocularPrior',()=>({optionalMonocularPrior:{status:'disabled',error:null,calibrationConfidence:0,calibrationModel:null,hasStagedPostScanFrame:false,isBusy:false,subscribe:()=>()=>undefined,setEnabled:()=>undefined}}));
-vi.mock('../../src/components/StructuralGuideOverlay',()=>({StructuralGuideOverlay:()=>{panelHarness.panelRenders+=1;return null;}}));/* counts panel renders: a non-memo child renders whenever the panel does */
-vi.mock('../../src/components/LiveTagOverlay',()=>({LiveTagOverlay:()=>null}));
+vi.mock('../../src/components/StructuralGuideOverlay',async(importOriginal)=>{
+  const {StructuralGuideOverlay}=await importOriginal<typeof import('../../src/components/StructuralGuideOverlay')>();
+  return {StructuralGuideOverlay:(props:ComponentProps<typeof StructuralGuideOverlay>)=>{
+    panelHarness.guideRenders+=1;
+    return panelHarness.runRealGuide ? createElement(StructuralGuideOverlay,props) : null;
+  }};
+});
+vi.mock('../../src/xr/structuralGuide.worker?worker&inline',()=>({default:class{
+  addEventListener(){}
+  removeEventListener(){}
+  postMessage(message:{type:string}){panelHarness.guideJobs.push(message.type);}
+  terminate(){panelHarness.guideJobs.push('terminate');}
+}}));
+vi.mock('../../src/components/LiveTagOverlay',()=>({LiveTagOverlay:()=>{panelHarness.panelRenders+=1;return null;}}));
 vi.mock('../../src/xr/fiducial/tagDetector.worker.ts?worker&inline',()=>({default:class{
   messages:any[]=[];terminated=0;private listeners=new Map<string,Set<(event:any)=>void>>();
   constructor(){panelHarness.workers.push(this);}
@@ -86,6 +103,7 @@ import { optionalMonocularPrior } from '../../src/xr/monocularPriorRuntime';
 const mounted:ReactTestRenderer[]=[];
 type BrowserListener=EventListenerOrEventListenerObject;
 interface PanelWindowStub{
+  location?:{search:string};
   isSecureContext:boolean;
   innerWidth:number;
   innerHeight:number;
@@ -99,10 +117,15 @@ interface PanelWindowStub{
   removeEventListener:(type:string,listener:BrowserListener|null)=>void;
 }
 interface PanelDocumentStub{
+  querySelector?:(selector:string)=>object|null;
+  querySelectorAll?:(selector:string)=>[];
   hidden:boolean;
   visibilityState:string;
   body:object;
-  documentElement:{classList:{add:(name:string)=>void;remove:(name:string)=>void;contains:(name:string)=>boolean}};
+  documentElement:{
+    dataset:Record<string,string>;
+    classList:{add:(name:string)=>void;remove:(name:string)=>void;contains:(name:string)=>boolean;toggle:(name:string,on:boolean)=>boolean};
+  };
   addEventListener:(type:string,listener:BrowserListener|null)=>void;
   removeEventListener:(type:string,listener:BrowserListener|null)=>void;
 }
@@ -154,6 +177,7 @@ class PanelBluetooth{
 
 beforeEach(()=>{
   panelHarness.runtimes=[];panelHarness.workers=[];panelHarness.makeState=()=>runtimeState();
+  panelHarness.runRealGuide=false;panelHarness.guideJobs=[];
   panelHarness.fetchLocalizationRuns.mockReset().mockResolvedValue(listing());panelHarness.loadSessionRegistration.mockReset().mockResolvedValue(null);
   panelHarness.saveSessionRegistration.mockReset().mockResolvedValue({ok:true});panelHarness.probeCapabilities.mockReset().mockResolvedValue(validCapabilities);
   let nextTimerId=0;
@@ -190,10 +214,11 @@ beforeEach(()=>{
     hidden:false,
     visibilityState:'visible',
     body:{},
-    documentElement:{classList:{
+    documentElement:{dataset:{},classList:{
       add:(name)=>{classes.add(name);},
       remove:(name)=>{classes.delete(name);},
       contains:(name)=>classes.has(name),
+      toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name);return on;},
     }},
     addEventListener:addListener,
     removeEventListener:removeListener,
@@ -206,6 +231,37 @@ beforeEach(()=>{
 afterEach(()=>{for(const renderer of [...mounted])unmount(renderer);vi.unstubAllGlobals();vi.clearAllMocks();});
 
 describe('XrRuntimePanel lifecycle',()=>{
+  it.each([
+    [false, '', false], [false, '?structuralGuide=on', false],
+    [true, '?structuralGuide=off', false], [true, '?structuralGuide=on', true],
+  ] as const)('mounts Guide only on Phone Lab opt-in (lab=%s, query=%s)',async(lab,search,enabled)=>{
+    browserWindow.location={search};
+    browserDocument.querySelector=(selector)=>lab&&selector==='meta[name="geolocator-phone-lab"]'?{}:null;
+    browserDocument.querySelectorAll=()=>[];
+    panelHarness.runRealGuide=true;
+    const acquire=vi.spyOn(liveComputeScheduler,'tryAcquire').mockResolvedValue({kind:'structural',release(){}});
+    const guideBefore=panelHarness.guideRenders;
+    const renderer=await mountPanel({});
+    const runtime=panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const details=renderer.root.findByType('details');
+    act(()=>details.props.onToggle({currentTarget:{open:true}}));
+    for(let step=1;step<=3;step++){
+      await act(async()=>{
+        runtime.setPhase('running',{pointCount:500,keyframeCount:step*10,pose:{position:[step*0.35,0,0],orientation:[0,0,0,1]}});
+        await settleReact();
+      });
+    }
+    expect(panelHarness.guideRenders>guideBefore).toBe(enabled);
+    expect(runtime.setStructuralGuideEnabled).toHaveBeenCalledWith(enabled);
+    expect(runtime.requestStructuralWorkerSnapshot.mock.calls.length>0).toBe(enabled);
+    expect(panelHarness.guideJobs.includes('analyze')).toBe(enabled);
+    expect(runtime.requestStructuralGuideSnapshot).not.toHaveBeenCalled();
+    unmount(renderer);
+    expect(panelHarness.guideJobs.includes('terminate')).toBe(enabled);
+    acquire.mockRestore();
+  });
+
   it('renders a runtime capacity key as a localized AR overlay warning',async()=>{
     panelHarness.makeState=()=>runtimeState('running',{manualPointErrorKey:'xr.manual.pin_capacity_reached'});
     const renderer=await mountPanel();
@@ -326,12 +382,18 @@ describe('XrRuntimePanel lifecycle',()=>{
     unmount(renderer);
   });
 
-  it('does not re-render the whole scanner panel for detections that confirm nothing new',async()=>{
+  it('publishes changed fusion counts before confirmation and ignores unchanged counts',async()=>{
     const renderer=await mountPanel({});const runtime=panelHarness.runtimes[0];await startGeometry(runtime);
     await act(async()=>{await settleReact();});const worker=panelHarness.workers[0];
     runtime.emitTagFrame(tagFrame(1,[0.3,0,0]));await act(async()=>{emitTagDetection(worker,{tagId:0,positionX:1});await settleReact();});
+    const evidence=()=>renderer.root.findByType(LiveTagOverlay).props.evidence[0];
+    expect(evidence()).toMatchObject({inlierCount:1,independentViewCount:1,confirmed:false});
+    runtime.emitTagFrame(tagFrame(2,[0.6,0,0]));
+    await act(async()=>{emitTagDetection(worker,{tagId:0,positionX:1});await settleReact();});
+    expect(evidence()).toMatchObject({inlierCount:2,independentViewCount:2,confirmed:false});
     const before=panelHarness.panelRenders;
-    for(let index=2;index<=4;index+=1){runtime.emitTagFrame(tagFrame(index,[index*0.3,0,0]));await act(async()=>{emitTagDetection(worker,{tagId:0,positionX:1});await settleReact();});}
+    runtime.emitTagFrame(tagFrame(3,[0.6,0,0]));
+    await act(async()=>{emitTagDetection(worker,{tagId:0,positionX:1});await settleReact();});
     expect(panelHarness.panelRenders).toBe(before);
     unmount(renderer);
   });
@@ -922,9 +984,13 @@ describe('tag-locked Continue (issue #45)',()=>{
     const tracker=renderer.root.findByType(LiveTagOverlay).props.tracker;
     const g2=()=>tracker.states().find(({tagId}: {tagId:number})=>tagId===2);
     expect(g2().status).toBe('CONFIRMED_3D');
+    const notices=()=>renderer.root.findAllByProps({className:'xr-overlay-hint xr-tag-notice'}).map(textOf);
+    expect(notices().some(line=>line.includes('G2'))).toBe(true);
     await observeGroup(runtime,worker,[TAGS[2]],1000,2,0.12,true);
     await observeGroup(runtime,worker,[TAGS[0]],1200,1,0,true);
     const liveStatus=g2().status;
+    expect(notices().some(line=>line.includes('G2'))).toBe(false);
+    expect(renderer.root.findByType(LiveTagOverlay).props.evidence[2]).toBeUndefined();
     await act(async()=>{finish(renderer).props.onClick();await settleReact();});
     const excluded=anchors.mock.lastCall?.[1];
     expect(excluded).toEqual([2]);
@@ -1034,13 +1100,13 @@ describe('tag-locked Continue (issue #45)',()=>{
     const markers=()=>renderer.root.findByType(LiveTagOverlay).props.relock;
     await observeGroup(runtime,worker,[g1,g2,g4],1,3);
     await observeGroup(runtime,worker,[g3,TAGS[0]],10,3);
-    expect(markers()).toEqual({known:[1,2,3,4],confirmed:[1,2,3,4],support:[1,2,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],eligible:[1,2,3,4],confirmed:[1,2,3,4],support:[1,2,4]});
 
     await observeGroup(runtime,worker,[g1],20000,1,0.006);
     await observeGroup(runtime,worker,[g2,g3,g4],20010,3,0.006);
     expect(markers().support).toEqual([2,3,4]);
     await observeGroup(runtime,worker,[g1],20020,3,0.006);
-    expect(markers()).toEqual({known:[1,2,3,4],confirmed:[1,2,3,4],support:[2,3,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],eligible:[1,2,3,4],confirmed:[1,2,3,4],support:[2,3,4]});
 
     await observeGroup(runtime,worker,[g2],40000,1,0.006);
     expect(markers().support).toEqual([2,3,4]);

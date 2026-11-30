@@ -1,6 +1,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LiveTagOverlay } from '../../src/components/LiveTagOverlay';
+import { fuseTagObservations } from '../../src/xr/fiducial/tagObservationFusion';
 import { LiveTagTracker } from '../../src/xr/fiducial/liveTagTracker';
 import type { WebXrRuntime } from '../../src/xr/webxrRuntime';
 
@@ -24,6 +25,29 @@ function anchored(tracker: LiveTagTracker, tagId = 2): void {
 const polygon = (container: HTMLElement, id: number) => container.querySelector(`polygon[data-tag-id="${id}"]`);
 
 describe('LiveTagOverlay', () => {
+  it('shows Fresh fusion evidence and one-position Continue eligibility separately', async () => {
+    const tracker = new LiveTagTracker();
+    const { runtime } = fakeRuntime();
+    anchored(tracker);
+    const evidence = fuseTagObservations(Array.from({ length: 3 }, (_, index) => ({
+      tagId: 2, positionScan: [0, 0, -1], cameraPosition: [0, 0, 0], capturedAtMs: index,
+    })), { minObservations: 3, minIndependentViews: 1 }).byTagId;
+    const { container, rerender } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={{
+      ...evidence, 2: { ...evidence[2]!, confirmed: false },
+    }} />);
+    const label = () => container.querySelector('[data-tag-label="G2"]')?.textContent;
+    await waitFor(() => expect(label()).toContain('3/5 consistent observations · 1/3 independent camera positions'));
+    expect(label()).toContain('Move the camera sideways');
+    const relock = { known: [2, 3], eligible: [2], confirmed: [], support: [] };
+    rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={evidence} relock={relock} suggestedTagIds={[3]} />);
+    expect(label()).toContain('3/3 consistent observations · 1/1 independent camera positions');
+    expect(label()).toContain('Eligible for alignment');
+    expect(label()).toContain('Show G3 next.');
+    expect(label()).not.toContain('✓');
+    rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={evidence} relock={{ ...relock, support: [2] }} />);
+    expect(label()).toContain('✓ · Used for current alignment');
+  });
+
   it('distinguishes a visible new MAIN, a green spare and adopted support among four REMOTEs', async () => {
     const tracker = new LiveTagTracker({ staleMs: 100 });
     const { runtime } = fakeRuntime();

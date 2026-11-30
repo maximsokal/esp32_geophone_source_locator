@@ -327,6 +327,7 @@ export function phoneLabPlugin(options) {
     },
     transformIndexHtml() {
       return [
+        { tag: 'meta', attrs: { name: 'geolocator-phone-lab' }, injectTo: 'head-prepend' },
         { tag: 'meta', attrs: { name: 'geolocator-webui-build', content: phoneLabBuildId(root) }, injectTo: 'head-prepend' },
         { tag: 'script', attrs: { src: '/lab/telemetry.js' }, injectTo: 'head-prepend' },
       ];

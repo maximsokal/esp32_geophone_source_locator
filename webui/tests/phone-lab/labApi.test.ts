@@ -38,7 +38,8 @@ describe('phone lab fake device API', () => {
     writeFileSync(source, 'first source');
     const plugin = phoneLabPlugin({ runDir: join(root, 'logs'), runId: 'build-id', storeDir: join(root, 'store') });
     plugin.configureServer({ config: { root }, middlewares: { use() {} } });
-    const buildId = () => plugin.transformIndexHtml().find((tag: { tag: string }) => tag.tag === 'meta')?.attrs.content;
+    expect(plugin.transformIndexHtml()).toContainEqual(expect.objectContaining({ tag: 'meta', attrs: { name: 'geolocator-phone-lab' } }));
+    const buildId = () => plugin.transformIndexHtml().find((tag: { attrs: { name?: string } }) => tag.attrs.name === 'geolocator-webui-build')?.attrs.content;
     const first = buildId();
     expect(first).toMatch(/^[a-f0-9]{20}$/);
     expect(buildId()).toBe(first);
@@ -46,6 +47,29 @@ describe('phone lab fake device API', () => {
     expect(buildId()).not.toBe(first);
     writeFileSync(source, 'first source');
     expect(buildId()).toBe(first);
+  });
+
+  it('gives both Continue arms byte-identical scan and tags inputs after one arm saves a replacement', async () => {
+    const a = await start();
+    const b = await start();
+    const fixture = resolve(webuiRoot, 'tests/xr/fixtures/phone-lab-230028-base.bin');
+    const scan = readFileSync(fixture);
+    const tags = readFileSync(resolve(webuiRoot, 'tests/xr/fixtures/phone-lab-230028-tags.json'));
+    const endpoint = '/api/control?object_id=OBJ_0001&session_id=staging';
+    for (const { call } of [a, b]) {
+      for (const [kind, bytes] of [['scan', scan], ['tags', tags]] as const) {
+        expect((await call(`${endpoint}&scan=save&kind=${kind}`, { method: 'POST', body: new Uint8Array(bytes) })).ok).toBe(true);
+      }
+    }
+    const scanInfoA = await (await a.call(`${endpoint}&scan=info`, { method: 'POST' })).json();
+    const scanInfoB = await (await b.call(`${endpoint}&scan=info`, { method: 'POST' })).json();
+    expect(scanInfoA.id).toMatch(/^scan-crc32:/);
+    expect(scanInfoB.id).toBe(scanInfoA.id);
+    await a.call(`${endpoint}&scan=save`, { method: 'POST', body: 'changed scan in arm A' });
+    for (const [kind, bytes] of [['scan', scan], ['tags', tags]] as const) {
+      const loaded = await b.call(`${endpoint}&scan=load&kind=${kind}`, { method: 'POST' });
+      expect(Buffer.from(await loaded.arrayBuffer()).equals(bytes)).toBe(true);
+    }
   });
 
   it('serves the full device status in SCAN_CHOICE and drives SCAN_START/BACK with generation checks', async () => {

@@ -5,6 +5,9 @@ import { WebXrRuntime } from '../../src/xr/webxrRuntime';
 import { LIVE_MESH_MIN_INTERVAL_MS } from '../../src/xr/liveMeshClient';
 import { LiveComputeScheduler, type LiveComputePressure } from '../../src/xr/liveComputeScheduler';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
+import { buildRgbDepthGuidanceFrameFromLuma } from '../../src/xr/rgbDepthGuidance';
+import { setLatestRgbGuidance } from '../../src/xr/xrGuidanceRegistry';
+import { VisualLineEvidenceClient } from '../../src/xr/visualLineEvidenceClient';
 import type { TagCameraFrame } from '../../src/xr/fiducial/tagDetectorClient';
 import { activeXrPerformancePressure, activeXrRenderPolicy, recordActiveXrPerformanceMetric } from '../../src/xr/xrPerformanceProfiler';
 import { deferred, FakeWakeLock, FakeXrLayer, FakeXrSession, FakeXrSystem } from './support/xrFakes';
@@ -140,6 +143,24 @@ afterEach(async()=>{
 });
 
 describe('WebXrRuntime lifecycle ownership',()=>{
+  it('only sends keyframe RGB to the visual-line worker when Structural Guide is enabled',()=>{
+    const runtime=createRuntime();
+    const analyze=vi.spyOn(VisualLineEvidenceClient.prototype,'analyze').mockImplementation(async()=>{
+      throw new Error('simulation stops at worker submission');
+    });
+    const guidance=buildRgbDepthGuidanceFrameFromLuma(new Uint8Array(64*48),64,48,100);
+    setLatestRgbGuidance(guidance);
+    try {
+      const view=evidencePose().views[0];
+      runtime['maybeRecordVisualEvidence'](100,1,view);
+      expect(analyze).not.toHaveBeenCalled();
+      runtime.setStructuralGuideEnabled(true);
+      runtime['maybeRecordVisualEvidence'](100,1,view);
+      expect(analyze).toHaveBeenCalledOnce();
+    } finally {
+      setLatestRgbGuidance(null);
+    }
+  });
   it.each(['opaque','alpha-blend','additive'])('restores the document after %s compositing',async(blend)=>{
     const session=new FakeXrSession();session.environmentBlendMode=blend;xr.queue(session);
     const runtime=createRuntime();await runtime.start();

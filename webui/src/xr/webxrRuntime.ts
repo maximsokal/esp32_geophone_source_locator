@@ -390,6 +390,7 @@ export class WebXrRuntime{
   private coverageWeakPoints=0;private coverageImprovingPoints=0;private coverageStablePoints=0;private coverageGuideError:string|null=null;
   private lightingEstimateAvailable=false;private primaryLightIntensity:number|null=null;
   private rgbGuidanceAvailable=false;private rgbGuidanceWidth:number|null=null;private rgbGuidanceHeight:number|null=null;
+  private structuralGuideEnabled = false;
   private readonly pointCloud:RuntimeFusion=new RuntimeFusion({onFrameDone:(changed)=>{if(changed>0)this.pointCloudVersion+=1;},onFailure:(reason)=>this.handleFusionFailure(reason),onRecovered:(report)=>this.handleFusionRecovery(report),onRequestTiming:(kind,workMs)=>{if(kind==='coverage')this.coverageWorkerMs=workMs;}});private readonly keyframeSelector=new WebXrFusionKeyframeSelector();
   private readonly manualPoints=new ManualControlPointStore();private readonly operatorEdges=new OperatorEdgeStore();
   private readonly coverageCompositionBuffers={positions:new Float32Array(0),confidence:new Float32Array(0)};
@@ -470,6 +471,7 @@ export class WebXrRuntime{
   getLastManualPointId():number|null{return this.manualPoints.lastId;}
   /** The accumulated state lives in the fusion worker, so the live structural handoff is asked for, not read. */
   requestStructuralWorkerSnapshot(){return this.pointCloud.requestStructuralWorkerSnapshot();}
+  setStructuralGuideEnabled(enabled: boolean): void { this.structuralGuideEnabled = enabled; }
   requestStructuralGuideSnapshot(){return this.pointCloud.requestStructuralGuideSnapshot();}
   /** For synchronous pin previews: fresh when the fusion runs inline, otherwise the latest certified snapshot (at most about a second old). */
   getStructuralGuideSnapshot():StructuralGuideSnapshot{return this.pointCloud.structuralGuideMirror()??EMPTY_STRUCTURAL_GUIDE;}
@@ -958,6 +960,7 @@ export class WebXrRuntime{
   }
 
   private maybeRecordVisualEvidence(time:number,keyframeId:number,view:XrViewLike):void{
+    if (!this.structuralGuideEnabled) return;
     if(time-this.lastVisualEvidenceMs<VISUAL_EVIDENCE_INTERVAL_MS)return;const guidance=getFreshRgbGuidance(time,300);if(guidance===null)return;
     const detected=detectVisualLines(guidance);this.lastVisualEvidenceMs=time;
     addVisualEvidenceFrame({keyframeId,capturedAtMs:guidance.capturedAtMs,lines:detected.lines,junctions:detected.junctions,

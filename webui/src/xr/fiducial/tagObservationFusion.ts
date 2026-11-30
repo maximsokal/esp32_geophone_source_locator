@@ -4,6 +4,8 @@
  * after asynchronous worker completion would assign false viewpoint evidence.
  * Legacy observations without pose provenance all count as one shared view.
  */
+export const TAG_CONFIRM_MIN_OBSERVATIONS = 5;
+export const TAG_CONFIRM_MIN_POSITIONS = 3;
 export const TAG_OBSERVATION_POSITION_BUCKET_METERS = 0.15;
 export const TAG_OBSERVATION_DIRECTION_BUCKET_DEGREES = 15;
 /**
@@ -145,8 +147,8 @@ export function fuseTagObservations(
   observations: readonly TagObservation[],
   options: TagObservationFusionOptions = {},
 ): TagObservationFusion {
-  const minObservations = threshold(options.minObservations, 5);
-  const minIndependentViews = threshold(options.minIndependentViews, 3);
+  const minObservations = threshold(options.minObservations, TAG_CONFIRM_MIN_OBSERVATIONS);
+  const minIndependentViews = threshold(options.minIndependentViews, TAG_CONFIRM_MIN_POSITIONS);
   const groups: TagObservation[][] = [[], [], [], [], []];
   let rejectedCount = 0;
   for (const observation of observations) {
