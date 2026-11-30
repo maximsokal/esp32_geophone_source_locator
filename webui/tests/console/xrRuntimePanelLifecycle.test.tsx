@@ -72,6 +72,7 @@ import { LocaleProvider, translate } from '../../src/i18n';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
+import * as relocalization from '../../src/xr/fiducial/continuationRelocalization';
 import { deferred, FakeXrSession } from '../xr/support/xrFakes';
 import { ScanLaunch } from '../../src/xr/scanLaunch';
 import { WebXrRuntime, type XrSessionLike } from '../../src/xr/webxrRuntime';
@@ -615,16 +616,14 @@ describe('XrRuntimePanel lifecycle',()=>{
     unmount(renderer);
   });
 
-  it('does not wait for a stalled detector to hand over the scan, then cancels it after the bounded window',async()=>{
+  it('never accepts detector results after the runtime reports a terminal phase',async()=>{
     vi.useFakeTimers();
     try{
       const ready=vi.fn();const tagResult=vi.fn();const renderer=await mountPanel({objectId:'OBJ_A',sessionId:'SESSION_A',onPointCloudReady:ready,onTagRegistrationResult:tagResult});const runtime=panelHarness.runtimes[0];await startGeometry(runtime);
       await act(async()=>{await settleReact();expect(tagButton(renderer).props['aria-pressed']).toBe(true);});/* tags start by themselves with the scan */const worker=panelHarness.workers[0];
       runtime.emitTagFrame(tagFrame());
       await act(async()=>{runtime.setPhase('ended',{pointCount:1});await settleReact();});
-      expect(ready).toHaveBeenCalledWith(runtime.finalSnapshot,{relockTransform:null,relock:null});expect(tagResult).not.toHaveBeenCalled();expect(worker.terminated).toBe(0);
-      await act(async()=>{await vi.advanceTimersByTimeAsync(2999);await settleReact();});expect(tagResult).not.toHaveBeenCalled();
-      await act(async()=>{await vi.advanceTimersByTimeAsync(2);await settleReact();});
+      expect(ready).toHaveBeenCalledWith(runtime.finalSnapshot,{relockTransform:null,relock:null});
       expect(worker.terminated).toBe(1);expect(tagResult).toHaveBeenCalledTimes(1);expect(tagResult.mock.calls[0][1]).toBe(true);
       emitTagDetection(worker);await act(async()=>{await settleReact();});expect(tagResult).toHaveBeenCalledTimes(1);
       expect(panelHarness.saveSessionRegistration).not.toHaveBeenCalled();unmount(renderer);
@@ -851,14 +850,70 @@ describe('tag-locked Continue (issue #45)',()=>{
     await act(async()=>{await settleReact();});const worker=panelHarness.workers[0];return{renderer,runtime,worker};
   }
 
-  async function observeGroup(runtime:any, worker:any, tags:readonly {tagId:number;x:number;z:number}[], time:number, count:number, shiftX=0){
+  async function observeGroup(runtime:any, worker:any, tags:readonly {tagId:number;x:number;z:number}[], time:number, count:number, shiftX=0, independentViews=false){
     for(let i=0;i<count;i++){
-      runtime.emitTagFrame(tagFrame(time+i));
+      runtime.emitTagFrame(tagFrame(time+i,[independentViews ? i*0.2 : 0,0,0]));
       const request=worker.messages.filter((item:any)=>item.type==='detect').at(-1);
       const detections=tags.map(({tagId,x,z})=>({tagId,corners:[[x+shiftX,z],[x+shiftX+1,z],[x+shiftX+1,z+1],[x+shiftX,z+1]],hammingDistance:0}));
       await act(async()=>{worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections});await settleReact();});
     }
   }
+
+  it('excludes a moved support from the relock fit and invalidates any transform that used it', async () => {
+    const fit = vi.spyOn(relocalization, 'evaluateRelock');
+    const { renderer, runtime, worker } = await startContinue();
+    await observeGroup(runtime, worker, TAGS, 100, 3);
+    expect(hint(renderer, 'aligned')).toHaveLength(1);
+    await observeGroup(runtime, worker, [TAGS[1]], 1000, 4, 0.12, true);
+    expect(fit.mock.lastCall?.[1].byTagId[1]).toBeUndefined();
+    expect(hint(renderer, 'aligned')).toHaveLength(0);
+    fit.mockRestore();
+  });
+
+  it.each(['standard', 'remote_only'])('excludes a moved tag from %s registration and reports its exclusion', async topology => {
+    if (topology === 'remote_only') panelHarness.fetchLocalizationRuns.mockResolvedValue({
+      geometry: { ...geometry(), provenance: { topology_mode: topology } },
+    });
+    const anchors = vi.fn();
+    const registration = vi.fn();
+    const renderer = await mountPanel({ objectId: 'OBJ_A', sessionId: 'SESSION_A', onTagAnchors: anchors, onTagRegistrationResult: registration });
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker = panelHarness.workers[0];
+    await observeGroup(runtime, worker, [...TAGS,{tagId:3,x:2,z:-1}], 100, 6, 0, true);
+    await observeGroup(runtime, worker, [TAGS[1]], 1000, 4, 0.12, true);
+    await act(async () => { finish(renderer).props.onClick(); await settleReact(); });
+    expect(registration.mock.lastCall?.[0]?.bindings.map((binding: { tag_id: number }) => binding.tag_id)).toEqual([0, 2, 3]);
+    expect(anchors.mock.lastCall?.[1]).toEqual([1]);
+    if (topology === 'remote_only') expect(registration.mock.lastCall?.[0]?.geophone_positions.positions).toEqual([
+      { node_id: 2, tag_id: 2, x_mm: 1600, y_mm: -1900, z_mm: 2000 },
+      { node_id: 3, tag_id: 3, x_mm: 2000, y_mm: -2000, z_mm: 2000 },
+    ]);
+  });
+
+  it('rejects Finish when the final detector frame times out, before handing off geometry', async () => {
+    vi.useFakeTimers();
+    try {
+      const ready = vi.fn();
+      const renderer = await mountPanel({ onPointCloudReady: ready });
+      const runtime = panelHarness.runtimes[0];
+      await startGeometry(runtime);
+      const worker = panelHarness.workers[0];
+      await observeGroup(runtime, worker, TAGS, 100, 3);
+      await observeGroup(runtime, worker, TAGS, 1000, 1, 0.46);
+      runtime.emitTagFrame(tagFrame(1001));
+      await act(async () => {
+        finish(renderer).props.onClick();
+        await vi.advanceTimersByTimeAsync(3001);
+        await settleReact();
+      });
+      expect(ready.mock.calls).toEqual([[null]]);
+      expect(runtime.discardUnstableCapture).toHaveBeenCalledOnce();
+      emitTagDetection(worker);
+      await act(async () => { await settleReact(); });
+      expect(ready.mock.calls).toEqual([[null]]);
+    } finally { vi.useRealTimers(); }
+  });
 
   it('Fresh ranks G2 then MAIN, counts separate same-view frames, and saves the assessed anchors at Finish', async () => {
     const sent = vi.fn();
@@ -925,15 +980,15 @@ describe('tag-locked Continue (issue #45)',()=>{
     });
   });
 
-  it('reports the exceeded turn bound even when candidate support is unchanged',async()=>{
+  it('discards a rigid rotation of the same three supports even without a reference-space reset',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
-    const {renderer,runtime,worker}=await startContinue();
+    const {runtime,worker}=await startContinue();
     await observeGroup(runtime,worker,TAGS,1,3);
     const turn=0.08;
     const rotated=TAGS.map(({tagId,x,z})=>({tagId,x:x*Math.cos(turn)-(3+z)*Math.sin(turn),z:x*Math.sin(turn)+(3+z)*Math.cos(turn)-3}));
     await observeGroup(runtime,worker,rotated,20000,3);
-    expect(hint(renderer,'lost')).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith('XR_RELOCK_LOST',expect.objectContaining({cause:'transform_shift',used:[0,1,2],candidate:[0,1,2],turnRad:expect.closeTo(0.08,5),exceededShift:false,exceededTurn:true}));
+    expect(runtime.discardUnstableCapture).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith('XR_COMMON_SPATIAL_SHIFT',expect.objectContaining({shift:expect.arrayContaining([{tagId:2,displacement:expect.any(Array)}])}));
     warn.mockRestore();
   });
 
@@ -1057,10 +1112,10 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(textOf(hint(renderer,'lost')[0])).toContain(translate('en','xr.relock.lost'));
     expect(finish(renderer).props['data-finish']).toBe('without-merge');
     for(let k=0;k<3;k+=1)await observe(runtime,worker,TAGS[k],4,16000+k*10);
-    // Contradictory recent sightings still describe the moved tag. After fresh agreeing sightings, relock is allowed.
+    // Recent sightings alone cannot clear a frame jump that still exists in the diverse store for this pass.
     await observe(runtime,worker,TAGS[2],4,32000);
-    expect(hint(renderer,'aligned')).toHaveLength(1);
-    expect(finish(renderer).props['data-finish']).toBe('merge');
+    expect(hint(renderer,'aligned')).toHaveLength(0);
+    expect(finish(renderer).props['data-finish']).toBe('without-merge');
     unmount(renderer);
   });
 
@@ -1161,7 +1216,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     unmount(renderer);
   });
 
-  it('judges each tag by its latest sightings: an old sighting from before the tracking drifted does not spoil a lock (phone run 2026-11-22: tag 3 seen 80 s apart was 19 cm apart)',async()=>{
+  it('does not use a later cluster to overwrite a confirmed incompatible cluster from the same capture',async()=>{
     const{renderer,runtime,worker}=await startContinue();
     await observe(runtime,worker,TAGS[2],4,1,{x:TAGS[2].x+0.2,z:TAGS[2].z});                      /* early, in a frame that has since drifted by 20 cm */
     await observe(runtime,worker,TAGS[0],4,10);
@@ -1170,7 +1225,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     await observe(runtime,worker,TAGS[2],4,30000);                                                /* 30 s later: the same tag at its right place */
     await observe(runtime,worker,TAGS[0],4,30010);
     await observe(runtime,worker,TAGS[1],4,30020);
-    expect(hint(renderer,'aligned')).toHaveLength(1);
+    expect(hint(renderer,'aligned')).toHaveLength(0);
     unmount(renderer);
   });
 

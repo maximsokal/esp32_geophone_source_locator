@@ -55,6 +55,20 @@ describe('capture spatial integrity', () => {
     expect(evidence.isDisplaced(2)).toBe(false);
   });
 
+  it.each(['yaw', 'tilt', 'sequential'] as const)('detects a common tracking shift with %s evidence', mode => {
+    const { evidence } = scan();
+    for (const [tagId, [x, y, z]] of anchors.entries()) {
+      const angle = 0.07;
+      const [pivotX, pivotY, pivotZ] = anchors[0];
+      const positionScan: [number, number, number] = mode === 'yaw'
+        ? [pivotX + (x-pivotX)*Math.cos(angle) - (z-pivotZ)*Math.sin(angle), y, pivotZ + (x-pivotX)*Math.sin(angle) + (z-pivotZ)*Math.cos(angle)]
+        : mode === 'tilt' ? [x, pivotY - (z-pivotZ)*Math.sin(angle), pivotZ + (z-pivotZ)*Math.cos(angle)] : [x, y + 0.46, z];
+      const timestamp = 1000 + (mode === 'sequential' ? tagId * 16000 : 0);
+      for (let i = 0; i < 2; i++) evidence.observe({ tagId, capturedAtMs: timestamp + i, positionScan });
+    }
+    expect(evidence.commonShift(mode === 'sequential' ? 33001 : 1001)).toHaveLength(3);
+  });
+
   it('replays the logged capture times and world positions from the physical scan', () => {
     const evidence = new TagSpatialIntegrity();
     let shifted = null as ReturnType<TagSpatialIntegrity['commonShift']>;

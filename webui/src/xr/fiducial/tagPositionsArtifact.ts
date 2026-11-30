@@ -1,4 +1,5 @@
-import { TAG_LAYOUT_FRAME, type TagLayout, type TagLayoutNode } from './tagLayout';
+import { buildTagLayout, TAG_LAYOUT_FRAME, type TagLayout, type TagLayoutNode } from './tagLayout';
+import { tagNodeForId } from './tagBindings.gen';
 
 /**
  * `tag-positions-v1.json`: the finished tag-derived sensor layout, saved on the ESP32 next to the session's other artifacts
@@ -44,6 +45,19 @@ export function tagPositionsFromLayout(layout: TagLayout, scanFrameId: string | 
       uncertainty_mm: node.uncertaintyMm, confirmed: node.confirmed, observations: node.observations, views: node.views,
     })),
   };
+}
+
+/** Revalidate inherited coordinates with the same layout contract used for newly measured tags. */
+export function excludeTagPositions(artifact: TagPositionsArtifact, excluded: ReadonlySet<number>): TagPositionsArtifact | null {
+  if (!artifact.nodes.some(node => excluded.has(node.tag_id))) return artifact;
+  if (excluded.has(0)) return null; // The artifact requires the MAIN origin.
+  const [x, y, z] = artifact.main_scan_position_mm;
+  const { layout } = buildTagLayout(artifact.nodes.filter(node => !excluded.has(node.tag_id)).map(node => ({
+    tagId: node.tag_id, node: tagNodeForId(node.tag_id),
+    positionScan: [(x + node.x_mm) / 1000, (z + node.z_mm) / 1000, -(y + node.y_mm) / 1000],
+    spreadM: node.uncertainty_mm / 1000, observationCount: node.observations, independentViewCount: node.views, confirmed: node.confirmed,
+  })));
+  return layout === null ? null : tagPositionsFromLayout(layout, artifact.scan_frame_id, artifact.created_at_ms, artifact.geometry_computed_at_ms);
 }
 
 function isInt(value: unknown, min: number, max: number): value is number {

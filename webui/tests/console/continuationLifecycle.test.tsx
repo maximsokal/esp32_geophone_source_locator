@@ -968,6 +968,26 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     expect(saved.main_scan_position_mm).toEqual(original.main_scan_position_mm);
   });
 
+  it('inherits unobserved baseline tags but removes a tag explicitly invalidated in the extension', async () => {
+    const baseId = scanId(encodeScanArtifact(makeValidScanSnapshot()));
+    h.loadTags.mockResolvedValue(savedLayoutFor(baseId, [MAIN, G1, G2, G3]));
+    const { renderer } = await openSavedBase();
+    const worker = await startContinue();
+    await act(async () => { h.props.onTagAnchors([MAIN, G2], [1]); });
+    const merged = changedSnapshot();
+    const request = worker.request;
+    await act(async () => { worker.send({ type: 'result', requestId: request.requestId, generation: request.generation, result: workerSuccess(merged) }); });
+    await flush();
+    const saved = decodeTagPositions(h.saveTags.mock.lastCall![2]);
+    expect(saved.nodes.map(node => node.tag_id)).toEqual([0, 2, 3]);
+    expect(h.viewportProps.sensorMarkers.filter((marker: { positionScanM: unknown }) => marker.positionScanM !== null).map((marker: { tagId: number }) => marker.tagId)).not.toContain(1);
+    h.loadTags.mockResolvedValue(encodeTagPositions(saved));
+    act(() => renderer.unmount());
+    mounted.splice(mounted.indexOf(renderer), 1);
+    await mount();
+    expect(h.props.getRelockBase().nodes.map((node: { tag_id: number }) => node.tag_id)).toEqual([0, 2, 3]);
+  });
+
   it('keeps A\'s layout when the extension only saw a weaker one (too few tags for a layout)', async () => {
     const mergedId = await mergeWithExtensionTags([MAIN, G1]);
     expect(h.delTags).not.toHaveBeenCalled();
@@ -975,6 +995,20 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     const saved = decodeTagPositions((h.saveTags.mock.calls[0] as [string, string, string])[2]);
     expect(saved.scan_frame_id).toBe(mergedId);
     expect(saved.nodes.map((node) => node.node_id)).toEqual([0, 1, 2]);
+  });
+
+  it('removes the sidecar when MAIN moved and the remaining layout has no origin', async () => {
+    const baseId = scanId(encodeScanArtifact(makeValidScanSnapshot()));
+    h.loadTags.mockResolvedValue(savedLayoutFor(baseId, [MAIN, G1, G2, G3]));
+    await openSavedBase();
+    const worker = await startContinue();
+    await act(async () => { h.props.onTagAnchors([G1, G2, G3], [0]); });
+    const request = worker.request;
+    await act(async () => { worker.send({ type: 'result', requestId: request.requestId, generation: request.generation, result: workerSuccess(changedSnapshot()) }); });
+    await flush();
+    expect(h.delTags).toHaveBeenCalledOnce();
+    expect(h.saveTags).not.toHaveBeenCalled();
+    expect(h.props.getRelockBase()).toBeNull();
   });
 
   it('replaces A\'s layout by a stronger one found in the extension (more tags), in the merged frame', async () => {

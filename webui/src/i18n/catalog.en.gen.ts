@@ -1984,6 +1984,7 @@ export const en: Record<I18nKey, string> = {
   "xr.ble_hints_on": "BLE node hints: ON",
   "xr.ble_hints_title": "Rough node hints from BLE signal strength; never used as sensor geometry",
   "xr.capture.spatial_shift": "Tracking coordinates shifted. This scan was stopped and discarded.",
+  "xr.capture.tag_timeout": "The last tag frame could not be verified. This scan was stopped and discarded.",
   "xr.continue_description": "Find three known tags to align with the saved scan before merging.",
   "xr.continue_scan": "Continue scanning",
   "xr.delete_saved_scan": "Delete saved scan",

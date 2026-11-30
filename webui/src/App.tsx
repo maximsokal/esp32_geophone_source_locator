@@ -64,7 +64,8 @@ import { buildSensorPlacementScene, mergeLiveTagAnchorMarkers } from './xr/senso
 import type { TagSensorAnchor } from './xr/fiducial/liveTagTracker';
 import { buildTagLayout, tagAnchorsToBaseFrame, tagLayoutQuality, tagLayoutReplaces } from './xr/fiducial/tagLayout';
 import { assessRelockBase } from './xr/fiducial/continuationRelocalization';
-import { encodeTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
+import { encodeTagPositions, excludeTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
+import { tagIdForNode } from './xr/fiducial/tagBindings.gen';
 import { computeScanDistanceRefinement } from './xr/scanDistanceRefinement';
 import { ScanDistanceRefinementCard } from './components/ScanDistanceRefinementCard';
 import {
@@ -318,6 +319,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   );
   const [scanStorageError, setScanStorageError] = useState<unknown | null>(null);
   const [liveTagAnchors, setLiveTagAnchors] = useState<readonly TagSensorAnchor[]>([]);
+  const [excludedScanTags, setExcludedScanTags] = useState<ReadonlySet<number>>(() => new Set());
+  const excludedScanTagsRef = useRef(excludedScanTags);
   /* True once the scanner has handed over its tags for this scan (an empty list counts: it means none were seen). */
   const [tagAnchorsDelivered, setTagAnchorsDelivered] = useState(false);
   const [tagCommitId, setTagCommitId] = useState<string | null>(null);
@@ -348,7 +351,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* SHA-256 of the scans this page encoded or restored, by their CRC32 frame id: the tag layout upload names the digest of the scan it belongs to. */
   const scanShaByFrameId = useRef(new Map<string, string>());
   /* Anchors belong to the scan just made for this target; another object/session starts without them. */
-  useEffect(() => { setLiveTagAnchors([]); }, [objectId, sessionId]);
+  useEffect(() => {
+    setLiveTagAnchors([]);
+    excludedScanTagsRef.current = new Set();
+    setExcludedScanTags(excludedScanTagsRef.current);
+  }, [objectId, sessionId]);
   const [continuationPhase, setContinuationPhase] = useState<ScanContinuationPhase | null>(null);
   const [scanPersistence, setScanPersistence] = useState<ScanPersistenceState | null>(null);
   /* The derivative bytes the controller prepared for the scan being saved (issue #44) and which representation of the scan is on screen. */
@@ -1062,6 +1069,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
 
     if (incoming === null) {
       setLiveTagAnchors([]); // a new scanner generation: anchors of the previous scan do not carry over
+      excludedScanTagsRef.current = new Set();
+      setExcludedScanTags(excludedScanTagsRef.current);
       setTagAnchorsDelivered(false);
       setTagCommitId(null);
       activeScanCandidate.current = null;
@@ -1304,9 +1313,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     if (identity.sha256 !== undefined) scanShaByFrameId.current.set(candidateId, identity.sha256);
     activeScanCandidate.current = { snapshot, id: candidateId };
     /* MAX-403/405/416: registration for this candidate is resolved after the bounded tag window, never before the upload. */
+    const baselineRegistration = continuationBaseRegistration.current;
+    const excludesRegistrationTag = baselineRegistration !== null && (
+      baselineRegistration.bindings.some(tag => excludedScanTagsRef.current.has(tag.tag_id)) ||
+      baselineRegistration.geophone_positions?.positions.some(tag => excludedScanTagsRef.current.has(tag.tag_id))
+    );
     const stage: ScanRegistrationStage | null = sessionId === null ? null : {
       objectId, sessionId, intent: intentAtFinish, scanId: candidateId, scanSha256: identity.sha256,
-      base: continuationBaseRegistration.current, extensionToBase,
+      base: excludesRegistrationTag ? null : baselineRegistration, extensionToBase,
       tagFinal: provisionalTag.current.final, tagResult: provisionalTag.current.final ? provisionalTag.current.artifact : null,
       windowClosed: false, waiters: [], resolution: null, persistStarted: false,
     };
@@ -1555,16 +1569,18 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const inheriting = tagOwner.frame !== 'fresh' && tagOwner.frame !== 'pending';
     const stored = savedTagArtifactRef.current;
     const baseline = inheriting && stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId && stored.artifact.scan_frame_id === tagOwner.baseId
-      ? stored.artifact : null;
+      ? excludeTagPositions(stored.artifact, excludedScanTags) : null;
     const baselineQuality = baseline === null ? null : { nodes: baseline.nodes.length, confirmed: baseline.nodes.filter((node) => node.confirmed).length };
     const keepBaseline = baseline !== null && (!tagLayoutReplaces(built.layout, baselineQuality) ||
       (assessRelockBase(baseline, tagOwner.baseId).status === 'ready' && candidateReadiness.status !== 'ready'));
-    const key = `${objectId}/${scanSessionId}/${scanId}/${keepBaseline ? 'inherit' : ''}${artifact === null ? `none:${built.reason}` : `${JSON.stringify(artifact.nodes)}@${artifact.geometry_computed_at_ms ?? 'no-epoch'}`}`;
+    const key = `${objectId}/${scanSessionId}/${scanId}/${[...excludedScanTags].join(',')}/${keepBaseline ? 'inherit' : ''}${artifact === null ? `none:${built.reason}` : `${JSON.stringify(artifact.nodes)}@${artifact.geometry_computed_at_ms ?? 'no-epoch'}`}`;
     if (tagUploadKeyRef.current === key) return;
     tagUploadKeyRef.current = key;
-    const savedForScan = savedTagLayoutRef.current?.scanId === scanId ? savedTagLayoutRef.current : null;
+    const currentHasExcluded = stored?.objectId === objectId && stored.sessionId === scanSessionId &&
+      stored.artifact.scan_frame_id === scanId && stored.artifact.nodes.some(node => excludedScanTags.has(node.tag_id));
+    const savedForScan = !currentHasExcluded && savedTagLayoutRef.current?.scanId === scanId ? savedTagLayoutRef.current : null;
     const currentReady = stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId
-      && assessRelockBase(stored.artifact, scanId).status === 'ready';
+      && !currentHasExcluded && assessRelockBase(stored.artifact, scanId).status === 'ready';
     const improvesFreshReadiness = tagOwner.frame === 'fresh' && !currentReady && candidateReadiness.status === 'ready';
     if (!keepBaseline && !improvesFreshReadiness &&
         (!tagLayoutReplaces(built.layout, savedForScan) || (currentReady && candidateReadiness.status !== 'ready'))) {
@@ -1590,6 +1606,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         } else if (built.layout === null) {
           /* A failed delete leaves the previous sidecar behind: that is a failure to retry, never a quiet "no tags". */
           await deleteSessionTagPositions(objectId, scanSessionId);
+          if (tagUploadKeyRef.current === key) {
+            savedTagArtifactRef.current = null;
+            savedTagLayoutRef.current = null;
+            setSavedTagView(null);
+          }
           clientDiagnostics.info('TAG_POSITIONS_NONE', { objectId, sessionId: scanSessionId, reason: built.reason, anchors: scanFrameAnchors.length, excluded: built.excluded.map((item) => `${item.node}:${item.reason}`).join(',') });
         } else {
           const toSave = tagPositionsFromLayout(built.layout, scanId, Date.now(), geometryGenerationRef.current);
@@ -1622,7 +1643,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       }
       void clientDiagnostics.flush();
     })();
-  }, [tagAnchorsOwned, objectId, scanSessionId, scanDurability.durableId, scanFrameAnchors, tagRetryTick, tagOwner, localizationGeometry]);
+  }, [tagAnchorsOwned, objectId, scanSessionId, scanDurability.durableId, scanFrameAnchors, excludedScanTags, tagRetryTick, tagOwner, localizationGeometry]);
   useEffect(() => () => { if (tagRetryTimer.current !== null) clearTimeout(tagRetryTimer.current); }, []);
   /* Tags confirmed during the live scan appear on the result for this scan; saved registration / geometry markers keep their nodes. */
   const resultSensorMarkers = useMemo(
@@ -1630,10 +1651,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       if (!durableViewport) return [];
       const live = mergeLiveTagAnchorMarkers(sensorPlacementScene.markers, scanFrameAnchors);
       /* Live anchors belong to a scan just made; a scan that came back from the ESP32 shows the layout saved for it. */
-      return scanFrameAnchors.length === 0 && savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId
+      const markers = (scanFrameAnchors.length === 0 || excludedScanTags.size > 0) && savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId
         ? mergeSavedLayoutMarkers(live, savedTagView) : live;
+      return tagAnchorsOwned ? markers.filter(marker => !excludedScanTags.has(tagIdForNode(marker.node))) : markers;
     },
-    [durableViewport, sensorPlacementScene, scanFrameAnchors, savedTagView, scanDurability.durableId],
+    [durableViewport, sensorPlacementScene, scanFrameAnchors, savedTagView, scanDurability.durableId, tagAnchorsOwned, excludedScanTags],
   );
   /* Distances between the devices recalculated from the scan: only from a registration that applies to the scan on screen. */
   const distanceRefinement = useMemo(
@@ -1833,7 +1855,12 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             ? savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` ? savedTagWrite.status : 'loading'
             : savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading'}
         onTagRegistrationResult={onTagRegistrationResult}
-        onTagAnchors={(anchors) => { setLiveTagAnchors(anchors); setTagAnchorsDelivered(true); }}
+        onTagAnchors={(anchors, excluded) => {
+          excludedScanTagsRef.current = new Set(excluded);
+          setExcludedScanTags(excludedScanTagsRef.current);
+          setLiveTagAnchors(anchors);
+          setTagAnchorsDelivered(true);
+        }}
       />
 
       {!xrSessionActive && hasMeasuredScan && scanSnapshot !== null && (
