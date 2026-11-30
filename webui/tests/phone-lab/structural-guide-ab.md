@@ -36,3 +36,12 @@ Compare the logged `XR_RELOCK_START.baseScanFrameId` across arms. For this pair 
 - Record the Phone Lab build ID and `XR_STRUCTURAL_GUIDE_MODE` for each pass. Check `SCAN_WORKER_LIFECYCLE` and the Guide analysis events for a positive ON control and zero Guide jobs in OFF. OFF also skips the RGB line-evidence jobs that feed Guide certification. Matched RGB still feeds depth fusion.
 - Compare Frame P50/P95, FrameWork P95, AprilTag Capture and Decode, retained poses per tag and busy drops. Use `XR_FUSION_STATS` for actual fusion-worker timings and accepted, dropped and lost frames. Compare window percentiles and frame counts together. Use `XR_LIVE_MESH_BUILD_STATS` and `XR_LIVE_MESH_RENDER_STATS` for build and upload rates per reported interval.
 - Compare saved sensor coordinates and pairwise distances, distinguishing inherited coordinates from fresh estimates. Check relock, overlap, RMS, stable point gain and successful reload. Evaluate repeatability and registration stability until an independent physical reference is available.
+
+## Manual placement scope
+
+- The certified-edge path in `manualPlacementPreview.ts` uses `getLatestProjectRay`. That ray can use a newer view than the captured projection used by a pending manual action.
+- A pending manual placement has no separate cancel action. Finish and XR lifecycle guards still prevent a late commit.
+- The live UI had no manual-mode entry in `d223c441`. The runtime path remains separate from the ordinary scan.
+- The current test round-trips an artifact and checks restored viewport inputs. Operator Save/Reload through the device API remains unverified.
+
+These limitations are outside the ordinary-scan A/B, which runs without manual placement.

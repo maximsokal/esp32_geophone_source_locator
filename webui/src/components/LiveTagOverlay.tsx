@@ -17,9 +17,11 @@ interface Props {
 }
 
 type MarkerStyle = OverlayQuad['style'] | 'new';
-const LABEL_WIDTH = 112;
-const LABEL_HEIGHT = 41;
+type ScreenRect = { left: number; top: number; right: number; bottom: number };
+const LABEL_WIDTH = 136;
+const LABEL_LINE_HEIGHT = 13;
 const LABEL_GAP = 4;
+const SCAN_HUD = '.xr-overlay-card, .console-floating-back, .xr-ble-chips';
 const STYLES: Record<MarkerStyle, { stroke: string; dash: string | undefined; width: number; opacity: number }> = {
   provisional: { stroke: '#f3b84b', dash: '1.2 1', width: 3, opacity: 0.95 },
   anchored: { stroke: '#4be08f', dash: undefined, width: 3, opacity: 1 },
@@ -28,6 +30,41 @@ const STYLES: Record<MarkerStyle, { stroke: string; dash: string | undefined; wi
   new: { stroke: '#83d9ff', dash: undefined, width: 3, opacity: 1 },
 };
 
+function intersects(a: ScreenRect, b: ScreenRect, gap = 0): boolean {
+  return a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+}
+
+function labelPosition(tag: ScreenRect, width: number, height: number, screen: ScreenRect, obstacles: readonly ScreenRect[]): ScreenRect | null {
+  const centre = (tag.left + tag.right) / 2;
+  const top = tag.top - LABEL_GAP - height;
+  const left = centre - width / 2;
+  const rightLimit = screen.right - LABEL_GAP - width;
+  const bottomLimit = screen.bottom - LABEL_GAP - height;
+  let best: ScreenRect | null = null;
+  let distance = Infinity;
+  // Try above/below the tag and along its sides. Obstacle edges supply the
+  // nearest clear rows on each track, without searching pixel by pixel.
+  for (const x of new Set([left, tag.left - width - LABEL_GAP, tag.right + LABEL_GAP, LABEL_GAP, rightLimit]
+    .map(x => Math.max(LABEL_GAP, Math.min(x, rightLimit))))) {
+    const rows = [top, tag.bottom + LABEL_GAP, LABEL_GAP, bottomLimit];
+    for (const obstacle of obstacles) {
+      if (x < obstacle.right + LABEL_GAP && x + width > obstacle.left - LABEL_GAP) {
+        rows.push(obstacle.top - height - LABEL_GAP, obstacle.bottom + LABEL_GAP);
+      }
+    }
+    for (const y of rows) {
+      if (y < LABEL_GAP || y > bottomLimit) continue;
+      const rect = { left: x, top: y, right: x + width, bottom: y + height };
+      const cost = Math.abs(x - left) + Math.abs(y - top);
+      if (cost < distance && !obstacles.some(obstacle => intersects(rect, obstacle, LABEL_GAP))) {
+        best = rect;
+        distance = cost;
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Live tag outlines are reprojected against the current view. Continue distinguishes visible new tags,
  * geometry-confirmed tags and the support of the applied transform. Gray indicates tracking loss.
@@ -35,7 +72,33 @@ const STYLES: Record<MarkerStyle, { stroke: string; dash: string | undefined; wi
 export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTagIds, relock }: Props) {
   const t = useT();
   const [quads, setQuads] = useState<OverlayQuad[]>([]);
+  const [hud, setHud] = useState<ScreenRect[]>([]);
   const lastKey = useRef('');
+  useEffect(() => {
+    if (!active) return;
+    let controls: Element[] = [];
+    const measure = () => setHud(controls.map(control => control.getBoundingClientRect())
+      .filter(rect => rect.width > 0 && rect.height > 0));
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    const observeControls = () => {
+      resize?.disconnect();
+      controls = [...document.querySelectorAll(SCAN_HUD)];
+      controls.forEach(control => resize?.observe(control));
+      measure();
+    };
+    observeControls();
+    // The optional BLE HUD mounts as a direct child. Its moving arrows do not
+    // trigger measurements of the fixed controls.
+    const overlay = document.querySelector('.xr-immersive-overlay');
+    const changes = overlay === null ? null : new MutationObserver(observeControls);
+    if (overlay !== null) changes?.observe(overlay, { childList: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      resize?.disconnect();
+      changes?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [active]);
   useEffect(() => {
     if (!active) { setQuads([]); lastKey.current = ''; return undefined; }
     let raf = 0;
@@ -86,21 +149,26 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
   }, [evidence, relock, suggestedTagIds, t]);
 
   if (!active || quads.length === 0) return null;
-  const visible = quads.map((quad) => {
-    if (quad.style === 'lost') return quad;
-    if (tracker.isSpatiallyExcluded(quad.tagId)) return { ...quad, style: 'provisional' as const };
-    if (relock === undefined) return quad;
-    const style: MarkerStyle = relock.support.includes(quad.tagId) ? 'confirmed'
-      : relock.consistent.includes(quad.tagId) ? 'anchored'
-        : relock.known.includes(quad.tagId) ? 'provisional' : 'new';
-    return { ...quad, style };
+  const { innerWidth, innerHeight } = window;
+  const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const visible = quads.flatMap((quad) => {
+    const xs = quad.points.map(([u]) => u * innerWidth);
+    const ys = quad.points.map(([,v]) => v * innerHeight);
+    const bounds = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+    if (!intersects(bounds, screen)) return [];
+    const style: MarkerStyle = quad.style === 'lost' ? 'lost'
+      : tracker.isSpatiallyExcluded(quad.tagId) ? 'provisional'
+        : relock === undefined ? quad.style
+          : relock.support.includes(quad.tagId) ? 'confirmed'
+            : relock.consistent.includes(quad.tagId) ? 'anchored'
+              : relock.known.includes(quad.tagId) ? 'provisional' : 'new';
+    return [{ ...quad, bounds, style }];
   });
   const withAdvice = visible.filter(quad => quad.style !== 'lost' &&
     !tracker.isSpatiallyExcluded(quad.tagId) && labels?.[quad.tagId].advice);
   const coached = suggestedTagIds?.find(id => withAdvice.some(quad => quad.tagId === id)) ?? withAdvice[0]?.tagId;
-  const { innerWidth, innerHeight } = window;
   const width = Math.min(LABEL_WIDTH, innerWidth - 2 * LABEL_GAP);
-  const placed: { x: number; bottom: number }[] = [];
+  const obstacles = [...hud, ...visible.map(quad => quad.bounds)];
   return (
     <div className="xr-live-tags" data-testid="xr-live-tags" style={{ position: 'fixed', inset: 0, zIndex: 47, pointerEvents: 'none' }} aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
@@ -124,41 +192,29 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
         })}
       </svg>
       {visible.map((quad) => {
-        const top = Math.min(...quad.points.map(point => point[1]));
-        const centre = quad.points.reduce((sum, point) => sum + point[0], 0) / quad.points.length;
-        const margin = width / 2 + LABEL_GAP;
-        const x = Math.min(innerWidth - margin, Math.max(margin, centre * innerWidth));
-        const row = LABEL_HEIGHT + LABEL_GAP;
-        const overlaps = (bottom: number) => placed.some(label =>
-          Math.abs(label.x - x) < width + LABEL_GAP && Math.abs(label.bottom - bottom) < row);
-        let bottom = top * innerHeight - LABEL_GAP;
-        while (overlaps(bottom)) {
-          bottom -= row;
-        }
-        if (bottom < LABEL_HEIGHT) {
-          bottom = Math.max(...quad.points.map(point => point[1])) * innerHeight + row;
-          while (overlaps(bottom)) {
-            bottom += row;
-          }
-        }
-        placed.push({ x, bottom });
         const style = STYLES[quad.style];
         const detail = !tracker.isSpatiallyExcluded(quad.tagId) ? labels?.[quad.tagId] : undefined;
         const showDetail = detail !== undefined && quad.style !== 'lost';
+        const advice = showDetail && coached === quad.tagId ? detail.advice : null;
+        const excluded = labels !== null && quad.style === 'provisional' && detail === undefined;
+        const height = LABEL_LINE_HEIGHT * (1 + Number(showDetail || excluded) + Number(Boolean(advice))) + 2;
+        const position = labelPosition(quad.bounds, width, height, screen, obstacles);
+        if (position === null) return null;
+        obstacles.push(position);
         return (
           <div
             key={quad.tagId}
             data-tag-label={quad.node}
             style={{
-              position: 'absolute', left: x, top: bottom, transform: 'translate(-50%, -100%)',
+              position: 'absolute', left: position.left + width / 2, top: position.bottom, transform: 'translate(-50%, -100%)',
               padding: '1px 6px', borderRadius: 8, background: 'rgba(8,14,24,0.72)', color: style.stroke, opacity: style.opacity,
-              font: '700 11px/13px system-ui, sans-serif', textAlign: 'center',
+              font: `700 11px/${LABEL_LINE_HEIGHT}px system-ui, sans-serif`, textAlign: 'center',
               width, boxSizing: 'border-box', whiteSpace: 'nowrap',
             }}
           >
             <div>{quad.node}{quad.style === 'confirmed' ? ' ✓' : ''}{showDetail ? ` · ${detail.status}` : quad.style === 'new' ? ` · ${t('xr.relock.new_tag')}` : ''}</div>
-            {showDetail && <div>{detail.evidenceText}{coached === quad.tagId && detail.advice && <><br />{detail.advice}</>}</div>}
-            {labels !== null && quad.style === 'provisional' && detail === undefined && <div>{t('xr.tag.live.excluded')}</div>}
+            {showDetail && <div>{detail.evidenceText}{advice && <><br />{advice}</>}</div>}
+            {excluded && <div>{t('xr.tag.live.excluded')}</div>}
           </div>
         );
       })}

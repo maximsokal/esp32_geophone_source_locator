@@ -15,16 +15,36 @@ function fakeRuntime() {
   return { camera, runtime: runtime as unknown as WebXrRuntime };
 }
 
-function anchored(tracker: LiveTagTracker, tagId = 2): void {
+function anchored(tracker: LiveTagTracker, tagId = 2, height = 0): void {
   tracker.ingest({
     tagId, corners: [[0.4, 0.6], [0.5, 0.6], [0.5, 0.5], [0.4, 0.5]],
-    pose: { ok: true, positionScan: [0, 0, -1], rotationScan: [1, 0, 0, 0, 1, 0, 0, 0, 1], reprojectionErrorNorm: 0.001, distanceM: 1 },
+    pose: { ok: true, positionScan: [0, height, -1], rotationScan: [1, 0, 0, 0, 1, 0, 0, 0, 1], reprojectionErrorNorm: 0.001, distanceM: 1 },
     sizeM: 0.032, capturedAtMs: 1,
   });
 }
 const polygon = (container: HTMLElement, id: number) => container.querySelector(`polygon[data-tag-id="${id}"]`);
 
 describe('LiveTagOverlay', () => {
+  it('keeps the three-line G4 label off the visible G3 tag above it at 411x891', async () => {
+    vi.stubGlobal('innerWidth', 411);
+    vi.stubGlobal('innerHeight', 891);
+    try {
+      const tracker = new LiveTagTracker();
+      anchored(tracker, 3);
+      anchored(tracker, 4, -0.048);
+      const scale = 30 / 0.032;
+      const runtime = { projectProjectPointToNormalized: ([x, , z]: readonly number[]) =>
+        ({ u: (205 + x * scale) / 411, v: (415 - z * scale) / 891 }) } as unknown as WebXrRuntime;
+      const { container } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={{}} suggestedTagIds={[4]} />);
+      const label = () => container.querySelector<HTMLElement>('[data-tag-label="G4"]');
+      await waitFor(() => expect(label()?.textContent).toContain('Hold still'));
+      const x = Number.parseFloat(label()!.style.left), bottom = Number.parseFloat(label()!.style.top);
+      const width = Number.parseFloat(label()!.style.width);
+      expect(x + width / 2 <= 190 || x - width / 2 >= 220 || bottom <= 400 || bottom - 41 >= 430).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('shows Fresh fusion evidence and one-position Continue eligibility separately', async () => {
     const tracker = new LiveTagTracker();
     const { runtime } = fakeRuntime();
