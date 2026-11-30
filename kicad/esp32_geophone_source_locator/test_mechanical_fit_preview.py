@@ -126,6 +126,8 @@ class RepositoryClearance(unittest.TestCase):
         offsets = dict(self.study['panel']['modelOffsetsMm'])
         remote = self.study['remotes']
         offsets.update({x['reference']: remote['assumedFloorMm'] + (0 if x['reference'].startswith('GEO') else remote['electronicsLiftMm']) for x in items if x['group'].startswith('REMOTE_')})
+        for pair in remote['geophoneResistor']['pairs']:
+            offsets[pair['resistorRef']] = remote['geophoneResistor']['modelOffsetZMm']
         _, positions = remote_preview_inventory(items, remote)
         _, main_positions = main_preview_inventory(items, self.study['main'], self.study['battery'])
         positions.update(main_positions)
@@ -168,6 +170,9 @@ class RepositoryClearance(unittest.TestCase):
                 self.assertLessEqual(bx, x2+1e-4)
                 self.assertLessEqual(by, y2+1e-4)
                 for b in components[i+1:]:
+                    pair = {a['reference'], b['reference']}
+                    if any(pair == {x['resistorRef'], x['geophoneRef']} for x in remote['geophoneResistor']['pairs']):
+                        continue
                     cx,cy,dx,dy = b['envelopeMm']
                     self.assertGreaterEqual(max(cx-bx,ax-dx,cy-by,ay-dy), 1.5-1e-4, (a['reference'],b['reference']))
         opening = remote['opening']
@@ -388,6 +393,40 @@ class RepositoryClearance(unittest.TestCase):
             self.assertEqual((part['z'],part['h']),(2,5))
             self.assertTrue(all(math.hypot(x-cx,y-cy)>=13.1-1e-6 for x,y in part['poly']))
         self.assertIn('noncontact',guide['status'])
+
+
+    def test_geophone_resistor_is_existing_part_on_top(self):
+        remote = self.study['remotes']
+        resistor = remote['geophoneResistor']
+        self.assertEqual(resistor['valueOhm'],270)
+        self.assertEqual(resistor['canonicalRef'],'R14')
+        self.assertEqual(len(resistor['pairs']),4)
+        items, positions = remote_preview_inventory(self.inventory['components'],remote)
+        by_ref = {i['reference']:i for i in items}
+        preview = parse_footprints((ROOT/self.study['previewFile']).read_text(encoding='utf-8'))
+        self.assertEqual({x['resistorRef'] for x in resistor['pairs']},{'R14','R2014','R3014','R4014'})
+        self.assertEqual({x['geophoneRef'] for x in resistor['pairs']},{'GEO1','GEO2001','GEO3001','GEO4001'})
+        for pair in resistor['pairs']:
+            r,g = pair['resistorRef'],pair['geophoneRef']
+            self.assertEqual(by_ref[r]['group'],by_ref[g]['group'])
+            self.assertEqual(by_ref[r]['value'],'270')
+            self.assertEqual(positions[r],pair['positionMm'])
+            self.assertAlmostEqual(preview[r][0][0]+resistor['leadPitchMm']/2,preview[g][0][0])
+            self.assertAlmostEqual(preview[r][0][1],preview[g][0][1])
+            self.assertEqual(preview[r][1][0][0],resistor['model'])
+            self.assertAlmostEqual(preview[r][1][0][1][2],resistor['modelOffsetZMm'])
+            self.assertEqual(preview[g][1][0][1][2],2)
+            ax,ay,bx,by = by_ref[r]['envelopeMm']
+            x1,y1,x2,y2 = by_ref[g]['envelopeMm']
+            self.assertTrue(x1<=ax<=bx<=x2 and y1<=ay<=by<=y2)
+        z = resistor['modelOffsetZMm']
+        self.assertAlmostEqual(z+resistor['modelTopZMm'],40.6)
+        self.assertAlmostEqual(remote['assumedLidBottomZMm']-z-resistor['modelTopZMm'],3.4)
+        self.assertAlmostEqual(resistor['terminalTopZMm']-(z+resistor['modelLeadBottomZMm']),0.2)
+        self.assertGreaterEqual(z+resistor['modelLeadBottomZMm'],resistor['terminalBottomZMm'])
+        self.assertGreaterEqual(resistor['leadPitchMm']/2-resistor['leadRadiusMm'],resistor['terminalAbsXRangeMm'][0])
+        self.assertLessEqual(resistor['leadPitchMm']/2+resistor['leadRadiusMm'],resistor['terminalAbsXRangeMm'][1])
+        self.assertIn('unverified',resistor['status'])
 
 
 if __name__ == "__main__":

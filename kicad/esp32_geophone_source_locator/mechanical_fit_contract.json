@@ -831,7 +831,7 @@
     "assumedLidBottomZMm": 44,
     "nominalGeophoneTopZMm": 35.3,
     "nominalGeophoneToLidGapMm": 8.7,
-    "status": "open base with candidate RJ45 aperture; electronics lifted 4 mm; geophone unchanged; actual mounting, lid, wiring and plug fit unverified",
+    "status": "open base with candidate RJ45 aperture; geophone top resistor included; actual mounting, lid, wiring and plug fit unverified",
     "electronicsLiftMm": 4,
     "positionDeltasMm": {
       "J6": [
@@ -843,8 +843,8 @@
         3.25
       ],
       "R14": [
-        0.6,
-        3.25
+        -33.31,
+        26.2
       ],
       "R11": [
         0.1,
@@ -1185,6 +1185,63 @@
         "status": "noncontact lateral guides only; no axial clamp or ground coupling proof"
       },
       "status": "four identical candidate assemblies; no positive retention, wiring or RF validation"
+    },
+    "geophoneResistor": {
+      "source": "User-confirmed top-soldered resistor; remote_sensor_node.kicad_sch R14 = 270 ohm across GEO_P/GEO_N; physical package not measured",
+      "canonicalRef": "R14",
+      "canonicalOwner": "GEO1",
+      "valueOhm": 270,
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "modelOffsetZMm": 38.1,
+      "leadPitchMm": 7.62,
+      "leadRadiusMm": 0.3,
+      "modelLeadBottomZMm": -3,
+      "modelTopZMm": 2.5,
+      "terminalTopZMm": 35.3,
+      "terminalBottomZMm": 33.7,
+      "terminalAbsXRangeMm": [
+        3.5,
+        6.5
+      ],
+      "terminalHalfWidthYMm": 1.05,
+      "nominalLeadEngagementMm": 0.2,
+      "nominalAssemblyTopZMm": 40.6,
+      "nominalAssemblyToLidGapMm": 3.4,
+      "pairs": [
+        {
+          "resistorRef": "R14",
+          "geophoneRef": "GEO1",
+          "positionMm": [
+            59.39,
+            303.58
+          ]
+        },
+        {
+          "resistorRef": "R2014",
+          "geophoneRef": "GEO2001",
+          "positionMm": [
+            224.39,
+            303.58
+          ]
+        },
+        {
+          "resistorRef": "R3014",
+          "geophoneRef": "GEO3001",
+          "positionMm": [
+            59.39,
+            400.44
+          ]
+        },
+        {
+          "resistorRef": "R4014",
+          "geophoneRef": "GEO4001",
+          "positionMm": [
+            224.39,
+            400.44
+          ]
+        }
+      ],
+      "status": "mechanical candidate only; actual resistor size, bent leads, solder and wire clearance unverified"
     }
   },
   "connectorAccess": [
@@ -1367,7 +1424,8 @@
     "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification",
     "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified",
     "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified",
-    "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified"
+    "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified",
+    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
