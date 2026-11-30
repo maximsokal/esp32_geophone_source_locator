@@ -984,7 +984,14 @@
     "remote": "remote_spatial_preview_v3_candidate.kicad_pcb",
     "full": "diploma_spatial_preview_four_remote_v2_candidate.kicad_pcb",
     "remoteModels": 48,
-    "fullModels": 254
+    "fullModels": 254,
+    "verification": {
+      "mainFullBlocks": 62,
+      "remoteBlocks": 192,
+      "fullModelLinks": 254,
+      "missingModelPaths": [],
+      "fix": "Preserve complete top-level S-expression footprint blocks from prior MAIN, including multiline model entries. First publication had truncated MAIN blocks; corrected in follow-up."
+    }
   },
   "newModels": {
     "REMOTE_case_USB_side_mount_candidate": {
