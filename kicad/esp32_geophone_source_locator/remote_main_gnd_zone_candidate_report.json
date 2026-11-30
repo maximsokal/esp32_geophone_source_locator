@@ -1,0 +1,217 @@
+{
+  "baselineCommit": "3c82ced9fcf1d06cd3c7bd459356a765b8145e56",
+  "status": "UNFILLED zone candidate, not for fabrication or energization",
+  "zones": {
+    "layers": [
+      "F.Cu",
+      "B.Cu"
+    ],
+    "net": "REMOTE_GND",
+    "clearanceMm": 0.2,
+    "minThicknessMm": 0.25,
+    "thermalGapMm": 0.25,
+    "thermalSpokeMm": 0.3,
+    "islandRemovalMode": 0,
+    "centralCutout": "Edge.Cuts circle retained; native fill must clip it",
+    "nativeFill": false
+  },
+  "tracksUnchanged": 368,
+  "existingVias": 35,
+  "existingGroundVias": 14,
+  "newStitchingVias": [
+    {
+      "x": 42.5,
+      "y": 64,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        4,
+        108
+      ],
+      "gainMm2": 88,
+      "clearance": 1.3
+    },
+    {
+      "x": 34.5,
+      "y": 16.75,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        1,
+        68
+      ],
+      "gainMm2": 64.125,
+      "clearance": 1.4875
+    },
+    {
+      "x": 52.5,
+      "y": 19.5,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        4,
+        75
+      ],
+      "gainMm2": 50.125,
+      "clearance": 1.8
+    },
+    {
+      "x": 38.25,
+      "y": 65.75,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        40,
+        68
+      ],
+      "gainMm2": 30.625,
+      "clearance": 1.8
+    },
+    {
+      "x": 41.5,
+      "y": 28.25,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        4,
+        100
+      ],
+      "gainMm2": 29.875,
+      "clearance": 0.9642135623730952
+    },
+    {
+      "x": 33.5,
+      "y": 44.5,
+      "w": 0.65,
+      "dr": 0.3,
+      "net": "REMOTE_GND",
+      "regions": [
+        26,
+        107
+      ],
+      "gainMm2": 27,
+      "clearance": 1.0061388300841898
+    }
+  ],
+  "minimumNewViaClearanceMm": 0.9642135623730952,
+  "regionProxy": {
+    "before": {
+      "groundedRegions": 10,
+      "groundedAreaMm2": 4356.125,
+      "unattachedRegions": 107,
+      "unattachedAreaMm2": 338.5,
+      "padSeedGroups": 1
+    },
+    "after": {
+      "groundedRegions": 16,
+      "groundedAreaMm2": 4645.875,
+      "unattachedRegions": 101,
+      "unattachedAreaMm2": 48.75,
+      "padSeedGroups": 1
+    },
+    "gridMm": 0.25,
+    "method": "free-space raster with 0.35 mm center margin, cross-layer union by ground pad/via centers; ground seeds are existing ground pads; not actual copper fill"
+  },
+  "analogProjection": {
+    "strictInteriorCrossings": 11,
+    "by": {
+      "GEO_P/REMOTE_LED_GREEN": 1,
+      "GEO_P/REMOTE_LED_BLUE": 1,
+      "GEO_P/CANDIDATE_LOCAL_1_U18_SAO": 1,
+      "GEO_P/CANDIDATE_LOCAL_7_U120_CSB": 1,
+      "GEO_P/CANDIDATE_LOCAL_8_U120_SDO": 1,
+      "GEO_N/TCAx_SDA": 1,
+      "GEO_N/REMOTE_LED_GREEN": 1,
+      "GEO_N/REMOTE_LED_BLUE": 1,
+      "GEO_N/CANDIDATE_LOCAL_1_U18_SAO": 1,
+      "GEO_N/CANDIDATE_LOCAL_7_U120_CSB": 1,
+      "GEO_N/CANDIDATE_LOCAL_8_U120_SDO": 1
+    },
+    "crossings": [
+      {
+        "analog": "GEO_P",
+        "digital": "REMOTE_LED_GREEN",
+        "x": 53.556,
+        "y": 25.75
+      },
+      {
+        "analog": "GEO_P",
+        "digital": "REMOTE_LED_BLUE",
+        "x": 53.25,
+        "y": 27.5
+      },
+      {
+        "analog": "GEO_P",
+        "digital": "CANDIDATE_LOCAL_1_U18_SAO",
+        "x": 38.5,
+        "y": 42.25
+      },
+      {
+        "analog": "GEO_P",
+        "digital": "CANDIDATE_LOCAL_7_U120_CSB",
+        "x": 36.5,
+        "y": 52.75
+      },
+      {
+        "analog": "GEO_P",
+        "digital": "CANDIDATE_LOCAL_8_U120_SDO",
+        "x": 40.75,
+        "y": 65
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "TCAx_SDA",
+        "x": 45.25,
+        "y": 26.25
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "REMOTE_LED_GREEN",
+        "x": 45.25,
+        "y": 26.75
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "REMOTE_LED_BLUE",
+        "x": 45.25,
+        "y": 27.5
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "CANDIDATE_LOCAL_1_U18_SAO",
+        "x": 37.75,
+        "y": 42.25
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "CANDIDATE_LOCAL_7_U120_CSB",
+        "x": 36,
+        "y": 49.25
+      },
+      {
+        "analog": "GEO_N",
+        "digital": "CANDIDATE_LOCAL_8_U120_SDO",
+        "x": 36,
+        "y": 60.25
+      }
+    ],
+    "returnPathProxy": {
+      "samples": 516,
+      "availableGroundRegionSamples": 374,
+      "unattachedSamples": 4,
+      "coveragePercent": 72.48062015503876
+    },
+    "tracksUnchanged": true
+  },
+  "limitations": [
+    "Raster proxy does not check minimum neck width continuously, thermal spokes, cutout clipping, actual zone connectivity or electromagnetic return current",
+    "Stitching vias require successful native zone fill; existing ground tracks retained",
+    "No native netlist parity, ERC, DRC or 3D integration",
+    "RJ45 physical wiring conflict unresolved"
+  ]
+}
