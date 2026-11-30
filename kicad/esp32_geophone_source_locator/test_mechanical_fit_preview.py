@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 171)
+        self.assertEqual(len(self.fps), 172)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -47,7 +47,7 @@ class MechanicalFit(unittest.TestCase):
 
 from copy import deepcopy
 from tempfile import TemporaryDirectory
-from mechanical_clearance_audit import obstruction_list, validate_corridors, parse_footprints, validate_preview, remote_preview_inventory
+from mechanical_clearance_audit import obstruction_list, validate_corridors, parse_footprints, validate_preview, remote_preview_inventory, main_preview_inventory
 
 
 class ClearanceRegression(unittest.TestCase):
@@ -112,8 +112,10 @@ class RepositoryClearance(unittest.TestCase):
 
     def test_recomputed_connector_obstructions(self):
         access = self.study['connectorAccess']
-        self.assertEqual({x['ref'] for x in access}, {'J6','J2006','J3006','J4006','J2','U303','U308'})
+        self.assertEqual({x.get('id', x['ref']) for x in access}, {'J6','J2006','J3006','J4006','J2','U303','U308','U22_UART','U22_NATIVE','J101_USB'})
+        self.assertEqual(len(access), 10)
         items, _ = remote_preview_inventory(self.inventory['components'], self.study['remotes'])
+        items, _ = main_preview_inventory(items, self.study['main'], self.study['battery'])
         validate_corridors(items, access)
 
     def test_all_preview_model_transforms(self):
@@ -125,11 +127,15 @@ class RepositoryClearance(unittest.TestCase):
         remote = self.study['remotes']
         offsets.update({x['reference']: remote['assumedFloorMm'] + (0 if x['reference'].startswith('GEO') else remote['electronicsLiftMm']) for x in items if x['group'].startswith('REMOTE_')})
         _, positions = remote_preview_inventory(items, remote)
+        _, main_positions = main_preview_inventory(items, self.study['main'], self.study['battery'])
+        positions.update(main_positions)
         offsets.update({r:p['z'] for r,p in batteries.items()})
         cases = {}
         for group, data in self.inventory['layout']['mechanicalStudy']['remotes'].items():
             x1,y1,x2,y2 = data['outerBoundsMm']
             cases['CASE_'+group] = (((x1+x2)/2,(y1+y2)/2,0), ((self.study['remotes']['caseModel'],(0,0,0),(1,1,1),(0,0,0)),))
+        panel = self.study['panel']
+        cases[panel['plateRef']] = ((*panel['platePositionMm'],0), ((panel['plateModel'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -171,6 +177,79 @@ class RepositoryClearance(unittest.TestCase):
         remote['positionDeltasMm']['UNKNOWN1'] = [1,0]
         with self.assertRaises(ValueError):
             remote_preview_inventory(self.inventory['components'], remote)
+
+
+    def test_main_perimeter_and_battery_envelopes(self):
+        study = self.study['main']
+        items, positions = main_preview_inventory(self.inventory['components'], study, self.study['battery'])
+        self.assertEqual(len(positions), 40)
+        self.assertEqual(positions['J2'], [281.875,31.635])
+        self.assertEqual(positions['U308'], [58.5,211])
+        self.assertEqual(positions['U22'], [121.5,166.0131])
+        self.assertEqual(positions['J101'], [177.5,207.5])
+        self.assertEqual(positions['U303'], [302,86.5])
+        main = [i for i in items if i['group']=='MAIN']
+        modules = [i for i in main if i['reference'] not in ('BT1','BT2')]
+        batteries = [i for i in main if i['reference'] in ('BT1','BT2')]
+        self.assertEqual(len(modules), 49)
+        def gap(a,b):
+            ax,ay,bx,by=a['envelopeMm']
+            cx,cy,dx,dy=b['envelopeMm']
+            return max(cx-bx,ax-dx,cy-by,ay-dy)
+        x1,y1,x2,y2=study['studyBoundsMm']
+        for a in main:
+            ax,ay,bx,by=a['envelopeMm']
+            self.assertGreaterEqual(ax,x1+3-1e-4)
+            self.assertGreaterEqual(ay,y1+3-1e-4)
+            self.assertLessEqual(bx,x2-3+1e-4)
+            self.assertLessEqual(by,y2-3+1e-4)
+        for i,a in enumerate(modules):
+            for b in modules[i+1:]:
+                self.assertGreaterEqual(gap(a,b),3-1e-4,(a['reference'],b['reference']))
+        for cell in batteries:
+            for module in modules:
+                if module['reference'] != 'U308':
+                    self.assertGreaterEqual(gap(cell,module),-1e-4)
+        self.assertAlmostEqual(gap(*batteries),1.85)
+        self.assertIn('U303',study['finalA1']['excludeAfterIssue51Gates'])
+
+    def test_main_rejects_battery_drift_and_unknown_override(self):
+        study=deepcopy(self.study['main'])
+        battery=deepcopy(self.study['battery'])
+        battery['poses']['BT1']['positionMm'][0]+=1
+        with self.assertRaisesRegex(ValueError,'battery pose mismatch'):
+            main_preview_inventory(self.inventory['components'],study,battery)
+        study['positionsMm']['UNKNOWN']=[0,0]
+        with self.assertRaisesRegex(ValueError,'MAIN layout reference mismatch'):
+            main_preview_inventory(self.inventory['components'],study,self.study['battery'])
+
+    def test_distinct_access_ids_for_shared_owner(self):
+        items=[dict(reference='U22',group='MAIN',envelopeMm=[0,0,10,10])]
+        a=dict(ref='U22',scope='MAIN',boundsMm=[0,10,5,20],intersectsFootprintEnvelopes=[],clearanceStatus='no_planar_component_obstruction_wall_opening_unverified')
+        validate_corridors(items,[dict(a,id='UART'),dict(a,id='NATIVE',boundsMm=[5,10,10,20])])
+        with self.assertRaises(ValueError):
+            validate_corridors(items,[dict(a,id='UART'),dict(a,id='UART')])
+
+
+    def test_candidate_panel_aperture_area_and_height_stack(self):
+        p = self.study['panel']
+        recipe = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))[Path(p['plateModel']).stem]
+        def area(poly):
+            return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(poly,poly[1:]+poly[:1])))/2
+        self.assertEqual(len(p['apertures']),10)
+        self.assertEqual(p['outsideZMm']-p['insideZMm'],2)
+        self.assertAlmostEqual(sum(area(x['poly']) for x in recipe['parts']),p['expectedAreaMm2'],places=2)
+        for part in recipe['parts']:
+            self.assertEqual((part['z'],part['h']),(18.5,2))
+        offsets=p['modelOffsetsMm']
+        self.assertAlmostEqual(p['insideZMm']-(12.78+offsets['U24']),0.5)
+        self.assertAlmostEqual(16+offsets['U306']-p['outsideZMm'],2)
+        self.assertAlmostEqual(16+offsets['SW13'],p['outsideZMm'])
+        self.assertGreaterEqual(p['insideZMm'],2+offsets['SW13'])
+        for ref in ('D201','D202','D203'):
+            self.assertAlmostEqual(11.6+offsets[ref]-p['outsideZMm'],3.6)
+            self.assertLess(4+offsets[ref],p['insideZMm'])
+        self.assertTrue(p['candidateFit']['unverified'])
 
 
 if __name__ == "__main__":

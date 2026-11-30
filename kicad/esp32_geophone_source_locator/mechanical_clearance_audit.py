@@ -39,9 +39,10 @@ def validate_corridors(items, accesses):
     seen = set()
     for access in accesses:
         ref = access['ref']
-        if ref in seen or refs.get(ref) != access['scope']:
+        access_id = access.get('id', ref)
+        if not isinstance(access_id, str) or not access_id or access_id in seen or refs.get(ref) != access['scope']:
             raise ValueError(f'invalid connector owner: {ref}')
-        seen.add(ref)
+        seen.add(access_id)
         actual = obstruction_list(items, access)
         if actual != sorted(access['intersectsFootprintEnvelopes']):
             raise ValueError(f'obstruction mismatch: {ref}')
@@ -152,4 +153,46 @@ def remote_preview_inventory(items, study):
             overrides[ref] = position
     if any(len(refs) != 29 or refs != seen['REMOTE_1'] for refs in seen.values()) or not set(deltas) <= seen['REMOTE_1']:
         raise ValueError('remote layout reference mismatch')
+    return result, overrides
+
+
+def main_preview_inventory(items, study, battery):
+    """Mechanical-only MAIN positions and installed battery projections."""
+    positions = study['positionsMm']
+    fixed = set(study['fixedPanelRefs'])
+    main = {i['reference']: i for i in items if i['group'] == 'MAIN'}
+    cells = battery['poses']
+    if len(main) != 51 or set(cells) != {'BT1', 'BT2'} or set(positions) | fixed | set(cells) != set(main) or set(positions) & fixed or (set(positions) | fixed) & set(cells):
+        raise ValueError('MAIN layout reference mismatch')
+    holder = battery['holderRef']
+    if holder not in positions or set(battery['holderLocalPositionsMm']) != set(cells):
+        raise ValueError('battery holder reference mismatch')
+    overrides, result = {}, []
+    for item in items:
+        ref = item['reference']
+        if item['group'] != 'MAIN':
+            result.append(item)
+            continue
+        x,y = numbers(item['positionMm'], 2)
+        x1,y1,x2,y2 = rectangle(item['envelopeMm'])
+        if ref in cells:
+            p = cells[ref]
+            px,py = numbers(p['positionMm'], 2)
+            hx,hy = numbers(positions[holder], 2)
+            dx,dy = numbers(battery['holderLocalPositionsMm'][ref], 2)
+            if p['angle'] != 90 or not close((px,py), (hx+dx,hy+dy)):
+                raise ValueError(f'battery pose mismatch: {ref}')
+            length,diameter = numbers([battery['lengthMm'], battery['diameterMm']], 2)
+            if length <= 0 or diameter <= 0:
+                raise ValueError('invalid battery dimensions')
+            bounds = [px-length/2,py-diameter/2,px+length/2,py+diameter/2]
+        elif ref in positions:
+            px,py = numbers(positions[ref], 2)
+            dx,dy = px-x,py-y
+            bounds = [x1+dx,y1+dy,x2+dx,y2+dy]
+            overrides[ref] = [px,py]
+        else:
+            px,py = x,y
+            bounds = [x1,y1,x2,y2]
+        result.append(dict(item, positionMm=[px,py], envelopeMm=[round(v,4) for v in bounds]))
     return result, overrides
