@@ -96,3 +96,41 @@ describe('capture spatial integrity', () => {
     }
   });
 });
+
+it('does not mistake 3 mm error on a 31 mm altitude for a common rotation', () => {
+  const evidence=new TagSpatialIntegrity();
+  const before = [[0,0,0],[1,0,0],[0.5,0.031,0]] as const;
+  const after = [[0.03,0,0],[1.03,0,0],[0.53,0.031,0.003]] as const;
+  for (let t=1; t<=5; t++) for (let tagId=0; tagId<3; tagId++) {
+    evidence.observe({tagId,capturedAtMs:t,positionScan:(t<=3 ? before : after)[tagId]});
+  }
+  expect(evidence.commonShift(5)).toBeNull();
+});
+
+it.each(['normal', 'thin', 'rotation', 'translation', 'combined'] as const)(
+  'classifies %s across deterministic noise and bias', mode => {
+    for (let seed = 1; seed <= 24; seed++) {
+      const evidence = new TagSpatialIntegrity();
+      const points = mode === 'thin' ? [[0,0,0],[1,0,0],[0.5,0.031,0]] : [[0,0,0],[1.2,0.24,0],[0.35,0.65,0.1]];
+      const angle = mode === 'rotation' ? 0.14 : mode === 'combined' ? 0.18 : 0;
+      const translation = mode === 'translation' ? 0.24 : mode === 'combined' ? 0.12 : mode === 'thin' ? 0.03 : 0;
+      let random = seed;
+      const noise = () => {
+        random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+        return (random / 2**32 - 0.5) * 0.002;
+      };
+      for (let frame = 1; frame <= 8; frame++) {
+        for (const [tagId, [x,y,z]] of points.entries()) {
+          const position: [number,number,number] = frame <= 4
+            ? [x, y, z]
+            : [x+translation, y*Math.cos(angle)-z*Math.sin(angle),
+              y*Math.sin(angle)+z*Math.cos(angle)+(mode === 'thin' && tagId === 2 ? 0.003 : 0)];
+          evidence.observe({tagId, capturedAtMs:frame*250,
+            positionScan: [position[0]+noise(),position[1]+noise(),position[2]+noise()], cameraPosition: [frame*0.15, 0.1, 0]});
+        }
+        if (frame < 5 || mode === 'normal' || mode === 'thin') expect(evidence.commonShift(frame*250)).toBeNull();
+      }
+      expect(evidence.commonShift(2000) !== null).toBe(mode !== 'normal' && mode !== 'thin');
+    }
+  },
+);

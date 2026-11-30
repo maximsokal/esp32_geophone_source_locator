@@ -3,17 +3,55 @@ import { TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM, triangleHeightMm } from './tagLay
 import { TAG_OBSERVATION_MIN_BASELINE_METERS, type TagObservation, type TagObservationFusion, type TagObservationVector3 } from './tagObservationFusion';
 
 const AGREEMENT_M = TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM / 1000;
+// A repeated pose can carry the same bias. Its measured spread is not a
+// calibration, so allow at least the 3 mm perturbation in the review fixture.
+const POSITION_UNCERTAINTY_FLOOR_M = 0.003;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-const unit = (v: Vec3): Vec3 => { const length = Math.hypot(...v); return [v[0]/length, v[1]/length, v[2]/length]; };
+interface Centre {
+  position: Vec3;
+  uncertainty: number;
+}
 
-function triangleBasis([a, b, c]: readonly Vec3[]): readonly Vec3[] {
-  const x = unit(subtract(b, a));
-  const z = unit(cross(x, subtract(c, a)));
-  return [x, cross(z, x), z];
+/** The turn of any corresponding vector is a lower bound on the rigid turn.
+ * Zero-sum weights cancel translation. Length and coordinate uncertainty give
+ * the direction-error cone, including on a thin triangle's short altitude. */
+function observedTurn(before: readonly Centre[], after: readonly Centre[], weights: readonly number[]): number {
+  const vector = (points: readonly Centre[]) => [0, 1, 2].map(axis =>
+    points.reduce((sum, point, index) => sum + point.position[axis] * weights[index], 0)) as [number, number, number];
+  const radius = (points: readonly Centre[]) => points.reduce((sum, point, index) =>
+    sum + point.uncertainty * Math.abs(weights[index]), 0);
+  const a = vector(before), b = vector(after);
+  const lengthA = Math.hypot(...a), lengthB = Math.hypot(...b);
+  const errorA = radius(before), errorB = radius(after);
+  if (lengthA <= errorA || lengthB <= errorB) return 0;
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (lengthA * lengthB))));
+  return angle - Math.asin(errorA / lengthA) - Math.asin(errorB / lengthB);
+}
+
+function observableRotation(before: readonly Centre[], after: readonly Centre[]): boolean {
+  const sides = [
+    { start: 0, end: 1, opposite: 2 },
+    { start: 1, end: 2, opposite: 0 },
+    { start: 2, end: 0, opposite: 1 },
+  ];
+  for (const { start, end, opposite } of sides) {
+    const edge = subtract(before[end].position, before[start].position);
+    const weights = [0, 0, 0];
+    weights[start] = -1;
+    weights[end] = 1;
+    if (observedTurn(before, after, weights) > RELOCK_ADOPT_MAX_TURN_RAD) return true;
+    // Use the same affine combination in both captures so the altitude
+    // vector rotates with the triangle and preserves the uncertainty bound.
+    const t = dot(subtract(before[opposite].position, before[start].position), edge) / dot(edge, edge);
+    weights[start] = t - 1;
+    weights[end] = -t;
+    weights[opposite] = 1;
+    if (observedTurn(before, after, weights) > RELOCK_ADOPT_MAX_TURN_RAD) return true;
+  }
+  return false;
 }
 
 export function spatiallyAllowedFusion(fusion: TagObservationFusion, excluded: ReadonlySet<number>): TagObservationFusion {
@@ -27,8 +65,8 @@ export function spatiallyAllowedFusion(fusion: TagObservationFusion, excluded: R
 interface TagTrack {
   lastMs: number;
   samples: { position: Vec3; camera?: Vec3 }[];
-  baseline: TagObservationVector3 | null;
-  centre: Vec3 | null;
+  baseline: Centre | null;
+  centre: Centre | null;
   displaced: boolean;
 }
 
@@ -55,9 +93,10 @@ export class TagSpatialIntegrity {
         !samples.every((a) => samples.every((b) => distance(a.position, b.position) <= AGREEMENT_M))) return;
     const centre = [0, 1, 2].map((axis) => samples.reduce((sum, point) => sum + point.position[axis], 0) /
       samples.length) as [number, number, number];
-    const baseline = track.baseline ?? centre;
-    track.baseline = baseline;
-    track.centre = centre;
+    track.centre = { position: centre, uncertainty: Math.max(POSITION_UNCERTAINTY_FLOOR_M,
+      ...samples.map(sample => distance(sample.position, centre))) };
+    track.baseline ??= track.centre;
+    const baseline = track.baseline.position;
     if (track.displaced && track.samples.length >= RELOCK_MIN_OBSERVATIONS &&
         track.samples.every(sample => distance(sample.position, baseline) <= AGREEMENT_M)) track.displaced = false;
     if (distance(centre, baseline) * 1000 <= RELOCK_ADOPT_MAX_SHIFT_MM) return;
@@ -80,7 +119,7 @@ export class TagSpatialIntegrity {
     // locally corroborated centres must pass the same rigid triangle check.
     const candidates = [...this.tags].flatMap(([tagId, track]) => track.centre === null || track.baseline === null ||
       track.lastMs > atMs ? [] : [{ tagId, baseline: track.baseline, centre: track.centre, time: track.lastMs,
-        displacement: subtract(track.centre, track.baseline) }]);
+        displacement: subtract(track.centre.position, track.baseline.position) }]);
     for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
       for (let k = j + 1; k < candidates.length; k++) {
         const triple = [candidates[i], candidates[j], candidates[k]];
@@ -92,14 +131,14 @@ export class TagSpatialIntegrity {
           triple.every(x => triple.every(y => distance(x.displacement, y.displacement) <= AGREEMENT_M));
         if (translates && triple.every(x => atMs - x.time <= RELOCK_TAG_RECENCY_MS)) return result;
         if (![[a,b], [b,c], [c,a]].every(([x, y]) =>
-          Math.abs(distance(x.baseline, y.baseline) - distance(x.centre, y.centre)) * 1000 <= RELOCK_MIN_DISTANCE_TOLERANCE_MM)) continue;
+          Math.abs(distance(x.baseline.position, y.baseline.position) - distance(x.centre.position, y.centre.position)) * 1000 <= RELOCK_MIN_DISTANCE_TOLERANCE_MM)) continue;
         if (translates) return result;
         const before = triple.map(x => x.baseline);
         const after = triple.map(x => x.centre);
-        if (Math.min(triangleHeightMm(before[0], before[1], before[2]), triangleHeightMm(after[0], after[1], after[2])) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
-        const from = triangleBasis(before), to = triangleBasis(after);
-        const angle = Math.acos(Math.max(-1, Math.min(1, (from.reduce((trace, axis, index) => trace + dot(axis, to[index]), 0) - 1) / 2)));
-        if (angle > RELOCK_ADOPT_MAX_TURN_RAD) return result;
+        const [p, q, r] = before.map(point => point.position);
+        const [u, v, w] = after.map(point => point.position);
+        if (Math.min(triangleHeightMm(p, q, r), triangleHeightMm(u, v, w)) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
+        if (observableRotation(before, after)) return result;
       }
     }
     return null;

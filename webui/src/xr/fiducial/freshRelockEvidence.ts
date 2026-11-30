@@ -10,9 +10,9 @@ export function freshRelockAnchors(diverse: TagObservationFusion, temporal: TagO
     const id = anchor.tagId as keyof TagObservationFusion['byTagId'];
     const position = diverse.byTagId[id];
     const recent = temporal.byTagId[id];
-    if (position === undefined || position.frameJump || recent?.frameJump) return [];
+    if (position === undefined || position.frameJump) return [];
     const agreement = recent === undefined ? Infinity : Math.hypot(...recent.positionScan.map((value, axis) => value - position.positionScan[axis]), recent.spreadM) * 1000;
-    const corroborated = recent !== undefined && recent.inlierCount >= RELOCK_MIN_OBSERVATIONS &&
+    const corroborated = recent !== undefined && !recent.frameJump && recent.inlierCount >= RELOCK_MIN_OBSERVATIONS &&
       recent.independentViewCount >= RELOCK_MIN_VIEWS && position.independentViewCount >= RELOCK_MIN_VIEWS &&
       agreement <= TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM;
     return [{

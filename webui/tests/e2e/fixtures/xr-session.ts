@@ -10,6 +10,10 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let session = null;
     let requests = 0;
     let dy = 0;
+    let depthReads = 0;
+    let depthSubmissions = 0;
+    let holdDetector = false;
+    let heldDetectorResult = null;
     const tags = ${JSON.stringify(tags ?? null)};
     const taggedViews = new Map();
     const cameraBinding = tags === null ? undefined : class {
@@ -28,6 +32,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
       // pose estimation, depth fusion, and the rest of the app are production.
       const postMessage = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (message, transfers) {
+        if (message.type === 'frame' && message.context) depthSubmissions++;
         if (message.type !== 'detect') return postMessage.call(this, message, transfers);
         const view = taggedViews.get(message.capturedAtMs);
         if (view === undefined) throw new Error('No XR view for the captured tag image');
@@ -38,9 +43,11 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
             (1 - (y + dy * size / 2) / -z) / 2,
           ]),
         }));
-        queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: {
+        const deliver = () => this.dispatchEvent(new MessageEvent('message', { data: {
           type: 'result', requestId: message.requestId, epoch: message.epoch, detections, pass: 'full',
-        } })));
+        } }));
+        if (holdDetector) heldDetectorResult = deliver;
+        else queueMicrotask(deliver);
       };
     }
     const hasGesture = () => window.event?.type === 'click' && window.event?.isTrusted === true;
@@ -63,6 +70,14 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         state: () => ({ requests, active: session?.active === true }),
         end: () => session?.end(),
         hasCapture: () => (session?.rafRequests ?? 0) > 0,
+        holdDetector: () => { holdDetector = true; },
+        detectorIsHeld: () => heldDetectorResult !== null,
+        releaseDetector: () => {
+          holdDetector = false;
+          heldDetectorResult?.();
+          heldDetectorResult = null;
+        },
+        depthCounters: () => ({ depthReads, depthSubmissions }),
         setTrackingOffset: (meters) => { dy = meters; },
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;
@@ -77,7 +92,10 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
           taggedViews.set(time, position);
           session.driveNextFrame(time, {
             session, getViewerPose: () => ({ transform, views: [view] }),
-            getDepthInformation: () => ({ width: 64, height: 48, getDepthInMeters: () => 1.5 })
+            getDepthInformation: () => {
+              depthReads++;
+              return { width: 64, height: 48, getDepthInMeters: () => 1.5 };
+            }
           });
         }
       }

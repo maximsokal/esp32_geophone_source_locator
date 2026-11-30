@@ -186,17 +186,25 @@ export function XrRuntimePanel({
   const availableRelockBase = assessRelockBase(getRelockBase?.() ?? null, baseScanFrameId);
   const continueAvailable = relockBaseStatus === 'ready' && availableRelockBase.status === 'ready';
   const freshEvidence = useRef<RelockObservations | null>(null);
-  const lastFreshFusion = useRef<TagObservationFusion | null>(null);
-  const freshAnchors = useRef<TagSensorAnchor[]>([]);
-  const freshFinishAnchors = useRef<TagSensorAnchor[] | null>(null);
   const spatialEvidence = useRef<TagSpatialIntegrity | null>(null);
+  const corroboratedFreshJumps = useRef(new Set<number>());
   const spatialRejected = useRef(false);
   const [captureRejected,setCaptureRejected] = useState<'xr.capture.spatial_shift' | 'xr.capture.tag_timeout' | null>(null);
   const excludedTagIds = (...fusions: (TagObservationFusion | null)[]) => new Set([
     ...spatialEvidence.current?.excludedTagIds() ?? [],
+    ...corroboratedFreshJumps.current,
     ...fusions.flatMap(fusion => fusion === null ? [] : frameJumpTagIds(fusion)),
   ]);
   const allowedFusion = (fusion: TagObservationFusion, excluded: ReadonlySet<number> = excludedTagIds(fusion)) => spatiallyAllowedFusion(fusion, excluded);
+  const spatialTags = (diverse: TagObservationFusion, relock: TagObservationFusion | null) => {
+    const fresh = freshEvidence.current;
+    const temporal = fresh?.fuse() ?? null;
+    if (fresh !== null && temporal !== null) {
+      for (const id of fresh.corroboratedJumpIds(temporal)) corroboratedFreshJumps.current.add(id);
+    }
+    const excluded = excludedTagIds(diverse, relock);
+    return { fusion: allowedFusion(diverse, excluded), excluded, temporal };
+  };
   const freshKey = useRef('');
   const [freshReadiness, setFreshReadiness] = useState(() => assessFreshRelock([]));
   const relockBaseCountRef = useRef(0);
@@ -215,9 +223,7 @@ export function XrRuntimePanel({
     relockDecisionKey.current = '';
     const continuing = scanIntentRef.current === 'continue';
     freshEvidence.current = continuing ? null : new RelockObservations();
-    lastFreshFusion.current = null;
-    freshAnchors.current = [];
-    freshFinishAnchors.current = null;
+    corroboratedFreshJumps.current.clear();
     freshKey.current = '';
     setFreshReadiness(assessFreshRelock([]));
     if (!continuing) return;
@@ -299,10 +305,7 @@ export function XrRuntimePanel({
     if (!runtimeState.originReset || relockReset.current) return;
     relockReset.current = true;
     if (!relockArmedRef.current) {
-      freshEvidence.current?.discardEvidence();
-      freshAnchors.current = [];
-      freshFinishAnchors.current = null;
-      setFreshReadiness(assessFreshRelock([]));
+      // Fresh can keep the pre-reset epoch: the runtime stops sampling at reset.
       return;
     }
     tagObservationsRef.current.clear();
@@ -316,6 +319,7 @@ export function XrRuntimePanel({
   const tagGeometryRef=useRef<{objectId:string;sessionId:string;geometry:LocalizationSessionGeometry;geometryComputedAtMs:number}|null>(null);const tagObservationsRef=useRef(new TagObservationStore());const tagClientRef=useRef<TagDetectorClient|null>(null);const tagFramesUnsubscribeRef=useRef<(()=>void)|null>(null);const tagTaskRef=useRef<Promise<boolean>|null>(null);const tagModeActiveRef=useRef(false);const tagAcceptPendingRef=useRef(false);const tagStopRef=useRef<(options?:{discard?:boolean;acceptPending?:boolean;finalFusion?:TagObservationFusion})=>Promise<RegistrationArtifact|null>>(async()=>null);const tagGeometryEpoch=useRef(0);const tagLiveRef=useRef(new LiveTagTracker());const tagManualOffRef=useRef(false);const tagStatsRef=useRef({frames:0,busy:0,detections:0,poses:0,posesRejected:0,decodeMs:[] as number[],workerMs:[] as number[],fullPasses:0,coarsePasses:0,lastLogMs:0,answered:0,failures:0,lastFailureLogMs:0,loggedActivity:0});const tagConfirmedKeyRef=useRef('');const tagPoseLoggedRef=useRef<Record<number,number>>({});
   const scanIntentRef=useRef<ScanStartIntent>(scanIntent);const baseScanFrameIdRef=useRef<string|null>(baseScanFrameId);baseScanFrameIdRef.current=baseScanFrameId;
   const onTagRegistrationResultRef=useRef(onTagRegistrationResult);const onTagAnchorsRef=useRef(onTagAnchors);onTagAnchorsRef.current=onTagAnchors;const sessionTagResultRef=useRef<RegistrationArtifact|null>(null);const tagSessionToken=useRef(0);
+  const lastTagRequest = useRef<{ generation: number; capturedAtMs: number; verdict: 'pending' | 'verified' | 'failed' } | null>(null);
   const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const geometryGeneration = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const[staleRegistrationReason,setStaleRegistrationReason]=useState<RegistrationInapplicableReason|null>(null);
@@ -338,6 +342,7 @@ export function XrRuntimePanel({
       const generation = runtime.getLifecycleGeneration();
       if (captureOwner.current?.runtime !== runtime || captureOwner.current.generation !== generation) {
         captureOwner.current = {runtime,generation};
+        lastTagRequest.current = null;
         spatialEvidence.current = new TagSpatialIntegrity();
         spatialRejected.current = false;
         setCaptureRejected(null);
@@ -386,20 +391,20 @@ export function XrRuntimePanel({
       const candidate = relockCandidate.current;
       const neverLocked=relockArmedRef.current&&held===null;
       const reset = relockReset.current || runtimeState.originReset;
-      const lockedForMerge=finishWithoutMerge.current || reset ? null : held;
       const finished=finishedRaw;
+      const evidence = relockEvidence.current;
+      const fresh = freshEvidence.current;
+      const rawRelock = evidence?.fuse() ?? null;
+      const finalTags = finished ? spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}), rawRelock) : null;
+      const excluded = finalTags?.excluded ?? excludedTagIds(rawRelock);
+      const finalFusion = finalTags?.fusion;
+      const lockedForMerge=finishWithoutMerge.current || reset || held?.usedTagIds.some(id => excluded.has(id)) ? null : held;
       const relockSummary: RelockSummary | null = scanIntentRef.current === 'continue' ? {
         baseTags: relockBaseCountRef.current, found: lockedForMerge?.usedTagIds.length ?? (relockRejection.current === null ? candidate?.found ?? 0 : 0), needed: RELOCK_MIN_TAGS,
         reason: reset ? 'origin_reset' : lockedForMerge !== null ? null : relockRejection.current ?? candidate?.reason ?? 'need_more_tags',
         ...(lockedForMerge === null ? {} : { supportTagIds: lockedForMerge.usedTagIds }),
         ...(candidate === null ? {} : { lastCandidate: { foundTagIds: candidate.foundTagIds, usedTagIds: candidate.usedTagIds, reason: candidate.reason } }),
       } : null;
-      const evidence = relockEvidence.current;
-      const fresh = freshEvidence.current;
-      const rawRelock = evidence?.fuse() ?? null;
-      const rawFinal = finished ? fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}) : null;
-      const excluded = excludedTagIds(rawRelock, rawFinal);
-      const finalFusion = rawFinal === null ? undefined : allowedFusion(rawFinal, excluded);
       if (evidence !== null && rawRelock !== null) {
         const fusion = allowedFusion(rawRelock, excluded);
         const used = lockedForMerge?.usedTagIds ?? [];
@@ -410,11 +415,8 @@ export function XrRuntimePanel({
       disarmRelock();
       let finishedFreshAnchors: TagSensorAnchor[] | null = null;
       if (finalFusion !== undefined) {
-        const supplemental = freshFinishAnchors.current ?? freshAnchors.current;
-        const anchors = tagSensorAnchorsFromFusion(finalFusion).map((anchor) => {
-          const evidence = supplemental.find(({ tagId, positionScan }) => tagId === anchor.tagId && positionScan.every((value, axis) => value === anchor.positionScan[axis]));
-          return evidence === undefined ? anchor : { ...anchor, observationCount: evidence.observationCount, spreadM: evidence.spreadM };
-        });
+        const temporal = finalTags?.temporal ?? null;
+        const anchors = temporal === null ? tagSensorAnchorsFromFusion(finalFusion) : freshRelockAnchors(finalFusion, allowedFusion(temporal, excluded));
         if (excluded.size === 0) onTagAnchorsRef.current?.(anchors);
         else onTagAnchorsRef.current?.(anchors, [...excluded]);
         if (scanIntentRef.current === 'fresh') finishedFreshAnchors = anchors;
@@ -428,7 +430,7 @@ export function XrRuntimePanel({
           const ids = readiness.tags.map(({ tagId }) => tagId);
           clientDiagnostics.info('XR_FRESH_RELOCK_FINAL', {
             status: readiness.status, heightMm: readiness.heightMm, eligible: ids, suggested: readiness.suggestedTagIds,
-          tags: fresh !== null && lastFreshFusion.current !== null ? fresh.report(allowedFusion(lastFreshFusion.current, excluded), ids).map((tag) => ({ ...tag, diverseRetained: tagObservationsRef.current.retainedCountForTag(tag.id) })) : undefined,
+            tags: fresh !== null && finalTags?.temporal != null ? fresh.report(finalTags.temporal, ids).map((tag) => ({ ...tag, diverseRetained: tagObservationsRef.current.retainedCountForTag(tag.id) })) : undefined,
           });
         } catch (error) {
           clientDiagnostics.warn('XR_FRESH_RELOCK_DIAGNOSTICS_FAILED', error);
@@ -473,7 +475,7 @@ export function XrRuntimePanel({
     if(options.discard!==true)logTagStats(performance.now(),true);
     tagClientRef.current?.dispose();tagClientRef.current=null;
     if(!tagMountedRef.current||options.discard===true)return null;
-    const fusion=options.finalFusion??allowedFusion(fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}));
+    const fusion=options.finalFusion??spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}),relockEvidence.current?.fuse()??null).fusion;
     tagObservationsRef.current.recordOutliers(fusion.rejectedCount);setTagFusion(fusion);tagLiveRef.current.setConfirmed(confirmedTagIds(fusion));
     const bound=tagGeometryRef.current;
     /* Live recognition needs no recording. Registration does: without frozen geometry for this scan target the observations are kept in memory only, and that is not an operator-facing error. */
@@ -514,9 +516,17 @@ export function XrRuntimePanel({
       logTagStats(performance.now());
       if(client.busy){stats.busy+=1;return;}
       const decodeStartedMs=performance.now();stats.frames+=1;
+      const request: NonNullable<typeof lastTagRequest.current> = {
+        generation: runtime.getLifecycleGeneration(), capturedAtMs: frame.capturedAtMs, verdict: 'pending',
+      };
+      lastTagRequest.current = request;
+      const ownsRequest = () => lastTagRequest.current === request &&
+        runtime.getLifecycleGeneration() === request.generation && tagSessionToken.current === token;
       // The capture marks its fresh RGBA buffer as owned; detect transfers that buffer to the worker.
       const task=client.detect(frame).then((detected)=>{
-        if(detected===null||(!tagModeActiveRef.current&&!tagAcceptPendingRef.current)||tagSessionToken.current!==token||!tagMountedRef.current||spatialRejected.current||runtime.getState().originReset)return false;
+        if(detected===null||detected.capturedAtMs!==request.capturedAtMs||(!tagModeActiveRef.current&&!tagAcceptPendingRef.current)||!ownsRequest()||!tagMountedRef.current||spatialRejected.current)return false;
+        // A reset already stopped capture; its disposition is handled by the reset path.
+        if(runtime.getState().originReset)return true;
         const nowMs=performance.now();stats.answered+=1;stats.decodeMs.push(nowMs-decodeStartedMs);runtime.reportTagDecode(nowMs-decodeStartedMs);if(stats.decodeMs.length>120)stats.decodeMs.shift();
         if(detected.workerMs!==undefined){stats.workerMs.push(detected.workerMs);if(stats.workerMs.length>120)stats.workerMs.shift();}if(detected.pass==='full')stats.fullPasses+=1;else if(detected.pass==='coarse')stats.coarsePasses+=1;
         for(const detection of detected.detections){
@@ -529,7 +539,7 @@ export function XrRuntimePanel({
           const observation: TagObservation | null = pose.ok ? {tagId:detection.tagId,positionScan:pose.positionScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward} : null;
           if (!relockReset.current && !runtime.getState().originReset && !finishWithoutMerge.current) {
             relockEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
-            if (freshFinishAnchors.current === null) freshEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
+            freshEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
           }
           if(observation!==null){
             stats.poses+=1;
@@ -553,14 +563,10 @@ export function XrRuntimePanel({
         const rawFusion=fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3});
         const rawRelock = relockEvidence.current?.fuse() ?? null;
         const fresh = freshEvidence.current;
-        const temporal = fresh !== null && !relockReset.current && freshFinishAnchors.current === null ? fresh.fuse() : null;
-        if (temporal !== null) lastFreshFusion.current = temporal;
-        const excluded = excludedTagIds(rawFusion, rawRelock);
-        const fusion = allowedFusion(rawFusion, excluded);
+        const { fusion, excluded, temporal } = spatialTags(rawFusion, rawRelock);
         if(rawRelock !== null)updateRelock(rawRelock, excluded);
         if (fresh !== null && temporal !== null) {
-          freshAnchors.current = freshRelockAnchors(fusion, allowedFusion(temporal, excluded));
-          const readiness = assessFreshRelock(freshAnchors.current);
+          const readiness = assessFreshRelock(freshRelockAnchors(fusion, allowedFusion(temporal, excluded)));
           const key = JSON.stringify([readiness.status, readiness.tags.map(({ tagId }) => tagId), readiness.suggestedTagIds]);
           if (freshKey.current !== key) {
             freshKey.current = key;
@@ -572,12 +578,15 @@ export function XrRuntimePanel({
         const confirmedKey=`${confirmedNow.join(',')}|${frameJumpTagIds(rawFusion).join(',')}`;if(confirmedKey!==tagConfirmedKeyRef.current){tagConfirmedKeyRef.current=confirmedKey;setTagFusion(rawFusion);}
         return true;
       }).catch((reason)=>{
-        if(!tagModeActiveRef.current||tagSessionToken.current!==token)return false;                /* the rejection a stop causes is not a failure */
+        if(!tagModeActiveRef.current||!ownsRequest())return false;                /* the rejection a stop causes is not a failure */
         const message=reason instanceof Error?reason.message:String(reason);
         stats.failures+=1;const nowMs=performance.now();
         if(nowMs-stats.lastFailureLogMs>=5000){stats.lastFailureLogMs=nowMs;clientDiagnostics.warn('XR_TAG_DECODE_FAILED',{error:message.slice(0,200),failures:stats.failures,frames:stats.frames});}
         setTagModeError(`AprilTag detection failed: ${message}`);
         return false;
+      }).then(verified => {
+        if (ownsRequest()) request.verdict = verified ? 'verified' : 'failed';
+        return verified;
       });
       tagTaskRef.current=task;void task.finally(()=>{if(tagTaskRef.current===task)tagTaskRef.current=null;});
     });
@@ -720,36 +729,35 @@ export function XrRuntimePanel({
   const acceptedRelockTags = heldRelock ? relockMarkers.confirmed : relock?.foundTagIds ?? [];
   const relockTargets = relockBaseRef.current.filter(({tagId}) => !acceptedRelockTags.includes(tagId)).map(({tagId}) => tagNodeForId(tagId));
   const relockCoaching = relockNeeds.find(({reason}) => reason === 'pose_rejected') ?? relockNeeds[0];
-  const finishingCapture = useRef(false);
+  const finishingCapture = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const finishScan = async (): Promise<void> => {
-    if (finishingCapture.current || spatialRejected.current) return;
-    finishingCapture.current = true;
+    const generation = runtime.getLifecycleGeneration();
+    if (spatialRejected.current || runtime.getState().phase !== 'running' ||
+        (finishingCapture.current?.runtime === runtime && finishingCapture.current.generation === generation)) return;
+    const owner = { runtime, generation };
+    finishingCapture.current = owner;
     try {
-      const generation = runtime.getLifecycleGeneration();
+      runtime.freezeCaptureForFinish();
       finishWithoutMerge.current = continuing && (relockHeld.current === null || relockReset.current || runtime.getState().originReset);
-      const pending = tagTaskRef.current;
-      if (pending !== null) {
-        runtime.setTagCaptureEnabled(false);
-        const finalized = await boundedWait(pending, TAG_FINALIZE_WINDOW_MS);
-        if (!finalized && !spatialRejected.current && runtime.getLifecycleGeneration() === generation) {
-          spatialRejected.current = true;
-          tagSessionToken.current += 1;
-          setCaptureRejected('xr.capture.tag_timeout');
-          clientDiagnostics.warn('XR_TAG_FINALIZE_TIMEOUT', { generation });
-          runtime.discardUnstableCapture();
-          return;
-        }
+      const request = lastTagRequest.current?.generation === generation ? lastTagRequest.current : null;
+      const pending = request?.verdict === 'pending' ? tagTaskRef.current : null;
+      const verified = pending === null ? request?.verdict === 'verified' : await boundedWait(pending, TAG_FINALIZE_WINDOW_MS);
+      if (!tagMountedRef.current || spatialRejected.current || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running') return;
+      if (request !== null && !verified) {
+        spatialRejected.current = true;
+        tagSessionToken.current += 1;
+        setCaptureRejected('xr.capture.tag_timeout');
+        clientDiagnostics.warn('XR_TAG_FINALIZE_UNVERIFIED', { generation, capturedAtMs: request.capturedAtMs, verdict: request.verdict });
+        runtime.discardUnstableCapture();
+        return;
       }
-      if (spatialRejected.current || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running') return;
-      if (!continuing) freshFinishAnchors.current = freshAnchors.current;
       await runtime.stop();
-      if (runtime.getState().phase === 'running') {
+      if (tagMountedRef.current && runtime.getLifecycleGeneration() === generation && runtime.getState().phase === 'running') {
         finishWithoutMerge.current = false;
-        freshFinishAnchors.current = null;
         if (tagModeActiveRef.current) runtime.setTagCaptureEnabled(true);
       }
     } finally {
-      finishingCapture.current = false;
+      if (finishingCapture.current === owner) finishingCapture.current = null;
     }
   };
 

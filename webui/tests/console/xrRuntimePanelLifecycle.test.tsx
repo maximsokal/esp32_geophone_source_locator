@@ -33,6 +33,7 @@ vi.mock('../../src/xr/webxrRuntime',()=>({
     referenceOverlay:any=null;overlayCalls:any[]=[];setReferenceOverlay=(overlay:any)=>{this.referenceOverlay=overlay;this.overlayCalls.push(overlay);};
     start=async()=>{this.generation+=1;this.publish('starting');};
     stop=async()=>{this.publish('stopping');this.generation+=1;this.publish('ended',{pointCount:1});};
+    freezeCaptureForFinish=vi.fn();
     discardUnstableCapture=vi.fn(()=>this.setPhase('error'));
     dispose=async()=>{this.disposed+=1;};
   },
@@ -72,6 +73,7 @@ import { LocaleProvider, translate } from '../../src/i18n';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
+import { RelockObservations } from '../../src/xr/fiducial/relockObservations';
 import * as relocalization from '../../src/xr/fiducial/continuationRelocalization';
 import { deferred, FakeXrSession } from '../xr/support/xrFakes';
 import { ScanLaunch } from '../../src/xr/scanLaunch';
@@ -1317,5 +1319,109 @@ describe('tag-locked Continue (issue #45)',()=>{
     const{renderer,runtime}=await startContinue();
     unmount(renderer);
     expect(runtime.depthGateCalls.includes(true)).toBe(false);
+  });
+});
+
+describe('Finish evidence boundary (#45)', () => {
+  it('speaks the same admissibility verdict in Fresh readiness and final anchors', async () => {
+    const anchors = vi.fn();
+    const renderer = await mountPanel({onTagAnchors: anchors});
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker = panelHarness.workers[0];
+    for (const [tagId, x, z] of [[0, 1, 0], [1, 2, 0], [2, 1, 1]]) {
+      for (let i=0; i<5; i++) {
+        runtime.emitTagFrame(tagFrame(100 + tagId*20 + i, [i*0.2,0,0]));
+        await act(async () => { emitTagDetection(worker,{tagId,positionX:x,positionZ:z}); await settleReact(); });
+      }
+    }
+    expect(renderer.root.findByProps({'data-fresh-relock':'ready'})).toBeDefined();
+    const temporal = vi.spyOn(RelockObservations.prototype,'fuse');
+    const diverse = vi.spyOn(tagObservationFusion,'fuseTagObservations');
+    for (let i=0; i<4; i++) {
+      runtime.emitTagFrame(tagFrame(200+i,[5,0,0]));
+      await act(async () => { emitTagDetection(worker,{tagId:2,positionX:4,positionZ:1}); await settleReact(); });
+    }
+    const recentTag = temporal.mock.results.at(-1)?.value.byTagId[2];
+    const diverseTag = diverse.mock.results.findLast((_,i)=>diverse.mock.calls[i][1]?.minObservations===5)?.value.byTagId[2];
+    expect(recentTag?.frameJump).toBe(true);
+    expect(diverseTag?.frameJump).toBe(false);
+    const status = renderer.root.findAll(node=>node.props['data-fresh-relock']!==undefined)[0].props['data-fresh-relock'];
+    const finish = renderer.root.findByProps({className:'xr-finish-button'});
+    await act(async () => { finish.props.onClick(); await settleReact(); });
+    const delivered = anchors.mock.lastCall![0].map((tag: {tagId:number})=>tag.tagId);
+    expect({status, delivered}).toEqual({status:'ready', delivered:[0,1,2]});
+    temporal.mockRestore();
+    diverse.mockRestore();
+  });
+  it.each(['complete', 'unmount', 'interrupt'])('freezes once for two Finish taps before %s', async ending => {
+    const ready = vi.fn();
+    const renderer = await mountPanel({onPointCloudReady: ready});
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker = panelHarness.workers[0];
+    const stop = vi.spyOn(runtime, 'stop');
+    runtime.emitTagFrame(tagFrame(301));
+    act(() => {
+      const click = renderer.root.findByProps({className:'xr-finish-button'}).props.onClick;
+      click();
+      click();
+      expect(runtime.freezeCaptureForFinish).toHaveBeenCalledOnce();
+      expect(stop).not.toHaveBeenCalled();
+      if (ending === 'interrupt') runtime.setPhase('interrupted');
+    });
+    if (ending === 'unmount') unmount(renderer);
+    await act(async () => {
+      emitTagDetection(worker);
+      await settleReact();
+    });
+    expect(stop).toHaveBeenCalledTimes(ending === 'complete' ? 1 : 0);
+    expect(ready.mock.calls.filter(([cloud]) => cloud !== null)).toHaveLength(ending === 'complete' ? 1 : 0);
+  });
+  it('ignores an old detector failure after a new capture generation starts', async () => {
+    const ready = vi.fn();
+    const renderer = await mountPanel({onPointCloudReady: ready});
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const obsolete = panelHarness.workers[0];
+    runtime.emitTagFrame(tagFrame(301));
+    await act(async () => { runtime.setPhase('interrupted'); await settleReact(); });
+    await startGeometry(runtime);
+    const worker = panelHarness.workers.at(-1);
+    await act(async () => {
+      obsolete.emit('error',{});
+      runtime.emitTagFrame(tagFrame(1));
+      emitTagDetection(worker);
+      await settleReact();
+      renderer.root.findByProps({className:'xr-finish-button'}).props.onClick();
+      await settleReact();
+    });
+    expect(ready.mock.calls.filter(([cloud])=>cloud!==null)).toHaveLength(1);
+    expect(runtime.discardUnstableCapture).not.toHaveBeenCalled();
+  });
+  it.each(['pending timeout','worker error during Finish','settled worker error','no request','settled valid result','recovered with newer frame'])('records Finish outcome for %s', async mode => {
+    vi.useFakeTimers();
+    try {
+      const ready=vi.fn();
+      const renderer=await mountPanel({onPointCloudReady:ready});
+      const runtime=panelHarness.runtimes[0];
+      await startGeometry(runtime);
+      if(mode!=='no request') runtime.emitTagFrame(tagFrame());
+      if(mode==='settled worker error'||mode==='recovered with newer frame') await act(async()=>{panelHarness.workers[0].emit('error',{});await settleReact();});
+      if(mode==='recovered with newer frame') await act(async()=>{
+        runtime.emitTagFrame(tagFrame(200));
+        emitTagDetection(panelHarness.workers.at(-1));
+        await settleReact();
+      });
+      if(mode==='settled valid result') await act(async()=>{emitTagDetection(panelHarness.workers[0]);await settleReact();});
+      await act(async()=>{
+        renderer.root.findByProps({className:'xr-finish-button'}).props.onClick();
+        if(mode==='worker error during Finish') panelHarness.workers[0].emit('error',{});
+        await vi.advanceTimersByTimeAsync(3001);
+        await settleReact();
+      });
+      const published=ready.mock.calls.some(([cloud])=>cloud!==null);
+      expect(published).toBe(mode==='no request'||mode==='settled valid result'||mode==='recovered with newer frame');
+    } finally {vi.useRealTimers();}
   });
 });

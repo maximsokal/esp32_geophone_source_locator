@@ -1,5 +1,5 @@
 import { RELOCK_MIN_OBSERVATIONS, RELOCK_MIN_VIEWS, RELOCK_TAG_RECENCY_MS, type RelockBaseTag } from './continuationRelocalization';
-import { fuseTagObservations, type TagObservation, type TagObservationFusion } from './tagObservationFusion';
+import { clusterTagPositions, fuseTagObservations, TAG_OBSERVATION_MIN_BASELINE_METERS, type TagObservation, type TagObservationFusion } from './tagObservationFusion';
 
 const MAX_SIGHTINGS_PER_TAG = 48;
 
@@ -56,6 +56,21 @@ export class RelockObservations {
     return fuseTagObservations([...this.tags.values()].flatMap((tag) => tag.samples), {
       minObservations: RELOCK_MIN_OBSERVATIONS, minIndependentViews: RELOCK_MIN_VIEWS,
     });
+  }
+
+  /** A repeated same-view pose alone cannot make the diverse estimate inadmissible. */
+  corroboratedJumpIds(fusion: TagObservationFusion): number[] {
+    const ids: number[] = [];
+    for (const [id, { samples }] of this.tags) {
+      if (!fusion.byTagId[id as keyof TagObservationFusion['byTagId']]?.frameJump) continue;
+      const clusters = clusterTagPositions(samples.map(sample => sample.positionScan));
+      const hasIndependentViews = (cluster: number[]) => cluster.some(first => cluster.some(second => {
+        const a = samples[first].cameraPosition, b = samples[second].cameraPosition;
+        return a !== undefined && b !== undefined && Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]) >= TAG_OBSERVATION_MIN_BASELINE_METERS;
+      }));
+      if (clusters.filter(hasIndependentViews).length >= 2) ids.push(id);
+    }
+    return ids;
   }
 
   report(fusion: TagObservationFusion, acceptedIds: readonly number[], usedIds: readonly number[] = []) {

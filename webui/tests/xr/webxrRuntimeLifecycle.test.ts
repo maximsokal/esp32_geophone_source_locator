@@ -492,6 +492,60 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     expect(session.liveFrameCallbacks).toBe(0);expect(wakeLock.liveSentinels.size).toBe(0);expect(session.endCalls).toBe(2);
   });
 
+  it.each(['cancel', 'XR ends'])('keeps an unverified frozen capture unpublished when %s', async action => {
+    const session = new FakeXrSession();
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    runtime.freezeCaptureForFinish();
+    session.driveNextFrame(16, evidenceFrame(session));
+    if (action === 'cancel') await runtime.detach();
+    else session.interrupt();
+    await runtime.stop();
+    expect(runtime.getState().phase).toBe(action === 'cancel' ? 'idle' : 'interrupted');
+    expect(() => runtime.getPointCloudSnapshot()).toThrow('only available after Finish');
+    expect(session.liveFrameCallbacks).toBe(0);
+  });
+
+  it('does not publish when the worker drain fails and lets Finish retry', async () => {
+    const session = new FakeXrSession();
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    const internal = runtime as unknown as { pointCloud: object; takeFinalSnapshot: () => Promise<ReturnType<typeof runtime.getPointCloudSnapshot> | null> };
+    const snapshot = runtime.getPointCloudSnapshot();
+    Object.defineProperty(internal.pointCloud, 'mode', { value: 'worker', configurable: true });
+    const drain = vi.spyOn(internal, 'takeFinalSnapshot').mockResolvedValueOnce(null).mockResolvedValueOnce(snapshot);
+    runtime.freezeCaptureForFinish();
+    await runtime.stop();
+    expect(runtime.getState()).toMatchObject({phase:'running',error:expect.stringContaining('depth fusion did not answer')});
+    expect(session.endCalls).toBe(0);
+    runtime.freezeCaptureForFinish();
+    await runtime.stop();
+    expect(runtime.getState().phase).toBe('ended');
+    expect(runtime.getPointCloudSnapshot()).toBe(snapshot);
+    expect(drain).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a drained snapshot when recovery lost frames accepted before the freeze', async () => {
+    const session = new FakeXrSession();
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    const internal = runtime as unknown as {pointCloud: object; takeFinalSnapshot: () => Promise<unknown>; fusionLostFrames: number};
+    const snapshot = runtime.getPointCloudSnapshot();
+    Object.defineProperty(internal.pointCloud, 'mode', { value: 'worker', configurable: true });
+    vi.spyOn(internal, 'takeFinalSnapshot').mockImplementation(async () => {
+      internal.fusionLostFrames += 1;
+      return snapshot;
+    });
+    runtime.freezeCaptureForFinish();
+    await runtime.stop();
+    await until(() => runtime.getState().phase === 'error');
+    expect(runtime.getState().error).toContain('depth-finalization-loss');
+    expect(() => runtime.getPointCloudSnapshot()).toThrow('only available after Finish');
+  });
+
   it('freezes the evidence epoch at Finish while RAF rendering continues until XR end',async()=>{
     const info=vi.spyOn(clientDiagnostics,'info');
     const run=async(endFrames:number)=>{

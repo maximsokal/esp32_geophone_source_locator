@@ -221,6 +221,43 @@ test('prepared Workflow Fresh saves measured sensors on one tap and discards a s
   await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
 });
 
+test('Finish freezes depth before waiting for the last detector frame', async ({ page, api }) => {
+  const positions = [[0.08, 0.12, -1.5], [-0.38, 0.18, -1.55], [0.42, -0.15, -1.45]] as const;
+  await page.route('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm',
+    route => route.fulfill({ contentType: 'text/javascript', body: 'export {};' }));
+  await installJourneyXr(page, 'alpha-blend', true, undefined, positions.map((position, id) => ({ position, size: tagSizeMmForId(id) / 1000 })));
+  const device = scanDevice(api);
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
+    json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
+  }));
+  type Controls = {
+    holdDetector(): void; detectorIsHeld(): boolean; releaseDetector(): void;
+    depthCounters(): {depthReads: number; depthSubmissions: number};
+  };
+  const control = <K extends keyof Controls>(action: K) => page.evaluate(name =>
+    (window as unknown as {__journeyXr: Controls}).__journeyXr[name]() as ReturnType<Controls[K]>, action);
+  await page.goto('/');
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect(page.locator('.xr-finish-button')).toBeEnabled();
+  await driveFrames(page, 0, 36);
+  await control('holdDetector');
+  await driveFrames(page, 36, 10);
+  expect(await control('detectorIsHeld')).toBe(true);
+  const before = await control('depthCounters');
+  expect(before.depthSubmissions).toBeGreaterThan(0);
+  await page.locator('.xr-finish-button').click();
+  await driveFrames(page, 46, 10);
+  const after = await control('depthCounters');
+  expect(device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(0);
+  await control('releaseDetector');
+  await expect.poll(() => device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(1);
+  const archived = decodeScanArtifact(device.uploads.find(upload => upload.kind === 'scan')!.bytes);
+  expect({ after, depth: archived.depthFrameCount, integrated: archived.sampledDepthFrames }).toEqual({
+    after: before, depth: before.depthReads, integrated: before.depthSubmissions,
+  });
+});
+
 for (const locale of ['en', 'uk'] as const) {
   test.describe(`scan paths ${locale}`, () => {
     test.use({ appLocale: locale });
