@@ -222,18 +222,23 @@ export class RuntimeFusion {
    * the caller reports; the scan is not silently replaced by an empty one.
    */
   async finish(depthFrames: number, sampledFrames: number): Promise<FinishResult> {
+    const client = this.client;
+    const generation = client.currentGeneration;
+    const ownsSnapshot = () => this.client === client && client.currentGeneration === generation;
     const attempt = async (): Promise<FinishResult> => {
-      const drain = await this.client.drain();
+      const drain = await client.drain();
+      if (!ownsSnapshot()) throw new Error('obsolete depth snapshot');
       if (!drain.drained) throw new Error(`depth fusion did not finish ${drain.outstandingFrames} accepted frames (${drain.outstandingKeyframes} keyframes) in time`);
-      const snapshot = await this.client.request<ScanPointCloudSnapshot>('snapshot', { depthFrameCount: depthFrames, sampledDepthFrames: sampledFrames });
+      const snapshot = await client.request<ScanPointCloudSnapshot>('snapshot', { depthFrameCount: depthFrames, sampledDepthFrames: sampledFrames });
+      if (!ownsSnapshot()) throw new Error('obsolete depth snapshot');
       return { snapshot, drained: true, outstandingFrames: 0, outstandingKeyframes: 0 };
     };
     try {
       return await attempt();
     } catch (error) {
       /* A worker that stopped answering is replaced (checkpoint + journal) and asked once more; if that is not possible the error stands. */
-      if (!this.client.restart(`finish: ${error instanceof Error ? error.message : String(error)}`)) throw error;
-      this.client.resumeIntake();
+      if (!ownsSnapshot() || !client.restart(`finish: ${error instanceof Error ? error.message : String(error)}`)) throw error;
+      client.resumeIntake();
       return attempt();
     }
   }

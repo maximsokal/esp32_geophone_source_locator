@@ -970,7 +970,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(processed[0][0].worldFromView[12]).toBeCloseTo(0.3);
     if(intent==='continue'&&!shifted) {
       expect(ready.mock.lastCall?.[1]).toMatchObject({relockTransform:null,relock:{reason:'origin_reset'}});
-      expect(anchors).toHaveBeenLastCalledWith([]);
+      expect(anchors).not.toHaveBeenCalled();
     }
     estimate.mockRestore();
   });
@@ -1003,7 +1003,10 @@ describe('tag-locked Continue (issue #45)',()=>{
     await observeGroup(runtime, worker, TAGS, 100, 3);
     expect(hint(renderer, 'aligned')).toHaveLength(1);
     await observeGroup(runtime, worker, [TAGS[1]], 1000, 4, 0.12, true);
-    expect(fit.mock.lastCall?.[1].byTagId[1]).toBeUndefined();
+    expect(runtime.depthGate).toBe(true);
+    const fitted = fit.mock.calls.length;
+    await observeGroup(runtime, worker, TAGS, 20000, 4);
+    expect(fit.mock.calls.length).toBe(fitted);
     expect(hint(renderer, 'aligned')).toHaveLength(0);
     fit.mockRestore();
   });
@@ -1180,9 +1183,9 @@ describe('tag-locked Continue (issue #45)',()=>{
     });
   });
 
-  it('never holds depth back: points are gathered from the first frame; the hint asks for 3 known tags and turns into the aligned status when the third is found (phone run 2026-11-22: a closed gate meant no points at all)',async()=>{
+  it('blocks depth until three known tags produce a lock',async()=>{
     const{renderer,runtime,worker}=await startContinue();
-    expect(runtime.depthGateCalls).toEqual([]);
+    expect(runtime.depthGateCalls).toEqual([true]);
     expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:0}));
     expect(finish(renderer).props['data-finish']).toBe('without-merge');
     await observe(runtime,worker,TAGS[0],1,1);
@@ -1195,7 +1198,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     await observe(runtime,worker,TAGS[1],4,20);
     expect(textOf(hint(renderer,'searching')[0])).toContain(translate('en','xr.relock.find',{needed:3,found:2}));
     await observe(runtime,worker,TAGS[2],4,30);
-    expect(runtime.depthGateCalls).toEqual([]);
+    expect(runtime.depthGateCalls).toEqual([true,false]);
     expect(hint(renderer,'searching')).toHaveLength(0);
     await act(async()=>{(globalThis as any).__runPanelTimeouts();await settleReact();});
     expect(textOf(hint(renderer,'aligned')[0])).toBe(translate('en','xr.relock.aligned_progress',{needed:3}));
@@ -1212,7 +1215,7 @@ describe('tag-locked Continue (issue #45)',()=>{
 
   it('does not show relock guidance for a Fresh scan',async()=>{
     const started=await startContinue({scanIntent:'fresh'});
-    expect(started.runtime.depthGateCalls).toEqual([]);
+    expect(started.runtime.depthGateCalls).toEqual([false]);
     expect(hint(started.renderer,'searching')).toHaveLength(0);
     unmount(started.renderer);
   });
@@ -1243,12 +1246,13 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(hint(renderer,'aligned')).toHaveLength(0);
     await act(async()=>{runtime.setPhase('ended',{pointCount:4334});await settleReact();});
     expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({relockTransform:null,relock:{reason:'origin_reset'}});
-    expect(runtime.depthGateCalls).toEqual([]);
+    expect(runtime.depthGateCalls).toEqual([true,false,true]);
     unmount(renderer);
   });
 
   it('ends the lock when a tag it relied on jumps (the frame shifted without a reset event)',async()=>{
-    const{renderer,runtime,worker}=await startContinue();
+    const ready=vi.fn(), anchors=vi.fn();
+    const{renderer,runtime,worker}=await startContinue({onPointCloudReady:ready,onTagAnchors:anchors});
     for(let k=0;k<3;k+=1)await observe(runtime,worker,TAGS[k],4,1+k*10);
     expect(hint(renderer,'aligned')).toHaveLength(1);
     await observe(runtime,worker,TAGS[2],5,200,{x:9,z:2});                          /* the same tag, 8 m away */
@@ -1260,6 +1264,10 @@ describe('tag-locked Continue (issue #45)',()=>{
     await observe(runtime,worker,TAGS[2],4,32000);
     expect(hint(renderer,'aligned')).toHaveLength(0);
     expect(finish(renderer).props['data-finish']).toBe('without-merge');
+    expect(runtime.depthGateCalls).toEqual([true,false,true]);
+    await act(async()=>{runtime.setPhase('ended',{pointCount:80});await settleReact();});
+    expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({relockTransform:null});
+    expect(anchors).not.toHaveBeenCalled();
     unmount(renderer);
   });
 
@@ -1457,10 +1465,14 @@ describe('tag-locked Continue (issue #45)',()=>{
     });
   });
 
-  it('never touches the depth gate, so a panel that goes away cannot leave depth blocked',async()=>{
+  it('starts each fresh capture with an open gate after a blocked Continue',async()=>{
     const{renderer,runtime}=await startContinue();
+    await act(async()=>{runtime.setPhase('interrupted');await settleReact();});
+    const fresh=renderer.root.findAllByType('button').find(button=>textOf(button)===translate('en','xr.discard_partial_start'));
+    expect(fresh).toBeDefined();
+    await act(async()=>{fresh!.props.onClick();await settleReact();});
+    expect(runtime.depthGateCalls.at(-1)).toBe(false);
     unmount(renderer);
-    expect(runtime.depthGateCalls.includes(true)).toBe(false);
   });
 });
 

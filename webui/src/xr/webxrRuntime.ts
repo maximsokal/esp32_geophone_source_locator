@@ -539,7 +539,7 @@ export class WebXrRuntime{
       if(!window.isSecureContext)throw new Error('Trusted HTTPS is required for WebXR.');
       if(xr===undefined)throw new Error('WebXR is not available in this browser.');
       if(Layer===undefined)throw new Error('XRWebGLLayer is unavailable.');
-      this.finalSnapshot=null;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',monocularPriorStatus:optionalMonocularPrior.status});
+      this.finalSnapshot=null;this.depthGateBlocked=false;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',monocularPriorStatus:optionalMonocularPrior.status});
       if(!ownsAttempt()){if(session!==null)await this.endObsoleteSession(session);return;}
       session=preparedSession ?? await requestImmersiveAr();
       if(!ownsAttempt()){await this.endObsoleteSession(session);return;}
@@ -783,8 +783,10 @@ export class WebXrRuntime{
   private withAnnotations(base:DepthScanPointCloudSnapshot):ScanPointCloudSnapshot{return{...base,manualControlPoints:this.manualPoints.snapshot(),operatorEdges:this.operatorEdges.snapshot()};}
   /** Finish: no more frames, the accepted ones are finished (bounded), then the snapshot of the worker-owned state; null when that could not be had. */
   private async takeFinalSnapshot():Promise<ScanPointCloudSnapshot|null>{
+    const epoch = this.evidenceEpoch;
     try{
       const result=await this.pointCloud.finish(this.depthFrameCount,this.sampledDepthFrames);
+      if (epoch !== this.evidenceEpoch) return null;
       clientDiagnostics.info('XR_FUSION_FINISH_DRAIN',{drained:result.drained,outstandingFrames:result.outstandingFrames,outstandingKeyframes:result.outstandingKeyframes,mode:this.pointCloud.mode,droppedKeyframes:this.pointCloud.client.counters.droppedKeyframes,droppedOptional:this.pointCloud.client.counters.droppedOptional});
       return this.withAnnotations(result.snapshot);
     }catch(error){clientDiagnostics.error('XR_FUSION_FINISH_FAILED',errorText(error));return null;}

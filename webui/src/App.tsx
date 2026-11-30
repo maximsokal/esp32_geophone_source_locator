@@ -64,7 +64,7 @@ import { buildSensorPlacementScene, mergeLiveTagAnchorMarkers } from './xr/senso
 import type { TagSensorAnchor } from './xr/fiducial/liveTagTracker';
 import { buildTagLayout, tagAnchorsToBaseFrame, tagLayoutQuality, tagLayoutReplaces } from './xr/fiducial/tagLayout';
 import { assessRelockBase } from './xr/fiducial/continuationRelocalization';
-import { encodeTagPositions, excludeTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
+import { encodeTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
 import { tagIdForNode } from './xr/fiducial/tagBindings.gen';
 import { computeScanDistanceRefinement } from './xr/scanDistanceRefinement';
 import { ScanDistanceRefinementCard } from './components/ScanDistanceRefinementCard';
@@ -1062,12 +1062,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The B -> A transform the tags of the finished Continue gave (issue #45); it is the registration of the merge. */
   const relockSeed = useRef<{ yaw: number; tx: number; ty: number; tz: number } | null>(null);
   const relockSummaryRef = useRef<RelockSummary | null>(null);
+  const continuationTagConflict = useRef(false);
   const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: { relockTransform: { yaw: number; tx: number; ty: number; tz: number } | null; relock?: RelockSummary | null }): void => {
     setScanStorageError(null);
     relockSeed.current = incoming === null ? null : meta?.relockTransform ?? null;
     relockSummaryRef.current = incoming === null ? null : meta?.relock ?? null;
 
     if (incoming === null) {
+      continuationTagConflict.current = false;
       setLiveTagAnchors([]); // a new scanner generation: anchors of the previous scan do not carry over
       excludedScanTagsRef.current = new Set();
       setExcludedScanTags(excludedScanTagsRef.current);
@@ -1107,7 +1109,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       }
 
       const previousPhase = scanStoragePhase;
-      const seed = relockSeed.current;
+      const seed = continuationTagConflict.current ? null : relockSeed.current;
       const relockSummary = relockSummaryRef.current;
       const token = continuationLedger.current!.begin();
       continuationIncoming.current = { snapshot: incoming, seed, relock: relockSummary };
@@ -1313,14 +1315,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     if (identity.sha256 !== undefined) scanShaByFrameId.current.set(candidateId, identity.sha256);
     activeScanCandidate.current = { snapshot, id: candidateId };
     /* MAX-403/405/416: registration for this candidate is resolved after the bounded tag window, never before the upload. */
-    const baselineRegistration = continuationBaseRegistration.current;
-    const excludesRegistrationTag = baselineRegistration !== null && (
-      baselineRegistration.bindings.some(tag => excludedScanTagsRef.current.has(tag.tag_id)) ||
-      baselineRegistration.geophone_positions?.positions.some(tag => excludedScanTagsRef.current.has(tag.tag_id))
-    );
     const stage: ScanRegistrationStage | null = sessionId === null ? null : {
       objectId, sessionId, intent: intentAtFinish, scanId: candidateId, scanSha256: identity.sha256,
-      base: excludesRegistrationTag ? null : baselineRegistration, extensionToBase,
+      base: continuationBaseRegistration.current, extensionToBase,
       tagFinal: provisionalTag.current.final, tagResult: provisionalTag.current.final ? provisionalTag.current.artifact : null,
       windowClosed: false, waiters: [], resolution: null, persistStarted: false,
     };
@@ -1569,7 +1566,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const inheriting = tagOwner.frame !== 'fresh' && tagOwner.frame !== 'pending';
     const stored = savedTagArtifactRef.current;
     const baseline = inheriting && stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId && stored.artifact.scan_frame_id === tagOwner.baseId
-      ? excludeTagPositions(stored.artifact, excludedScanTags) : null;
+      ? stored.artifact : null;
     const baselineQuality = baseline === null ? null : { nodes: baseline.nodes.length, confirmed: baseline.nodes.filter((node) => node.confirmed).length };
     const keepBaseline = baseline !== null && (!tagLayoutReplaces(built.layout, baselineQuality) ||
       (assessRelockBase(baseline, tagOwner.baseId).status === 'ready' && candidateReadiness.status !== 'ready'));
@@ -1856,6 +1853,18 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             : savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading'}
         onTagRegistrationResult={onTagRegistrationResult}
         onTagAnchors={(anchors, excluded) => {
+          if (scanIntent.current === 'continue' && excluded?.length) {
+            const stored = savedTagArtifactRef.current;
+            const base = continuationBaseRegistration.current;
+            const conflicts = (id: number) => excluded.includes(id);
+            if ((stored?.artifact.scan_frame_id === scanDurabilityRef.current.durableId &&
+                stored?.artifact.nodes.some(tag => conflicts(tag.tag_id))) ||
+                base?.bindings.some(tag => conflicts(tag.tag_id)) ||
+                base?.geophone_positions?.positions.some(tag => conflicts(tag.tag_id))) {
+              continuationTagConflict.current = true;
+              return;
+            }
+          }
           excludedScanTagsRef.current = new Set(excluded);
           setExcludedScanTags(excludedScanTagsRef.current);
           setLiveTagAnchors(anchors);

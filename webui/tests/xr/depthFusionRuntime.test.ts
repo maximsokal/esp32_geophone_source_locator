@@ -44,6 +44,19 @@ function setup(options: ConstructorParameters<typeof RuntimeFusion>[0] = {}) {
 describe('RuntimeFusion', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('refuses to carry a pending Finish into a new fusion generation', async () => {
+    const { fusion, workers, submit } = setup();
+    fusion.reset();
+    workers[0].hold = true;
+    expect(submit(frames(1)[0])).toBe('accepted');
+    const finishing = expect(fusion.finish(1, 1)).rejects.toThrow('obsolete depth snapshot');
+    fusion.reset();
+    workers[0].release();
+    await finishing;
+    expect(fusion.stats.integratedFrames).toBe(0);
+    fusion.dispose();
+  });
+
   it('FINISH: the accepted frames are fused, then the snapshot of the worker-owned state is taken (bounded); nothing accepted is lost', async () => {
     const { fusion, workers, submit } = setup();
     fusion.reset();

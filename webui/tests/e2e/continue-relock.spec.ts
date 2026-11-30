@@ -24,7 +24,7 @@ for (const locale of ['en', 'uk'] as const) {
       expect(saved.writes).toEqual([]);
     });
 
-    test('keeps the live merge warning after thousands of stable points and preserves saved A', async ({ page, api }) => {
+    test('blocks depth while searching without a lock and preserves saved A', async ({ page, api }) => {
       await installJourneyXr(page, 'alpha-blend', true);
       const saved = installSavedScan(api, false, { usable: 3 });
       api.expectedHttpErrors.add('/api/control');
@@ -40,9 +40,8 @@ for (const locale of ['en', 'uk'] as const) {
       for (let index = 0; index < 100; index++) {
         await page.evaluate(i => (window as unknown as { __journeyXr: { frame: (index: number) => void } }).__journeyXr.frame(i), index);
         await page.waitForTimeout(55);
-        if (index % 8 === 7 && await stable() >= 2000) break;
       }
-      await expect.poll(stable).toBeGreaterThanOrEqual(2000);
+      await expect.poll(stable).toBe(0);
       const hud = page.locator('[data-relock="searching"]');
       await expect(hud).toBeVisible();
       await expect(hud).toContainText('0/3');
