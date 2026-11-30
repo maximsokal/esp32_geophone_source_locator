@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 174)
+        self.assertEqual(len(self.fps), 179)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -140,6 +140,12 @@ class RepositoryClearance(unittest.TestCase):
         cases[mount['ref']] = ((*mount['positionMm'],0), ((mount['model'],(0,0,0),(1,1,1),(0,0,0)),))
         supports = self.study['main']['supports']
         cases[supports['ref']] = ((*supports['positionMm'],0), ((supports['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        aux = self.study['main']['auxiliarySupports']
+        cases[aux['ref']] = ((*aux['positionMm'],0), ((aux['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        remote_support = self.study['remotes']['supports']
+        for i in range(1,5):
+            at = cases[f'CASE_REMOTE_{i}'][0]
+            cases[f'SUPPORTS_REMOTE_{i}'] = (at, ((remote_support['model'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -351,6 +357,37 @@ class RepositoryClearance(unittest.TestCase):
                 self.assertGreaterEqual(p['headGapMm'],0.2)
         self.assertIn('J2',support['deferredRefs'])
         self.assertIn('U307',support['deferredRefs'])
+
+
+    def test_auxiliary_supports_and_remote_guides(self):
+        import math
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        main = self.study['main']['auxiliarySupports']
+        remote = self.study['remotes']['supports']
+        self.assertEqual(len(main['points']),8)
+        self.assertEqual(len(remote['points']),14)
+        self.assertEqual({p['ref'] for p in main['points']},{'U307','J2'})
+        self.assertEqual({p['ref'] for p in remote['points']},{'U301','J6','U18','U120'})
+        for study,n,base,seat in ((main,8,-4,0),(remote,14,2,6)):
+            recipe=recipes[Path(study['model']).stem]
+            pads=[p for p in recipe['parts'] if p['name'].startswith('support_')]
+            self.assertEqual(len(pads),n)
+            for part in pads:
+                self.assertEqual(part['z'],base)
+                self.assertEqual(part['z']+part['h'],seat)
+        guide=remote['guide']
+        self.assertEqual(guide['owner'],'GEO1')
+        self.assertEqual(guide['baseZMm'],self.study['remotes']['assumedFloorMm'])
+        self.assertGreaterEqual(guide['minimumRadialGapMm'],0.25)
+        self.assertAlmostEqual(guide['minimumRadialGapMm'],guide['innerRadiusMm']*math.cos(math.radians(guide['halfAngleDeg']))-12.7,places=7)
+        recipe=recipes[Path(remote['model']).stem]
+        guides=[p for p in recipe['parts'] if p['name'].startswith('guide_')]
+        self.assertEqual(len(guides),4)
+        cx,cy=guide['localCenterMm']
+        for part in guides:
+            self.assertEqual((part['z'],part['h']),(2,5))
+            self.assertTrue(all(math.hypot(x-cx,y-cy)>=13.1-1e-6 for x,y in part['poly']))
+        self.assertIn('noncontact',guide['status'])
 
 
 if __name__ == "__main__":
