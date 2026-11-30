@@ -1242,6 +1242,71 @@
         }
       ],
       "status": "mechanical candidate only; actual resistor size, bent leads, solder and wire clearance unverified"
+    },
+    "lid": {
+      "model": "3dmodels/mechanical/REMOTE_lid_rim_contact_candidate.step",
+      "refPrefix": "LID_REMOTE_",
+      "insideZMm": 44,
+      "outsideZMm": 46,
+      "nominalRimSeatZMm": 33,
+      "padPlaceholderThicknessMm": 0.5,
+      "postHeightMm": 10.5,
+      "innerRadiusMm": 12,
+      "outerRadiusMm": 12.5,
+      "halfAngleDeg": 12,
+      "minimumInsulatorRadialGapMm": 0.33777121,
+      "centralWireReserveLocalMm": [
+        -8,
+        -5,
+        8,
+        5
+      ],
+      "sectors": [
+        {
+          "angleDeg": 90,
+          "poly": [
+            [
+              -21.70110386,
+              1.02684501
+            ],
+            [
+              -26.89889614,
+              1.02684501
+            ],
+            [
+              -26.79494029,
+              0.53777121
+            ],
+            [
+              -21.80505971,
+              0.53777121
+            ]
+          ]
+        },
+        {
+          "angleDeg": 270,
+          "poly": [
+            [
+              -26.89889614,
+              -23.42684501
+            ],
+            [
+              -21.70110386,
+              -23.42684501
+            ],
+            [
+              -21.80505971,
+              -22.93777121
+            ],
+            [
+              -26.79494029,
+              -22.93777121
+            ]
+          ]
+        }
+      ],
+      "nominalResistorToLidGapMm": 3.4,
+      "status": "candidate lid and nominal rim contact only; no measured preload, pad material, wire routing, lid fasteners, LED windows or acoustic coupling approval"
     }
   },
   "connectorAccess": [
@@ -1425,7 +1490,9 @@
     "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified",
     "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified",
     "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified",
-    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval"
+    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval",
+    "MAIN open base U4 lead relief requires protective insulation and regulator thermal support; PB2 service notch requires measured card removal path",
+    "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -2695,6 +2762,49 @@
         }
       ],
       "status": "candidate support only, no positive retention or RF approval"
+    },
+    "base": {
+      "model": "3dmodels/mechanical/MAIN_open_base_plate_candidate.step",
+      "ref": "BASE_MAIN",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "boundsMm": [
+        10,
+        18,
+        330,
+        241.38
+      ],
+      "bottomZMm": -6,
+      "topZMm": -4,
+      "cutouts": [
+        {
+          "id": "PB2_microSD_service_notch",
+          "boundsMm": [
+            172.5,
+            213,
+            188.5,
+            241.38
+          ],
+          "status": "candidate access reservation; actual extraction unverified"
+        },
+        {
+          "id": "U4_TO220_lead_relief",
+          "boundsMm": [
+            252.125,
+            98.24,
+            264.375,
+            104.695
+          ],
+          "status": "open relief only; insulation, lead protection, thermal mounting unverified"
+        }
+      ],
+      "expectedAreaMm2": 70948.44625,
+      "supportCount": 60,
+      "minSupportToCutAxisGapMm": 1,
+      "minOtherModelLowerZReserveMm": 1,
+      "status": "open study base; vertex/recipe height screen only, no case wall, U4 insulation, physical extraction or fabrication approval"
     }
   }
 }

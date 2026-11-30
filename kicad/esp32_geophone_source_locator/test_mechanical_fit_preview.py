@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 179)
+        self.assertEqual(len(self.fps), 184)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -148,6 +148,11 @@ class RepositoryClearance(unittest.TestCase):
         for i in range(1,5):
             at = cases[f'CASE_REMOTE_{i}'][0]
             cases[f'SUPPORTS_REMOTE_{i}'] = (at, ((remote_support['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        base = self.study['main']['base']
+        cases[base['ref']] = ((*base['positionMm'],0), ((base['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        lid = remote['lid']
+        for i in range(1,5):
+            cases[lid['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((lid['model'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -427,6 +432,57 @@ class RepositoryClearance(unittest.TestCase):
         self.assertGreaterEqual(resistor['leadPitchMm']/2-resistor['leadRadiusMm'],resistor['terminalAbsXRangeMm'][0])
         self.assertLessEqual(resistor['leadPitchMm']/2+resistor['leadRadiusMm'],resistor['terminalAbsXRangeMm'][1])
         self.assertIn('unverified',resistor['status'])
+
+
+    def test_main_base_supports_and_service_cutouts(self):
+        base=self.study['main']['base']
+        recipes=json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        parts=recipes[Path(base['model']).stem]['parts']
+        self.assertEqual((base['bottomZMm'],base['topZMm']),(-6,-4))
+        self.assertEqual(len(base['cutouts']),2)
+        self.assertEqual({c['id'] for c in base['cutouts']},{'PB2_microSD_service_notch','U4_TO220_lead_relief'})
+        ox,oy=base['positionMm']
+        def bounds(poly):
+            x,y=zip(*poly)
+            return min(x),min(y),max(x),max(y)
+        def overlaps(a,b):
+            return min(a[2],b[2])-max(a[0],b[0])>1e-6 and min(a[3],b[3])-max(a[1],b[1])>1e-6
+        boxes=[bounds([(ox+x,oy-y) for x,y in p['poly']]) for p in parts]
+        area=sum((b[2]-b[0])*(b[3]-b[1]) for b in boxes)
+        self.assertAlmostEqual(area,base['expectedAreaMm2'],places=5)
+        for i,b in enumerate(boxes):
+            self.assertFalse(any(overlaps(b,c['boundsMm']) for c in base['cutouts']))
+            self.assertFalse(any(overlaps(b,c) for c in boxes[i+1:]))
+        supports=self.study['main']['supports']['points']+self.study['main']['auxiliarySupports']['points']
+        self.assertEqual(len(supports),base['supportCount'])
+        for support in supports:
+            x,y=support['centerMm']
+            half=support.get('halfWidthMm',support.get('outerRadiusMm'))
+            b=(x-half,y-half,x+half,y+half)
+            self.assertFalse(any(overlaps(b,c['boundsMm']) for c in base['cutouts']))
+            self.assertEqual(support['baseZMm'],base['topZMm'])
+        self.assertGreaterEqual(base['minOtherModelLowerZReserveMm'],1)
+
+    def test_lid_rim_contact_avoids_top_soldered_resistor(self):
+        import math
+        remote=self.study['remotes']
+        lid=remote['lid']
+        recipes=json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        parts=recipes[Path(lid['model']).stem]['parts']
+        self.assertEqual(len(parts),5)
+        self.assertEqual((lid['insideZMm'],lid['outsideZMm']),(44,46))
+        self.assertAlmostEqual(lid['nominalRimSeatZMm'],33)
+        self.assertAlmostEqual(lid['nominalRimSeatZMm']+lid['padPlaceholderThicknessMm']+lid['postHeightMm'],44)
+        self.assertAlmostEqual(lid['nominalResistorToLidGapMm'],remote['geophoneResistor']['nominalAssemblyToLidGapMm'])
+        self.assertAlmostEqual(lid['minimumInsulatorRadialGapMm'],12*math.cos(math.radians(12))-11.4,places=6)
+        self.assertGreater(lid['minimumInsulatorRadialGapMm'],0.3)
+        cx,cy=remote['supports']['guide']['localCenterMm']
+        for sector in lid['sectors']:
+            points=[(x-cx,y-cy) for x,y in sector['poly']]
+            self.assertTrue(all(12-1e-6<=math.hypot(x,y)<=12.5+1e-6 for x,y in points))
+            self.assertTrue(all(abs(y)>5 for x,y in points))
+            self.assertEqual(next(p for p in parts if p['name']==f"rim_pad_{sector['angleDeg']}")['z'],33)
+        self.assertIn('no measured preload',lid['status'])
 
 
 if __name__ == "__main__":
