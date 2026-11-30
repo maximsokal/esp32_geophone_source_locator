@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 184)
+        self.assertEqual(len(self.fps), 185)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -150,6 +150,8 @@ class RepositoryClearance(unittest.TestCase):
             cases[f'SUPPORTS_REMOTE_{i}'] = (at, ((remote_support['model'],(0,0,0),(1,1,1),(0,0,0)),))
         base = self.study['main']['base']
         cases[base['ref']] = ((*base['positionMm'],0), ((base['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        walls = self.study['main']['walls']
+        cases[walls['ref']] = ((*walls['positionMm'],0), ((walls['model'],(0,0,0),(1,1,1),(0,0,0)),))
         lid = remote['lid']
         for i in range(1,5):
             cases[lid['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((lid['model'],(0,0,0),(1,1,1),(0,0,0)),))
@@ -484,6 +486,54 @@ class RepositoryClearance(unittest.TestCase):
             self.assertEqual(next(p for p in parts if p['name']==f"rim_pad_{sector['angleDeg']}")['z'],33)
         self.assertIn('no measured preload',lid['status'])
 
+
+    def test_main_wall_service_slots_and_base_contact(self):
+        main = self.study['main']
+        walls, base = main['walls'], main['base']
+        self.assertEqual(walls['bottomZMm'], base['topZMm'])
+        self.assertEqual(walls['topZMm'], self.study['panel']['insideZMm'])
+        self.assertEqual(len(walls['sections']), 9)
+        self.assertEqual(len(walls['openings']), 5)
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        parts = recipes[Path(walls['model']).stem]['parts']
+        self.assertEqual(len(parts), len(walls['sections']))
+        ox, oy = walls['positionMm']
+        def area(b):
+            return max(0, b[2]-b[0])*max(0, b[3]-b[1])
+        def intersection(a,b):
+            return [max(a[0],b[0]),max(a[1],b[1]),min(a[2],b[2]),min(a[3],b[3])]
+        items, _ = main_preview_inventory(self.inventory['components'], main, self.study['battery'])
+        items = [i['envelopeMm'] for i in items if i['group']=='MAIN']
+        self.assertEqual(len(items), walls['screenedMainComponents'])
+        reserves = [a['boundsMm'] for a in self.study['connectorAccess'] if a['scope']=='MAIN']
+        reserves += [c['boundsMm'] for c in base['cutouts']]
+        supports = main['supports']['points'] + main['auxiliarySupports']['points']
+        self.assertEqual(len(supports), walls['screenedSupports'])
+        for s in supports:
+            x,y = s['centerMm']
+            h = s.get('halfWidthMm', s.get('outerRadiusMm'))
+            reserves.append([x-h,y-h,x+h,y+h])
+        def validate(rectangles):
+            for i,b in enumerate(rectangles):
+                self.assertAlmostEqual(area(intersection(b,base['boundsMm'])),area(b))
+                self.assertTrue(all(area(intersection(b,r)) < 1e-6 for r in reserves + items + rectangles[i+1:]))
+        boxes = [s['boundsMm'] for s in walls['sections']]
+        validate(boxes)
+        for section, part in zip(walls['sections'],parts):
+            self.assertEqual(section['name'],part['name'])
+            x,y = zip(*[(ox+x,oy-y) for x,y in part['poly']])
+            for actual,expected in zip([min(x),min(y),max(x),max(y)], section['boundsMm']):
+                self.assertAlmostEqual(actual,expected)
+            self.assertEqual(part['z'],walls['bottomZMm'])
+            self.assertEqual(part['z']+part['h'],walls['topZMm'])
+        self.assertAlmostEqual(sum(map(area,boxes)),walls['expectedAreaMm2'])
+        x1,y1,x2,y2 = base['boundsMm']
+        t = walls['thicknessMm']
+        self.assertAlmostEqual(sum(map(area,boxes))+sum(area(o['boundsMm']) for o in walls['openings']),2*t*(x2-x1+y2-y1-2*t))
+        blocked = [b[:] for b in boxes]
+        blocked[0][2] += 1
+        with self.assertRaises(AssertionError):
+            validate(blocked)
 
 if __name__ == "__main__":
     unittest.main()

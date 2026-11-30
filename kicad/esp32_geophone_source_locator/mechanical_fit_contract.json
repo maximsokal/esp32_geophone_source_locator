@@ -1492,7 +1492,8 @@
     "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified",
     "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval",
     "MAIN open base U4 lead relief requires protective insulation and regulator thermal support; PB2 service notch requires measured card removal path",
-    "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified"
+    "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified",
+    "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -2804,7 +2805,183 @@
       "supportCount": 60,
       "minSupportToCutAxisGapMm": 1,
       "minOtherModelLowerZReserveMm": 1,
-      "status": "open study base; vertex/recipe height screen only, no case wall, U4 insulation, physical extraction or fabrication approval"
+      "status": "study base; vertex/recipe height screen only; candidate segmented walls added; U4 insulation, physical extraction and fabrication approval unverified"
+    },
+    "walls": {
+      "model": "3dmodels/mechanical/MAIN_side_walls_candidate.step",
+      "ref": "WALLS_MAIN",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "bottomZMm": -4,
+      "topZMm": 18.5,
+      "thicknessMm": 2,
+      "sections": [
+        {
+          "name": "north_1",
+          "side": "north",
+          "boundsMm": [
+            10,
+            18,
+            249.875,
+            20
+          ]
+        },
+        {
+          "name": "north_2",
+          "side": "north",
+          "boundsMm": [
+            313.875,
+            18,
+            330,
+            20
+          ]
+        },
+        {
+          "name": "south_3",
+          "side": "south",
+          "boundsMm": [
+            10,
+            239.38,
+            121.53,
+            241.38
+          ]
+        },
+        {
+          "name": "south_4",
+          "side": "south",
+          "boundsMm": [
+            144.33,
+            239.38,
+            171.5,
+            241.38
+          ]
+        },
+        {
+          "name": "south_5",
+          "side": "south",
+          "boundsMm": [
+            188.5,
+            239.38,
+            330,
+            241.38
+          ]
+        },
+        {
+          "name": "west_6",
+          "side": "west",
+          "boundsMm": [
+            10,
+            20,
+            12,
+            205
+          ]
+        },
+        {
+          "name": "west_7",
+          "side": "west",
+          "boundsMm": [
+            10,
+            217,
+            12,
+            239.38
+          ]
+        },
+        {
+          "name": "east_8",
+          "side": "east",
+          "boundsMm": [
+            328,
+            20,
+            330,
+            73.5
+          ]
+        },
+        {
+          "name": "east_9",
+          "side": "east",
+          "boundsMm": [
+            328,
+            99.5,
+            330,
+            239.38
+          ]
+        }
+      ],
+      "openings": [
+        {
+          "side": "north",
+          "accessIds": [
+            "J2"
+          ],
+          "boundsMm": [
+            249.875,
+            18,
+            313.875,
+            20
+          ],
+          "widthMm": 64
+        },
+        {
+          "side": "south",
+          "accessIds": [
+            "U22_UART",
+            "U22_NATIVE"
+          ],
+          "boundsMm": [
+            121.53,
+            239.38,
+            144.33,
+            241.38
+          ],
+          "widthMm": 22.8
+        },
+        {
+          "side": "south",
+          "accessIds": [
+            "J101_USB",
+            "PB2_microSD_service_notch"
+          ],
+          "boundsMm": [
+            171.5,
+            239.38,
+            188.5,
+            241.38
+          ],
+          "widthMm": 17
+        },
+        {
+          "side": "west",
+          "accessIds": [
+            "U308"
+          ],
+          "boundsMm": [
+            10,
+            205,
+            12,
+            217
+          ],
+          "widthMm": 12
+        },
+        {
+          "side": "east",
+          "accessIds": [
+            "U303"
+          ],
+          "boundsMm": [
+            328,
+            73.5,
+            330,
+            99.5
+          ],
+          "widthMm": 26
+        }
+      ],
+      "screenedMainComponents": 51,
+      "screenedSupports": 60,
+      "expectedAreaMm2": 1873.92,
+      "status": "open-top segmented wall study; full-height service slots, not measured holes; native CAD and fastening unverified"
     }
   }
 }
