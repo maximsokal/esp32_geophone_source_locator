@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import { DepthPointCloudAccumulator } from '../../src/xr/depthPointCloud';
 import { WebXrRuntime } from '../../src/xr/webxrRuntime';
@@ -8,6 +9,9 @@ import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { buildRgbDepthGuidanceFrameFromLuma } from '../../src/xr/rgbDepthGuidance';
 import { setLatestRgbGuidance } from '../../src/xr/xrGuidanceRegistry';
 import { VisualLineEvidenceClient } from '../../src/xr/visualLineEvidenceClient';
+import { EMPTY_STRUCTURAL_GUIDE, RuntimeFusion } from '../../src/xr/depthFusionRuntime';
+import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
+import { prepareScanScene, toViewport } from '../../src/xr/scanViewportScene';
 import type { TagCameraFrame } from '../../src/xr/fiducial/tagDetectorClient';
 import { activeXrPerformancePressure, activeXrRenderPolicy, recordActiveXrPerformanceMetric } from '../../src/xr/xrPerformanceProfiler';
 import { deferred, FakeWakeLock, FakeXrLayer, FakeXrSession, FakeXrSystem } from './support/xrFakes';
@@ -143,6 +147,68 @@ afterEach(async()=>{
 });
 
 describe('WebXrRuntime lifecycle ownership',()=>{
+  it('adds and moves a pin from a cold worker mirror with Guide OFF and round-trips the annotations', async () => {
+    xr.queue(new FakeXrSession());
+    const runtime = createRuntime();
+    await runtime.start();
+    runtime.setStructuralGuideEnabled(false);
+    const worker = Object.assign(new EventTarget(), { postMessage() {}, terminate() {} }) as unknown as Worker;
+    const fusion = new RuntimeFusion({ workerFactory: () => worker });
+    runtime['pointCloud'].dispose();
+    Object.defineProperty(runtime, 'pointCloud', { value: fusion });
+    const positions: number[] = [], normals: number[] = [];
+    for (const x of [0, 0.45]) {
+      for (const d of [-0.08, -0.04, 0, 0.04, 0.08]) {
+        for (const z of [-0.04, 0, 0.04]) {
+          positions.push(x, 0.5 + d, z, x + d, 0.5, z);
+          normals.push(1, 0, 0, 0, 1, 0);
+        }
+      }
+    }
+    const snapshot = {
+      ...EMPTY_STRUCTURAL_GUIDE,
+      positions: Float32Array.from(positions), normals: Float32Array.from(normals),
+      confidence: new Float32Array(positions.length / 3).fill(0.94), pointCount: positions.length / 3,
+    };
+    const reply = deferred<typeof snapshot>();
+    const request = vi.spyOn(fusion.client, 'request').mockReturnValue(reply.promise);
+    const view = evidencePose().views[0];
+    runtime['hasLatestProjection'] = true;
+    runtime['latestProjectionMatrix'].set(view.projectionMatrix);
+    runtime['latestWorldFromView'].set(view.transform.matrix);
+    expect(fusion.mode).toBe('worker');
+    expect(fusion['guideMirror']).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    const pending = runtime.queueManualPointAtNormalized(0.5, 0.5);
+    expect(request).toHaveBeenCalledExactlyOnceWith('structuralGuide');
+    expect(runtime.getManualControlPoints()).toEqual([]);
+    reply.resolve(snapshot);
+    const added = await pending;
+    expect(added?.position[0]).toBeCloseTo(0);
+    const moved = await runtime.queueManualPointAtNormalized(0.725, 0.5, added!.id);
+    expect(moved?.id).toBe(added?.id);
+    expect(moved?.position[0]).toBeCloseTo(0.45);
+    expect(request.mock.calls.every(([kind]) => kind === 'structuralGuide')).toBe(true);
+    const edge = runtime.addOperatorEdge([0, 0.5, 0], [0.45, 0.5, 0]);
+    expect(edge).not.toBeNull();
+    const base = decodeScanArtifact(Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url))));
+    vi.spyOn(fusion, 'inlineSnapshot').mockReturnValue(base);
+    const restored = decodeScanArtifact(encodeScanArtifact(runtime.getPointCloudSnapshot()));
+    expect(restored.manualControlPoints).toEqual([{ id: added!.id, position: moved!.position }]);
+    expect(restored.operatorEdges).toEqual([edge]);
+    const scene = prepareScanScene(restored);
+    expect(scene.manualPositions).toEqual([toViewport(...moved!.position, scene.centerX, scene.centerY, scene.centerZ)]);
+    expect(scene.operatorEdgePositions.length).toBe(6);
+
+    fusion.reset();
+    const lateReply = deferred<typeof snapshot>();
+    request.mockReturnValueOnce(lateReply.promise);
+    const lateMove = runtime.queueManualPointAtNormalized(0.5, 0.5, added!.id);
+    runtime.freezeCaptureForFinish();
+    lateReply.resolve(snapshot);
+    expect(await lateMove).toBeNull();
+    expect(runtime.getManualControlPoints()).toEqual(restored.manualControlPoints);
+  });
   it('only sends keyframe RGB to the visual-line worker when Structural Guide is enabled',()=>{
     const runtime=createRuntime();
     const analyze=vi.spyOn(VisualLineEvidenceClient.prototype,'analyze').mockImplementation(async()=>{

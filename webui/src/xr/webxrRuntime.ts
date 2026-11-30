@@ -496,16 +496,32 @@ export class WebXrRuntime{
   }
 
   /** Robust manual placement only. No screen coordinate is ever converted from one raw depth texel. */
-  queueManualPointAtNormalized(u:number,v:number,pointId:number|null=null):void{
-    if(this.session===null||this.state.phase!=='running'||this.evidenceFrozen||this.originResetPaused){this.publish({manualPointError:'Manual point can only be placed during an active AR scan.',manualPointErrorKey:null});return;}
+  async queueManualPointAtNormalized(u:number,v:number,pointId:number|null=null):Promise<ManualControlPoint|null>{
+    if(this.session===null||this.state.phase!=='running'||this.evidenceFrozen||this.originResetPaused){this.publish({manualPointError:'Manual point can only be placed during an active AR scan.',manualPointErrorKey:null});return null;}
+    const generation = this.lifecycleGeneration;
+    const session = this.session;
+    const projection = this.hasLatestProjection ? this.latestProjectionMatrix.slice() : null;
+    const worldFromView = this.latestWorldFromView.slice();
+    const isCurrent = () => session === this.session && generation === this.lifecycleGeneration &&
+      this.state.phase === 'running' && !this.evidenceFrozen && !this.originResetPaused;
     try{
-      const preview=previewManualPlacementFromStableSurface(clamp01(u),clamp01(v),this.getStructuralGuideSnapshot(),(point)=>this.projectProjectPointToNormalized(point));
-      const resolution=preview.resolution;if(!resolution.accepted||resolution.position===null){this.publish({manualPointError:resolution.message,manualPointErrorKey:null});return;}
+      const snapshot = await this.pointCloud.manualPlacementSnapshot();
+      if (!isCurrent()) return null;
+      const preview=previewManualPlacementFromStableSurface(clamp01(u),clamp01(v),snapshot??EMPTY_STRUCTURAL_GUIDE,
+        point=>projection===null?null:projectProjectPointToScreen(point,projection,worldFromView));
+      const resolution=preview.resolution;if(!resolution.accepted||resolution.position===null){this.publish({manualPointError:resolution.message,manualPointErrorKey:null});return null;}
       const stored=pointId===null?this.manualPoints.addOrSnap(resolution.position):this.manualPoints.update(pointId,resolution.position);
-      if(stored===null){this.publish({manualPointError:'The selected manual point no longer exists.',manualPointErrorKey:null});return;}
+      if(stored===null){this.publish({manualPointError:'The selected manual point no longer exists.',manualPointErrorKey:null});return null;}
       this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.publish({manualPointCount:this.manualPoints.size,manualPointError:null,manualPointErrorKey:null});
       clientDiagnostics.info(pointId===null?'XR_MANUAL_CERTIFIED_POINT_ADDED':'XR_MANUAL_CERTIFIED_POINT_MOVED',{id:stored.id,mode:resolution.mode,confidence:Number(resolution.confidence.toFixed(3)),x:Number(stored.position[0].toFixed(3)),y:Number(stored.position[1].toFixed(3)),z:Number(stored.position[2].toFixed(3))});
-    }catch(error){this.publish({manualPointError:errorText(error),manualPointErrorKey:error instanceof ManualPlacementRejectedError?error.i18nKey??null:null});clientDiagnostics.warn('XR_MANUAL_CERTIFIED_POINT_FAILED',error);}
+      return stored;
+    }catch(error){
+      if(isCurrent()){
+        this.publish({manualPointError:errorText(error),manualPointErrorKey:error instanceof ManualPlacementRejectedError?error.i18nKey??null:null});
+        clientDiagnostics.warn('XR_MANUAL_CERTIFIED_POINT_FAILED',error);
+      }
+      return null;
+    }
   }
   undoLastManualPoint():void{if(this.evidenceFrozen)return;const removed=this.manualPoints.removeLast();if(removed===null)return;this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.publish({manualPointCount:this.manualPoints.size,manualPointError:null,manualPointErrorKey:null});clientDiagnostics.info('XR_MANUAL_POINT_UNDO',{id:removed.id,remaining:this.manualPoints.size});void clientDiagnostics.flush();}
 

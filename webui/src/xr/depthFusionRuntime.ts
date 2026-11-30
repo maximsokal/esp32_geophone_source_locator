@@ -50,7 +50,7 @@ export class RuntimeFusion {
   private liveMeshInput: { positions: Float32Array; normals: Float32Array; confidence: Float32Array; voxelSizeMeters: number } | null = null;
   private liveMeshFetching = false;
   private guideMirror: StructuralGuideSnapshot | null = null;
-  private guideFetching: Promise<StructuralGuideSnapshot> | null = null;
+  private guideFetching: Promise<StructuralGuideSnapshot | null> | null = null;
   private guideFetchedAt = Number.NEGATIVE_INFINITY;
 
   constructor(options: RuntimeFusionOptions = {}) {
@@ -199,9 +199,17 @@ export class RuntimeFusion {
     const inline = this.client.inlineCore;
     if (inline !== null) return inline.accumulator.structuralGuideSnapshot();
     if (this.guideFetching === null && performance.now() - this.guideFetchedAt >= GUIDE_REFRESH_MIN_MS) {
-      this.guideFetching = this.requestStructuralGuideSnapshot().catch(() => this.guideMirror as StructuralGuideSnapshot).finally(() => { this.guideFetching = null; });
+      const fetch = this.requestStructuralGuideSnapshot().catch(() => this.guideMirror).finally(() => {
+        if (this.guideFetching === fetch) this.guideFetching = null;
+      });
+      this.guideFetching = fetch;
     }
     return this.guideMirror;
+  }
+
+  /** A manual commit can wait for the first on-demand snapshot when the preview cache is cold. */
+  async manualPlacementSnapshot(): Promise<StructuralGuideSnapshot | null> {
+    return this.structuralGuideMirror() ?? this.guideFetching;
   }
 
   /** Inline only: a synchronous snapshot (the worker path has none; it must use {@link finish}). */

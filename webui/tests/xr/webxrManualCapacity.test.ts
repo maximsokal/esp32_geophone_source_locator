@@ -45,12 +45,12 @@ describe('WebXrRuntime manual annotation capacity', () => {
     expect(runtime.getState().manualPointErrorKey).toBe('xr.manual.pin_capacity_reached');
   });
 
-  it('publishes the pin-capacity key when the normalized pointer path is refused', () => {
+  it('publishes the pin-capacity key when the normalized pointer path is refused', async () => {
     const { runtime, internals } = createRunningRuntime();
     for (let index = 0; index < MAX_MANUAL_CONTROL_POINTS; index += 1) internals.manualPoints.add([index * 2, 0, 0]);
     authorizeCertifiedManualPlacement([1000, 0, 0], 0.9);
 
-    runtime.queueManualPointAtNormalized(0.5, 0.5);
+    await runtime.queueManualPointAtNormalized(0.5, 0.5);
 
     expect(runtime.getState().manualPointError).toBe(MANUAL_ANNOTATION_CAPACITY_MESSAGE);
     expect(runtime.getState().manualPointErrorKey).toBe('xr.manual.pin_capacity_reached');

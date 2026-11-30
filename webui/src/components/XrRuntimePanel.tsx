@@ -134,7 +134,7 @@ interface ManualPointerState {
 }
 type ManualCursorPhase='scan-more'|'edge'|'corner'|'dragging'|'confirmed';
 interface ManualCursorState {u:number;v:number;phase:ManualCursorPhase;preview:ManualPlacementPreview|null;distanceMeters:number|null;}
-const LONG_PRESS_MS=380;const PREVIEW_UPDATE_MS=110;const TAP_SLOP_PX=16;
+const LONG_PRESS_MS=380;const PREVIEW_UPDATE_MS=110;
 
 function phaseLabel(state:WebXrRuntimeState,locale:'en'|'uk'):string{
   if(state.phase==='starting')return translate(locale,'xr.phase.starting');if(state.phase==='stopping')return translate(locale,'xr.phase.finishing');if(state.phase==='interrupted')return translate(locale,'xr.phase.interrupted');
@@ -600,14 +600,18 @@ export function XrRuntimePanel({
         const confirmedNow = confirmedTagIds(fusion);
         tagLiveRef.current.setConfirmed(confirmedNow, excluded);
 
-        const evidence = rawRelock === null ? fusion : allowedFusion(rawRelock, excluded);
+        const evidence = rawRelock === null ? fusion.byTagId : {
+          ...Object.fromEntries(Object.entries(fusion.byTagId).filter(([id]) =>
+            !relockBaseRef.current.some(({ tagId }) => tagId === Number(id)))),
+          ...allowedFusion(rawRelock, excluded).byTagId,
+        };
         const evidenceKey = JSON.stringify([
-          Object.values(evidence.byTagId).map(tag => [tag.tagId, tag.inlierCount, tag.independentViewCount]),
+          Object.values(evidence).map(tag => [tag.tagId, tag.inlierCount, tag.independentViewCount]),
           confirmedNow, [...excluded],
         ]);
         if (evidenceKey !== tagEvidenceKeyRef.current) {
           tagEvidenceKeyRef.current = evidenceKey;
-          setTagEvidence(evidence.byTagId);
+          setTagEvidence(evidence);
         }
         const added = newTagScanNotices(tagConfirmedRef.current, fusion);
         const revoked = new Set<string>(tagConfirmedRef.current.filter(id => !confirmedNow.includes(id)).map(id => tagNodeForId(id)));
@@ -731,13 +735,13 @@ export function XrRuntimePanel({
   };
   const handleManualPointerMove=(event:React.PointerEvent<HTMLDivElement>):void=>{const pointer=manualPointer.current;if(pointer===null||pointer.pointerId!==event.pointerId)return;pointer.latestX=event.clientX;pointer.latestY=event.clientY;const[u,v]=normalizedPointer(event);refreshManualPreview(u,v);};
   const handleManualPointerUp=(event:React.PointerEvent<HTMLDivElement>):void=>{
-    const pointer=manualPointer.current;if(pointer===null||pointer.pointerId!==event.pointerId)return;clearManualTimer();const moved=Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY);const[u,v]=normalizedPointer(event);const preview=refreshManualPreview(u,v,true)??computeManualPreview(u,v);const resolved=preview.resolution;
-    if(resolved.accepted&&resolved.position!==null){try{
-      if(pointer.dragging&&pointer.movePointId!==null){runtime.queueManualPointAtNormalized(u,v,pointer.movePointId);clientDiagnostics.info('XR_MANUAL_POINTER_MOVE_COMMIT',{id:pointer.movePointId,u:Number(u.toFixed(3)),v:Number(v.toFixed(3)),mode:resolved.mode});}
-      else{const stored=runtime.addSuggestedManualPoint(resolved.position);if(stored!==null){setManualCursor({u,v,phase:'confirmed',preview,distanceMeters:previewDistanceMeters(preview,runtimeState)});clientDiagnostics.info(moved<=TAP_SLOP_PX?'XR_MANUAL_STABLE_TAP':'XR_MANUAL_STABLE_DRAG_RELEASE',{id:stored.point.id,mode:resolved.mode,confidence:Number(resolved.confidence.toFixed(3)),distanceMeters:previewDistanceMeters(preview,runtimeState),movedPx:Math.round(moved)});}}
-    }catch(error){setManualCursor({u,v,phase:'scan-more',preview,distanceMeters:null});clientDiagnostics.warn('XR_MANUAL_PREVIEW_COMMIT_REJECTED',error);}}
-    else clientDiagnostics.info('XR_MANUAL_PREVIEW_BLOCKED',{u:Number(u.toFixed(3)),v:Number(v.toFixed(3)),reason:resolved.message});
-    void clientDiagnostics.flush();if(pointer.captureActive){try{event.currentTarget.releasePointerCapture(event.pointerId);}catch{/*released*/}}manualPointer.current=null;
+    const pointer=manualPointer.current;
+    if(pointer===null||pointer.pointerId!==event.pointerId)return;
+    clearManualTimer();
+    const [u,v]=normalizedPointer(event);
+    if(pointer.captureActive){try{event.currentTarget.releasePointerCapture(event.pointerId);}catch{/*released*/}}
+    manualPointer.current=null;
+    void runtime.queueManualPointAtNormalized(u,v,pointer.dragging?pointer.movePointId:null);
   };
   const handleManualPointerCancel=(event:React.PointerEvent<HTMLDivElement>):void=>{const pointer=manualPointer.current;clearManualTimer();if(pointer?.captureActive){try{event.currentTarget.releasePointerCapture(event.pointerId);}catch{/*released*/}}manualPointer.current=null;setManualCursor((current)=>({...current,phase:'scan-more'}));clientDiagnostics.info('XR_MANUAL_POINTER_CANCEL');};
   const toggleManualMode=():void=>{setManualMode((value)=>{const next=!value;if(!next){clearManualTimer();manualPointer.current=null;setManualCursor((current)=>({...current,phase:'scan-more',preview:null,distanceMeters:null}));}else refreshManualPreview(.5,.5,true);clientDiagnostics.info('XR_MANUAL_MODE',{enabled:next,points:runtimeState.manualPointCount});void clientDiagnostics.flush();return next;});};
@@ -770,8 +774,8 @@ export function XrRuntimePanel({
   const continuing = activeScanIntent === 'continue';
   const heldRelock = relockMarkers.support.length > 0 && relockLoss === null && !runtimeState.originReset;
   const noMerge = continuing && !heldRelock;
-  const eligibleRelockTags = relock?.foundTagIds ?? NO_TAG_IDS;
-  const acceptedRelockTags = heldRelock ? relockMarkers.confirmed : eligibleRelockTags;
+  const evidencedRelockTags = relock?.foundTagIds ?? NO_TAG_IDS;
+  const acceptedRelockTags = heldRelock ? relockMarkers.confirmed : evidencedRelockTags;
   const relockBase = relockBaseRef.current;
   const knownRelockTags = useMemo(() => relockBase.map(({tagId}) => tagId), [relockBase]);
   const missingRelockTags = useMemo(
@@ -780,10 +784,10 @@ export function XrRuntimePanel({
   const relockTargets = missingRelockTags.map(id => tagNodeForId(id));
   const overlayRelock = useMemo(() => continuing ? {
     known: knownRelockTags,
-    eligible: eligibleRelockTags,
-    confirmed: heldRelock ? relockMarkers.confirmed : NO_TAG_IDS,
+    evidenced: evidencedRelockTags,
+    consistent: heldRelock ? relockMarkers.confirmed : NO_TAG_IDS,
     support: heldRelock ? relockMarkers.support : NO_TAG_IDS,
-  } : undefined, [continuing, eligibleRelockTags, heldRelock, knownRelockTags, relockMarkers]);
+  } : undefined, [continuing, evidencedRelockTags, heldRelock, knownRelockTags, relockMarkers]);
   const relockCoaching = relockNeeds.find(({reason}) => reason === 'pose_rejected') ?? relockNeeds[0];
   const finishingCapture = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const finishScan = async (): Promise<void> => {

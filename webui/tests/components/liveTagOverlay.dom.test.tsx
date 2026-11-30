@@ -36,23 +36,34 @@ describe('LiveTagOverlay', () => {
       ...evidence, 2: { ...evidence[2]!, confirmed: false },
     }} />);
     const label = () => container.querySelector('[data-tag-label="G2"]')?.textContent;
-    await waitFor(() => expect(label()).toContain('3/5 consistent observations · 1/3 independent camera positions'));
-    expect(label()).toContain('Move the camera sideways');
-    const relock = { known: [2, 3], eligible: [2], confirmed: [], support: [] };
+    await waitFor(() => expect(label()).toContain('3/5 obs · 1/3 pos'));
+    expect(label()).toContain('Move sideways');
+    const relock = { known: [2, 3], evidenced: [2], consistent: [], support: [] };
     rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={evidence} relock={relock} suggestedTagIds={[3]} />);
-    expect(label()).toContain('3/3 consistent observations · 1/1 independent camera positions');
-    expect(label()).toContain('Eligible for alignment');
-    expect(label()).toContain('Show G3 next.');
+    expect(label()).toContain('3/3 obs · 1/1 pos');
+    expect(label()).toContain('Enough data');
+    expect(label()).toContain('Show G3');
     expect(label()).not.toContain('✓');
+    expect(polygon(container, 2)?.getAttribute('data-style')).toBe('provisional');
+    rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={evidence} relock={{ ...relock, consistent: [2] }} />);
+    expect(label()).toContain('Agrees');
+    expect(polygon(container, 2)?.getAttribute('data-style')).toBe('anchored');
+
     rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={evidence} relock={{ ...relock, support: [2] }} />);
-    expect(label()).toContain('✓ · Used for current alignment');
+    expect(label()).toContain('✓ · Support');
+    rerender(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={{
+      2: { ...evidence[2]!, inlierCount: 5, independentViewCount: 3 },
+    }} relock={{ ...relock, known: [3], evidenced: [] }} />);
+    expect(label()).toContain('New: coords set');
+    expect(label()).toContain('5/5 obs · 3/3 pos');
+    expect(label()).not.toContain('✓');
   });
 
   it('distinguishes a visible new MAIN, a green spare and adopted support among four REMOTEs', async () => {
     const tracker = new LiveTagTracker({ staleMs: 100 });
     const { runtime } = fakeRuntime();
     for (const id of [0, 1, 2, 3, 4]) anchored(tracker, id);
-    const relock = { known: [1, 2, 3, 4], confirmed: [1, 2, 3, 4], support: [1, 2, 4] };
+    const relock = { known: [1, 2, 3, 4], evidenced: [1, 2, 3, 4], consistent: [1, 2, 3, 4], support: [1, 2, 4] };
     const { container, rerender } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active relock={relock} />);
     await waitFor(() => expect(polygon(container, 0)?.getAttribute('data-style')).toBe('new'));
     expect(container.querySelector('[data-tag-label="MAIN"]')?.textContent).toContain('New tag');

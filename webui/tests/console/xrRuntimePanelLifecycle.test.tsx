@@ -1100,13 +1100,18 @@ describe('tag-locked Continue (issue #45)',()=>{
     const markers=()=>renderer.root.findByType(LiveTagOverlay).props.relock;
     await observeGroup(runtime,worker,[g1,g2,g4],1,3);
     await observeGroup(runtime,worker,[g3,TAGS[0]],10,3);
-    expect(markers()).toEqual({known:[1,2,3,4],eligible:[1,2,3,4],confirmed:[1,2,3,4],support:[1,2,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[1,2,4]});
+    const evidence=()=>renderer.root.findByType(LiveTagOverlay).props.evidence[0];
+    expect(evidence()).toMatchObject({inlierCount:1,independentViewCount:1,confirmed:false});
+    await observeGroup(runtime,worker,[TAGS[0]],100,5,0,true);
+    expect(evidence()).toMatchObject({inlierCount:5,independentViewCount:5,confirmed:true});
+    expect(markers().evidenced).not.toContain(0);
 
     await observeGroup(runtime,worker,[g1],20000,1,0.006);
     await observeGroup(runtime,worker,[g2,g3,g4],20010,3,0.006);
     expect(markers().support).toEqual([2,3,4]);
     await observeGroup(runtime,worker,[g1],20020,3,0.006);
-    expect(markers()).toEqual({known:[1,2,3,4],eligible:[1,2,3,4],confirmed:[1,2,3,4],support:[2,3,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[2,3,4]});
 
     await observeGroup(runtime,worker,[g2],40000,1,0.006);
     expect(markers().support).toEqual([2,3,4]);
