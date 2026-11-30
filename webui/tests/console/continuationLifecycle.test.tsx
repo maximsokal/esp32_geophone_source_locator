@@ -58,7 +58,7 @@ vi.mock('../../src/xr/continuationWorker?worker&inline', () => ({
 
 import App from '../../src/App';
 import { processContinuationWorkerMessage } from '../../src/xr/continuationWorker';
-import { assessRelockBase, continuationTagFusion, evaluateRelock, relockBaseTags, type SavedRelockPosition } from '../../src/xr/fiducial/continuationRelocalization';
+import { assessRelockBase, continuationTagFusion, evaluateRelock, frozenRelockCorrespondences, relockBaseTags, type SavedRelockPosition } from '../../src/xr/fiducial/continuationRelocalization';
 import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
@@ -220,6 +220,92 @@ afterEach(() => {
 });
 
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
+  it.each([
+    { shift: 0.03, finalTagsSeen: true, outcome: 'kept_seed' },
+    { shift: 0.09, finalTagsSeen: true, outcome: 'rejected' },
+    { shift: 0.01, finalTagsSeen: false, outcome: 'refined' },
+    { shift: 0.03, finalTagsSeen: false, outcome: 'kept_seed' },
+  ] as const)('checks cloud refinement against the frozen lock (shift=$shift, final tags=$finalTagsSeen, $outcome)', async ({ shift, finalTagsSeen, outcome }) => {
+    // A broad, shallow surface isolates a vertical displacement from nearest-neighbour alternatives.
+    const points = Array.from({ length: 600 }, (_, index) =>
+      [(index % 30) * 0.07, Math.floor(index / 30) * 0.10, 0.002 * Math.sin(index * 0.42)] as const);
+    const snapshot = (verticalShift: number): ScanPointCloudSnapshot => {
+      const z = points.map(point => point[2] - verticalShift);
+      const bounds = { min: [0, 0, Math.min(...z)] as const, max: [2.03, 1.9, Math.max(...z)] as const };
+      return {
+        ...makeValidScanSnapshot(), positions: Float32Array.from(points.flatMap(([x, y], i) => [x, y, z[i]])),
+        normals: Float32Array.from(points.flatMap(() => [0, 0, 1])),
+        confidence: new Float32Array(points.length).fill(0.92), normalConfidence: new Float32Array(points.length).fill(0.9),
+        pointCount: points.length, rawPointCount: points.length, promotedPointCount: points.length,
+        bounds, fullBounds: bounds, occupancyEnvelopeBounds: bounds, manualControlPoints: [], operatorEdges: [],
+      };
+    };
+    const baseBytes = encodeScanArtifact(snapshot(0));
+    device.scan = baseBytes;
+    device.occupancy = Uint8Array.of(1);
+    device.preview = Uint8Array.of(2);
+    const baseId = scanId(baseBytes);
+    const saved = { ...decodeTagPositions(phoneLabRelockTags), scan_frame_id: baseId };
+    h.loadTags.mockResolvedValue(encodeTagPositions(saved));
+    const historical = relockBaseTags(saved, baseId);
+    const measured = [[212,-474,839],[-327,416,802],[-126,421,809],[-411,340,898],[-380,275,890]];
+    const fusion = fuseTagObservations(historical.flatMap(({ tagId }) => Array.from({ length: 6 }, (_, i) => {
+      const [x,y,z] = measured[tagId];
+      return { tagId, positionScan: [x/1000,z/1000,-y/1000] as const,
+        cameraPosition: [i*0.2,0,0] as const, capturedAtMs: i+1 };
+    })));
+    const lock = evaluateRelock(historical, fusion);
+    expect(lock.usedTagIds).toEqual([0,1,2]);
+    expect(lock.rmsMm).toBeCloseTo(0, 6);
+    const seed = lock.transform!;
+    const tagCorrespondences = frozenRelockCorrespondences(historical, { transform: seed, usedTagIds: lock.usedTagIds, fusion });
+    const finalFusion = finalTagsSeen ? fusion : fuseTagObservations([]);
+    const resolveTags = vi.fn((transform: typeof LOCK, reference: readonly SavedRelockPosition[]) => ({
+      anchors: tagSensorAnchorsFromFusion(continuationTagFusion(finalFusion, reference, transform)),
+      registration: null, remoteOnly: false,
+    }));
+    await mount();
+    await act(async () => { expect(h.props.onScanIntent('continue')).toBe(true); h.props.onPointCloudReady(null); });
+    await act(async () => { h.props.onPointCloudReady(snapshot(shift), {
+      relockTransform: seed, firstDepthLock: seed, tagCorrespondences, resolveTags,
+    }); });
+    const worker = h.workers.at(-1);
+    expect(worker.request.options.tagCorrespondences).toEqual(tagCorrespondences);
+    const receive = vi.fn((message) => worker.send(message));
+    await act(async () => { processContinuationWorkerMessage(worker.request, { postMessage: receive }); });
+    const result = receive.mock.calls.find(([message]) => message.type === 'result')?.[0].result;
+    expect(result?.diagnostics.seedAgreement.refinedShiftMeters).toBeCloseTo(shift, 4);
+    if (outcome === 'rejected') {
+      expect(result).toMatchObject({ ok: false, diagnostics: { tagRefinement: 'kept_seed', failedGates: ['rms'] } });
+      expect(receive.mock.calls.map(([message]) => message.phase).filter(Boolean)).toEqual(['registration']);
+      expect(h.outcomes).toMatchObject([{ state: 'rejected', code: 'registration_rejected' }]);
+      expect(resolveTags).not.toHaveBeenCalled();
+      expect(h.saveScan).not.toHaveBeenCalled();
+      expect(h.saveTags).not.toHaveBeenCalled();
+      expect(h.saveReg).not.toHaveBeenCalled();
+      expect(h.saveOcc).not.toHaveBeenCalled();
+      expect(h.savePrev).not.toHaveBeenCalled();
+      expect(device.scan).toEqual(baseBytes);
+      expect(device.occupancy).toEqual(Uint8Array.of(1));
+      return;
+    }
+    expect(result?.ok).toBe(true);
+    if (outcome === 'kept_seed') {
+      expect(result.extensionToBase).toEqual(seed);
+      expect(result.diagnostics.tagRefinement).toBe('kept_seed');
+      expect(result.diagnostics.rmsMeters).toBeCloseTo(shift, 4);
+    } else {
+      expect(result.extensionToBase.tz).toBeCloseTo(shift, 4);
+      expect(result.diagnostics.tagRefinement).toBeUndefined();
+    }
+    expect(resolveTags).toHaveBeenCalledWith(result.extensionToBase, expect.any(Array));
+    expect(resolveTags.mock.results[0].value.anchors.map(tag => tag.tagId)).toEqual(finalTagsSeen ? [0,1,2] : []);
+    await vi.waitFor(() => expect(h.saveTags).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(h.saveOcc).toHaveBeenCalledOnce());
+    expect(h.outcomes).toMatchObject([{ state: 'success', code: 'merged' }]);
+    expect(decodeTagPositions(h.saveTags.mock.lastCall![2]).nodes.map(node => node.tag_id)).toEqual([0,1,2,3,4]);
+  });
+
   it.each([[true,true],[true,false],[false,true]])('publishes a coherent result and reloads it (conflict=%s, base registration=%s)', async (conflict,hasBaseRegistration) => {
     const specimen=decodeTagPositions(phoneLabRelockTags);
     const baseId=scanId(encodeScanArtifact(makeValidScanSnapshot()));

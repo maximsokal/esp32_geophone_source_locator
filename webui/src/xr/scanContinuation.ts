@@ -19,6 +19,7 @@ import { checkContinuationPlanes, type PlaneCheck } from './continuationPlaneChe
 import { analyzeSurfaceComponents } from './surfaceComponents';
 import { computeOperationalSurfaceEnvelope } from './surfaceOperationalEnvelope';
 import { STRUCTURAL_MIN_CONFIDENCE } from './structuralSurfacePreprocess';
+import { contradictsRelock, type RelockCorrespondence } from './fiducial/continuationRelocalization';
 
 export interface ScanContinuationDiagnostics {
   yawRadians: number;
@@ -51,6 +52,7 @@ export interface ScanContinuationDiagnostics {
     seedInliers: number;
     refinedInliers: number;
   };
+  tagRefinement?: 'kept_seed';
   mergedBudgetEstimate?: {
     estimatedBytes: number;
     limitBytes: number;
@@ -682,8 +684,10 @@ function registerExtensionWithSeed(
   base: ScanPointCloudSnapshot,
   extension: ScanPointCloudSnapshot,
   seed: RigidTransform,
+  tagCorrespondences: readonly RelockCorrespondence[],
   /** the saved points to sample the correspondences from */
   targets: Float32Array = base.positions,
+  fixedSeed = false,
 ): { transform: RigidTransform; diagnostics: ScanContinuationDiagnostics } | null {
   const wholeSample = samplePositions(base.positions);
   const basePoints = targets === base.positions ? wholeSample : samplePositions(targets);
@@ -698,19 +702,23 @@ function registerExtensionWithSeed(
   };
   const features = featureCorrespondences(basePoints, extensionPoints, operations);
   let refined: RigidTransform = seed;
-  operations.refinedHypotheses += 1;
-  for (let iteration = 0; iteration < REFINEMENT_ITERATIONS; iteration += 1) {
-    operations.icpIterations += 1;
-    const solved = solveYawTranslation(collectMatches(extensionPoints, targetHash, refined, operations, features));
-    if (solved === null) break;
-    refined = solved;
+  if (!fixedSeed) {
+    operations.refinedHypotheses += 1;
+    for (let iteration = 0; iteration < REFINEMENT_ITERATIONS; iteration += 1) {
+      operations.icpIterations += 1;
+      const solved = solveYawTranslation(collectMatches(extensionPoints, targetHash, refined, operations, features));
+      if (solved === null) break;
+      refined = solved;
+    }
   }
   const shift = Math.hypot(refined.tx - seed.tx, refined.ty - seed.ty, refined.tz - seed.tz);
   const turn = yawSeparation(refined.yaw, seed.yaw);
   const withinBounds = shift <= SEEDED_MAX_REFINE_SHIFT_METERS && turn <= SEEDED_MAX_REFINE_YAW_RADIANS;
-  const transform = withinBounds ? refined : seed;
+  const keepSeed = fixedSeed || (withinBounds && contradictsRelock(refined, tagCorrespondences));
+  const useRefined = withinBounds && !keepSeed;
+  const transform = useRefined ? refined : seed;
   const scored = scoreTransform(extensionPoints, targetHash, transform, denominator, operations, features);
-  const freeScored = withinBounds ? scored : scoreTransform(extensionPoints, targetHash, refined, denominator, operations, features);
+  const freeScored = useRefined || fixedSeed ? scored : scoreTransform(extensionPoints, targetHash, refined, denominator, operations, features);
   const diagnostics: ScanContinuationDiagnostics = {
     yawRadians: transform.yaw,
     translation: [transform.tx, transform.ty, transform.tz],
@@ -722,6 +730,7 @@ function registerExtensionWithSeed(
     conditioning: horizontalConditioning(scored.matches),
     secondBestMargin: null,
     seedAgreement: { refinedShiftMeters: shift, refinedTurnRadians: turn, seedInliers: scored.matches.length, refinedInliers: freeScored.matches.length },
+    ...(keepSeed ? { tagRefinement: 'kept_seed' } : {}),
     runtimeOperations: {
       yawHypotheses: operations.yawHypotheses,
       translationVotes: operations.translationVotes,
@@ -780,12 +789,13 @@ function registerSeeded(
   base: ScanPointCloudSnapshot,
   extension: ScanPointCloudSnapshot,
   seed: RigidTransform,
+  tagCorrespondences: readonly RelockCorrespondence[],
 ): { transform: RigidTransform; diagnostics: ScanContinuationDiagnostics } | null {
-  const whole = registerExtensionWithSeed(base, extension, seed);
+  const whole = registerExtensionWithSeed(base, extension, seed, tagCorrespondences);
   if (whole === null || seededOverlapAccepted(whole.diagnostics) || base.normals === undefined || extension.normals === undefined) return whole;
   const targets = savedPointsNearSeed(base, extension, seed);
   if (targets.length >= base.positions.length) return whole;
-  const near = registerExtensionWithSeed(base, extension, seed, targets);
+  const near = registerExtensionWithSeed(base, extension, seed, tagCorrespondences, targets, whole.diagnostics.tagRefinement === 'kept_seed');
   if (near === null) return whole;
   const planes = checkContinuationPlanes(
     { positions: base.positions, normals: base.normals },
@@ -1611,6 +1621,7 @@ export function registerAndMergeScanContinuation(
   hooks?: ScanContinuationHooks,
   /** The B -> A transform found from known tags (issue #45): used as the registration instead of a search over the overlap. */
   seed?: RigidTransform | null,
+  tagCorrespondences: readonly RelockCorrespondence[] = [],
 ): ScanContinuationResult {
   if (base.pointCount < 120 || extension.pointCount < 120) {
     return { ok: false, reason: 'Need at least 120 stable points in both the saved scan and the continuation.', diagnostics: null };
@@ -1632,7 +1643,7 @@ export function registerAndMergeScanContinuation(
 
   reportContinuationPhase(hooks, 'registration');
   const seeded = seed !== undefined && seed !== null;
-  const registration = seeded ? registerSeeded(base, extension, seed) : registerExtension(base, extension);
+  const registration = seeded ? registerSeeded(base, extension, seed, tagCorrespondences) : registerExtension(base, extension);
   if (registration === null) {
     return { ok: false, reason: 'Could not align the continuation. Start by scanning an overlapping part of the saved scene.', diagnostics: null };
   }

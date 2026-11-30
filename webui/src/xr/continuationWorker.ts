@@ -7,6 +7,7 @@ import {
   type ScanContinuationResult,
 } from './scanContinuation';
 import type { ScanPointCloudSnapshot } from './webxrRuntime';
+import type { RelockCorrespondence } from './fiducial/continuationRelocalization';
 
 export interface ContinuationWorkerRequest {
   type: 'continue';
@@ -18,6 +19,7 @@ export interface ContinuationWorkerRequest {
     budget: ContinuationBudgetEstimate;
     /** B -> A found from known tags (issue #45); the registration for this merge. */
     seed?: { yaw: number; tx: number; ty: number; tz: number } | null;
+    tagCorrespondences?: readonly RelockCorrespondence[];
   };
 }
 
@@ -55,7 +57,7 @@ export function processContinuationWorkerMessage(
       onPhase: (phase) => port.postMessage({
         type: 'phase', requestId: message.requestId, generation: message.generation, phase,
       }),
-    }, message.options?.seed ?? null);
+    }, message.options?.seed ?? null, message.options?.tagCorrespondences);
     port.postMessage({ type: 'result', requestId: message.requestId, generation: message.generation, result },
       continuationResultTransferables(result));
   } catch (reason) {

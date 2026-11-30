@@ -391,6 +391,27 @@ export interface HeldRelock {
   fusion: TagObservationFusion;
 }
 
+export type RelockCorrespondence = Readonly<Pair>;
+
+/** Capture the evidence used by the applied lock, independent of the final tag view. */
+export function frozenRelockCorrespondences(base: readonly RelockBaseTag[], held: HeldRelock): RelockCorrespondence[] {
+  return relockPairs(base, held.fusion).filter(pair => held.usedTagIds.includes(pair.tagId))
+    .map(pair => ({ ...pair, a: [...pair.a], b: [...pair.b] }));
+}
+
+/** Test the proposed transform itself, with the same triangle geometry and RMS as the live fit. */
+export function contradictsRelock(transform: RelockTransform, pairs: readonly RelockCorrespondence[]): boolean {
+  let usable = false;
+  for (const triple of relockTriples(pairs)) {
+    if (supportHeight(triple) < RELOCK_MIN_TRIANGLE_HEIGHT_MM || !pairAgreement(triple) || !fitYawTranslation(triple).observableYaw) continue;
+    usable = true;
+    const squared = triple.reduce((sum, pair) => sum + residual(pair, transform) ** 2, 0);
+    if (Math.sqrt(squared / RELOCK_MIN_TAGS) <= RELOCK_MAX_RMS_MM) return false;
+  }
+  // A lack of usable evidence is not a measured disagreement.
+  return usable;
+}
+
 /** Check each spare against the applied transform and its original support. This never fits or changes the lock. */
 export function consistentRelockTagIds(base: readonly RelockBaseTag[], fusion: TagObservationFusion, held: HeldRelock): number[] {
   const support = relockPairs(base, held.fusion).filter((pair) => held.usedTagIds.includes(pair.tagId));

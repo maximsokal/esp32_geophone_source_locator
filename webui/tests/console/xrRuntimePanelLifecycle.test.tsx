@@ -959,6 +959,9 @@ describe('tag-locked Continue (issue #45)',()=>{
       await act(async()=>{await finish(renderer).props.onClick();await settleReact();});
       const meta=ready.mock.lastCall![1] as NonNullable<Parameters<NonNullable<ComponentProps<typeof XrRuntimePanel>['onPointCloudReady']>>[1]>;
       expect(meta).toMatchObject({relock:{supportTagIds:[0,1,2]},firstDepthLock:{yaw:0,tx:0,ty:0,tz:0}});
+      expect(meta.tagCorrespondences?.map(({ tagId, a, b }) => ({ tagId, a, b }))).toEqual(
+        measured.slice(0,3).map((position,tagId) => ({ tagId, a: position, b: position })),
+      );
       const result=meta.resolveTags!(meta.relockTransform!,saved);
       expect(result.anchors.map(tag=>tag.tagId)).toEqual([0,1,2]);
       expect(result.registration?.bindings.map(tag=>tag.tag_id)).toEqual([0,1,2]);

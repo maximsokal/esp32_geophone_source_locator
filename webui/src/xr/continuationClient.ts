@@ -8,6 +8,7 @@ import {
 } from './scanContinuation';
 import type { ScanPointCloudSnapshot } from './webxrRuntime';
 import type { ContinuationWorkerRequest, ContinuationWorkerResponse } from './continuationWorker';
+import type { RelockCorrespondence } from './fiducial/continuationRelocalization';
 
 export interface ContinuationClientOptions {
   /** Owner generation supplied by App; stale owner responses are never accepted. */
@@ -17,6 +18,7 @@ export interface ContinuationClientOptions {
   onPhase?: (phase: ScanContinuationPhase) => void;
   /** The B -> A transform found from known tags (issue #45): used as the registration. */
   seed?: { yaw: number; tx: number; ty: number; tz: number } | null;
+  tagCorrespondences?: readonly RelockCorrespondence[];
   /** The worker is terminated and the request fails with {@link ContinuationTimeoutError} when it has not answered by then. */
   timeoutMs?: number;
 }
@@ -161,7 +163,8 @@ export class ContinuationClient {
         worker.addEventListener('messageerror', this.handleMessageError);
         const transfer = [...snapshotBuffers(baseCopy), ...snapshotBuffers(extensionCopy)];
         const request: ContinuationWorkerRequest = {
-          type: 'continue', requestId, generation, base: baseCopy, extension: extensionCopy, options: { budget, ...(options.seed === undefined || options.seed === null ? {} : { seed: options.seed }) },
+          type: 'continue', requestId, generation, base: baseCopy, extension: extensionCopy,
+          options: { budget, ...(options.seed == null ? {} : { seed: options.seed, tagCorrespondences: options.tagCorrespondences }) },
         };
         try { worker.postMessage(request, transfer); }
         catch (reason) { this.finishWithError(pending, reason); }

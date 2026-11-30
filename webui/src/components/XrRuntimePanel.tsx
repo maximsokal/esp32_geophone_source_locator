@@ -42,7 +42,7 @@ import { TAG_CONFIRM_MIN_OBSERVATIONS, TAG_CONFIRM_MIN_POSITIONS, fuseTagObserva
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { assessRelockBase, consistentRelockTagIds, continuationTagFusion, evaluateRelock, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { assessRelockBase, consistentRelockTagIds, continuationTagFusion, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
@@ -135,6 +135,7 @@ export interface ScanFinishMeta {
   relockTransform: RelockTransform | null;
   relock?: RelockSummary | null;
   firstDepthLock?: RelockTransform;
+  tagCorrespondences?: readonly RelockCorrespondence[];
   resolveTags?: (transform: RelockTransform, saved: readonly SavedRelockPosition[]) => {
     anchors: TagSensorAnchor[];
     registration: RegistrationArtifact | null;
@@ -485,6 +486,7 @@ export function XrRuntimePanel({
         clientDiagnostics.info('XR_RELOCK_FINAL', { summary: relockSummary, used, confirmed, tags: evidence.report(fusion, confirmed) });
       }
       if(runtimeState.phase==='ended'&&neverLocked)clientDiagnostics.warn('XR_RELOCK_NEVER_LOCKED',{pointCount:runtimeState.pointCount});
+      const tagCorrespondences = lockedForMerge === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, lockedForMerge);
       disarmRelock();
       let finishedFreshAnchors: TagSensorAnchor[] | null = null;
       if (finalFusion !== undefined && !continuing) {
@@ -505,7 +507,7 @@ export function XrRuntimePanel({
         } : undefined;
       if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{
         relockTransform:lockedForMerge?.transform ?? null,relock:relockSummary,
-        ...(lockedForMerge === null || firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current, resolveTags }),
+        ...(lockedForMerge === null || firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current, tagCorrespondences, resolveTags }),
       });
       if (finishedFreshAnchors !== null) {
         try {

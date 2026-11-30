@@ -1154,6 +1154,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       void client.continue(base, incoming, {
         generation,
         seed,
+        tagCorrespondences: meta?.tagCorrespondences,
         budgetLimitBytes: computeProfile === null
           ? CONTINUATION_TRANSIENT_BUDGET_BYTES
           : Math.min(CONTINUATION_TRANSIENT_BUDGET_BYTES, computeProfile.postScanMemoryBudgetBytes),
@@ -1238,6 +1239,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           yawDegrees: Number((merged.diagnostics.yawRadians * 180 / Math.PI).toFixed(1)),
           translation: merged.diagnostics.translation.map((value) => Number(value.toFixed(3))),
           mergedStablePoints: merged.snapshot.pointCount,
+          tagRefinement: merged.diagnostics.tagRefinement,
           annotationsTruncated: merged.diagnostics.annotationsTruncated ?? false,
           nearbyAttempt: merged.diagnostics.nearbyAttempt ?? null,
         });
