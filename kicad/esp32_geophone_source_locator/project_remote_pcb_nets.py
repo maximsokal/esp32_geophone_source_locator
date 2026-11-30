@@ -67,6 +67,28 @@ def project(xml, contract):
     return result
 
 
+
+def verify_candidate_equivalence(native, candidate):
+    for name, board in native.items():
+        actual = candidate[name]
+        if set(board) != set(actual):
+            raise ValueError('Reference set mismatch: '+name)
+        def partition(mapping):
+            groups = {}
+            for ref, pins in mapping.items():
+                for pin, net in pins.items():
+                    if net and not net.startswith('unconnected-'):
+                        groups.setdefault(net,set()).add((ref,pin))
+            return {frozenset(v) for v in groups.values() if len(v)>1}
+        if partition(board) != partition(actual):
+            raise ValueError('Native/provisional connectivity mismatch: '+name)
+        for ref,pins in actual.items():
+            for pin in pins:
+                net = board[ref].get(pin,'')
+                if not net or net.startswith('unconnected-'):
+                    raise ValueError('Candidate connects absent source pin: '+ref+':'+pin)
+
+
 def main():
     parser = argparse.ArgumentParser(description='Project native KiCad XML into two REMOTE PCB net maps; no routing.')
     parser.add_argument('--netlist',type=Path)
@@ -85,6 +107,17 @@ def main():
         for ref,pins in result[name].items():
             if not pins.keys() <= actual[ref].keys():
                 raise ValueError('Missing pad: '+ref)
+    report = json.loads((ROOT/'remote_routing_candidate_report.json').read_text(encoding='utf-8'))
+    verify_candidate_equivalence(result,report['boardNetMaps'])
+    for name, file in contract['routingCandidate']['files'].items():
+        actual = board_inventory((ROOT/file).read_text(encoding='utf-8'))
+        expected = report['boardNetMaps'][name]
+        if actual.keys() != expected.keys():
+            raise ValueError('Routed reference mismatch: '+name)
+        for ref, pads in actual.items():
+            for pin,nets in pads.items():
+                if nets != {expected[ref].get(pin,'')}:
+                    raise ValueError('Routed pad assignment mismatch: '+ref+':'+pin)
     print(json.dumps({'status':'native net projection verified; copper not assigned or routed','boards':result},indent=2))
 
 

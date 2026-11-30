@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "65923454259324a50526fb7dd10fb3f894461667",
+  "source": "direct sheet graph extraction, provisional net names; not native XML",
+  "sourcePinGroups": {
+    "U18": {
+      "SAO": "CANDIDATE_LOCAL_1_U18_SAO",
+      "3V3": "REMOTE_3V3",
+      "CS": "REMOTE_3V3",
+      "GND": "REMOTE_GND",
+      "SCL": "REMOTE_LOCAL_SCL",
+      "SDA": "REMOTE_LOCAL_SDA"
+    },
+    "R27": {
+      "1": "REMOTE_GND",
+      "2": "CANDIDATE_LOCAL_1_U18_SAO"
+    },
+    "C303": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_GND"
+    },
+    "R123": {
+      "1": "REMOTE_LOCAL_SDA",
+      "2": "REMOTE_3V3"
+    },
+    "C304": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_GND"
+    },
+    "C305": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_GND"
+    },
+    "R15": {
+      "1": "TCAx_SCL",
+      "2": "REMOTE_3V3"
+    },
+    "C101": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_GND"
+    },
+    "R13": {
+      "1": "TCAx_SDA",
+      "2": "REMOTE_3V3"
+    },
+    "U301": {
+      "1": "REMOTE_LED_BLUE",
+      "2": "REMOTE_LED_GREEN",
+      "3": "REMOTE_LED_YELLOW",
+      "4": "REMOTE_LED_RED",
+      "5": "TCAx_SDA",
+      "6": "TCAx_SCL",
+      "12": "REMOTE_3V3",
+      "13": "REMOTE_GND",
+      "14": "REMOTE_5V",
+      "17": "REMOTE_LOCAL_SCL",
+      "18": "REMOTE_LOCAL_SDA",
+      "26": "REMOTE_GND"
+    },
+    "R26": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_LOCAL_SDA"
+    },
+    "U120": {
+      "VCC": "REMOTE_3V3",
+      "GND": "REMOTE_GND",
+      "SCL": "REMOTE_LOCAL_SCL",
+      "SDA": "REMOTE_LOCAL_SDA",
+      "CSB": "CANDIDATE_LOCAL_7_U120_CSB",
+      "SDO": "CANDIDATE_LOCAL_8_U120_SDO"
+    },
+    "R120": {
+      "1": "REMOTE_3V3",
+      "2": "CANDIDATE_LOCAL_8_U120_SDO"
+    },
+    "R121": {
+      "1": "CANDIDATE_LOCAL_7_U120_CSB",
+      "2": "REMOTE_3V3"
+    },
+    "C102": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_GND"
+    },
+    "R122": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_LOCAL_SCL"
+    },
+    "R25": {
+      "1": "REMOTE_3V3",
+      "2": "REMOTE_LOCAL_SCL"
+    },
+    "D4": {
+      "1": "REMOTE_GND",
+      "2": "CANDIDATE_LOCAL_4_D4_2"
+    },
+    "D5": {
+      "1": "REMOTE_GND",
+      "2": "CANDIDATE_LOCAL_5_D5_2"
+    },
+    "D3": {
+      "1": "REMOTE_GND",
+      "2": "CANDIDATE_LOCAL_3_R10_1"
+    },
+    "J6": {
+      "1": "REMOTE_5V",
+      "3": "REMOTE_GND",
+      "4": "REMOTE_GND",
+      "5": "TCAx_SCL",
+      "6": "TCAx_SDA",
+      "7": "GEO_N",
+      "8": "GEO_P"
+    },
+    "D2": {
+      "1": "REMOTE_GND",
+      "2": "CANDIDATE_LOCAL_2_R9_1"
+    },
+    "#FLG302": {
+      "1": "REMOTE_GND"
+    },
+    "R9": {
+      "1": "CANDIDATE_LOCAL_2_R9_1",
+      "2": "REMOTE_LED_BLUE"
+    },
+    "R10": {
+      "1": "CANDIDATE_LOCAL_3_R10_1",
+      "2": "REMOTE_LED_GREEN"
+    },
+    "R11": {
+      "1": "CANDIDATE_LOCAL_4_D4_2",
+      "2": "REMOTE_LED_YELLOW"
+    },
+    "R12": {
+      "1": "CANDIDATE_LOCAL_5_D5_2",
+      "2": "REMOTE_LED_RED"
+    },
+    "GEO1": {
+      "G-": "GEO_N",
+      "G+": "GEO_P"
+    },
+    "R14": {
+      "1": "GEO_N",
+      "2": "GEO_P"
+    },
+    "#FLG301": {
+      "1": "REMOTE_5V"
+    },
+    "X302": {
+      "Ext_Antenna": "CANDIDATE_LOCAL_6_X302_Ext_Antenna"
+    },
+    "XRF1": {
+      "1": "CANDIDATE_LOCAL_6_X302_Ext_Antenna"
+    }
+  },
+  "boardNetMaps": {
+    "main": {
+      "J6": {
+        "1": "REMOTE_5V",
+        "3": "REMOTE_GND",
+        "4": "REMOTE_GND",
+        "5": "TCAx_SCL",
+        "6": "TCAx_SDA",
+        "7": "GEO_N",
+        "8": "GEO_P"
+      },
+      "R13": {
+        "1": "TCAx_SDA",
+        "2": "REMOTE_3V3"
+      },
+      "R15": {
+        "1": "TCAx_SCL",
+        "2": "REMOTE_3V3"
+      },
+      "C101": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND"
+      },
+      "C102": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND"
+      },
+      "C303": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND"
+      },
+      "C304": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND"
+      },
+      "C305": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND"
+      },
+      "R25": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_LOCAL_SCL"
+      },
+      "R26": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_LOCAL_SDA"
+      },
+      "R27": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_1_U18_SAO"
+      },
+      "R120": {
+        "1": "REMOTE_3V3",
+        "2": "CANDIDATE_LOCAL_8_U120_SDO"
+      },
+      "R121": {
+        "1": "CANDIDATE_LOCAL_7_U120_CSB",
+        "2": "REMOTE_3V3"
+      },
+      "R122": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_LOCAL_SCL"
+      },
+      "R123": {
+        "1": "REMOTE_LOCAL_SDA",
+        "2": "REMOTE_3V3"
+      },
+      "JX1": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "TCAx_SDA",
+        "6": "TCAx_SCL",
+        "7": "REMOTE_3V3",
+        "8": "REMOTE_GND",
+        "9": "REMOTE_5V",
+        "10": "REMOTE_LOCAL_SCL",
+        "11": "REMOTE_LOCAL_SDA",
+        "12": "REMOTE_GND"
+      },
+      "JG1": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND",
+        "3": "REMOTE_3V3",
+        "4": "CANDIDATE_LOCAL_1_U18_SAO",
+        "5": "REMOTE_LOCAL_SCL",
+        "6": "REMOTE_LOCAL_SDA"
+      },
+      "JB1": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND",
+        "3": "CANDIDATE_LOCAL_7_U120_CSB",
+        "4": "CANDIDATE_LOCAL_8_U120_SDO",
+        "5": "REMOTE_LOCAL_SCL",
+        "6": "REMOTE_LOCAL_SDA"
+      },
+      "JGE1": {
+        "1": "GEO_P",
+        "2": "GEO_N"
+      },
+      "JL1": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "REMOTE_GND"
+      }
+    },
+    "indicator": {
+      "D2": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_2_R9_1"
+      },
+      "D3": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_3_R10_1"
+      },
+      "D4": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_4_D4_2"
+      },
+      "D5": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_5_D5_2"
+      },
+      "R9": {
+        "1": "CANDIDATE_LOCAL_2_R9_1",
+        "2": "REMOTE_LED_BLUE"
+      },
+      "R10": {
+        "1": "CANDIDATE_LOCAL_3_R10_1",
+        "2": "REMOTE_LED_GREEN"
+      },
+      "R11": {
+        "1": "CANDIDATE_LOCAL_4_D4_2",
+        "2": "REMOTE_LED_YELLOW"
+      },
+      "R12": {
+        "1": "CANDIDATE_LOCAL_5_D5_2",
+        "2": "REMOTE_LED_RED"
+      },
+      "JL2": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "REMOTE_GND"
+      }
+    }
+  },
+  "unconnectedPins": [
+    {
+      "ref": "U18",
+      "pin": "ASDX",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U18",
+      "pin": "ASCX",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U18",
+      "pin": "INT1",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U18",
+      "pin": "VIN",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U18",
+      "pin": "INT2",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U18",
+      "pin": "OCS",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U301",
+      "pin": "15",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U301",
+      "pin": "16",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U301",
+      "pin": "7",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "8",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "9",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "10",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "11",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "19",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "20",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "21",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "22",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U301",
+      "pin": "23",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "24",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "25",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "27",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "28",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "U301",
+      "pin": "29",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "30",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "31",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "32",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "33",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "U301",
+      "pin": "34",
+      "explicitNoConnect": false
+    },
+    {
+      "ref": "J6",
+      "pin": "2",
+      "explicitNoConnect": true
+    },
+    {
+      "ref": "J6",
+      "pin": "SH",
+      "explicitNoConnect": true
+    }
+  ],
+  "parameters": {
+    "widthMm": 0.25,
+    "clearanceMm": 0.2,
+    "viaDiameterMm": 0.65,
+    "viaDrillMm": 0.3,
+    "gridMm": 0.25
+  },
+  "stats": {
+    "main": {
+      "nets": 16,
+      "multiPadNets": 16,
+      "completed": [
+        "REMOTE_3V3",
+        "REMOTE_GND",
+        "REMOTE_LOCAL_SDA",
+        "REMOTE_LOCAL_SCL",
+        "TCAx_SCL",
+        "REMOTE_LED_RED",
+        "REMOTE_LED_YELLOW",
+        "REMOTE_LED_GREEN",
+        "REMOTE_LED_BLUE",
+        "REMOTE_5V",
+        "CANDIDATE_LOCAL_7_U120_CSB",
+        "CANDIDATE_LOCAL_8_U120_SDO",
+        "CANDIDATE_LOCAL_1_U18_SAO",
+        "GEO_P"
+      ],
+      "unrouted": [
+        "TCAx_SDA",
+        "GEO_N"
+      ],
+      "segments": 599,
+      "vias": 24,
+      "connectedEdges": 47,
+      "requiredEdges": 50,
+      "clearanceComparisons": 128636,
+      "assignedPads": 66
+    },
+    "indicator": {
+      "nets": 9,
+      "multiPadNets": 9,
+      "completed": [
+        "CANDIDATE_LOCAL_2_R9_1",
+        "CANDIDATE_LOCAL_3_R10_1",
+        "CANDIDATE_LOCAL_4_D4_2",
+        "CANDIDATE_LOCAL_5_D5_2",
+        "REMOTE_LED_BLUE",
+        "REMOTE_LED_GREEN",
+        "REMOTE_LED_YELLOW",
+        "REMOTE_LED_RED",
+        "REMOTE_GND"
+      ],
+      "unrouted": [],
+      "segments": 161,
+      "vias": 1,
+      "connectedEdges": 12,
+      "requiredEdges": 12,
+      "clearanceComparisons": 8075,
+      "assignedPads": 21
+    }
+  },
+  "nativeValidation": "not run",
+  "note": "Grid copper candidates; independent conservative box check, not native DRC. No fabrication."
+}

@@ -513,5 +513,13 @@
     "RJ45 footprint candidate not verified to actual jack, mechanical envelope overhang 0.5 mm.",
     "No exact CAD model, DRC, ERC or routed copper approval.",
     "Prior photo reference and legacy full assembly remain comparison only."
-  ]
+  ],
+  "routingCandidate": {
+    "status": "provisional schematic graph; native netlist equivalence and DRC required",
+    "report": "remote_routing_candidate_report.json",
+    "files": {
+      "main": "remote_main_routing_candidate.kicad_pcb",
+      "indicator": "remote_indicator_routing_candidate.kicad_pcb"
+    }
+  }
 }
