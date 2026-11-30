@@ -1,0 +1,598 @@
+{
+  "baselineCommit": "241a36d0bef0dcdb4685e990da2213b78467b66b",
+  "status": "experimental candidate; native DRC and XML equivalence not executed; do not fabricate or energize",
+  "order": [
+    "GEO_P",
+    "GEO_N",
+    "REMOTE_5V",
+    "REMOTE_3V3",
+    "TCAx_SDA",
+    "TCAx_SCL",
+    "REMOTE_LOCAL_SDA",
+    "REMOTE_LOCAL_SCL",
+    "CANDIDATE_LOCAL_7_U120_CSB",
+    "CANDIDATE_LOCAL_8_U120_SDO",
+    "CANDIDATE_LOCAL_1_U18_SAO",
+    "REMOTE_LED_YELLOW",
+    "REMOTE_LED_RED",
+    "REMOTE_LED_GREEN",
+    "REMOTE_LED_BLUE",
+    "REMOTE_GND"
+  ],
+  "edges": 50,
+  "segments": 1486,
+  "vias": 35,
+  "stats": [
+    {
+      "net": "GEO_P",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.8",
+          "b": "JGE1.1",
+          "ok": true,
+          "length": 56.095730536717575,
+          "segments": 63,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "GEO_N",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.7",
+          "b": "JGE1.2",
+          "ok": true,
+          "length": 79.14062856956525,
+          "segments": 85,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_5V",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.1",
+          "b": "JX1.9",
+          "ok": true,
+          "length": 27.849681646124075,
+          "segments": 20,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_3V3",
+      "edges": 16,
+      "required": 16,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R13.2",
+          "b": "R15.2",
+          "ok": true,
+          "length": 4.239999999999995,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "R13.2",
+          "b": "R123.2",
+          "ok": true,
+          "length": 9.657247468305828,
+          "segments": 30,
+          "vias": 0
+        },
+        {
+          "a": "R123.2",
+          "b": "R122.1",
+          "ok": true,
+          "length": 5.003427124746188,
+          "segments": 16,
+          "vias": 0
+        },
+        {
+          "a": "R122.1",
+          "b": "C101.1",
+          "ok": true,
+          "length": 27.55781021678297,
+          "segments": 18,
+          "vias": 0
+        },
+        {
+          "a": "C101.1",
+          "b": "C102.1",
+          "ok": true,
+          "length": 4.100000000000001,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "C102.1",
+          "b": "R120.1",
+          "ok": true,
+          "length": 11.965927124746187,
+          "segments": 12,
+          "vias": 0
+        },
+        {
+          "a": "R120.1",
+          "b": "R121.2",
+          "ok": true,
+          "length": 5.003427124746188,
+          "segments": 15,
+          "vias": 0
+        },
+        {
+          "a": "R121.2",
+          "b": "JX1.7",
+          "ok": true,
+          "length": 18.606994936611663,
+          "segments": 8,
+          "vias": 0
+        },
+        {
+          "a": "R123.2",
+          "b": "JB1.1",
+          "ok": true,
+          "length": 22.401208498984744,
+          "segments": 64,
+          "vias": 0
+        },
+        {
+          "a": "R122.1",
+          "b": "C303.1",
+          "ok": true,
+          "length": 23.572528842544383,
+          "segments": 67,
+          "vias": 0
+        },
+        {
+          "a": "C303.1",
+          "b": "C304.1",
+          "ok": true,
+          "length": 4.099999999999994,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "C304.1",
+          "b": "C305.1",
+          "ok": true,
+          "length": 4.099999999999994,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "C305.1",
+          "b": "R25.1",
+          "ok": true,
+          "length": 4.137500000000003,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "R25.1",
+          "b": "R26.1",
+          "ok": true,
+          "length": 4.175000000000011,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "R26.1",
+          "b": "JG1.1",
+          "ok": true,
+          "length": 8.915927124746196,
+          "segments": 18,
+          "vias": 0
+        },
+        {
+          "a": "JG1.1",
+          "b": "JG1.3",
+          "ok": true,
+          "length": 6.322640687119284,
+          "segments": 9,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "TCAx_SDA",
+      "edges": 2,
+      "required": 2,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.6",
+          "b": "JX1.5",
+          "ok": true,
+          "length": 36.80431714482245,
+          "segments": 17,
+          "vias": 0
+        },
+        {
+          "a": "JX1.5",
+          "b": "R13.1",
+          "ok": true,
+          "length": 57.293203435596524,
+          "segments": 110,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "TCAx_SCL",
+      "edges": 2,
+      "required": 2,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.5",
+          "b": "JX1.6",
+          "ok": true,
+          "length": 26.626112574951105,
+          "segments": 18,
+          "vias": 1
+        },
+        {
+          "a": "JX1.6",
+          "b": "R15.1",
+          "ok": true,
+          "length": 60.26711224876376,
+          "segments": 64,
+          "vias": 1
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LOCAL_SDA",
+      "edges": 4,
+      "required": 4,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R26.2",
+          "b": "JG1.6",
+          "ok": true,
+          "length": 22.13014068711929,
+          "segments": 9,
+          "vias": 0
+        },
+        {
+          "a": "R26.2",
+          "b": "JB1.6",
+          "ok": true,
+          "length": 26.21592712474619,
+          "segments": 12,
+          "vias": 0
+        },
+        {
+          "a": "JB1.6",
+          "b": "R123.1",
+          "ok": true,
+          "length": 23.983694077712546,
+          "segments": 30,
+          "vias": 1
+        },
+        {
+          "a": "JG1.6",
+          "b": "JX1.11",
+          "ok": true,
+          "length": 45.41370849898479,
+          "segments": 36,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LOCAL_SCL",
+      "edges": 4,
+      "required": 4,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R25.2",
+          "b": "JG1.5",
+          "ok": true,
+          "length": 23.670140687119293,
+          "segments": 12,
+          "vias": 1
+        },
+        {
+          "a": "R25.2",
+          "b": "JB1.5",
+          "ok": true,
+          "length": 25.170140687119293,
+          "segments": 9,
+          "vias": 1
+        },
+        {
+          "a": "JB1.5",
+          "b": "R122.2",
+          "ok": true,
+          "length": 19.902373734152913,
+          "segments": 16,
+          "vias": 0
+        },
+        {
+          "a": "JG1.5",
+          "b": "JX1.10",
+          "ok": true,
+          "length": 45.07326488886824,
+          "segments": 47,
+          "vias": 1
+        }
+      ]
+    },
+    {
+      "net": "CANDIDATE_LOCAL_7_U120_CSB",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R121.1",
+          "b": "JB1.3",
+          "ok": true,
+          "length": 60.280198372208126,
+          "segments": 57,
+          "vias": 1
+        }
+      ]
+    },
+    {
+      "net": "CANDIDATE_LOCAL_8_U120_SDO",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R120.2",
+          "b": "JB1.4",
+          "ok": true,
+          "length": 55.1884703885628,
+          "segments": 29,
+          "vias": 2
+        }
+      ]
+    },
+    {
+      "net": "CANDIDATE_LOCAL_1_U18_SAO",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "R27.2",
+          "b": "JG1.4",
+          "ok": true,
+          "length": 55.93111107568217,
+          "segments": 130,
+          "vias": 2
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LED_YELLOW",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "JX1.3",
+          "b": "JL1.3",
+          "ok": true,
+          "length": 55.145523971379276,
+          "segments": 111,
+          "vias": 0
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LED_RED",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "JX1.4",
+          "b": "JL1.4",
+          "ok": true,
+          "length": 47.76845163453171,
+          "segments": 14,
+          "vias": 2
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LED_GREEN",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "JX1.2",
+          "b": "JL1.2",
+          "ok": true,
+          "length": 47.1467568261897,
+          "segments": 28,
+          "vias": 4
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_LED_BLUE",
+      "edges": 1,
+      "required": 1,
+      "missing": [],
+      "leg": [
+        {
+          "a": "JX1.1",
+          "b": "JL1.1",
+          "ok": true,
+          "length": 52.57716446627537,
+          "segments": 41,
+          "vias": 4
+        }
+      ]
+    },
+    {
+      "net": "REMOTE_GND",
+      "edges": 12,
+      "required": 12,
+      "missing": [],
+      "leg": [
+        {
+          "a": "J6.3",
+          "b": "J6.4",
+          "ok": true,
+          "length": 2.231005718481842,
+          "segments": 8,
+          "vias": 0
+        },
+        {
+          "a": "J6.3",
+          "b": "JX1.12",
+          "ok": true,
+          "length": 75.8743024898363,
+          "segments": 65,
+          "vias": 4
+        },
+        {
+          "a": "JX1.12",
+          "b": "JX1.8",
+          "ok": true,
+          "length": 6.68316303590035,
+          "segments": 9,
+          "vias": 0
+        },
+        {
+          "a": "J6.4",
+          "b": "JG1.2",
+          "ok": true,
+          "length": 41.63714134221279,
+          "segments": 20,
+          "vias": 3
+        },
+        {
+          "a": "JG1.2",
+          "b": "JL1.5",
+          "ok": true,
+          "length": 16.354873734152918,
+          "segments": 9,
+          "vias": 0
+        },
+        {
+          "a": "JG1.2",
+          "b": "C305.2",
+          "ok": true,
+          "length": 20.953961030678926,
+          "segments": 12,
+          "vias": 1
+        },
+        {
+          "a": "C305.2",
+          "b": "C304.2",
+          "ok": true,
+          "length": 4.099999999999994,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "C304.2",
+          "b": "C303.2",
+          "ok": true,
+          "length": 4.099999999999994,
+          "segments": 3,
+          "vias": 0
+        },
+        {
+          "a": "C303.2",
+          "b": "JB1.2",
+          "ok": true,
+          "length": 29.621222920256955,
+          "segments": 38,
+          "vias": 2
+        },
+        {
+          "a": "JX1.8",
+          "b": "R27.1",
+          "ok": true,
+          "length": 109.85791239887186,
+          "segments": 69,
+          "vias": 4
+        },
+        {
+          "a": "R27.1",
+          "b": "C102.2",
+          "ok": true,
+          "length": 7.96592712474619,
+          "segments": 14,
+          "vias": 0
+        },
+        {
+          "a": "C102.2",
+          "b": "C101.2",
+          "ok": true,
+          "length": 4.100000000000001,
+          "segments": 3,
+          "vias": 0
+        }
+      ]
+    }
+  ],
+  "localTrials": [
+    {
+      "grid": 0.125,
+      "guard": 0.09,
+      "maxY": 42,
+      "route": {
+        "ok": false,
+        "reach": 926
+      },
+      "audit": null
+    },
+    {
+      "grid": 0.0625,
+      "guard": 0.045,
+      "maxY": 42,
+      "route": {
+        "ok": true,
+        "length": 55.145523971379276,
+        "segments": 111,
+        "vias": 0
+      },
+      "audit": {
+        "checks": 87912,
+        "min": 0.24565556157336987,
+        "errorCount": 0,
+        "errors": []
+      }
+    }
+  ],
+  "clearance": {
+    "checks": 596388,
+    "min": 0.24565556157336987,
+    "errorCount": 0,
+    "errors": []
+  },
+  "connectivity": {
+    "disconnected": []
+  },
+  "limits": [
+    "No native DRC/ERC, zone fill or copper thickness verification",
+    "No harness verification",
+    "Existing candidates untouched"
+  ]
+}
