@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 191)
+        self.assertEqual(len(self.fps), 194)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -156,6 +156,9 @@ class RepositoryClearance(unittest.TestCase):
         cases[walls['ref']] = ((*walls['positionMm'],0), ((walls['model'],(0,0,0),(1,1,1),(0,0,0)),))
         for retain in self.study['main']['retention'].values():
             cases[retain['ref']] = ((*retain['positionMm'],0), ((retain['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        for key in ('guard','heatsink','feet'):
+            entry = self.study['main']['ld1117Protection'][key]
+            cases[entry['ref']] = ((*entry['positionMm'],0), ((entry['model'],(0,0,0),(1,1,1),(0,0,0)),))
         lid = remote['lid']
         for i in range(1,5):
             cases[lid['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((lid['model'],(0,0,0),(1,1,1),(0,0,0)),))
@@ -647,6 +650,64 @@ class RepositoryClearance(unittest.TestCase):
             validate_bars(bad)
         for entry,count in ((retention['boardClips'],64),(bridges,30)):
             self.assertEqual(len(recipes[Path(entry['model']).stem]['parts']),count)
+
+    def test_main_ld1117_guard_feet_and_thermal_screen(self):
+        main = self.study['main']
+        u4 = main['ld1117Protection']
+        guard, sink, feet, thermal = (u4[k] for k in ('guard','heatsink','feet','thermal'))
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        def bounds(p):
+            x,y = zip(*p['poly'])
+            ox,oy = main['base']['positionMm']
+            return [ox+min(x),oy-max(y),ox+max(x),oy-min(y)]
+        def overlap(a,b):
+            return min(a[2],b[2])-max(a[0],b[0])>1e-6 and min(a[3],b[3])-max(a[1],b[1])>1e-6
+        def validate_floor(top,ground):
+            self.assertGreaterEqual(u4['leadTipZMm']-top,2-1e-6)
+            self.assertGreaterEqual(guard['bottomZMm']-ground,1.25-1e-6)
+        validate_floor(guard['floorTopZMm'],feet['groundZMm'])
+        with self.assertRaises(AssertionError):
+            validate_floor(-10,feet['groundZMm'])
+        with self.assertRaises(AssertionError):
+            validate_floor(guard['floorTopZMm'],-13)
+        self.assertGreaterEqual(guard['minSideGapMm'],2)
+        g = recipes[Path(guard['model']).stem]['parts']
+        self.assertEqual(len(g),5)
+        floor = next(p for p in g if p['name']=='closed_dielectric_floor')
+        self.assertEqual(floor['h'],2)
+        self.assertAlmostEqual(floor['z']+floor['h'],guard['floorTopZMm'])
+        for p in g:
+            if p is not floor:
+                self.assertFalse(overlap(bounds(p),guard['innerBoundsMm']))
+                self.assertAlmostEqual(p['z']+p['h'],main['base']['bottomZMm'])
+        f = recipes[Path(feet['model']).stem]['parts']
+        self.assertEqual(len(f),4)
+        for p in f:
+            self.assertEqual(p['h'],9)
+            self.assertAlmostEqual(p['z']+p['h'],main['base']['bottomZMm'])
+            self.assertFalse(any(overlap(bounds(p),c['boundsMm']) for c in main['base']['cutouts']))
+        self.assertTrue(sink['optional'])
+        self.assertGreaterEqual(sink['padThicknessMm'],0.5)
+        self.assertEqual(thermal['tabNet'],thermal['outputNet'])
+        self.assertIsNone(thermal['heatSinkRthCPerW'])
+        def validate_isolation(parts):
+            for p in parts:
+                if p['kind']!='isolating_pad':
+                    self.assertLessEqual(p['boundsMm'][3],sink['metalMaxPcbYmm']+1e-6)
+                b = p['boundsMm']
+                self.assertFalse(overlap([b[0],p['zRangeMm'][0],b[2],p['zRangeMm'][1]],sink['fastenerReserveXzMm']))
+        validate_isolation(sink['parts'])
+        bad = deepcopy(sink['parts'])
+        next(p for p in bad if p['kind']=='sink_backplate')['boundsMm'][3] += 0.5
+        with self.assertRaises(AssertionError):
+            validate_isolation(bad)
+        for row in thermal['scenarios']:
+            power=(thermal['vinV']-thermal['voutV'])*row['outputCurrentA']+thermal['vinV']*thermal['assumedIqA']
+            junction=row['ambientC']+power*thermal['rthJaCPerW']
+            self.assertAlmostEqual(row['powerW'],power)
+            self.assertAlmostEqual(row['junctionC'],junction)
+            self.assertEqual(row['aboveOperatingLimit'],junction>thermal['maxOperatingJunctionC'])
+        self.assertAlmostEqual(thermal['scenarios'][-1]['junctionC'],140.5)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1848,7 +1848,8 @@
     "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified",
     "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified",
     "REMOTE short upper lugs and lightguide apertures are candidate geometry; actual fasteners, material, optics, retention, RF and acoustic coupling not validated",
-    "MAIN 66 mm holder bay, 32 edge retainers and two battery bridges are approximate; actual holder, spring travel, electrical insulation, clip flex/assembly, screw engagement, replacement path and cover clearance unverified; remaining modules require positive retention"
+    "MAIN 66 mm holder bay, 32 edge retainers and two battery bridges are approximate; actual holder, spring travel, electrical insulation, clip flex/assembly, screw engagement, replacement path and cover clearance unverified; remaining modules require positive retention",
+    "MAIN U4 closed dielectric guard, four support feet and optional isolated thermal envelope are approximate; material, attachment, wire routing, bushing, temperature and physical stability require verification"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -3153,14 +3154,14 @@
             264.375,
             104.695
           ],
-          "status": "open relief only; insulation, lead protection, thermal mounting unverified"
+          "status": "candidate closed dielectric cup below existing relief; attachment and actual wire insulation unverified"
         }
       ],
       "expectedAreaMm2": 70948.44625,
       "supportCount": 60,
       "minSupportToCutAxisGapMm": 1,
       "minOtherModelLowerZReserveMm": 1,
-      "status": "study base; vertex/recipe height screen only; candidate segmented walls added; U4 insulation, physical extraction and fabrication approval unverified"
+      "status": "study base; vertex/recipe height screen only; candidate segmented walls added; U4 candidate guard added; actual insulation, physical extraction and fabrication approval unverified"
     },
     "walls": {
       "model": "3dmodels/mechanical/MAIN_side_walls_candidate.step",
@@ -4111,6 +4112,431 @@
         "minCellVerticalGapMm": 0.5,
         "requiredLocalCoverInsideZMm": 22.55,
         "status": "candidate removable bridges; fasteners and material not selected; battery replacement path and enclosure cover height unverified"
+      }
+    },
+    "ld1117Protection": {
+      "ownerRef": "U4",
+      "ownerModel": "3dmodels/power/LD1117V33_TO220.step",
+      "leadBoundsMm": [
+        255.2825,
+        102.1375,
+        261.2175,
+        102.6625
+      ],
+      "leadTipZMm": -9.75,
+      "bodyTopZMm": 18.775,
+      "guard": {
+        "ref": "GUARD_MAIN_U4",
+        "model": "3dmodels/mechanical/MAIN_LD1117_lead_guard_candidate.step",
+        "positionMm": [
+          170,
+          129.69
+        ],
+        "innerBoundsMm": [
+          252.125,
+          98.24,
+          264.375,
+          104.695
+        ],
+        "outerBoundsMm": [
+          251.125,
+          97.24,
+          265.375,
+          105.695
+        ],
+        "floorTopZMm": -11.75,
+        "bottomZMm": -13.75,
+        "wallMm": 1,
+        "floorMm": 2,
+        "minSideGapMm": 2.0325,
+        "tipGapMm": 2,
+        "status": "candidate dielectric closed cup; attachment, actual lead wires and material unverified"
+      },
+      "heatsink": {
+        "ref": "HEATSINK_MAIN_U4",
+        "model": "3dmodels/mechanical/MAIN_LD1117_isolated_heatsink_candidate.step",
+        "positionMm": [
+          170,
+          129.69
+        ],
+        "optional": true,
+        "parts": [
+          {
+            "name": "isolating_pad_1",
+            "kind": "isolating_pad",
+            "boundsMm": [
+              253,
+              98.74,
+              256.25,
+              99.24
+            ],
+            "zRangeMm": [
+              12.8,
+              18.85
+            ]
+          },
+          {
+            "name": "isolating_pad_2",
+            "kind": "isolating_pad",
+            "boundsMm": [
+              260.25,
+              98.74,
+              263.5,
+              99.24
+            ],
+            "zRangeMm": [
+              12.8,
+              18.85
+            ]
+          },
+          {
+            "name": "isolating_pad_3",
+            "kind": "isolating_pad",
+            "boundsMm": [
+              256.25,
+              98.74,
+              260.25,
+              99.24
+            ],
+            "zRangeMm": [
+              12.8,
+              14.004999999999999
+            ]
+          },
+          {
+            "name": "isolating_pad_4",
+            "kind": "isolating_pad",
+            "boundsMm": [
+              256.25,
+              98.74,
+              260.25,
+              99.24
+            ],
+            "zRangeMm": [
+              18.005,
+              18.85
+            ]
+          },
+          {
+            "name": "sink_backplate_1",
+            "kind": "sink_backplate",
+            "boundsMm": [
+              253.135,
+              97.74,
+              256.25,
+              98.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_backplate_2",
+            "kind": "sink_backplate",
+            "boundsMm": [
+              260.25,
+              97.74,
+              263.365,
+              98.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_backplate_3",
+            "kind": "sink_backplate",
+            "boundsMm": [
+              256.25,
+              97.74,
+              260.25,
+              98.74
+            ],
+            "zRangeMm": [
+              12.875,
+              14.004999999999999
+            ]
+          },
+          {
+            "name": "sink_backplate_4",
+            "kind": "sink_backplate",
+            "boundsMm": [
+              256.25,
+              97.74,
+              260.25,
+              98.74
+            ],
+            "zRangeMm": [
+              18.005,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_fin_1",
+            "kind": "sink_fin",
+            "boundsMm": [
+              253.135,
+              96.5,
+              253.73499999999999,
+              97.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_fin_2",
+            "kind": "sink_fin",
+            "boundsMm": [
+              254.735,
+              96.5,
+              255.335,
+              97.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_fin_3",
+            "kind": "sink_fin",
+            "boundsMm": [
+              261.765,
+              96.5,
+              262.365,
+              97.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          },
+          {
+            "name": "sink_fin_4",
+            "kind": "sink_fin",
+            "boundsMm": [
+              262.765,
+              96.5,
+              263.365,
+              97.74
+            ],
+            "zRangeMm": [
+              12.875,
+              18.775
+            ]
+          }
+        ],
+        "tabBackPcbYmm": 99.24,
+        "padThicknessMm": 0.5,
+        "padOuterXzMm": [
+          253,
+          12.8,
+          263.5,
+          18.85
+        ],
+        "fastenerReserveXzMm": [
+          256.25,
+          14.004999999999999,
+          260.25,
+          18.005
+        ],
+        "metalMaxPcbYmm": 98.74,
+        "minimumPlanarGapMm": 1,
+        "status": "optional thermal envelope only; electrically live tab, verified pad and insulating bushing required; no actual fastener, thermal rating or mounting approval"
+      },
+      "feet": {
+        "ref": "FEET_MAIN",
+        "model": "3dmodels/mechanical/MAIN_support_feet_candidate.step",
+        "positionMm": [
+          170,
+          129.69
+        ],
+        "feet": [
+          {
+            "id": "F1",
+            "centerMm": [
+              25,
+              33
+            ],
+            "boundsMm": [
+              19,
+              27,
+              31,
+              39
+            ],
+            "topZMm": -6,
+            "bottomZMm": -15
+          },
+          {
+            "id": "F2",
+            "centerMm": [
+              315,
+              33
+            ],
+            "boundsMm": [
+              309,
+              27,
+              321,
+              39
+            ],
+            "topZMm": -6,
+            "bottomZMm": -15
+          },
+          {
+            "id": "F3",
+            "centerMm": [
+              25,
+              226
+            ],
+            "boundsMm": [
+              19,
+              220,
+              31,
+              232
+            ],
+            "topZMm": -6,
+            "bottomZMm": -15
+          },
+          {
+            "id": "F4",
+            "centerMm": [
+              315,
+              226
+            ],
+            "boundsMm": [
+              309,
+              220,
+              321,
+              232
+            ],
+            "topZMm": -6,
+            "bottomZMm": -15
+          }
+        ],
+        "heightMm": 9,
+        "groundZMm": -15,
+        "guardToGroundMm": 1.25,
+        "status": "candidate feet, attachment and load unverified"
+      },
+      "thermal": {
+        "source": "https://www.st.com/resource/en/datasheet/ld1117.pdf",
+        "datasheetRevision": 38,
+        "inputNet": "AD7606_5V",
+        "outputNet": "AD7606_VIO",
+        "tabNet": "AD7606_VIO",
+        "vinV": 5,
+        "voutV": 3.3,
+        "assumedIqA": 0.01,
+        "rthJaCPerW": 50,
+        "rthJcCPerW": 5,
+        "screeningTargetC": 100,
+        "maxOperatingJunctionC": 125,
+        "heatSinkRthCPerW": null,
+        "measuredCurrentA": null,
+        "measuredEnclosureAmbientC": null,
+        "status": "datasheet-based free-air scenario only; no enclosure or heatsink thermal qualification",
+        "scenarios": [
+          {
+            "outputCurrentA": 0.025,
+            "ambientC": 40,
+            "powerW": 0.0925,
+            "junctionC": 44.625,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.025,
+            "ambientC": 70,
+            "powerW": 0.0925,
+            "junctionC": 74.625,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.05,
+            "ambientC": 40,
+            "powerW": 0.135,
+            "junctionC": 46.75,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.05,
+            "ambientC": 70,
+            "powerW": 0.135,
+            "junctionC": 76.75,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.1,
+            "ambientC": 40,
+            "powerW": 0.22,
+            "junctionC": 51,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.1,
+            "ambientC": 70,
+            "powerW": 0.22,
+            "junctionC": 81,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.2,
+            "ambientC": 40,
+            "powerW": 0.39,
+            "junctionC": 59.5,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.2,
+            "ambientC": 70,
+            "powerW": 0.39,
+            "junctionC": 89.5,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.5,
+            "ambientC": 40,
+            "powerW": 0.9,
+            "junctionC": 85,
+            "aboveScreeningTarget": false,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.5,
+            "ambientC": 70,
+            "powerW": 0.9,
+            "junctionC": 115,
+            "aboveScreeningTarget": true,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.8,
+            "ambientC": 40,
+            "powerW": 1.41,
+            "junctionC": 110.5,
+            "aboveScreeningTarget": true,
+            "aboveOperatingLimit": false
+          },
+          {
+            "outputCurrentA": 0.8,
+            "ambientC": 70,
+            "powerW": 1.41,
+            "junctionC": 140.5,
+            "aboveScreeningTarget": true,
+            "aboveOperatingLimit": true
+          }
+        ]
       }
     }
   }
