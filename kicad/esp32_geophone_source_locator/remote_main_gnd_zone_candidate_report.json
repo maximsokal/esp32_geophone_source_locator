@@ -206,7 +206,52 @@
       "unattachedSamples": 4,
       "coveragePercent": 72.48062015503876
     },
-    "tracksUnchanged": true
+    "tracksUnchanged": true,
+    "rerouteExperiment": {
+      "method": "F.Cu single-layer A* grid 0.125 mm, 0.09 mm search guard, soft cost for proximity to B.Cu digital traces. Intersection count includes endpoint contacts, deduplicated by digital net and coordinate; collinear overlaps not counted. Metric differs from strictInteriorCrossings.",
+      "baselineInclusiveCrossings": {
+        "GEO_N": 8,
+        "GEO_P": 5,
+        "total": 13
+      },
+      "trials": [
+        {
+          "net": "GEO_N",
+          "penalty": 2,
+          "lengthMm": 72.21905569431138,
+          "crossings": 7,
+          "segments": 54,
+          "minimumScreenedClearanceMm": 0.3022001872658772
+        },
+        {
+          "net": "GEO_N",
+          "penalty": 8,
+          "lengthMm": 72.42616247549793,
+          "crossings": 7,
+          "segments": 58,
+          "minimumScreenedClearanceMm": 0.3022001872658772
+        },
+        {
+          "net": "GEO_N",
+          "penalty": 20,
+          "lengthMm": 72.63326925668447,
+          "crossings": 7,
+          "segments": 59,
+          "minimumScreenedClearanceMm": 0.3022001872658772
+        },
+        {
+          "net": "GEO_P",
+          "penalties": [
+            2,
+            8,
+            20
+          ],
+          "status": "no grid path found"
+        }
+      ],
+      "selected": "none",
+      "reason": "Best GEO_N trial saves one projected intersection but increases segments from 13 to 54 and length from 70.863 to 72.219 mm; without native fill and EMC evidence, keep existing copper. Revisit after ground fill and targeted digital rerouting."
+    }
   },
   "limitations": [
     "Raster proxy does not check minimum neck width continuously, thermal spokes, cutout clipping, actual zone connectivity or electromagnetic return current",
