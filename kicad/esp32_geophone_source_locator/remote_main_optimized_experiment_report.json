@@ -153,5 +153,55 @@
     "No plane fill, physical harness or power qualification",
     "No new geometry for modules or outlines",
     "No pad-to-pad or soldermask DRC; conservative pad envelope"
-  ]
+  ],
+  "secondPass": {
+    "baselineCommit": "ede107f782000d5a4af9933cdf514ebfedd4a14c",
+    "segments": 368,
+    "vias": 35,
+    "viaPairTrials": 32,
+    "viaPairMoves": [],
+    "widths": {
+      "REMOTE_5V": {
+        "0.50": {
+          "segments": 7,
+          "lengthMm": 23.025546878700492
+        },
+        "0.40": {
+          "segments": 1,
+          "lengthMm": 4.5
+        }
+      },
+      "REMOTE_3V3": {
+        "0.50": {
+          "segments": 61,
+          "lengthMm": 150.63171708797583
+        },
+        "0.30": {
+          "segments": 1,
+          "lengthMm": 13.08147545195113
+        }
+      }
+    },
+    "powerResistanceOhm": {
+      "assumptions": "35 um copper, 20 C, total sum of branch resistances (not load-path voltage drop); excludes vias, contacts and cable",
+      "before": {
+        "REMOTE_5V": 0.05423319179300532,
+        "REMOTE_3V3": 0.3225617645015247
+      },
+      "after": {
+        "REMOTE_5V": 0.028224881610788375,
+        "REMOTE_3V3": 0.16987229698568182
+      }
+    },
+    "clearance": {
+      "count": 61964,
+      "min": 0.21250000000000002,
+      "errorCount": 0
+    },
+    "missing": [],
+    "limits": [
+      "Widths are geometry candidates only; current requirements and stackup are not established",
+      "No GND zones or native DRC"
+    ]
+  }
 }
