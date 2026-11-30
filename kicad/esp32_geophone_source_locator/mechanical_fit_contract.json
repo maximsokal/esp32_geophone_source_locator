@@ -1664,8 +1664,9 @@
     "photoReference": {
       "previewFile": "remote_reference_candidate.kicad_pcb",
       "contractFile": "remote_reference_contract.json",
-      "status": "old four-unit planar study retained only for comparison; not as-built geometry; new single reference is candidate and incomplete"
-    }
+      "status": "superseded by user-approved centered-geophone two-PCB topology; old preview retained for comparison"
+    },
+    "pcbPartitionContract": "remote_pcb_partition_contract.json"
   },
   "connectorAccess": [
     {

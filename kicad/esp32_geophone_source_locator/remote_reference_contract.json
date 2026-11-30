@@ -8,7 +8,7 @@
   ],
   "authority": "user photos and explicit placement corrections; all numeric dimensions provisional except reused model geometry",
   "legacyPreview": "mechanical_fit_preview.kicad_pcb",
-  "status": "single REMOTE reference candidate; not final four-unit assembly",
+  "status": "superseded by centered geophone and two real PCB placement candidates; legacy spatial preview only",
   "caseDimsMm": [
     80,
     54,
@@ -556,5 +556,6 @@
     "case vent slots, lid fastening, geophone clamp and LED apertures",
     "native KiCad import/render, exact STEP collisions and physical fit",
     "replication to REMOTE_2..4 and MAIN reconstruction"
-  ]
+  ],
+  "successorContract": "remote_pcb_partition_contract.json"
 }
