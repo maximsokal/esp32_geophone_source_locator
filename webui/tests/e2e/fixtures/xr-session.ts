@@ -2,12 +2,47 @@ import type { Page } from '@playwright/test';
 import { FakeXrLayer, FakeXrSession } from '../../xr/support/xrFakes';
 
 /** Simulates the device XR protocol only; the production runtime, Workers and WebGL still run. */
-export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-blend' | 'additive' = 'opaque', gestureOnly = false, failure?: 'camera' | 'webxr') {
+export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-blend' | 'additive' = 'opaque', gestureOnly = false, failure?: 'camera' | 'webxr',
+  tags?: readonly { position: readonly [number, number, number]; size: number }[]) {
   await page.addInitScript({ content: `(() => {
     const FakeXrSession = ${FakeXrSession.toString()};
     const FakeXrLayer = ${FakeXrLayer.toString()};
     let session = null;
     let requests = 0;
+    let dy = 0;
+    const tags = ${JSON.stringify(tags ?? null)};
+    const taggedViews = new Map();
+    const cameraBinding = tags === null ? undefined : class {
+      constructor(_session, gl) {
+        this.texture = gl.createTexture();
+        const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
+        gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([127,127,127,255]));
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.bindTexture(gl.TEXTURE_2D, previous);
+      }
+      getCameraImage() { return this.texture; }
+    };
+    if (tags !== null) {
+      // Supply projected optical detections at the detector boundary. Capture,
+      // pose estimation, depth fusion, and the rest of the app are production.
+      const postMessage = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, transfers) {
+        if (message.type !== 'detect') return postMessage.call(this, message, transfers);
+        const view = taggedViews.get(message.capturedAtMs);
+        if (view === undefined) throw new Error('No XR view for the captured tag image');
+        const detections = tags.map(({position: [x,y,z], size}, tagId) => ({
+          tagId, hammingDistance: 0,
+          corners: [[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dy]) => [
+            (1 + (x - view.x + dx * size / 2) / -z) / 2,
+            (1 - (y + dy * size / 2) / -z) / 2,
+          ]),
+        }));
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: {
+          type: 'result', requestId: message.requestId, epoch: message.epoch, detections, pass: 'full',
+        } })));
+      };
+    }
     const hasGesture = () => window.event?.type === 'click' && window.event?.isTrusted === true;
     if (${gestureOnly}) {
       Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { get isActive() { return hasGesture(); } } });
@@ -23,19 +58,24 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         return session;
       }
     }});
-    Object.assign(window, { XRWebGLLayer: FakeXrLayer, XRWebGLBinding: undefined,
+    Object.assign(window, { XRWebGLLayer: FakeXrLayer, XRWebGLBinding: cameraBinding,
       __journeyXr: {
         state: () => ({ requests, active: session?.active === true }),
         end: () => session?.end(),
         hasCapture: () => (session?.rafRequests ?? 0) > 0,
+        setTrackingOffset: (meters) => { dy = meters; },
         frame: (index) => {
-          const matrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,index * 0.025,0,0,1]);
-          const position = { x: index * 0.025, y: 0, z: 0 };
+          if (tags !== null && session?.active !== true) return;
+          const x = tags === null ? index * 0.025 : (20 - Math.abs(index % 40 - 20)) * 0.025;
+          const matrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,dy,0,1]);
+          const position = { x, y: dy, z: 0 };
           const orientation = { x: 0, y: 0, z: 0, w: 1 };
           const projectionMatrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,-1.002,-1,0,0,-0.2002,0]);
           const transform = { matrix, position, orientation };
-          const view = { projectionMatrix, transform };
-          session.driveNextFrame(1000 + index * 250, {
+          const view = { projectionMatrix, transform, camera: tags === null ? undefined : { width: 1024, height: 1024 } };
+          const time = 1000 + index * 250;
+          taggedViews.set(time, position);
+          session.driveNextFrame(time, {
             session, getViewerPose: () => ({ transform, views: [view] }),
             getDepthInformation: () => ({ width: 64, height: 48, getDepthInMeters: () => 1.5 })
           });

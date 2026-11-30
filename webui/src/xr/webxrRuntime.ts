@@ -465,7 +465,7 @@ export class WebXrRuntime{
     catch(error){this.tagCameraCapture?.dispose();this.tagCameraCapture=null;clientDiagnostics.warn('XR_TAG_CAPTURE_REFUSED',{tagReadbackMode:'unavailable',width:TAG_CAPTURE_WIDTH,height:TAG_CAPTURE_HEIGHT,reason:errorText(error)});void clientDiagnostics.flush();return`High-resolution tag capture unavailable: ${errorText(error)}`;}
   }
   getState():WebXrRuntimeState{return this.state;}
-  getPointCloudSnapshot():ScanPointCloudSnapshot{const snapshot=this.finalSnapshot??this.createPointCloudSnapshot();if(snapshot===null)throw new Error('The scan snapshot is only available after Finish.');return snapshot;}
+  getPointCloudSnapshot():ScanPointCloudSnapshot{const snapshot=this.finalSnapshot??(this.state.phase==='running'?this.createPointCloudSnapshot():null);if(snapshot===null)throw new Error('The scan snapshot is only available after Finish.');return snapshot;}
   getLifecycleGeneration():number{return this.lifecycleGeneration;}
   getLastManualPointId():number|null{return this.manualPoints.lastId;}
   /** The accumulated state lives in the fusion worker, so the live structural handoff is asked for, not read. */
@@ -559,13 +559,21 @@ export class WebXrRuntime{
   async stop():Promise<void>{
     const session=this.session;const generation=this.lifecycleGeneration;if(session===null||this.state.phase==='stopping'||this.disposed)return;
     this.evidenceFrozen=true;this.explicitStopRequested=true;this.frozenVisualEvidenceFrames=getVisualEvidenceFrameCount();this.tagCaptureEnabled=false;
-    this.finalSnapshot??=this.pointCloud.mode==='inline'?this.createPointCloudSnapshot():await this.takeFinalSnapshot();
+    const snapshot=this.finalSnapshot??(this.pointCloud.mode==='inline'?this.createPointCloudSnapshot():await this.takeFinalSnapshot());
     if(this.session!==session||this.lifecycleGeneration!==generation||this.disposed)return;
-    const snapshot=this.finalSnapshot;
+    this.finalSnapshot=snapshot;
     if(snapshot===null){this.evidenceFrozen=false;this.explicitStopRequested=false;this.pointCloud.client.resumeIntake();this.publish({error:'The scan could not be finished: the depth fusion did not answer. Nothing was saved; the scan is still running.'});return;}
     clientDiagnostics.info('XR_FINISH_REQUEST',{evidenceEpoch:this.evidenceEpoch,depthFrames:snapshot.depthFrameCount,integratedFrames:snapshot.sampledDepthFrames,stablePoints:snapshot.pointCount,retainedPoints:snapshot.rawPointCount,keyframes:snapshot.integrationKeyframes,polishFrames:snapshot.polishFrames,manualPoints:snapshot.manualControlPoints.length,operatorEdges:snapshot.operatorEdges.length,visualEvidenceFrames:this.frozenVisualEvidenceFrames});void clientDiagnostics.flush();this.publish({phase:'stopping',error:null});
     try{await this.requestSessionEnd(session);if(this.session===session&&this.lifecycleGeneration===generation)this.handleSessionEnd(session,generation);await this.waitForWakeLockReleases();}
     catch(error){if(this.session!==session||this.lifecycleGeneration!==generation||this.disposed)return;this.explicitStopRequested=false;this.publish({phase:'running',error:errorText(error)});}
+  }
+
+  discardUnstableCapture(): void {
+    if (this.session === null) return;
+    this.explicitStopRequested = false;
+    this.evidenceFrozen = true;
+    this.finalSnapshot = null;
+    this.handleFatalFrameFault(this.session, this.lifecycleGeneration, 'Inconsistent spatial evidence. Scan discarded.', 'spatial-integrity');
   }
 
   dispose():Promise<void>{

@@ -1981,6 +1981,7 @@ export const i18nKeys = [
   "xr.ble_hints_off",
   "xr.ble_hints_on",
   "xr.ble_hints_title",
+  "xr.capture.spatial_shift",
   "xr.continue_description",
   "xr.continue_scan",
   "xr.delete_saved_scan",

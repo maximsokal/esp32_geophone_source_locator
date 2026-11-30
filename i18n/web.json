@@ -1261,6 +1261,7 @@
     "xr.tag.error.save_registration": { "en": "Registration result is in memory but could not be saved: {reason}", "uk": "Результат прив’язки є в пам’яті, але його не вдалося зберегти: {reason}" },
     "xr.tag.error.detect": { "en": "AprilTag detection failed: {reason}", "uk": "Не вдалося розпізнати AprilTag: {reason}" },
     "xr.tag.error.not_accepted": { "en": "Registration artifact was not accepted.", "uk": "Артефакт просторової прив’язки не прийнято." },
+    "xr.capture.spatial_shift": { "en": "Tracking coordinates shifted. This scan was stopped and discarded.", "uk": "Координати відстеження змістилися. Сканування зупинено, результат відхилено." },
     "scene.panel.coordinate_frame": { "en": "Coordinate frame", "uk": "Система координат" },
     "scene.panel.frame": { "en": "Frame", "uk": "Система" },
     "scene.panel.source": { "en": "Scene source", "uk": "Джерело сцени" },

@@ -6,6 +6,8 @@ import { driveJourneyXr, installJourneyXr, journeyXrState } from './fixtures/xr-
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { createScanIdentity } from '../../src/xr/scanIdentity';
 import { decodeOccupancySolverArtifact } from '../../src/xr/occupancySolverArtifact';
+import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
+import { tagSizeMmForId } from '../../src/xr/fiducial/tagBindings.gen';
 import type { WorkflowStep } from '../../src/domain/device';
 
 /*
@@ -32,9 +34,10 @@ function scanDevice(api: DeviceApi) {
   };
   const uploads: Upload[] = [];
   const commands: string[] = [];
-  const device = { workflow, uploads, commands, wifiDownForOccupancy: false, occupancyAttempts: 0 };
+  const device = { workflow, uploads, commands, wifiDownForOccupancy: false, occupancyAttempts: 0, tagDeletes: 0 };
   let lastScan: Uint8Array | null = null;
   let lastOccupancy: Upload | null = null;
+  let lastTags: Uint8Array | null = null;
   enter('SCAN_CHOICE');
   api.overrides.set('POST /api/control', async route => {
     const query = new URL(route.request().url()).searchParams;
@@ -45,18 +48,26 @@ function scanDevice(api: DeviceApi) {
           ? { ok: true, bytes: lastScan.length, id: createScanIdentity(lastScan).frameId }
           : kind === 'occupancy' && lastOccupancy !== null
             ? { ok: true, bytes: lastOccupancy.bytes.length, source_id: lastOccupancy.scanId }
+            : kind === 'tags' && lastTags !== null ? { ok: true, bytes: lastTags.length }
             : { ok: false, error: 'ESP_ERR_NOT_FOUND' };
         await route.fulfill({ json });
         return;
       }
       if (query.get('scan') === 'load') {
         /* Reopening the scanner reads the scan the device holds back (the "continue / scan again" choice). */
-        if (kind === 'scan' && lastScan !== null) {
+        const stored = kind === 'scan' ? lastScan : kind === 'tags' ? lastTags : null;
+        if (stored !== null) {
           const nodeBuffer = (globalThis as unknown as { Buffer: { from(bytes: Uint8Array): never } }).Buffer;
-          await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: nodeBuffer.from(lastScan) });
+          await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: nodeBuffer.from(stored) });
         } else {
           await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
         }
+        return;
+      }
+      if (query.get('scan') === 'delete' && kind === 'tags') {
+        device.tagDeletes++;
+        lastTags = null;
+        await route.fulfill({ json: { ok: true } });
         return;
       }
       expect(query.get('scan')).toBe('save');
@@ -70,6 +81,7 @@ function scanDevice(api: DeviceApi) {
       const bytes = new Uint8Array(route.request().postDataBuffer()!);
       uploads.push({ kind, bytes, scanId: query.get('scan_id') });
       if (kind === 'occupancy') lastOccupancy = uploads[uploads.length - 1];
+      if (kind === 'tags') lastTags = bytes;
       if (kind === 'scan') {
         lastScan = bytes;
         lastOccupancy = null;
@@ -114,6 +126,100 @@ function expectOccupancyOfLastScan(uploads: Upload[]) {
   expect(decoded.header.voxel_size_m, 'the ESP32 gets voxels no finer than 0.25 m').toBeGreaterThanOrEqual(0.25);
   return frameId;
 }
+
+test('prepared Workflow Fresh saves measured sensors on one tap and discards a shifted replacement', async ({ page, api }) => {
+  test.setTimeout(90_000);
+  const t = catalog.en;
+  const positions = [[0.08, 0.12, -1.5], [-0.38, 0.18, -1.55], [0.42, -0.15, -1.45]] as const;
+  await page.route('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm',
+    route => route.fulfill({ contentType: 'text/javascript', body: 'export {};' }));
+  await installJourneyXr(page, 'alpha-blend', true, undefined, positions.map((position, id) => ({ position, size: tagSizeMmForId(id) / 1000 })));
+  await page.addInitScript(() => {
+    type Node = { isGroup?: boolean; renderOrder?: number; position: { toArray(): number[] } };
+    type Scene = { traverse: (visit: (node: Node) => void) => void };
+    type Renderer = { render: (scene: Scene, camera: unknown) => void };
+    const instrument = new EventTarget();
+    Object.assign(window, { __THREE_DEVTOOLS__: instrument, __sensorTestMarkers: [] });
+    instrument.addEventListener('observe', event => {
+      const renderer = (event as CustomEvent<Renderer>).detail;
+      if (typeof renderer.render !== 'function') return;
+      const render = renderer.render.bind(renderer);
+      renderer.render = (scene, camera) => {
+        const markers: number[][] = [];
+        scene.traverse(node => {
+          if (node.isGroup && node.renderOrder === 60) markers.push(node.position.toArray());
+        });
+        Object.assign(window, { __sensorTestMarkers: markers.sort((a, b) => a[0] - b[0]) });
+        render(scene, camera);
+      };
+    });
+  });
+  const device = scanDevice(api);
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
+    json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
+  }));
+  await page.goto('/');
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
+  await expect(page.locator('.xr-finish-button')).toBeEnabled();
+  await driveFrames(page, 0, 42);
+  await expect(page.locator('[data-fresh-relock="ready"]')).toBeVisible();
+  await page.locator('.xr-finish-button').click();
+  await expect.poll(() => device.uploads.filter(upload => upload.kind === 'tags')).toHaveLength(1);
+  const scan = device.uploads.find(upload => upload.kind === 'scan')!.bytes;
+  const tags = decodeTagPositions(new TextDecoder().decode(device.uploads.find(upload => upload.kind === 'tags')!.bytes));
+  expect(tags.scan_frame_id).toBe(createScanIdentity(scan).frameId);
+  expect(tags.main_scan_position_mm).toEqual([80, 1500, 120].map(mm => expect.closeTo(mm, 2)));
+  expect(tags.nodes.find(node => node.node_id === 1)).toMatchObject({
+    x_mm: expect.closeTo(-460, 2), y_mm: expect.closeTo(50, 2), z_mm: expect.closeTo(60, 2),
+  });
+  const points = decodeScanArtifact(scan);
+  expect(points.pointCount).toBeGreaterThan(100);
+  expect(points.positions[1]).toBeCloseTo(1.5, 2);
+  await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
+
+  Object.assign(device.workflow, { step: 'SCAN_CHOICE', allowed_actions: ['SCAN_START'] });
+  await page.reload();
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect(page.locator('.scan-viewport canvas')).toBeVisible();
+  const sceneMarkers = () => page.evaluate(() => (window as unknown as { __sensorTestMarkers: number[][] }).__sensorTestMarkers);
+  await expect.poll(sceneMarkers).toHaveLength(3);
+  const [g1, main, g2] = await sceneMarkers();
+  expect(g1.map((value, axis) => value - main[axis])).toEqual([-0.46, 0.06, -0.05].map(m => expect.closeTo(m, 4)));
+  expect(g2.map((value, axis) => value - main[axis])).toEqual([0.34, -0.27, 0.05].map(m => expect.closeTo(m, 4)));
+
+  const originalUploads = [...device.uploads];
+  expect(originalUploads.map(upload => upload.kind)).toContain('occupancy');
+  const setOffset = (offset: number) => page.evaluate(m =>
+    (window as unknown as { __journeyXr: { setTrackingOffset: (m: number) => void } }).__journeyXr.setTrackingOffset(m), offset);
+  async function rejectShiftedPass() {
+    await expect(page.locator('.xr-finish-button')).toBeEnabled();
+    await driveFrames(page, 0, 28);
+    await setOffset(0.22);
+    await driveFrames(page, 28, 1);
+    await expect.poll(async () => (await journeyXrState(page)).active).toBe(true);
+    await setOffset(0.44);
+    await driveFrames(page, 29, 16);
+    await expect(page.getByRole('alert').filter({ hasText: t['xr.capture.spatial_shift'] })).toBeVisible();
+    await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: false });
+  }
+  await page.getByRole('button', { name: t['xr.scan_again'], exact: true }).click();
+  await rejectShiftedPass();
+  expect(device.uploads).toEqual(originalUploads);
+  expect(device.tagDeletes).toBe(0);
+  await expect.poll(sceneMarkers).toEqual([g1, main, g2]);
+
+  const emptyDevice = scanDevice(api);
+  Object.assign(emptyDevice.workflow, { has_scan: false, scan_upload_status: 'none' });
+  await page.reload();
+  await page.locator('[data-command="SCAN_START"]').click();
+  await rejectShiftedPass();
+  expect(emptyDevice.uploads).toEqual([]);
+  expect(emptyDevice.tagDeletes).toBe(0);
+  expect(emptyDevice.commands).not.toContain('SCAN_COMPLETE');
+  await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
+});
 
 for (const locale of ['en', 'uk'] as const) {
   test.describe(`scan paths ${locale}`, () => {

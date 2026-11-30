@@ -563,6 +563,26 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     expect(interrupted.getState().pointCount).toBe(0);expect(interrupted.getState().retainedPointCount).toBe(0);
   });
 
+  it('invalidates the snapshot and stops frame intake even if Finish already froze evidence', async () => {
+    const session = new FakeXrSession();
+    session.depthUsage='cpu-optimized'; session.depthDataFormat='luminance-alpha'; session.depthType='raw'; session.depthActive=true;
+    const ending = session.deferEnd();
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    for (const time of [16, 200, 400, 600]) session.driveNextFrame(time, evidenceFrame(session));
+    const stop = runtime.stop();
+    await until(() => session.endCalls === 1);
+    expect(runtime.getPointCloudSnapshot().depthFrameCount).toBe(4);
+    runtime.discardUnstableCapture();
+    expect(() => runtime.getPointCloudSnapshot()).toThrow('only available after Finish');
+    ending.resolve(undefined);
+    await stop;
+    await until(() => runtime.getState().phase === 'error');
+    expect(session.endCalls).toBe(1);
+    expect(() => runtime.getPointCloudSnapshot()).toThrow('only available after Finish');
+  });
+
   it('clears the cached final snapshot when a new scan generation starts',async()=>{
     const snapshot=vi.spyOn(DepthPointCloudAccumulator.prototype,'snapshot');const firstSession=new FakeXrSession();xr.queue(firstSession);
     const runtime=createRuntime();await runtime.start();await runtime.stop();const first=runtime.getPointCloudSnapshot();

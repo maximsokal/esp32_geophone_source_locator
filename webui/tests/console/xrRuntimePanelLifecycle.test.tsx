@@ -33,6 +33,7 @@ vi.mock('../../src/xr/webxrRuntime',()=>({
     referenceOverlay:any=null;overlayCalls:any[]=[];setReferenceOverlay=(overlay:any)=>{this.referenceOverlay=overlay;this.overlayCalls.push(overlay);};
     start=async()=>{this.generation+=1;this.publish('starting');};
     stop=async()=>{this.publish('stopping');this.generation+=1;this.publish('ended',{pointCount:1});};
+    discardUnstableCapture=vi.fn(()=>this.setPhase('error'));
     dispose=async()=>{this.disposed+=1;};
   },
   probeWebXrCapabilities:()=>panelHarness.probeCapabilities(),
@@ -765,6 +766,26 @@ describe('XrRuntimePanel lifecycle',()=>{
 });
 
 describe('prepared XR session handoff (issue #21)', () => {
+  it('initializes Fresh once and passes real sensor estimates when React skips starting', async () => {
+    const runtime: any = new WebXrRuntime();
+    runtime.start = async () => { runtime.generation++; runtime.setPhase('starting'); runtime.setPhase('running'); };
+    const launch = new ScanLaunch(runtime);
+    await launch.reserve(Promise.resolve(new FakeXrSession() as unknown as XrSessionLike));
+    const anchors = vi.fn(), points = vi.fn();
+    const renderer = await mountPanel({ preparedScan: launch, preparedScanDecision: 'ready', objectId: 'OBJ', sessionId: null, onTagAnchors: anchors, onPointCloudReady: points });
+    const worker = panelHarness.workers[0];
+    for (const id of [0, 1, 2]) for (let i = 0; i < 5; i++) {
+      runtime.emitTagFrame(tagFrame(1000 + id * 100 + i, [i * .2, 0, 0]));
+      await act(async () => { emitTagDetection(worker, { tagId: id, positionX: 1 + id * .3, positionZ: id === 2 ? 1 : 0 }); await settleReact(); });
+    }
+    await act(async () => { runtime.setPhase('ended', { pointCount: 2013 }); await settleReact(); });
+    expect(anchors).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([
+      expect.objectContaining({tagId:0,positionScan:[1,2,3]}), expect.objectContaining({tagId:2,positionScan:[1.6,2,4]}),
+    ]));
+    expect(points.mock.calls.filter(([point]) => point === null)).toHaveLength(1);
+    unmount(renderer);
+    await launch.close();
+  });
   async function reserve() {
     const runtime = new WebXrRuntime();
     const session = new FakeXrSession();
@@ -904,13 +925,30 @@ describe('tag-locked Continue (issue #45)',()=>{
     });
   });
 
-  it('reports the exceeded transform bound even when candidate support is unchanged',async()=>{
+  it('reports the exceeded turn bound even when candidate support is unchanged',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
     const {renderer,runtime,worker}=await startContinue();
     await observeGroup(runtime,worker,TAGS,1,3);
-    await observeGroup(runtime,worker,TAGS,20000,3,0.12);
+    const turn=0.08;
+    const rotated=TAGS.map(({tagId,x,z})=>({tagId,x:x*Math.cos(turn)-(3+z)*Math.sin(turn),z:x*Math.sin(turn)+(3+z)*Math.cos(turn)-3}));
+    await observeGroup(runtime,worker,rotated,20000,3);
     expect(hint(renderer,'lost')).toHaveLength(1);
-    expect(warn).toHaveBeenCalledWith('XR_RELOCK_LOST',expect.objectContaining({cause:'transform_shift',used:[0,1,2],candidate:[0,1,2],shiftMm:expect.closeTo(120,5),exceededShift:true,exceededTurn:false}));
+    expect(warn).toHaveBeenCalledWith('XR_RELOCK_LOST',expect.objectContaining({cause:'transform_shift',used:[0,1,2],candidate:[0,1,2],turnRad:expect.closeTo(0.08,5),exceededShift:false,exceededTurn:true}));
+    warn.mockRestore();
+  });
+
+  it('discards a confirmed common translation of the same three supports before Finish',async()=>{
+    const warn=vi.spyOn(clientDiagnostics,'warn');
+    const points=vi.fn();
+    const {renderer,runtime,worker}=await startContinue({onPointCloudReady:points});
+    await observeGroup(runtime,worker,TAGS,1,3);
+    await observeGroup(runtime,worker,TAGS,20000,2,0.12);
+    expect(runtime.discardUnstableCapture).toHaveBeenCalledOnce();
+    expect(points.mock.calls).toEqual([[null]]);
+    expect(renderer.root.findAllByProps({role:'alert'}).map(textOf)).toContain(translate('en','xr.capture.spatial_shift'));
+    expect(warn).toHaveBeenCalledWith('XR_COMMON_SPATIAL_SHIFT',expect.objectContaining({
+      shift:TAGS.map(({tagId})=>({tagId,displacement:[expect.closeTo(0.12,8),expect.closeTo(0,8),expect.closeTo(0,8)]})),
+    }));
     warn.mockRestore();
   });
 
