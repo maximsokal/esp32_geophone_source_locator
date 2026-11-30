@@ -35,7 +35,7 @@ class MechanicalFit(unittest.TestCase):
     def test_open_case_has_no_lid(self):
         case = self.study["remotes"]
         step = (ROOT / case["caseModel"]).read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"MANIFOLD_SOLID_BREP\(", step)), 5)
+        self.assertEqual(sorted(re.findall(r"MANIFOLD_SOLID_BREP\('([^']+)'", step)), sorted(case["solidNames"]))
         self.assertNotIn("MANIFOLD_SOLID_BREP('lid'", step)
         self.assertEqual(sum(k.startswith("CASE_REMOTE_") for k in self.fps), 4)
 
@@ -43,6 +43,135 @@ class MechanicalFit(unittest.TestCase):
         for item in self.study["connectorAccess"]:
             self.assertIn(item["clearanceStatus"], ("candidate_obstructed", "no_planar_component_obstruction_wall_opening_unverified"))
         self.assertTrue(self.study["blockers"])
+
+
+from copy import deepcopy
+from tempfile import TemporaryDirectory
+from mechanical_clearance_audit import obstruction_list, validate_corridors, parse_footprints, validate_preview, remote_preview_inventory
+
+
+class ClearanceRegression(unittest.TestCase):
+    def setUp(self):
+        self.items = [dict(reference='J2',group='MAIN',positionMm=[5,10],envelopeMm=[0,10,10,20]),dict(reference='U303',group='MAIN',positionMm=[5,5],envelopeMm=[0,0,10,10]),dict(reference='R9',group='REMOTE_1',positionMm=[25,5],envelopeMm=[24,4,26,6]),dict(reference='J6',group='REMOTE_1',positionMm=[25,10],envelopeMm=[20,10,30,20])]
+        self.access = [dict(ref='J2',scope='MAIN',boundsMm=[0,0,10,10],intersectsFootprintEnvelopes=['U303'],clearanceStatus='candidate_obstructed'),dict(ref='J6',scope='REMOTE_1',boundsMm=[20,-5,30,0],intersectsFootprintEnvelopes=[],clearanceStatus='no_planar_component_obstruction_wall_opening_unverified')]
+
+    def test_baseline(self):
+        validate_corridors(self.items,self.access)
+
+    def test_four_stale_data_mutations(self):
+        for kind in ('clear', 'move_remote', 'move_corridor', 'move_sd'):
+            with self.subTest(kind=kind):
+                items,access=deepcopy(self.items),deepcopy(self.access)
+                if kind=='clear': access[0]['intersectsFootprintEnvelopes']=[]
+                elif kind=='move_remote': items[2]['envelopeMm']=[24,-4,26,-2]
+                elif kind=='move_corridor': access[0]['boundsMm']=[40,40,50,50]
+                else: items[1]['envelopeMm']=[40,40,50,50]
+                with self.assertRaisesRegex(ValueError,'obstruction mismatch'):
+                    validate_corridors(items,access)
+
+    def test_invalid_rectangles(self):
+        for rect in ([10,0,0,10],[0,0,0,10],[0,0,float('nan'),10]):
+            with self.subTest(rect=rect), self.assertRaises(ValueError):
+                obstruction_list(self.items,dict(self.access[0],boundsMm=rect))
+
+    def test_duplicate_status_and_unknown_owner(self):
+        for patch in ({'intersectsFootprintEnvelopes':['U303','U303']},{'clearanceStatus':'physical_pass'},{'ref':'missing'}):
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                validate_corridors(self.items,[dict(self.access[0],**patch)])
+
+    def test_touching_boundary_is_not_positive_area(self):
+        self.assertEqual(obstruction_list(self.items,dict(self.access[0],boundsMm=[10,0,20,10])),[])
+
+    def test_parse_duplicate_and_nonfinite_transform(self):
+        for node in (self.node('J2')+self.node('J2'), self.node('J2',offset='0 0 nan')):
+            with self.subTest(node=node), self.assertRaises(ValueError):
+                parse_footprints('(kicad_pcb '+node+')')
+
+    @staticmethod
+    def node(ref,xy='5 10',offset='0 0 0',rotation='0 0 0',path='part.step'):
+        return f'(footprint "test" (at {xy}) (property "Reference" "{ref}") (model "${{KIPRJMOD}}/{path}" (offset (xyz {offset})) (scale (xyz 1 1 1)) (rotate (xyz {rotation}))))'
+
+    def test_preview_mutations(self):
+        with TemporaryDirectory() as td:
+            root=Path(td)
+            (root/'part.step').write_text('ISO-10303-21;\nMANIFOLD_SOLID_BREP(\nEND-ISO-10303-21;')
+            seed=parse_footprints('(kicad_pcb '+self.node('J2')+')')
+            inventory=[self.items[0]]
+            def run(node):
+                return validate_preview(root,inventory,seed,parse_footprints('(kicad_pcb '+node+')'),{}, {}, {})
+            run(self.node('J2'))
+            for node in (self.node('J2')+self.node('EXTRA'),self.node('J2',xy='5.1 10'),self.node('J2',offset='0 0 1'),self.node('J2',rotation='0 0 90'),self.node('J2',path='missing.step'),self.node('J2',path='../part.step')):
+                with self.subTest(node=node), self.assertRaises(ValueError):
+                    run(node)
+
+
+class RepositoryClearance(unittest.TestCase):
+    def setUp(self):
+        self.inventory = json.loads((ROOT / 'pcb_assembly_inventory.json').read_text(encoding='utf-8'))
+        self.study = json.loads((ROOT / 'mechanical_fit_contract.json').read_text(encoding='utf-8'))
+
+    def test_recomputed_connector_obstructions(self):
+        access = self.study['connectorAccess']
+        self.assertEqual({x['ref'] for x in access}, {'J6','J2006','J3006','J4006','J2','U303','U308'})
+        items, _ = remote_preview_inventory(self.inventory['components'], self.study['remotes'])
+        validate_corridors(items, access)
+
+    def test_all_preview_model_transforms(self):
+        items = self.inventory['components']
+        seed = parse_footprints((ROOT / 'esp32_geophone_source_locator.kicad_pcb').read_text(encoding='utf-8'))
+        preview = parse_footprints((ROOT / self.study['previewFile']).read_text(encoding='utf-8'))
+        batteries = self.study['battery']['poses']
+        offsets = dict(self.study['panel']['modelOffsetsMm'])
+        remote = self.study['remotes']
+        offsets.update({x['reference']: remote['assumedFloorMm'] + (0 if x['reference'].startswith('GEO') else remote['electronicsLiftMm']) for x in items if x['group'].startswith('REMOTE_')})
+        _, positions = remote_preview_inventory(items, remote)
+        offsets.update({r:p['z'] for r,p in batteries.items()})
+        cases = {}
+        for group, data in self.inventory['layout']['mechanicalStudy']['remotes'].items():
+            x1,y1,x2,y2 = data['outerBoundsMm']
+            cases['CASE_'+group] = (((x1+x2)/2,(y1+y2)/2,0), ((self.study['remotes']['caseModel'],(0,0,0),(1,1,1),(0,0,0)),))
+        validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
+
+
+    def test_remote_repacked_envelopes_and_opening(self):
+        remote = self.study['remotes']
+        items, positions = remote_preview_inventory(self.inventory['components'], remote)
+        self.assertEqual(len(positions), 80)
+        self.assertEqual(positions['J6'], [113.0, 279.015])
+        self.assertEqual(positions['J2006'], [278.0, 279.015])
+        self.assertNotIn('GEO1', positions)
+        self.assertEqual(remote['electronicsLiftMm'], 4)
+        for group, data in self.inventory['layout']['mechanicalStudy']['remotes'].items():
+            components = [i for i in items if i['group'] == group]
+            self.assertEqual(len(components), 29)
+            x1,y1,x2,y2 = data['innerBoundsMm']
+            for i,a in enumerate(components):
+                ax,ay,bx,by = a['envelopeMm']
+                self.assertGreaterEqual(ax, x1-1e-4)
+                self.assertGreaterEqual(ay, y1-1e-4)
+                self.assertLessEqual(bx, x2+1e-4)
+                self.assertLessEqual(by, y2+1e-4)
+                for b in components[i+1:]:
+                    cx,cy,dx,dy = b['envelopeMm']
+                    self.assertGreaterEqual(max(cx-bx,ax-dx,cy-by,ay-dy), 1.5-1e-4, (a['reference'],b['reference']))
+        opening = remote['opening']
+        x1,y1,x2,y2 = opening['modelLocalBoundsMm']
+        self.assertEqual((x2-x1,y2-y1), (20,2))
+        self.assertEqual(38-x2, 2.5)
+        self.assertEqual(opening['pcbLocalBoundsMm'], [15.5,-27,35.5,-25])
+        recipe = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))[Path(remote['caseModel']).stem]
+        z1,z2 = opening['zRangeMm']
+        for part in recipe['parts']:
+            xs,ys = zip(*part['poly'])
+            overlap = min(max(xs),x2)-max(min(xs),x1)>1e-6 and min(max(ys),y2)-max(min(ys),y1)>1e-6 and min(part['z']+part['h'],z2)-max(part['z'],z1)>1e-6
+            self.assertFalse(overlap, part['name'])
+
+    def test_remote_rejects_unknown_delta(self):
+        remote = deepcopy(self.study['remotes'])
+        remote['positionDeltasMm']['UNKNOWN1'] = [1,0]
+        with self.assertRaises(ValueError):
+            remote_preview_inventory(self.inventory['components'], remote)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31984,5 +31984,236 @@
     ],
     "source": "Project placeholder; actual antenna SKU and geometry unknown",
     "note": "Arbitrary 30 x 8 x 1 mm envelope only; no claim of actual antenna construction or connector/cable fit."
+  },
+  "N1M_RJ45_open_base_candidate": {
+    "category": "mechanical",
+    "parts": [
+      {
+        "name": "bottom",
+        "poly": [
+          [
+            -40,
+            -27
+          ],
+          [
+            40,
+            -27
+          ],
+          [
+            40,
+            27
+          ],
+          [
+            -40,
+            27
+          ]
+        ],
+        "z": 0,
+        "h": 2,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_left",
+        "poly": [
+          [
+            -40,
+            -27
+          ],
+          [
+            -38,
+            -27
+          ],
+          [
+            -38,
+            27
+          ],
+          [
+            -40,
+            27
+          ]
+        ],
+        "z": 2,
+        "h": 42,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_right",
+        "poly": [
+          [
+            38,
+            -27
+          ],
+          [
+            40,
+            -27
+          ],
+          [
+            40,
+            27
+          ],
+          [
+            38,
+            27
+          ]
+        ],
+        "z": 2,
+        "h": 42,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_front",
+        "poly": [
+          [
+            -38,
+            -27
+          ],
+          [
+            38,
+            -27
+          ],
+          [
+            38,
+            -25
+          ],
+          [
+            -38,
+            -25
+          ]
+        ],
+        "z": 2,
+        "h": 42,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_north_left",
+        "poly": [
+          [
+            -38,
+            25
+          ],
+          [
+            15.5,
+            25
+          ],
+          [
+            15.5,
+            27
+          ],
+          [
+            -38,
+            27
+          ]
+        ],
+        "z": 2,
+        "h": 42,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_north_right",
+        "poly": [
+          [
+            35.5,
+            25
+          ],
+          [
+            38,
+            25
+          ],
+          [
+            38,
+            27
+          ],
+          [
+            35.5,
+            27
+          ]
+        ],
+        "z": 2,
+        "h": 42,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_north_sill",
+        "poly": [
+          [
+            15.5,
+            25
+          ],
+          [
+            35.5,
+            25
+          ],
+          [
+            35.5,
+            27
+          ],
+          [
+            15.5,
+            27
+          ]
+        ],
+        "z": 2,
+        "h": 2.5,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      },
+      {
+        "name": "wall_north_header",
+        "poly": [
+          [
+            15.5,
+            25
+          ],
+          [
+            35.5,
+            25
+          ],
+          [
+            35.5,
+            27
+          ],
+          [
+            15.5,
+            27
+          ]
+        ],
+        "z": 20.6,
+        "h": 23.4,
+        "color": [
+          0.1,
+          0.11,
+          0.13
+        ]
+      }
+    ],
+    "source": "https://www.rcscomponents.kiev.ua/product/000n1m.html",
+    "note": "Open-base study only. Candidate 20 x 16.1 mm north RJ45 opening (model +Y / PCB -Y), assumed wall 2 mm, corner web 2.5 mm. Actual case, connector, strain relief, mounting plate and lid unverified."
   }
 }
