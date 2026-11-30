@@ -1,0 +1,3 @@
+# REMOTE assembly and service candidate
+
+See remote_stage_5_5_14_report.json for geometry, insertion obstructions, route reservations and service blockers. Open the v2 single REMOTE or full MAIN + four REMOTE mechanical preview in KiCad 10. Both are non-electrical, use substrate proxies, and need native import validation. Do not fabricate or energize. Removable stops and bosses are a concept, not a verified attachment mechanism. USB-C access remains blocked by the front wall and retaining features; no wall cut was committed. Confirm optical transmission, actual cable fittings, insert SKU and XIAO revision before release.

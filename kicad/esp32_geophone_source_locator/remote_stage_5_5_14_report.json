@@ -1,0 +1,1522 @@
+{
+  "baselineCommit": "33ebf356e83004d46c90cbd2e5a9d2a675d7d11c",
+  "status": "experimental mechanical preview; not physical assembly approval",
+  "lightpipes": {
+    "count": 4,
+    "diameterMm": 5.6,
+    "flangeMm": 7,
+    "airGapMm": 0.5,
+    "lengthMm": 11.3,
+    "neighborFlangeGapMm": 0.62,
+    "opticalValidation": false
+  },
+  "hardware": {
+    "centers": [
+      [
+        -22,
+        -35
+      ],
+      [
+        22,
+        -35
+      ],
+      [
+        -22,
+        35
+      ],
+      [
+        22,
+        35
+      ]
+    ],
+    "nominalScrew": "M2.5 x 6",
+    "insert": {
+      "outerDiameterMm": 3.5,
+      "boreMm": 2.6,
+      "lengthMm": 4
+    },
+    "enclosureHeightWithHeadsMm": 47.6,
+    "bossAttachment": "unresolved; separate removable concept",
+    "threadsModeled": false,
+    "componentEnvelopeIntersections": []
+  },
+  "assembly": {
+    "fixedWallSweepHits": [],
+    "removablePartSweepHits": [
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_left_front_seat"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_right_front_seat"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U301_lower_seat_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U301_lower_seat_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U18_lower_seat_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U18_lower_seat_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U120_lower_seat_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U120_lower_seat_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_left_upper_stop_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_left_upper_stop_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_left_upper_stop_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_left_upper_stop_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_right_upper_stop_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_right_upper_stop_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_right_upper_stop_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "main_right_upper_stop_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_left_front_upper_stop"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_left_front_lower_bridge"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_right_front_upper_stop"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_right_front_lower_bridge"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U301_top_stop_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U301_top_stop_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U18_top_stop_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U18_top_stop_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U120_top_stop_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "U120_top_stop_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_rear_post_-14.5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "indicator_rear_post_14.5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_4"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_6"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_7"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_8"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_9"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_10"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_11"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_12"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_13"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_14"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_15"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_16"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_17"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_18"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_19"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_20"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_21"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_22"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_0_23"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_4"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_6"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_7"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_8"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_9"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_10"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_11"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_12"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_13"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_14"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_15"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_16"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_17"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_18"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_19"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_20"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_21"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_22"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_1_23"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_4"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_6"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_7"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_8"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_9"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_10"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_11"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_12"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_13"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_14"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_15"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_16"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_17"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_18"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_19"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_20"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_21"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_22"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_2_23"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_0"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_1"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_2"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_3"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_4"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_5"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_6"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_7"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_8"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_9"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_10"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_11"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_12"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_13"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_14"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_15"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_16"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_17"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_18"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_19"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_20"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_21"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_22"
+      },
+      {
+        "moving": "MAIN_PCB",
+        "obstacle": "boss_3_23"
+      },
+      {
+        "moving": "INDICATOR_PCB",
+        "obstacle": "indicator_left_front_upper_stop"
+      },
+      {
+        "moving": "INDICATOR_PCB",
+        "obstacle": "indicator_right_front_upper_stop"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "U301_top_stop_0"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "U301_top_stop_1"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "boss_2_18"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "boss_2_19"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "boss_2_20"
+      },
+      {
+        "moving": "U301",
+        "obstacle": "boss_2_21"
+      },
+      {
+        "moving": "U18",
+        "obstacle": "U18_top_stop_0"
+      },
+      {
+        "moving": "U18",
+        "obstacle": "U18_top_stop_1"
+      },
+      {
+        "moving": "U120",
+        "obstacle": "U120_top_stop_0"
+      },
+      {
+        "moving": "U120",
+        "obstacle": "U120_top_stop_1"
+      }
+    ],
+    "sequence": [
+      "Prepare case without upper stops, boss parts or module ledges",
+      "Insert lower PCB and RJ45 from above; native connector insertion and cable clearance pending",
+      "Insert centered geophone through 26mm aperture, no new clamp",
+      "Fit module ledges, prewire modules, install modules and indicator board",
+      "Install removable stops and bosses after verifying fastening method",
+      "Attach lightpipes to lid, connect harnesses, close lid and fit screws"
+    ],
+    "physicalAssemblyProven": false
+  },
+  "routes": [
+    {
+      "ref": "JL1_JL2",
+      "conductors": 5,
+      "radius": 0.9,
+      "points": [
+        [
+          16.08,
+          34,
+          15.6
+        ],
+        [
+          17.5,
+          34,
+          15.6
+        ],
+        [
+          17.5,
+          34,
+          36.5
+        ],
+        [
+          17.5,
+          19.5,
+          36.5
+        ],
+        [
+          0,
+          19.5,
+          36.5
+        ],
+        [
+          0,
+          19.5,
+          32.1
+        ]
+      ],
+      "status": "candidate bundle route; connector ends not finalized",
+      "lengthMm": 58.72,
+      "hits": [],
+      "rendered": true
+    },
+    {
+      "ref": "JGE1_GEO1",
+      "conductors": 2,
+      "radius": 0.6,
+      "points": [
+        [
+          -8,
+          -19.73,
+          15.2
+        ],
+        [
+          -8,
+          -19.73,
+          36.5
+        ],
+        [
+          -8,
+          -14.5,
+          36.5
+        ]
+      ],
+      "status": "partial route to geophone perimeter; final wire exit unknown",
+      "lengthMm": 26.53,
+      "hits": [],
+      "rendered": true
+    },
+    {
+      "ref": "AE1_ANT2",
+      "conductors": 1,
+      "radius": 0.75,
+      "points": [
+        [
+          -21,
+          -24,
+          18
+        ],
+        [
+          -21,
+          -24,
+          38
+        ],
+        [
+          -16,
+          -24,
+          38
+        ],
+        [
+          -16,
+          11.13,
+          38
+        ],
+        [
+          -16,
+          11.13,
+          31.17
+        ]
+      ],
+      "status": "partial route to candidate ANT2 approach; final connector and bend radii unverified",
+      "lengthMm": 66.96,
+      "hits": [],
+      "rendered": true
+    }
+  ],
+  "moduleMating": {
+    "heightMm": 3,
+    "availableMm": 3.5,
+    "residualMm": 0.5,
+    "hits": [
+      [
+        "JX1_mating_space",
+        "U301_lower_seat_1"
+      ],
+      [
+        "JG1_mating_space",
+        "U18_lower_seat_0"
+      ],
+      [
+        "JG1_mating_space",
+        "U18_lower_seat_1"
+      ]
+    ],
+    "status": "endpoint/mate choice and bend relief unresolved; omit from preview if collision"
+  },
+  "usb": {
+    "solid": "USB1",
+    "bounds": [
+      -20.4,
+      25.5088,
+      22.366,
+      -17.2,
+      32.8788,
+      31.316
+    ],
+    "direction": "candidate +Y, actual port face not verified",
+    "frontWallGapMm": 5.1212,
+    "plugEnvelope": [
+      -21.4,
+      32.8788,
+      21.64,
+      -16.2,
+      40,
+      32.04
+    ],
+    "status": "service access not validated",
+    "hits": [
+      "front_left",
+      "indicator_left_front_upper_stop"
+    ]
+  },
+  "rf": {
+    "candidateANT2Bounds": [
+      -20.4,
+      10.2788,
+      30.321,
+      -19.4,
+      11.9788,
+      32.021
+    ],
+    "actualPortIdentification": "confirm revision and connector; ANT2 name not proof",
+    "source": "https://wiki.seeedstudio.com/lora_antenna_selection_guide/"
+  },
+  "preview": {
+    "remote": "remote_spatial_preview_v2_candidate.kicad_pcb",
+    "full": "diploma_spatial_preview_four_remote_candidate.kicad_pcb",
+    "models": 47,
+    "mainLegacyFootprints": 62,
+    "remoteInstances": 4,
+    "totalFullFootprints": 250,
+    "locations": [
+      [
+        87.5,
+        292.38
+      ],
+      [
+        252.5,
+        292.38
+      ],
+      [
+        87.5,
+        389.24
+      ],
+      [
+        252.5,
+        389.24
+      ]
+    ],
+    "modelsList": [
+      {
+        "board": "main",
+        "ref": "J6",
+        "model": "3dmodels/connectors/RJ45_single_candidate.step",
+        "origin": [
+          0,
+          27.365,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R13",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R15",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "C101",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -11,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "C102",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -7,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "C303",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "C304",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "C305",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R25",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R26",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R27",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R120",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R121",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R122",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -18,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "R123",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -22,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "JX1",
+        "model": "3dmodels/connectors/REMOTE_Harness_2x6_P2p54_candidate.step",
+        "origin": [
+          -22,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "JG1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "JB1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "JGE1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x2_P2p54_candidate.step",
+        "origin": [
+          -8,
+          -21,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "main",
+        "ref": "JL1",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          11,
+          34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "D2",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -12.7,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "D3",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -5.08,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "D4",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          2.54,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "D5",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          10.16,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "R9",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "R10",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "R11",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "R12",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "board": "indicator",
+        "ref": "JL2",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          -5.08,
+          19.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "U301",
+        "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+        "origin": [
+          -22,
+          20,
+          26.89
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "U18",
+        "model": "3dmodels/sensors/GY_BMI160.step",
+        "origin": [
+          20,
+          22,
+          24.5
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ]
+      },
+      {
+        "ref": "U120",
+        "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+        "origin": [
+          20,
+          -24,
+          25.75
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "GEO1",
+        "model": "3dmodels/sensors/ZF24HP.step",
+        "origin": [
+          0,
+          0,
+          2
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R14",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -3.81,
+          0,
+          38.1
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_case_vented_54x80_candidate",
+        "model": "3dmodels/mechanical/REMOTE_case_vented_54x80_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_antenna_registered_candidate",
+        "model": "3dmodels/mechanical/REMOTE_antenna_registered_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_main_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_main_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_indicator_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_indicator_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_board_module_seats_candidate",
+        "model": "3dmodels/mechanical/REMOTE_board_module_seats_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_coax_guides_candidate",
+        "model": "3dmodels/mechanical/REMOTE_coax_guides_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_LED_lightpipes_v2_candidate",
+        "model": "3dmodels/mechanical/REMOTE_LED_lightpipes_v2_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_lid_M25_candidate",
+        "model": "3dmodels/mechanical/REMOTE_lid_M25_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_removable_bosses_candidate",
+        "model": "3dmodels/mechanical/REMOTE_removable_bosses_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_inserts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_inserts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_screws_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_screws_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_removable_stops_candidate",
+        "model": "3dmodels/mechanical/REMOTE_removable_stops_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_harness_corridor_candidate",
+        "model": "3dmodels/mechanical/REMOTE_harness_corridor_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "mechanicalOnly": true,
+    "mainGeometryUnmodified": true
+  },
+  "generated": {
+    "REMOTE_LED_lightpipes_v2_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_LED_lightpipes_v2_candidate.step",
+      "solids": 12
+    },
+    "REMOTE_lid_M25_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_lid_M25_candidate.step",
+      "solids": 21
+    },
+    "REMOTE_removable_bosses_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_removable_bosses_candidate.step",
+      "solids": 96
+    },
+    "REMOTE_M25_inserts_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_M25_inserts_candidate.step",
+      "solids": 96
+    },
+    "REMOTE_M25_screws_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_M25_screws_candidate.step",
+      "solids": 8
+    },
+    "REMOTE_removable_stops_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_removable_stops_candidate.step",
+      "solids": 24
+    },
+    "REMOTE_harness_corridor_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_harness_corridor_candidate.step",
+      "solids": 11
+    },
+    "REMOTE_module_mating_envelopes_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_module_mating_envelopes_candidate.step",
+      "solids": 3
+    }
+  },
+  "limits": [
+    "No native KiCad/OCC validation, true PCB STEP or optical testing",
+    "Screw threads, insert retention and removable stop attachment not implemented; 47.6mm overall with heads",
+    "Cable segments are overlapping rectangular reservation volumes, no bend radius, flexible cable or electrical pin wiring proof",
+    "Model vertex bounds are not exact solid collision tests; prior mounted component-to-component collisions not screened",
+    "RJ45 physical wiring conflict remains; do not fabricate or energize"
+  ]
+}
