@@ -58,17 +58,23 @@ vi.mock('../../src/xr/continuationWorker?worker&inline', () => ({
 
 import App from '../../src/App';
 import { processContinuationWorkerMessage } from '../../src/xr/continuationWorker';
-import { assessRelockBase, evaluateRelock, relockBaseTags } from '../../src/xr/fiducial/continuationRelocalization';
+import { assessRelockBase, continuationTagFusion, evaluateRelock, relockBaseTags, type SavedRelockPosition } from '../../src/xr/fiducial/continuationRelocalization';
 import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { LocaleProvider } from '../../src/i18n';
 import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
-import { occupancyFrameIdForScan } from '../../src/xr/occupancySolverArtifact';
+import { decodeOccupancySolverArtifact, occupancyFrameIdForScan } from '../../src/xr/occupancySolverArtifact';
 import { decodeTagPositions, encodeTagPositions, tagPositionsFromLayout } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { buildTagLayout } from '../../src/xr/fiducial/tagLayout';
 import type { ScanPointCloudSnapshot } from '../../src/xr/webxrRuntime';
 import { makeValidScanSnapshot } from '../xr/support/validScanSnapshot';
+import phoneLabRelockTags from '../xr/fixtures/phone-lab-165351-tags.json?raw';
+import { tagSensorAnchorsFromFusion } from '../../src/xr/fiducial/liveTagTracker';
+import { registrationArtifactFromResult } from '../../src/xr/fiducial/tagModeState';
+import { defaultRegistrationTagSizes, decodeRegistrationArtifact, encodeRegistrationArtifact } from '../../src/xr/fiducial/registrationArtifact';
+import { registerSensorToScan } from '../../src/xr/fiducial/rigidRegistration';
+import { geophonePositionsFromTags, geophonePositionsRegistrationBlock } from '../../src/xr/fiducial/geophonePositions';
 
 const mounted: ReactTestRenderer[] = [];
 const device = { scan: null as Uint8Array | null, occupancy: null as Uint8Array | null, preview: null as Uint8Array | null };
@@ -214,6 +220,89 @@ afterEach(() => {
 });
 
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
+  it.each([[true,true],[true,false],[false,true]])('publishes a coherent result and reloads it (conflict=%s, base registration=%s)', async (conflict,hasBaseRegistration) => {
+    const specimen=decodeTagPositions(phoneLabRelockTags);
+    const baseId=scanId(encodeScanArtifact(makeValidScanSnapshot()));
+    const baseline={...specimen,scan_frame_id:baseId,geometry_computed_at_ms:1234};
+    const saved=relockBaseTags(baseline,baseId);
+    const [mx,my,mz]=baseline.main_scan_position_mm;
+    const geometry={available:true,pods:baseline.nodes.filter(n=>n.node_id!==0).map(node=>({
+      pod:node.node_id-1,computed:true,leveled:true,computed_at_ms:1234,x_mm:node.x_mm,y_mm:node.y_mm,z_mm:node.z_mm,
+    }))};
+    const badPositions=[[212,-474,839],[-327,416,802],[-126,421,809],[-411,340,898],[-380,275,890]];
+    const fusionFor=(useConflicts:boolean)=>fuseTagObservations(saved.flatMap(({tagId,positionMm})=>
+      Array.from({length:6},(_,i)=>{
+        const [x,y,z]=useConflicts?badPositions[tagId]:positionMm;
+        return {tagId,positionScan:[x/1000,z/1000,-y/1000] as const,cameraPosition:[i*0.2,0,0] as const,capturedAtMs:i+1};
+      })));
+    const registrationFor=(fusion:ReturnType<typeof fusionFor>, frameId:string|null, remote:boolean)=>{
+      const result=registerSensorToScan({tags:fusion.byTagId,geometry,geometryComputedAtMs:1234});
+      return registrationArtifactFromResult(result,fusion,defaultRegistrationTagSizes(),1234,1,frameId,undefined,
+        remote?geophonePositionsRegistrationBlock(geophonePositionsFromTags({tags:fusion.byTagId})):null);
+    };
+    const baseRegistration=registrationFor(fusionFor(false),baseId,false);
+    expect(baseRegistration.valid).toBe(true);
+    h.fetchRuns.mockResolvedValue({geometry});
+    h.loadTags.mockResolvedValue(encodeTagPositions(baseline));
+    if (hasBaseRegistration) h.loadReg.mockResolvedValue(encodeRegistrationArtifact(baseRegistration));
+    const {renderer}=await openSavedBase();
+    await act(async()=>{expect(h.props.onScanIntent('continue')).toBe(true);h.props.onPointCloudReady(null);});
+    const resolveTags=vi.fn((transform:typeof LOCK,reference:readonly SavedRelockPosition[])=>{
+      const fusion=continuationTagFusion(fusionFor(conflict),reference,transform);
+      return {anchors:tagSensorAnchorsFromFusion(fusion),registration:registrationFor(fusion,null,true),remoteOnly:true};
+    });
+    await act(async()=>{h.props.onPointCloudReady(makeValidScanSnapshot(),{relockTransform:LOCK,firstDepthLock:LOCK,resolveTags});});
+    const worker=h.workers.at(-1);
+    await act(async()=>{worker.send({type:'result',requestId:worker.request.requestId,generation:worker.request.generation,
+      result:workerSuccess(changedSnapshot(),{...LOCK,tx:0.002})});});
+    await vi.waitFor(()=>expect(h.saveTags).toHaveBeenCalledTimes(1));
+    await vi.waitFor(()=>expect(h.saveReg).toHaveBeenCalledTimes(1));
+    await flush();
+    expect(resolveTags).toHaveBeenCalledWith({...LOCK,tx:0.002},expect.any(Array));
+    expect(resolveTags.mock.results[0].value.anchors.map(tag=>tag.tagId)).toEqual(conflict?[0,1,2]:[0,1,2,3,4]);
+    const tags=decodeTagPositions(h.saveTags.mock.lastCall![2]);
+    const registration=decodeRegistrationArtifact(h.saveReg.mock.lastCall![2]);
+    expect(tags.nodes.map(({tag_id,x_mm,y_mm,z_mm})=>[tag_id,x_mm,y_mm,z_mm])).toEqual(baseline.nodes.map(({tag_id,x_mm,y_mm,z_mm})=>[tag_id,x_mm,y_mm,z_mm]));
+    expect(registration.sensor_to_scan).toEqual(hasBaseRegistration ? baseRegistration.sensor_to_scan : null);
+    if (!hasBaseRegistration) expect(registration.bindings.map(tag=>tag.tag_id)).toEqual([0,1,2]);
+    expect(registration.geophone_positions?.positions).toEqual(baseline.nodes.slice(1).map(({tag_id,x_mm,y_mm,z_mm})=>({
+      node_id:tag_id,tag_id,x_mm:mx+x_mm,y_mm:my+y_mm,z_mm:mz+z_mm,
+    })));
+    const embedded=decodeOccupancySolverArtifact(device.occupancy!).header.registration;
+    if (hasBaseRegistration) expect(embedded?.geometry_computed_at_ms).toBe(1234);
+    else expect(embedded ?? null).toBeNull();
+    const marker=(id:number)=>h.viewportProps.sensorMarkers.find((item:{tagId:number})=>item.tagId===id)?.positionScanM;
+    expect(marker(3)).toEqual([(mx+baseline.nodes[3].x_mm)/1000,(my+baseline.nodes[3].y_mm)/1000,(mz+baseline.nodes[3].z_mm)/1000]);
+    h.loadTags.mockResolvedValue(encodeTagPositions(tags));
+    h.loadReg.mockResolvedValue(encodeRegistrationArtifact(registration));
+    act(()=>renderer.unmount());
+    mounted.splice(mounted.indexOf(renderer),1);
+    await mount();
+    expect(h.props.getRelockBase().nodes).toEqual(tags.nodes);
+    expect(marker(3)).toEqual([(mx+baseline.nodes[3].x_mm)/1000,(my+baseline.nodes[3].y_mm)/1000,(mz+baseline.nodes[3].z_mm)/1000]);
+  });
+
+  it('rejects two individually admissible 80 mm shifts before publishing any merged artifacts', async () => {
+    const {baseBytes}=await openSavedBase();
+    await act(async()=>{expect(h.props.onScanIntent('continue')).toBe(true);h.props.onPointCloudReady(null);});
+    const resolveTags=vi.fn();
+    await act(async()=>{h.props.onPointCloudReady(makeValidScanSnapshot(),{
+      relockTransform:{...LOCK,tx:0.08},firstDepthLock:LOCK,resolveTags
+    });});
+    const worker=h.workers.at(-1);
+    const request=worker.request;
+    await act(async()=>{worker.send({type:'result',requestId:request.requestId,generation:request.generation,
+      result:workerSuccess(changedSnapshot(),{...LOCK,tx:0.16})});});
+    await flush();
+    expect(h.outcomes).toMatchObject([{state:'rejected',code:'transform_shift'}]);
+    expect(resolveTags).not.toHaveBeenCalled();
+    expect(h.saveScan).not.toHaveBeenCalled();
+    expect(h.saveTags).not.toHaveBeenCalled();
+    expect(h.saveReg).not.toHaveBeenCalled();
+    expect(h.saveOcc).not.toHaveBeenCalled();
+    expect(device.scan).toEqual(baseBytes);
+  });
+
   it('hands the tag-derived transform of a locked Continue to the worker as its registration seed (issue #45)', async () => {
     const T = { yaw: 0.31, tx: 1.25, ty: -0.5, tz: 0.02 };
     await openSavedBase();
@@ -968,7 +1057,7 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     expect(saved.main_scan_position_mm).toEqual(original.main_scan_position_mm);
   });
 
-  it('inherits unobserved baseline tags but removes a tag explicitly invalidated in the extension', async () => {
+  it('keeps an inherited tag when the extension excludes its new observations', async () => {
     const baseId = scanId(encodeScanArtifact(makeValidScanSnapshot()));
     h.loadTags.mockResolvedValue(savedLayoutFor(baseId, [MAIN, G1, G2, G3]));
     const { renderer } = await openSavedBase();
@@ -979,13 +1068,13 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     await act(async () => { worker.send({ type: 'result', requestId: request.requestId, generation: request.generation, result: workerSuccess(merged) }); });
     await flush();
     const saved = decodeTagPositions(h.saveTags.mock.lastCall![2]);
-    expect(saved.nodes.map(node => node.tag_id)).toEqual([0, 2, 3]);
-    expect(h.viewportProps.sensorMarkers.filter((marker: { positionScanM: unknown }) => marker.positionScanM !== null).map((marker: { tagId: number }) => marker.tagId)).not.toContain(1);
+    expect(saved.nodes.map(node => node.tag_id)).toEqual([0, 1, 2, 3]);
+    expect(h.viewportProps.sensorMarkers.filter((marker: { positionScanM: unknown }) => marker.positionScanM !== null).map((marker: { tagId: number }) => marker.tagId)).toContain(1);
     h.loadTags.mockResolvedValue(encodeTagPositions(saved));
     act(() => renderer.unmount());
     mounted.splice(mounted.indexOf(renderer), 1);
     await mount();
-    expect(h.props.getRelockBase().nodes.map((node: { tag_id: number }) => node.tag_id)).toEqual([0, 2, 3]);
+    expect(h.props.getRelockBase().nodes.map((node: { tag_id: number }) => node.tag_id)).toEqual([0, 1, 2, 3]);
   });
 
   it('keeps A\'s layout when the extension only saw a weaker one (too few tags for a layout)', async () => {
@@ -997,7 +1086,7 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     expect(saved.nodes.map((node) => node.node_id)).toEqual([0, 1, 2]);
   });
 
-  it('removes the sidecar when MAIN moved and the remaining layout has no origin', async () => {
+  it('keeps the saved MAIN origin when the extension excludes its new observations', async () => {
     const baseId = scanId(encodeScanArtifact(makeValidScanSnapshot()));
     h.loadTags.mockResolvedValue(savedLayoutFor(baseId, [MAIN, G1, G2, G3]));
     await openSavedBase();
@@ -1006,12 +1095,12 @@ describe('a continuation inherits the saved tag layout of A (issues #37, #38)', 
     const request = worker.request;
     await act(async () => { worker.send({ type: 'result', requestId: request.requestId, generation: request.generation, result: workerSuccess(changedSnapshot()) }); });
     await flush();
-    expect(h.delTags).toHaveBeenCalledOnce();
-    expect(h.saveTags).not.toHaveBeenCalled();
-    expect(h.props.getRelockBase()).toBeNull();
+    expect(h.delTags).not.toHaveBeenCalled();
+    expect(h.saveTags).toHaveBeenCalledOnce();
+    expect(h.props.getRelockBase().nodes.map((node: { tag_id: number }) => node.tag_id)).toEqual([0, 1, 2, 3]);
   });
 
-  it('replaces A\'s layout by a stronger one found in the extension (more tags), in the merged frame', async () => {
+  it('extends A\'s layout with a new confirmed tag in the merged frame', async () => {
     const mergedId = await mergeWithExtensionTags([MAIN, G1, G2, G3]);
     expect(h.delTags).not.toHaveBeenCalled();
     expect(h.saveTags).toHaveBeenCalledTimes(1);

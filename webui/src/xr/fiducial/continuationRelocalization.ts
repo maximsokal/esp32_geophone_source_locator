@@ -16,8 +16,8 @@
  */
 
 import type { FusedTagObservation, TagObservation, TagObservationFusion } from './tagObservationFusion';
-import { triangleHeightMm } from './tagLayout';
-import type { TagPositionsArtifact } from './tagPositionsArtifact';
+import { TAG_LAYOUT_MIN_SEPARATION_MM, triangleHeightMm } from './tagLayout';
+import { MAX_TAG_POSITION_MM, type TagPositionsArtifact } from './tagPositionsArtifact';
 import { xrToProject } from './liveTagTracker';
 
 /** How many distinct, known, confirmed tags the lock needs. */
@@ -340,6 +340,38 @@ export function relockTransformDelta(held: RelockTransform, candidate: RelockTra
     shiftMm: Math.hypot(candidate.tx - held.tx, candidate.ty - held.ty, candidate.tz - held.tz) * 1000,
     turnRad: Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))),
   };
+}
+
+export function withinRelockBounds(reference: RelockTransform, transform: RelockTransform): boolean {
+  const { shiftMm, turnRad } = relockTransformDelta(reference, transform);
+  return shiftMm <= RELOCK_ADOPT_MAX_SHIFT_MM && turnRad <= RELOCK_ADOPT_MAX_TURN_RAD;
+}
+
+export type SavedRelockPosition = { tagId: number; positionMm: Vec3; confirmed: boolean };
+
+/** Test the centres that will actually be published against the final B -> A transform. */
+export function continuationTagFusion(fusion: TagObservationFusion, saved: readonly SavedRelockPosition[], transform: RelockTransform): TagObservationFusion {
+  const byTagId: TagObservationFusion['byTagId'] = {};
+  const placed = saved.map(tag => tag.positionMm);
+  const origin = saved.find(tag => tag.tagId === 0)?.positionMm;
+  const { yaw, tx, ty, tz } = transform;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (const tag of Object.values(fusion.byTagId)) {
+    if (tag === undefined || tag.frameJump || !tag.positionScan.every(Number.isFinite)) continue;
+    const [x,y,z] = xrToProject(tag.positionScan);
+    const position: Vec3 = [1000 * (c*x-s*y+tx), 1000 * (s*x+c*y+ty), 1000 * (z+tz)];
+    const historical = saved.find(item => item.tagId === tag.tagId);
+    if (historical !== undefined) {
+      if (distance(position, historical.positionMm) > RELOCK_MAX_RMS_MM) continue;
+    } else {
+      const rounded: Vec3 = [Math.round(position[0]), Math.round(position[1]), Math.round(position[2])];
+      if (!tag.confirmed || (origin !== undefined && rounded.some((mm, axis) => Math.abs(mm - origin[axis]) > MAX_TAG_POSITION_MM)) ||
+          placed.some(other => distance(rounded, other) < TAG_LAYOUT_MIN_SEPARATION_MM)) continue;
+      placed.push(rounded);
+    }
+    byTagId[tag.tagId as keyof typeof byTagId] = tag;
+  }
+  return { ...fusion, byTagId };
 }
 
 export function relockStillHolds(locked: RelockTransform, current: RelockState, toleranceMm = RELOCK_ADOPT_MAX_SHIFT_MM, maxTurnRad = RELOCK_ADOPT_MAX_TURN_RAD): boolean {

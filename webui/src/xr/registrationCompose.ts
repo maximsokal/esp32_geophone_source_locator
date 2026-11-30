@@ -207,13 +207,14 @@ export type ContinuationRegistrationDecision =
 export function decideContinuationRegistration(input: {
   base: RegistrationArtifact | null;
   artifactB: RegistrationArtifact | null;
+  savedGeophones?: RegistrationGeophonePositions;
   extensionToBase: RigidTransform;
   mergedScanFrameId: string;
 }): ContinuationRegistrationDecision {
   const composed = composeContinuationRegistration(input.artifactB, input.extensionToBase, input.mergedScanFrameId);
   /* REMOTE_ONLY: the tag centres do not depend on a MAIN fit, so they join the base ones whatever the fit says. */
   const geophones = mergeGeophonePositions(
-    input.base?.geophone_positions,
+    mergeGeophonePositions(input.base?.geophone_positions, input.savedGeophones),
     geophonePositionsToBase(input.artifactB?.geophone_positions, input.extensionToBase),
   );
   const withGeophones = <T extends RegistrationArtifact>(artifact: T): T =>
@@ -221,8 +222,6 @@ export function decideContinuationRegistration(input: {
   if (input.base === null) {
     if (composed !== null) return { kind: 'composed', artifact: withGeophones(composed) };
     if (geophones === undefined || input.artifactB === null) return { kind: 'none' };
-    const moved = geophonePositionsToBase(input.artifactB.geophone_positions, input.extensionToBase);
-    if (moved === undefined) return { kind: 'none' };
     const conjugated = localFloorBToA(input.extensionToBase);
     return {
       kind: 'composed',

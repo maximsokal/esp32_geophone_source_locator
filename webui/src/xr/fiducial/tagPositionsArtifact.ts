@@ -1,5 +1,6 @@
-import { buildTagLayout, TAG_LAYOUT_FRAME, type TagLayout, type TagLayoutNode } from './tagLayout';
+import { buildTagLayout, TAG_LAYOUT_FRAME, TAG_LAYOUT_MIN_SEPARATION_MM, triangleHeightMm, type TagLayout, type TagLayoutNode } from './tagLayout';
 import { tagNodeForId } from './tagBindings.gen';
+import { xrToProject, type TagSensorAnchor } from './liveTagTracker';
 
 /**
  * `tag-positions-v1.json`: the finished tag-derived sensor layout, saved on the ESP32 next to the session's other artifacts
@@ -11,7 +12,7 @@ import { tagNodeForId } from './tagBindings.gen';
 export const TAG_POSITIONS_SCHEMA = 1;
 export const TAG_POSITIONS_KIND = 'tag_positions';
 export const TAG_POSITIONS_MAX_BYTES = 4096;
-const MAX_COORDINATE_MM = 200_000;
+export const MAX_TAG_POSITION_MM = 200_000;
 const MAX_UNCERTAINTY_MM = 100_000;
 
 export interface TagPositionsArtifact {
@@ -47,6 +48,33 @@ export function tagPositionsFromLayout(layout: TagLayout, scanFrameId: string | 
   };
 }
 
+/** Keep saved coordinates. Only a compatible new observation can improve their evidence. */
+export function extendTagPositions(base: TagPositionsArtifact, anchorsInA: readonly TagSensorAnchor[], scanId: string): TagPositionsArtifact {
+  const nodes = [...base.nodes];
+  for (const tag of anchorsInA) {
+    if (!tag.confirmed) continue;
+    const existing = nodes.findIndex(node => node.tag_id === tag.tagId);
+    if (existing !== -1) {
+      const node = nodes[existing];
+      if (!node.confirmed) nodes[existing] = { ...node, confirmed: true, observations: tag.observationCount, views: tag.independentViewCount };
+      continue;
+    }
+    const [x,y,z] = xrToProject(tag.positionScan).map((m, axis) => Math.round(m * 1000 - base.main_scan_position_mm[axis]));
+    if ([x,y,z].some(mm => !isInt(mm, -MAX_TAG_POSITION_MM, MAX_TAG_POSITION_MM)) ||
+        nodes.some(node => Math.hypot(x-node.x_mm,y-node.y_mm,z-node.z_mm) < TAG_LAYOUT_MIN_SEPARATION_MM)) continue;
+    nodes.push({ node_id: tag.tagId, tag_id: tag.tagId, x_mm: x, y_mm: y, z_mm: z,
+      uncertainty_mm: Math.max(1, Math.round(tag.spreadM * 1000)), confirmed: true,
+      observations: tag.observationCount, views: tag.independentViewCount });
+  }
+  const weakest = [base.weakest_main_triangle_height_mm];
+  for (let i = 0; i < nodes.length; i++) for (let j = Math.max(i + 1, base.nodes.length); j < nodes.length; j++) {
+    const a = nodes[i], b = nodes[j];
+    if (a.node_id !== 0) weakest.push(triangleHeightMm([0,0,0], [a.x_mm,a.y_mm,a.z_mm], [b.x_mm,b.y_mm,b.z_mm]));
+  }
+  return { ...base, scan_frame_id: scanId, created_at_ms: Date.now(),
+    nodes: nodes.sort((a,b) => a.node_id-b.node_id), weakest_main_triangle_height_mm: Math.round(Math.min(...weakest)) };
+}
+
 /** Revalidate inherited coordinates with the same layout contract used for newly measured tags. */
 export function excludeTagPositions(artifact: TagPositionsArtifact, excluded: ReadonlySet<number>): TagPositionsArtifact | null {
   if (!artifact.nodes.some(node => excluded.has(node.tag_id))) return artifact;
@@ -76,8 +104,8 @@ export function validateTagPositions(value: unknown): TagPositionsArtifact {
   if (!isInt(root.created_at_ms, 0, Number.MAX_SAFE_INTEGER)) throw new Error('invalid created_at_ms.');
   if (root.geometry_computed_at_ms !== undefined && root.geometry_computed_at_ms !== null && !isInt(root.geometry_computed_at_ms, 1, Number.MAX_SAFE_INTEGER)) throw new Error('invalid geometry_computed_at_ms.');
   const main = root.main_scan_position_mm;
-  if (!Array.isArray(main) || main.length !== 3 || !main.every((v) => isInt(v, -MAX_COORDINATE_MM, MAX_COORDINATE_MM))) throw new Error('invalid main_scan_position_mm.');
-  if (!isInt(root.weakest_main_triangle_height_mm, 0, MAX_COORDINATE_MM * 2)) throw new Error('invalid weakest_main_triangle_height_mm.');
+  if (!Array.isArray(main) || main.length !== 3 || !main.every((v) => isInt(v, -MAX_TAG_POSITION_MM, MAX_TAG_POSITION_MM))) throw new Error('invalid main_scan_position_mm.');
+  if (!isInt(root.weakest_main_triangle_height_mm, 0, MAX_TAG_POSITION_MM * 2)) throw new Error('invalid weakest_main_triangle_height_mm.');
   const nodes = root.nodes;
   if (!Array.isArray(nodes) || nodes.length < 3 || nodes.length > 5) throw new Error('tag positions need 3 to 5 nodes.');
   const seen = new Set<number>();
@@ -88,7 +116,7 @@ export function validateTagPositions(value: unknown): TagPositionsArtifact {
     if (!isInt(node.node_id, 0, 4) || seen.has(node.node_id)) throw new Error('invalid or repeated node_id.');
     seen.add(node.node_id);
     if (node.tag_id !== node.node_id) throw new Error('tag_id must equal node_id (MAIN is tag 0, G<k> is tag k).');
-    for (const axis of ['x_mm', 'y_mm', 'z_mm']) if (!isInt(node[axis], -MAX_COORDINATE_MM, MAX_COORDINATE_MM)) throw new Error(`invalid ${axis}.`);
+    for (const axis of ['x_mm', 'y_mm', 'z_mm']) if (!isInt(node[axis], -MAX_TAG_POSITION_MM, MAX_TAG_POSITION_MM)) throw new Error(`invalid ${axis}.`);
     if (!isInt(node.uncertainty_mm, 0, MAX_UNCERTAINTY_MM)) throw new Error('invalid uncertainty_mm.');
     if (typeof node.confirmed !== 'boolean') throw new Error('invalid confirmed flag.');
     if (!isInt(node.observations, 0, 100_000) || !isInt(node.views, 0, 100_000)) throw new Error('invalid observation counts.');

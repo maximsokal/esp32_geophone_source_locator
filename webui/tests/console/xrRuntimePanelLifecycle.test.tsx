@@ -85,6 +85,7 @@ vi.mock('../../src/xr/fiducial/registrationArtifact',async(importOriginal)=>{
 import { XrRuntimePanel } from '../../src/components/XrRuntimePanel';
 import { LiveTagOverlay } from '../../src/components/LiveTagOverlay';
 import phoneLabTags from '../xr/fixtures/phone-lab-230028-tags.json?raw';
+import phoneLabRelockTags from '../xr/fixtures/phone-lab-165351-tags.json?raw';
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { LocaleProvider, translate } from '../../src/i18n';
@@ -939,6 +940,91 @@ describe('tag-locked Continue (issue #45)',()=>{
       await act(async()=>{worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections});await settleReact();});
     }
   }
+
+  it('filters actual finalFusion centres against the accepted worker transform before making any Continue tag result', async () => {
+    const base = decodeTagPositions(phoneLabRelockTags);
+    const measured = [[212,-474,839],[-327,416,802],[-126,421,809],[-411,340,898],[-380,275,890]];
+    const saved = relocalization.relockBaseTags(base,base.scan_frame_id).map(tag => ({ ...tag, confirmed: true }));
+    const pose = vi.spyOn(tagPose,'estimateTagPose').mockImplementation(input => {
+      const [x,y,z] = measured[input.corners[0][0]];
+      return { ok:true, positionScan:[x/1000,z/1000,-y/1000],rotationScan:[1,0,0,0,1,0,0,0,1],
+        distanceM:1,reprojectionErrorNorm:0,capturedAtMs:input.capturedAtMs,cameraPosition:input.cameraPosition,cameraForward:input.cameraForward };
+    });
+    panelHarness.fetchLocalizationRuns.mockResolvedValue({geometry:{...geometry(),provenance:{topology_mode:'remote_only'}}});
+    const ready=vi.fn(), registration=vi.fn(), anchors=vi.fn();
+    try {
+      const {renderer,runtime,worker}=await startContinue({baseScanFrameId:base.scan_frame_id,getRelockBase:()=>base,
+        onPointCloudReady:ready,onTagAnchors:anchors,onTagRegistrationResult:registration});
+      await observeGroup(runtime,worker,measured.map((_,tagId)=>({tagId,x:tagId,z:0})),100,6,0,true);
+      await act(async()=>{await finish(renderer).props.onClick();await settleReact();});
+      const meta=ready.mock.lastCall![1] as NonNullable<Parameters<NonNullable<ComponentProps<typeof XrRuntimePanel>['onPointCloudReady']>>[1]>;
+      expect(meta).toMatchObject({relock:{supportTagIds:[0,1,2]},firstDepthLock:{yaw:0,tx:0,ty:0,tz:0}});
+      const result=meta.resolveTags!(meta.relockTransform!,saved);
+      expect(result.anchors.map(tag=>tag.tagId)).toEqual([0,1,2]);
+      expect(result.registration?.bindings.map(tag=>tag.tag_id)).toEqual([0,1,2]);
+      expect(result.registration?.geophone_positions?.positions.map(tag=>tag.tag_id)).toEqual([1,2]);
+      const withoutG4=meta.resolveTags!(meta.relockTransform!,saved.filter(tag=>tag.tagId!==4));
+      expect(withoutG4.anchors.map(tag=>tag.tagId)).toEqual([0,1,2,4]);
+      expect(withoutG4.registration?.geophone_positions?.positions.map(tag=>tag.tag_id)).toEqual([1,2,4]);
+      // Same fit IDs, yet none of their actual centres pass a 30 mm change from the worker.
+      const refined=meta.resolveTags!({...meta.relockTransform!,tx:0.03},saved);
+      expect(refined.anchors).toEqual([]);
+      expect(refined.registration?.bindings).toEqual([]);
+      expect(refined.registration?.geophone_positions).toBeUndefined();
+      expect(anchors).not.toHaveBeenCalled();
+      expect(registration).not.toHaveBeenCalled();
+    } finally { pose.mockRestore(); }
+  });
+
+  it.each([false,true])('allows an alternate lock only if the historical exclusion predates depth (already open: %s)', async alreadyOpen => {
+    const base = decodeTagPositions(phoneLabRelockTags);
+    const points = relocalization.relockBaseTags(base,base.scan_frame_id);
+    const pose = vi.spyOn(tagPose,'estimateTagPose').mockImplementation(input => {
+      const tagId = input.corners[0][0];
+      const [x,y,z] = points.find(point=>point.tagId===tagId)!.positionMm;
+      return { ok:true, positionScan:[x/1000+input.corners[0][1],z/1000,-y/1000],rotationScan:[1,0,0,0,1,0,0,0,1],distanceM:1,reprojectionErrorNorm:0,capturedAtMs:input.capturedAtMs,cameraPosition:input.cameraPosition, cameraForward:input.cameraForward };
+    });
+    try {
+      const ready=vi.fn();
+      const {renderer,runtime,worker}=await startContinue({baseScanFrameId:base.scan_frame_id,getRelockBase:()=>base,onPointCloudReady:ready});
+      const alternative=[0,1,2].map(tagId=>({tagId,x:tagId,z:0}));
+      if (alreadyOpen) await observeGroup(runtime,worker,alternative,10,6,0,true);
+      await observeGroup(runtime,worker,[{tagId:3,x:3,z:0}],100,4,0,true);
+      await observeGroup(runtime,worker,[{tagId:3,x:3,z:0.12}],500,4,0,true);
+      expect(runtime.depthGateCalls).toEqual(alreadyOpen?[true,false,true]:[true]);
+      await observeGroup(runtime,worker,alternative,1000,6,0,true);
+      expect(runtime.depthGateCalls).toEqual(alreadyOpen?[true,false,true]:[true,false]);
+      await act(async()=>{await finish(renderer).props.onClick();await settleReact();});
+      expect(ready.mock.lastCall?.[1]).toMatchObject(alreadyOpen
+        ? {relockTransform:null,relock:{reason:'frame_jump'}}
+        : {relockTransform:{yaw:0,tx:0,ty:0,tz:0},relock:{supportTagIds:[0,1,2]}});
+    } finally { pose.mockRestore(); }
+  });
+
+  it('rejects cumulative refinements measured from the first depth lock', async () => {
+    const points = [[0,1667,800],[55,1667,800],[0,1722,800]];
+    const base = {...artifact(), main_scan_position_mm:points[0], nodes:points.map(([x,y,z],id)=>({
+      ...node(TAGS[id]), x_mm:x-points[0][0],y_mm:y-points[0][1],z_mm:z-points[0][2]
+    }))};
+    const pose = vi.spyOn(tagPose,'estimateTagPose').mockImplementation(input => {
+      const step = Math.floor((input.capturedAtMs!-100)/16000);
+      const [x,y,z] = points[input.corners[0][0]];
+      const dx=x/1000-0.025*step, dy=y/1000, c=Math.cos(0.015*step), s=Math.sin(0.015*step);
+      return {ok:true,positionScan:[c*dx+s*dy,z/1000,s*dx-c*dy],rotationScan:[1,0,0,0,1,0,0,0,1],distanceM:1,reprojectionErrorNorm:0,capturedAtMs:input.capturedAtMs,cameraPosition:input.cameraPosition};
+    });
+    try {
+      const ready=vi.fn();
+      const {renderer,runtime,worker}=await startContinue({getRelockBase:()=>base,onPointCloudReady:ready});
+      for (let i=0;i<=5;i++) {
+        await observeGroup(runtime,worker,[0,1,2].map(tagId=>({tagId,x:tagId,z:0})),100+i*16000,4,0,true);
+        expect(runtime.depthGate).toBe(i>=4);
+      }
+      expect(runtime.depthGateCalls).toEqual([true,false,true]);
+      expect(runtime.discardUnstableCapture).not.toHaveBeenCalled();
+      await act(async()=>{await finish(renderer).props.onClick();await settleReact();});
+      expect(ready.mock.lastCall?.[1]).toMatchObject({relockTransform:null,relock:{reason:'transform_shift'}});
+    } finally { pose.mockRestore(); }
+  });
 
   it.each([['fresh',false],['fresh',true],['continue',false],['continue',true]] as const)('%s verifies a pending pre-reset frame (shift=%s)', async (intent,shifted)=>{
     const ready=vi.fn();
