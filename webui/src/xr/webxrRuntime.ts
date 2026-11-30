@@ -74,6 +74,7 @@ import {
   setLatestProjectionMatrices,
 } from './latestProjectionRegistry';
 import {
+  TagCaptureProfile,
   XrPerformanceProfiler,
   emptyXrPerformanceSnapshot,
   type XrPerformanceSnapshot,
@@ -391,6 +392,7 @@ export class WebXrRuntime{
   private lightingEstimateAvailable=false;private primaryLightIntensity:number|null=null;
   private rgbGuidanceAvailable=false;private rgbGuidanceWidth:number|null=null;private rgbGuidanceHeight:number|null=null;
   private structuralGuideEnabled = false;
+  private tagCaptureProfile: TagCaptureProfile | undefined;
   private readonly pointCloud:RuntimeFusion=new RuntimeFusion({onFrameDone:(changed)=>{if(changed>0)this.pointCloudVersion+=1;},onFailure:(reason)=>this.handleFusionFailure(reason),onRecovered:(report)=>this.handleFusionRecovery(report),onRequestTiming:(kind,workMs)=>{if(kind==='coverage')this.coverageWorkerMs=workMs;}});private readonly keyframeSelector=new WebXrFusionKeyframeSelector();
   private readonly manualPoints=new ManualControlPointStore();private readonly operatorEdges=new OperatorEdgeStore();
   private readonly coverageCompositionBuffers={positions:new Float32Array(0),confidence:new Float32Array(0)};
@@ -454,7 +456,7 @@ export class WebXrRuntime{
     if(this.state.phase!=='running'||this.evidenceFrozen||this.originResetPaused||this.gl===null||this.cameraBinding===null)return'XR camera capture is unavailable for this session.';
     if(webGl2Context(this.gl)===null){clientDiagnostics.warn('XR_TAG_CAPTURE_REFUSED',{tagReadbackMode:'synchronous',width:TAG_CAPTURE_WIDTH,height:TAG_CAPTURE_HEIGHT,reason:'webgl1'});void clientDiagnostics.flush();return TAG_CAPTURE_READBACK_REQUIRED;}
     try{
-      this.tagCameraCapture??=new RawCameraGuidanceCapture(this.gl, TAG_CAPTURE_WIDTH, TAG_CAPTURE_HEIGHT);
+      this.tagCameraCapture??=new RawCameraGuidanceCapture(this.gl, TAG_CAPTURE_WIDTH, TAG_CAPTURE_HEIGHT, this.tagCaptureProfile);
       if(!isTagReadbackPerformanceSafe(this.tagCameraCapture.tagReadbackMode)){
         const tagReadbackMode=this.tagCameraCapture.tagReadbackMode;this.tagCameraCapture.dispose();this.tagCameraCapture=null;
         clientDiagnostics.warn('XR_TAG_CAPTURE_REFUSED',{tagReadbackMode,width:TAG_CAPTURE_WIDTH,height:TAG_CAPTURE_HEIGHT,reason:'nonblocking-readback-unavailable'});void clientDiagnostics.flush();return TAG_CAPTURE_READBACK_REQUIRED;
@@ -472,6 +474,9 @@ export class WebXrRuntime{
   /** The accumulated state lives in the fusion worker, so the live structural handoff is asked for, not read. */
   requestStructuralWorkerSnapshot(){return this.pointCloud.requestStructuralWorkerSnapshot();}
   setStructuralGuideEnabled(enabled: boolean): void { this.structuralGuideEnabled = enabled; }
+  setTagCaptureProfiling(enabled: boolean): void {
+    this.tagCaptureProfile = enabled ? new TagCaptureProfile() : undefined;
+  }
   requestStructuralGuideSnapshot(){return this.pointCloud.requestStructuralGuideSnapshot();}
   /** For synchronous pin previews: fresh when the fusion runs inline, otherwise the latest certified snapshot (at most about a second old). */
   getStructuralGuideSnapshot():StructuralGuideSnapshot{return this.pointCloud.structuralGuideMirror()??EMPTY_STRUCTURAL_GUIDE;}
@@ -867,6 +872,7 @@ export class WebXrRuntime{
     if(snapshot!==null)Object.assign(diagnostics,{tentativePoints:snapshot.tentativePointCount,residualMm:Math.round(snapshot.averageStableResidualMeters*1000)});
     /* both ways of finishing (worker and inline fusion), and an interrupted scan, end here */
     this.logFusionStats(true);
+    this.logTagCaptureProfile(true, generation);
     clientDiagnostics.info(normalFinish?'XR_SCAN_FINISHED':'XR_SCAN_INTERRUPTED',diagnostics);void clientDiagnostics.flush();
   }
 
@@ -932,8 +938,12 @@ export class WebXrRuntime{
     const listeners=[...this.tagFrameListeners];
     // Transferring the first owned frame detaches its ArrayBuffer. Prepare one
     // explicit copy per additional subscriber before any listener can transfer.
+    const copyStarted = this.tagCaptureProfile === undefined ? 0 : performance.now();
     const values=listeners.map((_,index)=>index===0||frame.rgbaOwnership!=='owned'?frame:{...frame,rgba:frame.rgba.slice()});
+    if (listeners.length > 1 && frame.rgbaOwnership === 'owned') this.tagCaptureProfile?.record('fanoutCopy', performance.now() - copyStarted);
+    const handoffStarted = this.tagCaptureProfile === undefined ? 0 : performance.now();
     for(let index=0;index<listeners.length;index+=1)listeners[index](values[index]);
+    if (listeners.length > 0) this.tagCaptureProfile?.record('handoff', performance.now() - handoffStarted);
   }
 
   /** True when a new tag frame was read from the camera in this XR frame. */
@@ -941,18 +951,27 @@ export class WebXrRuntime{
     if(this.evidenceFrozen||this.originResetPaused||!this.tagCaptureEnabled)return false;
     const capture=this.tagCameraCapture;if(capture===null)return false;
     try{this.acceptTagFrame(capture.pollReadyTag());}catch(error){this.disableCameraGuidance('tag',error,'tag-camera-readback');return false;}
-    if(this.cameraBinding===null||view.camera==null||time-this.lastTagCaptureMs<this.tagCadence.intervalMs(time,this.cadenceLoad()))return false;
+    if(this.cameraBinding===null||view.camera==null){
+      this.tagCaptureProfile?.record('cameraUnavailable');
+      return false;
+    }
+    if(time-this.lastTagCaptureMs<this.tagCadence.intervalMs(time,this.cadenceLoad())){
+      this.tagCaptureProfile?.record('cadenceSkipped');
+      return false;
+    }
     this.lastTagCaptureMs=time;
     /* The capture target follows the camera image aspect (same pixel budget), so tags are not stretched. */
     const wanted=tagCaptureSizeFor(view.camera.width,view.camera.height);
     if(wanted.width!==this.tagCaptureWidth||wanted.height!==this.tagCaptureHeight){
       try{
         const gl=this.gl;if(gl===null)throw new Error('No WebGL context for the tag capture.');
-        const next=new RawCameraGuidanceCapture(gl,wanted.width,wanted.height);
+        const resizeStarted = this.tagCaptureProfile === undefined ? 0 : performance.now();
+        const next=new RawCameraGuidanceCapture(gl,wanted.width,wanted.height,this.tagCaptureProfile);
         if(!isTagReadbackPerformanceSafe(next.tagReadbackMode)){next.dispose();this.disableCameraGuidance('tag',new Error('Non-blocking readback is unavailable at the camera-matched tag capture size.'),'tag-camera-resize');return false;}
         capture.dispose();this.tagCameraCapture=next;
         clientDiagnostics.info('XR_TAG_CAPTURE_RESIZED',{fromWidth:this.tagCaptureWidth,fromHeight:this.tagCaptureHeight,width:wanted.width,height:wanted.height,cameraWidth:view.camera.width,cameraHeight:view.camera.height});void clientDiagnostics.flush();
         this.tagCaptureWidth=wanted.width;this.tagCaptureHeight=wanted.height;
+        this.tagCaptureProfile?.record('resize', performance.now() - resizeStarted);
       }catch(error){this.disableCameraGuidance('tag',error,'tag-camera-resize');}
       return false;
     }
@@ -965,6 +984,7 @@ export class WebXrRuntime{
         captureWidth:this.tagCaptureWidth,captureHeight:this.tagCaptureHeight,projectionAspect:round(p11/p00,4),fovYDeg:round(2*Math.atan(1/p11)*180/Math.PI,2),fovXDeg:round(2*Math.atan(1/p00)*180/Math.PI,2),
         window:typeof window!=='undefined'?`${window.innerWidth}x${window.innerHeight}`:null,orientation:typeof screen!=='undefined'&&screen.orientation?screen.orientation.type:null});void clientDiagnostics.flush();
     }
+    this.tagCaptureProfile?.record('scheduled');
     try{this.acceptTagFrame(capture.captureTag(this.cameraBinding,view,time));}
     catch(error){this.disableCameraGuidance('tag',error,'tag-camera-capture');}
     return true;
@@ -1024,6 +1044,12 @@ export class WebXrRuntime{
   /** The interval at which camera frames are currently offered to the tag detector. */
   get tagCaptureEveryMs():number{return Math.round(this.tagCadence.currentMs);}
   private logFusionStats(final=false):void{const record=this.pointCloud.takeStats(final);if(record!==null)clientDiagnostics.info('XR_FUSION_STATS',record);}
+  private logTagCaptureProfile(final = false, generation = this.lifecycleGeneration): void {
+    const record = this.tagCaptureProfile?.take();
+    if (record === undefined || record === null) return;
+    clientDiagnostics.info('XR_TAG_CAPTURE_PROFILE', { final, generation,
+      width: this.tagCaptureWidth, height: this.tagCaptureHeight, ...record });
+  }
   private tickReferenceMesh(layer:XrWebGlLayerLike,views:readonly CoverageRenderView[]):void{
     const mesh=this.referenceMesh;
     if(mesh===null||this.originResetPaused||this.gl===null)return;
@@ -1104,6 +1130,7 @@ export class WebXrRuntime{
 
   private reportClientTelemetry(time:number):void{
     if(time-this.lastClientTelemetryMs<CLIENT_TELEMETRY_INTERVAL_MS)return;this.lastClientTelemetryMs=time;
+    this.logTagCaptureProfile();
     clientDiagnostics.info('XR_PROGRESS',{frames:this.frameCount,depthFrames:this.depthFrameCount,integratedFrames:this.sampledDepthFrames,stablePoints:this.pointCloud.promotedCount,retainedPoints:this.pointCloud.pointCount,keyframes:this.pointCloud.keyframeCount,polishFrames:this.pointCloud.polishFrameCount,readyCells:this.coverageReadyCells,visibleCells:this.coverageVisibleCells,weak:this.coverageWeakPoints,improving:this.coverageImprovingPoints,stable:this.coverageStablePoints,manualPoints:this.manualPoints.size,operatorEdges:this.operatorEdges.size,motion:this.motionState,rgbGuidance:this.rgbGuidanceAvailable,rgbReadback:this.cameraCapture?.usesNonBlockingReadback?'pbo-fence':'sync-or-unavailable',visualEvidenceFrames:getVisualEvidenceFrameCount(),nativePlanePriors:getLatestStructuralPlanePriorCount(),monocularPriorStatus:optionalMonocularPrior.status,monocularPriorCalibration:Number(optionalMonocularPrior.calibrationConfidence.toFixed(3)),cadenceMs:{depth:Math.round(this.pointCloud.governor.intervalMs),coverage:Math.round(this.coverageCadence.currentMs),mesh:Math.round(this.meshCadence.currentMs),tag:Math.round(this.tagCadence.currentMs)},cadenceChanges:{coverage:this.coverageCadence.changes,mesh:this.meshCadence.changes,tag:this.tagCadence.changes},sustainedPressure:this.computeScheduler.sustainedPressure(),performance:this.performanceProfiler.snapshot()});void clientDiagnostics.flush();
   }
 

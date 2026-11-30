@@ -30,6 +30,7 @@ vi.mock('../../src/xr/webxrRuntime',()=>({
     }));
     requestStructuralGuideSnapshot=vi.fn();
     setStructuralGuideEnabled=vi.fn();
+    setTagCaptureProfiling=vi.fn();
     private publish(phase:string,patch:Record<string,unknown>={}){this.state={...this.state,...patch,phase};for(const listener of this.listeners)listener(this.state);}
     setPhase=(phase:string,patch:Record<string,unknown>={})=>{if(['ended','interrupted','error'].includes(phase)&&this.state.phase!==phase)this.generation+=1;this.publish(phase,patch);};
     depthGate:boolean|null=null;depthGateCalls:boolean[]=[];setDepthGate=(blocked:boolean)=>{this.depthGate=blocked;this.depthGateCalls.push(blocked);};
@@ -233,6 +234,19 @@ beforeEach(()=>{
 afterEach(()=>{for(const renderer of [...mounted])unmount(renderer);vi.unstubAllGlobals();vi.clearAllMocks();});
 
 describe('XrRuntimePanel lifecycle',()=>{
+  it.each([
+    [false, '?tagCaptureProfile=on', false],
+    [true, '', false],
+    [true, '?tagCaptureProfile=on', true],
+  ] as const)('profiles AprilTag capture only on Phone Lab opt-in (lab=%s, query=%s)',async(lab,search,enabled)=>{
+    browserWindow.location={search};
+    browserDocument.querySelector=(selector)=>lab&&selector==='meta[name="geolocator-phone-lab"]'?{}:null;
+    await mountPanel({});
+    const runtime=panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    expect(runtime.setTagCaptureProfiling).toHaveBeenCalledWith(enabled);
+  });
+
   it.each([
     [false, '', false], [false, '?structuralGuide=on', false],
     [true, '?structuralGuide=off', false], [true, '?structuralGuide=on', true],

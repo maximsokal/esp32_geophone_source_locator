@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { NonBlockingRgbaReadback } from '../../src/xr/webGlPixelReadback';
+import { TagCaptureProfile } from '../../src/xr/xrPerformanceProfiler';
 
 interface FakeBuffer { data: Uint8Array; deleted?: boolean; }
 interface FakeSync { status: number; deleted?: boolean; }
@@ -79,6 +80,33 @@ function fakeWebGl2() {
 }
 
 describe('NonBlockingRgbaReadback', () => {
+  it('reports submission, readiness and CPU copies separately without allocating for pending frames', () => {
+    const fake = fakeWebGl2();
+    const profile = new TagCaptureProfile();
+    const ring = new NonBlockingRgbaReadback<string>(fake.gl, 2, 1, 2, profile);
+    expect(ring.poll()).toBeNull();
+    fake.setNextPixels([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(ring.enqueue('first')).toBe(true);
+    expect(ring.enqueue('second')).toBe(true);
+    expect(ring.enqueue('skipped')).toBe(false);
+    const buffer = new Uint8Array(8);
+    let allocations = 0;
+    const allocate = () => { allocations += 1; return buffer; };
+    expect(ring.poll(allocate)).toBeNull();
+    expect(allocations).toBe(0);
+    fake.signal(0);
+    expect(ring.poll(allocate)).toEqual({ metadata: 'first', pixels: buffer });
+    expect(Array.from(buffer)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(allocations).toBe(1);
+    expect(profile.take()).toMatchObject({
+      counts: { pollEmpty: 1, gpuSubmit: 2, submitSkipped: 1, fencePoll: 2, pollPending: 1 },
+      timings: { gpuSubmit: { n: 2 }, fencePoll: { n: 2 }, fenceAge: { n: 1 },
+        bufferAlloc: { n: 1 }, pboCopy: { n: 1 } },
+    });
+    expect(profile.take()).toBeNull();
+    ring.dispose();
+  });
+
   it('writes a finished frame straight into a destination asked for only then, leaving its own buffer alone', () => {
     const fake = fakeWebGl2();
     const readback = new NonBlockingRgbaReadback<string>(fake.gl, 2, 1, 2);

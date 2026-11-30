@@ -5,6 +5,7 @@ import {
 import { NonBlockingRgbaReadback } from './webGlPixelReadback';
 import type { TagCameraFrame } from './fiducial/tagDetectorClient';
 import type { TagReadbackMode } from './xrCapabilityProfile';
+import type { TagCaptureProfile } from './xrPerformanceProfiler';
 import {
   captureWebGlRasterState,
   captureWebGlState,
@@ -164,6 +165,7 @@ export class RawCameraGuidanceCapture {
     private readonly gl: WebGLRenderingContext | WebGL2RenderingContext,
     width = RAW_CAMERA_GUIDANCE_WIDTH,
     height = RAW_CAMERA_GUIDANCE_HEIGHT,
+    private readonly tagProfile?: TagCaptureProfile,
   ) {
     if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
       throw new Error('Raw-camera guidance dimensions must be positive integers.');
@@ -259,7 +261,7 @@ export class RawCameraGuidanceCapture {
     // implementations still retain the WebGL1-style synchronous fallback.
     let asyncReadback: NonBlockingRgbaReadback<CameraReadbackMetadata> | null = null;
     if (gl2 !== null) {
-      try { asyncReadback = new NonBlockingRgbaReadback(gl2, width, height, 3); }
+      try { asyncReadback = new NonBlockingRgbaReadback(gl2, width, height, 3, tagProfile); }
       catch { asyncReadback = null; }
     }
     this.asyncReadback = asyncReadback;
@@ -341,24 +343,30 @@ export class RawCameraGuidanceCapture {
     }
   }
 
-  /** Capture the high-resolution tag path with one top-left RGBA ownership copy. */
+  /** Capture the high-resolution tag path into its transferable RGBA buffer. */
   captureTag(
     binding: XrWebGlBindingLike,
     view: XrCameraViewLike,
     capturedAtMs: number,
   ): TagCameraFrame | null {
     if (this.disposed || view.camera == null) return null;
+    const setupStarted = this.tagProfile === undefined ? 0 : performance.now();
     const cameraTexture = binding.getCameraImage(view.camera);
-    if (cameraTexture === null) return null;
+    if (cameraTexture === null) {
+      this.tagProfile?.record('cameraUnavailable');
+      return null;
+    }
 
     const gl = this.gl;
     const gl2 = webGl2Context(gl);
     const previous = captureWebGlState(gl, this.positionLocation);
     const previousRaster = captureWebGlRasterState(gl);
     const metadata = captureMetadata(view, capturedAtMs);
+    this.tagProfile?.record('cameraSetup', performance.now() - setupStarted);
 
     try {
       const ready = this.asyncReadback?.poll(this.freshTagBuffer) ?? null;
+      const blitStarted = this.tagProfile === undefined ? 0 : performance.now();
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
       gl.viewport(0, 0, this.width, this.height);
       gl.useProgram(this.program);
@@ -374,6 +382,7 @@ export class RawCameraGuidanceCapture {
       gl.uniform1i(this.samplerLocation, 0);
       setWebGlCopyRasterState(gl);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      this.tagProfile?.record('blit', performance.now() - blitStarted);
 
       if (this.asyncReadback !== null) {
         this.asyncReadback.enqueue(metadata);
@@ -383,8 +392,10 @@ export class RawCameraGuidanceCapture {
       gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.UNSIGNED_BYTE, owned);
       return buildTagFrame(owned, metadata, this.width, this.height);
     } finally {
+      const restoreStarted = this.tagProfile === undefined ? 0 : performance.now();
       restoreWebGlState(gl, this.positionLocation, previous);
       restoreWebGlRasterState(gl, previousRaster);
+      this.tagProfile?.record('restoreState', performance.now() - restoreStarted);
     }
   }
 

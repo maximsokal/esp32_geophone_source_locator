@@ -395,6 +395,7 @@ export function XrRuntimePanel({
         tagManualOffRef.current = false;
         onPointCloudReadyRef.current?.(null);
         runtime.setStructuralGuideEnabled(structuralGuideEnabled);
+        runtime.setTagCaptureProfiling(phoneLab && new URLSearchParams(window.location.search).get('tagCaptureProfile') === 'on');
         clientDiagnostics.info('XR_STRUCTURAL_GUIDE_MODE', { enabled: structuralGuideEnabled, intent: scanIntentRef.current, generation });
         armRelock();
       }

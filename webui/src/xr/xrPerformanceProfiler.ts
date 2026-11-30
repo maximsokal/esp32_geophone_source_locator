@@ -156,6 +156,37 @@ class RollingSamples {
   get size(): number { return this.values.length; }
 }
 
+export type TagCaptureStage = 'cameraSetup' | 'blit' | 'gpuSubmit' | 'fencePoll' | 'fenceAge' |
+  'bufferAlloc' | 'pboCopy' | 'fanoutCopy' | 'handoff' | 'restoreState' |
+  'pollEmpty' | 'pollPending' | 'pollFailed' | 'submitSkipped' | 'cadenceSkipped' |
+  'cameraUnavailable' | 'resize' | 'scheduled';
+
+/** Diagnostic capture counters and bounded timing windows, separate from the cadence policy. */
+export class TagCaptureProfile {
+  private readonly counts = new Map<TagCaptureStage, number>();
+  private readonly timings = new Map<TagCaptureStage, RollingSamples>();
+
+  record(stage: TagCaptureStage, elapsedMs?: number): void {
+    this.counts.set(stage, (this.counts.get(stage) ?? 0) + 1);
+    if (elapsedMs === undefined) return;
+    const samples = this.timings.get(stage) ?? new RollingSamples();
+    samples.add(elapsedMs);
+    this.timings.set(stage, samples);
+  }
+
+  take() {
+    if (this.counts.size === 0) return null;
+    const counts = Object.fromEntries(this.counts);
+    const timings = Object.fromEntries([...this.timings].map(([stage, samples]) => [stage, {
+      n: samples.size, p50: Math.round(samples.percentile(0.50) * 100) / 100,
+      p95: Math.round(samples.percentile(0.95) * 100) / 100,
+    }]));
+    this.counts.clear();
+    this.timings.clear();
+    return { counts, timings };
+  }
+}
+
 let activeProfiler: XrPerformanceProfiler | null = null;
 let activeProfilerToken = 0;
 let nextProfilerToken = 0;

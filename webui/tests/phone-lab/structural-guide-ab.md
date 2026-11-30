@@ -37,6 +37,8 @@ Compare the logged `XR_RELOCK_START.baseScanFrameId` across arms. For this pair 
 - Compare Frame P50/P95, FrameWork P95, AprilTag Capture and Decode, retained poses per tag and busy drops. Use `XR_FUSION_STATS` for actual fusion-worker timings and accepted, dropped and lost frames. Compare window percentiles and frame counts together. Use `XR_LIVE_MESH_BUILD_STATS` and `XR_LIVE_MESH_RENDER_STATS` for build and upload rates per reported interval.
 - Compare saved sensor coordinates and pairwise distances, distinguishing inherited coordinates from fresh estimates. Check relock, overlap, RMS, stable point gain and successful reload. Evaluate repeatability and registration stability until an independent physical reference is available.
 
+For a separate AprilTag capture profile, append `tagCaptureProfile=on` to both Phone Lab URLs. Keep that setting identical in both arms. `XR_TAG_CAPTURE_PROFILE` reports counts and p50/p95 in milliseconds per window. Compare camera setup, blit, GPU submission, fence polling, buffer allocation, pixel copy and listener handoff. Fence age includes the time until the next poll. Handoff measures synchronous dispatch. Decode remains in `XR_TAG_STATS`. Profiling leaves capture resolution and cadence unchanged.
+
 ## Manual placement scope
 
 - The certified-edge path in `manualPlacementPreview.ts` uses `getLatestProjectRay`. That ray can use a newer view than the captured projection used by a pending manual action.
