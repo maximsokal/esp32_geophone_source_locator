@@ -2169,6 +2169,7 @@ export const uk: Record<I18nKey, string> = {
   "xr.relock.lost": "Вирівнювання втрачено: подивіться на відомі мітки ще раз",
   "xr.relock.never_locked": "Нічого нового не збережено: мітки збереженого скану не знайшли знову, тож збережений скан не змінився.",
   "xr.relock.new_tag": "Нова мітка",
+  "xr.relock.reason.ambiguous": "підходять кілька прив’язок, покажіть іншу збережену мітку",
   "xr.relock.reason.collinear": "подивіться на мітку поза лінією інших",
   "xr.relock.reason.distance_mismatch": "мітки не там, де були під час збереження скану",
   "xr.relock.reason.residual_too_high": "мітки ще не збігаються зі збереженим сканом, дивіться далі",

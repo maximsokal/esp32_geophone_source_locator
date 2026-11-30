@@ -1281,6 +1281,25 @@ describe('tag-locked Continue (issue #45)',()=>{
     unmount(renderer);
   });
 
+  it('pauses depth and withholds the seed while an existing lock has equal competing fits', async () => {
+    const ready = vi.fn(), anchors = vi.fn();
+    const {renderer,runtime,worker} = await startContinue({onPointCloudReady:ready,onTagAnchors:anchors});
+    await observeGroup(runtime,worker,TAGS,100,4);
+    expect(runtime.depthGate).toBe(false);
+    const evaluate = relocalization.evaluateRelock;
+    const solver = vi.spyOn(relocalization,'evaluateRelock').mockImplementation((base,fusion)=>({
+      ...evaluate(base,fusion),reason:'ambiguous',phase:'relocalizing',transform:null,usedTagIds:[],
+    }));
+    await observeGroup(runtime,worker,TAGS,200,1);
+    expect(runtime.depthGate).toBe(true);
+    expect(finish(renderer).props['data-finish']).toBe('without-merge');
+    await act(async()=>{runtime.setPhase('ended',{pointCount:80});await settleReact();});
+    expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({relockTransform:null,relock:{reason:'ambiguous'}});
+    expect(anchors).not.toHaveBeenCalled();
+    solver.mockRestore();
+    unmount(renderer);
+  });
+
   it('does not promote a late detection after clicking Finish without merging',async()=>{
     const ready=vi.fn();
     const{renderer,runtime,worker}=await startContinue({onPointCloudReady:ready});

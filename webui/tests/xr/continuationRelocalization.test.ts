@@ -21,6 +21,7 @@ import { decodeScanArtifactWithIdentity } from '../../src/xr/scanArtifact';
 import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
 import physicalTags from './fixtures/phone-lab-230028-tags.json?raw';
 import physicalOutcome from './fixtures/phone-lab-230028-outcome.json?raw';
+import lastPhysicalTags from './fixtures/phone-lab-165351-tags.json?raw';
 
 /* Ground truth: tags in the saved scan A (project frame, Z up, mm) and the same tags as session B sees them in WebXR local-floor (Y up, m). */
 const A: readonly RelockBaseTag[] = [
@@ -53,6 +54,69 @@ const seen = (ids: number[], truth = TRUTH, tweak: (id: number, p: [number, numb
   fusionOf(...ids.map((id) => fused(id, tweak(id, toB(A.find((tag) => tag.tagId === id)!.positionMm, truth)))));
 
 describe('tag-locked re-localisation of a Continue scan (issue #45, gate 1)', () => {
+  it.each([[3,1], [4,4], [5,10]])('checks every triangle of %d tags', (count, checked) => {
+    const base = A.slice(0,count);
+    expect(evaluateRelock(base,seen(base.map(p=>p.tagId)))).toMatchObject({
+      candidates:{checked,geometryPassed:checked,passed:checked},usedTagIds:base.map(p=>p.tagId),
+    });
+  });
+
+  it('finds the physical-fixture alternative hidden by greedy removal', () => {
+    const artifact = decodeTagPositions(lastPhysicalTags);
+    const base = relockBaseTags(artifact,artifact.scan_frame_id);
+    const positions = [[212,-474,839],[-327,416,802],[-126,421,809],[-411,340,898],[-380,275,890]] as const;
+    const measured = base.map((p,i)=>fused(p.tagId,toB(positions[i],{yaw:0,tx:0,ty:0,tz:0})));
+    const result = evaluateRelock(base,fusionOf(...measured));
+    expect(result).toMatchObject({phase:'locked',usedTagIds:[0,1,2],candidates:{checked:10}});
+    expect(result.rmsMm).toBeCloseTo(0);
+    expect(evaluateRelock([...base].reverse(),fusionOf(...measured.reverse()))).toEqual(result);
+
+    // Reference search: solve all 16 subsets with an independent pair-vector
+    // yaw calculation, then score their centred residuals.
+    const passing: number[][] = [];
+    let subsets = 0;
+    for (let mask = 0; mask < 32; mask++) {
+      const ids = base.map(p => p.tagId).filter(id => (mask & (1 << id)) !== 0);
+      if (ids.length < 3) continue;
+      subsets++;
+      let cross = 0, dot = 0;
+      for (const i of ids) for (const j of ids.filter(id => id > i)) {
+        const ax = base[i].positionMm[0] - base[j].positionMm[0], ay = base[i].positionMm[1] - base[j].positionMm[1];
+        const bx = positions[i][0] - positions[j][0], by = positions[i][1] - positions[j][1];
+        cross += bx * ay - by * ax;
+        dot += bx * ax + by * ay;
+      }
+      const yaw = Math.atan2(cross,dot), c = Math.cos(yaw), s = Math.sin(yaw);
+      const offsets = ids.map(i => {
+        const [x,y,z] = positions[i], [ax,ay,az] = base[i].positionMm;
+        return [ax - c * x + s * y, ay - s * x - c * y, az - z];
+      });
+      const mean = [0,1,2].map(axis => offsets.reduce((sum,p) => sum + p[axis],0) / ids.length);
+      const rms = Math.sqrt(offsets.reduce((sum,p) => sum + p.reduce((squared,v,axis) => squared + (v - mean[axis]) ** 2,0),0) / ids.length);
+      if (rms <= RELOCK_MAX_RMS_MM) passing.push(ids);
+    }
+    expect(subsets).toBe(16);
+    expect(passing).toEqual([[0,1,2]]);
+  });
+
+  it('waits for more evidence when two distinct three-tag alignments have equal support', () => {
+    const pivot = {yaw:0.35,tx:0,ty:0,tz:0};
+    const a = seen([0,1,2],{yaw:0,tx:0,ty:0,tz:0});
+    const b = seen([0,3,4],pivot);
+    expect(evaluateRelock(A,a).phase).toBe('locked');
+    expect(evaluateRelock(A,b).phase).toBe('locked');
+    expect(evaluateRelock(A,{byTagId:{...a.byTagId,...b.byTagId},rejectedCount:0})).toMatchObject({
+      reason:'ambiguous',transform:null,usedTagIds:[],candidates:{checked:10},
+    });
+    expect(continuationGate(TRUTH,{baseTags:5,found:5,needed:3,reason:'ambiguous'})).toEqual({ok:false,code:'ambiguous'});
+  });
+
+  it('does not give a perfect but collinear first triple a vote', () => {
+    const base = A.map((p,i)=>i<3?{...p,positionMm:[i*400,0,0] as const}:p);
+    const state = evaluateRelock(base,fusionOf(...base.map(p=>fused(p.tagId,toB(p.positionMm,TRUTH)))));
+    expect(state).toMatchObject({phase:'locked',candidates:{checked:10,geometryPassed:9},usedTagIds:[0,1,2,3,4]});
+    expect(state.seedTagIds).not.toEqual([0,1,2]);
+  });
   it('replays both real failures and predicts the best additional physical marker', () => {
     expect(new TextEncoder().encode(physicalTags)).toHaveLength(862);
     const artifact = decodeTagPositions(physicalTags);

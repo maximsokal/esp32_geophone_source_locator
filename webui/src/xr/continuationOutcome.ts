@@ -31,7 +31,7 @@ export interface RelockSummary {
   lastCandidate?: { foundTagIds: readonly number[]; usedTagIds: readonly number[]; reason: string | null };
 }
 
-export type ContinuationGateCode = 'base_tags_insufficient' | 'tags_not_found' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | 'tags_not_locked' | 'origin_reset';
+export type ContinuationGateCode = 'base_tags_insufficient' | 'tags_not_found' | 'collinear' | 'distance_mismatch' | 'residual_too_high' | 'tags_not_locked' | 'origin_reset' | 'ambiguous';
 export type ContinuationGateResult = { ok: true } | { ok: false; code: ContinuationGateCode };
 
 /**
@@ -40,6 +40,7 @@ export type ContinuationGateResult = { ok: true } | { ok: false; code: Continuat
  */
 export function continuationGate(seed: unknown | null, summary: RelockSummary | null): ContinuationGateResult {
   if (summary?.reason === 'origin_reset') return { ok: false, code: 'origin_reset' };
+  if (summary?.reason === 'ambiguous') return { ok: false, code: 'ambiguous' };
   if (seed !== null && seed !== undefined) return { ok: true };
   if (summary === null) return { ok: false, code: 'tags_not_locked' };
   if (summary.baseTags < summary.needed) return { ok: false, code: 'base_tags_insufficient' };

@@ -1130,6 +1130,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           residual_too_high: 'scan.continuation.tags.residual_too_high',
           tags_not_locked: 'scan.continuation.tags.not_locked',
           origin_reset: 'xr.relock.restart',
+          ambiguous: 'xr.relock.reason.ambiguous',
         } as const)[gate.code];
         const detail = translate(localeRef.current, detailKey, { count: relockSummary?.baseTags ?? 0, found: relockSummary?.found ?? 0, needed: relockSummary?.needed ?? 3 });
         setScanStorageError(TranslatedError.fromKey('scan.error.continue_requires_tags', { detail }));

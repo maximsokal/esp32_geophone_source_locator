@@ -10,7 +10,7 @@
  *    not lie on a line, and every pair must be as far apart in B as it is in A (a moved or swapped tag shows up here);
  *  - the transform is yaw about the vertical plus a translation. Both frames are gravity aligned (WebXR local-floor and the project frame), so
  *    no tilt and, by construction, no reflection and no scale. The fit is closed form, so it does not depend on the order of arrival;
- *  - when a fourth tag is available it is one more witness: a tag that disagrees with the others is dropped instead of dragging the fit.
+ *  - each possible triple seeds a fit; other tags are witnesses, and conflicting fits with equal support require more evidence.
  *
  * Pure: no WebXR, no React, no I/O. The caller owns the reference-space epoch and calls `evaluateRelock` with the observations of ONE epoch.
  */
@@ -36,7 +36,8 @@ export type RelockReason =
   | 'need_more_tags'
   | 'collinear'
   | 'distance_mismatch'
-  | 'residual_too_high';
+  | 'residual_too_high'
+  | 'ambiguous';
 
 export interface RelockBaseTag {
   tagId: number;
@@ -81,6 +82,9 @@ export interface RelockState {
   rmsMm: number | null;
   /** The tags the transform was fitted to; a tag dropped as inconsistent is not listed. */
   usedTagIds: number[];
+  candidates?: { checked: number; geometryPassed: number; passed: number };
+  seedTagIds?: number[];
+  distinguishingTagIds?: number[];
 }
 
 export const INITIAL_RELOCK_STATE: RelockState = Object.freeze({
@@ -145,28 +149,44 @@ export function assessRelockBase(artifact: TagPositionsArtifact | null, scanId: 
 }
 
 /** Mean |distance in B - distance in A| per tag, millimetres, and the worst pair against its tolerance. */
-function pairAgreement(pairs: readonly Pair[]): { meanDelta: number[]; worstExcessMm: number } {
-  const sums = pairs.map(() => 0);
-  let worstExcess = -Infinity;
-  for (let i = 0; i < pairs.length; i += 1) for (let j = i + 1; j < pairs.length; j += 1) {
+function pairAgreement(pairs: readonly Pair[]): boolean {
+  for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const delta = Math.abs(distance(pairs[i].b, pairs[j].b) - distance(pairs[i].a, pairs[j].a));
-    const tolerance = Math.max(RELOCK_MIN_DISTANCE_TOLERANCE_MM, 3 * Math.hypot(pairs[i].sigmaMm, pairs[j].sigmaMm));
-    sums[i] += delta; sums[j] += delta;
-    worstExcess = Math.max(worstExcess, delta - tolerance);
+    if (delta > Math.max(RELOCK_MIN_DISTANCE_TOLERANCE_MM, 3 * Math.hypot(pairs[i].sigmaMm, pairs[j].sigmaMm))) return false;
   }
-  const others = Math.max(1, pairs.length - 1);
-  return { meanDelta: sums.map((sum) => sum / others), worstExcessMm: worstExcess };
+  return true;
+}
+
+function residual(pair: Pair, { yaw, tx, ty, tz }: RelockTransform): number {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const [x,y,z] = pair.b;
+  return distance([c * x - s * y + tx * 1000, s * x + c * y + ty * 1000, z + tz * 1000], pair.a);
+}
+
+function supportHeight([p, q, r]: [Pair, Pair, Pair], horizontal = false): number {
+  const project = (point: Vec3): Vec3 => horizontal ? [point[0], point[1], 0] : point;
+  return Math.min(triangleHeightMm(project(p.a), project(q.a), project(r.a)),
+    triangleHeightMm(project(p.b), project(q.b), project(r.b)));
+}
+
+export function* relockTriples<T>(items: readonly T[]): IterableIterator<[T,T,T]> {
+  for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+    for (let k = j + 1; k < items.length; k++) yield [items[i], items[j], items[k]];
+  }
 }
 
 /** Closed-form yaw + translation taking B onto A (least squares): the horizontal part is a 2D Procrustes fit, the vertical part a mean offset. */
-function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number; tx: number; ty: number; tz: number }; rmsMm: number } {
+function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number; tx: number; ty: number; tz: number }; rmsMm: number; observableYaw: boolean } {
   const n = pairs.length;
   const cb = [0, 0, 0]; const ca = [0, 0, 0];
   for (const pair of pairs) for (let axis = 0; axis < 3; axis += 1) { cb[axis] += pair.b[axis] / n; ca[axis] += pair.a[axis] / n; }
   let sin = 0; let cos = 0;
+  let energyA = 0, energyB = 0;
   for (const pair of pairs) {
     const bx = pair.b[0] - cb[0]; const by = pair.b[1] - cb[1];
     const ax = pair.a[0] - ca[0]; const ay = pair.a[1] - ca[1];
+    energyA += ax * ax + ay * ay;
+    energyB += bx * bx + by * by;
     cos += bx * ax + by * ay;
     sin += bx * ay - by * ax;
   }
@@ -180,7 +200,8 @@ function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number
     const px = c * pair.b[0] - s * pair.b[1] + tx; const py = s * pair.b[0] + c * pair.b[1] + ty; const pz = pair.b[2] + tz;
     squares += (px - pair.a[0]) ** 2 + (py - pair.a[1]) ** 2 + (pz - pair.a[2]) ** 2;
   }
-  return { transformMm: { yaw, tx, ty, tz }, rmsMm: Math.sqrt(squares / n) };
+  return { transformMm: { yaw, tx, ty, tz }, rmsMm: Math.sqrt(squares / n),
+    observableYaw: Math.hypot(sin, cos) > Number.EPSILON * Math.sqrt(energyA * energyB) };
 }
 
 /**
@@ -206,53 +227,82 @@ function relockPairs(base: readonly RelockBaseTag[], fusion: TagObservationFusio
 
 export function evaluateRelock(base: readonly RelockBaseTag[], fusion: TagObservationFusion): RelockState {
   const pairs = relockPairs(base, fusion);
-  const foundTagIds = pairs.map((pair) => pair.tagId);
-  const waiting = (reason: RelockReason, extra: Partial<RelockState> = {}): RelockState => ({
-    phase: 'relocalizing', found: pairs.length, needed: RELOCK_MIN_TAGS, foundTagIds, reason, transform: null, rmsMm: null, usedTagIds: [], ...extra,
+  const foundTagIds = pairs.map(pair => pair.tagId);
+  const candidates = { checked: 0, geometryPassed: 0, passed: 0 };
+  const waiting = (reason: RelockReason): RelockState => ({
+    phase: 'relocalizing', found: pairs.length, needed: RELOCK_MIN_TAGS, foundTagIds,
+    reason, transform: null, rmsMm: null, usedTagIds: [], candidates,
   });
   if (pairs.length < RELOCK_MIN_TAGS) return waiting('need_more_tags');
 
-  /* A fourth tag is a witness: drop the one that disagrees with the rest while three remain, so one swapped or moved tag cannot block or bend the lock. */
-  let used = pairs.slice();
-  let lastReason: RelockReason | null = null;
-  for (;;) {
-    if (bestTriangleHeightMm(used.map((pair) => pair.a)) < RELOCK_MIN_TRIANGLE_HEIGHT_MM ||
-        bestTriangleHeightMm(used.map((pair) => pair.b)) < RELOCK_MIN_TRIANGLE_HEIGHT_MM) {
-      lastReason = 'collinear';
-    } else {
-      const agreement = pairAgreement(used);
-      if (agreement.worstExcessMm > 0) {
-        lastReason = 'distance_mismatch';
-        if (used.length > RELOCK_MIN_TAGS) {
-          const worst = agreement.meanDelta.indexOf(Math.max(...agreement.meanDelta));
-          used = used.filter((_, index) => index !== worst);
-          continue;
-        }
-      } else {
-        const fit = fitYawTranslation(used);
-        if (fit.rmsMm > RELOCK_MAX_RMS_MM) {
-          lastReason = 'residual_too_high';
-          if (used.length > RELOCK_MIN_TAGS) {
-            /* Leave out the tag with the largest residual and try again. */
-            const c = Math.cos(fit.transformMm.yaw); const s = Math.sin(fit.transformMm.yaw);
-            const residuals = used.map((pair) => Math.hypot(
-              c * pair.b[0] - s * pair.b[1] + fit.transformMm.tx - pair.a[0],
-              s * pair.b[0] + c * pair.b[1] + fit.transformMm.ty - pair.a[1],
-              pair.b[2] + fit.transformMm.tz - pair.a[2]));
-            used = used.filter((_, index) => index !== residuals.indexOf(Math.max(...residuals)));
-            continue;
-          }
-        } else {
-          return {
-            phase: 'locked', found: pairs.length, needed: RELOCK_MIN_TAGS, foundTagIds, reason: null, rmsMm: fit.rmsMm,
-            transform: { yaw: fit.transformMm.yaw, tx: fit.transformMm.tx / 1000, ty: fit.transformMm.ty / 1000, tz: fit.transformMm.tz / 1000 },
-            usedTagIds: used.map((pair) => pair.tagId),
-          };
-        }
-      }
+  const fit = (support: readonly Pair[]) => {
+    const solved = fitYawTranslation(support);
+    const { yaw, tx, ty, tz } = solved.transformMm;
+    const transform = { yaw, tx: tx / 1000, ty: ty / 1000, tz: tz / 1000 };
+    return { ...solved, transform };
+  };
+  const valid = (result: ReturnType<typeof fit>) => result.observableYaw && result.rmsMm <= RELOCK_MAX_RMS_MM;
+  const accepted: Array<{ support: Pair[]; seed: number[]; transform: RelockTransform; rmsMm: number;
+    height: number; horizontalHeight: number; uncertainty: number }> = [];
+  let distancePassed = false;
+  for (const triple of relockTriples(pairs)) {
+    candidates.checked++;
+    const height = supportHeight(triple);
+    if (height < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
+    const seedFit = fit(triple);
+    if (!seedFit.observableYaw) continue;
+    candidates.geometryPassed++;
+    if (!pairAgreement(triple)) continue;
+    distancePassed = true;
+    if (!valid(seedFit)) continue;
+    candidates.passed++;
+    const horizontalHeight = supportHeight(triple, true);
+    const spare = pairs.filter(p => !triple.includes(p) &&
+      residual(p, seedFit.transform) <= RELOCK_MAX_RMS_MM && triple.every(anchor => pairAgreement([anchor, p])));
+    // With five tags there are at most two spares. Test each compatible
+    // enlargement as well as the seed, so incompatible spares cannot hide a fit.
+    const enlargements = [triple, ...spare.map(p => [...triple, p]), ...(spare.length > 1 ? [[...triple, ...spare]] : [])];
+    for (const support of enlargements) {
+      if (!pairAgreement(support)) continue;
+      const refined = support === triple ? seedFit : fit(support);
+      if (!valid(refined) || support.some(p => !triple.includes(p) && residual(p, refined.transform) > RELOCK_MAX_RMS_MM)) continue;
+      const uncertainty = Math.hypot(...support.map(p => p.sigmaMm)) / support.length;
+      accepted.push({ support, seed: triple.map(p => p.tagId), transform: refined.transform,
+        rmsMm: refined.rmsMm, height, horizontalHeight, uncertainty });
     }
-    return waiting(lastReason ?? 'need_more_tags');
   }
+  if (accepted.length === 0) return waiting(candidates.geometryPassed === 0 ? 'collinear'
+    : distancePassed ? 'residual_too_high' : 'distance_mismatch');
+
+  accepted.sort((a,b) => b.support.length - a.support.length || b.horizontalHeight - a.horizontalHeight ||
+    b.height - a.height || a.uncertainty - b.uncertainty || a.rmsMm - b.rmsMm);
+  const best = accepted[0];
+  const rivals = accepted.filter(other => {
+    if (other.support.length !== best.support.length) return false;
+    const delta = relockTransformDelta(best.transform, other.transform);
+    return delta.shiftMm > RELOCK_ADOPT_MAX_SHIFT_MM || delta.turnRad > RELOCK_ADOPT_MAX_TURN_RAD;
+  });
+  if (rivals.length > 0) {
+    const inversePosition = ([x,y,z]: Vec3, {yaw,tx,ty,tz}: RelockTransform): Vec3 => {
+      const dx = x - 1000 * tx, dy = y - 1000 * ty;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      return [c*dx + s*dy, -s*dx + c*dy, z - 1000 * tz];
+    };
+    const observed = new Set(foundTagIds);
+    const distinguishingTagIds = base.map(tag => ({
+      id: tag.tagId,
+      separation: Math.max(...rivals.map(rival => distance(inversePosition(tag.positionMm,best.transform),
+        inversePosition(tag.positionMm,rival.transform)))),
+    })).filter(tag => tag.separation > RELOCK_MAX_RMS_MM)
+      .sort((a,b) => Number(observed.has(a.id)) - Number(observed.has(b.id)) || b.separation - a.separation || a.id - b.id)
+      .map(tag => tag.id);
+    return { ...waiting('ambiguous'), distinguishingTagIds };
+  }
+  return {
+    phase: 'locked', found: pairs.length, needed: RELOCK_MIN_TAGS, foundTagIds, reason: null,
+    rmsMm: best.rmsMm, transform: best.transform, usedTagIds: best.support.map(p => p.tagId).sort((a,b) => a-b),
+    candidates, seedTagIds: best.seed,
+  };
 }
 
 /**
@@ -292,16 +342,8 @@ export interface HeldRelock {
 /** Check each spare against the applied transform and its original support. This never fits or changes the lock. */
 export function consistentRelockTagIds(base: readonly RelockBaseTag[], fusion: TagObservationFusion, held: HeldRelock): number[] {
   const support = relockPairs(base, held.fusion).filter((pair) => held.usedTagIds.includes(pair.tagId));
-  const { yaw, tx, ty, tz } = held.transform;
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const consistent = relockPairs(base, fusion).filter((candidate) => {
-    if (held.usedTagIds.includes(candidate.tagId)) return false;
-    const [x, y, z] = candidate.b;
-    const mapped: Vec3 = [c * x - s * y + tx * 1000, s * x + c * y + ty * 1000, z + tz * 1000];
-    return distance(mapped, candidate.a) <= RELOCK_MAX_RMS_MM &&
-      support.every((anchor) => pairAgreement([anchor, candidate]).worstExcessMm <= 0);
-  });
+  const consistent = relockPairs(base, fusion).filter(candidate => !held.usedTagIds.includes(candidate.tagId) &&
+    residual(candidate, held.transform) <= RELOCK_MAX_RMS_MM && support.every(anchor => pairAgreement([anchor, candidate])));
   return [...held.usedTagIds, ...consistent.map((pair) => pair.tagId)].sort((a, b) => a - b);
 }
 

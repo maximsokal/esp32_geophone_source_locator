@@ -2169,6 +2169,7 @@ export const en: Record<I18nKey, string> = {
   "xr.relock.lost": "Alignment lost: look at the known tags again",
   "xr.relock.never_locked": "Nothing new was saved: the tags of the saved scan were not found again, so the saved scan is unchanged.",
   "xr.relock.new_tag": "New tag",
+  "xr.relock.reason.ambiguous": "several alignments fit; show another saved tag",
   "xr.relock.reason.collinear": "look at a tag off the line of the others",
   "xr.relock.reason.distance_mismatch": "the tags are not where they were when the scan was saved",
   "xr.relock.reason.residual_too_high": "the tags do not fit the saved scan yet, keep looking",

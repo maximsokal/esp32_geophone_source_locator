@@ -195,6 +195,7 @@ export function XrRuntimePanel({
   const relockDecisionKey = useRef('');
   const relockReset = useRef(false);
   const continuationInvalid = useRef(false);
+  const relockAmbiguous = useRef(false);
   const finishWithoutMerge = useRef(false);
   const availableRelockBase = assessRelockBase(getRelockBase?.() ?? null, baseScanFrameId);
   const continueAvailable = relockBaseStatus === 'ready' && availableRelockBase.status === 'ready';
@@ -233,6 +234,7 @@ export function XrRuntimePanel({
     setActiveScanIntent(scanIntentRef.current);
     relockReset.current = false;
     continuationInvalid.current = false;
+    relockAmbiguous.current = false;
     finishWithoutMerge.current = false;
     relockDecisionKey.current = '';
     const continuing = scanIntentRef.current === 'continue';
@@ -283,6 +285,19 @@ export function XrRuntimePanel({
     relockCandidate.current = next;
     relockRejection.current = null;
     const held = relockHeld.current;
+    if (next.reason === 'ambiguous' || (relockAmbiguous.current && next.transform === null)) {
+      if (!relockAmbiguous.current) {
+        runtime.setDepthGate(true);
+        runtime.setReferenceOverlay(null);
+        runtime.setReferenceMesh(null);
+        setRelockMarkers({ confirmed: [], support: [] });
+        setRelockNeeds([]);
+        relockDecisionKey.current = '';
+      }
+      relockAmbiguous.current = true;
+      setRelock({ ...next, reason: 'ambiguous' });
+      return;
+    }
     const delta = held !== null && next.transform !== null ? relockTransformDelta(held.transform, next.transform) : null;
     if (held !== null) {
       const jumped = held.usedTagIds.some(id => excluded.has(id));
@@ -295,9 +310,10 @@ export function XrRuntimePanel({
         return;
       }
     }
-    if (next.transform !== null && (held === null || (delta !== null && delta.shiftMm > 2) || Math.abs(next.transform.yaw - held.transform.yaw) > 0.002)) {
+    if (next.transform !== null && (held === null || relockAmbiguous.current || (delta !== null && delta.shiftMm > 2) || Math.abs(next.transform.yaw - held.transform.yaw) > 0.002)) {
       relockHeld.current = { transform: next.transform, usedTagIds: next.usedTagIds, fusion };
-      if (held === null) runtime.setDepthGate(false);
+      if (held === null || relockAmbiguous.current) runtime.setDepthGate(false);
+      relockAmbiguous.current = false;
       relockRejection.current = null;
       setRelockLoss(null);
       const reference = getReferencePointsRef.current?.() ?? null;
@@ -423,11 +439,12 @@ export function XrRuntimePanel({
       const finalTags = finished ? spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(), SCAN_TAG_FUSION), rawRelock) : null;
       const excluded = finalTags?.excluded ?? excludedTagIds(rawRelock);
       const finalFusion = finalTags?.fusion;
-      const lockedForMerge=finishWithoutMerge.current || continuationInvalid.current || reset ||
+      const lockedForMerge=finishWithoutMerge.current || continuationInvalid.current || relockAmbiguous.current || reset ||
         getRelockBaseRef.current?.()?.nodes.some(node => excluded.has(node.tag_id)) ? null : held;
       const relockSummary: RelockSummary | null = scanIntentRef.current === 'continue' ? {
         baseTags: relockBaseCountRef.current, found: lockedForMerge?.usedTagIds.length ?? (relockRejection.current === null ? candidate?.found ?? 0 : 0), needed: RELOCK_MIN_TAGS,
-        reason: reset ? 'origin_reset' : lockedForMerge !== null ? null : relockRejection.current ?? candidate?.reason ?? 'need_more_tags',
+        reason: reset ? 'origin_reset' : lockedForMerge !== null ? null : relockAmbiguous.current ? 'ambiguous' :
+          relockRejection.current ?? candidate?.reason ?? 'need_more_tags',
         ...(lockedForMerge === null ? {} : { supportTagIds: lockedForMerge.usedTagIds }),
         ...(candidate === null ? {} : { lastCandidate: { foundTagIds: candidate.foundTagIds, usedTagIds: candidate.usedTagIds, reason: candidate.reason } }),
       } : null;
@@ -812,7 +829,7 @@ export function XrRuntimePanel({
     finishingCapture.current = owner;
     try {
       runtime.freezeCaptureForFinish();
-      finishWithoutMerge.current = continuing && (continuationInvalid.current || relockHeld.current === null || relockReset.current || runtime.getState().originReset);
+      finishWithoutMerge.current = continuing && (continuationInvalid.current || relockAmbiguous.current || relockHeld.current === null || relockReset.current || runtime.getState().originReset);
       const request = lastTagRequest.current?.generation === generation ? lastTagRequest.current : null;
       const pending = request?.verdict === 'pending' ? tagTaskRef.current : null;
       const verified = pending === null ? request?.verdict === 'verified' : await boundedWait(pending, TAG_FINALIZE_WINDOW_MS);
