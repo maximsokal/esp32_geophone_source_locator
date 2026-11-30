@@ -1,0 +1,419 @@
+{
+  "baselineCommit": "a864b606f2904b99b06a34dd3055e519aad328e6",
+  "status": "experimental; no native DRC/zone fill; do not fabricate or energize",
+  "analog": {
+    "initial": {
+      "GEO_P": 55.803001112887536,
+      "GEO_N": 78.02221930537308
+    },
+    "tests": [
+      {
+        "order": [
+          "GEO_N"
+        ],
+        "ok": true,
+        "lengths": {
+          "GEO_P": 55.803001112887536,
+          "GEO_N": 70.86320956304282
+        },
+        "delta": 15.06020845015528
+      },
+      {
+        "order": [
+          "GEO_N",
+          "GEO_P"
+        ],
+        "ok": false
+      },
+      {
+        "order": [
+          "GEO_P",
+          "GEO_N"
+        ],
+        "ok": true,
+        "lengths": {
+          "GEO_P": 55.69944772229426,
+          "GEO_N": 70.86320956304282
+        },
+        "delta": 15.163761840748556
+      }
+    ],
+    "selected": {
+      "GEO_P": 55.803001112887536,
+      "GEO_N": 70.86320956304282
+    }
+  },
+  "via": {
+    "before": 35,
+    "after": 35,
+    "tests": [
+      {
+        "net": "CANDIDATE_LOCAL_1_U18_SAO",
+        "oldVias": 2,
+        "options": []
+      },
+      {
+        "net": "CANDIDATE_LOCAL_8_U120_SDO",
+        "oldVias": 2,
+        "options": []
+      },
+      {
+        "net": "CANDIDATE_LOCAL_7_U120_CSB",
+        "oldVias": 1,
+        "options": [
+          {
+            "l": 0,
+            "length": 84.6054662225182
+          }
+        ]
+      },
+      {
+        "net": "REMOTE_LED_BLUE",
+        "oldVias": 4,
+        "options": []
+      },
+      {
+        "net": "REMOTE_LED_GREEN",
+        "oldVias": 4,
+        "options": []
+      },
+      {
+        "net": "REMOTE_LED_RED",
+        "oldVias": 2,
+        "options": []
+      }
+    ],
+    "moves": []
+  },
+  "segments": {
+    "before": 368,
+    "after": 368
+  },
+  "clearance": {
+    "checks": 61964,
+    "min": 0.21250000000000002,
+    "errorCount": 0
+  },
+  "connectivity": {
+    "missing": [],
+    "requiredEdges": 50
+  },
+  "groundPreparation": {
+    "method": "0.25 mm raster of free clearance envelope, not copper zone fill; pad centers are proxy contacts, not thermal relief or return-path verification",
+    "planes": [
+      {
+        "layer": "F.Cu",
+        "gridMm": 0.25,
+        "regions": 68,
+        "largestAreaEstimateMm2": 1237.75,
+        "freeAreaEstimateMm2": 2300.6875,
+        "groundPadCentersInLargest": 5,
+        "totalGroundPadCenters": 13,
+        "contacts": [
+          {
+            "id": "J6.3",
+            "region": 6
+          },
+          {
+            "id": "J6.4",
+            "region": 6
+          },
+          {
+            "id": "C101.2",
+            "region": 26
+          },
+          {
+            "id": "C102.2",
+            "region": 26
+          },
+          {
+            "id": "C303.2",
+            "region": 0
+          },
+          {
+            "id": "C304.2",
+            "region": 0
+          },
+          {
+            "id": "C305.2",
+            "region": 0
+          },
+          {
+            "id": "R27.1",
+            "region": 26
+          },
+          {
+            "id": "JX1.8",
+            "region": 3
+          },
+          {
+            "id": "JX1.12",
+            "region": 3
+          },
+          {
+            "id": "JG1.2",
+            "region": 24
+          },
+          {
+            "id": "JB1.2",
+            "region": 0
+          },
+          {
+            "id": "JL1.5",
+            "region": 0
+          }
+        ],
+        "anchors": [
+          {
+            "x": 50.75,
+            "y": 28.5,
+            "region": 6
+          },
+          {
+            "x": 63.25,
+            "y": 24.75,
+            "region": 4
+          },
+          {
+            "x": 65,
+            "y": 22.25,
+            "region": 4
+          },
+          {
+            "x": 33,
+            "y": 20,
+            "region": 3
+          },
+          {
+            "x": 49.5,
+            "y": 28.5,
+            "region": 6
+          },
+          {
+            "x": 63,
+            "y": 26,
+            "region": 4
+          },
+          {
+            "x": 66.75,
+            "y": 22.25,
+            "region": 4
+          },
+          {
+            "x": 69,
+            "y": 48.25,
+            "region": 0
+          },
+          {
+            "x": 65,
+            "y": 68.75,
+            "region": 0
+          },
+          {
+            "x": 63,
+            "y": 70.75,
+            "region": 0
+          },
+          {
+            "x": 38.25,
+            "y": 18.25,
+            "region": 3
+          },
+          {
+            "x": 67.75,
+            "y": 22.5,
+            "region": 4
+          },
+          {
+            "x": 45.75,
+            "y": 36,
+            "region": 4
+          },
+          {
+            "x": 30,
+            "y": 48.5,
+            "region": 26
+          }
+        ],
+        "regionAreasMm2": [
+          1237.75,
+          723.9375,
+          113.1875,
+          64.125,
+          54.6875,
+          47.8125,
+          30.625,
+          13.875,
+          4.3125,
+          1.9375
+        ]
+      },
+      {
+        "layer": "B.Cu",
+        "gridMm": 0.25,
+        "regions": 49,
+        "largestAreaEstimateMm2": 2019.375,
+        "freeAreaEstimateMm2": 2393.9375,
+        "groundPadCentersInLargest": 3,
+        "totalGroundPadCenters": 7,
+        "contacts": [
+          {
+            "id": "J6.3",
+            "region": 13
+          },
+          {
+            "id": "J6.4",
+            "region": 13
+          },
+          {
+            "id": "JX1.8",
+            "region": 14
+          },
+          {
+            "id": "JX1.12",
+            "region": 14
+          },
+          {
+            "id": "JG1.2",
+            "region": 0
+          },
+          {
+            "id": "JB1.2",
+            "region": 0
+          },
+          {
+            "id": "JL1.5",
+            "region": 0
+          }
+        ],
+        "anchors": [
+          {
+            "x": 50.75,
+            "y": 28.5,
+            "region": 0
+          },
+          {
+            "x": 63.25,
+            "y": 24.75,
+            "region": 0
+          },
+          {
+            "x": 65,
+            "y": 22.25,
+            "region": 0
+          },
+          {
+            "x": 33,
+            "y": 20,
+            "region": 0
+          },
+          {
+            "x": 49.5,
+            "y": 28.5,
+            "region": 0
+          },
+          {
+            "x": 63,
+            "y": 26,
+            "region": 0
+          },
+          {
+            "x": 66.75,
+            "y": 22.25,
+            "region": 0
+          },
+          {
+            "x": 69,
+            "y": 48.25,
+            "region": 0
+          },
+          {
+            "x": 65,
+            "y": 68.75,
+            "region": 46
+          },
+          {
+            "x": 63,
+            "y": 70.75,
+            "region": 46
+          },
+          {
+            "x": 38.25,
+            "y": 18.25,
+            "region": 0
+          },
+          {
+            "x": 67.75,
+            "y": 22.5,
+            "region": 0
+          },
+          {
+            "x": 45.75,
+            "y": 36,
+            "region": 0
+          },
+          {
+            "x": 30,
+            "y": 48.5,
+            "region": 0
+          }
+        ],
+        "regionAreasMm2": [
+          2019.375,
+          88,
+          63.0625,
+          62.25,
+          50.125,
+          29.875,
+          29.75,
+          27,
+          11.5,
+          7.5
+        ]
+      }
+    ],
+    "proposed": {
+      "net": "REMOTE_GND",
+      "layers": [
+        "B.Cu",
+        "F.Cu"
+      ],
+      "outlineMm": [
+        [
+          25.5,
+          12.5
+        ],
+        [
+          74.5,
+          12.5
+        ],
+        [
+          74.5,
+          87.5
+        ],
+        [
+          25.5,
+          87.5
+        ]
+      ],
+      "centralCutoutMm": {
+        "center": [
+          50,
+          50
+        ],
+        "diameter": 26
+      },
+      "clearanceMm": 0.2,
+      "minCopperWidthMm": 0.25,
+      "removeIsolatedIslands": true,
+      "padConnection": "thermal relief subject to native DRC",
+      "preserveExistingGroundTracks": true
+    },
+    "nativeFill": false
+  },
+  "limits": [
+    "No native KiCad, XML parity, ERC/DRC or zone fill; no verified physical harness or manufacturing clearance",
+    "Plane raster ignores thermal spokes and actual KiCad fill",
+    "Analog length is not evidence of EMI or common-mode balance"
+  ]
+}
