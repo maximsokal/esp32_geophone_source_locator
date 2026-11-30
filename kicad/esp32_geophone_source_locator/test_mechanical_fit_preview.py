@@ -19,14 +19,16 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 189)
+        self.assertEqual(len(self.fps), 191)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
     def test_battery_poses_and_interference(self):
         data = self.study["battery"]
-        self.assertAlmostEqual(data["lengthMm"] - data["holderInnerLengthMm"], data["endWallInterferenceMm"])
-        self.assertGreater(data["endWallInterferenceMm"], 0)
+        self.assertAlmostEqual(max(0,data["lengthMm"] - data["holderInnerLengthMm"]), data["endWallInterferenceMm"])
+        self.assertEqual(data["endWallInterferenceMm"], 0)
+        self.assertAlmostEqual(data["priorEndWallInterferenceMm"],0.95)
+        self.assertAlmostEqual(data["holderInnerLengthMm"]-data["maxCellLengthMm"],0.7)
         for ref, pose in data["poses"].items():
             x,y = pose["positionMm"]
             self.assertIn(f"(at {x:g} {y:g} {pose['angle']})", self.fps[ref])
@@ -152,6 +154,8 @@ class RepositoryClearance(unittest.TestCase):
         cases[base['ref']] = ((*base['positionMm'],0), ((base['model'],(0,0,0),(1,1,1),(0,0,0)),))
         walls = self.study['main']['walls']
         cases[walls['ref']] = ((*walls['positionMm'],0), ((walls['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        for retain in self.study['main']['retention'].values():
+            cases[retain['ref']] = ((*retain['positionMm'],0), ((retain['model'],(0,0,0),(1,1,1),(0,0,0)),))
         lid = remote['lid']
         for i in range(1,5):
             cases[lid['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((lid['model'],(0,0,0),(1,1,1),(0,0,0)),))
@@ -592,6 +596,57 @@ class RepositoryClearance(unittest.TestCase):
                         continue
                     a,b,c,d = i['envelopeMm']
                     self.assertLess(overlap([a-ox,oy-d,c-ox,oy-b],led['collarBoundsMm']),1e-6)
+
+    def test_main_battery_rigid_holder_and_retention_candidates(self):
+        main, battery = self.study['main'], self.study['battery']
+        retention = main['retention']
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        holder = recipes['AOC940_UPS_5V']['parts']
+        def bounds(p):
+            x,y = zip(*p['poly'])
+            return [min(x),min(y),max(x),max(y)]
+        def inner(parts):
+            left = [bounds(p)[2] for p in parts if p['name'].startswith('holder_end_') and p['name'].endswith('_-1')]
+            right = [bounds(p)[0] for p in parts if p['name'].startswith('holder_end_') and p['name'].endswith('_1')]
+            self.assertEqual((len(left),len(right)),(2,2))
+            return min(right)-max(left)
+        self.assertAlmostEqual(inner(holder),battery['holderInnerLengthMm'])
+        self.assertGreaterEqual(inner(holder)-battery['maxCellLengthMm'],0.7-1e-6)
+        self.assertAlmostEqual(battery['maxSizeCellToCellGapMm'],1.75)
+        self.assertGreater(battery['minRailRadialGapMm'],0.22)
+        clips = retention['boardClips']['clips']
+        bridges = retention['batteryBridges']
+        self.assertEqual(len(clips),32)
+        self.assertEqual(len({c['ref'] for c in clips}),8)
+        self.assertEqual(len(bridges['posts']),4)
+        self.assertEqual(len(bridges['bars']),2)
+        def overlap(a,b):
+            return min(a[2],b[2])-max(a[0],b[0])>1e-6 and min(a[3],b[3])-max(a[1],b[1])>1e-6
+        items,_ = main_preview_inventory(self.inventory['components'],main,battery)
+        items = [i for i in items if i['group']=='MAIN']
+        reserves = [a['boundsMm'] for a in self.study['connectorAccess'] if a['scope']=='MAIN']
+        reserves += [c['boundsMm'] for c in main['base']['cutouts']]
+        reserves += [w['boundsMm'] for w in main['walls']['sections']]
+        for s in main['supports']['points']+main['auxiliarySupports']['points']:
+            x,y = s['centerMm']
+            h = s.get('halfWidthMm',s.get('outerRadiusMm'))
+            reserves.append([x-h,y-h,x+h,y+h])
+        for i,c in enumerate(clips):
+            b = c['lipBoundsMm']
+            self.assertAlmostEqual(c['lipBottomZMm']-c['boardTopZMm'],0.2)
+            self.assertFalse(any(overlap(b,r) for r in reserves+[q['envelopeMm'] for q in items if q['reference']!=c['ref']]+[q['lipBoundsMm'] for q in clips[i+1:]]))
+        for post in bridges['posts']:
+            self.assertFalse(any(overlap(post['boundsMm'],r) for r in reserves+[q['envelopeMm'] for q in items]+[q['lipBoundsMm'] for q in clips]))
+        def validate_bars(bars):
+            for bar in bars:
+                self.assertGreaterEqual(bar['bottomZMm']-battery['maxSizeCellTopZMm'],0.5-1e-6)
+        validate_bars(bridges['bars'])
+        bad = deepcopy(bridges['bars'])
+        bad[0]['bottomZMm'] = 20
+        with self.assertRaises(AssertionError):
+            validate_bars(bad)
+        for entry,count in ((retention['boardClips'],64),(bridges,30)):
+            self.assertEqual(len(recipes[Path(entry['model']).stem]['parts']),count)
 
 if __name__ == "__main__":
     unittest.main()
