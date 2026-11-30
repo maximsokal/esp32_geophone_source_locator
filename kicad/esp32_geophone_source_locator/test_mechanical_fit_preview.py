@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 173)
+        self.assertEqual(len(self.fps), 174)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -138,6 +138,8 @@ class RepositoryClearance(unittest.TestCase):
         cases[panel['plateRef']] = ((*panel['platePositionMm'],0), ((panel['plateModel'],(0,0,0),(1,1,1),(0,0,0)),))
         mount = panel['mounting']
         cases[mount['ref']] = ((*mount['positionMm'],0), ((mount['model'],(0,0,0),(1,1,1),(0,0,0)),))
+        supports = self.study['main']['supports']
+        cases[supports['ref']] = ((*supports['positionMm'],0), ((supports['model'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -310,6 +312,45 @@ class RepositoryClearance(unittest.TestCase):
                 self.assertAlmostEqual(part['h'],m['heightMm'])
                 self.assertAlmostEqual(polygon_distance((cx,cy),part['poly']),1.05,places=6)
                 self.assertTrue(all(math.hypot(px-cx,py-cy)<=2.5+1e-6 for px,py in part['poly']))
+
+
+    def test_main_supports_are_separate_and_clear_service_corridors(self):
+        support = self.study['main']['supports']
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        recipe = recipes[Path(support['model']).stem]
+        points = support['points']
+        self.assertEqual(len(points),52)
+        self.assertEqual(sum(p['kind']=='underside_support_pad' for p in points),46)
+        self.assertEqual(len(recipe['parts']),118)
+        self.assertEqual(len({tuple(p['centerMm']) for p in points}),52)
+        self.assertEqual(support['baseZMm'],-4)
+        self.assertEqual(set(p['ref'] for p in points),{'U22','J101','U5','U6','U9','U12','U15','U308','U21','U19','U302','U305','U304','U303'})
+        ox,oy=support['positionMm']
+        for index,p in enumerate(points,1):
+            model=recipes[p['model']]
+            seat=min(part['z'] for part in model['parts'] if part['name'].startswith('PCB'))
+            self.assertEqual(p['seatZMm'],seat)
+            solids=[part for part in recipe['parts'] if part['name'].startswith(f'support_{index}_')]
+            self.assertEqual(len(solids),1 if p['kind']=='underside_support_pad' else 12)
+            for part in solids:
+                self.assertAlmostEqual(part['z'],support['baseZMm'])
+                self.assertAlmostEqual(part['z']+part['h'],seat)
+                xs,ys=zip(*[(ox+x,oy-y) for x,y in part['poly']])
+                for a in self.study['connectorAccess']:
+                    if a['scope']!='MAIN':
+                        continue
+                    x1,y1,x2,y2=a['boundsMm']
+                    self.assertFalse(min(max(xs),x2)-max(min(xs),x1)>1e-6 and min(max(ys),y2)-max(min(ys),y1)>1e-6,(p['ref'],a.get('id',a['ref'])))
+            if p['ref']=='J101':
+                x,y=p['localCenterMm']
+                half=p['halfWidthMm']
+                x1,y1,x2,y2=support['pb2MicroSdLocalReserveMm']
+                self.assertFalse(x-half<x2 and x+half>x1 and y-half<y2 and y+half>y1)
+            if p['kind']=='blind_pilot_boss':
+                self.assertGreaterEqual(p['shankGapMm'],0.2)
+                self.assertGreaterEqual(p['headGapMm'],0.2)
+        self.assertIn('J2',support['deferredRefs'])
+        self.assertIn('U307',support['deferredRefs'])
 
 
 if __name__ == "__main__":
