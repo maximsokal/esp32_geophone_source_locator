@@ -87,6 +87,8 @@ import phoneLabTags from '../xr/fixtures/phone-lab-230028-tags.json?raw';
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { LocaleProvider, translate } from '../../src/i18n';
+import { connectedRelockPods } from '../../src/domain/device';
+import { fullDeviceStatus } from './fixtures/deviceStatusFull';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
@@ -1095,7 +1097,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(sent).toHaveBeenCalledWith([]);
   });
 
-  it('keeps agreeing spare REMOTEs green, switches adopted support and separates final collinear refinement',async()=>{
+  it('adopts stronger support, keeps new MAIN out of the fit and separates final collinear refinement',async()=>{
     const remote=[{tagId:1,x:1,z:0},{tagId:2,x:1.1,z:0.5},{tagId:3,x:1.5,z:0},{tagId:4,x:2,z:0}];
     const [g1,g2,g3,g4]=remote;
     const ready=vi.fn();
@@ -1103,7 +1105,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     const markers=()=>renderer.root.findByType(LiveTagOverlay).props.relock;
     await observeGroup(runtime,worker,[g1,g2,g4],1,3);
     await observeGroup(runtime,worker,[g3,TAGS[0]],10,3);
-    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[1,2,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[1,2,3,4]});
     const evidence=()=>renderer.root.findByType(LiveTagOverlay).props.evidence[0];
     expect(evidence()).toMatchObject({inlierCount:1,independentViewCount:1,confirmed:false});
     await observeGroup(runtime,worker,[TAGS[0]],100,5,0,true);
@@ -1114,15 +1116,15 @@ describe('tag-locked Continue (issue #45)',()=>{
     await observeGroup(runtime,worker,[g2,g3,g4],20010,3,0.006);
     expect(markers().support).toEqual([2,3,4]);
     await observeGroup(runtime,worker,[g1],20020,3,0.006);
-    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[2,3,4]});
+    expect(markers()).toEqual({known:[1,2,3,4],evidenced:[1,2,3,4],consistent:[1,2,3,4],support:[1,2,3,4]});
 
     await observeGroup(runtime,worker,[g2],40000,1,0.006);
-    expect(markers().support).toEqual([2,3,4]);
+    expect(markers().support).toEqual([1,2,3,4]);
     expect(hint(renderer,'aligned')).toHaveLength(1);
     await act(async()=>{runtime.setPhase('ended',{pointCount:100});await settleReact();});
     expect(ready.mock.calls.at(-1)?.[1]).toMatchObject({
       relockTransform: {tx:expect.closeTo(-0.006,5)},
-      relock: {reason:null,supportTagIds:[2,3,4],lastCandidate:{reason:'collinear',foundTagIds:[1,3,4],usedTagIds:[]}},
+      relock: {reason:null,supportTagIds:[1,2,3,4],lastCandidate:{reason:'collinear',foundTagIds:[1,3,4],usedTagIds:[]}},
     });
   });
 
@@ -1203,7 +1205,26 @@ describe('tag-locked Continue (issue #45)',()=>{
     await act(async()=>{(globalThis as any).__runPanelTimeouts();await settleReact();});
     expect(textOf(hint(renderer,'aligned')[0])).toBe(translate('en','xr.relock.aligned_progress',{needed:3}));
     expect(textOf(finish(renderer))).toBe(translate('en','xr.relock.finish_save'));
+    const progress = renderer.root.findByProps({'data-relock-progress':true});
+    expect(textOf(progress)).toContain('Triples 1/1');
+    expect(textOf(progress)).toContain('supports MAIN, G1, G2');
     unmount(renderer);
+  });
+
+  it('counts G4 by pod ID without using node_links and distinguishes stale inventory', () => {
+    const status = fullDeviceStatus();
+    const pod = status.pods[0];
+    status.pods = [
+      {...pod,id:1,state:'READY',node_link_status:'NOT_CONNECTED'},
+      {...pod,id:2,state:'READY',node_link_status:'STALE'},
+      {...pod,id:4,state:'READY',node_link_status:'MEASURING'},
+    ];
+    status.node_links = [{channel:2,node:'G1',status:'READY'}];
+    expect(connectedRelockPods(status)).toEqual([4]);
+    status.pods[2].node_link_status = 'NOT_CONNECTED';
+    expect(connectedRelockPods(status)).toEqual([]);
+    status.topology = {valid:true,stale:true,age_ms:1000};
+    expect(connectedRelockPods(status)).toBeNull();
   });
 
   it('keeps the camera view free of new buttons: the lock is a hint line and a status, nothing to press',async()=>{

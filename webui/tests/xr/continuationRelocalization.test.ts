@@ -10,6 +10,7 @@ import {
   relockBaseTags,
   relockLostByJump,
   relockStillHolds,
+  suggestRelockTag,
   type RelockBaseTag,
   type RelockTransform,
 } from '../../src/xr/fiducial/continuationRelocalization';
@@ -54,6 +55,16 @@ const seen = (ids: number[], truth = TRUTH, tweak: (id: number, p: [number, numb
   fusionOf(...ids.map((id) => fused(id, tweak(id, toB(A.find((tag) => tag.tagId === id)!.positionMm, truth)))));
 
 describe('tag-locked re-localisation of a Continue scan (issue #45, gate 1)', () => {
+  it('asks for G2 on the physical 165351 collinear lock', () => {
+    const artifact = decodeTagPositions(lastPhysicalTags);
+    const base = relockBaseTags(artifact, artifact.scan_frame_id);
+    const seen = [0,3,4];
+    const observations = fusionOf(...base.filter(p=>seen.includes(p.tagId))
+      .map(p=>fused(p.tagId,toB(p.positionMm,TRUTH))));
+    expect(evaluateRelock(base,observations)).toMatchObject({reason:'collinear',foundTagIds:seen});
+    expect(suggestRelockTag(base,seen)).toBe(2);
+    expect(suggestRelockTag(base.filter(p=>p.tagId!==2),seen)).toBe(1);
+  });
   it.each([[3,1], [4,4], [5,10]])('checks every triangle of %d tags', (count, checked) => {
     const base = A.slice(0,count);
     expect(evaluateRelock(base,seen(base.map(p=>p.tagId)))).toMatchObject({

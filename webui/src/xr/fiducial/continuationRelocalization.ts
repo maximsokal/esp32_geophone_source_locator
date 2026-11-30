@@ -175,6 +175,25 @@ export function* relockTriples<T>(items: readonly T[]): IterableIterator<[T,T,T]
   }
 }
 
+export function suggestRelockTag(base: readonly RelockBaseTag[], observedIds: readonly number[]): number | null {
+  const observed = base.filter(tag => observedIds.includes(tag.tagId));
+  const among = observed.length >= 2 ? observed : base;
+  let best: { id: number; height: number } | null = null;
+  for (const tag of base) {
+    if (observedIds.includes(tag.tagId)) continue;
+    let height = 0;
+    for (const [a,b,c] of relockTriples([...among.filter(other => other !== tag), tag])) {
+      const triple = [a,b,c];
+      if (triple.includes(tag) && (observed.length !== 1 || triple.includes(observed[0]))) {
+        height = Math.max(height, triangleHeightMm(a.positionMm,b.positionMm,c.positionMm));
+      }
+    }
+    if (best === null || height > best.height || (height === best.height && tag.tagId < best.id)) {
+      best = { id: tag.tagId, height };
+    }
+  }
+  return best?.id ?? null;
+}
 /** Closed-form yaw + translation taking B onto A (least squares): the horizontal part is a 2D Procrustes fit, the vertical part a mean offset. */
 function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number; tx: number; ty: number; tz: number }; rmsMm: number; observableYaw: boolean } {
   const n = pairs.length;
@@ -335,6 +354,7 @@ export function relockStillHolds(locked: RelockTransform, current: RelockState, 
 export interface HeldRelock {
   transform: RelockTransform;
   usedTagIds: readonly number[];
+  seedTagIds?: readonly number[];
   /** The accepted observations of the fit, even if a support tag leaves the current view. */
   fusion: TagObservationFusion;
 }

@@ -1075,6 +1075,16 @@ export function connectedPodCount(status: DeviceStatus | null): number {
   return status.pods.filter((pod) => pod.state !== 'DISCONNECTED').length;
 }
 
+/** Connected remote IDs reported by this status. A stale topology cannot assert presence. */
+export function connectedRelockPods(status: Pick<DeviceStatus, 'pods' | 'topology'> | null): number[] | null {
+  if (status === null || status.topology?.stale || status.topology?.valid === false) return null;
+  const connected = status.pods.filter(pod => pod.id >= 1 && pod.id <= 4 && (
+    pod.node_link_status === undefined ? pod.state !== 'DISCONNECTED'
+      : ['CONNECTED', 'READY', 'MEASURING'].includes(pod.node_link_status)
+  ));
+  return [...new Set(connected.map(pod => pod.id))].sort((a,b) => a-b);
+}
+
 export function recordingWorkflowStepAllowed(status: DeviceStatus | null): boolean {
   const step = status?.workflow?.step;
   return step === 'RECORD_READY' || step === 'RECORDING';

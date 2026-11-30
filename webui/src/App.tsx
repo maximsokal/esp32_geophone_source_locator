@@ -1822,6 +1822,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
 
       <XrRuntimePanel
         objectId={objectId}
+        deviceStatus={status}
         sessionId={sessionId}
         savedScanAvailable={storageGood && durableViewport && hasMeasuredScan}
         savedScanBusy={storageBusy}

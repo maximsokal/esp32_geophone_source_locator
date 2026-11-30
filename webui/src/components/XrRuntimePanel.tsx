@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { clientDiagnostics } from '../data/clientDiagnostics';
+import { connectedRelockPods, type DeviceStatus } from '../domain/device';
 import { MotionSwitchStats } from '../xr/motionStats';
 import type { ScanLaunch } from '../xr/scanLaunch';
 import type { XrSessionLike } from '../xr/webxrRuntime';
@@ -41,7 +42,7 @@ import { TAG_CONFIRM_MIN_OBSERVATIONS, TAG_CONFIRM_MIN_POSITIONS, fuseTagObserva
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { assessRelockBase, consistentRelockTagIds, evaluateRelock, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { assessRelockBase, consistentRelockTagIds, evaluateRelock, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
@@ -83,6 +84,7 @@ const emptyRuntimeState: WebXrRuntimeState = {
 };
 
 interface XrRuntimePanelProps {
+  deviceStatus?: DeviceStatus | null;
   objectId?: string | null;
   sessionId?: string | null;
   savedScanAvailable?: boolean;
@@ -155,6 +157,7 @@ function previewDistanceMeters(preview:ManualPlacementPreview,state:WebXrRuntime
 function cursorLabel(cursor:ManualCursorState,count:number,locale:'en'|'uk',t:ReturnType<typeof useT>):string{if(cursor.phase==='dragging'&&cursor.preview===null)return t('xr.manual.reticle');if(cursor.phase==='confirmed')return t('xr.manual.pin_confirmed',{count:formatNumber(locale,count)});if(cursor.phase==='scan-more'||cursor.preview===null)return t('xr.manual.scan_more');const confidence=formatPercent(locale,cursor.preview.resolution.confidence);const distance=cursor.distanceMeters===null?'':` · ${formatDistance(locale,cursor.distanceMeters)}`;return`${manualPreviewLabel(cursor.preview,locale)} ${confidence}${distance}`;}
 
 export function XrRuntimePanel({
+  deviceStatus=null,
   objectId=null,
   sessionId=null,
   savedScanAvailable=false,
@@ -179,11 +182,12 @@ export function XrRuntimePanel({
   onScanLaunchAborted,
 }:XrRuntimePanelProps){
   const {locale}=useLocale();const t=useT();
-  const [structuralGuideEnabled] = useState(() =>
+  const [phoneLab] = useState(() =>
     typeof document !== 'undefined' &&
-    document.querySelector?.('meta[name="geolocator-phone-lab"]') != null &&
-    new URLSearchParams(window.location.search).get('structuralGuide') === 'on'
+    document.querySelector?.('meta[name="geolocator-phone-lab"]') != null
   );
+  const [structuralGuideEnabled] = useState(() => phoneLab && new URLSearchParams(window.location.search).get('structuralGuide') === 'on');
+  const connectedRemotes = useMemo(() => connectedRelockPods(deviceStatus), [deviceStatus]);
   const runtime=useMemo(()=>preparedScan?.runtime ?? new WebXrRuntime(),[preparedScan]);const[capabilities,setCapabilities]=useState<WebXrCapabilities|null>(null);const[runtimeState,setRuntimeState]=useState<WebXrRuntimeState>(emptyRuntimeState);const[manualMode,setManualMode]=useState(false);const[aiStagingAllowed,setAiStagingAllowed]=useState(true);const[computePreparing,setComputePreparing]=useState(false);const[activeScanIntent,setActiveScanIntent]=useState<ScanStartIntent>('fresh');const[,setAiPriorRevision]=useState(0);const[,setCertifiedGeometryRevision]=useState(0);
   const[liveMeshMode,setLiveMeshModeState]=useState<LiveMeshMode>(()=>readLiveMeshMode());
   useEffect(()=>{runtime.setLiveMeshMode(liveMeshMode);},[runtime,liveMeshMode]);
@@ -310,8 +314,10 @@ export function XrRuntimePanel({
         return;
       }
     }
-    if (next.transform !== null && (held === null || relockAmbiguous.current || (delta !== null && delta.shiftMm > 2) || Math.abs(next.transform.yaw - held.transform.yaw) > 0.002)) {
-      relockHeld.current = { transform: next.transform, usedTagIds: next.usedTagIds, fusion };
+    const strongerSupport = held !== null && next.usedTagIds.length > held.usedTagIds.length;
+    if (next.transform !== null && (held === null || relockAmbiguous.current || strongerSupport ||
+        (delta !== null && (delta.shiftMm > 2 || delta.turnRad > 0.002)))) {
+      relockHeld.current = { transform: next.transform, usedTagIds: next.usedTagIds, seedTagIds: next.seedTagIds, fusion };
       if (held === null || relockAmbiguous.current) runtime.setDepthGate(false);
       relockAmbiguous.current = false;
       relockRejection.current = null;
@@ -329,14 +335,16 @@ export function XrRuntimePanel({
     const confirmed = active === null ? [] : consistentRelockTagIds(relockBaseRef.current, fusion, active);
     const accepted = active === null ? next.foundTagIds : confirmed;
     const report = evidence.report(fusion, accepted, active === null ? next.usedTagIds : []);
-    const stateKey = JSON.stringify([active !== null, support, next.foundTagIds, next.usedTagIds, next.reason, confirmed, report.map(({ id, reason }) => [id, reason])]);
+    const stateKey = JSON.stringify([active !== null, support, next.foundTagIds, next.usedTagIds, next.reason,
+      next.candidates, next.seedTagIds, confirmed, report.map(({ id, reason }) => [id, reason])]);
     if (stateKey !== relockDecisionKey.current) {
       relockDecisionKey.current = stateKey;
       setRelockMarkers({ confirmed, support });
+      setRelock(next);
       setRelockNeeds(report.flatMap(({id, reason}) => reason === 'pose_rejected' || reason === 'more_evidence' || reason === 'frame_jump' ? [{id, reason}] : []));
-      clientDiagnostics.info('XR_RELOCK_PROGRESS', { locked: active !== null, support, confirmed, candidate: { found: next.foundTagIds, used: next.usedTagIds, reason: next.reason, ...delta }, tags: report });
+      clientDiagnostics.info('XR_RELOCK_PROGRESS', { locked: active !== null, support, confirmed, candidate: { found: next.foundTagIds, used: next.usedTagIds, reason: next.reason, ...delta },
+        combinations: next.candidates, seedTagIds: next.seedTagIds, tags: report });
     }
-    setRelock((previous)=>previous!==null&&previous.phase===next.phase&&previous.foundTagIds.join()===next.foundTagIds.join()&&previous.reason===next.reason?previous:next);
   };
   useEffect(()=>{
     /* A reset moves the origin: tags seen before it are in another frame, so the lock and what led to it are void (issue #36 / #45). */
@@ -638,7 +646,7 @@ export function XrRuntimePanel({
         };
         const evidenceKey = JSON.stringify([
           Object.values(evidence).map(tag => [tag.tagId, tag.inlierCount, tag.independentViewCount]),
-          confirmedNow, [...excluded],
+          confirmedNow, [...excluded], scanIntentRef.current === 'continue' ? tagLiveRef.current.states().length : 0,
         ]);
         if (evidenceKey !== tagEvidenceKeyRef.current) {
           tagEvidenceKeyRef.current = evidenceKey;
@@ -813,6 +821,21 @@ export function XrRuntimePanel({
     () => knownRelockTags.filter(id => !acceptedRelockTags.includes(id)), [knownRelockTags, acceptedRelockTags],
   );
   const relockTargets = missingRelockTags.map(id => tagNodeForId(id));
+  const relockProgress = useMemo(() => {
+    if (!continuing) return null;
+    const available = relockBase.filter(tag => !tagLiveRef.current.isSpatiallyExcluded(tag.tagId));
+    const next = heldRelock || relockLoss !== null ? null
+      : relock?.distinguishingTagIds?.find(id => available.some(tag => tag.tagId === id)) ??
+        suggestRelockTag(available, evidencedRelockTags);
+    const n = knownRelockTags.length;
+    return {
+      next, seen: tagLiveRef.current.states().length, potential: n * (n - 1) * (n - 2) / 6,
+      observations: available.reduce((total, tag) =>
+        total + (tagEvidence[tag.tagId as keyof typeof tagEvidence]?.inlierCount ?? 0), 0),
+    };
+  }, [continuing, relockBase, heldRelock, relockLoss, relock?.distinguishingTagIds, evidencedRelockTags, knownRelockTags, tagEvidence]);
+  const nextRelockTag = relockProgress?.next ?? null;
+  const overlaySuggestions = useMemo(() => nextRelockTag === null ? NO_TAG_IDS : [nextRelockTag], [nextRelockTag]);
   const overlayRelock = useMemo(() => continuing ? {
     known: knownRelockTags,
     evidenced: evidencedRelockTags,
@@ -895,7 +918,7 @@ export function XrRuntimePanel({
     <LiveTagOverlay runtime={runtime} tracker={tagLiveRef.current}
       active={running&&tagModeEnabled&&!runtimeState.originReset} evidence={tagEvidence}
       suggestedTagIds={continuing
-        ? heldRelock ? NO_TAG_IDS : missingRelockTags
+        ? overlaySuggestions
         : freshReadiness.status === 'ready' ? NO_TAG_IDS : freshReadiness.suggestedTagIds}
       relock={overlayRelock}/>
     <div className="xr-immersive-overlay" aria-live="polite">
@@ -916,6 +939,17 @@ export function XrRuntimePanel({
             {relock !== null && relock.reason !== null && relock.reason !== 'need_more_tags' && <div>{t(`xr.relock.reason.${relock.reason}`)}</div>}
             {relockCoaching !== undefined && <div>{t(relockCoaching.reason === 'pose_rejected' ? 'xr.relock.hold_steady' : 'xr.relock.show_again', { tag: tagNodeForId(relockCoaching.id) })}</div>}
           </>)}
+        </div>}
+        {running && relockProgress !== null && <div className="xr-overlay-hint" data-relock-progress>
+          <div>{t(phoneLab ? 'xr.relock.progress.simulated' : 'xr.relock.progress.connected', { count: connectedRemotes === null ? '—' : 1 + connectedRemotes.length })}</div>
+          <div>{t('xr.relock.progress.tags', { seen: relockProgress.seen, eligible: evidencedRelockTags.length, known: knownRelockTags.length, observations: relockProgress.observations })}</div>
+          <div>{t('xr.relock.progress.combinations', { checked: relock?.candidates?.checked ?? 0, potential: relockProgress.potential,
+            geometry: relock?.candidates?.geometryPassed ?? 0, passed: relock?.candidates?.passed ?? 0 })}</div>
+          {heldRelock && <div>{t('xr.relock.progress.support', {
+            seed: (relockHeld.current?.seedTagIds ?? relockMarkers.support).map(id => tagNodeForId(id)).join(', '),
+            supports: relockMarkers.support.map(id => tagNodeForId(id)).join(', '),
+          })}</div>}
+          {nextRelockTag !== null && <div data-relock-next={nextRelockTag}>{t('xr.tag.live.find', { tag: tagNodeForId(nextRelockTag) })}</div>}
         </div>}
         {runtimeState.phase==='running'&&runtimeState.fusionCatchingUp&&<div className="xr-overlay-hint" role="status" data-fusion="catching-up">{t('xr.fusion.catching_up')}</div>}
         {runtimeState.phase==='running'&&runtimeState.fusionLostFrames>0&&<div className="xr-overlay-hint" role="alert" data-fusion="lost">{t('xr.fusion.lost_frames',{count:runtimeState.fusionLostFrames})}</div>}
