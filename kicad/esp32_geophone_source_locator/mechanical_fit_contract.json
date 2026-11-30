@@ -26,11 +26,11 @@
     },
     "lengthMm": 65.15,
     "diameterMm": 18.35,
-    "holderInnerLengthMm": 64.2,
-    "endWallInterferenceMm": 0.95,
+    "holderInnerLengthMm": 66,
+    "endWallInterferenceMm": 0,
     "cellToCellGapMm": 1.85,
     "cellTopZMm": 19.95,
-    "status": "interference_in_candidate_model; actual spring travel and holder dimensions unverified",
+    "status": "rigid wall conflict removed in revised approximate model only; measured holder dimensions, contact travel and load unverified",
     "polarity": "orientation visual only; no wiring inference",
     "holderRef": "U308",
     "holderLocalPositionsMm": {
@@ -42,7 +42,18 @@
         8,
         -10.1
       ]
-    }
+    },
+    "priorHolderInnerLengthMm": 64.2,
+    "priorEndWallInterferenceMm": 0.95,
+    "nominalRigidEndClearanceMm": 0.85,
+    "maxCellLengthMm": 65.3,
+    "maxCellDiameterMm": 18.45,
+    "maxSizeRigidEndClearanceMm": 0.7,
+    "maxSizeCellToCellGapMm": 1.75,
+    "maxSizeCellTopZMm": 20.05,
+    "minRailRadialGapMm": 0.22693241,
+    "nominalContactProjectionEachMm": 0.425,
+    "maxLengthContactCompressionEachMm": 0.075
   },
   "panel": {
     "referencePlaneZMm": 18.5,
@@ -1836,7 +1847,8 @@
     "MAIN open base U4 lead relief requires protective insulation and regulator thermal support; PB2 service notch requires measured card removal path",
     "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified",
     "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified",
-    "REMOTE short upper lugs and lightguide apertures are candidate geometry; actual fasteners, material, optics, retention, RF and acoustic coupling not validated"
+    "REMOTE short upper lugs and lightguide apertures are candidate geometry; actual fasteners, material, optics, retention, RF and acoustic coupling not validated",
+    "MAIN 66 mm holder bay, 32 edge retainers and two battery bridges are approximate; actual holder, spring travel, electrical insulation, clip flex/assembly, screw engagement, replacement path and cover clearance unverified; remaining modules require positive retention"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -3325,6 +3337,781 @@
       "screenedSupports": 60,
       "expectedAreaMm2": 1873.92,
       "status": "open-top segmented wall study; full-height service slots, not measured holes; native CAD and fastening unverified"
+    },
+    "retention": {
+      "boardClips": {
+        "model": "3dmodels/mechanical/MAIN_PCB_edge_retainers_candidate.step",
+        "ref": "RETAINERS_MAIN_PCB",
+        "positionMm": [
+          170,
+          129.69
+        ],
+        "clips": [
+          {
+            "id": "U308_south_left",
+            "ref": "U308",
+            "ownerRecipe": "AOC940_UPS_5V",
+            "lipBoundsMm": [
+              31.5,
+              231.4,
+              35.5,
+              234
+            ],
+            "stemBoundsMm": [
+              31.5,
+              232.2,
+              35.5,
+              234
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U308_south_right",
+            "ref": "U308",
+            "ownerRecipe": "AOC940_UPS_5V",
+            "lipBoundsMm": [
+              81.5,
+              231.4,
+              85.5,
+              234
+            ],
+            "stemBoundsMm": [
+              81.5,
+              232.2,
+              85.5,
+              234
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U308_north_left",
+            "ref": "U308",
+            "ownerRecipe": "AOC940_UPS_5V",
+            "lipBoundsMm": [
+              31.5,
+              188,
+              35.5,
+              190.6
+            ],
+            "stemBoundsMm": [
+              31.5,
+              188,
+              35.5,
+              189.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U308_north_right",
+            "ref": "U308",
+            "ownerRecipe": "AOC940_UPS_5V",
+            "lipBoundsMm": [
+              81.5,
+              188,
+              85.5,
+              190.6
+            ],
+            "stemBoundsMm": [
+              81.5,
+              188,
+              85.5,
+              189.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U5_south_left",
+            "ref": "U5",
+            "ownerRecipe": "HW_AD7606_F4_candidate",
+            "lipBoundsMm": [
+              219.2,
+              118.8,
+              223.2,
+              121.4
+            ],
+            "stemBoundsMm": [
+              219.2,
+              119.6,
+              223.2,
+              121.4
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U5_south_right",
+            "ref": "U5",
+            "ownerRecipe": "HW_AD7606_F4_candidate",
+            "lipBoundsMm": [
+              235.2,
+              118.8,
+              239.2,
+              121.4
+            ],
+            "stemBoundsMm": [
+              235.2,
+              119.6,
+              239.2,
+              121.4
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U5_north_left",
+            "ref": "U5",
+            "ownerRecipe": "HW_AD7606_F4_candidate",
+            "lipBoundsMm": [
+              219.2,
+              87,
+              223.2,
+              89.6
+            ],
+            "stemBoundsMm": [
+              219.2,
+              87,
+              223.2,
+              88.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U5_north_right",
+            "ref": "U5",
+            "ownerRecipe": "HW_AD7606_F4_candidate",
+            "lipBoundsMm": [
+              235.2,
+              87,
+              239.2,
+              89.6
+            ],
+            "stemBoundsMm": [
+              235.2,
+              87,
+              239.2,
+              88.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U6_south_left",
+            "ref": "U6",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              219,
+              84.4,
+              223,
+              87
+            ],
+            "stemBoundsMm": [
+              219,
+              85.2,
+              223,
+              87
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U6_south_right",
+            "ref": "U6",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              235,
+              84.4,
+              239,
+              87
+            ],
+            "stemBoundsMm": [
+              235,
+              85.2,
+              239,
+              87
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U6_north_left",
+            "ref": "U6",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              219,
+              61,
+              223,
+              63.6
+            ],
+            "stemBoundsMm": [
+              219,
+              61,
+              223,
+              62.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U6_north_right",
+            "ref": "U6",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              235,
+              61,
+              239,
+              63.6
+            ],
+            "stemBoundsMm": [
+              235,
+              61,
+              239,
+              62.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U9_south_left",
+            "ref": "U9",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              214,
+              144.4,
+              218,
+              147
+            ],
+            "stemBoundsMm": [
+              214,
+              145.2,
+              218,
+              147
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U9_south_right",
+            "ref": "U9",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              240,
+              144.4,
+              244,
+              147
+            ],
+            "stemBoundsMm": [
+              240,
+              145.2,
+              244,
+              147
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U9_north_left",
+            "ref": "U9",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              214,
+              121,
+              218,
+              123.6
+            ],
+            "stemBoundsMm": [
+              214,
+              121,
+              218,
+              122.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U9_north_right",
+            "ref": "U9",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              240,
+              121,
+              244,
+              123.6
+            ],
+            "stemBoundsMm": [
+              240,
+              121,
+              244,
+              122.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U12_south_left",
+            "ref": "U12",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              221,
+              58.4,
+              225,
+              61
+            ],
+            "stemBoundsMm": [
+              221,
+              59.2,
+              225,
+              61
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U12_south_right",
+            "ref": "U12",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              237,
+              58.4,
+              241,
+              61
+            ],
+            "stemBoundsMm": [
+              237,
+              59.2,
+              241,
+              61
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U12_north_left",
+            "ref": "U12",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              221,
+              35,
+              225,
+              37.6
+            ],
+            "stemBoundsMm": [
+              221,
+              35,
+              225,
+              36.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U12_north_right",
+            "ref": "U12",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              237,
+              35,
+              241,
+              37.6
+            ],
+            "stemBoundsMm": [
+              237,
+              35,
+              241,
+              36.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U15_south_left",
+            "ref": "U15",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              259,
+              128.4,
+              263,
+              131
+            ],
+            "stemBoundsMm": [
+              259,
+              129.2,
+              263,
+              131
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U15_south_right",
+            "ref": "U15",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              275,
+              128.4,
+              279,
+              131
+            ],
+            "stemBoundsMm": [
+              275,
+              129.2,
+              279,
+              131
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U15_north_left",
+            "ref": "U15",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              259,
+              105,
+              263,
+              107.6
+            ],
+            "stemBoundsMm": [
+              259,
+              105,
+              263,
+              106.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U15_north_right",
+            "ref": "U15",
+            "ownerRecipe": "DAT378_AD620_candidate",
+            "lipBoundsMm": [
+              275,
+              105,
+              279,
+              107.6
+            ],
+            "stemBoundsMm": [
+              275,
+              105,
+              279,
+              106.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U21_south_left",
+            "ref": "U21",
+            "ownerRecipe": "INA3221_MCU3221_candidate",
+            "lipBoundsMm": [
+              169.1,
+              164.5,
+              173.1,
+              167.1
+            ],
+            "stemBoundsMm": [
+              169.1,
+              165.3,
+              173.1,
+              167.1
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U21_south_right",
+            "ref": "U21",
+            "ownerRecipe": "INA3221_MCU3221_candidate",
+            "lipBoundsMm": [
+              185.1,
+              164.5,
+              189.1,
+              167.1
+            ],
+            "stemBoundsMm": [
+              185.1,
+              165.3,
+              189.1,
+              167.1
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U21_north_left",
+            "ref": "U21",
+            "ownerRecipe": "INA3221_MCU3221_candidate",
+            "lipBoundsMm": [
+              169.1,
+              125,
+              173.1,
+              127.6
+            ],
+            "stemBoundsMm": [
+              169.1,
+              125,
+              173.1,
+              126.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U21_north_right",
+            "ref": "U21",
+            "ownerRecipe": "INA3221_MCU3221_candidate",
+            "lipBoundsMm": [
+              185.1,
+              125,
+              189.1,
+              127.6
+            ],
+            "stemBoundsMm": [
+              185.1,
+              125,
+              189.1,
+              126.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U19_south_left",
+            "ref": "U19",
+            "ownerRecipe": "CJMCU_9548_24pin_candidate",
+            "lipBoundsMm": [
+              268.5,
+              159.4,
+              272.5,
+              162
+            ],
+            "stemBoundsMm": [
+              268.5,
+              160.2,
+              272.5,
+              162
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U19_south_right",
+            "ref": "U19",
+            "ownerRecipe": "CJMCU_9548_24pin_candidate",
+            "lipBoundsMm": [
+              284.5,
+              159.4,
+              288.5,
+              162
+            ],
+            "stemBoundsMm": [
+              284.5,
+              160.2,
+              288.5,
+              162
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U19_north_left",
+            "ref": "U19",
+            "ownerRecipe": "CJMCU_9548_24pin_candidate",
+            "lipBoundsMm": [
+              268.5,
+              137,
+              272.5,
+              139.6
+            ],
+            "stemBoundsMm": [
+              268.5,
+              137,
+              272.5,
+              138.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          },
+          {
+            "id": "U19_north_right",
+            "ref": "U19",
+            "ownerRecipe": "CJMCU_9548_24pin_candidate",
+            "lipBoundsMm": [
+              284.5,
+              137,
+              288.5,
+              139.6
+            ],
+            "stemBoundsMm": [
+              284.5,
+              137,
+              288.5,
+              138.8
+            ],
+            "boardTopZMm": 1.6,
+            "lipBottomZMm": 1.8
+          }
+        ],
+        "clipCount": 32,
+        "nominalVerticalGapMm": 0.2,
+        "nominalLateralGapMm": 0.2,
+        "coveredRefs": [
+          "U308",
+          "U5",
+          "U6",
+          "U9",
+          "U12",
+          "U15",
+          "U21",
+          "U19"
+        ],
+        "status": "candidate edge retention; installation, compliance, copper keepout and actual module shape unverified"
+      },
+      "batteryBridges": {
+        "model": "3dmodels/mechanical/MAIN_battery_removable_bridges_candidate.step",
+        "ref": "BRIDGES_MAIN_BATTERY",
+        "positionMm": [
+          170,
+          129.69
+        ],
+        "posts": [
+          {
+            "id": "P_45_188",
+            "centerMm": [
+              45,
+              188
+            ],
+            "boundsMm": [
+              43.5,
+              186.5,
+              46.5,
+              189.5
+            ],
+            "pilotBoundsMm": [
+              44.3,
+              187.3,
+              45.7,
+              188.7
+            ]
+          },
+          {
+            "id": "P_45_234",
+            "centerMm": [
+              45,
+              234
+            ],
+            "boundsMm": [
+              43.5,
+              232.5,
+              46.5,
+              235.5
+            ],
+            "pilotBoundsMm": [
+              44.3,
+              233.3,
+              45.7,
+              234.7
+            ]
+          },
+          {
+            "id": "P_75_188",
+            "centerMm": [
+              75,
+              188
+            ],
+            "boundsMm": [
+              73.5,
+              186.5,
+              76.5,
+              189.5
+            ],
+            "pilotBoundsMm": [
+              74.3,
+              187.3,
+              75.7,
+              188.7
+            ]
+          },
+          {
+            "id": "P_75_234",
+            "centerMm": [
+              75,
+              234
+            ],
+            "boundsMm": [
+              73.5,
+              232.5,
+              76.5,
+              235.5
+            ],
+            "pilotBoundsMm": [
+              74.3,
+              233.3,
+              75.7,
+              234.7
+            ]
+          }
+        ],
+        "bars": [
+          {
+            "id": "B_45",
+            "boundsMm": [
+              43.5,
+              186.5,
+              46.5,
+              235.5
+            ],
+            "holesMm": [
+              [
+                44.1,
+                187.1,
+                45.9,
+                188.9
+              ],
+              [
+                44.1,
+                233.1,
+                45.9,
+                234.9
+              ]
+            ],
+            "bottomZMm": 20.55,
+            "topZMm": 22.55
+          },
+          {
+            "id": "B_75",
+            "boundsMm": [
+              73.5,
+              186.5,
+              76.5,
+              235.5
+            ],
+            "holesMm": [
+              [
+                74.1,
+                187.1,
+                75.9,
+                188.9
+              ],
+              [
+                74.1,
+                233.1,
+                75.9,
+                234.9
+              ]
+            ],
+            "bottomZMm": 20.55,
+            "topZMm": 22.55
+          }
+        ],
+        "minCellVerticalGapMm": 0.5,
+        "requiredLocalCoverInsideZMm": 22.55,
+        "status": "candidate removable bridges; fasteners and material not selected; battery replacement path and enclosure cover height unverified"
+      }
     }
   }
 }
