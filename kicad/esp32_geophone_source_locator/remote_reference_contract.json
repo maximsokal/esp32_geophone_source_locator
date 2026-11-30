@@ -1,0 +1,560 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "51becf69f5fa612cd2192e52b313478296c6e066",
+  "previewFile": "remote_reference_candidate.kicad_pcb",
+  "originPcbMm": [
+    65,
+    45
+  ],
+  "authority": "user photos and explicit placement corrections; all numeric dimensions provisional except reused model geometry",
+  "legacyPreview": "mechanical_fit_preview.kicad_pcb",
+  "status": "single REMOTE reference candidate; not final four-unit assembly",
+  "caseDimsMm": [
+    80,
+    54,
+    46
+  ],
+  "caseInnerBoundsMm": [
+    -38,
+    -25,
+    2,
+    38,
+    25,
+    44
+  ],
+  "centeredRj45OpeningMm": [
+    -10,
+    25,
+    4.5,
+    10,
+    27,
+    20.6
+  ],
+  "antennaFeedthroughOpeningMm": [
+    -40,
+    -15,
+    12,
+    -38,
+    -5,
+    22
+  ],
+  "components": [
+    {
+      "ref": "J6",
+      "model": "3dmodels/connectors/RJ45_single_candidate.step",
+      "positionModelMm": [
+        0,
+        14.365,
+        6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -8,
+        3.73,
+        6,
+        8,
+        25,
+        19.1
+      ],
+      "status": "candidate from photo and user-confirmed arrangement"
+    },
+    {
+      "ref": "GEO1",
+      "model": "3dmodels/sensors/ZF24HP.step",
+      "positionModelMm": [
+        0,
+        -10.5,
+        2
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -12.7,
+        -23.2,
+        2,
+        12.7,
+        2.2,
+        35.3
+      ],
+      "status": "candidate from photo and user-confirmed arrangement"
+    },
+    {
+      "ref": "R14",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        -3.81,
+        -10.5,
+        38.1
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -4.61,
+        -11.75,
+        35.1,
+        4.61,
+        -9.25,
+        40.6
+      ],
+      "status": "top-soldered 270 ohm resistor; conservative axial envelope"
+    },
+    {
+      "ref": "U301",
+      "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+      "positionModelMm": [
+        -26,
+        -11,
+        14
+      ],
+      "rotationDeg": [
+        0,
+        90,
+        0
+      ],
+      "boundsMm": [
+        -30.8,
+        -23.8788,
+        5.11,
+        -21.2,
+        1.8788,
+        22.89
+      ],
+      "status": "vertical board; symmetric conservative rotation envelope, connector orientation not measured"
+    },
+    {
+      "ref": "U18",
+      "model": "3dmodels/sensors/GY_BMI160.step",
+      "positionModelMm": [
+        24,
+        -10,
+        12
+      ],
+      "rotationDeg": [
+        0,
+        -90,
+        0
+      ],
+      "boundsMm": [
+        21.4,
+        -19,
+        5.5,
+        26.6,
+        -1,
+        18.5
+      ],
+      "status": "vertical board; side and connector orientation provisional"
+    },
+    {
+      "ref": "U120",
+      "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+      "positionModelMm": [
+        25,
+        15,
+        6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        17.25,
+        9.25,
+        6,
+        32.75,
+        20.75,
+        8.6
+      ],
+      "status": "unconfirmed BMP280 position; provisional horizontal seat"
+    },
+    {
+      "ref": "D2",
+      "model": "3dmodels/passives/LED_D5_candidate.step",
+      "positionModelMm": [
+        -11.27,
+        21,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -12.9,
+        18.1,
+        20.1,
+        -7.1,
+        23.9,
+        34.2
+      ],
+      "status": "on upper indicator carrier; LED order and pitch unmeasured"
+    },
+    {
+      "ref": "D3",
+      "model": "3dmodels/passives/LED_D5_candidate.step",
+      "positionModelMm": [
+        -4.77,
+        21,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -6.4,
+        18.1,
+        20.1,
+        -0.6,
+        23.9,
+        34.2
+      ],
+      "status": "on upper indicator carrier; LED order and pitch unmeasured"
+    },
+    {
+      "ref": "D4",
+      "model": "3dmodels/passives/LED_D5_candidate.step",
+      "positionModelMm": [
+        1.73,
+        21,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        0.1,
+        18.1,
+        20.1,
+        5.9,
+        23.9,
+        34.2
+      ],
+      "status": "on upper indicator carrier; LED order and pitch unmeasured"
+    },
+    {
+      "ref": "D5",
+      "model": "3dmodels/passives/LED_D5_candidate.step",
+      "positionModelMm": [
+        8.23,
+        21,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        6.6,
+        18.1,
+        20.1,
+        12.4,
+        23.9,
+        34.2
+      ],
+      "status": "on upper indicator carrier; LED order and pitch unmeasured"
+    },
+    {
+      "ref": "R9",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        -11,
+        8.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -11.8,
+        7.25,
+        19.6,
+        -2.58,
+        9.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "R10",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        2,
+        8.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        1.2,
+        7.25,
+        19.6,
+        10.42,
+        9.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "R11",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        -11,
+        12.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -11.8,
+        11.25,
+        19.6,
+        -2.58,
+        13.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "R12",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        2,
+        12.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        1.2,
+        11.25,
+        19.6,
+        10.42,
+        13.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "R13",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        -11,
+        16.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -11.8,
+        15.25,
+        19.6,
+        -2.58,
+        17.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "R15",
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "positionModelMm": [
+        2,
+        16.5,
+        22.6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        1.2,
+        15.25,
+        19.6,
+        10.42,
+        17.75,
+        25.1
+      ],
+      "status": "on indicator carrier candidate; physical resistor order unconfirmed"
+    },
+    {
+      "ref": "AE1",
+      "model": "3dmodels/mechanical/REMOTE_whip_antenna_candidate.step",
+      "positionModelMm": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "boundsMm": [
+        -49,
+        -14,
+        13,
+        -34,
+        -6,
+        113
+      ],
+      "status": "external hinged vertical whip placeholder; dimensions, connector type and cable length unknown"
+    }
+  ],
+  "omitted": [
+    {
+      "ref": "C101",
+      "value": "1u",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "C102",
+      "value": "100n",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "C303",
+      "value": "100n",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "C304",
+      "value": "100n",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "C305",
+      "value": "4.7 u",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R25",
+      "value": "3.9 k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R26",
+      "value": "3.9 k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R27",
+      "value": "3.9 k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R120",
+      "value": "10k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R121",
+      "value": "10k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R122",
+      "value": "10k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    },
+    {
+      "ref": "R123",
+      "value": "10k",
+      "reason": "physical mounting location not confirmed by supplied photographs"
+    }
+  ],
+  "mechanical": [
+    {
+      "ref": "CASE_REMOTE_REFERENCE",
+      "model": "3dmodels/mechanical/REMOTE_reference_centered_case_candidate.step",
+      "positionModelMm": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "ref": "CARRIERS_REMOTE_REFERENCE",
+      "model": "3dmodels/mechanical/REMOTE_reference_carriers_candidate.step",
+      "positionModelMm": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "ref": "LID_REMOTE_REFERENCE",
+      "model": "3dmodels/mechanical/REMOTE_reference_plain_lid_candidate.step",
+      "positionModelMm": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "gaps": {
+    "rj45ToGeophoneMm": 1.53,
+    "indicatorBoardToRj45Mm": 1.9,
+    "resistorToLidMm": 3.4
+  },
+  "rf": {
+    "status": "not qualified",
+    "antennaSku": null,
+    "cableLengthMm": null,
+    "connectorType": null,
+    "keepoutMm": null,
+    "cableRoute": "not modeled: endpoints, slack and minimum bend radius unknown; photo confirms external whip"
+  },
+  "deferred": [
+    "12 passives with unconfirmed mounting location",
+    "measured board orientation, carrier perforations, pins, solder, cables and RF connector",
+    "case vent slots, lid fastening, geophone clamp and LED apertures",
+    "native KiCad import/render, exact STEP collisions and physical fit",
+    "replication to REMOTE_2..4 and MAIN reconstruction"
+  ]
+}
