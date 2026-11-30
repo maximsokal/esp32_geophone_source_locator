@@ -123,6 +123,11 @@ interface XrRuntimePanelProps {
 function boundedWait(promise:Promise<boolean>,ms:number):Promise<boolean>{
   return new Promise<boolean>((resolve)=>{const timer=setTimeout(()=>resolve(false),ms);promise.then((accepted)=>{clearTimeout(timer);resolve(accepted);},()=>{clearTimeout(timer);resolve(false);});});
 }
+type TagStopOptions = {
+  discard?: boolean;
+  acceptPending?: boolean;
+  finalTags?: { fusion: TagObservationFusion; excluded: ReadonlySet<number> } | null;
+};
 interface ManualPointerState {
   pointerId:number;startX:number;startY:number;startU:number;startV:number;latestX:number;latestY:number;
   dragging:boolean;movePointId:number|null;timer:number|null;captureActive:boolean;
@@ -316,7 +321,7 @@ export function XrRuntimePanel({
   const[tagModeEnabled,setTagModeEnabled]=useState(false);const[guideStatus,setGuideStatus]=useState<StructuralGuideStatus|null>(null);const[technicalOpen,setTechnicalOpen]=useState(false);const[tagGeometry,setTagGeometry]=useState<LocalizationSessionGeometry|null>(null);const[tagGeometryAt,setTagGeometryAt]=useState<number|null>(null);const[tagGeometryLoading,setTagGeometryLoading]=useState(false);const[tagModeError,setTagModeError]=useState<string|null>(null);const[tagFusion,setTagFusion]=useState<TagObservationFusion>({byTagId:{},rejectedCount:0});const[tagNotices,setTagNotices]=useState<TagScanNotice[]>([]);const tagConfirmedRef=useRef<number[]>([]);const tagJumpedRef=useRef<number[]>([]);const[tagRegistrationLabel,setTagRegistrationLabel]=useState<Parameters<typeof registrationOutcome>[0]>(null);
   const[manualCursor,setManualCursor]=useState<ManualCursorState>({u:.5,v:.5,phase:'scan-more',preview:null,distanceMeters:null});const manualPointer=useRef<ManualPointerState|null>(null);const lastPreviewUpdateMs=useRef(Number.NEGATIVE_INFINITY);const previousManualCount=useRef(0);const previousRuntimePhase=useRef<XrRuntimePhase>('idle');
   const onSessionActiveChangeRef=useRef(onSessionActiveChange),onPointCloudReadyRef=useRef(onPointCloudReady),onCapabilitiesChangeRef=useRef(onCapabilitiesChange),onRegistrationChangeRef=useRef(onRegistrationChange);
-  const tagGeometryRef=useRef<{objectId:string;sessionId:string;geometry:LocalizationSessionGeometry;geometryComputedAtMs:number}|null>(null);const tagObservationsRef=useRef(new TagObservationStore());const tagClientRef=useRef<TagDetectorClient|null>(null);const tagFramesUnsubscribeRef=useRef<(()=>void)|null>(null);const tagTaskRef=useRef<Promise<boolean>|null>(null);const tagModeActiveRef=useRef(false);const tagAcceptPendingRef=useRef(false);const tagStopRef=useRef<(options?:{discard?:boolean;acceptPending?:boolean;finalFusion?:TagObservationFusion})=>Promise<RegistrationArtifact|null>>(async()=>null);const tagGeometryEpoch=useRef(0);const tagLiveRef=useRef(new LiveTagTracker());const tagManualOffRef=useRef(false);const tagStatsRef=useRef({frames:0,busy:0,detections:0,poses:0,posesRejected:0,decodeMs:[] as number[],workerMs:[] as number[],fullPasses:0,coarsePasses:0,lastLogMs:0,answered:0,failures:0,lastFailureLogMs:0,loggedActivity:0});const tagConfirmedKeyRef=useRef('');const tagPoseLoggedRef=useRef<Record<number,number>>({});
+  const tagGeometryRef=useRef<{objectId:string;sessionId:string;geometry:LocalizationSessionGeometry;geometryComputedAtMs:number}|null>(null);const tagObservationsRef=useRef(new TagObservationStore());const tagClientRef=useRef<TagDetectorClient|null>(null);const tagFramesUnsubscribeRef=useRef<(()=>void)|null>(null);const tagTaskRef=useRef<Promise<boolean>|null>(null);const tagModeActiveRef=useRef(false);const tagAcceptPendingRef=useRef(false);const tagStopRef=useRef<(options?:TagStopOptions)=>Promise<RegistrationArtifact|null>>(async()=>null);const tagGeometryEpoch=useRef(0);const tagLiveRef=useRef(new LiveTagTracker());const tagManualOffRef=useRef(false);const tagStatsRef=useRef({frames:0,busy:0,detections:0,poses:0,posesRejected:0,decodeMs:[] as number[],workerMs:[] as number[],fullPasses:0,coarsePasses:0,lastLogMs:0,answered:0,failures:0,lastFailureLogMs:0,loggedActivity:0});const tagConfirmedKeyRef=useRef('');const tagPoseLoggedRef=useRef<Record<number,number>>({});
   const scanIntentRef=useRef<ScanStartIntent>(scanIntent);const baseScanFrameIdRef=useRef<string|null>(baseScanFrameId);baseScanFrameIdRef.current=baseScanFrameId;
   const onTagRegistrationResultRef=useRef(onTagRegistrationResult);const onTagAnchorsRef=useRef(onTagAnchors);onTagAnchorsRef.current=onTagAnchors;const sessionTagResultRef=useRef<RegistrationArtifact|null>(null);const tagSessionToken=useRef(0);
   const lastTagRequest = useRef<{ generation: number; capturedAtMs: number; verdict: 'pending' | 'verified' | 'failed' } | null>(null);
@@ -439,7 +444,7 @@ export function XrRuntimePanel({
       const finishedGeneration = runtime.getLifecycleGeneration();
       void (async()=>{
         let artifact:RegistrationArtifact|null=null;
-        try{artifact=await tagStopRef.current({discard:!finished,acceptPending:false,finalFusion});}catch{artifact=null;}
+        try{artifact=await tagStopRef.current({discard:!finished,acceptPending:false,finalTags});}catch{artifact=null;}
         if(!tagMountedRef.current||!finished||runtime.getLifecycleGeneration()!==finishedGeneration)return;
         onTagRegistrationResultRef.current?.(artifact??(excluded.size === 0 ? sessionTagResultRef.current : null),true);
       })();
@@ -465,7 +470,7 @@ export function XrRuntimePanel({
     if(!bleMountedRef.current||intent!==bleIntentRef.current)return;setBleActive(started);clientDiagnostics.info('XR_BLE_RSSI',{enabled:started,support:bleSupport});void clientDiagnostics.flush();
   };
 
-  const stopTagMode=async(options:{discard?:boolean;acceptPending?:boolean;finalFusion?:TagObservationFusion}={}):Promise<RegistrationArtifact|null>=>{
+  const stopTagMode=async(options:TagStopOptions={}):Promise<RegistrationArtifact|null>=>{
     if(!tagModeActiveRef.current)return null;
     tagAcceptPendingRef.current=options.discard!==true&&options.acceptPending!==false;tagModeActiveRef.current=false;setTagModeEnabled(false);runtime.setTagCaptureEnabled(false);tagFramesUnsubscribeRef.current?.();tagFramesUnsubscribeRef.current=null;
     const pending=tagTaskRef.current;
@@ -475,8 +480,8 @@ export function XrRuntimePanel({
     if(options.discard!==true)logTagStats(performance.now(),true);
     tagClientRef.current?.dispose();tagClientRef.current=null;
     if(!tagMountedRef.current||options.discard===true)return null;
-    const fusion=options.finalFusion??spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}),relockEvidence.current?.fuse()??null).fusion;
-    tagObservationsRef.current.recordOutliers(fusion.rejectedCount);setTagFusion(fusion);tagLiveRef.current.setConfirmed(confirmedTagIds(fusion));
+    const {fusion,excluded}=options.finalTags??spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3}),relockEvidence.current?.fuse()??null);
+    tagObservationsRef.current.recordOutliers(fusion.rejectedCount);setTagFusion(fusion);tagLiveRef.current.setConfirmed(confirmedTagIds(fusion),excluded);
     const bound=tagGeometryRef.current;
     /* Live recognition needs no recording. Registration does: without frozen geometry for this scan target the observations are kept in memory only, and that is not an operator-facing error. */
     /* Live recognition needs no recording; registration does. Without frozen geometry for this scan target nothing is registered or persisted here (the
@@ -511,7 +516,9 @@ export function XrRuntimePanel({
     const token=++tagSessionToken.current;
     tagClientRef.current=client;tagModeActiveRef.current=true;setTagModeEnabled(true);
     tagFramesUnsubscribeRef.current=runtime.subscribeTagFrames((frame)=>{
-      if(!tagModeActiveRef.current)return;
+      // The runtime stops admitting readbacks on reset. Only requests issued
+      // before it may still complete in the stored capture-time coordinates.
+      if(!tagModeActiveRef.current||runtime.getState().originReset||relockReset.current)return;
       const stats=tagStatsRef.current;
       logTagStats(performance.now());
       if(client.busy){stats.busy+=1;return;}
@@ -525,29 +532,31 @@ export function XrRuntimePanel({
       // The capture marks its fresh RGBA buffer as owned; detect transfers that buffer to the worker.
       const task=client.detect(frame).then((detected)=>{
         if(detected===null||detected.capturedAtMs!==request.capturedAtMs||(!tagModeActiveRef.current&&!tagAcceptPendingRef.current)||!ownsRequest()||!tagMountedRef.current||spatialRejected.current)return false;
-        // A reset already stopped capture; its disposition is handled by the reset path.
-        if(runtime.getState().originReset)return true;
+        const resetAfterCapture = runtime.getState().originReset || relockReset.current;
+        const keepTagPositions = !resetAfterCapture || scanIntentRef.current === 'fresh';
         const nowMs=performance.now();stats.answered+=1;stats.decodeMs.push(nowMs-decodeStartedMs);runtime.reportTagDecode(nowMs-decodeStartedMs);if(stats.decodeMs.length>120)stats.decodeMs.shift();
         if(detected.workerMs!==undefined){stats.workerMs.push(detected.workerMs);if(stats.workerMs.length>120)stats.workerMs.shift();}if(detected.pass==='full')stats.fullPasses+=1;else if(detected.pass==='coarse')stats.coarsePasses+=1;
         for(const detection of detected.detections){
           const size=defaultRegistrationTagSizes()[String(detection.tagId) as '0'|'1'|'2'|'3'|'4'];
           const pose=estimateTagPose({corners:detection.corners,projectionMatrix:detected.projectionMatrix,worldFromView:detected.worldFromView,tagSizeM:size,capturedAtMs:detected.capturedAtMs,cameraPosition:detected.cameraPosition,cameraForward:detected.cameraForward});
           stats.detections+=1;
-          const firstSeen=tagLiveRef.current.ingest({tagId:detection.tagId,corners:detection.corners,pose,sizeM:size,capturedAtMs:detected.capturedAtMs});
+          const firstSeen=!resetAfterCapture&&tagLiveRef.current.ingest({tagId:detection.tagId,corners:detection.corners,pose,sizeM:size,capturedAtMs:detected.capturedAtMs});
           if(firstSeen)clientDiagnostics.info('XR_TAG_DETECTED',{tagId:detection.tagId,node:tagNodeForId(detection.tagId),hamming:detection.hammingDistance,pose:pose.ok,distanceM:pose.ok?Math.round(pose.distanceM*1000)/1000:null,reproj:pose.ok?Math.round(pose.reprojectionErrorNorm*10000)/10000:null,reason:pose.ok?null:pose.reason});
           if(pose.ok&&nowMs-(tagPoseLoggedRef.current[detection.tagId]??-1e9)>=2000){tagPoseLoggedRef.current[detection.tagId]=nowMs;const r=(v:number)=>Math.round(v*1000)/1000;clientDiagnostics.info('XR_TAG_POSE',{tagId:detection.tagId,node:tagNodeForId(detection.tagId),x:r(pose.positionScan[0]),y:r(pose.positionScan[1]),z:r(pose.positionScan[2]),dist:r(pose.distanceM),reproj:Math.round(pose.reprojectionErrorNorm*10000)/10000,cam:detected.cameraPosition.map(r).join(','),pass:detected.pass??null,t:Math.round(detected.capturedAtMs)});}
           const observation: TagObservation | null = pose.ok ? {tagId:detection.tagId,positionScan:pose.positionScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward} : null;
-          if (!relockReset.current && !runtime.getState().originReset && !finishWithoutMerge.current) {
+          if (!resetAfterCapture && !finishWithoutMerge.current) {
             relockEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
+          }
+          if (keepTagPositions) {
             freshEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
           }
           if(observation!==null){
             stats.poses+=1;
-            tagObservationsRef.current.insert(observation);
+            if(keepTagPositions)tagObservationsRef.current.insert(observation);
             const displacement = spatialEvidence.current?.observe(observation);
             if (displacement !== undefined) clientDiagnostics.info('XR_TAG_SPATIAL_DISPLACEMENT', {tagId:detection.tagId,capturedAtMs:detected.capturedAtMs,displacement});
           }
-          else{stats.posesRejected+=1;tagObservationsRef.current.recordRejected();}
+          else{stats.posesRejected+=1;if(keepTagPositions)tagObservationsRef.current.recordRejected();}
         }
         logTagStats(nowMs);
         if(detected.detections.length===0)return true;
@@ -560,6 +569,9 @@ export function XrRuntimePanel({
           runtime.discardUnstableCapture();
           return true;
         }
+        // Continue must not rebuild its cleared observations, lock, or
+        // overlay. Fresh's pre-reset observations can still be finalized.
+        if (!keepTagPositions) return true;
         const rawFusion=fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3});
         const rawRelock = relockEvidence.current?.fuse() ?? null;
         const fresh = freshEvidence.current;
@@ -574,8 +586,8 @@ export function XrRuntimePanel({
             clientDiagnostics.info('XR_FRESH_RELOCK_READINESS', { status: readiness.status, heightMm: readiness.heightMm, suggested: readiness.suggestedTagIds, tags: fresh.report(temporal, readiness.tags.map(({ tagId }) => tagId)).map((tag) => ({ ...tag, diverseRetained: tagObservationsRef.current.retainedCountForTag(tag.id), diverseViews: fusion.byTagId[tag.id as keyof TagObservationFusion['byTagId']]?.independentViewCount ?? 0 })) });
           }
         }
-        const confirmedNow=confirmedTagIds(fusion);tagLiveRef.current.setConfirmed(confirmedNow);
-        const confirmedKey=`${confirmedNow.join(',')}|${frameJumpTagIds(rawFusion).join(',')}`;if(confirmedKey!==tagConfirmedKeyRef.current){tagConfirmedKeyRef.current=confirmedKey;setTagFusion(rawFusion);}
+        const confirmedNow=confirmedTagIds(fusion);tagLiveRef.current.setConfirmed(confirmedNow,excluded);
+        const confirmedKey=`${confirmedNow.join(',')}|${frameJumpTagIds(rawFusion).join(',')}|${[...excluded].join(',')}`;if(confirmedKey!==tagConfirmedKeyRef.current){tagConfirmedKeyRef.current=confirmedKey;setTagFusion(rawFusion);}
         return true;
       }).catch((reason)=>{
         if(!tagModeActiveRef.current||!ownsRequest())return false;                /* the rejection a stop causes is not a failure */
@@ -801,7 +813,7 @@ export function XrRuntimePanel({
       </dl></details>
     </section>
     <StructuralGuideOverlay runtime={runtime} runtimeState={runtimeState} interactionEnabled={running&&!manualMode} tagTracker={tagModeEnabled?tagLiveRef.current:null} onStatus={setGuideStatus} meshReadinessWanted={technicalOpen}/>
-    <LiveTagOverlay runtime={runtime} tracker={tagLiveRef.current} active={running&&tagModeEnabled} relock={continuing ? { known: relockBaseRef.current.map(({tagId}) => tagId), confirmed: heldRelock ? relockMarkers.confirmed : [], support: heldRelock ? relockMarkers.support : [] } : undefined}/>
+    <LiveTagOverlay runtime={runtime} tracker={tagLiveRef.current} active={running&&tagModeEnabled&&!runtimeState.originReset} relock={continuing ? { known: relockBaseRef.current.map(({tagId}) => tagId), confirmed: heldRelock ? relockMarkers.confirmed : [], support: heldRelock ? relockMarkers.support : [] } : undefined}/>
     <div className="xr-immersive-overlay" aria-live="polite">
       {running&&bleActive&&<BleRoughPlacementHud estimates={bleEstimates} pose={runtimeState.pose}/>}
       <div className="xr-overlay-card xr-overlay-card-compact">{/* developer figures (counts, motion, CPU) are in the log, not over the camera */}

@@ -1,4 +1,4 @@
-import { RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MAX_RMS_MM, RELOCK_MIN_DISTANCE_TOLERANCE_MM, RELOCK_MIN_OBSERVATIONS, RELOCK_MIN_TRIANGLE_HEIGHT_MM, RELOCK_TAG_RECENCY_MS } from './continuationRelocalization';
+import { RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_DISTANCE_TOLERANCE_MM, RELOCK_MIN_OBSERVATIONS, RELOCK_MIN_TRIANGLE_HEIGHT_MM, RELOCK_TAG_RECENCY_MS } from './continuationRelocalization';
 import { TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM, triangleHeightMm } from './tagLayout';
 import { TAG_OBSERVATION_MIN_BASELINE_METERS, type TagObservation, type TagObservationFusion, type TagObservationVector3 } from './tagObservationFusion';
 
@@ -123,12 +123,15 @@ export class TagSpatialIntegrity {
     for (let i = 0; i < candidates.length; i++) for (let j = i + 1; j < candidates.length; j++) {
       for (let k = j + 1; k < candidates.length; k++) {
         const triple = [candidates[i], candidates[j], candidates[k]];
-        const shiftsMm = triple.map(({ displacement }) => Math.hypot(...displacement) * 1000);
-        if (shiftsMm.filter(shift => shift > RELOCK_MAX_RMS_MM).length < 2) continue;
         const [a, b, c] = triple;
         const result = triple.map(({ tagId, displacement }) => ({ tagId, displacement }));
-        const translates = shiftsMm.every(shift => shift > RELOCK_ADOPT_MAX_SHIFT_MM) &&
+        const translates = triple.every(({ displacement }) => Math.hypot(...displacement) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM) &&
           triple.every(x => triple.every(y => distance(x.displacement, y.displacement) <= AGREEMENT_M));
+        // A single moved sensor is not evidence of a common rotation. Judge
+        // movement against the two position estimates, not the relock RMS.
+        const rotates = triple.filter(({ displacement, baseline, centre }) =>
+          Math.hypot(...displacement) > baseline.uncertainty + centre.uncertainty).length >= 2;
+        if (!translates && !rotates) continue;
         if (translates && triple.every(x => atMs - x.time <= RELOCK_TAG_RECENCY_MS)) return result;
         if (![[a,b], [b,c], [c,a]].every(([x, y]) =>
           Math.abs(distance(x.baseline.position, y.baseline.position) - distance(x.centre.position, y.centre.position)) * 1000 <= RELOCK_MIN_DISTANCE_TOLERANCE_MM)) continue;

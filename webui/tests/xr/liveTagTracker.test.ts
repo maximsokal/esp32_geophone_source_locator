@@ -44,6 +44,17 @@ const projectWith = (camera: CameraPose) => (point: Vec3) => {
 const dist2 = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 describe('live tag tracker', () => {
+  it('withdraws stored confirmation while a tag is LOST', () => {
+    const tracker = new LiveTagTracker({ staleMs: 100 });
+    tracker.ingest(input(cameraAt(5), 1));
+    tracker.setConfirmed([2]);
+    tracker.tick(200);
+    tracker.setConfirmed([], new Set([2]));
+    expect(tracker.states()[0]).toMatchObject({ status: 'LOST', statusBeforeLost: 'POSE_ESTIMATED' });
+    tracker.ingest(input(cameraAt(5), 201));
+    expect(tracker.states()[0]).toMatchObject({ status: 'POSE_ESTIMATED', statusBeforeLost: 'POSE_ESTIMATED' });
+    expect(liveTagOverlayQuads(tracker.states(), projectWith(cameraAt(5)))[0].style).toBe('provisional');
+  });
   it('anchors the tag square in the world at the true corners, in tag-plane order', () => {
     const tracker = new LiveTagTracker();
     expect(tracker.ingest(input(cameraAt(20), 100))).toBe(true);

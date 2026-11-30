@@ -22,6 +22,7 @@ export interface LiveTagState {
   status: LiveTagStatus;
   /** Status before LOST, restored when the tag is decoded again. */
   statusBeforeLost: Exclude<LiveTagStatus, 'LOST'>;
+  spatiallyExcluded: boolean;
   lastSeenMs: number;
   detectionCount: number;
   poseCount: number;
@@ -81,6 +82,7 @@ export class LiveTagTracker {
   private readonly tags = new Map<number, LiveTagState>();
   private readonly pendingJump = new Map<number, number>();
   private confirmed = new Set<number>();
+  private excluded: ReadonlySet<number> = new Set();
   outliersRejected = 0;
 
   constructor(options: LiveTagTrackerOptions = {}) {
@@ -88,19 +90,25 @@ export class LiveTagTracker {
   }
 
   reset(): void {
-    this.tags.clear(); this.pendingJump.clear(); this.confirmed = new Set(); this.outliersRejected = 0;
+    this.tags.clear(); this.pendingJump.clear(); this.confirmed = new Set(); this.excluded = new Set(); this.outliersRejected = 0;
   }
 
-  /** Tag ids the multi-view fusion has confirmed. */
-  setConfirmed(ids: readonly number[]): void {
+  /** Replace live eligibility without waiting for another sighting. */
+  setConfirmed(ids: readonly number[], excluded: ReadonlySet<number> = new Set()): void {
     this.confirmed = new Set(ids);
+    this.excluded = excluded;
     for (const state of this.tags.values()) {
-      if (state.status === 'LOST') {
-        if (this.confirmed.has(state.tagId) && state.cornersWorld !== null) state.statusBeforeLost = 'CONFIRMED_3D';
-        continue;
-      }
-      if (this.confirmed.has(state.tagId) && state.cornersWorld !== null) { state.status = 'CONFIRMED_3D'; state.statusBeforeLost = 'CONFIRMED_3D'; }
+      this.updateStatus(state);
     }
+  }
+
+  isSpatiallyExcluded(tagId: number): boolean { return this.excluded.has(tagId); }
+
+  private updateStatus(state: LiveTagState): void {
+    state.spatiallyExcluded = this.isSpatiallyExcluded(state.tagId);
+    state.statusBeforeLost = state.cornersWorld === null ? 'DETECTED_2D'
+      : this.confirmed.has(state.tagId) && !state.spatiallyExcluded ? 'CONFIRMED_3D' : 'POSE_ESTIMATED';
+    if (state.status !== 'LOST') state.status = state.statusBeforeLost;
   }
 
   /** Returns true when the tag was seen for the first time in this session. */
@@ -110,7 +118,7 @@ export class LiveTagTracker {
     const first = state === undefined;
     if (state === undefined) {
       state = {
-        tagId, node: tagNodeForId(tagId), status: 'DETECTED_2D', statusBeforeLost: 'DETECTED_2D', lastSeenMs: capturedAtMs, detectionCount: 0, poseCount: 0,
+        tagId, node: tagNodeForId(tagId), status: 'DETECTED_2D', statusBeforeLost: 'DETECTED_2D', spatiallyExcluded: false, lastSeenMs: capturedAtMs, detectionCount: 0, poseCount: 0,
         corners2d: corners, cornersWorld: null, distanceM: null, lastReprojectionError: null,
       };
       this.tags.set(tagId, state);
@@ -126,10 +134,8 @@ export class LiveTagTracker {
         pose.distanceM >= this.options.minDistanceM && pose.distanceM <= this.options.maxDistanceM;
       if (plausible) this.anchor(state, tagWorldCorners(pose.positionScan, pose.rotationScan, sizeM));
     }
-    const base: Exclude<LiveTagStatus, 'LOST'> = this.confirmed.has(tagId) && state.cornersWorld !== null ? 'CONFIRMED_3D'
-      : state.cornersWorld !== null ? 'POSE_ESTIMATED' : 'DETECTED_2D';
-    state.statusBeforeLost = base;
-    state.status = base;
+    state.status = state.statusBeforeLost;
+    this.updateStatus(state);
     return first;
   }
 
@@ -191,7 +197,7 @@ export function liveTagOverlayQuads(states: readonly LiveTagState[], project: Pr
       points = state.corners2d.map(([u, v]) => [u, v] as [number, number]);
     }
     if (points === null) continue;
-    const style: OverlayStyle = state.status === 'LOST' ? 'lost' : state.status === 'CONFIRMED_3D' ? 'confirmed'
+    const style: OverlayStyle = state.status === 'LOST' ? 'lost' : state.spatiallyExcluded ? 'provisional' : state.status === 'CONFIRMED_3D' ? 'confirmed'
       : state.cornersWorld !== null ? 'anchored' : 'provisional';
     quads.push({ tagId: state.tagId, node: state.node, style, points });
   }

@@ -134,3 +134,18 @@ it.each(['normal', 'thin', 'rotation', 'translation', 'combined'] as const)(
     }
   },
 );
+
+it('detects a compact 0.1 rad turn below 20 mm per marker', () => {
+  const before = [[0.18, 0, 0], [-0.09, 0.15588457268119896, 0], [-0.09, -0.15588457268119896, 0]];
+  const angle = 0.1;
+  const evidence = new TagSpatialIntegrity();
+  for (let frame = 1; frame <= 5; frame++) {
+    for (const [tagId, [x, y, z]] of before.entries()) {
+      const positionScan: [number, number, number] = frame <= 3 ? [x, y, z]
+        : [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z];
+      evidence.observe({ tagId, capturedAtMs: frame, positionScan });
+    }
+    if (frame < 5) expect(evidence.commonShift(frame)).toBeNull();
+  }
+  expect(evidence.commonShift(5)?.map(({tagId}) => tagId)).toEqual([0, 1, 2]);
+});

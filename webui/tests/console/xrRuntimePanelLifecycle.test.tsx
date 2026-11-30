@@ -57,7 +57,7 @@ vi.mock('../../src/xr/fiducial/tagDetector.worker.ts?worker&inline',()=>({defaul
 }}));
 vi.mock('../../src/xr/fiducial/tagPose',async(importOriginal)=>{
   const original=await importOriginal<typeof import('../../src/xr/fiducial/tagPose')>();
-  return{...original,estimateTagPose:(input:any)=>({ok:true,positionScan:[Number(input.corners[0][0]),2,3+Number(input.corners[0][1])],capturedAtMs:input.capturedAtMs,cameraPosition:input.cameraPosition,cameraForward:input.cameraForward})};
+  return{...original,estimateTagPose:(input:any)=>({ok:true,positionScan:[Number(input.corners[0][0]),2,3+Number(input.corners[0][1])],rotationScan:[1,0,0,0,1,0,0,0,1],distanceM:1,reprojectionErrorNorm:0,capturedAtMs:input.capturedAtMs,cameraPosition:input.cameraPosition,cameraForward:input.cameraForward})};
 });
 vi.mock('../../src/xr/fiducial/registrationArtifact',async(importOriginal)=>{
   const original=await importOriginal<typeof import('../../src/xr/fiducial/registrationArtifact')>();
@@ -75,6 +75,7 @@ import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
 import { RelockObservations } from '../../src/xr/fiducial/relockObservations';
 import * as relocalization from '../../src/xr/fiducial/continuationRelocalization';
+import * as tagPose from '../../src/xr/fiducial/tagPose';
 import { deferred, FakeXrSession } from '../xr/support/xrFakes';
 import { ScanLaunch } from '../../src/xr/scanLaunch';
 import { WebXrRuntime, type XrSessionLike } from '../../src/xr/webxrRuntime';
@@ -861,6 +862,75 @@ describe('tag-locked Continue (issue #45)',()=>{
     }
   }
 
+  it.each([['fresh',false],['fresh',true],['continue',false],['continue',true]] as const)('%s verifies a pending pre-reset frame (shift=%s)', async (intent,shifted)=>{
+    const ready=vi.fn();
+    const anchors=vi.fn();
+    const callbacks={onPointCloudReady:ready,onTagAnchors:anchors};
+    const renderer=await mountPanel(intent==='continue' ? props(callbacks) : callbacks);
+    const runtime=panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker=panelHarness.workers[0];
+    await observeGroup(runtime,worker,TAGS,100,5,0,true);
+    if(intent==='continue') expect(hint(renderer,'aligned')).toHaveLength(1);
+    if(shifted) await observeGroup(runtime,worker,TAGS,1000,1,0.46);
+    const estimate=vi.spyOn(tagPose,'estimateTagPose');
+    const captured=tagFrame(1001);
+    captured.projectionMatrix[0]=2;
+    captured.worldFromView[12]=0.3;
+    runtime.emitTagFrame(captured);
+    captured.projectionMatrix[0]=4;
+    captured.worldFromView[12]=0.9;
+    const request=worker.messages.filter((item:any)=>item.type==='detect').at(-1);
+    await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
+    const resetOverlayCalls=runtime.overlayCalls.length;
+    expect(renderer.root.findByType(LiveTagOverlay).props.active).toBe(false);
+    await act(async()=>{
+      if(shifted) finish(renderer).props.onClick();
+      const dx=shifted ? 0.46 : 0;
+      worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections:TAGS.map(({tagId,x,z})=>({
+        tagId,corners:[[x+dx,z],[x+dx+1,z],[x+dx+1,z+1],[x+dx,z+1]],hammingDistance:0,
+      }))});
+      await settleReact();
+      if(!shifted) {
+        runtime.emitTagFrame(tagFrame(1002));
+        expect(worker.messages.filter((item:any)=>item.type==='detect').at(-1)).toBe(request);
+        finish(renderer).props.onClick();
+        await settleReact();
+      }
+    });
+    const published=ready.mock.calls.some(([cloud])=>cloud!==null);
+    expect(published).toBe(!shifted);
+    expect(runtime.discardUnstableCapture).toHaveBeenCalledTimes(shifted ? 1 : 0);
+    expect(runtime.overlayCalls.slice(resetOverlayCalls).filter(Boolean)).toEqual([]);
+    const processed=estimate.mock.calls.filter(([input])=>input.capturedAtMs===1001);
+    expect(processed).toHaveLength(3);
+    expect(processed[0][0].projectionMatrix[0]).toBe(2);
+    expect(processed[0][0].worldFromView[12]).toBeCloseTo(0.3);
+    if(intent==='continue'&&!shifted) {
+      expect(ready.mock.lastCall?.[1]).toMatchObject({relockTransform:null,relock:{reason:'origin_reset'}});
+      expect(anchors).toHaveBeenLastCalledWith([]);
+    }
+    estimate.mockRestore();
+  });
+  it('Fresh revokes confirmation as soon as spatial evidence excludes a marker',async()=>{
+    const anchors=vi.fn();
+    const renderer=await mountPanel({onTagAnchors:anchors});
+    const runtime=panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker=panelHarness.workers[0];
+    await observeGroup(runtime,worker,TAGS,100,5,0,true);
+    const tracker=renderer.root.findByType(LiveTagOverlay).props.tracker;
+    const g2=()=>tracker.states().find(({tagId}: {tagId:number})=>tagId===2);
+    expect(g2().status).toBe('CONFIRMED_3D');
+    await observeGroup(runtime,worker,[TAGS[2]],1000,2,0.12,true);
+    await observeGroup(runtime,worker,[TAGS[0]],1200,1,0,true);
+    const liveStatus=g2().status;
+    await act(async()=>{finish(renderer).props.onClick();await settleReact();});
+    const excluded=anchors.mock.lastCall?.[1];
+    expect(excluded).toEqual([2]);
+    expect(liveStatus).toBe('POSE_ESTIMATED');
+  });
+
   it('excludes a moved support from the relock fit and invalidates any transform that used it', async () => {
     const fit = vi.spyOn(relocalization, 'evaluateRelock');
     const { renderer, runtime, worker } = await startContinue();
@@ -1378,7 +1448,7 @@ describe('Finish evidence boundary (#45)', () => {
     expect(stop).toHaveBeenCalledTimes(ending === 'complete' ? 1 : 0);
     expect(ready.mock.calls.filter(([cloud]) => cloud !== null)).toHaveLength(ending === 'complete' ? 1 : 0);
   });
-  it('ignores an old detector failure after a new capture generation starts', async () => {
+  it.each(['result','error'])('ignores an old detector %s after a new capture generation starts', async kind => {
     const ready = vi.fn();
     const renderer = await mountPanel({onPointCloudReady: ready});
     const runtime = panelHarness.runtimes[0];
@@ -1389,8 +1459,9 @@ describe('Finish evidence boundary (#45)', () => {
     await startGeometry(runtime);
     const worker = panelHarness.workers.at(-1);
     await act(async () => {
-      obsolete.emit('error',{});
       runtime.emitTagFrame(tagFrame(1));
+      if(kind==='error') obsolete.emit('error',{});
+      else emitTagDetection(obsolete,{tagId:4,positionX:9});
       emitTagDetection(worker);
       await settleReact();
       renderer.root.findByProps({className:'xr-finish-button'}).props.onClick();
@@ -1398,6 +1469,7 @@ describe('Finish evidence boundary (#45)', () => {
     });
     expect(ready.mock.calls.filter(([cloud])=>cloud!==null)).toHaveLength(1);
     expect(runtime.discardUnstableCapture).not.toHaveBeenCalled();
+    expect(renderer.root.findByType(LiveTagOverlay).props.tracker.states().map(({tagId}:{tagId:number})=>tagId)).toEqual([0]);
   });
   it.each(['pending timeout','worker error during Finish','settled worker error','no request','settled valid result','recovered with newer frame'])('records Finish outcome for %s', async mode => {
     vi.useFakeTimers();

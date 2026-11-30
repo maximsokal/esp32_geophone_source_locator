@@ -46,7 +46,9 @@ export function LiveTagOverlay({ runtime, tracker, active, relock }: Props) {
 
   if (!active || quads.length === 0) return null;
   const visible = quads.map((quad) => {
-    if (relock === undefined || quad.style === 'lost') return quad;
+    if (quad.style === 'lost') return quad;
+    if (tracker.isSpatiallyExcluded(quad.tagId)) return { ...quad, style: 'provisional' as const };
+    if (relock === undefined) return quad;
     const style: MarkerStyle = relock.support.includes(quad.tagId) ? 'confirmed'
       : relock.confirmed.includes(quad.tagId) ? 'anchored'
         : relock.known.includes(quad.tagId) ? 'provisional' : 'new';

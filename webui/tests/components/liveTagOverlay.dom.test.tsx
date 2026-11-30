@@ -69,6 +69,26 @@ describe('LiveTagOverlay', () => {
     await waitFor(() => expect(polygon(container, 2)!.getAttribute('data-style')).toBe('lost'));
   });
 
+  it('turns a spatially excluded Fresh marker yellow until it is readmitted', async () => {
+    const tracker = new LiveTagTracker({ staleMs: 100 });
+    const { runtime } = fakeRuntime();
+    anchored(tracker);
+    tracker.setConfirmed([2]);
+    const { container } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active />);
+    await waitFor(() => expect(polygon(container, 2)?.getAttribute('data-style')).toBe('confirmed'));
+    tracker.setConfirmed([], new Set([2]));
+    await waitFor(() => expect(polygon(container, 2)?.getAttribute('stroke')).toBe('#f3b84b'));
+    expect(container.querySelector('[data-tag-label="G2"]')?.textContent).toBe('G2');
+    tracker.tick(200);
+    expect(tracker.states()[0]).toMatchObject({status:'LOST',statusBeforeLost:'POSE_ESTIMATED'});
+    await waitFor(() => expect(polygon(container, 2)?.getAttribute('data-style')).toBe('lost'));
+    anchored(tracker);
+    await waitFor(() => expect(polygon(container, 2)?.getAttribute('data-style')).toBe('provisional'));
+    expect(container.querySelector('[data-tag-label="G2"]')?.textContent).toBe('G2');
+    tracker.setConfirmed([2]);
+    await waitFor(() => expect(polygon(container, 2)?.getAttribute('data-style')).toBe('confirmed'));
+  });
+
   it('omits a tag whose corner is behind the camera and draws nothing while inactive', async () => {
     const tracker = new LiveTagTracker();
     const { camera, runtime } = fakeRuntime();
