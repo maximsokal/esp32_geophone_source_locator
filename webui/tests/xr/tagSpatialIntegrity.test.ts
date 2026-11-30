@@ -147,5 +147,19 @@ it('detects a compact 0.1 rad turn below 20 mm per marker', () => {
     }
     if (frame < 5) expect(evidence.commonShift(frame)).toBeNull();
   }
-  expect(evidence.commonShift(5)?.map(({tagId}) => tagId)).toEqual([0, 1, 2]);
+  const reports: unknown[] = [];
+  expect(evidence.commonShift(5, (_shift, report) => reports.push(report))?.map(({tagId}) => tagId)).toEqual([0, 1, 2]);
+  expect(reports).toEqual([expect.objectContaining({
+    kind: 'rotation',
+    triangleHeightsM: [expect.closeTo(0.27, 8), expect.closeTo(0.27, 8)],
+    witnesses: [0, 1, 2].map(tagId => expect.objectContaining({
+      tagId, ageMs: 0,
+      baseline: expect.objectContaining({firstCaptureMs: 1, lastCaptureMs: 3, sampleCount: 3, uncertainty: 0.003}),
+      centre: expect.objectContaining({firstCaptureMs: 4, lastCaptureMs: 5, sampleCount: 2, uncertainty: 0.003}),
+    })),
+    rotation: expect.objectContaining({
+      feature: 'edge', weights: [-1, 1, 0], angleRad: expect.closeTo(0.1, 8),
+      lowerBoundRad: expect.closeTo(0.0615076, 6), uncertaintyM: [0.006, 0.006],
+    }),
+  })]);
 });

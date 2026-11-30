@@ -1074,6 +1074,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(points.mock.calls).toEqual([[null]]);
     expect(renderer.root.findAllByProps({role:'alert'}).map(textOf)).toContain(translate('en','xr.capture.spatial_shift'));
     expect(warn).toHaveBeenCalledWith('XR_COMMON_SPATIAL_SHIFT',expect.objectContaining({
+      evidence:expect.objectContaining({kind:'translation',witnesses:expect.arrayContaining([expect.objectContaining({tagId:0,ageMs:0})])}),
       shift:TAGS.map(({tagId})=>({tagId,displacement:[expect.closeTo(0.12,8),expect.closeTo(0,8),expect.closeTo(0,8)]})),
     }));
     warn.mockRestore();

@@ -560,12 +560,14 @@ export function XrRuntimePanel({
         }
         logTagStats(nowMs);
         if(detected.detections.length===0)return true;
-        const shift = spatialEvidence.current?.commonShift(detected.capturedAtMs) ?? null;
         const phase = runtime.getState().phase;
-        if (shift !== null && (phase === 'running' || phase === 'stopping')) {
+        const shift = phase === 'running' || phase === 'stopping'
+          ? spatialEvidence.current?.commonShift(detected.capturedAtMs, (shift, evidence) => {
+            clientDiagnostics.warn('XR_COMMON_SPATIAL_SHIFT', { generation:request.generation, capturedAtMs:detected.capturedAtMs, shift, evidence });
+          }) ?? null : null;
+        if (shift !== null) {
           spatialRejected.current = true;
           setCaptureRejected('xr.capture.spatial_shift');
-          clientDiagnostics.warn('XR_COMMON_SPATIAL_SHIFT', { generation:runtime.getLifecycleGeneration(), capturedAtMs:detected.capturedAtMs, shift });
           runtime.discardUnstableCapture();
           return true;
         }

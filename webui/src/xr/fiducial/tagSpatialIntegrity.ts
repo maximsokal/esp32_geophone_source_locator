@@ -11,14 +11,36 @@ type Vec3 = TagObservationVector3;
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 interface Centre {
+  /** Coordinates and uncertainty in metres, in the captured scan frame. */
   position: Vec3;
   uncertainty: number;
+  sampleRadiusM: number;
+  sampleCount: number;
+  firstCaptureMs: number;
+  lastCaptureMs: number;
+}
+
+interface RotationWitness {
+  feature: 'edge' | 'altitude';
+  weights: readonly number[];
+  angleRad: number;
+  lowerBoundRad: number;
+  lengthsM: readonly [number, number];
+  uncertaintyM: readonly [number, number];
+}
+
+interface SpatialVetoEvidence {
+  kind: 'translation' | 'rotation';
+  witnesses: readonly { tagId: number; ageMs: number; baseline: Centre; centre: Centre }[];
+  triangleHeightsM: readonly [number, number];
+  sides: readonly { tagIds: readonly [number, number]; beforeM: number; afterM: number }[];
+  rotation?: RotationWitness;
 }
 
 /** The turn of any corresponding vector is a lower bound on the rigid turn.
  * Zero-sum weights cancel translation. Length and coordinate uncertainty give
  * the direction-error cone, including on a thin triangle's short altitude. */
-function observedTurn(before: readonly Centre[], after: readonly Centre[], weights: readonly number[]): number {
+function observedTurn(before: readonly Centre[], after: readonly Centre[], weights: readonly number[], feature: RotationWitness['feature']): RotationWitness | null {
   const vector = (points: readonly Centre[]) => [0, 1, 2].map(axis =>
     points.reduce((sum, point, index) => sum + point.position[axis] * weights[index], 0)) as [number, number, number];
   const radius = (points: readonly Centre[]) => points.reduce((sum, point, index) =>
@@ -26,12 +48,15 @@ function observedTurn(before: readonly Centre[], after: readonly Centre[], weigh
   const a = vector(before), b = vector(after);
   const lengthA = Math.hypot(...a), lengthB = Math.hypot(...b);
   const errorA = radius(before), errorB = radius(after);
-  if (lengthA <= errorA || lengthB <= errorB) return 0;
-  const angle = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (lengthA * lengthB))));
-  return angle - Math.asin(errorA / lengthA) - Math.asin(errorB / lengthB);
+  if (lengthA <= errorA || lengthB <= errorB) return null;
+  const angleRad = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (lengthA * lengthB))));
+  const lowerBoundRad = angleRad - Math.asin(errorA / lengthA) - Math.asin(errorB / lengthB);
+  return lowerBoundRad > RELOCK_ADOPT_MAX_TURN_RAD
+    ? { feature, weights, angleRad, lowerBoundRad, lengthsM: [lengthA, lengthB], uncertaintyM: [errorA, errorB] }
+    : null;
 }
 
-function observableRotation(before: readonly Centre[], after: readonly Centre[]): boolean {
+function observableRotation(before: readonly Centre[], after: readonly Centre[]): RotationWitness | null {
   const sides = [
     { start: 0, end: 1, opposite: 2 },
     { start: 1, end: 2, opposite: 0 },
@@ -42,16 +67,18 @@ function observableRotation(before: readonly Centre[], after: readonly Centre[])
     const weights = [0, 0, 0];
     weights[start] = -1;
     weights[end] = 1;
-    if (observedTurn(before, after, weights) > RELOCK_ADOPT_MAX_TURN_RAD) return true;
+    const turnOnEdge = observedTurn(before, after, weights, 'edge');
+    if (turnOnEdge !== null) return turnOnEdge;
     // Use the same affine combination in both captures so the altitude
     // vector rotates with the triangle and preserves the uncertainty bound.
     const t = dot(subtract(before[opposite].position, before[start].position), edge) / dot(edge, edge);
     weights[start] = t - 1;
     weights[end] = -t;
     weights[opposite] = 1;
-    if (observedTurn(before, after, weights) > RELOCK_ADOPT_MAX_TURN_RAD) return true;
+    const turnOnAltitude = observedTurn(before, after, weights, 'altitude');
+    if (turnOnAltitude !== null) return turnOnAltitude;
   }
-  return false;
+  return null;
 }
 
 export function spatiallyAllowedFusion(fusion: TagObservationFusion, excluded: ReadonlySet<number>): TagObservationFusion {
@@ -64,7 +91,7 @@ export function spatiallyAllowedFusion(fusion: TagObservationFusion, excluded: R
 
 interface TagTrack {
   lastMs: number;
-  samples: { position: Vec3; camera?: Vec3 }[];
+  samples: { position: Vec3; camera?: Vec3; capturedAtMs: number }[];
   baseline: Centre | null;
   centre: Centre | null;
   displaced: boolean;
@@ -83,7 +110,7 @@ export class TagSpatialIntegrity {
     if (capturedAtMs - track.lastMs > RELOCK_TAG_RECENCY_MS) track.samples = [];
     track.lastMs = capturedAtMs;
     track.centre = null;
-    track.samples.push({ position: positionScan, camera: observation.cameraPosition });
+    track.samples.push({ position: positionScan, camera: observation.cameraPosition, capturedAtMs });
     if (track.samples.length > RELOCK_MIN_OBSERVATIONS) track.samples.shift();
     this.tags.set(tagId, track);
     // Moving the baseline requires full initial support. A displacement needs two
@@ -93,8 +120,11 @@ export class TagSpatialIntegrity {
         !samples.every((a) => samples.every((b) => distance(a.position, b.position) <= AGREEMENT_M))) return;
     const centre = [0, 1, 2].map((axis) => samples.reduce((sum, point) => sum + point.position[axis], 0) /
       samples.length) as [number, number, number];
-    track.centre = { position: centre, uncertainty: Math.max(POSITION_UNCERTAINTY_FLOOR_M,
-      ...samples.map(sample => distance(sample.position, centre))) };
+    const sampleRadiusM = Math.max(...samples.map(sample => distance(sample.position, centre)));
+    track.centre = {
+      position: centre, uncertainty: Math.max(POSITION_UNCERTAINTY_FLOOR_M, sampleRadiusM),
+      sampleRadiusM, sampleCount: samples.length, firstCaptureMs: samples[0].capturedAtMs, lastCaptureMs: capturedAtMs,
+    };
     track.baseline ??= track.centre;
     const baseline = track.baseline.position;
     if (track.displaced && track.samples.length >= RELOCK_MIN_OBSERVATIONS &&
@@ -114,7 +144,7 @@ export class TagSpatialIntegrity {
 
   excludedTagIds(): number[] { return [...this.tags.keys()].filter(id => this.isDisplaced(id)).sort(); }
 
-  commonShift(atMs: number) {
+  commonShift(atMs: number, onVeto?: (shift: { tagId: number; displacement: Vec3 }[], evidence: SpatialVetoEvidence) => void) {
     // Old witnesses can veto a scan, never seed registration. Their last
     // locally corroborated centres must pass the same rigid triangle check.
     const candidates = [...this.tags].flatMap(([tagId, track]) => track.centre === null || track.baseline === null ||
@@ -132,16 +162,33 @@ export class TagSpatialIntegrity {
         const rotates = triple.filter(({ displacement, baseline, centre }) =>
           Math.hypot(...displacement) > baseline.uncertainty + centre.uncertainty).length >= 2;
         if (!translates && !rotates) continue;
-        if (translates && triple.every(x => atMs - x.time <= RELOCK_TAG_RECENCY_MS)) return result;
-        if (![[a,b], [b,c], [c,a]].every(([x, y]) =>
+        const pairs = [[a,b], [b,c], [c,a]];
+        const triangleHeights = (): [number, number] => [
+          triangleHeightMm(a.baseline.position, b.baseline.position, c.baseline.position),
+          triangleHeightMm(a.centre.position, b.centre.position, c.centre.position),
+        ];
+        const report = (triangleHeightsM: readonly [number, number], rotation?: RotationWitness) => {
+          onVeto?.(result, {
+            kind: rotation === undefined ? 'translation' : 'rotation',
+            witnesses: triple.map(({ tagId, time, baseline, centre }) => ({ tagId, ageMs: atMs - time, baseline, centre })),
+            triangleHeightsM,
+            sides: pairs.map(([x, y]) => ({
+              tagIds: [x.tagId, y.tagId],
+              beforeM: distance(x.baseline.position, y.baseline.position),
+              afterM: distance(x.centre.position, y.centre.position),
+            })),
+            rotation,
+          });
+          return result;
+        };
+        if (translates && triple.every(x => atMs - x.time <= RELOCK_TAG_RECENCY_MS)) return report(triangleHeights());
+        if (!pairs.every(([x, y]) =>
           Math.abs(distance(x.baseline.position, y.baseline.position) - distance(x.centre.position, y.centre.position)) * 1000 <= RELOCK_MIN_DISTANCE_TOLERANCE_MM)) continue;
-        if (translates) return result;
-        const before = triple.map(x => x.baseline);
-        const after = triple.map(x => x.centre);
-        const [p, q, r] = before.map(point => point.position);
-        const [u, v, w] = after.map(point => point.position);
-        if (Math.min(triangleHeightMm(p, q, r), triangleHeightMm(u, v, w)) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
-        if (observableRotation(before, after)) return result;
+        const heights = triangleHeights();
+        if (translates) return report(heights);
+        if (Math.min(...heights) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
+        const rotation = observableRotation(triple.map(x => x.baseline), triple.map(x => x.centre));
+        if (rotation !== null) return report(heights, rotation);
       }
     }
     return null;
