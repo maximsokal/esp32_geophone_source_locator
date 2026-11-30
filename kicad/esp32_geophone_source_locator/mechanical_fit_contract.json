@@ -831,7 +831,7 @@
     "assumedLidBottomZMm": 44,
     "nominalGeophoneTopZMm": 35.3,
     "nominalGeophoneToLidGapMm": 8.7,
-    "status": "open base with candidate RJ45 aperture; electronics lifted 4 mm; geophone unchanged; actual mounting, lid, wiring and plug fit unverified",
+    "status": "open base with candidate RJ45 aperture; geophone top resistor included; actual mounting, lid, wiring and plug fit unverified",
     "electronicsLiftMm": 4,
     "positionDeltasMm": {
       "J6": [
@@ -843,8 +843,8 @@
         3.25
       ],
       "R14": [
-        0.6,
-        3.25
+        -33.31,
+        26.2
       ],
       "R11": [
         0.1,
@@ -935,7 +935,314 @@
       "minimumCornerWebMm": 2.5,
       "status": "candidate modeled opening only; actual plug dimensions and case strength unverified"
     },
-    "reviewedAgainst": "8dc3c5046de05e4a01e6970ba0620f228642cdb1"
+    "reviewedAgainst": "8dc3c5046de05e4a01e6970ba0620f228642cdb1",
+    "supports": {
+      "model": "3dmodels/mechanical/REMOTE_supports_guides_candidate.step",
+      "baseZMm": 2,
+      "points": [
+        {
+          "ref": "U301",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            -3,
+            -5
+          ],
+          "centerMm": [
+            86,
+            303.8375
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U301",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            -3,
+            5
+          ],
+          "centerMm": [
+            96,
+            303.8375
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U301",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            3,
+            -5
+          ],
+          "centerMm": [
+            86,
+            309.8375
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U301",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            3,
+            5
+          ],
+          "centerMm": [
+            96,
+            309.8375
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "J6",
+          "kind": "underside_pad",
+          "model": "RJ45_single_candidate",
+          "localCenterMm": [
+            -4,
+            -5
+          ],
+          "centerMm": [
+            109,
+            284.015
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "J6",
+          "kind": "underside_pad",
+          "model": "RJ45_single_candidate",
+          "localCenterMm": [
+            -4,
+            5
+          ],
+          "centerMm": [
+            109,
+            274.015
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "J6",
+          "kind": "underside_pad",
+          "model": "RJ45_single_candidate",
+          "localCenterMm": [
+            4,
+            -5
+          ],
+          "centerMm": [
+            117,
+            284.015
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "J6",
+          "kind": "underside_pad",
+          "model": "RJ45_single_candidate",
+          "localCenterMm": [
+            4,
+            5
+          ],
+          "centerMm": [
+            117,
+            274.015
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U18",
+          "kind": "underside_pad",
+          "model": "GY_BMI160",
+          "localCenterMm": [
+            -2,
+            -3
+          ],
+          "centerMm": [
+            81.9,
+            289.88
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U18",
+          "kind": "underside_pad",
+          "model": "GY_BMI160",
+          "localCenterMm": [
+            -2,
+            3
+          ],
+          "centerMm": [
+            81.9,
+            283.88
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U18",
+          "kind": "underside_pad",
+          "model": "GY_BMI160",
+          "localCenterMm": [
+            2,
+            -3
+          ],
+          "centerMm": [
+            85.9,
+            289.88
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U18",
+          "kind": "underside_pad",
+          "model": "GY_BMI160",
+          "localCenterMm": [
+            2,
+            3
+          ],
+          "centerMm": [
+            85.9,
+            283.88
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U120",
+          "kind": "underside_pad",
+          "model": "BMP280_GY6_candidate",
+          "localCenterMm": [
+            -2.3,
+            0.5
+          ],
+          "centerMm": [
+            55.7,
+            283.13
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        },
+        {
+          "ref": "U120",
+          "kind": "underside_pad",
+          "model": "BMP280_GY6_candidate",
+          "localCenterMm": [
+            2.3,
+            0.5
+          ],
+          "centerMm": [
+            60.3,
+            283.13
+          ],
+          "halfWidthMm": 0.75,
+          "seatZMm": 6,
+          "baseZMm": 2
+        }
+      ],
+      "caseRelativeOriginMm": [
+        0,
+        0
+      ],
+      "guide": {
+        "owner": "GEO1",
+        "localCenterMm": [
+          -24.3,
+          -11.2
+        ],
+        "innerRadiusMm": 13.1,
+        "outerRadiusMm": 14.3,
+        "halfAngleDeg": 8,
+        "minimumRadialGapMm": 0.272511701,
+        "baseZMm": 2,
+        "heightMm": 5,
+        "segmentCount": 4,
+        "status": "noncontact lateral guides only; no axial clamp or ground coupling proof"
+      },
+      "status": "four identical candidate assemblies; no positive retention, wiring or RF validation"
+    },
+    "geophoneResistor": {
+      "source": "User-confirmed top-soldered resistor; remote_sensor_node.kicad_sch R14 = 270 ohm across GEO_P/GEO_N; physical package not measured",
+      "canonicalRef": "R14",
+      "canonicalOwner": "GEO1",
+      "valueOhm": 270,
+      "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+      "modelOffsetZMm": 38.1,
+      "leadPitchMm": 7.62,
+      "leadRadiusMm": 0.3,
+      "modelLeadBottomZMm": -3,
+      "modelTopZMm": 2.5,
+      "terminalTopZMm": 35.3,
+      "terminalBottomZMm": 33.7,
+      "terminalAbsXRangeMm": [
+        3.5,
+        6.5
+      ],
+      "terminalHalfWidthYMm": 1.05,
+      "nominalLeadEngagementMm": 0.2,
+      "nominalAssemblyTopZMm": 40.6,
+      "nominalAssemblyToLidGapMm": 3.4,
+      "pairs": [
+        {
+          "resistorRef": "R14",
+          "geophoneRef": "GEO1",
+          "positionMm": [
+            59.39,
+            303.58
+          ]
+        },
+        {
+          "resistorRef": "R2014",
+          "geophoneRef": "GEO2001",
+          "positionMm": [
+            224.39,
+            303.58
+          ]
+        },
+        {
+          "resistorRef": "R3014",
+          "geophoneRef": "GEO3001",
+          "positionMm": [
+            59.39,
+            400.44
+          ]
+        },
+        {
+          "resistorRef": "R4014",
+          "geophoneRef": "GEO4001",
+          "positionMm": [
+            224.39,
+            400.44
+          ]
+        }
+      ],
+      "status": "mechanical candidate only; actual resistor size, bent leads, solder and wire clearance unverified"
+    }
   },
   "connectorAccess": [
     {
@@ -1116,7 +1423,9 @@
     "MAIN perimeter layout retains transitional U303; final A1 microSD access and internal USB link unverified",
     "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification",
     "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified",
-    "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified"
+    "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified",
+    "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified",
+    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -2246,6 +2555,146 @@
         "AE5001"
       ],
       "status": "support study only; no actual base, restraint, screw thread, copper clearance, solder tails or manufacturing acceptance"
+    },
+    "auxiliarySupports": {
+      "model": "3dmodels/mechanical/MAIN_auxiliary_supports_candidate.step",
+      "ref": "SUPPORTS_MAIN_AUX",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "baseZMm": -4,
+      "points": [
+        {
+          "ref": "U307",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            -3,
+            -5
+          ],
+          "centerMm": [
+            155,
+            107.4575
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "U307",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            -3,
+            5
+          ],
+          "centerMm": [
+            165,
+            107.4575
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "U307",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            3,
+            -5
+          ],
+          "centerMm": [
+            155,
+            113.4575
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "U307",
+          "kind": "underside_pad",
+          "model": "XIAO_nRF54L15",
+          "localCenterMm": [
+            3,
+            5
+          ],
+          "centerMm": [
+            165,
+            113.4575
+          ],
+          "halfWidthMm": 1.5,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "J2",
+          "kind": "underside_pad",
+          "model": "KLS12_108_1x4_candidate",
+          "localCenterMm": [
+            -23,
+            -5
+          ],
+          "centerMm": [
+            258.875,
+            36.635
+          ],
+          "halfWidthMm": 2,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "J2",
+          "kind": "underside_pad",
+          "model": "KLS12_108_1x4_candidate",
+          "localCenterMm": [
+            -23,
+            5
+          ],
+          "centerMm": [
+            258.875,
+            26.635
+          ],
+          "halfWidthMm": 2,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "J2",
+          "kind": "underside_pad",
+          "model": "KLS12_108_1x4_candidate",
+          "localCenterMm": [
+            23,
+            -5
+          ],
+          "centerMm": [
+            304.875,
+            36.635
+          ],
+          "halfWidthMm": 2,
+          "seatZMm": 0,
+          "baseZMm": -4
+        },
+        {
+          "ref": "J2",
+          "kind": "underside_pad",
+          "model": "KLS12_108_1x4_candidate",
+          "localCenterMm": [
+            23,
+            5
+          ],
+          "centerMm": [
+            304.875,
+            26.635
+          ],
+          "halfWidthMm": 2,
+          "seatZMm": 0,
+          "baseZMm": -4
+        }
+      ],
+      "status": "candidate support only, no positive retention or RF approval"
     }
   }
 }
