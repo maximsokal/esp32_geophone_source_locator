@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 185)
+        self.assertEqual(len(self.fps), 189)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -155,6 +155,8 @@ class RepositoryClearance(unittest.TestCase):
         lid = remote['lid']
         for i in range(1,5):
             cases[lid['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((lid['model'],(0,0,0),(1,1,1),(0,0,0)),))
+            guides = lid['lightguides']
+            cases[guides['refPrefix']+str(i)] = (cases[f'CASE_REMOTE_{i}'][0], ((guides['model'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -471,7 +473,7 @@ class RepositoryClearance(unittest.TestCase):
         lid=remote['lid']
         recipes=json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
         parts=recipes[Path(lid['model']).stem]['parts']
-        self.assertEqual(len(parts),5)
+        self.assertEqual(len(parts), lid['attachments']['platePartCount']+4)
         self.assertEqual((lid['insideZMm'],lid['outsideZMm']),(44,46))
         self.assertAlmostEqual(lid['nominalRimSeatZMm'],33)
         self.assertAlmostEqual(lid['nominalRimSeatZMm']+lid['padPlaceholderThicknessMm']+lid['postHeightMm'],44)
@@ -534,6 +536,62 @@ class RepositoryClearance(unittest.TestCase):
         blocked[0][2] += 1
         with self.assertRaises(AssertionError):
             validate(blocked)
+
+    def test_remote_lid_fasteners_and_lightguide_apertures(self):
+        remote = self.study['remotes']
+        lid = remote['lid']
+        attachment, guides = lid['attachments'], lid['lightguides']
+        recipes = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))
+        parts = recipes[Path(lid['model']).stem]['parts']
+        case_parts = recipes[Path(remote['caseModel']).stem]['parts']
+        guide_parts = recipes[Path(guides['model']).stem]['parts']
+        self.assertEqual(len(attachment['mounts']),4)
+        self.assertEqual(len(guides['leds']),4)
+        self.assertEqual(len(attachment['apertures']),8)
+        self.assertEqual(len(guide_parts),12)
+        def bounds(part):
+            x,y = zip(*part['poly'])
+            return [min(x),min(y),max(x),max(y)]
+        def area(b):
+            return max(0,b[2]-b[0])*max(0,b[3]-b[1])
+        def overlap(a,b):
+            return area([max(a[0],b[0]),max(a[1],b[1]),min(a[2],b[2]),min(a[3],b[3])])
+        holes = [h['boundsMm'] for h in attachment['apertures']]
+        plates = [bounds(p) for p in parts if p['name'].startswith('lid_plate_')]
+        self.assertEqual(len(plates),attachment['platePartCount'])
+        def validate_plate(rectangles):
+            for i,b in enumerate(rectangles):
+                self.assertTrue(all(overlap(b,r)<1e-6 for r in holes+rectangles[i+1:]))
+            self.assertAlmostEqual(sum(map(area,rectangles))+sum(map(area,holes)),80*54)
+        validate_plate(plates)
+        with self.assertRaises(AssertionError):
+            validate_plate(plates+[holes[0]])
+        self.assertAlmostEqual(guides['guideBottomZMm']-guides['ledTopZMm'],0.5)
+        self.assertEqual(guides['guideTopZMm'],lid['outsideZMm'])
+        self.assertGreaterEqual(attachment['minProjectedComponentVerticalGapMm'],2.7-1e-6)
+        for m in attachment['mounts']:
+            solids = [p for p in case_parts if p['name'].startswith('lid_lug_'+m['id']+'_')]
+            self.assertEqual(len(solids),5)
+            for p in solids:
+                if p['z'] >= m['pilotBottomZMm']:
+                    self.assertLess(overlap(bounds(p),m['pilotBoundsMm']),1e-6)
+                self.assertLessEqual(p['z']+p['h'],lid['insideZMm'])
+        items,_ = remote_preview_inventory(self.inventory['components'],remote)
+        for group,data in self.inventory['layout']['mechanicalStudy']['remotes'].items():
+            x1,y1,x2,y2 = data['outerBoundsMm']
+            ox,oy = (x1+x2)/2,(y1+y2)/2
+            index = int(group.split('_')[1])
+            for led in guides['leds']:
+                ref = led['ref'] if index==1 else 'D'+str(index*1000+int(led['ref'][1:]))
+                owner = next(i for i in items if i['reference']==ref)
+                x,y = owner['positionMm']
+                self.assertAlmostEqual(x-ox+guides['axisOffsetMm'][0],led['centerModelMm'][0],places=4)
+                self.assertAlmostEqual(oy-y,led['centerModelMm'][1],places=4)
+                for i in items:
+                    if i['group']!=group or i['reference']==ref:
+                        continue
+                    a,b,c,d = i['envelopeMm']
+                    self.assertLess(overlap([a-ox,oy-d,c-ox,oy-b],led['collarBoundsMm']),1e-6)
 
 if __name__ == "__main__":
     unittest.main()
