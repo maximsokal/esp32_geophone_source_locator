@@ -1,0 +1,207 @@
+{
+  "baselineCommit": "77f80f87a0345429e4818e33407ac53e05daabc4",
+  "status": "Experimental copper simplification; NOT FOR FABRICATION OR ENERGIZATION",
+  "before": {
+    "segments": 1486,
+    "vias": 35,
+    "nets": {
+      "GEO_P": {
+        "segments": 63,
+        "lengthMm": 56.096
+      },
+      "GEO_N": {
+        "segments": 85,
+        "lengthMm": 79.141
+      },
+      "REMOTE_5V": {
+        "segments": 20,
+        "lengthMm": 27.85
+      },
+      "REMOTE_3V3": {
+        "segments": 275,
+        "lengthMm": 163.86
+      },
+      "TCAx_SDA": {
+        "segments": 127,
+        "lengthMm": 94.098
+      },
+      "TCAx_SCL": {
+        "segments": 82,
+        "lengthMm": 86.893
+      },
+      "REMOTE_LOCAL_SDA": {
+        "segments": 87,
+        "lengthMm": 117.743
+      },
+      "REMOTE_LOCAL_SCL": {
+        "segments": 84,
+        "lengthMm": 113.816
+      },
+      "CANDIDATE_LOCAL_7_U120_CSB": {
+        "segments": 57,
+        "lengthMm": 60.28
+      },
+      "CANDIDATE_LOCAL_8_U120_SDO": {
+        "segments": 29,
+        "lengthMm": 55.188
+      },
+      "CANDIDATE_LOCAL_1_U18_SAO": {
+        "segments": 130,
+        "lengthMm": 55.931
+      },
+      "REMOTE_LED_RED": {
+        "segments": 14,
+        "lengthMm": 47.768
+      },
+      "REMOTE_LED_GREEN": {
+        "segments": 28,
+        "lengthMm": 47.147
+      },
+      "REMOTE_LED_BLUE": {
+        "segments": 41,
+        "lengthMm": 52.577
+      },
+      "REMOTE_GND": {
+        "segments": 253,
+        "lengthMm": 323.48
+      },
+      "REMOTE_LED_YELLOW": {
+        "segments": 111,
+        "lengthMm": 55.146
+      }
+    }
+  },
+  "after": {
+    "segments": 368,
+    "vias": 35,
+    "nets": {
+      "GEO_P": {
+        "segments": 12,
+        "lengthMm": 55.803
+      },
+      "GEO_N": {
+        "segments": 13,
+        "lengthMm": 78.022
+      },
+      "REMOTE_5V": {
+        "segments": 8,
+        "lengthMm": 27.526
+      },
+      "REMOTE_3V3": {
+        "segments": 62,
+        "lengthMm": 163.713
+      },
+      "TCAx_SDA": {
+        "segments": 11,
+        "lengthMm": 93.705
+      },
+      "TCAx_SCL": {
+        "segments": 15,
+        "lengthMm": 86.478
+      },
+      "REMOTE_LOCAL_SDA": {
+        "segments": 25,
+        "lengthMm": 117.436
+      },
+      "REMOTE_LOCAL_SCL": {
+        "segments": 24,
+        "lengthMm": 113.248
+      },
+      "CANDIDATE_LOCAL_7_U120_CSB": {
+        "segments": 14,
+        "lengthMm": 60.043
+      },
+      "CANDIDATE_LOCAL_8_U120_SDO": {
+        "segments": 8,
+        "lengthMm": 55.188
+      },
+      "CANDIDATE_LOCAL_1_U18_SAO": {
+        "segments": 18,
+        "lengthMm": 55.737
+      },
+      "REMOTE_LED_RED": {
+        "segments": 8,
+        "lengthMm": 47.448
+      },
+      "REMOTE_LED_GREEN": {
+        "segments": 13,
+        "lengthMm": 47.067
+      },
+      "REMOTE_LED_BLUE": {
+        "segments": 13,
+        "lengthMm": 52.284
+      },
+      "REMOTE_GND": {
+        "segments": 112,
+        "lengthMm": 321.56
+      },
+      "REMOTE_LED_YELLOW": {
+        "segments": 12,
+        "lengthMm": 55.042
+      }
+    }
+  },
+  "algorithm": "Fixed pad and via anchors, degree-two path shortcuts with octilinear candidates, clearance test against foreign nets, independent final primitive screen and exact centerline connectivity graph",
+  "clearance": {
+    "count": 61964,
+    "min": 0.21250000000000002,
+    "errorCount": 0
+  },
+  "missing": [],
+  "limits": [
+    "No native KiCad DRC, ERC or XML parity",
+    "No plane fill, physical harness or power qualification",
+    "No new geometry for modules or outlines",
+    "No pad-to-pad or soldermask DRC; conservative pad envelope"
+  ],
+  "secondPass": {
+    "baselineCommit": "ede107f782000d5a4af9933cdf514ebfedd4a14c",
+    "segments": 368,
+    "vias": 35,
+    "viaPairTrials": 32,
+    "viaPairMoves": [],
+    "widths": {
+      "REMOTE_5V": {
+        "0.50": {
+          "segments": 7,
+          "lengthMm": 23.025546878700492
+        },
+        "0.40": {
+          "segments": 1,
+          "lengthMm": 4.5
+        }
+      },
+      "REMOTE_3V3": {
+        "0.50": {
+          "segments": 61,
+          "lengthMm": 150.63171708797583
+        },
+        "0.30": {
+          "segments": 1,
+          "lengthMm": 13.08147545195113
+        }
+      }
+    },
+    "powerResistanceOhm": {
+      "assumptions": "35 um copper, 20 C, total sum of branch resistances (not load-path voltage drop); excludes vias, contacts and cable",
+      "before": {
+        "REMOTE_5V": 0.05423319179300532,
+        "REMOTE_3V3": 0.3225617645015247
+      },
+      "after": {
+        "REMOTE_5V": 0.028224881610788375,
+        "REMOTE_3V3": 0.16987229698568182
+      }
+    },
+    "clearance": {
+      "count": 61964,
+      "min": 0.21250000000000002,
+      "errorCount": 0
+    },
+    "missing": [],
+    "limits": [
+      "Widths are geometry candidates only; current requirements and stackup are not established",
+      "No GND zones or native DRC"
+    ]
+  }
+}

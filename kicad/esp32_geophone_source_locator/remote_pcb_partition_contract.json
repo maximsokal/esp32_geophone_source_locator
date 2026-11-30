@@ -1,0 +1,525 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "974ee6d78fc0dfed29ca20675c46e6190361cc1d",
+  "status": "unrouted electrical placement candidates, not fabrication ready",
+  "caseCandidateMm": [
+    54,
+    80,
+    46
+  ],
+  "axis": "X left/right, Y positive toward RJ45, Z up",
+  "originPcbMm": [
+    50,
+    50
+  ],
+  "geophone": {
+    "centerModelMm": [
+      0,
+      0
+    ],
+    "diameterModelMm": 25.4,
+    "cutoutDiameterMm": 26,
+    "radialClearanceMm": 0.3,
+    "noSupportOrClamp": true
+  },
+  "boards": {
+    "main": {
+      "file": "remote_main_unrouted_candidate.kicad_pcb",
+      "outlineMm": [
+        -24.5,
+        -37.5,
+        24.5,
+        37.5
+      ],
+      "placement": {
+        "J6": [
+          0,
+          27.365
+        ],
+        "R13": [
+          -10,
+          -30
+        ],
+        "R15": [
+          -10,
+          -34
+        ],
+        "C101": [
+          -19,
+          -11
+        ],
+        "C102": [
+          -19,
+          -7
+        ],
+        "C303": [
+          19,
+          -8
+        ],
+        "C304": [
+          19,
+          -4
+        ],
+        "C305": [
+          19,
+          0
+        ],
+        "R25": [
+          19,
+          4
+        ],
+        "R26": [
+          19,
+          8
+        ],
+        "R27": [
+          -19,
+          0
+        ],
+        "R120": [
+          -19,
+          4
+        ],
+        "R121": [
+          -19,
+          8
+        ],
+        "R122": [
+          0,
+          -18
+        ],
+        "R123": [
+          0,
+          -22
+        ]
+      },
+      "zRangeMm": [
+        4.4,
+        6
+      ]
+    },
+    "indicator": {
+      "file": "remote_indicator_unrouted_candidate.kicad_pcb",
+      "outlineMm": [
+        -16,
+        -9.5,
+        16,
+        9.5
+      ],
+      "placement": {
+        "D2": [
+          -12.7,
+          5.5
+        ],
+        "D3": [
+          -5.08,
+          5.5
+        ],
+        "D4": [
+          2.54,
+          5.5
+        ],
+        "D5": [
+          10.16,
+          5.5
+        ],
+        "R9": [
+          -13,
+          -0.5
+        ],
+        "R10": [
+          2,
+          -0.5
+        ],
+        "R11": [
+          -13,
+          -4
+        ],
+        "R12": [
+          2,
+          -4
+        ]
+      },
+      "assemblyCenterModelMm": [
+        0,
+        27,
+        21.8
+      ],
+      "zRangeMm": [
+        21,
+        22.6
+      ]
+    }
+  },
+  "externalComponents": [
+    "U301",
+    "U18",
+    "U120",
+    "GEO1",
+    "R14",
+    "AE1"
+  ],
+  "connectors": [
+    {
+      "ref": "JX1",
+      "board": "main",
+      "at": [
+        -22,
+        16
+      ],
+      "cols": 2,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "5"
+        },
+        {
+          "ref": "U301",
+          "pin": "6"
+        },
+        {
+          "ref": "U301",
+          "pin": "12"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        },
+        {
+          "ref": "U301",
+          "pin": "14"
+        },
+        {
+          "ref": "U301",
+          "pin": "17"
+        },
+        {
+          "ref": "U301",
+          "pin": "18"
+        },
+        {
+          "ref": "U301",
+          "pin": "26"
+        }
+      ],
+      "note": "candidate logical harness; 17,18,26 require auxiliary pad access, top connector alone not sufficient"
+    },
+    {
+      "ref": "JG1",
+      "board": "main",
+      "at": [
+        20,
+        16
+      ],
+      "cols": 1,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U18",
+          "pin": "3V3"
+        },
+        {
+          "ref": "U18",
+          "pin": "GND"
+        },
+        {
+          "ref": "U18",
+          "pin": "CS"
+        },
+        {
+          "ref": "U18",
+          "pin": "SAO"
+        },
+        {
+          "ref": "U18",
+          "pin": "SCL"
+        },
+        {
+          "ref": "U18",
+          "pin": "SDA"
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "board": "main",
+      "at": [
+        20,
+        -30
+      ],
+      "cols": 1,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U120",
+          "pin": "VCC"
+        },
+        {
+          "ref": "U120",
+          "pin": "GND"
+        },
+        {
+          "ref": "U120",
+          "pin": "CSB"
+        },
+        {
+          "ref": "U120",
+          "pin": "SDO"
+        },
+        {
+          "ref": "U120",
+          "pin": "SCL"
+        },
+        {
+          "ref": "U120",
+          "pin": "SDA"
+        }
+      ]
+    },
+    {
+      "ref": "JGE1",
+      "board": "main",
+      "at": [
+        -8,
+        -21
+      ],
+      "cols": 1,
+      "rows": 2,
+      "pins": [
+        {
+          "ref": "GEO1",
+          "pin": "G+"
+        },
+        {
+          "ref": "GEO1",
+          "pin": "G-"
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "board": "main",
+      "at": [
+        11,
+        34
+      ],
+      "cols": 5,
+      "rows": 1,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "board": "indicator",
+      "at": [
+        -5.08,
+        -7.5
+      ],
+      "cols": 5,
+      "rows": 1,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        }
+      ]
+    }
+  ],
+  "mechanicalEnvelope": [
+    {
+      "ref": "GEO1",
+      "center": [
+        0,
+        0,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        -12.7,
+        -12.7,
+        2,
+        12.7,
+        12.7,
+        35.3
+      ]
+    },
+    {
+      "ref": "J6",
+      "center": [
+        0,
+        27.365,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        -8,
+        16.73,
+        6,
+        8,
+        38,
+        19.1
+      ]
+    },
+    {
+      "ref": "U301",
+      "center": [
+        -20,
+        20,
+        15
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "bounds": [
+        -24.8,
+        7.1212,
+        6.11,
+        -15.2,
+        32.8788,
+        23.89
+      ]
+    },
+    {
+      "ref": "U18",
+      "center": [
+        20,
+        22,
+        13
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "bounds": [
+        17.4,
+        13,
+        6.5,
+        22.6,
+        31,
+        19.5
+      ]
+    },
+    {
+      "ref": "U120",
+      "center": [
+        20,
+        -24,
+        15
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "bounds": [
+        17.4,
+        -29.75,
+        7.25,
+        22.6,
+        -18.25,
+        22.75
+      ]
+    },
+    {
+      "ref": "AE1",
+      "center": [
+        -27,
+        -24,
+        18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        -36,
+        -28,
+        13,
+        -24,
+        -20,
+        113
+      ]
+    }
+  ],
+  "limits": [
+    "All outline, connector and module dimensions are provisional; exact pin access, cable lengths and bend radii unconfirmed.",
+    "No native XML netlist in repository. Run native KiCad export and projection verifier before assigning nets or routing.",
+    "JX1 logical pin order provisional, not physical XIAO row order. Auxiliary pins 17,18,26 require explicit physical access.",
+    "RJ45 footprint candidate not verified to actual jack, mechanical envelope overhang 0.5 mm.",
+    "No exact CAD model, DRC, ERC or routed copper approval.",
+    "Prior photo reference and legacy full assembly remain comparison only."
+  ],
+  "routingCandidate": {
+    "status": "provisional schematic graph; native netlist equivalence and DRC required",
+    "report": "remote_routing_candidate_report.json",
+    "files": {
+      "main": "remote_main_routing_candidate.kicad_pcb",
+      "indicator": "remote_indicator_routing_candidate.kicad_pcb"
+    }
+  }
+}

@@ -1660,7 +1660,13 @@
         "apertureWidthMm": 4.4,
         "status": "square optical placeholders with underside collars; light transmission, retention, RF and wiring unverified"
       }
-    }
+    },
+    "photoReference": {
+      "previewFile": "remote_reference_candidate.kicad_pcb",
+      "contractFile": "remote_reference_contract.json",
+      "status": "superseded by user-approved centered-geophone two-PCB topology; old preview retained for comparison"
+    },
+    "pcbPartitionContract": "remote_pcb_partition_contract.json"
   },
   "connectorAccess": [
     {
@@ -1849,7 +1855,8 @@
     "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified",
     "REMOTE short upper lugs and lightguide apertures are candidate geometry; actual fasteners, material, optics, retention, RF and acoustic coupling not validated",
     "MAIN 66 mm holder bay, 32 edge retainers and two battery bridges are approximate; actual holder, spring travel, electrical insulation, clip flex/assembly, screw engagement, replacement path and cover clearance unverified; remaining modules require positive retention",
-    "MAIN U4 closed dielectric guard, four support feet and optional isolated thermal envelope are approximate; material, attachment, wire routing, bushing, temperature and physical stability require verification"
+    "MAIN U4 closed dielectric guard, four support feet and optional isolated thermal envelope are approximate; material, attachment, wire routing, bushing, temperature and physical stability require verification",
+    "Photo-confirmed topology invalidates prior planar REMOTE fit claims; single spatial reference candidate exists, remaining components and physical measurements not validated"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
