@@ -232,20 +232,127 @@
     "status": "candidate panel study only; no drill or cutout applied to electrical PCB"
   },
   "remotes": {
-    "caseModel": "3dmodels/mechanical/N1M_open_base_candidate.step",
+    "caseModel": "3dmodels/mechanical/N1M_RJ45_open_base_candidate.step",
     "solidNames": [
       "bottom",
       "wall_left",
       "wall_right",
       "wall_front",
-      "wall_back"
+      "wall_north_left",
+      "wall_north_right",
+      "wall_north_sill",
+      "wall_north_header"
     ],
     "caseCount": 4,
     "assumedFloorMm": 2,
     "assumedLidBottomZMm": 44,
     "nominalGeophoneTopZMm": 35.3,
     "nominalGeophoneToLidGapMm": 8.7,
-    "status": "open base visualization; no lid, bosses, ports or cable access validation"
+    "status": "open base with candidate RJ45 aperture; electronics lifted 4 mm; geophone unchanged; actual mounting, lid, wiring and plug fit unverified",
+    "electronicsLiftMm": 4,
+    "positionDeltasMm": {
+      "J6": [
+        -2.176,
+        0
+      ],
+      "R10": [
+        -2,
+        3.25
+      ],
+      "R14": [
+        0.6,
+        3.25
+      ],
+      "R11": [
+        0.1,
+        -0.27
+      ],
+      "R15": [
+        0.6,
+        3.25
+      ],
+      "R9": [
+        8.5,
+        23.25
+      ],
+      "R13": [
+        1.16,
+        0.23
+      ],
+      "R12": [
+        2.88,
+        4.73
+      ],
+      "C102": [
+        0.6,
+        -0.21
+      ],
+      "R122": [
+        0.24,
+        1.33
+      ],
+      "C304": [
+        0.7,
+        -0.21
+      ],
+      "R25": [
+        0.1,
+        4.73
+      ],
+      "R121": [
+        0,
+        1.77
+      ],
+      "C303": [
+        0.2,
+        -12.75
+      ],
+      "R123": [
+        0.38,
+        0.33
+      ],
+      "R26": [
+        1.24,
+        0.23
+      ],
+      "R27": [
+        0.38,
+        7.73
+      ],
+      "C101": [
+        4.1,
+        -16.25
+      ],
+      "C305": [
+        0,
+        9.23
+      ],
+      "R120": [
+        0.1,
+        5.33
+      ]
+    },
+    "opening": {
+      "pcbLocalBoundsMm": [
+        15.5,
+        -27,
+        35.5,
+        -25
+      ],
+      "modelLocalBoundsMm": [
+        15.5,
+        25,
+        35.5,
+        27
+      ],
+      "zRangeMm": [
+        4.5,
+        20.6
+      ],
+      "minimumCornerWebMm": 2.5,
+      "status": "candidate modeled opening only; actual plug dimensions and case strength unverified"
+    },
+    "reviewedAgainst": "8dc3c5046de05e4a01e6970ba0620f228642cdb1"
   },
   "connectorAccess": [
     {
@@ -253,14 +360,14 @@
       "scope": "REMOTE_1",
       "edgeCandidate": "north",
       "boundsMm": [
-        105.18,
-        238.38,
-        125.18,
+        103,
+        237.38,
+        123,
         268.38
       ],
-      "depthMm": 30,
+      "depthMm": 31,
       "widthMm": 20,
-      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "status": "candidate aperture and reserved study volume; physical mating face, plug, cable bend and wall strength unverified",
       "intersectsFootprintEnvelopes": [],
       "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
     },
@@ -269,14 +376,14 @@
       "scope": "REMOTE_2",
       "edgeCandidate": "north",
       "boundsMm": [
-        270.18,
-        238.38,
-        290.18,
+        268,
+        237.38,
+        288,
         268.38
       ],
-      "depthMm": 30,
+      "depthMm": 31,
       "widthMm": 20,
-      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "status": "candidate aperture and reserved study volume; physical mating face, plug, cable bend and wall strength unverified",
       "intersectsFootprintEnvelopes": [],
       "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
     },
@@ -285,14 +392,14 @@
       "scope": "REMOTE_3",
       "edgeCandidate": "north",
       "boundsMm": [
-        105.18,
-        335.24,
-        125.18,
+        103,
+        334.24,
+        123,
         365.24
       ],
-      "depthMm": 30,
+      "depthMm": 31,
       "widthMm": 20,
-      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "status": "candidate aperture and reserved study volume; physical mating face, plug, cable bend and wall strength unverified",
       "intersectsFootprintEnvelopes": [],
       "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
     },
@@ -301,14 +408,14 @@
       "scope": "REMOTE_4",
       "edgeCandidate": "north",
       "boundsMm": [
-        270.18,
-        335.24,
-        290.18,
+        268,
+        334.24,
+        288,
         365.24
       ],
-      "depthMm": 30,
+      "depthMm": 31,
       "widthMm": 20,
-      "status": "reserved study volume only; actual mating face, plug and cable bend radius unverified",
+      "status": "candidate aperture and reserved study volume; physical mating face, plug, cable bend and wall strength unverified",
       "intersectsFootprintEnvelopes": [],
       "clearanceStatus": "no_planar_component_obstruction_wall_opening_unverified"
     },
@@ -376,6 +483,7 @@
     "panel actual face heights and hole positions",
     "RJ45 insertion direction, SD extraction, USB plug clearance, cable bend radius",
     "geophone ground coupling and case mounting",
-    "KiCad native 3D collision and render"
+    "KiCad native 3D collision and render",
+    "REMOTE candidate RJ45 cutout, 4 mm electronics lift, actual support, wiring and lid clearance require measurement"
   ]
 }

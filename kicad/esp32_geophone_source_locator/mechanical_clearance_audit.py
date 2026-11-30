@@ -90,11 +90,12 @@ def close(a, b):
     return len(a) == len(b) and all(abs(x-y) <= 1e-4 for x, y in zip(a, b))
 
 
-def validate_preview(root, inventory, seed, preview, battery_poses, z_offsets, cases):
+def validate_preview(root, inventory, seed, preview, battery_poses, z_offsets, cases, position_overrides=None):
+    position_overrides = position_overrides or {}
     refs = {x['reference'] for x in inventory}
     if len(refs) != len(inventory) or set(seed) != refs or set(preview) != refs | set(cases) or refs & set(cases):
         raise ValueError('preview reference mismatch')
-    if not set(z_offsets) <= refs or not set(battery_poses) <= refs:
+    if not set(z_offsets) <= refs or not set(battery_poses) <= refs or not set(position_overrides) <= refs or set(battery_poses) & set(position_overrides):
         raise ValueError('unknown transform override')
     root = Path(root).resolve()
     paths = {m[0] for _, models in preview.values() for m in models}
@@ -108,7 +109,7 @@ def validate_preview(root, inventory, seed, preview, battery_poses, z_offsets, c
         at, models = seed[ref]
         if not close(at[:2], item['positionMm']):
             raise ValueError(f'seed position mismatch: {ref}')
-        expected_at = at
+        expected_at = (*position_overrides[ref], at[2]) if ref in position_overrides else at
         if ref in battery_poses:
             pose = battery_poses[ref]
             expected_at = (*pose['positionMm'], pose['angle'])
@@ -120,3 +121,35 @@ def validate_preview(root, inventory, seed, preview, battery_poses, z_offsets, c
         actual_at, actual_models = preview[ref]
         if not close(actual_at, at) or actual_models != models:
             raise ValueError(f'case pose or model mismatch: {ref}')
+
+
+def remote_preview_inventory(items, study):
+    """Apply mechanical-only translations; electrical inventory stays unchanged."""
+    result = []
+    overrides = {}
+    deltas = study['positionDeltasMm']
+    seen = {group: set() for group in ('REMOTE_1', 'REMOTE_2', 'REMOTE_3', 'REMOTE_4')}
+    for item in items:
+        group = item['group']
+        if group == 'MAIN':
+            result.append(item)
+            continue
+        if group not in seen:
+            raise ValueError('unknown remote group')
+        index = int(group.split('_')[1])
+        ref = item['reference']
+        canonical = ref if index == 1 else re.sub(r'\d+$', lambda m: str(int(m.group()) - index * 1000), ref)
+        if canonical in seen[group]:
+            raise ValueError('duplicate remote canonical reference')
+        seen[group].add(canonical)
+        dx, dy = numbers(deltas.get(canonical, [0, 0]), 2)
+        x, y = numbers(item['positionMm'], 2)
+        x1,y1,x2,y2 = rectangle(item['envelopeMm'])
+        position = [round(x+dx, 4), round(y+dy, 4)]
+        bounds = [round(x1+dx, 4), round(y1+dy, 4), round(x2+dx, 4), round(y2+dy, 4)]
+        result.append(dict(item, positionMm=position, envelopeMm=bounds))
+        if dx or dy:
+            overrides[ref] = position
+    if any(len(refs) != 29 or refs != seen['REMOTE_1'] for refs in seen.values()) or not set(deltas) <= seen['REMOTE_1']:
+        raise ValueError('remote layout reference mismatch')
+    return result, overrides
