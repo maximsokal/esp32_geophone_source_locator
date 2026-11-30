@@ -1,0 +1,566 @@
+{
+  "baselineCommit": "79e3ed4a76ae1fd5a855d1cb0d078b10ba0495f7",
+  "status": "spatial placement candidate; no source board/model modifications; no assembly STEP",
+  "case": {
+    "outerMm": [
+      54,
+      80,
+      46
+    ],
+    "provisionalWallMm": 2,
+    "innerBoundsMm": [
+      -25,
+      -38,
+      2,
+      25,
+      38,
+      44
+    ],
+    "legacyCaseIncompatible": true
+  },
+  "modules": [
+    {
+      "ref": "U301",
+      "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+      "origin": [
+        -22,
+        20,
+        26.89
+      ],
+      "rotationDeg": [
+        0,
+        90,
+        0
+      ],
+      "localBounds": [
+        -8.89,
+        -10.4775,
+        0,
+        8.89,
+        12.8788,
+        4.8
+      ],
+      "bounds": [
+        -22,
+        9.5225,
+        18,
+        -17.2,
+        32.8788,
+        35.78
+      ]
+    },
+    {
+      "ref": "U18",
+      "model": "3dmodels/sensors/GY_BMI160.step",
+      "origin": [
+        20,
+        22,
+        24.5
+      ],
+      "rotationDeg": [
+        0,
+        -90,
+        0
+      ],
+      "localBounds": [
+        -6.5,
+        -9,
+        0,
+        6.5,
+        9,
+        2.6
+      ],
+      "bounds": [
+        17.4,
+        13,
+        18,
+        20,
+        31,
+        31
+      ]
+    },
+    {
+      "ref": "U120",
+      "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+      "origin": [
+        20,
+        -24,
+        25.75
+      ],
+      "rotationDeg": [
+        0,
+        90,
+        0
+      ],
+      "localBounds": [
+        -7.75,
+        -5.75,
+        0,
+        7.75,
+        5.75,
+        2.6
+      ],
+      "bounds": [
+        20,
+        -29.75,
+        18,
+        22.6,
+        -18.25,
+        33.5
+      ]
+    }
+  ],
+  "shifts": [
+    {
+      "ref": "U301",
+      "previousOrigin": [
+        -20,
+        20,
+        15
+      ],
+      "newOrigin": [
+        -22,
+        20,
+        26.89
+      ],
+      "delta": [
+        -2,
+        0,
+        11.89
+      ]
+    },
+    {
+      "ref": "U18",
+      "previousOrigin": [
+        20,
+        22,
+        13
+      ],
+      "newOrigin": [
+        20,
+        22,
+        24.5
+      ],
+      "delta": [
+        0,
+        0,
+        11.5
+      ]
+    },
+    {
+      "ref": "U120",
+      "previousOrigin": [
+        20,
+        -24,
+        15
+      ],
+      "newOrigin": [
+        20,
+        -24,
+        25.75
+      ],
+      "delta": [
+        0,
+        0,
+        10.75
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "ref": "U301",
+      "collisions": [],
+      "minCaseGapMm": 3,
+      "nearest": [
+        {
+          "ref": "PCB_INDICATOR",
+          "gapMm": 1.2
+        },
+        {
+          "ref": "JX1",
+          "gapMm": 3.5
+        },
+        {
+          "ref": "GEO1",
+          "gapMm": 4.5
+        },
+        {
+          "ref": "J6",
+          "gapMm": 9.2
+        }
+      ]
+    },
+    {
+      "ref": "U18",
+      "collisions": [],
+      "minCaseGapMm": 5,
+      "nearest": [
+        {
+          "ref": "PCB_INDICATOR",
+          "gapMm": 1.4
+        },
+        {
+          "ref": "JG1",
+          "gapMm": 3.5
+        },
+        {
+          "ref": "JL1",
+          "gapMm": 3.913119
+        },
+        {
+          "ref": "GEO1",
+          "gapMm": 4.709565
+        }
+      ]
+    },
+    {
+      "ref": "U120",
+      "collisions": [],
+      "minCaseGapMm": 2.4,
+      "nearest": [
+        {
+          "ref": "JB1",
+          "gapMm": 3.5
+        },
+        {
+          "ref": "GEO1",
+          "gapMm": 9.170196
+        },
+        {
+          "ref": "PCB_MAIN",
+          "gapMm": 12
+        },
+        {
+          "ref": "R14",
+          "gapMm": 22.987216
+        }
+      ]
+    }
+  ],
+  "headerToModuleVerticalGapMm": {
+    "JX1": 3.5,
+    "JG1": 3.5,
+    "JB1": 3.5
+  },
+  "otherPlacementFixed": [
+    "GEO1",
+    "J6",
+    "R14",
+    "AE1",
+    "PCB_MAIN",
+    "PCB_INDICATOR"
+  ],
+  "assembly": {
+    "main": {
+      "source": "remote_main_gnd_zone_candidate.kicad_pcb",
+      "step": "main_board_only.step",
+      "transform": "x-50,50-y,6+zLocal"
+    },
+    "indicator": {
+      "source": "remote_indicator_routing_candidate.kicad_pcb",
+      "step": "indicator_board_only.step",
+      "transform": "x-50,77-y,22.6+zLocal"
+    },
+    "externalModels": [
+      {
+        "ref": "U301",
+        "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+        "origin": [
+          -22,
+          20,
+          26.89
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ],
+        "localBounds": [
+          -8.89,
+          -10.4775,
+          0,
+          8.89,
+          12.8788,
+          4.8
+        ],
+        "bounds": [
+          -22,
+          9.5225,
+          18,
+          -17.2,
+          32.8788,
+          35.78
+        ]
+      },
+      {
+        "ref": "U18",
+        "model": "3dmodels/sensors/GY_BMI160.step",
+        "origin": [
+          20,
+          22,
+          24.5
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ],
+        "localBounds": [
+          -6.5,
+          -9,
+          0,
+          6.5,
+          9,
+          2.6
+        ],
+        "bounds": [
+          17.4,
+          13,
+          18,
+          20,
+          31,
+          31
+        ]
+      },
+      {
+        "ref": "U120",
+        "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+        "origin": [
+          20,
+          -24,
+          25.75
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ],
+        "localBounds": [
+          -7.75,
+          -5.75,
+          0,
+          7.75,
+          5.75,
+          2.6
+        ],
+        "bounds": [
+          20,
+          -29.75,
+          18,
+          22.6,
+          -18.25,
+          33.5
+        ]
+      },
+      {
+        "ref": "GEO1",
+        "model": "3dmodels/sensors/ZF24HP.step",
+        "origin": [
+          0,
+          0,
+          2
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ],
+        "bounds": [
+          -12.7,
+          -12.7,
+          2,
+          12.7,
+          12.7,
+          35.3
+        ]
+      },
+      {
+        "ref": "R14",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -3.81,
+          0,
+          38.1
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ],
+        "bounds": [
+          -4.61,
+          -1.25,
+          35.1,
+          4.61,
+          1.25,
+          40.6
+        ]
+      }
+    ],
+    "antenna": {
+      "model": "3dmodels/mechanical/REMOTE_whip_antenna_candidate.step",
+      "status": "legacy geometry requires corrected feedthrough registration; no transform released",
+      "targetBounds": [
+        -36,
+        -28,
+        13,
+        -24,
+        -20,
+        113
+      ]
+    },
+    "status": "manifest only, export and native collision review pending"
+  },
+  "pinAccess": [
+    {
+      "harnessPin": 1,
+      "modulePin": "1",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 2,
+      "modulePin": "2",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 3,
+      "modulePin": "3",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 4,
+      "modulePin": "4",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 5,
+      "modulePin": "5",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 6,
+      "modulePin": "6",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 7,
+      "modulePin": "12",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 8,
+      "modulePin": "13",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 9,
+      "modulePin": "14",
+      "interface": "DIP"
+    },
+    {
+      "harnessPin": 10,
+      "modulePin": "17",
+      "interface": "auxiliary SMD",
+      "footprintXY": [
+        -1.27,
+        5.000994
+      ],
+      "access": "unverified; underside adapter or soldered lead, not reachable via DIP header alone"
+    },
+    {
+      "harnessPin": 11,
+      "modulePin": "18",
+      "interface": "auxiliary SMD",
+      "footprintXY": [
+        -3.81,
+        5.000994
+      ],
+      "access": "unverified; underside adapter or soldered lead, not reachable via DIP header alone"
+    },
+    {
+      "harnessPin": 12,
+      "modulePin": "26",
+      "interface": "auxiliary SMD",
+      "footprintXY": [
+        6.11,
+        1.27
+      ],
+      "access": "unverified; underside adapter or soldered lead, not reachable via DIP header alone"
+    }
+  ],
+  "coax": {
+    "assumedDiameterMm": 1.5,
+    "waypoints": [
+      [
+        -21,
+        -24,
+        18
+      ],
+      [
+        -21,
+        -24,
+        38
+      ],
+      [
+        -21,
+        10,
+        38
+      ]
+    ],
+    "segments": [
+      {
+        "from": [
+          -21,
+          -24,
+          18
+        ],
+        "to": [
+          -21,
+          -24,
+          38
+        ],
+        "clearanceEnvelope": [
+          -21.75,
+          -24.75,
+          17.25,
+          -20.25,
+          -23.25,
+          38.75
+        ],
+        "overlaps": [],
+        "insideCase": true
+      },
+      {
+        "from": [
+          -21,
+          -24,
+          38
+        ],
+        "to": [
+          -21,
+          10,
+          38
+        ],
+        "clearanceEnvelope": [
+          -21.75,
+          -24.75,
+          37.25,
+          -20.25,
+          10.75,
+          38.75
+        ],
+        "overlaps": [],
+        "insideCase": true
+      }
+    ],
+    "status": "partial straight corridor only; no feedthrough, actual IPEX endpoint, bend radius or strain relief verified"
+  },
+  "limits": [
+    "Bounds of XIAO derived from STEP vertices only, curved extrema may extend beyond vertices; sensor envelopes from provisional recipes",
+    "Module locations are proposed, not physical mounting instructions; no new support or clamp for geophone",
+    "Header gap excludes mating connector height, wire bend and soldering access",
+    "No collision check for all mounted passives, cable bundles, enclosure ribs, thermal effects or support hardware",
+    "No native DRC, STEP export, CAD import or assembly render",
+    "Physical RJ45 wiring conflict remains do not energize"
+  ]
+}
