@@ -824,14 +824,34 @@
       "wall_north_left",
       "wall_north_right",
       "wall_north_sill",
-      "wall_north_header"
+      "wall_north_header",
+      "lid_lug_M1_bottom",
+      "lid_lug_M1_pilot_0",
+      "lid_lug_M1_pilot_1",
+      "lid_lug_M1_pilot_2",
+      "lid_lug_M1_pilot_3",
+      "lid_lug_M2_bottom",
+      "lid_lug_M2_pilot_0",
+      "lid_lug_M2_pilot_1",
+      "lid_lug_M2_pilot_2",
+      "lid_lug_M2_pilot_3",
+      "lid_lug_M3_bottom",
+      "lid_lug_M3_pilot_0",
+      "lid_lug_M3_pilot_1",
+      "lid_lug_M3_pilot_2",
+      "lid_lug_M3_pilot_3",
+      "lid_lug_M4_bottom",
+      "lid_lug_M4_pilot_0",
+      "lid_lug_M4_pilot_1",
+      "lid_lug_M4_pilot_2",
+      "lid_lug_M4_pilot_3"
     ],
     "caseCount": 4,
     "assumedFloorMm": 2,
     "assumedLidBottomZMm": 44,
     "nominalGeophoneTopZMm": 35.3,
     "nominalGeophoneToLidGapMm": 8.7,
-    "status": "open base with candidate RJ45 aperture; geophone top resistor included; actual mounting, lid, wiring and plug fit unverified",
+    "status": "candidate base with RJ45 aperture and upper lid lugs; top resistor included; actual mounting, wiring, RF, plug fit and lid attachment unverified",
     "electronicsLiftMm": 4,
     "positionDeltasMm": {
       "J6": [
@@ -1306,7 +1326,329 @@
         }
       ],
       "nominalResistorToLidGapMm": 3.4,
-      "status": "candidate lid and nominal rim contact only; no measured preload, pad material, wire routing, lid fasteners, LED windows or acoustic coupling approval"
+      "status": "candidate lid and nominal rim contact; no measured preload, pad material, wire routing, fastener strength, lightguide optical performance or acoustic coupling approval",
+      "attachments": {
+        "mounts": [
+          {
+            "id": "M1",
+            "centerModelMm": [
+              -35,
+              8
+            ],
+            "boundsMm": [
+              -38,
+              5,
+              -32,
+              11
+            ],
+            "pilotBoundsMm": [
+              -36,
+              7,
+              -34,
+              9
+            ],
+            "lidOpeningBoundsMm": [
+              -36.4,
+              6.6,
+              -33.6,
+              9.4
+            ],
+            "bottomZMm": 38,
+            "pilotBottomZMm": 40,
+            "topZMm": 44
+          },
+          {
+            "id": "M2",
+            "centerModelMm": [
+              -35,
+              -12
+            ],
+            "boundsMm": [
+              -38,
+              -15,
+              -32,
+              -9
+            ],
+            "pilotBoundsMm": [
+              -36,
+              -13,
+              -34,
+              -11
+            ],
+            "lidOpeningBoundsMm": [
+              -36.4,
+              -13.4,
+              -33.6,
+              -10.6
+            ],
+            "bottomZMm": 38,
+            "pilotBottomZMm": 40,
+            "topZMm": 44
+          },
+          {
+            "id": "M3",
+            "centerModelMm": [
+              35,
+              12
+            ],
+            "boundsMm": [
+              32,
+              9,
+              38,
+              15
+            ],
+            "pilotBoundsMm": [
+              34,
+              11,
+              36,
+              13
+            ],
+            "lidOpeningBoundsMm": [
+              33.6,
+              10.6,
+              36.4,
+              13.4
+            ],
+            "bottomZMm": 38,
+            "pilotBottomZMm": 40,
+            "topZMm": 44
+          },
+          {
+            "id": "M4",
+            "centerModelMm": [
+              35,
+              -12
+            ],
+            "boundsMm": [
+              32,
+              -15,
+              38,
+              -9
+            ],
+            "pilotBoundsMm": [
+              34,
+              -13,
+              36,
+              -11
+            ],
+            "lidOpeningBoundsMm": [
+              33.6,
+              -13.4,
+              36.4,
+              -10.6
+            ],
+            "bottomZMm": 38,
+            "pilotBottomZMm": 40,
+            "topZMm": 44
+          }
+        ],
+        "apertures": [
+          {
+            "id": "M1",
+            "kind": "fastener_clearance_square",
+            "boundsMm": [
+              -36.4,
+              6.6,
+              -33.6,
+              9.4
+            ]
+          },
+          {
+            "id": "M2",
+            "kind": "fastener_clearance_square",
+            "boundsMm": [
+              -36.4,
+              -13.4,
+              -33.6,
+              -10.6
+            ]
+          },
+          {
+            "id": "M3",
+            "kind": "fastener_clearance_square",
+            "boundsMm": [
+              33.6,
+              10.6,
+              36.4,
+              13.4
+            ]
+          },
+          {
+            "id": "M4",
+            "kind": "fastener_clearance_square",
+            "boundsMm": [
+              33.6,
+              -13.4,
+              36.4,
+              -10.6
+            ]
+          },
+          {
+            "id": "D2",
+            "kind": "lightguide_square",
+            "boundsMm": [
+              -5.2,
+              19.55,
+              -0.8,
+              23.95
+            ]
+          },
+          {
+            "id": "D3",
+            "kind": "lightguide_square",
+            "boundsMm": [
+              1.3,
+              19.55,
+              5.7,
+              23.95
+            ]
+          },
+          {
+            "id": "D4",
+            "kind": "lightguide_square",
+            "boundsMm": [
+              -19.95,
+              9.8,
+              -15.55,
+              14.2
+            ]
+          },
+          {
+            "id": "D5",
+            "kind": "lightguide_square",
+            "boundsMm": [
+              -19.95,
+              3.3,
+              -15.55,
+              7.7
+            ]
+          }
+        ],
+        "platePartCount": 19,
+        "pilotWidthMm": 2,
+        "pilotDepthMm": 4,
+        "clearanceWidthMm": 2.8,
+        "minProjectedComponentVerticalGapMm": 2.7,
+        "status": "candidate plastic side lugs and blind square pilot reservations; no fasteners, thread, torque, RF or strength approval"
+      },
+      "lightguides": {
+        "model": "3dmodels/mechanical/REMOTE_LED_lightguide_candidate.step",
+        "refPrefix": "LIGHTGUIDES_REMOTE_",
+        "leds": [
+          {
+            "ref": "D2",
+            "centerModelMm": [
+              -3,
+              21.75
+            ],
+            "guideBoundsMm": [
+              -5,
+              19.75,
+              -1,
+              23.75
+            ],
+            "collarBoundsMm": [
+              -5.4,
+              19.35,
+              -0.6,
+              24.15
+            ],
+            "lidOpeningBoundsMm": [
+              -5.2,
+              19.55,
+              -0.8,
+              23.95
+            ]
+          },
+          {
+            "ref": "D3",
+            "centerModelMm": [
+              3.5,
+              21.75
+            ],
+            "guideBoundsMm": [
+              1.5,
+              19.75,
+              5.5,
+              23.75
+            ],
+            "collarBoundsMm": [
+              1.1,
+              19.35,
+              5.9,
+              24.15
+            ],
+            "lidOpeningBoundsMm": [
+              1.3,
+              19.55,
+              5.7,
+              23.95
+            ]
+          },
+          {
+            "ref": "D4",
+            "centerModelMm": [
+              -17.75,
+              12
+            ],
+            "guideBoundsMm": [
+              -19.75,
+              10,
+              -15.75,
+              14
+            ],
+            "collarBoundsMm": [
+              -20.15,
+              9.6,
+              -15.35,
+              14.4
+            ],
+            "lidOpeningBoundsMm": [
+              -19.95,
+              9.8,
+              -15.55,
+              14.2
+            ]
+          },
+          {
+            "ref": "D5",
+            "centerModelMm": [
+              -17.75,
+              5.5
+            ],
+            "guideBoundsMm": [
+              -19.75,
+              3.5,
+              -15.75,
+              7.5
+            ],
+            "collarBoundsMm": [
+              -20.15,
+              3.1,
+              -15.35,
+              7.9
+            ],
+            "lidOpeningBoundsMm": [
+              -19.95,
+              3.3,
+              -15.55,
+              7.7
+            ]
+          }
+        ],
+        "axisOffsetMm": [
+          1.27,
+          0
+        ],
+        "ledTopZMm": 17.6,
+        "guideBottomZMm": 18.1,
+        "guideTopZMm": 46,
+        "nominalAirGapMm": 0.5,
+        "stemWidthMm": 4,
+        "collarWidthMm": 4.8,
+        "apertureWidthMm": 4.4,
+        "status": "square optical placeholders with underside collars; light transmission, retention, RF and wiring unverified"
+      }
     }
   },
   "connectorAccess": [
@@ -1493,7 +1835,8 @@
     "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval",
     "MAIN open base U4 lead relief requires protective insulation and regulator thermal support; PB2 service notch requires measured card removal path",
     "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified",
-    "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified"
+    "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified",
+    "REMOTE short upper lugs and lightguide apertures are candidate geometry; actual fasteners, material, optics, retention, RF and acoustic coupling not validated"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
