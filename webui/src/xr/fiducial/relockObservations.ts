@@ -12,13 +12,13 @@ interface TagSightings {
   samples: TagObservation[];
 }
 
-/** Temporal corroboration for Continue. The registration reservoir still owns diverse viewpoint evidence. */
+/** Temporal corroboration. The registration reservoir still owns diverse viewpoint evidence. */
 export class RelockObservations {
   private readonly baseIds: ReadonlySet<number>;
   private readonly tags = new Map<number, TagSightings>();
 
-  constructor(base: readonly RelockBaseTag[]) {
-    this.baseIds = new Set(base.map((tag) => tag.tagId));
+  constructor(base?: readonly RelockBaseTag[]) {
+    this.baseIds = new Set(base?.map((tag) => tag.tagId) ?? [0, 1, 2, 3, 4]);
   }
 
   record(tagId: number, observation: TagObservation | null, rejection: string | null = null): void {

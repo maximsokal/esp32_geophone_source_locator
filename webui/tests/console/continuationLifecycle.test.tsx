@@ -58,7 +58,8 @@ vi.mock('../../src/xr/continuationWorker?worker&inline', () => ({
 
 import App from '../../src/App';
 import { processContinuationWorkerMessage } from '../../src/xr/continuationWorker';
-import { evaluateRelock, relockBaseTags } from '../../src/xr/fiducial/continuationRelocalization';
+import { assessRelockBase, evaluateRelock, relockBaseTags } from '../../src/xr/fiducial/continuationRelocalization';
+import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { clientDiagnostics } from '../../src/data/clientDiagnostics';
 import { LocaleProvider } from '../../src/i18n';
@@ -277,7 +278,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(h.outcomes[0].params.detail).toContain('only 2');
   });
 
-  it('E2E: three tags lock session B to the saved scan, the real worker merges it, it is saved, and after a page reload the merged scan is the one on screen', async () => {
+  it('Fresh → save → reload → Continue → save → reload → Continue through the application and real relock/merge worker', async () => {
     /* a room corner (floor and two walls), one sample about every 7 cm; a session sees x below `reach`, at its own places */
     const corner = (session: number, reach: number): number[][] => {
       let state = (session * 2654435761 + 3) >>> 0;
@@ -311,21 +312,33 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
 
     /* the lock, by the production code: three tags A saved, each seen several times by B with a few millimetres of error */
     const tags: Array<[number, number, number, number]> = [[0, 0.2, 0.25, 0.01], [1, 1.5, 0.35, 0.01], [2, 0.45, 1.2, 0.5]];
-    const base = tags.map(([tagId, x, y, z]) => ({ tagId, positionMm: [x * 1000, y * 1000, z * 1000] as const, uncertaintyMm: 10 }));
-    /* the scanner reports tags in WebXR local-floor axes (Y up) */
     const toLocalFloor = ([x, y, z]: readonly number[]): [number, number, number] => [x, z, -y];
+    const freshAnchors = tags.map(([tagId,x,y,z]) => ({tagId,node:tagId===0?'MAIN':`G${tagId}`,positionScan:toLocalFloor([x,y,z]),spreadM:0.003,observationCount:3,independentViewCount:1,confirmed:false}));
+    expect(assessFreshRelock(freshAnchors).status).toBe('ready');
+    const saved = asSnapshot(corner(1, 1.5));
+    h.saveTags.mockImplementation(async (_object,_session,json)=>{
+      h.loadTags.mockResolvedValue(json);
+      return {ok:true};
+    });
+    const fresh = await mount();
+    await act(async()=>{expect(h.props.onScanIntent('fresh')).toBe(true);h.props.onPointCloudReady(null);});
+    await flush();
+    await act(async()=>{h.props.onTagAnchors(freshAnchors);h.props.onPointCloudReady(saved);h.props.onTagRegistrationResult(null,true);});
+    await flush();
+    await vi.waitFor(()=>expect(h.saveTags).toHaveBeenCalledTimes(1));
+    const savedBytes = device.scan!.slice();
+    act(()=>fresh.unmount());mounted.splice(mounted.indexOf(fresh),1);
+    const first = await mount();
+    const baseAssessment = assessRelockBase(h.props.getRelockBase(),scanId(savedBytes));
+    expect(baseAssessment.status).toBe('ready');
+    /* the scanner reports tags in WebXR local-floor axes (Y up) */
     const seen: TagObservation[] = tags.flatMap(([tagId, x, y, z]) => [0, 1, 2, 3].map((sight) => ({
       tagId, positionScan: toLocalFloor(intoB([x + (sight - 1.5) * 0.002, y - (sight - 1.5) * 0.002, z])), cameraPosition: [0.8 + sight * 0.2, 0.9, 1.1] as const, capturedAtMs: 1000 + sight * 200,
     })));
-    const lock = evaluateRelock(base, fuseTagObservations(seen, { minObservations: 3, minIndependentViews: 2 }));
+    const lock = evaluateRelock(baseAssessment.tags, fuseTagObservations(seen, { minObservations: 3, minIndependentViews: 2 }));
     expect(lock.reason, JSON.stringify({ found: lock.found, rms: lock.rmsMm })).toBeNull();
     expect(lock.found).toBe(3);
 
-    const saved = asSnapshot(corner(1, 1.5));
-    device.scan = encodeScanArtifact(saved);
-    device.occupancy = new Uint8Array([1]); device.preview = new Uint8Array([1]);
-    const first = await mount();
-    const savedBytes = device.scan.slice();
     expect((h.viewportProps.snapshot as ScanPointCloudSnapshot).pointCount).toBe(saved.pointCount);
 
     const extension = asSnapshot(corner(2, 2.4).map((row) => [...intoB(row), ...turn(row.slice(3))]));
@@ -338,7 +351,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     await act(async () => { processContinuationWorkerMessage(worker.request, { postMessage: (message) => worker.send(message) }); });
     await flush();
     const saveLog = vi.spyOn(clientDiagnostics, 'info');
-    await act(async () => { h.props.onTagRegistrationResult(null, true); });
+    await act(async () => { h.props.onTagAnchors([]); h.props.onTagRegistrationResult(null, true); });
     await flush();
     expect(h.outcomes.map((o) => [o.state, o.code])).toEqual([['success', 'merged']]);
 
@@ -369,6 +382,18 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     const reloaded = h.viewportProps.snapshot as ScanPointCloudSnapshot;
     expect(reloaded.pointCount).toBe(stored.pointCount);
     expect(reloaded.positions).toEqual(stored.positions);
+    const latest = assessRelockBase(h.props.getRelockBase(),scanId(device.scan!));
+    expect(latest.status).toBe('ready');
+    const secondLock = evaluateRelock(latest.tags, fuseTagObservations(seen));
+    expect(secondLock.phase).toBe('locked');
+    await act(async()=>{expect(h.props.onScanIntent('continue')).toBe(true);h.props.onPointCloudReady(null);});
+    await flush();
+    await act(async()=>{h.props.onPointCloudReady(extension,{relockTransform:secondLock.transform});});
+    await flush();
+    const secondWorker = h.workers.at(-1);
+    expect(secondWorker).not.toBe(worker);
+    expect(secondWorker.request.options.seed).toEqual(secondLock.transform);
+    expect(secondWorker.request.base.pointCount).toBe(stored.pointCount);
   });
 
   it('a refused merge is logged with what decided it first, and a worker error with its reason', async () => {

@@ -18,8 +18,8 @@ const tag = (node: 'MAIN' | 'G1' | 'G2', tagId: number, position: [number, numbe
   ({ tag_id: tagId, node, observation_count: 9, inlier_count: 8, position_scan_m: position, spread_m: 0.01 });
 
 /** The scan the device already holds, a tag registration bound to it, and the geometry the registration was made against. */
-export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { usable: number; beforeLoad?: () => Promise<void> }) {
-  const scan = encodeScanArtifact(makeValidScanSnapshot());
+export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { usable: number; beforeLoad?: () => Promise<void> } | { scan: Uint8Array; tags: string }) {
+  const scan = relock && 'scan' in relock ? relock.scan : encodeScanArtifact(makeValidScanSnapshot());
   const frameId = createScanIdentity(scan).frameId;
   const registration: RegistrationArtifact = {
     schema: 1, frame: 'webxr_local_floor', scan_frame_id: frameId, source: 'apriltag', family: 'tag36h11',
@@ -29,7 +29,7 @@ export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { u
     residual_rms_m: 0.01, threshold_m: 0.05, per_node: [], tier: 'minimum', valid: true, reason: null,
   };
   const registrationText = encodeRegistrationArtifact(registration);
-  const tags = relock === undefined ? null : encodeTagPositions({
+  const tags = relock === undefined ? null : 'tags' in relock ? relock.tags : encodeTagPositions({
     schema: 1, kind: 'tag_positions', frame: 'sensor_main_origin_z_up_mm', scan_frame_id: frameId,
     created_at_ms: 600, main_scan_position_mm: [0, 0, 0], weakest_main_triangle_height_mm: 2000,
     nodes: PODS.map((pod, id) => ({
@@ -54,7 +54,7 @@ export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { u
     }
     if (action === 'load') {
       const nodeBuffer = (globalThis as unknown as { Buffer: { from(bytes: Uint8Array | string): never } }).Buffer;
-      if (kind === 'tags') await relock?.beforeLoad?.();
+      if (kind === 'tags' && relock && 'beforeLoad' in relock) await relock.beforeLoad?.();
       const body = kind === 'scan' ? nodeBuffer.from(scan) : kind === 'registration' ? nodeBuffer.from(registrationText)
         : kind === 'tags' && tags !== null ? nodeBuffer.from(tags) : null;
       if (body === null) await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });

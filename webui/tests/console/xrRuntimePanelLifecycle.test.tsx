@@ -64,6 +64,9 @@ vi.mock('../../src/xr/fiducial/registrationArtifact',async(importOriginal)=>{
 
 import { XrRuntimePanel } from '../../src/components/XrRuntimePanel';
 import { LiveTagOverlay } from '../../src/components/LiveTagOverlay';
+import phoneLabTags from '../xr/fixtures/phone-lab-230028-tags.json?raw';
+import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
+import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { LocaleProvider, translate } from '../../src/i18n';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
@@ -602,9 +605,12 @@ describe('XrRuntimePanel lifecycle',()=>{
     for(let index=0;index<60;index+=1){runtime.emitTagFrame(tagFrame(index*330,[index*0.2,0,0]));await act(async()=>{emitTagDetection(worker,{positionX:1});await settleReact();});}
     expect(retainedCounts).toHaveLength(60);expect(Math.max(...retainedCounts)).toBeLessThanOrEqual(48);
     expect(retainedCounts.slice(-10)).toEqual(Array(10).fill(48));
-    const fusionInputLengths=fuseSpy.mock.calls.map(([observations])=>observations.length);
-    expect(fusionInputLengths).toHaveLength(60);expect(Math.max(...fusionInputLengths)).toBeLessThanOrEqual(48);
-    expect(fusionInputLengths.slice(-10)).toEqual(Array(10).fill(48));
+    const lengthsFor = (minObservations:number) => fuseSpy.mock.calls.filter(([,options])=>options?.minObservations===minObservations).map(([observations])=>observations.length);
+    for (const minObservations of [3,5]) {
+      const lengths = lengthsFor(minObservations);
+      expect(lengths).toHaveLength(60);expect(Math.max(...lengths)).toBeLessThanOrEqual(48);
+    }
+    expect(lengthsFor(5).slice(-10)).toEqual(Array(10).fill(48));
     unmount(renderer);
   });
 
@@ -799,6 +805,14 @@ describe('prepared XR session handoff (issue #21)', () => {
 
 /* Issue #45, gate 1: a Continue scan is tied to the saved scan by known tags before any depth of the new session is used. */
 describe('tag-locked Continue (issue #45)',()=>{
+  it('blocks Continue before XR for the real Phone Lab G1/G3/G4 collinear base', async () => {
+    const base = decodeTagPositions(phoneLabTags);
+    const renderer = await mountPanel({ savedScanAvailable: true, baseScanFrameId: base.scan_frame_id, getRelockBase: () => base });
+    const buttons = renderer.root.findAllByType('button');
+    expect(buttons.find((button) => textOf(button) === translate('en', 'xr.continue_scan'))?.props.disabled).toBe(true);
+    expect(buttons.find((button) => textOf(button) === translate('en', 'xr.scan_again'))?.props.disabled).toBe(false);
+    unmount(renderer);
+  });
   /* The mocked pose puts a tag at WebXR (x, 2, 3 + z), i.e. project (x, -(3 + z), 2) metres; the saved layout below is that same placement, so B = A. */
   const TAGS=[{tagId:0,x:1,z:0},{tagId:1,x:2.5,z:0.4},{tagId:2,x:1.6,z:-1.1}];
   const projectMm=(tag:{x:number;z:number}):[number,number,number]=>[tag.x*1000,-(3+tag.z)*1000,2000];
@@ -824,6 +838,45 @@ describe('tag-locked Continue (issue #45)',()=>{
       await act(async()=>{worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections});await settleReact();});
     }
   }
+
+  it('Fresh ranks G2 then MAIN, counts separate same-view frames, and saves the assessed anchors at Finish', async () => {
+    const sent = vi.fn();
+    const renderer = await mountPanel({onTagAnchors:sent});
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    const worker = panelHarness.workers[0];
+    const base = decodeTagPositions(phoneLabTags);
+    const tags = base.nodes.map((node) => ({tagId:node.tag_id,x:node.x_mm/1000,z:-node.y_mm/1000}));
+    const state = (name:string) => renderer.root.findByProps({'data-fresh-relock':name});
+    expect(textOf(state('insufficient_tags'))).toContain(translate('en','xr.relock.fresh.insufficient_tags'));
+    await observeGroup(runtime,worker,tags,1000,2);
+    await observeGroup(runtime,worker,[tags[1],tags[3],tags[4]],1330,1);
+    expect(textOf(state('collinear'))).toContain(translate('en','xr.relock.fresh.confirm_alternative',{tag:'G2',alternative:'MAIN'}));
+    await observeGroup(runtime,worker,[tags[2]],1001,1); // replay of the already counted capture
+    expect(state('collinear')).toBeDefined();
+    await observeGroup(runtime,worker,[tags[2]],1660,1);
+    expect(textOf(state('ready'))).toContain(translate('en','xr.relock.fresh.ready'));
+    expect(sent).not.toHaveBeenCalled();
+    await act(async()=>{finish(renderer).props.onClick();await settleReact();});
+    const anchors = sent.mock.calls[0][0];
+    expect(anchors.find((anchor:any)=>anchor.tagId===2)).toMatchObject({observationCount:3,independentViewCount:1,confirmed:false});
+    expect(assessFreshRelock(anchors).status).toBe('ready');
+  });
+
+  it('offers ordinary Finish for useful Fresh points before the tags are ready', async () => {
+    const ready = vi.fn();
+    const sent = vi.fn();
+    const renderer = await mountPanel({onPointCloudReady:ready,onTagAnchors:sent});
+    const runtime = panelHarness.runtimes[0];
+    await startGeometry(runtime);
+    await act(async()=>{runtime.setPhase('running',{pointCount:2013});await settleReact();});
+    expect(renderer.root.findByProps({'data-fresh-relock':'insufficient_tags'})).toBeDefined();
+    expect(textOf(finish(renderer))).toBe(translate('en','xr.finish_save'));
+    expect(finish(renderer).props.disabled).toBe(false);
+    await act(async()=>{finish(renderer).props.onClick();await settleReact();});
+    expect(ready).toHaveBeenLastCalledWith(runtime.finalSnapshot,{relockTransform:null,relock:null});
+    expect(sent).toHaveBeenCalledWith([]);
+  });
 
   it('keeps agreeing spare REMOTEs green, switches adopted support and separates final collinear refinement',async()=>{
     const remote=[{tagId:1,x:1,z:0},{tagId:2,x:1.1,z:0.5},{tagId:3,x:1.5,z:0},{tagId:4,x:2,z:0}];

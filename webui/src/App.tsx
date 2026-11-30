@@ -63,6 +63,7 @@ import { mergeSavedLayoutMarkers } from './xr/fiducial/tagLayoutScene';
 import { buildSensorPlacementScene, mergeLiveTagAnchorMarkers } from './xr/sensorPlacementScene';
 import type { TagSensorAnchor } from './xr/fiducial/liveTagTracker';
 import { buildTagLayout, tagAnchorsToBaseFrame, tagLayoutQuality, tagLayoutReplaces } from './xr/fiducial/tagLayout';
+import { assessRelockBase } from './xr/fiducial/continuationRelocalization';
 import { encodeTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
 import { computeScanDistanceRefinement } from './xr/scanDistanceRefinement';
 import { ScanDistanceRefinementCard } from './components/ScanDistanceRefinementCard';
@@ -319,6 +320,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const [liveTagAnchors, setLiveTagAnchors] = useState<readonly TagSensorAnchor[]>([]);
   /* True once the scanner has handed over its tags for this scan (an empty list counts: it means none were seen). */
   const [tagAnchorsDelivered, setTagAnchorsDelivered] = useState(false);
+  const [tagCommitId, setTagCommitId] = useState<string | null>(null);
   const tagUploadKeyRef = useRef<string | null>(null);
   /* A failed save/delete of the tag sidecar is retried a few times with growing delays (issue #20); the tick re-runs the upload effect. */
   const [tagRetryTick, setTagRetryTick] = useState(0);
@@ -505,6 +507,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         else if (state.scan === 'unknown' || state.scan === 'derived_stale') updateScanDurability(markScanUnknown);
         else if (state.scan === 'saved') {
           setScanStoragePhase('saved');
+          setTagCommitId(candidate.id);
           updateScanDurability((current) => setScanDerivativesReady(confirmScanCommitted(current, candidate.id), state.occupancy === 'ready'));
           /* Registration is a separate stage that starts once the scan is committed and never blocks it. */
           const stage = registrationStage.current;
@@ -719,6 +722,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     scanLoadSession.current = null;
     sessionEvidenceLoad.current = null;
     savedTagArtifactRef.current = null;
+    setTagCommitId(null);
     setSavedTagView(null);
     setSavedTagLoad(null);
     setSavedTagWrite(null);
@@ -1059,6 +1063,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     if (incoming === null) {
       setLiveTagAnchors([]); // a new scanner generation: anchors of the previous scan do not carry over
       setTagAnchorsDelivered(false);
+      setTagCommitId(null);
+      activeScanCandidate.current = null;
       tagUploadKeyRef.current = null;
       setTagOwner({ baseId: scanDurabilityRef.current.durableId, frame: scanIntent.current === 'continue' ? 'pending' : 'fresh' });
       /*
@@ -1529,7 +1535,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
    * a line) removes an older file, because a new scan makes the previous positions stale. A failure here never touches the scan.
    */
   const tagAnchorsOwned = tagAnchorsDelivered && durableViewport && scanDurability.durableId !== null
-    && tagOwner.frame !== 'pending' && (tagOwner.frame === 'fresh' || scanDurability.durableId !== tagOwner.baseId);
+    && tagOwner.frame !== 'pending' && scanDurability.durableId === tagCommitId;
   /* Anchors in the frame of the scan on screen: an accepted continuation moved frame B into A, so they move with the merged cloud. */
   const scanFrameAnchors = useMemo(
     () => tagAnchorsOwned ? tagAnchorsToBaseFrame(liveTagAnchors, tagOwner.frame === 'fresh' || tagOwner.frame === 'pending' ? null : tagOwner.frame) : [],
@@ -1541,6 +1547,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const relockKey = `${objectId}/${scanSessionId}/${scanId}`;
     const built = buildTagLayout(scanFrameAnchors);
     const artifact = built.layout === null ? null : tagPositionsFromLayout(built.layout, scanId, 0, geometryGenerationRef.current);
+    const candidateReadiness = assessRelockBase(artifact, scanId);
     /*
      * An accepted continuation is a new scan id with A's tags still true in frame A: when the extension found nothing better, A's saved layout
      * is carried over (re-stamped with the merged id) instead of being dropped or replaced by a weaker one (issues #37, #38).
@@ -1550,12 +1557,17 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const baseline = inheriting && stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId && stored.artifact.scan_frame_id === tagOwner.baseId
       ? stored.artifact : null;
     const baselineQuality = baseline === null ? null : { nodes: baseline.nodes.length, confirmed: baseline.nodes.filter((node) => node.confirmed).length };
-    const keepBaseline = baseline !== null && !tagLayoutReplaces(built.layout, baselineQuality);
+    const keepBaseline = baseline !== null && (!tagLayoutReplaces(built.layout, baselineQuality) ||
+      (assessRelockBase(baseline, tagOwner.baseId).status === 'ready' && candidateReadiness.status !== 'ready'));
     const key = `${objectId}/${scanSessionId}/${scanId}/${keepBaseline ? 'inherit' : ''}${artifact === null ? `none:${built.reason}` : `${JSON.stringify(artifact.nodes)}@${artifact.geometry_computed_at_ms ?? 'no-epoch'}`}`;
     if (tagUploadKeyRef.current === key) return;
     tagUploadKeyRef.current = key;
     const savedForScan = savedTagLayoutRef.current?.scanId === scanId ? savedTagLayoutRef.current : null;
-    if (!keepBaseline && !tagLayoutReplaces(built.layout, savedForScan)) {
+    const currentReady = stored !== null && stored.objectId === objectId && stored.sessionId === scanSessionId
+      && assessRelockBase(stored.artifact, scanId).status === 'ready';
+    const improvesFreshReadiness = tagOwner.frame === 'fresh' && !currentReady && candidateReadiness.status === 'ready';
+    if (!keepBaseline && !improvesFreshReadiness &&
+        (!tagLayoutReplaces(built.layout, savedForScan) || (currentReady && candidateReadiness.status !== 'ready'))) {
       setSavedTagWrite({ key: relockKey, status: 'ready' });
       clientDiagnostics.info('TAG_POSITIONS_KEPT', {
         objectId, sessionId: scanSessionId, saved: `${savedForScan?.confirmed}/${savedForScan?.nodes}`,
@@ -1588,6 +1600,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           savedTagLayoutRef.current = { scanId, ...tagLayoutQuality(built.layout) };
           clientDiagnostics.info('TAG_POSITIONS_SAVED', {
             objectId, sessionId: scanSessionId, nodes: built.layout.nodes.map((node) => `${node.nodeId}${node.confirmed ? '' : '?'}`).join(','),
+            continueReadiness: candidateReadiness.status, continueHeightMm: candidateReadiness.heightMm,
             triangles: built.layout.triangles.length, weakestMm: built.layout.weakestMainTriangleHeightMm, excluded: built.excluded.map((item) => `${item.node}:${item.reason}`).join(','),
           });
         }

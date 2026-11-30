@@ -128,6 +128,22 @@ function bestTriangleHeightMm(points: readonly Vec3[]): number {
   return best;
 }
 
+export function assessRelockBase(artifact: TagPositionsArtifact | null, scanId: string | null) {
+  const tags = relockBaseTags(artifact, scanId);
+  const points = tags.map(({ positionMm }) => positionMm);
+  const heightMm = bestTriangleHeightMm(points);
+  const status = tags.length < RELOCK_MIN_TAGS ? 'insufficient_tags'
+    : heightMm < RELOCK_MIN_TRIANGLE_HEIGHT_MM ? 'collinear' : 'ready';
+  const suggestedTagIds = status === 'ready' || artifact === null || scanId === null || artifact.scan_frame_id !== scanId ? []
+    : artifact.nodes.filter((node) => !tags.some(({ tagId }) => tagId === node.tag_id))
+      .map((node) => {
+        const [x, y, z] = artifact.main_scan_position_mm;
+        return { id: node.tag_id, height: bestTriangleHeightMm([...points, [x + node.x_mm, y + node.y_mm, z + node.z_mm]]) };
+      }).filter(({ height }) => height >= RELOCK_MIN_TRIANGLE_HEIGHT_MM)
+      .sort((a, b) => b.height - a.height || a.id - b.id).map(({ id }) => id);
+  return { status, tags, heightMm, suggestedTagIds } as const;
+}
+
 /** Mean |distance in B - distance in A| per tag, millimetres, and the worst pair against its tolerance. */
 function pairAgreement(pairs: readonly Pair[]): { meanDelta: number[]; worstExcessMm: number } {
   const sums = pairs.map(() => 0);

@@ -1,0 +1,1 @@
+{"state":"rejected","code":"collinear","reason":"collinear","seed":null,"relock":{"baseTags":3,"found":3,"needed":3,"reason":"collinear","lastCandidate":{"foundTagIds":[1,3,4],"usedTagIds":[],"reason":"collinear"}},"diagnostics":{"relock":{"baseTags":3,"found":3,"needed":3,"reason":"collinear","lastCandidate":{"foundTagIds":[1,3,4],"usedTagIds":[],"reason":"collinear"}}}}

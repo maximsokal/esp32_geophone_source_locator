@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import {
+  assessRelockBase,
   consistentRelockTagIds,
   evaluateRelock,
   INITIAL_RELOCK_STATE,
@@ -13,6 +15,12 @@ import {
 } from '../../src/xr/fiducial/continuationRelocalization';
 import type { FusedTagObservation, TagObservationFusion } from '../../src/xr/fiducial/tagObservationFusion';
 import type { TagPositionsArtifact } from '../../src/xr/fiducial/tagPositionsArtifact';
+import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
+import { continuationGate } from '../../src/xr/continuationOutcome';
+import { decodeScanArtifactWithIdentity } from '../../src/xr/scanArtifact';
+import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
+import physicalTags from './fixtures/phone-lab-230028-tags.json?raw';
+import physicalOutcome from './fixtures/phone-lab-230028-outcome.json?raw';
 
 /* Ground truth: tags in the saved scan A (project frame, Z up, mm) and the same tags as session B sees them in WebXR local-floor (Y up, m). */
 const A: readonly RelockBaseTag[] = [
@@ -45,6 +53,49 @@ const seen = (ids: number[], truth = TRUTH, tweak: (id: number, p: [number, numb
   fusionOf(...ids.map((id) => fused(id, tweak(id, toB(A.find((tag) => tag.tagId === id)!.positionMm, truth)))));
 
 describe('tag-locked re-localisation of a Continue scan (issue #45, gate 1)', () => {
+  it('replays both real failures and predicts the best additional physical marker', () => {
+    expect(new TextEncoder().encode(physicalTags)).toHaveLength(862);
+    const artifact = decodeTagPositions(physicalTags);
+    const assessment = assessRelockBase(artifact, 'scan-crc32:de7873d5');
+    expect(assessment.tags.map(({tagId}) => tagId)).toEqual([1,3,4]);
+    expect(assessment.heightMm).toBeCloseTo(4.385692224573105, 8);
+    expect(assessment).toMatchObject({ status: 'collinear', suggestedTagIds: [2,0] });
+    const perfect = fusionOf(...assessment.tags.map((tag) => fused(tag.tagId, toB(tag.positionMm, TRUTH))));
+    expect(evaluateRelock(assessment.tags, perfect)).toMatchObject({reason:'collinear',transform:null});
+    for (const extra of [0,2]) {
+      const promoted = {...artifact,nodes:artifact.nodes.map((node) => node.tag_id === extra ? {...node,observations:3} : node)};
+      expect(assessRelockBase(promoted,artifact.scan_frame_id).status).toBe('ready');
+    }
+    expect(assessRelockBase(artifact,'scan-crc32:bad').status).toBe('insufficient_tags');
+  });
+
+  it.each([[29, 'collinear'], [30, 'ready']] as const)('uses the existing %s mm geometry boundary at preflight', (y, status) => {
+    const artifact = decodeTagPositions(physicalTags);
+    const coordinates = new Map([[1,[200,0]], [3,[300,0]], [4,[250,y]]]);
+    const nodes = artifact.nodes.map((node) => {
+      const point = coordinates.get(node.tag_id);
+      return point === undefined ? node : {...node, x_mm:point[0],y_mm:point[1],z_mm:0};
+    });
+    expect(assessRelockBase({...artifact,nodes},artifact.scan_frame_id)).toMatchObject({status,heightMm:y});
+  });
+
+  it.each([
+    ['extension-1', 'scan-crc32:249abdb2', 1103, 'ambiguous_overlap'],
+    ['extension-2', 'scan-crc32:d69d69bc', 16, null],
+  ] as const)('replays captured %s and refuses unseeded registration of its real bytes', (file, frame, points, rejection) => {
+    const read = (name: string) => decodeScanArtifactWithIdentity(new Uint8Array(readFileSync(new URL(`./fixtures/phone-lab-230028-${name}.bin`, import.meta.url))));
+    const base = read('base');
+    const extension = read(file);
+    expect(base.identity.frameId).toBe('scan-crc32:de7873d5');
+    expect(extension.identity.frameId).toBe(frame);
+    expect(extension.snapshot.pointCount).toBe(points);
+    const { seed, relock } = JSON.parse(physicalOutcome); // identical outcome bytes in both captures
+    expect(continuationGate(seed,relock)).toEqual({ok:false,code:'collinear'});
+    const unseeded = registerAndMergeScanContinuation(base.snapshot, extension.snapshot);
+    expect(unseeded.ok).toBe(false);
+    if (rejection === null) expect(unseeded).toMatchObject({reason:expect.stringContaining('120 stable points'),diagnostics:null});
+    else expect(unseeded.diagnostics?.rejectionReason).toBe(rejection);
+  });
   it('starts waiting: nothing seen is 0/3', () => {
     const state = evaluateRelock(A, fusionOf());
     expect(state).toMatchObject({ phase: 'relocalizing', found: 0, needed: 3, reason: 'need_more_tags', transform: null });

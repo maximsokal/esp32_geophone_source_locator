@@ -41,8 +41,9 @@ import { fuseTagObservations, type TagObservation, type TagObservationFusion } f
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { consistentRelockTagIds, evaluateRelock, INITIAL_RELOCK_STATE, relockBaseTags, relockLostByJump, relockStillHolds, relockTransformDelta, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { assessRelockBase, consistentRelockTagIds, evaluateRelock, INITIAL_RELOCK_STATE, relockLostByJump, relockStillHolds, relockTransformDelta, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, type HeldRelock, type RelockBaseTag, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
+import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import type { TagPositionsArtifact } from '../xr/fiducial/tagPositionsArtifact';
 import { buildReferenceMeshOverlay, buildReferenceOverlay } from '../xr/fiducial/referenceOverlay';
 import { TagObservationStore } from '../xr/fiducial/tagObservationStore';
@@ -181,8 +182,13 @@ export function XrRuntimePanel({
   const relockDecisionKey = useRef('');
   const relockReset = useRef(false);
   const finishWithoutMerge = useRef(false);
-  const availableRelockBase = relockBaseTags(getRelockBase?.() ?? null, baseScanFrameId);
-  const continueAvailable = relockBaseStatus === 'ready' && availableRelockBase.length >= RELOCK_MIN_TAGS;
+  const availableRelockBase = assessRelockBase(getRelockBase?.() ?? null, baseScanFrameId);
+  const continueAvailable = relockBaseStatus === 'ready' && availableRelockBase.status === 'ready';
+  const freshEvidence = useRef<RelockObservations | null>(null);
+  const freshAnchors = useRef<TagSensorAnchor[]>([]);
+  const freshFinishAnchors = useRef<TagSensorAnchor[] | null>(null);
+  const freshKey = useRef('');
+  const [freshReadiness, setFreshReadiness] = useState(() => assessFreshRelock([]));
   const relockBaseCountRef = useRef(0);
   const relockCandidate = useRef<RelockState | null>(null);
   const relockRejection = useRef<string | null>(null);
@@ -197,12 +203,22 @@ export function XrRuntimePanel({
     relockReset.current = false;
     finishWithoutMerge.current = false;
     relockDecisionKey.current = '';
-    if(scanIntentRef.current!=='continue')return;
-    const base=relockBaseTags(getRelockBaseRef.current?.()??null,baseScanFrameIdRef.current);
+    const continuing = scanIntentRef.current === 'continue';
+    freshEvidence.current = continuing ? null : new RelockObservations();
+    freshAnchors.current = [];
+    freshFinishAnchors.current = null;
+    freshKey.current = '';
+    setFreshReadiness(assessFreshRelock([]));
+    if (!continuing) return;
+    const assessment = assessRelockBase(getRelockBaseRef.current?.() ?? null, baseScanFrameIdRef.current);
+    const base = assessment.tags;
     relockBaseCountRef.current=base.length;
     relockCandidate.current = null;
     relockRejection.current = null;
-    if(base.length<RELOCK_MIN_TAGS){clientDiagnostics.info('XR_RELOCK_UNAVAILABLE',{baseTags:base.length});return;}
+    if (assessment.status !== 'ready') {
+      clientDiagnostics.info('XR_RELOCK_UNAVAILABLE', { baseTags: base.length, reason: assessment.status, heightMm: assessment.heightMm });
+      return;
+    }
     relockBaseRef.current=base;relockArmedRef.current=true;setRelock({...INITIAL_RELOCK_STATE});
     relockEvidence.current = new RelockObservations(base);
     clientDiagnostics.info('XR_RELOCK_START',{baseTags:base.map((tag)=>tag.tagId).join(',')});
@@ -269,8 +285,15 @@ export function XrRuntimePanel({
   };
   useEffect(()=>{
     /* A reset moves the origin: tags seen before it are in another frame, so the lock and what led to it are void (issue #36 / #45). */
-    if(!runtimeState.originReset||!relockArmedRef.current||relockReset.current)return;
+    if (!runtimeState.originReset || relockReset.current) return;
     relockReset.current = true;
+    if (!relockArmedRef.current) {
+      freshEvidence.current?.discardEvidence();
+      freshAnchors.current = [];
+      freshFinishAnchors.current = null;
+      setFreshReadiness(assessFreshRelock([]));
+      return;
+    }
     tagObservationsRef.current.clear();
     dropRelockLock('origin_reset', true);
   },[runtimeState.originReset]);
@@ -349,6 +372,19 @@ export function XrRuntimePanel({
       }
       if(runtimeState.phase==='ended'&&neverLocked)clientDiagnostics.warn('XR_RELOCK_NEVER_LOCKED',{pointCount:runtimeState.pointCount});
       disarmRelock();
+      const fresh = freshEvidence.current;
+      if (finished && fresh !== null) {
+        const anchors = reset ? [] : freshFinishAnchors.current ?? freshAnchors.current;
+        const readiness = assessFreshRelock(anchors);
+        const ids = readiness.tags.map(({ tagId }) => tagId);
+        clientDiagnostics.info('XR_FRESH_RELOCK_FINAL', {
+          status: readiness.status, heightMm: readiness.heightMm, eligible: ids, suggested: readiness.suggestedTagIds,
+          tags: fresh.report(fresh.fuse(), ids).map((tag) => ({ ...tag, diverseRetained: tagObservationsRef.current.retainedCountForTag(tag.id) })),
+        });
+        tagAnchorsSentRef.current = true;
+        onTagAnchorsRef.current?.(anchors);
+      }
+      freshEvidence.current = null;
       /* MAX-403: the Finished scan is primary evidence and is handed over at once; tag finalization is a separate bounded stage. */
       if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{relockTransform:lockedForMerge?.transform ?? null,relock:relockSummary});
       void (async()=>{
@@ -392,8 +428,10 @@ export function XrRuntimePanel({
     if(!tagMountedRef.current||options.discard===true)return null;
     const fusion=fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3});
     tagObservationsRef.current.recordOutliers(fusion.rejectedCount);setTagFusion(fusion);tagLiveRef.current.setConfirmed(confirmedTagIds(fusion));
-    tagAnchorsSentRef.current = true;
-    onTagAnchorsRef.current?.(tagSensorAnchorsFromFusion(fusion));
+    if (scanIntentRef.current === 'continue') {
+      tagAnchorsSentRef.current = true;
+      onTagAnchorsRef.current?.(tagSensorAnchorsFromFusion(fusion));
+    }
     const bound=tagGeometryRef.current;
     /* Live recognition needs no recording. Registration does: without frozen geometry for this scan target the observations are kept in memory only, and that is not an operator-facing error. */
     /* Live recognition needs no recording; registration does. Without frozen geometry for this scan target nothing is registered or persisted here (the
@@ -448,6 +486,7 @@ export function XrRuntimePanel({
           const observation: TagObservation | null = pose.ok ? {tagId:detection.tagId,positionScan:pose.positionScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward} : null;
           if (!relockReset.current && !runtime.getState().originReset && !finishWithoutMerge.current) {
             relockEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
+            if (freshFinishAnchors.current === null) freshEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
           }
           if(observation!==null){stats.poses+=1;tagObservationsRef.current.insert(observation);}
           else{stats.posesRejected+=1;tagObservationsRef.current.recordRejected();}
@@ -456,6 +495,18 @@ export function XrRuntimePanel({
         if(detected.detections.length===0)return;
         const fusion=fuseTagObservations(tagObservationsRef.current.getObservations(),{minObservations:5,minIndependentViews:3});
         if(relockArmedRef.current)updateRelock();
+        const fresh = freshEvidence.current;
+        if (fresh !== null && !relockReset.current && !runtime.getState().originReset && freshFinishAnchors.current === null) {
+          const temporal = fresh.fuse();
+          freshAnchors.current = freshRelockAnchors(fusion, temporal);
+          const readiness = assessFreshRelock(freshAnchors.current);
+          const key = JSON.stringify([readiness.status, readiness.tags.map(({ tagId }) => tagId), readiness.suggestedTagIds]);
+          if (freshKey.current !== key) {
+            freshKey.current = key;
+            setFreshReadiness(readiness);
+            clientDiagnostics.info('XR_FRESH_RELOCK_READINESS', { status: readiness.status, heightMm: readiness.heightMm, suggested: readiness.suggestedTagIds, tags: fresh.report(temporal, readiness.tags.map(({ tagId }) => tagId)).map((tag) => ({ ...tag, diverseRetained: tagObservationsRef.current.retainedCountForTag(tag.id), diverseViews: fusion.byTagId[tag.id as keyof TagObservationFusion['byTagId']]?.independentViewCount ?? 0 })) });
+          }
+        }
         const confirmedNow=confirmedTagIds(fusion);tagLiveRef.current.setConfirmed(confirmedNow);
         const confirmedKey=`${confirmedNow.join(',')}|${frameJumpTagIds(fusion).join(',')}`;if(confirmedKey!==tagConfirmedKeyRef.current){tagConfirmedKeyRef.current=confirmedKey;setTagFusion(fusion);}
       }).catch((reason)=>{
@@ -608,8 +659,12 @@ export function XrRuntimePanel({
   const relockCoaching = relockNeeds.find(({reason}) => reason === 'pose_rejected') ?? relockNeeds[0];
   const finishScan = async (): Promise<void> => {
     finishWithoutMerge.current = continuing && (relockHeld.current === null || relockReset.current || runtime.getState().originReset);
+    if (!continuing) freshFinishAnchors.current = freshAnchors.current;
     await runtime.stop();
-    if (runtime.getState().phase === 'running') finishWithoutMerge.current = false;
+    if (runtime.getState().phase === 'running') {
+      finishWithoutMerge.current = false;
+      freshFinishAnchors.current = null;
+    }
   };
 
   return <>
@@ -623,7 +678,8 @@ export function XrRuntimePanel({
           {onDeleteSavedScan!==undefined&&<button type="button" className="xr-undo-button" disabled={busy||savedScanBusy} onClick={onDeleteSavedScan}>{t('xr.delete_saved_scan')}</button>}
           {continueAvailable && <div className="xr-finish-explainer">{t('xr.continue_description')}</div>}
           {!continueAvailable && <div className="xr-finish-explainer" role="status" data-relock-base={relockBaseStatus}>
-            {relockBaseStatus === 'ready' ? t('xr.relock.base_insufficient', {found: availableRelockBase.length, needed: RELOCK_MIN_TAGS})
+            {relockBaseStatus === 'ready' ? availableRelockBase.status === 'collinear' ? t('xr.relock.base_collinear')
+              : t('xr.relock.base_insufficient', {found: availableRelockBase.tags.length, needed: RELOCK_MIN_TAGS})
               : t(relockBaseStatus === 'loading' ? 'xr.relock.base_loading' : 'xr.relock.base_unreadable')}
           </div>}
         </> : <>
@@ -655,6 +711,12 @@ export function XrRuntimePanel({
     <div className="xr-immersive-overlay" aria-live="polite">
       {running&&bleActive&&<BleRoughPlacementHud estimates={bleEstimates} pose={runtimeState.pose}/>}
       <div className="xr-overlay-card xr-overlay-card-compact">{/* developer figures (counts, motion, CPU) are in the log, not over the camera */}
+        {running && !continuing && <div className={freshReadiness.status === 'ready' ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-fresh-relock={freshReadiness.status}>
+          <div>{t(`xr.relock.fresh.${freshReadiness.status}`)}</div>
+          {freshReadiness.status !== 'ready' && <div>{freshReadiness.suggestedTagIds.length === 0 ? t('xr.relock.fresh.find_wide')
+            : freshReadiness.suggestedTagIds.length > 1 ? t('xr.relock.fresh.confirm_alternative', { tag: tagNodeForId(freshReadiness.suggestedTagIds[0]), alternative: tagNodeForId(freshReadiness.suggestedTagIds[1]) })
+            : t('xr.relock.fresh.confirm', { tag: tagNodeForId(freshReadiness.suggestedTagIds[0]) })}</div>}
+        </div>}
         {running && continuing && <div className={heldRelock ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-relock={heldRelock ? 'aligned' : runtimeState.originReset ? 'reset' : relockLoss ?? 'searching'} data-relock-found={heldRelock ? RELOCK_MIN_TAGS : Math.min(relock?.found ?? 0, RELOCK_MIN_TAGS)}>
           <div>{heldRelock ? t('xr.relock.aligned_progress', { needed: RELOCK_MIN_TAGS }) : t('xr.relock.find', { found: Math.min(relock?.found ?? 0, RELOCK_MIN_TAGS), needed: RELOCK_MIN_TAGS })}</div>
           {!heldRelock && (runtimeState.originReset || relockLoss === 'reset' ? <div>{t('xr.relock.restart')}</div> : <>
