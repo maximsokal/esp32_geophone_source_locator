@@ -1242,6 +1242,71 @@
         }
       ],
       "status": "mechanical candidate only; actual resistor size, bent leads, solder and wire clearance unverified"
+    },
+    "lid": {
+      "model": "3dmodels/mechanical/REMOTE_lid_rim_contact_candidate.step",
+      "refPrefix": "LID_REMOTE_",
+      "insideZMm": 44,
+      "outsideZMm": 46,
+      "nominalRimSeatZMm": 33,
+      "padPlaceholderThicknessMm": 0.5,
+      "postHeightMm": 10.5,
+      "innerRadiusMm": 12,
+      "outerRadiusMm": 12.5,
+      "halfAngleDeg": 12,
+      "minimumInsulatorRadialGapMm": 0.33777121,
+      "centralWireReserveLocalMm": [
+        -8,
+        -5,
+        8,
+        5
+      ],
+      "sectors": [
+        {
+          "angleDeg": 90,
+          "poly": [
+            [
+              -21.70110386,
+              1.02684501
+            ],
+            [
+              -26.89889614,
+              1.02684501
+            ],
+            [
+              -26.79494029,
+              0.53777121
+            ],
+            [
+              -21.80505971,
+              0.53777121
+            ]
+          ]
+        },
+        {
+          "angleDeg": 270,
+          "poly": [
+            [
+              -26.89889614,
+              -23.42684501
+            ],
+            [
+              -21.70110386,
+              -23.42684501
+            ],
+            [
+              -21.80505971,
+              -22.93777121
+            ],
+            [
+              -26.79494029,
+              -22.93777121
+            ]
+          ]
+        }
+      ],
+      "nominalResistorToLidGapMm": 3.4,
+      "status": "candidate lid and nominal rim contact only; no measured preload, pad material, wire routing, lid fasteners, LED windows or acoustic coupling approval"
     }
   },
   "connectorAccess": [
@@ -1425,7 +1490,10 @@
     "Mount boss pilot diameter, actual screw length, thread/insert, PCB copper keepout and loading unverified",
     "MAIN underside support pads are not positive retention; actual mounting, solder/copper clearances and case base dimensions unverified",
     "REMOTE geophone ground coupling, axial retention, insulation, actual connector pins and antenna RF clearance unverified",
-    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval"
+    "Measure top-soldered 270 ohm resistor body, bent leads, solder joints and wire routing before geophone axial clamp or lid approval",
+    "MAIN open base U4 lead relief requires protective insulation and regulator thermal support; PB2 service notch requires measured card removal path",
+    "REMOTE lid rim contact requires actual wire/solder measurements, pad compression and acoustic testing; lid fasteners and LED apertures unverified",
+    "MAIN segmented walls have full-height service slots; actual connector vertical positions, cable bending, attachment, enclosure top and mechanical strength unverified"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",
@@ -2695,6 +2763,225 @@
         }
       ],
       "status": "candidate support only, no positive retention or RF approval"
+    },
+    "base": {
+      "model": "3dmodels/mechanical/MAIN_open_base_plate_candidate.step",
+      "ref": "BASE_MAIN",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "boundsMm": [
+        10,
+        18,
+        330,
+        241.38
+      ],
+      "bottomZMm": -6,
+      "topZMm": -4,
+      "cutouts": [
+        {
+          "id": "PB2_microSD_service_notch",
+          "boundsMm": [
+            172.5,
+            213,
+            188.5,
+            241.38
+          ],
+          "status": "candidate access reservation; actual extraction unverified"
+        },
+        {
+          "id": "U4_TO220_lead_relief",
+          "boundsMm": [
+            252.125,
+            98.24,
+            264.375,
+            104.695
+          ],
+          "status": "open relief only; insulation, lead protection, thermal mounting unverified"
+        }
+      ],
+      "expectedAreaMm2": 70948.44625,
+      "supportCount": 60,
+      "minSupportToCutAxisGapMm": 1,
+      "minOtherModelLowerZReserveMm": 1,
+      "status": "study base; vertex/recipe height screen only; candidate segmented walls added; U4 insulation, physical extraction and fabrication approval unverified"
+    },
+    "walls": {
+      "model": "3dmodels/mechanical/MAIN_side_walls_candidate.step",
+      "ref": "WALLS_MAIN",
+      "positionMm": [
+        170,
+        129.69
+      ],
+      "bottomZMm": -4,
+      "topZMm": 18.5,
+      "thicknessMm": 2,
+      "sections": [
+        {
+          "name": "north_1",
+          "side": "north",
+          "boundsMm": [
+            10,
+            18,
+            249.875,
+            20
+          ]
+        },
+        {
+          "name": "north_2",
+          "side": "north",
+          "boundsMm": [
+            313.875,
+            18,
+            330,
+            20
+          ]
+        },
+        {
+          "name": "south_3",
+          "side": "south",
+          "boundsMm": [
+            10,
+            239.38,
+            121.53,
+            241.38
+          ]
+        },
+        {
+          "name": "south_4",
+          "side": "south",
+          "boundsMm": [
+            144.33,
+            239.38,
+            171.5,
+            241.38
+          ]
+        },
+        {
+          "name": "south_5",
+          "side": "south",
+          "boundsMm": [
+            188.5,
+            239.38,
+            330,
+            241.38
+          ]
+        },
+        {
+          "name": "west_6",
+          "side": "west",
+          "boundsMm": [
+            10,
+            20,
+            12,
+            205
+          ]
+        },
+        {
+          "name": "west_7",
+          "side": "west",
+          "boundsMm": [
+            10,
+            217,
+            12,
+            239.38
+          ]
+        },
+        {
+          "name": "east_8",
+          "side": "east",
+          "boundsMm": [
+            328,
+            20,
+            330,
+            73.5
+          ]
+        },
+        {
+          "name": "east_9",
+          "side": "east",
+          "boundsMm": [
+            328,
+            99.5,
+            330,
+            239.38
+          ]
+        }
+      ],
+      "openings": [
+        {
+          "side": "north",
+          "accessIds": [
+            "J2"
+          ],
+          "boundsMm": [
+            249.875,
+            18,
+            313.875,
+            20
+          ],
+          "widthMm": 64
+        },
+        {
+          "side": "south",
+          "accessIds": [
+            "U22_UART",
+            "U22_NATIVE"
+          ],
+          "boundsMm": [
+            121.53,
+            239.38,
+            144.33,
+            241.38
+          ],
+          "widthMm": 22.8
+        },
+        {
+          "side": "south",
+          "accessIds": [
+            "J101_USB",
+            "PB2_microSD_service_notch"
+          ],
+          "boundsMm": [
+            171.5,
+            239.38,
+            188.5,
+            241.38
+          ],
+          "widthMm": 17
+        },
+        {
+          "side": "west",
+          "accessIds": [
+            "U308"
+          ],
+          "boundsMm": [
+            10,
+            205,
+            12,
+            217
+          ],
+          "widthMm": 12
+        },
+        {
+          "side": "east",
+          "accessIds": [
+            "U303"
+          ],
+          "boundsMm": [
+            328,
+            73.5,
+            330,
+            99.5
+          ],
+          "widthMm": 26
+        }
+      ],
+      "screenedMainComponents": 51,
+      "screenedSupports": 60,
+      "expectedAreaMm2": 1873.92,
+      "status": "open-top segmented wall study; full-height service slots, not measured holes; native CAD and fastening unverified"
     }
   }
 }
