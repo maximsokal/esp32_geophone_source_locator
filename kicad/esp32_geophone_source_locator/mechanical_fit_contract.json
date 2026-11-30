@@ -45,11 +45,14 @@
     }
   },
   "panel": {
-    "referencePlaneZMm": 18,
+    "referencePlaneZMm": 18.5,
     "modelOffsetsMm": {
       "U24": 5.22,
-      "U306": 4,
-      "SW13": 0
+      "U306": 6.5,
+      "SW13": 4.5,
+      "D201": 12.5,
+      "D202": 12.5,
+      "D203": 12.5
     },
     "features": [
       {
@@ -240,7 +243,391 @@
         "source": "existing approximate model hole pattern; not a drill instruction"
       }
     ],
-    "status": "candidate panel study only; no drill or cutout applied to electrical PCB"
+    "status": "candidate panel slab and model-height study only; no mounting drill or fabrication acceptance",
+    "insideZMm": 18.5,
+    "outsideZMm": 20.5,
+    "plateModel": "3dmodels/mechanical/MAIN_front_panel_candidate.step",
+    "plateRef": "PANEL_MAIN",
+    "platePositionMm": [
+      50,
+      101.5
+    ],
+    "plateBoundsMm": [
+      10,
+      18,
+      90,
+      185
+    ],
+    "apertures": [
+      {
+        "ref": "U24",
+        "kind": "display_window_candidate",
+        "poly": [
+          [
+            29.4,
+            41.8
+          ],
+          [
+            73.6,
+            41.8
+          ],
+          [
+            73.6,
+            100.4
+          ],
+          [
+            29.4,
+            100.4
+          ]
+        ]
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_1_opening_candidate",
+        "poly": [
+          [
+            23.75,
+            135.75
+          ],
+          [
+            35.25,
+            135.75
+          ],
+          [
+            35.25,
+            147.25
+          ],
+          [
+            23.75,
+            147.25
+          ]
+        ]
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_2_opening_candidate",
+        "poly": [
+          [
+            45.75,
+            135.75
+          ],
+          [
+            57.25,
+            135.75
+          ],
+          [
+            57.25,
+            147.25
+          ],
+          [
+            45.75,
+            147.25
+          ]
+        ]
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_3_opening_candidate",
+        "poly": [
+          [
+            58.75,
+            145.75
+          ],
+          [
+            70.25,
+            145.75
+          ],
+          [
+            70.25,
+            157.25
+          ],
+          [
+            58.75,
+            157.25
+          ]
+        ]
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_4_opening_candidate",
+        "poly": [
+          [
+            58.75,
+            125.75
+          ],
+          [
+            70.25,
+            125.75
+          ],
+          [
+            70.25,
+            137.25
+          ],
+          [
+            58.75,
+            137.25
+          ]
+        ]
+      },
+      {
+        "ref": "U306",
+        "kind": "cap_top_5_opening_candidate",
+        "poly": [
+          [
+            71.75,
+            135.75
+          ],
+          [
+            83.25,
+            135.75
+          ],
+          [
+            83.25,
+            147.25
+          ],
+          [
+            71.75,
+            147.25
+          ]
+        ]
+      },
+      {
+        "ref": "SW13",
+        "kind": "panel_bore_candidate",
+        "minimumRadiusMm": 6.2,
+        "poly": [
+          [
+            29.2,
+            172.161285
+          ],
+          [
+            27.538715,
+            175.038715
+          ],
+          [
+            24.661285,
+            176.7
+          ],
+          [
+            21.338715,
+            176.7
+          ],
+          [
+            18.461285,
+            175.038715
+          ],
+          [
+            16.8,
+            172.161285
+          ],
+          [
+            16.8,
+            168.838715
+          ],
+          [
+            18.461285,
+            165.961285
+          ],
+          [
+            21.338715,
+            164.3
+          ],
+          [
+            24.661285,
+            164.3
+          ],
+          [
+            27.538715,
+            165.961285
+          ],
+          [
+            29.2,
+            168.838715
+          ]
+        ]
+      },
+      {
+        "ref": "D201",
+        "kind": "LED_bore_candidate",
+        "minimumRadiusMm": 2.6,
+        "poly": [
+          [
+            20.6,
+            35.696668
+          ],
+          [
+            19.903332,
+            36.903332
+          ],
+          [
+            18.696668,
+            37.6
+          ],
+          [
+            17.303332,
+            37.6
+          ],
+          [
+            16.096668,
+            36.903332
+          ],
+          [
+            15.4,
+            35.696668
+          ],
+          [
+            15.4,
+            34.303332
+          ],
+          [
+            16.096668,
+            33.096668
+          ],
+          [
+            17.303332,
+            32.4
+          ],
+          [
+            18.696668,
+            32.4
+          ],
+          [
+            19.903332,
+            33.096668
+          ],
+          [
+            20.6,
+            34.303332
+          ]
+        ]
+      },
+      {
+        "ref": "D202",
+        "kind": "LED_bore_candidate",
+        "minimumRadiusMm": 2.6,
+        "poly": [
+          [
+            20.6,
+            43.696668
+          ],
+          [
+            19.903332,
+            44.903332
+          ],
+          [
+            18.696668,
+            45.6
+          ],
+          [
+            17.303332,
+            45.6
+          ],
+          [
+            16.096668,
+            44.903332
+          ],
+          [
+            15.4,
+            43.696668
+          ],
+          [
+            15.4,
+            42.303332
+          ],
+          [
+            16.096668,
+            41.096668
+          ],
+          [
+            17.303332,
+            40.4
+          ],
+          [
+            18.696668,
+            40.4
+          ],
+          [
+            19.903332,
+            41.096668
+          ],
+          [
+            20.6,
+            42.303332
+          ]
+        ]
+      },
+      {
+        "ref": "D203",
+        "kind": "LED_bore_candidate",
+        "minimumRadiusMm": 2.6,
+        "poly": [
+          [
+            20.6,
+            51.696668
+          ],
+          [
+            19.903332,
+            52.903332
+          ],
+          [
+            18.696668,
+            53.6
+          ],
+          [
+            17.303332,
+            53.6
+          ],
+          [
+            16.096668,
+            52.903332
+          ],
+          [
+            15.4,
+            51.696668
+          ],
+          [
+            15.4,
+            50.303332
+          ],
+          [
+            16.096668,
+            49.096668
+          ],
+          [
+            17.303332,
+            48.4
+          ],
+          [
+            18.696668,
+            48.4
+          ],
+          [
+            19.903332,
+            49.096668
+          ],
+          [
+            20.6,
+            50.303332
+          ]
+        ]
+      }
+    ],
+    "expectedAreaMm2": 9919.822283,
+    "candidateFit": {
+      "lcdRecessToInsideMm": 0.5,
+      "keycapProtrusionMm": 2,
+      "ledTipProtrusionMm": 3.6,
+      "switchThreadEngagementMm": 2,
+      "switchFlangeSeatZMm": 20.5,
+      "unverified": [
+        "actual plate dimensions",
+        "key travel",
+        "switch nut engagement and SKU",
+        "LED bezel/retention",
+        "mounting bosses",
+        "wiring"
+      ]
+    }
   },
   "remotes": {
     "caseModel": "3dmodels/mechanical/N1M_RJ45_open_base_candidate.step",
@@ -541,7 +928,8 @@
     "geophone ground coupling and case mounting",
     "KiCad native 3D collision and render",
     "REMOTE candidate RJ45 cutout, 4 mm electronics lift, actual support, wiring and lid clearance require measurement",
-    "MAIN perimeter layout retains transitional U303; final A1 microSD access and internal USB link unverified"
+    "MAIN perimeter layout retains transitional U303; final A1 microSD access and internal USB link unverified",
+    "MAIN panel 2 mm thickness, keypad travel, LED retention, switch nut seating and mounting bosses require physical verification"
   ],
   "main": {
     "profile": "transitional_legacy_sd_mechanical_study",

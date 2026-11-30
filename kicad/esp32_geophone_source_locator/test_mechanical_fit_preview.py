@@ -19,7 +19,7 @@ class MechanicalFit(unittest.TestCase):
                 self.fps[ref] = node
 
     def test_preview_only_no_electrical_items(self):
-        self.assertEqual(len(self.fps), 171)
+        self.assertEqual(len(self.fps), 172)
         self.assertNotRegex(self.preview, r'\((?:pad|net|path)\s')
         self.assertTrue(all("board_only exclude_from_pos_files exclude_from_bom" in f for f in self.fps.values()))
 
@@ -134,6 +134,8 @@ class RepositoryClearance(unittest.TestCase):
         for group, data in self.inventory['layout']['mechanicalStudy']['remotes'].items():
             x1,y1,x2,y2 = data['outerBoundsMm']
             cases['CASE_'+group] = (((x1+x2)/2,(y1+y2)/2,0), ((self.study['remotes']['caseModel'],(0,0,0),(1,1,1),(0,0,0)),))
+        panel = self.study['panel']
+        cases[panel['plateRef']] = ((*panel['platePositionMm'],0), ((panel['plateModel'],(0,0,0),(1,1,1),(0,0,0)),))
         validate_preview(ROOT, items, seed, preview, batteries, offsets, cases, positions)
 
 
@@ -227,6 +229,27 @@ class RepositoryClearance(unittest.TestCase):
         validate_corridors(items,[dict(a,id='UART'),dict(a,id='NATIVE',boundsMm=[5,10,10,20])])
         with self.assertRaises(ValueError):
             validate_corridors(items,[dict(a,id='UART'),dict(a,id='UART')])
+
+
+    def test_candidate_panel_aperture_area_and_height_stack(self):
+        p = self.study['panel']
+        recipe = json.loads((ROOT/'model_recipes.json').read_text(encoding='utf-8'))[Path(p['plateModel']).stem]
+        def area(poly):
+            return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(poly,poly[1:]+poly[:1])))/2
+        self.assertEqual(len(p['apertures']),10)
+        self.assertEqual(p['outsideZMm']-p['insideZMm'],2)
+        self.assertAlmostEqual(sum(area(x['poly']) for x in recipe['parts']),p['expectedAreaMm2'],places=2)
+        for part in recipe['parts']:
+            self.assertEqual((part['z'],part['h']),(18.5,2))
+        offsets=p['modelOffsetsMm']
+        self.assertAlmostEqual(p['insideZMm']-(12.78+offsets['U24']),0.5)
+        self.assertAlmostEqual(16+offsets['U306']-p['outsideZMm'],2)
+        self.assertAlmostEqual(16+offsets['SW13'],p['outsideZMm'])
+        self.assertGreaterEqual(p['insideZMm'],2+offsets['SW13'])
+        for ref in ('D201','D202','D203'):
+            self.assertAlmostEqual(11.6+offsets[ref]-p['outsideZMm'],3.6)
+            self.assertLess(4+offsets[ref],p['insideZMm'])
+        self.assertTrue(p['candidateFit']['unverified'])
 
 
 if __name__ == "__main__":
