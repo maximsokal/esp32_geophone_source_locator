@@ -8,6 +8,13 @@ def bounds_overlap(a, b):
     return all(min(hi, other_hi) - max(lo, other_lo) > 1e-7 for lo, hi, other_lo, other_hi in ((a.xmin, a.xmax, b.xmin, b.xmax), (a.ymin, a.ymax, b.ymin, b.ymax), (a.zmin, a.zmax, b.zmin, b.zmax)))
 
 
+def common_volume(a, b):
+    volume = a.intersect(b).Volume()
+    if not math.isfinite(volume) or volume < -1e-7:
+        raise ValueError('Invalid common volume')
+    return volume
+
+
 def load_model(root, model, cq):
     path = (root / model['model']).resolve()
     if not path.is_relative_to(root) or not path.is_file():
@@ -16,7 +23,7 @@ def load_model(root, model, cq):
     if not shapes:
         raise ValueError('Empty STEP: ' + str(path))
     solid = cq.Compound.makeCompound(shapes)
-    if not solid.Solids() or not solid.isValid() or any(not s.isValid() or s.Volume() <= 0 for s in solid.Solids()):
+    if not solid.Solids() or not solid.isValid() or any(not s.isValid() or not math.isfinite(s.Volume()) or s.Volume() <= 0 for s in solid.Solids()):
         raise ValueError('Invalid STEP solids: ' + str(path))
     rotation = model['rotationDeg']
     origin = model['origin']
@@ -31,11 +38,26 @@ def load_model(root, model, cq):
 def audit(root, models, cq):
     if not models or len({m['ref'] for m in models}) != len(models):
         raise ValueError('Missing or duplicate assembly references')
-    valid, errors, collisions = [], [], []
+    valid, errors, collisions, internal = [], [], [], []
+    internal_checked = 0
     for model in models:
         try:
             shape = load_model(root, model, cq)
             valid.append((model['ref'], shape, shape.BoundingBox()))
+            solids = [(s, s.BoundingBox()) for s in shape.Solids()]
+            for i, (solid, bounds) in enumerate(solids):
+                for j in range(i):
+                    other, other_bounds = solids[j]
+                    if not bounds_overlap(bounds, other_bounds):
+                        continue
+                    internal_checked += 1
+                    pair = {'ref': model['ref'], 'model': model['model'], 'solidA': j, 'solidB': i}
+                    try:
+                        volume = common_volume(solid, other)
+                        if volume > 1e-6:
+                            internal.append(dict(pair, volumeMm3=volume))
+                    except Exception as exc:
+                        errors.append(dict(pair, error=str(exc)))
         except Exception as exc:
             errors.append({'ref': model['ref'], 'error': str(exc)})
     checked = 0
@@ -45,14 +67,12 @@ def audit(root, models, cq):
                 continue
             checked += 1
             try:
-                volume = shape.intersect(other_shape).Volume()
-                if not math.isfinite(volume) or volume < -1e-7:
-                    raise ValueError('Invalid common volume')
+                volume = common_volume(shape, other_shape)
                 if volume > 1e-6:
                     collisions.append({'a': ref, 'b': other, 'volumeMm3': volume})
             except Exception as exc:
                 errors.append({'a': ref, 'b': other, 'error': str(exc)})
-    return {'status': 'blocked' if errors or collisions else 'native_geometry_screen_pass_not_release', 'placements': len(models), 'validImports': len(valid), 'nativePairChecks': checked, 'errors': errors, 'positiveVolumeIntersections': collisions, 'limitations': ['No automatic exemptions for intentional mating overlap', 'Inter-placement collisions only; overlaps inside individual compounds and physical tolerances require separate review', 'Manifest XYZ rotations applied sequentially; verify against actual KiCad rendering', 'No ERC, DRC, mechanical strength, tool or physical assembly approval']}
+    return {'status': 'blocked' if errors or collisions or internal else 'native_geometry_screen_pass_not_release', 'placements': len(models), 'validImports': len(valid), 'nativePairChecks': checked, 'nativeInternalPairChecks': internal_checked, 'errors': errors, 'positiveVolumeIntersections': collisions, 'internalPositiveVolumeIntersections': internal, 'limitations': ['No automatic exemptions for intentional mating overlap', 'Inter- and intra-placement collision screen; physical tolerances and connectedness require separate review', 'Solid indices are zero-based within imported STEP placement', 'Bounding-box overlap threshold 1e-7 mm and common-volume threshold 1e-6 mm3', 'Manifest XYZ rotations applied sequentially; verify against actual KiCad rendering', 'No ERC, DRC, mechanical strength, tool or physical assembly approval']}
 
 
 def main():
