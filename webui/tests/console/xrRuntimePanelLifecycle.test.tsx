@@ -8,6 +8,15 @@ const panelHarness=vi.hoisted(()=>({
   makeState:(()=>({})) as (()=>any)|null,runRealGuide:false,guideJobs:[] as string[],guideRenders:0,panelRenders:0,
 }));
 
+const previewWorkers = vi.hoisted(() => [] as Array<{
+  onmessage: ((event:{data:unknown})=>void)|null; postMessage: ReturnType<typeof vi.fn>; terminate: ReturnType<typeof vi.fn>;
+}>);
+vi.mock('../../src/xr/continuationPreview.worker?worker&inline', () => ({default:class {
+  onmessage = null;
+  postMessage = vi.fn();
+  terminate = vi.fn();
+  constructor() { previewWorkers.push(this); }
+}}));
 vi.mock('../../src/api/deviceApi',async(importOriginal)=>{
   const original=await importOriginal<typeof import('../../src/api/deviceApi')>();
   return{...original,fetchLocalizationRuns:panelHarness.fetchLocalizationRuns,loadSessionRegistration:panelHarness.loadSessionRegistration,saveSessionRegistration:panelHarness.saveSessionRegistration};
@@ -1307,11 +1316,44 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(hint(renderer,'searching')).toHaveLength(0);
     await act(async()=>{(globalThis as any).__runPanelTimeouts();await settleReact();});
     expect(textOf(hint(renderer,'aligned')[0])).toBe(translate('en','xr.relock.aligned_progress',{needed:3}));
-    expect(textOf(finish(renderer))).toBe(translate('en','xr.relock.finish_save'));
+    expect(textOf(finish(renderer))).toBe(translate('en','xr.relock.finish_check'));
+    expect(renderer.root.findByProps({'data-merge-preview':'pending'})).toBeDefined();
     const progress = renderer.root.findByProps({'data-relock-progress':true});
     expect(textOf(progress)).toContain('Triples 1/1');
     expect(textOf(progress)).toContain('supports MAIN, G1, G2');
     unmount(renderer);
+  });
+
+  it('reports bounded preliminary overlap, ignores an old result and leaves Finish available', async () => {
+    previewWorkers.length=0;
+    vi.stubGlobal('Worker', class {});
+    const lease=vi.spyOn(liveComputeScheduler,'tryAcquire').mockResolvedValue({kind:'continuation',release:vi.fn()});
+    try {
+      const {renderer,runtime,worker}=await startContinue({getReferencePoints:()=>new Float32Array(900)});
+      runtime.requestContinuationSample=vi.fn(async()=>new Float32Array(600));
+      await observeGroup(runtime,worker,TAGS,100,4);
+      await act(async()=>{runtime.setPhase('running',{pointCount:200,keyframeCount:12});await settleReact();});
+      const tick=()=>act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
+      await tick();
+      await tick();
+      expect(previewWorkers).toHaveLength(1);
+      expect(previewWorkers[0].postMessage).toHaveBeenCalledOnce();
+      expect(lease).toHaveBeenCalledWith('continuation');
+      expect(finish(renderer).props.disabled).toBe(false);
+      await act(async()=>{previewWorkers[0].onmessage?.({data:{ready:false,inliers:100,overlapRatio:0.15,rmsMeters:0.086}});await settleReact();});
+      expect(renderer.root.findByProps({'data-merge-preview':'weak'})).toBeDefined();
+      expect(finish(renderer).props['data-finish']).toBe('check-merge');
+      await tick();
+      await act(async()=>{previewWorkers[1].onmessage?.({data:{ready:true,inliers:150,overlapRatio:0.2,rmsMeters:0.055}});await settleReact();});
+      expect(finish(renderer).props['data-finish']).toBe('merge');
+      await act(async()=>{runtime.setPhase('running',{pointCount:450,keyframeCount:26});await settleReact();});
+      expect(finish(renderer).props['data-finish']).toBe('check-merge');
+      await tick();
+      await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
+      expect(previewWorkers[2].terminate).toHaveBeenCalledOnce();
+      expect(finish(renderer).props['data-finish']).toBe('without-merge');
+      expect(finish(renderer).props.disabled).toBe(false);
+    } finally { lease.mockRestore(); }
   });
 
   it('counts G4 by pod ID without using node_links and distinguishes stale inventory', () => {

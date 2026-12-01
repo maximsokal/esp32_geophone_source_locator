@@ -184,6 +184,9 @@ export class RuntimeFusion {
   takeLiveMeshInput(): RuntimeFusion['liveMeshInput'] { const value = this.liveMeshInput; this.liveMeshInput = null; return value; }
 
   requestStructuralWorkerSnapshot(): Promise<StructuralGuideSnapshot> { return this.client.request<StructuralGuideSnapshot>('structural'); }
+  requestContinuationSample(): Promise<Float32Array> {
+    return this.mode === 'worker' ? this.client.request<Float32Array>('continuationSample') : Promise.resolve(new Float32Array());
+  }
 
   /** The certified structural snapshot, fresh from the owner of the state (also refreshes the mirror the manual pin resolver reads). */
   requestStructuralGuideSnapshot(): Promise<StructuralGuideSnapshot> {

@@ -1,0 +1,32 @@
+import type { ScanFinishMeta } from '../components/XrRuntimePanel';
+
+export interface ContinuationDraft {
+  baseId: string;
+  bytes: Uint8Array;
+  meta: Omit<ScanFinishMeta, 'resolveTags'>;
+}
+
+async function accessDraft<T>(mode: IDBTransactionMode, request: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open('geolocator-continuation', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('drafts');
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction('drafts', mode);
+      const reading = request(transaction.objectStore('drafts'));
+      transaction.oncomplete = () => resolve(reading.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally { db.close(); }
+}
+
+export function readContinuationDraft(key: string): Promise<ContinuationDraft | undefined> {
+  return accessDraft('readonly', store => store.get(key));
+}
+
+export async function saveContinuationDraft(key: string, draft: ContinuationDraft): Promise<void> {
+  await accessDraft('readwrite', store => store.put(draft, key));
+}

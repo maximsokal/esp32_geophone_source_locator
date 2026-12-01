@@ -24,6 +24,8 @@ import {
   subscribeCertifiedGuideRegistry,
 } from '../xr/certifiedCornerRegistry';
 import { liveComputeScheduler } from '../xr/liveComputeScheduler';
+import ContinuationPreviewWorker from '../xr/continuationPreview.worker?worker&inline';
+import type { previewContinuationRegistration } from '../xr/scanContinuation';
 import {
   manualPlacementErrorLabel,
   manualPreviewLabel,
@@ -854,6 +856,67 @@ export function XrRuntimePanel({
   const continuing = activeScanIntent === 'continue';
   const heldRelock = relockMarkers.support.length > 0 && relockLoss === null && !runtimeState.originReset;
   const noMerge = continuing && !heldRelock;
+  const [checkingFinish, setCheckingFinish] = useState(false);
+  const [cloudPreview, setCloudPreview] = useState<{
+    result: NonNullable<ReturnType<typeof previewContinuationRegistration>>;
+    lock: HeldRelock; points: number; keyframes: number;
+  } | null>(null);
+  const previewEnabled = running && continuing && heldRelock && !checkingFinish;
+  useEffect(() => {
+    setCloudPreview(null);
+    if (!previewEnabled || typeof Worker === 'undefined') return;
+    const generation = runtime.getLifecycleGeneration();
+    let active = true, pending = false;
+    let stopWorker: (() => void) | undefined;
+    let lastChecked = -Infinity;
+    async function check() {
+      const state = runtime.getState();
+      if (performance.now()-lastChecked > 8000) setCloudPreview(null);
+      if (pending || state.phase !== 'running' || state.fusionCatchingUp || state.scanPaused ||
+          state.pointCount < 120 || state.performance.pressure !== 'low') return;
+      const lock = relockHeld.current;
+      const points = getReferencePointsRef.current?.();
+      if (lock === null || points == null || points.length < 360) return;
+      pending = true;
+      let lease: Awaited<ReturnType<typeof liveComputeScheduler.tryAcquire>> = null;
+      try {
+        lease = await liveComputeScheduler.tryAcquire('continuation');
+        if (lease === null || !active) return;
+        const extension = await runtime.requestContinuationSample();
+        if (!active || runtime.getLifecycleGeneration() !== generation || relockHeld.current !== lock || extension.length < 360) return;
+        const sampledAt = runtime.getState();
+        const base = new Float32Array(Math.min(points.length,5400));
+        for (let index=0;index<base.length;index+=3) {
+          const offset = 3*Math.floor(index/3*(points.length/base.length));
+          base[index]=points[offset]; base[index+1]=points[offset+1]; base[index+2]=points[offset+2];
+        }
+        const worker = new ContinuationPreviewWorker();
+        const result = await new Promise<ReturnType<typeof previewContinuationRegistration>>(resolve => {
+          const done = (value: ReturnType<typeof previewContinuationRegistration>) => {
+            window.clearTimeout(timeout);
+            worker.terminate();
+            stopWorker = undefined;
+            resolve(value);
+          };
+          const timeout = window.setTimeout(() => done(null), 1500);
+          stopWorker = () => done(null);
+          worker.onmessage = event => done(event.data);
+          worker.onerror = () => done(null);
+          try { worker.postMessage({base,extension,seed:lock.transform}, [base.buffer,extension.buffer]); }
+          catch { done(null); }
+        });
+        if (!active || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running' || relockHeld.current !== lock) return;
+        lastChecked = performance.now();
+        setCloudPreview(result === null ? null : { result, lock, points:sampledAt.pointCount, keyframes:sampledAt.keyframeCount });
+      } catch { /* Finish still runs the authoritative check. */ }
+      finally { lease?.release(); pending = false; }
+    }
+    const timer = window.setInterval(() => void check(), 4000);
+    return () => { active=false; window.clearInterval(timer); stopWorker?.(); };
+  }, [previewEnabled,runtime,baseScanFrameId]);
+  const preview = previewEnabled && cloudPreview !== null && relockHeld.current === cloudPreview.lock &&
+    runtimeState.keyframeCount-cloudPreview.keyframes <= 12 &&
+    Math.abs(runtimeState.pointCount-cloudPreview.points) <= Math.max(200,cloudPreview.points*0.20) ? cloudPreview.result : null;
   const evidencedRelockTags = relock?.foundTagIds ?? NO_TAG_IDS;
   const acceptedRelockTags = heldRelock ? relockMarkers.confirmed : evidencedRelockTags;
   const relockBase = relockBaseRef.current;
@@ -891,6 +954,7 @@ export function XrRuntimePanel({
         (finishingCapture.current?.runtime === runtime && finishingCapture.current.generation === generation)) return;
     const owner = { runtime, generation };
     finishingCapture.current = owner;
+    setCheckingFinish(true);
     try {
       runtime.freezeCaptureForFinish();
       finishWithoutMerge.current = continuing && (continuationInvalid.current || relockAmbiguous.current || relockHeld.current === null || relockReset.current || runtime.getState().originReset);
@@ -912,7 +976,10 @@ export function XrRuntimePanel({
         if (tagModeActiveRef.current) runtime.setTagCaptureEnabled(true);
       }
     } finally {
-      if (finishingCapture.current === owner) finishingCapture.current = null;
+      if (finishingCapture.current === owner) {
+        finishingCapture.current = null;
+        if (tagMountedRef.current) setCheckingFinish(false);
+      }
     }
   };
 
@@ -1000,7 +1067,14 @@ export function XrRuntimePanel({
         {tagModeError!==null&&<div className="xr-overlay-warning" role="status">{tagModeErrorLabel(tagModeError,locale)}</div>}
         {staleRegistrationReason!==null&&<div className="xr-overlay-warning" role="status">{t('xr.tag.registration.stale',{reason:t(REGISTRATION_INAPPLICABLE_KEYS[staleRegistrationReason])})}</div>}
         {tagRegistrationLabel!==null&&<div className="xr-overlay-hint" role="status">{registrationOutcome(tagRegistrationLabel,locale)}</div>}
-        <button className="xr-finish-button" data-finish={noMerge ? 'without-merge' : continuing ? 'merge' : undefined} type="button" disabled={!running} onClick={()=>void finishScan()}>{t(noMerge ? 'xr.relock.finish_without_merge' : continuing ? 'xr.relock.finish_save' : 'xr.finish_save')}</button>
+        {previewEnabled && <div className="xr-overlay-hint" role="status" data-merge-preview={preview === null ? 'pending' : preview.ready ? 'ready' : 'weak'}>
+          {runtimeState.pointCount < 120 ? t('xr.relock.merge_depth') : preview === null ? t('xr.relock.merge_pending') :
+            t(preview.ready ? 'xr.relock.merge_ready' : 'xr.relock.merge_weak', {
+              overlap:formatPercent(locale,preview.overlapRatio), rms:Number.isFinite(preview.rmsMeters)
+                ? formatNumber(locale,Math.round(preview.rmsMeters*1000)) : '—',
+            })}
+        </div>}
+        <button className="xr-finish-button" data-finish={noMerge ? 'without-merge' : continuing ? preview?.ready ? 'merge' : 'check-merge' : undefined} type="button" disabled={!running} onClick={()=>void finishScan()}>{t(noMerge ? 'xr.relock.finish_without_merge' : continuing ? 'xr.relock.finish_check' : 'xr.finish_save')}</button>
       </div>
     </div>
   </>;

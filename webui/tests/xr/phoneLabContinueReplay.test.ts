@@ -181,6 +181,26 @@ describe.skipIf(!existsSync(SAVES))('the real cloud of scan A merged through the
  * run. Skipped, never faked, while no run has captured one.
  */
 const LAB_RUNS = resolve(__dirname, '../../../logs/phone-lab');
+const PHYSICAL_224122 = resolve(LAB_RUNS, '2026-11-30_224122/saves');
+describe.skipIf(!existsSync(PHYSICAL_224122))('physical Continue 224122', () => {
+  it('accepts the real extension at the recorded tag pose without relaxing the RMS gate', () => {
+    const bytes = (name: string) => new Uint8Array(readFileSync(resolve(PHYSICAL_224122, name)));
+    const a = decodeScanArtifact(bytes('2026-11-30T20-43-27-793Z_scan_133199.bin'));
+    const b = decodeScanArtifact(bytes('2026-11-30T20-46-09-619Z_continuation_b_rejected_573064.bin'));
+    const { seed, diagnostics } = JSON.parse(new TextDecoder().decode(bytes('2026-11-30T20-46-09-459Z_continuation_seed_json_1459.bin')));
+    const tags = decodeTagPositions(new TextDecoder().decode(bytes('2026-11-30T20-43-28-465Z_tags_870.bin')));
+    expect(tags.nodes.filter(node => node.confirmed)).toHaveLength(5);
+    expect([a.pointCount,b.pointCount,diagnostics.inliers]).toEqual([2211,7735,115]);
+    expect(diagnostics.rmsMeters).toBeGreaterThan(0.07);
+    const result = registerAndMergeScanContinuation(a,b,undefined,seed);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics).toMatchObject({ sampling:'voxel', inliers:193 });
+    expect(result.diagnostics.rmsMeters).toBeCloseTo(0.054908,5);
+    expect(result.extensionToBase).toEqual(seed);
+    expect(result.snapshot.pointCount).toBeGreaterThan(a.pointCount);
+  });
+});
 function newestCapture(): { dir: string; b: string; seed: string | null; scan: string } | null {
   if (!existsSync(LAB_RUNS)) return null;
   const runs = readdirSync(LAB_RUNS).sort().reverse();

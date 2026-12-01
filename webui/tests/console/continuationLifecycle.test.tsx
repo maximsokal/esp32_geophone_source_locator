@@ -8,8 +8,13 @@ const h = vi.hoisted(() => ({
   viewportEvents: [] as Array<{ snapshot: any; currentScanId: string | null }>,
   workers: [] as any[],
   outcomes: [] as any[],
+  drafts: new Map<string, unknown>(),
   fetchRuns: vi.fn(), loadScan: vi.fn(), loadReg: vi.fn(), saveReg: vi.fn(), delReg: vi.fn(),
   saveScan: vi.fn(), saveOcc: vi.fn(), savePrev: vi.fn(), info: vi.fn(), delScan: vi.fn(), saveTags: vi.fn(), delTags: vi.fn(), loadTags: vi.fn(),
+}));
+vi.mock('../../src/xr/continuationDraft', () => ({
+  readContinuationDraft: async (key:string) => h.drafts.get(key),
+  saveContinuationDraft: async (key:string,value:unknown) => { h.drafts.set(key,structuredClone(value)); },
 }));
 
 vi.mock('../../src/api/deviceApi', async (importOriginal) => {
@@ -179,6 +184,7 @@ async function startContinue(extension = makeValidScanSnapshot()): Promise<any> 
 
 beforeEach(() => {
   h.props = null; h.viewportProps = null; h.viewportEvents = []; h.workers = []; h.outcomes = [];
+  h.drafts.clear();
   device.scan = null; device.occupancy = null; device.preview = null;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', {
@@ -220,6 +226,33 @@ afterEach(() => {
 });
 
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
+  it('keeps rejected B as a separate draft and retries it after reopening the scan', async () => {
+    const {renderer,baseBytes,baseId} = await openSavedBase();
+    const worker = await startContinue(changedSnapshot());
+    const request = worker.request;
+    await act(async () => { worker.send({type:'result',requestId:request.requestId,generation:request.generation,
+      result:{ok:false,reason:'overlap',diagnostics:null}}); });
+    await flush();
+    expect(h.outcomes).toMatchObject([{state:'rejected',code:'registration_rejected'}]);
+    expect(h.saveScan).not.toHaveBeenCalled();
+    expect(h.saveOcc).not.toHaveBeenCalled();
+    expect(device.scan).toEqual(baseBytes);
+    expect(h.drafts.size).toBe(1);
+    expect([...h.drafts.values()][0]).toMatchObject({baseId,meta:{relockTransform:LOCK}});
+    act(()=>renderer.unmount());
+    mounted.splice(mounted.indexOf(renderer),1);
+    const reloaded = await mount();
+    const retry = reloaded.root.findByProps({'data-testid':'retry-continuation-draft'});
+    expect(retry.props.disabled).toBe(false);
+    await act(async()=>{retry.props.onClick();});
+    await flush();
+    const retried = h.workers.at(-1);
+    expect(retried).not.toBe(worker);
+    expect(retried.request.options.seed).toEqual(LOCK);
+    expect(Array.from(retried.request.extension.positions)).toEqual(Array.from(changedSnapshot().positions));
+    expect(h.saveScan).not.toHaveBeenCalled();
+  });
+
   it.each([
     { shift: 0.03, finalTagsSeen: true, outcome: 'kept_seed' },
     { shift: 0.09, finalTagsSeen: true, outcome: 'rejected' },

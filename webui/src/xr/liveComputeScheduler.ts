@@ -1,7 +1,7 @@
 import { deviceComputeProfilePromise } from './deviceComputeProfile';
 import { activeXrPerformancePressure } from './xrPerformanceProfiler';
 
-export type LiveComputeTaskKind = 'structural' | 'visual';
+export type LiveComputeTaskKind = 'structural' | 'visual' | 'continuation';
 export type LiveComputePressure = 'low' | 'medium' | 'high';
 
 export interface LiveComputeLease {
@@ -188,7 +188,7 @@ export class LiveComputeScheduler {
     // check+increment is atomic with respect to competing main-thread callers.
     this.active += 1;
     if (kind === 'structural') this.activeStructural += 1;
-    else this.activeVisual += 1;
+    else if (kind === 'visual') this.activeVisual += 1;
 
     let released = false;
     return {
@@ -198,7 +198,7 @@ export class LiveComputeScheduler {
         released = true;
         this.active = Math.max(0, this.active - 1);
         if (kind === 'structural') this.activeStructural = Math.max(0, this.activeStructural - 1);
-        else this.activeVisual = Math.max(0, this.activeVisual - 1);
+        else if (kind === 'visual') this.activeVisual = Math.max(0, this.activeVisual - 1);
       },
     };
   }

@@ -1032,6 +1032,24 @@ export class DepthPointCloudAccumulator {
     };
   }
 
+  continuationSample(): Float32Array {
+    const count = Math.min(1800, this.promotedRepresentativeCount);
+    const positions = new Float32Array(count*3);
+    if (count === 0) return positions;
+    let seen = 0;
+    let taken = 0;
+    for (const point of this.representatives.values()) {
+      if (!point.promoted) continue;
+      if (seen++ < Math.floor(taken*this.promotedRepresentativeCount/count)) continue;
+      const offset = taken++*3;
+      positions[offset] = point.x;
+      positions[offset+1] = point.y;
+      positions[offset+2] = point.z;
+      if (taken === count) break;
+    }
+    return positions.subarray(0,taken*3);
+  }
+
   snapshot(depthFrameCount: number, sampledDepthFrames: number): ScanPointCloudSnapshot {
     const all = [...this.representatives.values()];
     const promoted = all.filter((point) => point.promoted);

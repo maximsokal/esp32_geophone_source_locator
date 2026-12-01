@@ -32,7 +32,7 @@ export interface FusionFrameMessage {
   guidance: FusionGuidancePacket | null;
 }
 
-export type FusionRequestKind = 'coverage' | 'liveMesh' | 'structural' | 'structuralGuide' | 'snapshot' | 'stats';
+export type FusionRequestKind = 'coverage' | 'liveMesh' | 'structural' | 'structuralGuide' | 'snapshot' | 'stats' | 'continuationSample';
 
 export interface FusionRequestMessage {
   type: 'request';

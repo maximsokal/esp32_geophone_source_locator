@@ -74,6 +74,8 @@ import {
   type RigidTransform,
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
+import { readContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
+import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
 import {
   ScanEncodeClient,
@@ -319,6 +321,17 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     objectId === null ? 'unbound' : 'loading',
   );
   const [scanStorageError, setScanStorageError] = useState<unknown | null>(null);
+  const [continuationDraft, setContinuationDraft] = useState<{key:string; draft:ContinuationDraft; durable:boolean} | null>(null);
+  const continuationDraftKey = objectId === null ? null : JSON.stringify([objectId,scanSessionId]);
+  useEffect(() => {
+    if (continuationDraftKey === null) return;
+    let active = true;
+    void readContinuationDraft(continuationDraftKey).then(draft => {
+      if (active && draft !== undefined) setContinuationDraft(current =>
+        current?.key === continuationDraftKey ? current : {key:continuationDraftKey,draft,durable:true});
+    }, () => undefined);
+    return () => { active=false; };
+  }, [continuationDraftKey]);
   const [liveTagAnchors, setLiveTagAnchors] = useState<readonly TagSensorAnchor[]>([]);
   const [excludedScanTags, setExcludedScanTags] = useState<ReadonlySet<number>>(() => new Set());
   const excludedScanTagsRef = useRef(excludedScanTags);
@@ -1110,6 +1123,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
 
       const previousPhase = scanStoragePhase;
       const seed = relockSeed.current;
+      const baseId = scanDurabilityRef.current.durableId;
       const stored = savedTagArtifactRef.current;
       const baseLayout = stored?.objectId === objectId && stored.sessionId === scanSessionId &&
         stored.artifact.scan_frame_id === scanDurabilityRef.current.durableId ? stored.artifact : null;
@@ -1167,6 +1181,20 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         setContinuationPhase(null);
         continuationPreviousPhase.current = null;
         if (!merged.ok) {
+          if (continuationDraftKey !== null && baseId !== null && seed !== null) {
+            try {
+              const draft = { baseId, bytes:encodeScanArtifact(incoming), meta:{
+                relockTransform:seed, relock:meta?.relock, firstDepthLock:meta?.firstDepthLock, tagCorrespondences:meta?.tagCorrespondences,
+              } };
+              const record = { key:continuationDraftKey,draft,durable:false };
+              setContinuationDraft(record);
+              void saveContinuationDraft(continuationDraftKey,draft).then(() =>
+                setContinuationDraft(current => current === record ? { ...record,durable:true } : current),
+                error => clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_SAVE_FAILED', { error:String(error) }));
+            } catch (error) {
+              clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_SAVE_FAILED', {error:String(error)});
+            }
+          }
           setScanStoragePhase(previousPhase);
           setScanStorageError(TranslatedError.fromKey('scan.error.continue_not_saved', { reason: merged.reason }));
           clientDiagnostics.warn('SCAN_CONTINUATION_REJECTED', {
@@ -1471,7 +1499,26 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }
     });
     }
-  }, [objectId, sessionId, scanSessionId, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
+  }, [objectId, sessionId, scanSessionId, continuationDraftKey, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
+
+  const retryContinuationDraft = (): void => {
+    const record = continuationDraft;
+    if (record === null || record.key !== continuationDraftKey || record.draft.baseId !== scanDurabilityRef.current.durableId ||
+        storageActionsDisabled || continuationActive.current || scanDurabilityRef.current.captureActive) return;
+    try {
+      const snapshot = decodeScanArtifact(record.draft.bytes);
+      if (!handleScanIntent('continue')) return;
+      setTagOwner({baseId:record.draft.baseId,frame:'pending'});
+      setLiveTagAnchors([]);
+      setTagAnchorsDelivered(true);
+      provisionalTag.current = { artifact:null,final:true };
+      rejectedContinuation.current = false;
+      handleScanReady(snapshot,record.draft.meta);
+    } catch (error) {
+      setScanStorageError(TranslatedError.fromKey('scan.continuation.draft_unreadable'));
+      clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_READ_FAILED', {error:String(error)});
+    }
+  };
 
   const retryPersistence = useCallback((): void => {
     if (storageActionsDisabled || objectId === null) return;
@@ -1785,6 +1832,15 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       )}
       {!xrSessionActive && continuationPhaseLabel !== null && (
         <div className="xr-runtime-warning" role="status" aria-live="polite">{continuationPhaseLabel}</div>
+      )}
+      {!xrSessionActive && continuationDraft !== null && continuationDraft.key === continuationDraftKey &&
+        continuationDraft.draft.baseId === scanDurability.durableId && (
+          <div className="xr-runtime-warning" role="status">
+            {t(continuationDraft.durable ? 'scan.continuation.draft_saved' : 'scan.continuation.draft_in_memory')}
+            <button type="button" className="scan-clear-button" data-testid="retry-continuation-draft"
+              disabled={storageBusy || continuationPhaseLabel !== null || scanDurability.captureActive}
+              onClick={retryContinuationDraft}>{t('scan.continuation.draft_retry')}</button>
+          </div>
       )}
       {xrSessionActive && (scanStoragePhase === 'preparing' || scanStoragePhase === 'reading') && (
         <div className="xr-runtime-warning" role="status" aria-live="polite">

@@ -53,6 +53,9 @@ export interface ScanContinuationDiagnostics {
     refinedInliers: number;
   };
   tagRefinement?: 'kept_seed';
+  sampling?: 'voxel';
+  nearbySkipped?: 'same_targets';
+  matchQuality?: { medianMeters: number; p90Meters: number; unmatched: number; duplicateTargets: number; descriptorRejects: number };
   mergedBudgetEstimate?: {
     estimatedBytes: number;
     limitBytes: number;
@@ -325,6 +328,25 @@ function samplePositions(values: Float32Array, limit = SAMPLE_LIMIT): Point3[] {
   return result;
 }
 
+/** Take one real point near each cell centre, with a deterministic spatial cap. */
+function sampleRegistrationVoxels(values: Float32Array, limit = SAMPLE_LIMIT): Point3[] {
+  const size = 0.055;
+  const cells = new Map<string, Point3 & { rank: number; centreDistance: number }>();
+  for (let offset = 0; offset + 2 < values.length; offset += 3) {
+    const x = values[offset], y = values[offset+1], z = values[offset+2];
+    if (!finite(x) || !finite(y) || !finite(z)) continue;
+    const ix = Math.floor(x/size), iy = Math.floor(y/size), iz = Math.floor(z/size);
+    const key = `${ix}:${iy}:${iz}`;
+    const centreDistance = (x-(ix+0.5)*size)**2+(y-(iy+0.5)*size)**2+(z-(iz+0.5)*size)**2;
+    const held = cells.get(key);
+    if (held !== undefined && held.centreDistance <= centreDistance) continue;
+    const rank = (Math.imul(ix,73856093)^Math.imul(iy,19349663)^Math.imul(iz,83492791))>>>0;
+    cells.set(key, {x,y,z,rank,centreDistance,sourceIndex:offset/3,featureIndex:0});
+  }
+  return [...cells.values()].sort((a,b) => a.rank-b.rank || a.x-b.x || a.y-b.y || a.z-b.z)
+    .slice(0,limit).map((point,index) => ({...point,featureIndex:index}));
+}
+
 function transformPoint(point: Point3, transform: RigidTransform): Point3 {
   const c = Math.cos(transform.yaw);
   const s = Math.sin(transform.yaw);
@@ -355,6 +377,7 @@ function collectMatches(
   transform: RigidTransform,
   operations: RegistrationWorkCounters,
   features: RegistrationFeatureData,
+  rejected?: { unmatched: number; duplicateTargets: number; descriptorRejects: number },
 ): Match[] {
   /*
    * Keep at most one source correspondence per saved target point. Without this
@@ -371,15 +394,20 @@ function collectMatches(
       REGISTRATION_HASH_CELL_METERS,
       REGISTRATION_MAX_DISTANCE_METERS,
       operations,
-      (candidate) => featureDescriptorError(sourcePoint, candidate, features) <= FEATURE_DESCRIPTOR_MAX_ERROR,
+      (candidate) => {
+        const accepted = featureDescriptorError(sourcePoint, candidate, features) <= FEATURE_DESCRIPTOR_MAX_ERROR;
+        if (!accepted && rejected !== undefined) rejected.descriptorRejects++;
+        return accepted;
+      },
     );
-    if (nearest === null) continue;
+    if (nearest === null) { if (rejected !== undefined) rejected.unmatched++; continue; }
     const match: Match = {
       source: sourcePoint,
       target: nearest.point,
       distanceSquared: nearest.distanceSquared,
     };
     const previous = bestByTarget.get(nearest.point.sourceIndex);
+    if (previous !== undefined && rejected !== undefined) rejected.duplicateTargets++;
     if (previous === undefined || match.distanceSquared < previous.distanceSquared) {
       bestByTarget.set(nearest.point.sourceIndex, match);
     }
@@ -424,8 +452,9 @@ function scoreTransform(
   denominator: number,
   operations: RegistrationWorkCounters,
   features: RegistrationFeatureData,
+  rejected?: Parameters<typeof collectMatches>[5],
 ): { matches: Match[]; rmsMeters: number; overlapRatio: number } {
-  const matches = collectMatches(source, targetHash, transform, operations, features);
+  const matches = collectMatches(source, targetHash, transform, operations, features, rejected);
   const squared = matches.reduce((sum, match) => sum + match.distanceSquared, 0);
   return {
     matches,
@@ -681,17 +710,19 @@ const SEEDED_MAX_REFINE_YAW_RADIANS = 0.05;
  * scored against the saved points so that the merge reports honest overlap numbers.
  */
 function registerExtensionWithSeed(
-  base: ScanPointCloudSnapshot,
-  extension: ScanPointCloudSnapshot,
+  base: Pick<ScanPointCloudSnapshot, 'positions'>,
+  extension: Pick<ScanPointCloudSnapshot, 'positions'>,
   seed: RigidTransform,
   tagCorrespondences: readonly RelockCorrespondence[],
   /** the saved points to sample the correspondences from */
   targets: Float32Array = base.positions,
   fixedSeed = false,
+  voxel = false,
 ): { transform: RigidTransform; diagnostics: ScanContinuationDiagnostics } | null {
-  const wholeSample = samplePositions(base.positions);
-  const basePoints = targets === base.positions ? wholeSample : samplePositions(targets);
-  const extensionPoints = samplePositions(extension.positions);
+  const sample = voxel ? sampleRegistrationVoxels : samplePositions;
+  const wholeSample = sample(base.positions);
+  const basePoints = targets === base.positions ? wholeSample : sample(targets);
+  const extensionPoints = sample(extension.positions);
   if (wholeSample.length < 120 || basePoints.length < 120 || extensionPoints.length < 120) return null;
   const targetHash = buildContinuationSpatialHash(basePoints, REGISTRATION_HASH_CELL_METERS);
   /* the same denominator whatever is sampled: a small part of the saved scan must not raise the overlap ratio */
@@ -714,10 +745,12 @@ function registerExtensionWithSeed(
   const shift = Math.hypot(refined.tx - seed.tx, refined.ty - seed.ty, refined.tz - seed.tz);
   const turn = yawSeparation(refined.yaw, seed.yaw);
   const withinBounds = shift <= SEEDED_MAX_REFINE_SHIFT_METERS && turn <= SEEDED_MAX_REFINE_YAW_RADIANS;
-  const keepSeed = fixedSeed || (withinBounds && contradictsRelock(refined, tagCorrespondences));
+  const keepSeed = (fixedSeed && !voxel) || (withinBounds && contradictsRelock(refined, tagCorrespondences));
   const useRefined = withinBounds && !keepSeed;
   const transform = useRefined ? refined : seed;
-  const scored = scoreTransform(extensionPoints, targetHash, transform, denominator, operations, features);
+  const rejected = { unmatched:0, duplicateTargets:0, descriptorRejects:0 };
+  const scored = scoreTransform(extensionPoints, targetHash, transform, denominator, operations, features, rejected);
+  const ordered = scored.matches.map(match => Math.sqrt(match.distanceSquared)).sort((a,b) => a-b);
   const freeScored = useRefined || fixedSeed ? scored : scoreTransform(extensionPoints, targetHash, refined, denominator, operations, features);
   const diagnostics: ScanContinuationDiagnostics = {
     yawRadians: transform.yaw,
@@ -731,6 +764,9 @@ function registerExtensionWithSeed(
     secondBestMargin: null,
     seedAgreement: { refinedShiftMeters: shift, refinedTurnRadians: turn, seedInliers: scored.matches.length, refinedInliers: freeScored.matches.length },
     ...(keepSeed ? { tagRefinement: 'kept_seed' } : {}),
+    ...(voxel ? { sampling: 'voxel' } : {}),
+    ...(ordered.length === 0 ? {} : { matchQuality: { medianMeters: ordered[Math.floor(ordered.length*0.5)],
+      p90Meters:ordered[Math.floor(ordered.length*0.9)], ...rejected } }),
     runtimeOperations: {
       yawHypotheses: operations.yawHypotheses,
       translationVotes: operations.translationVotes,
@@ -780,6 +816,13 @@ function seededOverlapAccepted(diagnostics: ScanContinuationDiagnostics): boolea
     diagnostics.overlapRatio >= SEEDED_MIN_OVERLAP && diagnostics.rmsMeters <= SEEDED_MAX_RMS_METERS;
 }
 
+export function previewContinuationRegistration(base: Float32Array, extension: Float32Array, seed: RigidTransform) {
+  const result = registerExtensionWithSeed({positions:base}, {positions:extension}, seed, [], base, true, true);
+  if (result === null) return null;
+  const { inliers, overlapRatio, rmsMeters } = result.diagnostics;
+  return { ready: seededOverlapAccepted(result.diagnostics), inliers, overlapRatio, rmsMeters };
+}
+
 /**
  * The sample of the whole saved scan decides first, as before. It gets thinner where the continuation is as the saved scan grows, and then refuses right
  * tag alignments (a part overlapping 30% of the 2026-11-26 room scan or less). So a refusal is looked at again with the same sample size taken near the
@@ -794,7 +837,16 @@ function registerSeeded(
   const whole = registerExtensionWithSeed(base, extension, seed, tagCorrespondences);
   if (whole === null || seededOverlapAccepted(whole.diagnostics) || base.normals === undefined || extension.normals === undefined) return whole;
   const targets = savedPointsNearSeed(base, extension, seed);
-  if (targets.length >= base.positions.length) return whole;
+  if (targets.length >= base.positions.length) {
+    if (whole.diagnostics.rejectionReason === undefined && whole.diagnostics.rmsMeters > SEEDED_MAX_RMS_METERS &&
+        whole.diagnostics.inliers >= SEEDED_MIN_INLIERS && whole.diagnostics.overlapRatio >= SEEDED_MIN_OVERLAP) {
+      const voxel = registerExtensionWithSeed(base, extension, seed, tagCorrespondences, base.positions, true, true);
+      if (voxel !== null && seededOverlapAccepted(voxel.diagnostics)) {
+        return { ...voxel, diagnostics: { ...voxel.diagnostics, nearbySkipped:'same_targets' } };
+      }
+    }
+    return { ...whole, diagnostics: { ...whole.diagnostics, nearbySkipped:'same_targets' } };
+  }
   const near = registerExtensionWithSeed(base, extension, seed, tagCorrespondences, targets, whole.diagnostics.tagRefinement === 'kept_seed');
   if (near === null) return whole;
   const planes = checkContinuationPlanes(
