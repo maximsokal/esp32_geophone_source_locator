@@ -51,18 +51,20 @@ function residual(pair:RelockPair,m:ArrayLike<number>):number{
     m[1]*x+m[5]*y+m[9]*z+m[13]*1000-b,m[2]*x+m[6]*y+m[10]*z+m[14]*1000-c);
 }
 
-function orientationsAgree(support:readonly RelockPair[], base:readonly SpatialBaseTag[], fusion:TagObservationFusion, m:Float32Array):boolean {
+function orientationSupport(support:readonly RelockPair[], base:readonly SpatialBaseTag[], fusion:TagObservationFusion,
+  m:Float32Array):'contradiction'|'insufficient'|'corroborated' {
   const witnessed:Matrix3[]=[];
   for(const {tagId} of support){
     const fixed=base.find(tag=>tag.tagId===tagId)?.rotationScan;
     const observed=fusion.byTagId[tagId as keyof TagObservationFusion['byTagId']]?.rotationScan;
     if(fixed===undefined||observed===undefined)continue;
     const predicted=multiplyMat4(m,rotationMatrix(observed));
-    if(predicted===null||!(matrixAngularDistance(predicted,rotationMatrix(fixed))<=ORIENTATION_AGREEMENT_RAD))return false;
+    if(predicted===null||!(matrixAngularDistance(predicted,rotationMatrix(fixed))<=ORIENTATION_AGREEMENT_RAD))return 'contradiction';
     witnessed.push(fixed);
   }
   // Independent, nonparallel tag normals reduce correlated planar-branch ambiguity.
-  return witnessed.some(a=>witnessed.some(b=>Math.abs(a[2]*b[2]+a[5]*b[5]+a[8]*b[8])<Math.cos(15*Math.PI/180)));
+  return witnessed.some(a=>witnessed.some(b=>Math.abs(a[2]*b[2]+a[5]*b[5]+a[8]*b[8])<Math.cos(15*Math.PI/180)))
+    ? 'corroborated' : 'insufficient';
 }
 
 /** Exhaustive recovery fits use the same reliable pairs and geometric gates as Continue. */
@@ -88,8 +90,9 @@ export function evaluateSpatialRelocalization(base:readonly SpatialBaseTag[], fu
       const gravity=rotationMatrix([c,0,s,0,1,0,-s,0,c],[tx/1000,tz/1000,-ty/1000]);
       const tilt=Math.acos(Math.max(-1,Math.min(1,full[5])));
       const mode=tilt>ORIENTATION_AGREEMENT_RAD?'se3':'gravity-yaw';
-      if(mode==='se3'&&!orientationsAgree(support,base,fusion,full))continue;
-      if(mode==='gravity-yaw'&&(!yaw.observableYaw||yaw.rmsMm>RELOCK_MAX_RMS_MM))continue;
+      if(mode==='se3'&&orientationSupport(support,base,fusion,full)!=='corroborated')continue;
+      if(mode==='gravity-yaw'&&(!yaw.observableYaw||yaw.rmsMm>RELOCK_MAX_RMS_MM||
+          orientationSupport(support,base,fusion,gravity)==='contradiction'))continue;
       const scanFromObserved=mode==='se3'?full:gravity;
       if(support.some(pair=>residual(pair,scanFromObserved)>RELOCK_MAX_RMS_MM))continue;
       valid.push({scanFromObserved,mode,support:ids,rmsMm:mode==='se3'?rigid.rms:yaw.rmsMm,yawRmsMm:yaw.rmsMm,rigidRmsMm:rigid.rms});

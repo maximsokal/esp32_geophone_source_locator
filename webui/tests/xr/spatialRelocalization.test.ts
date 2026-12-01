@@ -49,3 +49,21 @@ it('rejects the physical 160448 tilt with no independent orientations',()=>{
   expect(result.checked).toBe(1);
   expect(result.fit).toBeNull();
 });
+
+it('holds a narrow, tilted triangle for more evidence even when the simplified yaw fit has low RMS', () => {
+  const centres = [[0,0,-1],[1,0,-1],[0.5,0.04,-1]];
+  const slightTilt = new Matrix4().makeRotationX(.08);
+  const base = spatialBaseFromFusion(fuse(observations(centres, new Matrix4(), false)));
+  const result = evaluateSpatialRelocalization(base, fuse(observations(centres, slightTilt, false)));
+  expect(result.checked).toBe(1);
+  expect(result.fit).toBeNull();
+});
+
+it('does not recover from trusted centres when corroborated orientations contradict the proposed yaw', () => {
+  const base = spatialBaseFromFusion(fuse(observations(points, new Matrix4())));
+  const current = observations(points, new Matrix4()).map(sample => ({
+    ...sample,
+    rotationScan: localRotation(new Matrix4().makeRotationY(.6 + Math.PI * sample.tagId / 4)),
+  }));
+  expect(evaluateSpatialRelocalization(base, fuse(current)).fit).toBeNull();
+});
