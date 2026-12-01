@@ -1,0 +1,2532 @@
+{
+  "stage": "5.5.17.4.4",
+  "baselineCommit": "fb8f47386c5473737d7a815428b73a0e5e7c23ac",
+  "status": "candidate_release_blocked",
+  "cadquery": "2.8.0",
+  "sourceHashesVerifiedLocally": {
+    "generate_remote_socket_housing.py": "88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160",
+    "generate_remote_terminal_crimp.py": "fa96832e418798bb22d72e80fc6457715d58c617",
+    "generate_remote_terminal_sleeve.py": "655a641ccd461cbdce2051ee70845898c4993adb"
+  },
+  "sourceContractHashes": {
+    "remote_stage_5_5_16_report.json": "bc4e4061d4284b687e99a15728a76363a7e5a1e1",
+    "remote_pcb_partition_contract.json": "a8bd4ef4b682f4e7db4f2e4f719495d35084306d",
+    "generate_remote_socket_housing.py": "88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160",
+    "generate_remote_terminal_crimp.py": "fa96832e418798bb22d72e80fc6457715d58c617",
+    "generate_remote_terminal_sleeve.py": "655a641ccd461cbdce2051ee70845898c4993adb"
+  },
+  "pins": [
+    {
+      "ref": "JX1",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        -22.0,
+        16.0,
+        8.5
+      ],
+      "side": -1,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        -19.46,
+        16.0,
+        8.5
+      ],
+      "side": 1,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        -22.0,
+        18.54,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        -19.46,
+        18.54,
+        8.5
+      ],
+      "side": 1,
+      "row": 1,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "5",
+      "origin": [
+        -22.0,
+        21.08,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 6,
+      "targetRef": "U301",
+      "targetPin": "6",
+      "origin": [
+        -19.46,
+        21.08,
+        8.5
+      ],
+      "side": 1,
+      "row": 2,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 7,
+      "targetRef": "U301",
+      "targetPin": "12",
+      "origin": [
+        -22.0,
+        23.62,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 8,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        -19.46,
+        23.62,
+        8.5
+      ],
+      "side": 1,
+      "row": 3,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 9,
+      "targetRef": "U301",
+      "targetPin": "14",
+      "origin": [
+        -22.0,
+        26.16,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 10,
+      "targetRef": "U301",
+      "targetPin": "17",
+      "origin": [
+        -19.46,
+        26.16,
+        8.5
+      ],
+      "side": 1,
+      "row": 4,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 11,
+      "targetRef": "U301",
+      "targetPin": "18",
+      "origin": [
+        -22.0,
+        28.7,
+        8.5
+      ],
+      "side": -1,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 12,
+      "targetRef": "U301",
+      "targetPin": "26",
+      "origin": [
+        -19.46,
+        28.7,
+        8.5
+      ],
+      "side": 1,
+      "row": 5,
+      "col": 1
+    },
+    {
+      "ref": "JG1",
+      "pin": 1,
+      "targetRef": "U18",
+      "targetPin": "3V3",
+      "origin": [
+        20.0,
+        16.0,
+        8.5
+      ],
+      "side": -1,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 2,
+      "targetRef": "U18",
+      "targetPin": "GND",
+      "origin": [
+        20.0,
+        18.54,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 3,
+      "targetRef": "U18",
+      "targetPin": "CS",
+      "origin": [
+        20.0,
+        21.08,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 4,
+      "targetRef": "U18",
+      "targetPin": "SAO",
+      "origin": [
+        20.0,
+        23.62,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 5,
+      "targetRef": "U18",
+      "targetPin": "SCL",
+      "origin": [
+        20.0,
+        26.16,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 6,
+      "targetRef": "U18",
+      "targetPin": "SDA",
+      "origin": [
+        20.0,
+        28.7,
+        8.5
+      ],
+      "side": -1,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 1,
+      "targetRef": "U120",
+      "targetPin": "VCC",
+      "origin": [
+        20.0,
+        -30.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 2,
+      "targetRef": "U120",
+      "targetPin": "GND",
+      "origin": [
+        20.0,
+        -27.46,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 3,
+      "targetRef": "U120",
+      "targetPin": "CSB",
+      "origin": [
+        20.0,
+        -24.92,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 4,
+      "targetRef": "U120",
+      "targetPin": "SDO",
+      "origin": [
+        20.0,
+        -22.38,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 5,
+      "targetRef": "U120",
+      "targetPin": "SCL",
+      "origin": [
+        20.0,
+        -19.84,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 6,
+      "targetRef": "U120",
+      "targetPin": "SDA",
+      "origin": [
+        20.0,
+        -17.3,
+        8.5
+      ],
+      "side": 0,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JGE1",
+      "pin": 1,
+      "targetRef": "GEO1",
+      "targetPin": "G+",
+      "origin": [
+        -8.0,
+        -21.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JGE1",
+      "pin": 2,
+      "targetRef": "GEO1",
+      "targetPin": "G-",
+      "origin": [
+        -8.0,
+        -18.46,
+        8.5
+      ],
+      "side": 0,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JL1",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        11.0,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JL1",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        13.54,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JL1",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        16.08,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 2
+    },
+    {
+      "ref": "JL1",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        18.62,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 3
+    },
+    {
+      "ref": "JL1",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        21.16,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 4
+    },
+    {
+      "ref": "JL2",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        -5.08,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JL2",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        -2.54,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JL2",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        0.0,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 2
+    },
+    {
+      "ref": "JL2",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        2.54,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 3
+    },
+    {
+      "ref": "JL2",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        5.08,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 4
+    }
+  ],
+  "models": {
+    "REMOTE_36_terminal_metal_candidate.step": {
+      "solids": 36,
+      "placementBoundsVerified": true,
+      "volumeMm3": 162.15838053708003,
+      "roundtripVolumeDeltaMm3": 6.821210263296962e-13
+    },
+    "REMOTE_36_terminal_copper_candidate.step": {
+      "solids": 36,
+      "placementBoundsVerified": true,
+      "volumeMm3": 4.34776317063844,
+      "roundtripVolumeDeltaMm3": 4.4222403516869235e-12
+    },
+    "REMOTE_36_terminal_insulation_candidate.step": {
+      "solids": 36,
+      "placementBoundsVerified": true,
+      "volumeMm3": 9.662301214936656,
+      "roundtripVolumeDeltaMm3": 3.305800078123866e-12
+    },
+    "REMOTE_side_exit_socket_housings_candidate.step": {
+      "solids": 24,
+      "placementBoundsVerified": true,
+      "volumeMm3": 1250.6718276178935,
+      "roundtripVolumeDeltaMm3": 2.2737367544323206e-12
+    }
+  },
+  "static": {
+    "interContactMaterialChecks": 5670,
+    "interContactHits": [],
+    "minMetalGapMm": 1.4199999999999982,
+    "nearestMetalPair": [
+      "JL1:1:metal",
+      "JL1:2:metal"
+    ],
+    "mountAndEnvelopeChecks": 10428,
+    "mountAndEnvelopeHits": [],
+    "housingMaterialChecks": 2592,
+    "housingMaterialHits": []
+  },
+  "housing": [
+    {
+      "ref": "JX1",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              2
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              2
+            ],
+            [
+              0,
+              3
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              3
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              4
+            ],
+            [
+              1,
+              4
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              4
+            ],
+            [
+              0,
+              5
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              5
+            ],
+            [
+              1,
+              5
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              2
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              2
+            ],
+            [
+              1,
+              3
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              3
+            ],
+            [
+              1,
+              4
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              4
+            ],
+            [
+              1,
+              5
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.0281800000000001,
+      "axialStopOverlapMm": 0.07000000000000006,
+      "sidePins": 12
+    },
+    {
+      "ref": "JG1",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              2
+            ],
+            [
+              0,
+              3
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              4
+            ],
+            [
+              0,
+              5
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.0281800000000001,
+      "axialStopOverlapMm": 0.07000000000000006,
+      "sidePins": 6
+    },
+    {
+      "ref": "JB1",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              2
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              2
+            ],
+            [
+              0,
+              3
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              3
+            ],
+            [
+              0,
+              4
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              0,
+              4
+            ],
+            [
+              0,
+              5
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.0281800000000001,
+      "axialStopOverlapMm": 0.07000000000000006,
+      "sidePins": 4
+    },
+    {
+      "ref": "JGE1",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.04080000000000024,
+      "axialStopOverlapMm": 0.10000000000000003,
+      "sidePins": 0
+    },
+    {
+      "ref": "JL1",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.04080000000000014,
+      "axialStopOverlapMm": 0.10000000000000003,
+      "sidePins": 0
+    },
+    {
+      "ref": "JL2",
+      "partitionWitnesses": [
+        {
+          "between": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        },
+        {
+          "between": [
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              0
+            ]
+          ],
+          "nominalWallMm": 0.8900000000000001,
+          "missingWitnessVolumeMm3": 0.0
+        }
+      ],
+      "hits": [],
+      "sampledCapMotionHits": [],
+      "minWallMm": 0.8900000000000001,
+      "minSideSlotWebMm": 1.56,
+      "minStopCommonMm3": 0.04080000000000014,
+      "axialStopOverlapMm": 0.10000000000000003,
+      "sidePins": 0
+    }
+  ],
+  "routes": [
+    {
+      "ref": "JX1",
+      "pin": 1,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        16.0,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 2,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        16.0,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 3,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        18.54,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ],
+            [
+              "indicator_rear_L:screw_envelope",
+              0.2043083676695644
+            ],
+            [
+              "indicator_rear_L:washer",
+              0.14714500619818338
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 4,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        18.54,
+        15.35
+      ],
+      "clearDirections": [
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "indicator_rear_L",
+              0.8702465943143394
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 5,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        21.08,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 6,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        21.08,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 7,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        23.62,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 8,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        23.62,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 9,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        26.16,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ],
+            [
+              "XIAO_lower_1:screw_envelope",
+              0.12604519474200593
+            ],
+            [
+              "XIAO_lower_1:washer",
+              0.18618558725098103
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 10,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        26.16,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 11,
+      "mode": "horizontal",
+      "exit": [
+        -23.65,
+        28.7,
+        15.35
+      ],
+      "clearDirections": [],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "case_inner_envelope"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JX1",
+      "pin": 12,
+      "mode": "horizontal",
+      "exit": [
+        -17.810000000000002,
+        28.7,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 1,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        16.0,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 2,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        18.54,
+        15.35
+      ],
+      "clearDirections": [
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": [
+            [
+              "indicator_rear_R",
+              0.8209035439784397
+            ]
+          ]
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 3,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        21.08,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 4,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        23.62,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 5,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        26.16,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JG1",
+      "pin": 6,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        28.7,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 1,
+      "mode": "vertical",
+      "exit": [
+        20.0,
+        -30.0,
+        16.1
+      ],
+      "clearDirections": [
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": [
+            [
+              "BMP_lower_0",
+              0.1301432707114336
+            ],
+            [
+              "BMP",
+              0.09625917098443514
+            ]
+          ]
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "BMP",
+              0.6093577451995994
+            ]
+          ]
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 2,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        -27.46,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 3,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        -24.92,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 4,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        -22.38,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 5,
+      "mode": "horizontal",
+      "exit": [
+        18.35,
+        -19.84,
+        15.35
+      ],
+      "clearDirections": [
+        "up",
+        "down",
+        "+Y",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "up",
+          "hits": []
+        },
+        {
+          "direction": "down",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "pin": 6,
+      "mode": "vertical",
+      "exit": [
+        20.0,
+        -17.3,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": [
+            [
+              "BMP",
+              0.4351233770661018
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "ref": "JGE1",
+      "pin": 1,
+      "mode": "vertical",
+      "exit": [
+        -8.0,
+        -21.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JGE1",
+      "pin": 2,
+      "mode": "vertical",
+      "exit": [
+        -8.0,
+        -18.46,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "pin": 1,
+      "mode": "vertical",
+      "exit": [
+        11.0,
+        34.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "indicator_lower_R",
+              0.017774019484226647
+            ]
+          ]
+        },
+        {
+          "direction": "-X",
+          "hits": [
+            [
+              "RJ45",
+              0.10158958598135187
+            ]
+          ]
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "pin": 2,
+      "mode": "vertical",
+      "exit": [
+        13.54,
+        34.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": [
+            [
+              "indicator_lower_R",
+              0.5608412807864779
+            ],
+            [
+              "indicator_lower_R:insert",
+              0.040019350857946834
+            ],
+            [
+              "indicator_lower_R:screw_envelope",
+              0.16204166153107008
+            ]
+          ]
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "pin": 3,
+      "mode": "vertical",
+      "exit": [
+        16.08,
+        34.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "pin": 4,
+      "mode": "vertical",
+      "exit": [
+        18.62,
+        34.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "pin": 5,
+      "mode": "vertical",
+      "exit": [
+        21.16,
+        34.0,
+        16.1
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "pin": 1,
+      "mode": "vertical",
+      "exit": [
+        -5.08,
+        19.5,
+        32.7
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "pin": 2,
+      "mode": "vertical",
+      "exit": [
+        -2.54,
+        19.5,
+        32.7
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "pin": 3,
+      "mode": "vertical",
+      "exit": [
+        0.0,
+        19.5,
+        32.7
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "pin": 4,
+      "mode": "vertical",
+      "exit": [
+        2.54,
+        19.5,
+        32.7
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "pin": 5,
+      "mode": "vertical",
+      "exit": [
+        5.08,
+        19.5,
+        32.7
+      ],
+      "clearDirections": [
+        "+X",
+        "+Y",
+        "-X",
+        "-Y"
+      ],
+      "directions": [
+        {
+          "direction": "+X",
+          "hits": []
+        },
+        {
+          "direction": "+Y",
+          "hits": []
+        },
+        {
+          "direction": "-X",
+          "hits": []
+        },
+        {
+          "direction": "-Y",
+          "hits": []
+        }
+      ]
+    }
+  ],
+  "blockedPins": [
+    {
+      "ref": "JX1",
+      "pin": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 3
+    },
+    {
+      "ref": "JX1",
+      "pin": 5
+    },
+    {
+      "ref": "JX1",
+      "pin": 7
+    },
+    {
+      "ref": "JX1",
+      "pin": 9
+    },
+    {
+      "ref": "JX1",
+      "pin": 11
+    }
+  ],
+  "sideContactContinuity": {
+    "unionSolids": 1,
+    "interfaceAreaMm2": 0.5227610175573396,
+    "unionVolumeMm3": 4.641643062472714,
+    "status": "geometry_only_not_electrical_resistance"
+  },
+  "limits": [
+    "Reconstructed conservative support prisms, insert and washer geometry, screw and module envelopes; not full STEP imports",
+    "Individual directions, no simultaneous routes; screen includes new side housings and all contact bodies",
+    "Open lateral slots and relocated lock tongues are unqualified; body side wall openings are intentional; no fully enclosed insulation barrier at lateral exits; no material strength, insulation safety, crimp force or electrical qualification",
+    "No electrical or spatial preview changes; no full checkout, DRC or ERC"
+  ],
+  "sourceContractRemoteVerification": {
+    "electricalAndMechanicalAgree": true,
+    "coordinatesAgree": true,
+    "count": 36,
+    "method": "GitHub connector pinned source JSON; not available as local files"
+  },
+  "tests": {
+    "newPassed": 9,
+    "newTotal": 9,
+    "durationSeconds": 29.623,
+    "stepRoundtrip": 4,
+    "combinedStatus": "timeout",
+    "secondCombinedStatus": "timeout",
+    "fullRepositoryRun": false
+  }
+}
