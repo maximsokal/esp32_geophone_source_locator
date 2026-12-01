@@ -1,0 +1,1954 @@
+{
+  "stage": "5.5.17.4.3",
+  "baselineCommit": "c2c116434879e38abd125a76e0d2ea6ad205562f",
+  "status": "geometry_candidate_release_blocked",
+  "cadquery": "2.8.0",
+  "sourceBlobSha": {
+    "generate_remote_socket_housing.py": "88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160",
+    "generate_remote_terminal_sleeve.py": "655a641ccd461cbdce2051ee70845898c4993adb"
+  },
+  "dimensions": {
+    "coreDiameterMm": 0.32,
+    "jacketDiameterMm": 0.7,
+    "wingWallMm": 0.08,
+    "conductorWingLengthMm": 0.54,
+    "conductorContactLengthMm": 0.52,
+    "insulationWingLengthMm": 0.5999999999999996,
+    "strippedLengthMm": 0.6200000000000001,
+    "bridgeStartMm": 6.12,
+    "metalTopMm": 7.52,
+    "bendRadiusMm": 3.0,
+    "straightExitMm": 0.5
+  },
+  "models": {
+    "REMOTE_spring_terminal_crimp_candidate": {
+      "volumeMm3": 4.494733248868442,
+      "solids": 1
+    },
+    "REMOTE_terminal_copper_core_candidate": {
+      "volumeMm3": 0.184976975443367,
+      "solids": 1
+    },
+    "REMOTE_terminal_wire_insulation_candidate": {
+      "volumeMm3": 0.5114261512631895,
+      "solids": 1
+    }
+  },
+  "materialPairs": [
+    {
+      "a": "metal",
+      "b": "copper",
+      "commonMm3": 0.0,
+      "distanceMm": 0.0
+    },
+    {
+      "a": "metal",
+      "b": "insulation",
+      "commonMm3": 0.0,
+      "distanceMm": 0.0
+    },
+    {
+      "a": "copper",
+      "b": "insulation",
+      "commonMm3": 0.0,
+      "distanceMm": 0.0
+    }
+  ],
+  "continuity": {
+    "unionSolids": 1,
+    "interfaceAreaMm2": 0.6031857894892418,
+    "unionVolumeMm3": 4.679710224311811,
+    "status": "geometry_only_not_electrical_resistance"
+  },
+  "pin": {
+    "metalPinOverlapMm3": 0.0,
+    "copperPinOverlapMm3": 0.0,
+    "metalPinDistanceMm": 0.0,
+    "tipBridgeGapMm": 0.020000000000000462
+  },
+  "fit": {
+    "jacketMm": 0.7,
+    "staticFit": true,
+    "staticHits": [],
+    "crimpOutsideChamberMm3": 0.0,
+    "crimpLengthMm": 1.3199999999999994,
+    "minNominalApertureClearanceMm": 0.040000000000000036,
+    "capPassage": true,
+    "capMotionHits": [],
+    "capMotionSampleCount": 10,
+    "capPassageProofScope": "Centered upper termination envelope fits aperture; sampled straight cap motion, not full harness insertion"
+  },
+  "thickerJacketFit": {
+    "jacketMm": 0.8,
+    "staticFit": true,
+    "staticHits": [],
+    "crimpOutsideChamberMm3": 0.0,
+    "crimpLengthMm": 1.3199999999999994,
+    "minNominalApertureClearanceMm": -0.040000000000000036,
+    "capPassage": false,
+    "capMotionHits": [
+      {
+        "liftMm": 1.0,
+        "part": "metal",
+        "commonMm3": 0.004118484424436287
+      },
+      {
+        "liftMm": 1.3,
+        "part": "metal",
+        "commonMm3": 0.005874977749194698
+      },
+      {
+        "liftMm": 1.6,
+        "part": "metal",
+        "commonMm3": 0.001762493324758416
+      }
+    ],
+    "capMotionSampleCount": 10,
+    "capPassageProofScope": "Centered upper termination envelope fits aperture; sampled straight cap motion, not full harness insertion"
+  },
+  "adjacent": {
+    "checkedPairs": 66,
+    "materialPairChecks": 594,
+    "minMetalGapMm": 1.4199999999999982,
+    "hits": []
+  },
+  "tolerance": {
+    "corners": 512,
+    "assumedBandsMm": {
+      "aperture": [
+        0.9,
+        0.94
+      ],
+      "jacket": [
+        0.68,
+        0.72
+      ],
+      "wall": [
+        0.075,
+        0.085
+      ],
+      "bridge_width": [
+        0.87,
+        0.89
+      ],
+      "bridge_start": [
+        6.11,
+        6.13
+      ],
+      "pin_tip": [
+        5.9,
+        6.1
+      ],
+      "height": [
+        7.58,
+        7.62
+      ],
+      "crimp_end": [
+        7.5,
+        7.54
+      ],
+      "chamber": [
+        1.63,
+        1.67
+      ]
+    },
+    "minApertureClearanceMm": 0.010000000000000009,
+    "minPinTipGapMm": 0.010000000000000675,
+    "minChamberTopGapMm": 0.040000000000000036,
+    "minChamberWidthClearanceMm": 0.7399999999999999
+  },
+  "sideExit": {
+    "screenedPins": 36,
+    "directions": 144,
+    "pinsWithClearDirection": 14,
+    "clearDirections": 50,
+    "blockedPins": [
+      {
+        "ref": "JX1",
+        "pin": 1
+      },
+      {
+        "ref": "JX1",
+        "pin": 2
+      },
+      {
+        "ref": "JX1",
+        "pin": 3
+      },
+      {
+        "ref": "JX1",
+        "pin": 4
+      },
+      {
+        "ref": "JX1",
+        "pin": 5
+      },
+      {
+        "ref": "JX1",
+        "pin": 6
+      },
+      {
+        "ref": "JX1",
+        "pin": 7
+      },
+      {
+        "ref": "JX1",
+        "pin": 8
+      },
+      {
+        "ref": "JX1",
+        "pin": 9
+      },
+      {
+        "ref": "JX1",
+        "pin": 10
+      },
+      {
+        "ref": "JX1",
+        "pin": 11
+      },
+      {
+        "ref": "JX1",
+        "pin": 12
+      },
+      {
+        "ref": "JG1",
+        "pin": 1
+      },
+      {
+        "ref": "JG1",
+        "pin": 2
+      },
+      {
+        "ref": "JG1",
+        "pin": 3
+      },
+      {
+        "ref": "JG1",
+        "pin": 4
+      },
+      {
+        "ref": "JG1",
+        "pin": 5
+      },
+      {
+        "ref": "JG1",
+        "pin": 6
+      },
+      {
+        "ref": "JB1",
+        "pin": 2
+      },
+      {
+        "ref": "JB1",
+        "pin": 3
+      },
+      {
+        "ref": "JB1",
+        "pin": 4
+      },
+      {
+        "ref": "JB1",
+        "pin": 5
+      }
+    ],
+    "results": [
+      {
+        "ref": "JX1",
+        "pin": 1,
+        "originMm": [
+          -22.0,
+          16.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_0",
+                "commonMm3": 0.38837530413444543
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458125
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_0",
+                "commonMm3": 0.38723440881653876
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402755
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_0",
+                "commonMm3": 0.3758978392131197
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.0003502752443059466
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_0",
+                "commonMm3": 0.303260758267484
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395452
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 2,
+        "originMm": [
+          -19.46,
+          16.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859932
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526983386574917
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.074958276695852
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671805
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 3,
+        "originMm": [
+          -22.0,
+          18.54,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.38737867129080866
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458122
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.3873786153690506
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402753
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 1.4630097081247397
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.00035027524430595013
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.38737861947505486
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395448
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 4,
+        "originMm": [
+          -19.46,
+          18.54,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.3873786712908087
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859927
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.38737861536905055
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.252698338657492
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.387378403569138
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.074958276695825
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.38737861947505486
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671945
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 5,
+        "originMm": [
+          -22.0,
+          21.08,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458122
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402753
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_L",
+                "commonMm3": 0.12241320093006168
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.0003502752443059498
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395448
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 6,
+        "originMm": [
+          -19.46,
+          21.08,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859926
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.252698338657492
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.074958276695825
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671947
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 7,
+        "originMm": [
+          -22.0,
+          23.62,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.3883753041344375
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458125
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.3872344055629255
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402756
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.375896609277457
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.00035027524430595165
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.3032607104238234
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395456
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 8,
+        "originMm": [
+          -19.46,
+          23.62,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859819
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526983386574886
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.0749582766958146
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671836
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 9,
+        "originMm": [
+          -22.0,
+          26.16,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.38837530413447086
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458125
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.3872344026559669
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402757
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 1.4515293332029087
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.00035027524430595116
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.3032607629364446
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395457
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 10,
+        "originMm": [
+          -19.46,
+          26.16,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859817
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526983386574888
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.0749582766958152
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671836
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 11,
+        "originMm": [
+          -22.0,
+          28.7,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2523480938458125
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491756402757
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO_lower_1",
+                "commonMm3": 0.13738141506646306
+              },
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.0003502752443059511
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.6263491617395456
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JX1",
+        "pin": 12,
+        "originMm": [
+          -19.46,
+          28.7,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 0.9649080669859817
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526983386574893
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.0749582766958148
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "XIAO",
+                "commonMm3": 1.2526982246671838
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 1,
+        "originMm": [
+          20.0,
+          16.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMI_lower_0",
+                "commonMm3": 0.036401928873168454
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.0003502752477730585
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491953630119
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637196
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656919
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 2,
+        "originMm": [
+          20.0,
+          18.54,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_R",
+                "commonMm3": 0.5417814685986909
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.00035027524777305656
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_R",
+                "commonMm3": 0.38737861536905055
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491953630123
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_R",
+                "commonMm3": 0.387378403569138
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637207
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_R",
+                "commonMm3": 0.387378619475055
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656865
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 3,
+        "originMm": [
+          20.0,
+          21.08,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "indicator_rear_R",
+                "commonMm3": 0.017616398685939384
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.00035027524777305814
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491953630123
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637207
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656866
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 4,
+        "originMm": [
+          20.0,
+          23.62,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.00035027524777305776
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491953630118
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637174
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656866
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 5,
+        "originMm": [
+          20.0,
+          26.16,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.00035027524777305776
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491953630119
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637167
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656865
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JG1",
+        "pin": 6,
+        "originMm": [
+          20.0,
+          28.7,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMI_lower_1",
+                "commonMm3": 0.14950751044310578
+              },
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.0003502752477730588
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.4903865352229632
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 1.0979434728637163
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMI",
+                "commonMm3": 0.6263491956656864
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JB1",
+        "pin": 1,
+        "originMm": [
+          20.0,
+          -30.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMP_lower_0",
+                "commonMm3": 0.1301432707114336
+              },
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.09625917098443514
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6093577451995994
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JB1",
+        "pin": 2,
+        "originMm": [
+          20.0,
+          -27.46,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMP_lower_0",
+                "commonMm3": 0.15440265145592164
+              },
+              {
+                "obstacle": "BMP",
+                "commonMm3": 1.0979434783321407
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6263491612920057
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.00035027524777305987
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.4884062029804181
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JB1",
+        "pin": 3,
+        "originMm": [
+          20.0,
+          -24.92,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 1.0979434783321407
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6263491612920056
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.000350275247773059
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6263491617395901
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JB1",
+        "pin": 4,
+        "originMm": [
+          20.0,
+          -22.38,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMP_lower_1",
+                "commonMm3": 0.02897533000392867
+              },
+              {
+                "obstacle": "BMP",
+                "commonMm3": 1.0979434783321287
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.626349161292006
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.00035027524777306003
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6263491617395909
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JB1",
+        "pin": 5,
+        "originMm": [
+          20.0,
+          -19.84,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": [
+              {
+                "obstacle": "BMP_lower_1",
+                "commonMm3": 0.1544026514559215
+              },
+              {
+                "obstacle": "BMP",
+                "commonMm3": 1.0979434783321285
+              }
+            ]
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.343746369418996
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.0003502752477730595
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.6263491617395909
+              }
+            ]
+          }
+        ],
+        "clearDirections": []
+      },
+      {
+        "ref": "JB1",
+        "pin": 6,
+        "originMm": [
+          20.0,
+          -17.3,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": [
+              {
+                "obstacle": "BMP",
+                "commonMm3": 0.4351233770661018
+              }
+            ]
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X"
+        ]
+      },
+      {
+        "ref": "JGE1",
+        "pin": 1,
+        "originMm": [
+          -8.0,
+          -21.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JGE1",
+        "pin": 2,
+        "originMm": [
+          -8.0,
+          -18.46,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL1",
+        "pin": 1,
+        "originMm": [
+          11.0,
+          34.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "indicator_lower_R",
+                "commonMm3": 0.017774019484226647
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": [
+              {
+                "obstacle": "RJ45",
+                "commonMm3": 0.10158958598135187
+              }
+            ]
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL1",
+        "pin": 2,
+        "originMm": [
+          13.54,
+          34.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": [
+              {
+                "obstacle": "indicator_lower_R",
+                "commonMm3": 0.5608412807864779
+              }
+            ]
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL1",
+        "pin": 3,
+        "originMm": [
+          16.08,
+          34.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL1",
+        "pin": 4,
+        "originMm": [
+          18.62,
+          34.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL1",
+        "pin": 5,
+        "originMm": [
+          21.16,
+          34.0,
+          16.1
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL2",
+        "pin": 1,
+        "originMm": [
+          -5.08,
+          19.5,
+          32.7
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL2",
+        "pin": 2,
+        "originMm": [
+          -2.54,
+          19.5,
+          32.7
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL2",
+        "pin": 3,
+        "originMm": [
+          0.0,
+          19.5,
+          32.7
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL2",
+        "pin": 4,
+        "originMm": [
+          2.54,
+          19.5,
+          32.7
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      },
+      {
+        "ref": "JL2",
+        "pin": 5,
+        "originMm": [
+          5.08,
+          19.5,
+          32.7
+        ],
+        "directions": [
+          {
+            "direction": "+X",
+            "hits": []
+          },
+          {
+            "direction": "+Y",
+            "hits": []
+          },
+          {
+            "direction": "-X",
+            "hits": []
+          },
+          {
+            "direction": "-Y",
+            "hits": []
+          }
+        ],
+        "clearDirections": [
+          "+X",
+          "+Y",
+          "-X",
+          "-Y"
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Ideal fused closed crimp wing envelope, no metal deformation, strands, seam, pull-off or resistance validation",
+    "Assumed thin jacket, not selected cable SKU or vendor terminal; compact axial lengths are not qualified",
+    "Centered cap clearance and sampled motion only, no complete harness sequence or lock pin retention",
+    "Single-wire external 90-degree bend screen against reconstructed obstacles only; no simultaneous wire routes or actual STEP assembly",
+    "Direct lateral opening inside chamber would interrupt existing housing walls and is not implemented",
+    "No PCB or spatial assembly changes; do not fabricate or energize"
+  ],
+  "tests": {
+    "new": 9,
+    "previous": 18,
+    "passed": 27,
+    "durationSeconds": 7.325,
+    "fullRepositoryRun": false
+  },
+  "releaseBlockers": [
+    "0.01 mm worst-case aperture and pin-tip clearance under assumed tolerances",
+    "0.54/0.60 mm compact barrel lengths and 0.70 mm jacket are unqualified and no compatible serial cable/contact selected",
+    "22 of 36 pins have no clear individual bend direction in the selected conservative geometry and 3 mm radius; simultaneous routing not checked",
+    "Direct side exit would require redesigned housing; do not cut insulation partitions or reduce radius without validated wire specification",
+    "No physical contact resistance, crimp pull-out, retention or native whole-system CAD/DRC/ERC qualification"
+  ]
+}
