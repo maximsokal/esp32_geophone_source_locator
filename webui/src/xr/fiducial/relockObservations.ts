@@ -52,8 +52,13 @@ export class RelockObservations {
     for (const tag of this.tags.values()) tag.samples = [];
   }
 
+  /** The bounded pose inputs retained by this epoch, for Phone Lab replay. */
+  replayObservations(): TagObservation[] {
+    return [...this.tags.values()].flatMap(tag => tag.samples);
+  }
+
   fuse(): TagObservationFusion {
-    return fuseTagObservations([...this.tags.values()].flatMap((tag) => tag.samples), {
+    return fuseTagObservations(this.replayObservations(), {
       minObservations: RELOCK_MIN_OBSERVATIONS, minIndependentViews: RELOCK_MIN_VIEWS,
     });
   }

@@ -10,6 +10,7 @@ import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseT
 import { rigidInverse } from '../xr/projectionMath';
 import { spatialOffsetsAgree } from '../xr/xrAnchorFrame';
 import { findSpatialFragmentPair, mergeSpatialFragments } from '../xr/spatialFragmentMerge';
+import { capturePhoneLabBytes } from '../xr/phoneLabCapture';
 import { ContinuationClient } from '../xr/continuationClient';
 import type { ScanLaunch } from '../xr/scanLaunch';
 import type { XrSessionLike } from '../xr/webxrRuntime';
@@ -770,6 +771,12 @@ export function XrRuntimePanel({
           recovery.pending=true;
           clientDiagnostics.info('XR_SPATIAL_RECOVERY_FIT',{epoch:recovery.epoch,mode:fit.mode,rmsMm:fit.rmsMm,
             yawRmsMm:fit.yawRmsMm,rigidRmsMm:fit.rigidRmsMm,support:fit.support,nativeAgrees});
+          capturePhoneLabBytes('spatial_recovery_json', () => new TextEncoder().encode(JSON.stringify({
+            schema:1,generation:request.generation,epoch:recovery.epoch,scanId:baseScanFrameIdRef.current,
+            rawFromScanAnchor:anchor===null?null:Array.from(anchor),base:recovery.base,
+            observations:recovery.observations.replayObservations(),
+            fit:{...fit,scanFromObserved:Array.from(fit.scanFromObserved)},
+          })));
           void resumeCapture(recovery.epoch,fit,recovery.base);
           return true;
         }
