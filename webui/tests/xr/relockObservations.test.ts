@@ -17,6 +17,20 @@ const sighting = (tag: typeof base[number], capturedAtMs: number): TagObservatio
 });
 
 describe('Continue evidence from distinct camera frames', () => {
+  it('requires novel evidence and a shared recent time window during recovery', () => {
+    const observations=new RelockObservations(base);
+    for(const tag of base)for(const time of [100,200,300]){
+      const sample=sighting(tag,time);
+      expect(observations.record(tag.tagId,sample)).toBe(true);
+      expect(observations.record(tag.tagId,sample)).toBe(false);
+    }
+    expect(observations.record(1,null)).toBe(false);
+    expect(observations.record(4,{...sighting(base[1],18000),tagId:4})).toBe(false);
+    expect(evaluateRelock(base,observations.fuse(300)).phase).toBe('locked');
+    observations.record(1,sighting(base[0],18000));
+    expect(evaluateRelock(base,observations.fuse(18000)).found).toBe(0);
+    expect(observations.replayObservations(18000)).toEqual([sighting(base[0],18000)]);
+  });
   it('separates repeated frames from independent views and preserves same-view corroboration', () => {
     const registration = new TagObservationStore();
     const observations = new RelockObservations(base);

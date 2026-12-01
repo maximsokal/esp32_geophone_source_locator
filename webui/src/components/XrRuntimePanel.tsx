@@ -728,13 +728,15 @@ export function XrRuntimePanel({
         const keepTagPositions = !resetAfterCapture || scanIntentRef.current === 'fresh';
         const nowMs=performance.now();stats.answered+=1;stats.decodeMs.push(nowMs-decodeStartedMs);runtime.reportTagDecode(nowMs-decodeStartedMs);if(stats.decodeMs.length>120)stats.decodeMs.shift();
         if(detected.workerMs!==undefined){stats.workerMs.push(detected.workerMs);if(stats.workerMs.length>120)stats.workerMs.shift();}if(detected.pass==='full')stats.fullPasses+=1;else if(detected.pass==='coarse')stats.coarsePasses+=1;
+        let newRecoveryEvidence=false;
         for(const detection of detected.detections){
           const size=defaultRegistrationTagSizes()[String(detection.tagId) as '0'|'1'|'2'|'3'|'4'];
           const pose=estimateTagPose({corners:detection.corners,projectionMatrix:detected.projectionMatrix,worldFromView:detected.worldFromView,tagSizeM:size,capturedAtMs:detected.capturedAtMs,cameraPosition:detected.cameraPosition,cameraForward:detected.cameraForward});
           if(recovery!==null){
-            recovery.observations.record(detection.tagId,pose.ok?{tagId:detection.tagId,positionScan:pose.positionScan,
+            const added=recovery.observations.record(detection.tagId,pose.ok?{tagId:detection.tagId,positionScan:pose.positionScan,
               rotationScan:pose.rotationScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward}:null,
             pose.ok?null:pose.reason);
+            newRecoveryEvidence ||= added;
             continue;
           }
           stats.detections+=1;
@@ -757,8 +759,8 @@ export function XrRuntimePanel({
           else{stats.posesRejected+=1;if(keepTagPositions)tagObservationsRef.current.recordRejected();}
         }
         if(recovery!==null){
-          if(recovery.pending||runtime.getState().spatialInterruption==='spatial-veto')return true;
-          const fusion=recovery.observations.fuse();
+          if(!newRecoveryEvidence||recovery.pending||runtime.getState().spatialInterruption==='spatial-veto')return true;
+          const fusion=recovery.observations.fuse(detected.capturedAtMs);
           const {fit}=evaluateSpatialRelocalization(recovery.base,fusion);
           const previous=recovery.proposed;
           recovery.proposed=fit;
@@ -774,7 +776,7 @@ export function XrRuntimePanel({
           capturePhoneLabBytes('spatial_recovery_json', () => new TextEncoder().encode(JSON.stringify({
             schema:1,generation:request.generation,epoch:recovery.epoch,scanId:baseScanFrameIdRef.current,
             rawFromScanAnchor:anchor===null?null:Array.from(anchor),base:recovery.base,
-            observations:recovery.observations.replayObservations(),
+            observations:recovery.observations.replayObservations(detected.capturedAtMs),
             fit:{...fit,scanFromObserved:Array.from(fit.scanFromObserved)},
           })));
           void resumeCapture(recovery.epoch,fit,recovery.base);

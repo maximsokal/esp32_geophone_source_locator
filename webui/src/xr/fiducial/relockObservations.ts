@@ -21,8 +21,8 @@ export class RelockObservations {
     this.baseIds = new Set(base?.map((tag) => tag.tagId) ?? [0, 1, 2, 3, 4]);
   }
 
-  record(tagId: number, observation: TagObservation | null, rejection: string | null = null): void {
-    if (!Number.isInteger(tagId) || tagId < 0 || tagId > 4) return;
+  record(tagId: number, observation: TagObservation | null, rejection: string | null = null): boolean {
+    if (!Number.isInteger(tagId) || tagId < 0 || tagId > 4) return false;
     let tag = this.tags.get(tagId);
     if (tag === undefined) {
       tag = { received: 0, validPoses: 0, duplicateFrames: 0, lastFrameMs: -Infinity, lastPoseRejection: null, samples: [] };
@@ -31,21 +31,22 @@ export class RelockObservations {
     tag.received++;
     if (observation === null) {
       tag.lastPoseRejection = rejection;
-      return;
+      return false;
     }
     tag.validPoses++;
-    if (!this.baseIds.has(tagId)) return;
+    if (!this.baseIds.has(tagId)) return false;
     const time = observation.capturedAtMs;
-    if (time === undefined || !Number.isFinite(time)) return;
+    if (time === undefined || !Number.isFinite(time)) return false;
     if (time <= tag.lastFrameMs) {
       tag.duplicateFrames++;
-      return;
+      return false;
     }
     tag.lastFrameMs = time;
     tag.samples.push(observation);
     while (tag.samples.length > MAX_SIGHTINGS_PER_TAG || tag.samples[0].capturedAtMs! < time - RELOCK_TAG_RECENCY_MS) {
       tag.samples.shift();
     }
+    return true;
   }
 
   discardEvidence(): void {
@@ -53,12 +54,13 @@ export class RelockObservations {
   }
 
   /** The bounded pose inputs retained by this epoch, for Phone Lab replay. */
-  replayObservations(): TagObservation[] {
-    return [...this.tags.values()].flatMap(tag => tag.samples);
+  replayObservations(capturedAtMs?: number): TagObservation[] {
+    return [...this.tags.values()].flatMap(tag => capturedAtMs === undefined ? tag.samples : tag.samples.filter(sample =>
+      sample.capturedAtMs! >= capturedAtMs - RELOCK_TAG_RECENCY_MS && sample.capturedAtMs! <= capturedAtMs));
   }
 
-  fuse(): TagObservationFusion {
-    return fuseTagObservations(this.replayObservations(), {
+  fuse(capturedAtMs?: number): TagObservationFusion {
+    return fuseTagObservations(this.replayObservations(capturedAtMs), {
       minObservations: RELOCK_MIN_OBSERVATIONS, minIndependentViews: RELOCK_MIN_VIEWS,
     });
   }
