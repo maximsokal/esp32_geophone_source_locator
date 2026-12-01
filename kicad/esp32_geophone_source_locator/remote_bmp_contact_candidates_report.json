@@ -1,0 +1,76 @@
+{
+  "stage": "5.5.17.4.5.4",
+  "status": "nominal_bmp_contact_candidates_only",
+  "candidateCount": 6,
+  "qualifiedFullWires": 0,
+  "contacts": [
+    {
+      "id": "JB1:1",
+      "pin": "VCC",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.2564068417769956,
+      "solderPadFaceAreaMm2": 0.5909304955387157,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    },
+    {
+      "id": "JB1:2",
+      "pin": "GND",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.25640684177699524,
+      "solderPadFaceAreaMm2": 0.5909304955387158,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    },
+    {
+      "id": "JB1:3",
+      "pin": "CSB",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.25640684177699263,
+      "solderPadFaceAreaMm2": 0.5909304955387157,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    },
+    {
+      "id": "JB1:4",
+      "pin": "SDO",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.25640684177699236,
+      "solderPadFaceAreaMm2": 0.5909304955387155,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    },
+    {
+      "id": "JB1:5",
+      "pin": "SCL",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.2564068417769967,
+      "solderPadFaceAreaMm2": 0.5909304955387141,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    },
+    {
+      "id": "JB1:6",
+      "pin": "SDA",
+      "bareLengthMm": 2.4799999999999995,
+      "boardGapMm": 0.2564068417769956,
+      "solderPadFaceAreaMm2": 0.5909304955387139,
+      "solderOuterRadiusMm": 0.6,
+      "solderHeightMm": 0.3
+    }
+  ],
+  "sourceBlob": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e",
+  "sourceApproachBlob": "dcc9194f422ef1bce9bf211e24750ab6053d0eab",
+  "boardVolumeMm3": 260.46070910454296,
+  "limits": [
+    "Reconstructed nominal hole and pad polygons, not full assembly",
+    "Solder shape and dimensions are proposed CAD geometry, not measured or vendor approved",
+    "No plated barrel or electrical qualification",
+    "No actual route continuity, strain relief or case verification"
+  ],
+  "sourceStepImported": false,
+  "stepRoundtrip": {
+    "solids": 12,
+    "volumeMm3": 3.087708056395421
+  }
+}
