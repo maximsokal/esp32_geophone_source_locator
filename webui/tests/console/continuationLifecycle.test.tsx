@@ -288,6 +288,19 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(unreadable.root.findByProps({'data-testid':'retry-continuation-draft'}).props.disabled).toBe(true);
     act(()=>unreadable.unmount());
     mounted.splice(mounted.indexOf(unreadable),1);
+    for (const wrongTags of [null, encodeTagPositions({...historical,scan_frame_id:'scan-crc32:11111111'})]) {
+      h.loadTags.mockResolvedValue(wrongTags);
+      const missingBaseline=await mount();
+      const retry=missingBaseline.root.findByProps({'data-testid':'retry-continuation-draft'});
+      expect(retry.props.disabled).toBe(true);
+      expect(JSON.stringify(missingBaseline.toJSON())).toContain('Retry requires saved tags for this scan');
+      await act(async()=>{retry.props.onClick();});
+      expect(h.workers.at(-1)).toBe(worker);
+      expect(h.drafts.size).toBe(1);
+      expect(device.scan).toEqual(baseBytes);
+      act(()=>missingBaseline.unmount());
+      mounted.splice(mounted.indexOf(missingBaseline),1);
+    }
     h.loadTags.mockResolvedValue(encodeTagPositions(historical));
     h.fetchRuns.mockResolvedValue({geometry:{...geometry,pods:geometry.pods.map(pod=>({...pod,computed_at_ms:1235}))}});
     const stale=await mount();
@@ -330,6 +343,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect([...h.drafts.values()][0]).toMatchObject({baseId,meta:{relockTransform:LOCK}});
     act(()=>renderer.unmount());
     mounted.splice(mounted.indexOf(renderer),1);
+    h.loadTags.mockResolvedValue(encodeTagPositions({...decodeTagPositions(phoneLabRelockTags),scan_frame_id:baseId}));
     const reloaded = await mount();
     const retry = reloaded.root.findByProps({'data-testid':'retry-continuation-draft'});
     expect(retry.props.disabled).toBe(false);

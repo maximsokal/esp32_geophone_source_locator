@@ -1534,10 +1534,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   }, [objectId, sessionId, scanSessionId, continuationDraftKey, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
 
   const draftBaseTagStatus = savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading';
+  const draftBaseTagsMatch = savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId;
   const retryContinuationDraft = (): void => {
     const record = continuationDraft;
+    const stored = savedTagArtifactRef.current;
     if (record === null || record.key !== continuationDraftKey || record.draft.baseId !== scanDurabilityRef.current.durableId ||
-        draftBaseTagStatus !== 'ready' || storageActionsDisabled || continuationActive.current || scanDurabilityRef.current.captureActive) return;
+        draftBaseTagStatus !== 'ready' || stored === null || stored.objectId !== objectId ||
+        stored.sessionId !== scanSessionId || stored.artifact.scan_frame_id !== record.draft.baseId ||
+        storageActionsDisabled || continuationActive.current || scanDurabilityRef.current.captureActive) return;
     const evidence = record.draft.meta.tagEvidence;
     if (record.draft.geometryGeneration !== geometryGenerationRef.current ||
         (evidence !== undefined && evidence.geometryGeneration !== record.draft.geometryGeneration)) {
@@ -1881,8 +1885,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           <div className="xr-runtime-warning" role="status">
             {t(continuationDraft.durable ? 'scan.continuation.draft_saved' : 'scan.continuation.draft_in_memory')}
             {draftBaseTagStatus !== 'ready' && <p>{t(draftBaseTagStatus === 'error' ? 'xr.relock.base_unreadable' : 'xr.relock.base_loading')}</p>}
+            {draftBaseTagStatus === 'ready' && !draftBaseTagsMatch && <p>{t('scan.continuation.draft_tags_unavailable')}</p>}
             <button type="button" className="scan-clear-button" data-testid="retry-continuation-draft"
-              disabled={draftBaseTagStatus !== 'ready' || storageBusy || continuationPhaseLabel !== null || scanDurability.captureActive}
+              disabled={draftBaseTagStatus !== 'ready' || !draftBaseTagsMatch || storageBusy || continuationPhaseLabel !== null || scanDurability.captureActive}
               onClick={retryContinuationDraft}>{t('scan.continuation.draft_retry')}</button>
           </div>
       )}

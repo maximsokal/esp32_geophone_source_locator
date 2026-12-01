@@ -963,6 +963,7 @@ export const i18nKeys = [
   "scan.continuation.draft_retry",
   "scan.continuation.draft_saved",
   "scan.continuation.draft_storage_error",
+  "scan.continuation.draft_tags_unavailable",
   "scan.continuation.draft_unreadable",
   "scan.continuation.failed",
   "scan.continuation.memory_budget_exceeded",

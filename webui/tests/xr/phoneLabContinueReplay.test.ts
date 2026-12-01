@@ -15,7 +15,7 @@ import { baseToExtensionLocalFloor } from '../../src/xr/fiducial/referenceOverla
 import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
-import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
+import { previewContinuationRegistration, registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
 
 /*
  * Replay of the real phone-lab run 2026-11-22 12:41 (OBJ_0001): the first scan A, saved with its tag layout, and the Continue B that the phone could not
@@ -182,6 +182,28 @@ describe.skipIf(!existsSync(SAVES))('the real cloud of scan A merged through the
  */
 const LAB_RUNS = resolve(__dirname, '../../../logs/phone-lab');
 const PHYSICAL_224122 = resolve(LAB_RUNS, '2026-11-30_224122/saves');
+describe.each([
+  { run:'2026-12-01_121000', points:[1096,1707], inliers:119, rms:0.062554 },
+  { run:'2026-11-30_224122', points:[2211,7735], inliers:73, rms:0.069755 },
+])('physical HIGH preview $run', ({run,points,inliers,rms}) => {
+  const dir = resolve(LAB_RUNS, run, 'saves');
+  it.skipIf(!existsSync(dir))('estimates overlap at the recorded tag pose and detects a grossly displaced pose', () => {
+    const files = readdirSync(dir).sort();
+    const read = (kind: string) => new Uint8Array(readFileSync(resolve(dir, files.find(name => name.includes(kind))!)));
+    const base = decodeScanArtifact(read('_scan_'));
+    const extension = decodeScanArtifact(read('_continuation_b_'));
+    const {seed} = JSON.parse(new TextDecoder().decode(read('_continuation_seed_json_')));
+    const sample = (positions: Float32Array, count: number) => Float32Array.from({length:count*3}, (_,i) =>
+      positions[3*Math.floor(Math.floor(i/3)*positions.length/3/count)+i%3]);
+    expect([base.pointCount,extension.pointCount]).toEqual(points);
+    const a = sample(base.positions,900);
+    const b = sample(extension.positions,320);
+    const preview = previewContinuationRegistration(a,b,seed);
+    expect(preview).toMatchObject({result:{ready:true,inliers},descriptorMs:0});
+    expect(preview.result!.rmsMeters).toBeCloseTo(rms,5);
+    expect(previewContinuationRegistration(a,b,{...seed,tx:seed.tx+10}).result).toMatchObject({ready:false,inliers:0});
+  });
+});
 describe.skipIf(!existsSync(PHYSICAL_224122))('physical Continue 224122', () => {
   it('accepts the real extension at the recorded tag pose without relaxing the RMS gate', () => {
     const bytes = (name: string) => new Uint8Array(readFileSync(resolve(PHYSICAL_224122, name)));

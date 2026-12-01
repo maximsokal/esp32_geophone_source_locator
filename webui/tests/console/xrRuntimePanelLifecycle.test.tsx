@@ -1342,11 +1342,20 @@ describe('tag-locked Continue (issue #45)',()=>{
       await tick();
       await tick();
       expect(previewWorkers).toHaveLength(1);
+      const previewWorker = previewWorkers[0];
+      expect(previewWorker.postMessage).not.toHaveBeenCalled();
+      now += 300; // A cold start can outlast the HIGH work budget.
+      await act(async()=>{previewWorker.onmessage?.({data:{type:'ready'}});await settleReact();});
       expect(previewWorkers[0].postMessage).toHaveBeenCalledOnce();
       expect(runtime.requestContinuationSample).toHaveBeenCalledWith(pressure==='high'?320:1800);
       expect(lease).toHaveBeenCalledWith('continuation');
       expect(finish(renderer).props.disabled).toBe(false);
-      await act(async()=>{previewWorkers[0].onmessage?.({data:{workMs:4,result:{ready:false,inliers:100,overlapRatio:0.15,rmsMeters:0.086}}});await settleReact();});
+      const reply = (ready:boolean) => act(async()=>{
+        previewWorker.onmessage?.({data:{type:'result',workMs:4,preparationMs:1,descriptorMs:0,correspondenceMs:3,
+          snapshotDeliveryMs:1,finishedAt:performance.timeOrigin+now,result:{ready,inliers:100,overlapRatio:0.15,rmsMeters:ready?0.055:0.086}}});
+        await settleReact();
+      });
+      await reply(false);
       expect(renderer.root.findByProps({'data-merge-preview':'weak'})).toBeDefined();
       expect(finish(renderer).props['data-finish']).toBe('check-merge');
       expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW',expect.objectContaining({pressure,workMs:4}));
@@ -1362,14 +1371,23 @@ describe('tag-locked Continue (issue #45)',()=>{
         await act(async()=>{runtime.setPhase('running',{fusionCatchingUp:false});await settleReact();});
       }
       await tick();
-      await act(async()=>{previewWorkers[1].onmessage?.({data:{workMs:4,result:{ready:true,inliers:150,overlapRatio:0.2,rmsMeters:0.055}}});await settleReact();});
+      expect(previewWorkers).toHaveLength(1);
+      expect(previewWorker.postMessage).toHaveBeenCalledTimes(2);
+      await reply(true);
       expect(finish(renderer).props['data-finish']).toBe('merge');
       await act(async()=>{runtime.setPhase('running',{pointCount:450,keyframeCount:26});await settleReact();});
       expect(finish(renderer).props['data-finish']).toBe('check-merge');
       now+=8000;
       await tick();
+      await act(async()=>{(globalThis as any).__runPanelTimeouts();await settleReact();});
+      expect(previewWorker.terminate).toHaveBeenCalledOnce();
+      expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW_SKIPPED',expect.objectContaining({reason:'worker_timeout'}));
+      now+=8000;
+      await tick();
+      expect(previewWorkers).toHaveLength(2);
+      expect(previewWorkers[1].postMessage).not.toHaveBeenCalled();
       await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
-      expect(previewWorkers[2].terminate).toHaveBeenCalledOnce();
+      expect(previewWorkers[1].terminate).toHaveBeenCalledOnce();
       expect(finish(renderer).props['data-finish']).toBe('without-merge');
       expect(finish(renderer).props.disabled).toBe(false);
     } finally { lease.mockRestore(); clock.mockRestore(); diagnostics.mockRestore(); }

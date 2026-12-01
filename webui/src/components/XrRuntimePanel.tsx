@@ -25,6 +25,7 @@ import {
 } from '../xr/certifiedCornerRegistry';
 import { liveComputeScheduler } from '../xr/liveComputeScheduler';
 import ContinuationPreviewWorker from '../xr/continuationPreview.worker?worker&inline';
+import type { ContinuationPreviewMessage } from '../xr/continuationPreview.worker';
 import type { previewContinuationRegistration } from '../xr/scanContinuation';
 import {
   manualPlacementErrorLabel,
@@ -848,41 +849,46 @@ export function XrRuntimePanel({
   const noMerge = continuing && !heldRelock;
   const [checkingFinish, setCheckingFinish] = useState(false);
   const [cloudPreview, setCloudPreview] = useState<{
-    result: NonNullable<ReturnType<typeof previewContinuationRegistration>>;
+    result: NonNullable<ReturnType<typeof previewContinuationRegistration>['result']>;
     lock: HeldRelock; points: number; keyframes: number;
   } | null>(null);
-  const previewEnabled = running && continuing && heldRelock && !checkingFinish;
+  const previewSessionActive = running && continuing && !checkingFinish && !runtimeState.originReset;
+  const previewEnabled = previewSessionActive && heldRelock;
   useEffect(() => {
     setCloudPreview(null);
-    if (!previewEnabled || typeof Worker === 'undefined') return;
+    if (!previewSessionActive || typeof Worker === 'undefined') return;
     const generation = runtime.getLifecycleGeneration();
     let active = true, pending = false;
+    let worker: Worker | null = null;
     let stopWorker: (() => void) | undefined;
     let lastChecked = -Infinity;
     let lastStarted = -Infinity;
     async function check() {
+      const lock = relockHeld.current;
+      if (lock === null) return;
       const state = runtime.getState();
       const pressure = state.performance.pressure;
       const maxPoints = pressure === 'high' ? 320 : pressure === 'medium' ? 600 : 1800;
       const interval = pressure === 'high' ? 8000 : 4000;
       const started = performance.now();
       if (started-lastChecked > interval+4000) setCloudPreview(null);
-      const skipped = (reason:string) => clientDiagnostics.info('XR_CONTINUATION_PREVIEW_SKIPPED',{reason,pressure,maxPoints});
+      const skipped = (reason:string) => clientDiagnostics.info('XR_CONTINUATION_PREVIEW_SKIPPED',{reason,pressure,maxPoints,elapsedMs:performance.now()-started});
       if (pending) return skipped('in_flight');
       if (state.phase !== 'running' || state.scanPaused) return skipped('capture_paused');
       if (state.fusionCatchingUp) return skipped('fusion_backlog');
       if (state.pointCount < 120) return skipped('insufficient_depth');
       if (pressure === 'high' && started-lastStarted < interval) return skipped('cadence');
-      const lock = relockHeld.current;
       const points = getReferencePointsRef.current?.();
-      if (lock === null || points == null || points.length < 360) return skipped('no_reference');
+      if (points == null || points.length < 360) return skipped('no_reference');
       pending = true;
       let lease: Awaited<ReturnType<typeof liveComputeScheduler.tryAcquire>> = null;
       try {
         lease = await liveComputeScheduler.tryAcquire('continuation');
         if (lease === null) return skipped('worker_budget');
         if (!active) return;
+        const samplingStarted = performance.now();
         const extension = await runtime.requestContinuationSample(maxPoints);
+        const snapshotRequestMs = performance.now()-samplingStarted;
         if (!active || runtime.getLifecycleGeneration() !== generation || relockHeld.current !== lock) return skipped('stale_sample');
         if (extension.length < 360) return skipped('sample_unavailable');
         const sampledAt = runtime.getState();
@@ -890,41 +896,69 @@ export function XrRuntimePanel({
         if (sampledAt.phase !== 'running' || sampledAt.scanPaused) return skipped('capture_paused');
         if ((sampledAt.performance.pressure === 'high' && maxPoints > 320) ||
             (sampledAt.performance.pressure === 'medium' && maxPoints > 600)) return skipped('pressure_increased');
-        const base = new Float32Array(Math.min(points.length,maxPoints*3));
+        const baseSamplingStarted = performance.now();
+        // A denser saved target reduces sparse-sample residual bias without asking fusion for more points.
+        const base = new Float32Array(Math.min(points.length,Math.max(maxPoints,900)*3));
         for (let index=0;index<base.length;index+=3) {
           const offset = 3*Math.floor(index/3*(points.length/base.length));
           base[index]=points[offset]; base[index+1]=points[offset+1]; base[index+2]=points[offset+2];
         }
+        const baseSamplingMs = performance.now()-baseSamplingStarted;
         lastStarted = started;
-        const worker = new ContinuationPreviewWorker();
-        const report = await new Promise<{result:ReturnType<typeof previewContinuationRegistration>;workMs:number} | null>(resolve => {
-          const done = (value: {result:ReturnType<typeof previewContinuationRegistration>;workMs:number} | null) => {
-            worker.onmessage = null;
-            worker.onerror = null;
+        const cold = worker === null;
+        const launchStarted = performance.now();
+        const client = worker ??= new ContinuationPreviewWorker();
+        const report = await new Promise<Extract<ContinuationPreviewMessage,{type:'result'}> | null>(resolve => {
+          let timeout: number;
+          const done = (value: Extract<ContinuationPreviewMessage,{type:'result'}> | null) => {
+            client.onmessage = null;
+            client.onerror = null;
             window.clearTimeout(timeout);
-            worker.terminate();
+            if (value === null) {
+              client.terminate();
+              worker = null;
+            }
             stopWorker = undefined;
             resolve(value);
           };
-          const timeout = window.setTimeout(() => { skipped('worker_timeout'); done(null); },pressure === 'high' ? 250 : 1500);
+          const fail = (reason: string) => { skipped(reason); done(null); };
+          const send = () => {
+            window.clearTimeout(timeout);
+            const latest = runtime.getState();
+            if (!active || runtime.getLifecycleGeneration() !== generation || relockHeld.current !== lock ||
+                latest.phase !== 'running' || latest.scanPaused || latest.fusionCatchingUp || latest.originReset) return fail('stale_sample');
+            if ((latest.performance.pressure === 'high' && maxPoints > 320) ||
+                (latest.performance.pressure === 'medium' && maxPoints > 600)) return fail('pressure_increased');
+            timeout = window.setTimeout(() => fail('worker_timeout'), pressure === 'high' ? 250 : 1500);
+            try {
+              client.postMessage({base,extension,seed:lock.transform,sentAt:performance.timeOrigin+performance.now()}, [base.buffer,extension.buffer]);
+            } catch { fail('worker_post_failed'); }
+          };
           stopWorker = () => done(null);
-          worker.onmessage = event => done(event.data);
-          worker.onerror = () => { skipped('worker_error'); done(null); };
-          try { worker.postMessage({base,extension,seed:lock.transform}, [base.buffer,extension.buffer]); }
-          catch { done(null); }
+          client.onmessage = (event: MessageEvent<ContinuationPreviewMessage>) => {
+            if (event.data.type === 'ready') {
+              clientDiagnostics.info('XR_CONTINUATION_PREVIEW_WORKER_READY',{pressure,startupMs:performance.now()-launchStarted});
+              send();
+            } else done(event.data);
+          };
+          client.onerror = () => fail('worker_error');
+          if (cold) timeout = window.setTimeout(() => fail('worker_startup_timeout'), 1500);
+          else send();
         });
         if (!active || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running' || relockHeld.current !== lock) return skipped('stale_result');
         if (report === null) return;
-        const {result,workMs} = report;
+        const {result,workMs,preparationMs,descriptorMs,correspondenceMs,snapshotDeliveryMs,finishedAt} = report;
         lastChecked = performance.now();
-        clientDiagnostics.info('XR_CONTINUATION_PREVIEW',{pressure,maxPoints,workMs,elapsedMs:lastChecked-started,ready:result?.ready ?? false});
+        clientDiagnostics.info('XR_CONTINUATION_PREVIEW',{pressure,maxPoints,cold,baseSamplingMs,snapshotRequestMs,snapshotDeliveryMs,
+          preparationMs,descriptorMs,correspondenceMs,workMs,resultDeliveryMs:Math.max(0,performance.timeOrigin+lastChecked-finishedAt),
+          elapsedMs:lastChecked-started,ready:result?.ready ?? false});
         setCloudPreview(result === null ? null : { result, lock, points:sampledAt.pointCount, keyframes:sampledAt.keyframeCount });
       } catch { skipped('sample_or_worker_error'); }
       finally { lease?.release(); pending = false; }
     }
     const timer = window.setInterval(() => void check(), 4000);
-    return () => { active=false; window.clearInterval(timer); stopWorker?.(); };
-  }, [previewEnabled,runtime,baseScanFrameId]);
+    return () => { active=false; window.clearInterval(timer); stopWorker?.(); worker?.terminate(); };
+  }, [previewSessionActive,runtime,baseScanFrameId]);
   const preview = previewEnabled && cloudPreview !== null && relockHeld.current === cloudPreview.lock &&
     runtimeState.keyframeCount-cloudPreview.keyframes <= 12 &&
     Math.abs(runtimeState.pointCount-cloudPreview.points) <= Math.max(200,cloudPreview.points*0.20) ? cloudPreview.result : null;

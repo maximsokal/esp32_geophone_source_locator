@@ -375,8 +375,8 @@ function collectMatches(
   source: readonly Point3[],
   targetHash: ReadonlyMap<string, Point3[]>,
   transform: RigidTransform,
-  operations: RegistrationWorkCounters,
-  features: RegistrationFeatureData,
+  operations: Pick<RegistrationWorkCounters, 'bucketLookups' | 'candidateDistanceChecks'> | undefined,
+  features: RegistrationFeatureData | undefined,
   rejected?: { unmatched: number; duplicateTargets: number; descriptorRejects: number },
 ): Match[] {
   /*
@@ -394,7 +394,7 @@ function collectMatches(
       REGISTRATION_HASH_CELL_METERS,
       REGISTRATION_MAX_DISTANCE_METERS,
       operations,
-      (candidate) => {
+      features === undefined ? undefined : (candidate) => {
         const accepted = featureDescriptorError(sourcePoint, candidate, features) <= FEATURE_DESCRIPTOR_MAX_ERROR;
         if (!accepted && rejected !== undefined) rejected.descriptorRejects++;
         return accepted;
@@ -450,8 +450,8 @@ function scoreTransform(
   targetHash: ReadonlyMap<string, Point3[]>,
   transform: RigidTransform,
   denominator: number,
-  operations: RegistrationWorkCounters,
-  features: RegistrationFeatureData,
+  operations: Pick<RegistrationWorkCounters, 'bucketLookups' | 'candidateDistanceChecks'> | undefined,
+  features: RegistrationFeatureData | undefined,
   rejected?: Parameters<typeof collectMatches>[5],
 ): { matches: Match[]; rmsMeters: number; overlapRatio: number } {
   const matches = collectMatches(source, targetHash, transform, operations, features, rejected);
@@ -817,10 +817,25 @@ function seededOverlapAccepted(diagnostics: ScanContinuationDiagnostics): boolea
 }
 
 export function previewContinuationRegistration(base: Float32Array, extension: Float32Array, seed: RigidTransform) {
-  const result = registerExtensionWithSeed({positions:base}, {positions:extension}, seed, [], base, true, true);
-  if (result === null) return null;
-  const { inliers, overlapRatio, rmsMeters } = result.diagnostics;
-  return { ready: seededOverlapAccepted(result.diagnostics), inliers, overlapRatio, rmsMeters };
+  const started = performance.now();
+  const basePoints = sampleRegistrationVoxels(base);
+  const extensionPoints = sampleRegistrationVoxels(extension);
+  const hash = buildContinuationSpatialHash(basePoints, REGISTRATION_HASH_CELL_METERS);
+  const prepared = performance.now();
+  const preparationMs = prepared - started;
+  const descriptorMs = 0;
+  const denominator = Math.min(basePoints.length, extensionPoints.length);
+  if (denominator < 120) return { result: null, preparationMs, descriptorMs, correspondenceMs: 0 };
+
+  // The tag pose is already known. A single distance-only pass estimates overlap for the HUD.
+  const { matches, overlapRatio, rmsMeters } = scoreTransform(extensionPoints, hash, seed, denominator, undefined, undefined);
+  const conditioning = horizontalConditioning(matches);
+  const inliers = matches.length;
+  const ready = inliers >= SEEDED_MIN_INLIERS && overlapRatio >= SEEDED_MIN_OVERLAP && rmsMeters <= SEEDED_MAX_RMS_METERS &&
+    conditioning.horizontalBaselineMeters >= SEEDED_MIN_HORIZONTAL_BASELINE_METERS &&
+    conditioning.horizontalMinorVarianceMeters2 >= SEEDED_MIN_HORIZONTAL_MINOR_VARIANCE_METERS2 &&
+    conditioning.horizontalConditionRatio >= SEEDED_MIN_HORIZONTAL_CONDITION_RATIO;
+  return { result: { ready, inliers, overlapRatio, rmsMeters }, preparationMs, descriptorMs, correspondenceMs: performance.now() - prepared };
 }
 
 /**
