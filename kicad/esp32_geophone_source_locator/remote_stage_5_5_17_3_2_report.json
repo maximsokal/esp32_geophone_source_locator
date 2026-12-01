@@ -1,0 +1,891 @@
+{
+  "stage": "5.5.17.3.2",
+  "baselineCommit": "dba201a43f4f6a5ef2c70b9b8a2dc5cca04843ca",
+  "status": "active_mechanical_preview_candidate_release_blocked",
+  "sourceModels": [
+    {
+      "path": "3dmodels/mechanical/REMOTE_case_service_mounts_candidate.step",
+      "gitBlobSha": "a8d2d2208c0c2ee1cafc563d17a5ef8d40802370"
+    },
+    {
+      "path": "3dmodels/mechanical/REMOTE_service_brackets_candidate.step",
+      "gitBlobSha": "35ee30beb35de59f93c717760b00a5ac8695ccbb"
+    },
+    {
+      "path": "3dmodels/mechanical/REMOTE_service_M2_fasteners_candidate.step",
+      "gitBlobSha": "3ffb913f6b8d9eefd8c924fc671e475ed390445b"
+    }
+  ],
+  "transfer": "Original native OpenCascade STEP archive bytes transferred without reserialization; Git blob SHA matches all three local files; archive SHA256 2d81bb2b258005714fbcab6dc2374b4213ad78f490737569b4f6e6877e93b9fe",
+  "preview": {
+    "remote": "remote_spatial_preview_v6_candidate.kicad_pcb",
+    "full": "diploma_spatial_preview_four_remote_v5_candidate.kicad_pcb",
+    "remoteModels": 52,
+    "fullModels": 270,
+    "models": [
+      {
+        "ref": "J6",
+        "model": "3dmodels/connectors/RJ45_single_candidate.step",
+        "origin": [
+          0,
+          27.365,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R13",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R15",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C101",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -11,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C102",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -7,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C303",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C304",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C305",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R25",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R26",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R27",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R120",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R121",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R122",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -18,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R123",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -22,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JX1",
+        "model": "3dmodels/connectors/REMOTE_Harness_2x6_P2p54_candidate.step",
+        "origin": [
+          -22,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JG1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JB1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JGE1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x2_P2p54_candidate.step",
+        "origin": [
+          -8,
+          -21,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JL1",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          11,
+          34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D2",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -12.7,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D3",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -5.08,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D4",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          2.54,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D5",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          10.16,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R9",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R10",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R11",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R12",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JL2",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          -5.08,
+          19.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "U301",
+        "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+        "origin": [
+          -22,
+          20,
+          26.89
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "U18",
+        "model": "3dmodels/sensors/GY_BMI160.step",
+        "origin": [
+          20,
+          22,
+          24.5
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ]
+      },
+      {
+        "ref": "U120",
+        "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+        "origin": [
+          20,
+          -24,
+          25.75
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "GEO1",
+        "model": "3dmodels/sensors/ZF24HP.step",
+        "origin": [
+          0,
+          0,
+          2
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R14",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -3.81,
+          0,
+          38.1
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_antenna_registered_candidate",
+        "model": "3dmodels/mechanical/REMOTE_antenna_registered_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_main_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_main_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_indicator_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_indicator_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_coax_guides_candidate",
+        "model": "3dmodels/mechanical/REMOTE_coax_guides_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_LED_lightpipes_v2_candidate",
+        "model": "3dmodels/mechanical/REMOTE_LED_lightpipes_v2_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_lid_M25_candidate",
+        "model": "3dmodels/mechanical/REMOTE_lid_M25_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_inserts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_inserts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_screws_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_screws_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_curved_harness_corridors_candidate",
+        "model": "3dmodels/mechanical/REMOTE_curved_harness_corridors_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_case_service_mounts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_case_service_mounts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_captive_nut_bosses_candidate",
+        "model": "3dmodels/mechanical/REMOTE_captive_nut_bosses_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_main_screw_stop_tabs_candidate",
+        "model": "3dmodels/mechanical/REMOTE_main_screw_stop_tabs_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_DIN562_M2_nuts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_DIN562_M2_nuts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M2_side_fasteners_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M2_side_fasteners_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_service_brackets_candidate",
+        "model": "3dmodels/mechanical/REMOTE_service_brackets_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_service_M2_fasteners_candidate",
+        "model": "3dmodels/mechanical/REMOTE_service_M2_fasteners_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_female_socket_housings_candidate",
+        "model": "3dmodels/mechanical/REMOTE_female_socket_housings_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_terminal_wire_stubs_candidate",
+        "model": "3dmodels/mechanical/REMOTE_terminal_wire_stubs_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "checks": [
+      {
+        "file": "remote_spatial_preview_v6_candidate.kicad_pcb",
+        "blobSha": "c835a9f4fcb3d55b91c20cc5a7f4a5ac35bec0da",
+        "placements": 52,
+        "uniqueModels": 31,
+        "missingModelPaths": 0,
+        "uniqueUUIDs": 106
+      },
+      {
+        "file": "diploma_spatial_preview_four_remote_v5_candidate.kicad_pcb",
+        "blobSha": "27bf45090de628131c85ae902f49016068ac85fd",
+        "placements": 270,
+        "uniqueModels": 62,
+        "missingModelPaths": 0,
+        "uniqueUUIDs": 814
+      }
+    ]
+  },
+  "nativeCAD": {
+    "sourceGateBlob": "b2a681ab86cbbf21801648ad8f9230acb410d23a",
+    "validImports": 3,
+    "solidCounts": [
+      1,
+      18,
+      18
+    ],
+    "nativePairChecks": 3,
+    "nativeInternalPairChecks": 0,
+    "errors": [],
+    "positiveVolumeIntersections": [],
+    "internalPositiveVolumeIntersections": [],
+    "scope": "Three newly published models only"
+  },
+  "driver": {
+    "mounts": 18,
+    "passed": 18,
+    "headEnvelopeDiameterMm": 3.98,
+    "headEnvelopeHeightMm": 2,
+    "toolDiameterMm": 6,
+    "outerCorridorLengthMm": 22,
+    "minimumHeadToOtherNewHeadMm": 1.0239984012787173,
+    "obstacles": "native case, other candidate head envelopes, 12 old fastener head AABBs, antenna/USB/RJ45 report envelopes; no full assembly or actual tool handle"
+  },
+  "thread": {
+    "status": "blocked_manufacturing_spec",
+    "nominal": "M2 x 0.4",
+    "screwLengthMm": 4,
+    "wallThicknessMm": 2,
+    "wallClearanceDiameterMm": 2.2,
+    "bracketNominalEnvelopeDiameterMm": 2,
+    "cutTapPilotDiameterMm": 1.6,
+    "blockDepthMm": 2.4,
+    "nominalEngagementMm": 2,
+    "nominalTurns": 5,
+    "residualDepthMm": 0.4,
+    "missingPretapAnnulusMm3PerBlock": 2.71433605270158,
+    "oldHeadHeightMm": 1.2,
+    "proposedNominalISO4762HeadHeightMm": 2,
+    "hexKeyMm": 1.5,
+    "actualThreadPhysicalStrengthUnverified": true,
+    "referenceURLs": [
+      "https://www.thurmer.com/special-sizes-faq/",
+      "https://spmetalparts.com/products/bolts/socket-head-cap-bolts/"
+    ]
+  },
+  "electrical": {
+    "status": "blocked_zero_clearance_XIAO_castellation",
+    "sourceBoardBlobs": {
+      "main": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+      "indicator": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+      "XIAO": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+      "BMI160": "24757ef782272b4bffaf55332e0014115e672eda",
+      "BMP280": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e"
+    },
+    "method": "Pad/segment/via AABB screening against actual imported bracket bounds; source XIAO transform local=(sourceY-72.836,sourceX-108.4112,z), world RY+90 + (-22,20,26.89). Source-derived U9.8 nominal circular annulus, native Boolean and distance against actual bracket. Approximate sensor pad bounds against native brackets and screws.",
+    "main": {
+      "pads": 69,
+      "segments": 368,
+      "vias": 41,
+      "minBracketToPadEnvelopeMm": 10.265,
+      "unfilledZones": 2
+    },
+    "indicator": {
+      "pads": 21,
+      "segments": 161,
+      "vias": 1,
+      "minBracketToPadEnvelopeMm": 1.550806241927083
+    },
+    "XIAO": {
+      "pads": 358,
+      "surfaceSegments": 430,
+      "vias": 281,
+      "padAabbZeroPairs": 15,
+      "surfaceSegmentAabbZeroPairs": 11,
+      "viaAabbZeroPairs": 8,
+      "customPadsNotFullyModeled": 4,
+      "zones": 12,
+      "arcs": 3,
+      "confirmedCounterexample": {
+        "ref": "U9.8",
+        "net": "D7_RX",
+        "unclippedNominalAnnulusCommonMm3": 0.013939802949563334,
+        "clippedAnnulusCommonMm3": 0,
+        "clippedAnnulusDistanceMm": 0,
+        "screwDistanceMm": 0.965
+      }
+    },
+    "BMI160": {
+      "padEnvelopes": 12,
+      "pairChecks": 432,
+      "minDistanceMm": 1.2905909499140322
+    },
+    "BMP280": {
+      "ringEnvelopes": 8,
+      "pairChecks": 288,
+      "minDistanceMm": 0.6977105417004942
+    },
+    "limits": [
+      "AABB candidates are not all confirmed collisions; only selected U9.8 checked by native Boolean. No actual dielectric or continuity measurement.",
+      "Copper zone, custom pads, exposed solder, module variants, coatings, manufacturing tolerances, actual populated assemblies unverified. Nominal 35 um copper assumption."
+    ]
+  },
+  "tests": {
+    "passed": 6,
+    "total": 6,
+    "seconds": 20.449,
+    "cliBlockedExit": 2,
+    "sourceBlob": "3e679a8f170af59924dc80556bd55ccdd553fea8",
+    "testBlob": "3a70e1282c94840f09951c2d08dcd04485428cf5",
+    "nativeReport": "remote_service_release_report.json"
+  },
+  "limits": [
+    "Candidate previews activated with complete paths only; no native KiCad rendering/DRC/ERC or 52/270 placement import.",
+    "No manufacture or power authorization. Stage 5.5.17.3 remains open pending electrical isolation and real thread design."
+  ]
+}

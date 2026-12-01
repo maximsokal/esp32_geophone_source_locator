@@ -1,0 +1,315 @@
+{
+  "status": "blocked_electrical_isolation_and_thread_specification",
+  "nativeImports": {
+    "REMOTE_case_service_mounts_candidate": 1,
+    "REMOTE_service_brackets_candidate": 18,
+    "REMOTE_service_M2_fasteners_candidate": 18
+  },
+  "driver": [
+    {
+      "name": "XIAO_lower_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.673006839016473
+    },
+    {
+      "name": "XIAO_lower_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 8.571593524329888
+    },
+    {
+      "name": "BMI_lower_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 1.0239984012787173
+    },
+    {
+      "name": "BMI_lower_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 7.971673522984137
+    },
+    {
+      "name": "BMP_lower_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 4.020000000000003
+    },
+    {
+      "name": "BMP_lower_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 4.020000000000003
+    },
+    {
+      "name": "XIAO_upper_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 14.297500000000001
+    },
+    {
+      "name": "XIAO_upper_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 14.297500000000001
+    },
+    {
+      "name": "BMI_upper_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 10.020000000000003
+    },
+    {
+      "name": "BMI_upper_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 10.020000000000003
+    },
+    {
+      "name": "BMP_upper_0",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 3.520000000000003
+    },
+    {
+      "name": "BMP_upper_1",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 3.520000000000003
+    },
+    {
+      "name": "indicator_lower_L",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.2200000000000024
+    },
+    {
+      "name": "indicator_lower_R",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.2200000000000024
+    },
+    {
+      "name": "indicator_upper_L",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.2200000000000024
+    },
+    {
+      "name": "indicator_upper_R",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.2200000000000024
+    },
+    {
+      "name": "indicator_rear_L",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 2.673006839016473
+    },
+    {
+      "name": "indicator_rear_R",
+      "toolHits": [],
+      "headHits": [],
+      "minHeadToOtherNewHeadMm": 1.0239984012787173
+    }
+  ],
+  "thread": [
+    {
+      "name": "XIAO_lower_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.71433605270158,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "XIAO_lower_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615504,
+      "boreVolumeMm3": 7.539822368615504,
+      "missingPretapAnnulusMm3": 2.7143360527015803,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMI_lower_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.714336052701577,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMI_lower_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615503,
+      "boreVolumeMm3": 7.539822368615503,
+      "missingPretapAnnulusMm3": 2.7143360527015785,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMP_lower_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615503,
+      "boreVolumeMm3": 7.539822368615503,
+      "missingPretapAnnulusMm3": 2.7143360527015785,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMP_lower_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615503,
+      "boreVolumeMm3": 7.539822368615503,
+      "missingPretapAnnulusMm3": 2.7143360527015785,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "XIAO_upper_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.714336052701595,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "XIAO_upper_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615501,
+      "boreVolumeMm3": 7.539822368615501,
+      "missingPretapAnnulusMm3": 2.714336052701594,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMI_upper_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.7143360527015936,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMI_upper_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615501,
+      "boreVolumeMm3": 7.539822368615501,
+      "missingPretapAnnulusMm3": 2.7143360527015954,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMP_upper_0",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615501,
+      "boreVolumeMm3": 7.539822368615501,
+      "missingPretapAnnulusMm3": 2.7143360527015954,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "BMP_upper_1",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615501,
+      "boreVolumeMm3": 7.539822368615501,
+      "missingPretapAnnulusMm3": 2.7143360527015954,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_lower_L",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615504,
+      "boreVolumeMm3": 7.539822368615504,
+      "missingPretapAnnulusMm3": 2.7143360527015816,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_lower_R",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.539822368615504,
+      "boreVolumeMm3": 7.539822368615504,
+      "missingPretapAnnulusMm3": 2.7143360527015816,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_upper_L",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.71433605270158,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_upper_R",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.71433605270158,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_rear_L",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.714336052701578,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    },
+    {
+      "name": "indicator_rear_R",
+      "shaftInBracketMm3": 0.0,
+      "boreVoidMm3": 7.5398223686155035,
+      "boreVolumeMm3": 7.5398223686155035,
+      "missingPretapAnnulusMm3": 2.714336052701578,
+      "engagementMm": 2,
+      "turnsNominal": 5,
+      "remainingDepthMm": 0.4
+    }
+  ],
+  "padCounterexample": {
+    "ref": "U9.8",
+    "net": "D7_RX",
+    "unclippedAnnulusCommonMm3": 0.013939802949563334,
+    "clippedAnnulusCommonMm3": 0.0,
+    "clippedAnnulusDistanceMm": 0.0,
+    "screwDistanceMm": 0.9649999999999999,
+    "nominalCopperThicknessMm": 0.035
+  },
+  "limitations": [
+    "Driver corridor is a nominal cylinder; actual handle, connectors and full assembly not imported.",
+    "Thread envelope does not specify material, thread profile, tolerances, torque or strength.",
+    "Castellated pad is a nominal source-derived counterexample, not a physical continuity measurement.",
+    "Do not fabricate or energize."
+  ]
+}
