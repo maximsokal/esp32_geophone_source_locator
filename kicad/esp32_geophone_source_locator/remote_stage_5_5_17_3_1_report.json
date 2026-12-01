@@ -1,0 +1,67 @@
+{
+  "stage": "5.5.17.3.1",
+  "baselineCommit": "70c8cdca97edee6d59e1d00909795b738eca0935",
+  "status": "partial_native_candidate_generated_previews_not_activated",
+  "modelCounts": {
+    "caseSolids": 1,
+    "bracketSolids": 18,
+    "screwSolids": 18,
+    "lower": 8,
+    "upper": 8,
+    "rear": 2,
+    "wallHoles": 18
+  },
+  "mountGeometry": {
+    "wallHoleDiameterMm": 2.2,
+    "screwNominal": "M2x4",
+    "nominalEngagementMm": 2,
+    "caseVolumeMm3": 29511.372108
+  },
+  "static": {
+    "selectedEnvelopeHits": 0,
+    "selectedCableHits": 0,
+    "caseBracketScrewHits": 0
+  },
+  "motion": {
+    "bareMainBoardSweepOverlapMm3": 0,
+    "moduleEnvelopeSweepsPassed": 4,
+    "bracketSweepsPassed": 18,
+    "screwAxialSweepsPassed": 18
+  },
+  "nativeCAD": {
+    "validImports": 3,
+    "internalPositiveVolumeIntersections": 0,
+    "interPlacementPositiveVolumeIntersections": 0,
+    "sourceGateBlob": "b2a681ab86cbbf21801648ad8f9230acb410d23a",
+    "scope": "three generated STEP groups only"
+  },
+  "tests": {
+    "passed": 8,
+    "total": 8,
+    "seconds": 3.389,
+    "sourceBlob": "41d4c5baa7b8aff0690f354805ab72d84447b81c",
+    "testBlob": "b96317cab22b2ec5936f77992f025cb0480bee75"
+  },
+  "previewTemplates": [
+    {
+      "file": "remote_spatial_preview_v6_candidate.kicad_pcb.in",
+      "placements": 52,
+      "uniqueModelPaths": 31,
+      "uniqueUUIDs": 106,
+      "missingUnchangedPaths": 0
+    },
+    {
+      "file": "diploma_spatial_preview_four_remote_v5_candidate.kicad_pcb.in",
+      "placements": 270,
+      "uniqueModelPaths": 62,
+      "uniqueUUIDs": 814,
+      "missingUnchangedPaths": 0
+    }
+  ],
+  "limitations": [
+    "Three STEP models generated and tested in isolated container, not uploaded to GitHub due network isolation. Templates require generator on complete checkout; existing active previews unchanged.",
+    "Native tests used prior native alternate STEP (geometry-equivalent candidate from previous slice, not exact committed blob). Full-checkout CLI enforces pinned source blob and template equality; not executed in current isolated container.",
+    "Selected report envelopes and cable route only. Straight motion assumes lid, corner bosses, old board stops and cables removed. Populated main PCB extraction, thread material and insulation, tool access, strength, tolerances, full assembly native check unverified.",
+    "No fabrication or power authorization."
+  ]
+}
