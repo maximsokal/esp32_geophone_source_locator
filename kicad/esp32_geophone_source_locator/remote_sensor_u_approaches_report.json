@@ -1,0 +1,1611 @@
+{
+  "stage": "5.5.17.4.5.3",
+  "status": "approach_candidates_only_release_blocked",
+  "sourceEndpointContract": {
+    "stage": "5.5.17.4.5.3",
+    "status": "nominal_model_geometry_only",
+    "modules": [
+      {
+        "ref": "U18",
+        "step": "GY_BMI160.step",
+        "blob": "24757ef782272b4bffaf55332e0014115e672eda",
+        "solidCount": 71,
+        "origin": [
+          20,
+          22,
+          24.5
+        ],
+        "rotationY": -90,
+        "pads": [
+          {
+            "pin": "3V3",
+            "modelGroup": "pad_row_A_6",
+            "center": [
+              -5,
+              5.08,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              4.255,
+              1.6,
+              -4.175,
+              5.905,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              27.08,
+              19.5
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "GND",
+            "modelGroup": "pad_row_A_5",
+            "center": [
+              -5,
+              2.54,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              1.715,
+              1.6,
+              -4.175,
+              3.365,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              24.54,
+              19.5
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "CS",
+            "modelGroup": "pad_row_B_4",
+            "center": [
+              5,
+              2.54,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              1.715,
+              1.6,
+              5.825,
+              3.365,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              24.54,
+              29.5
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SAO",
+            "modelGroup": "pad_row_B_1",
+            "center": [
+              5,
+              -5.08,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -5.905,
+              1.6,
+              5.825,
+              -4.255,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              16.92,
+              29.5
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SCL",
+            "modelGroup": "pad_row_B_3",
+            "center": [
+              5,
+              0,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -0.825,
+              1.6,
+              5.825,
+              0.825,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              22,
+              29.5
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SDA",
+            "modelGroup": "pad_row_B_2",
+            "center": [
+              5,
+              -2.54,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -3.365,
+              1.6,
+              5.825,
+              -1.715,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ],
+            "world": [
+              18.32,
+              19.46,
+              29.5
+            ],
+            "status": "nominal_model_geometry_only"
+          }
+        ],
+        "groups": {
+          "pad_row_A_1": {
+            "center": [
+              -5,
+              -7.62,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              -8.445,
+              1.6,
+              -4.175,
+              -6.795,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_2": {
+            "center": [
+              -5,
+              -5.08,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              -5.905,
+              1.6,
+              -4.175,
+              -4.255,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_3": {
+            "center": [
+              -5,
+              -2.54,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              -3.365,
+              1.6,
+              -4.175,
+              -1.715,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_4": {
+            "center": [
+              -5,
+              0,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              -0.825,
+              1.6,
+              -4.175,
+              0.825,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_5": {
+            "center": [
+              -5,
+              2.54,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              1.715,
+              1.6,
+              -4.175,
+              3.365,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_6": {
+            "center": [
+              -5,
+              5.08,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              4.255,
+              1.6,
+              -4.175,
+              5.905,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_A_7": {
+            "center": [
+              -5,
+              7.62,
+              1.68
+            ],
+            "bounds": [
+              -5.825,
+              6.795,
+              1.6,
+              -4.175,
+              8.445,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_B_1": {
+            "center": [
+              5,
+              -5.08,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -5.905,
+              1.6,
+              5.825,
+              -4.255,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_B_2": {
+            "center": [
+              5,
+              -2.54,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -3.365,
+              1.6,
+              5.825,
+              -1.715,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_B_3": {
+            "center": [
+              5,
+              0,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              -0.825,
+              1.6,
+              5.825,
+              0.825,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_B_4": {
+            "center": [
+              5,
+              2.54,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              1.715,
+              1.6,
+              5.825,
+              3.365,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          },
+          "pad_row_B_5": {
+            "center": [
+              5,
+              5.08,
+              1.68
+            ],
+            "bounds": [
+              4.175,
+              4.255,
+              1.6,
+              5.825,
+              5.905,
+              1.68
+            ],
+            "parts": 1,
+            "radii": [
+              0.825
+            ]
+          }
+        }
+      },
+      {
+        "ref": "U120",
+        "step": "BMP280_GY6_candidate.step",
+        "blob": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e",
+        "solidCount": 258,
+        "origin": [
+          20,
+          -24,
+          25.75
+        ],
+        "rotationY": 90,
+        "pads": [
+          {
+            "pin": "VCC",
+            "modelGroup": "pad_ring_7",
+            "center": [
+              6.35,
+              4,
+              1.68
+            ],
+            "bounds": [
+              5.57,
+              3.22,
+              1.6,
+              7.13,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              19.4
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "GND",
+            "modelGroup": "pad_ring_6",
+            "center": [
+              3.81,
+              4,
+              1.68
+            ],
+            "bounds": [
+              3.03,
+              3.22,
+              1.6,
+              4.59,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              21.94
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "CSB",
+            "modelGroup": "pad_ring_3",
+            "center": [
+              -3.81,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -4.59,
+              3.22,
+              1.6,
+              -3.03,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              29.56
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SDO",
+            "modelGroup": "pad_ring_2",
+            "center": [
+              -6.35,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -7.13,
+              3.22,
+              1.6,
+              -5.57,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              32.1
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SCL",
+            "modelGroup": "pad_ring_5",
+            "center": [
+              1.27,
+              4,
+              1.68
+            ],
+            "bounds": [
+              0.49,
+              3.22,
+              1.6,
+              2.05,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              24.48
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "SDA",
+            "modelGroup": "pad_ring_4",
+            "center": [
+              -1.27,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -2.05,
+              3.22,
+              1.6,
+              -0.49,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ],
+            "world": [
+              21.68,
+              -20,
+              27.02
+            ],
+            "status": "nominal_model_geometry_only"
+          }
+        ],
+        "groups": {
+          "pad_ring_0": {
+            "center": [
+              -5.15,
+              -3,
+              1.68
+            ],
+            "bounds": [
+              -6.83,
+              -4.68,
+              1.6,
+              -3.47,
+              -1.32,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              1.4,
+              1.68
+            ]
+          },
+          "pad_ring_1": {
+            "center": [
+              5.15,
+              -3,
+              1.68
+            ],
+            "bounds": [
+              3.47,
+              -4.68,
+              1.6,
+              6.83,
+              -1.32,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              1.4,
+              1.68
+            ]
+          },
+          "pad_ring_2": {
+            "center": [
+              -6.35,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -7.13,
+              3.22,
+              1.6,
+              -5.57,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          },
+          "pad_ring_3": {
+            "center": [
+              -3.81,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -4.59,
+              3.22,
+              1.6,
+              -3.03,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          },
+          "pad_ring_4": {
+            "center": [
+              -1.27,
+              4,
+              1.68
+            ],
+            "bounds": [
+              -2.05,
+              3.22,
+              1.6,
+              -0.49,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          },
+          "pad_ring_5": {
+            "center": [
+              1.27,
+              4,
+              1.68
+            ],
+            "bounds": [
+              0.49,
+              3.22,
+              1.6,
+              2.05,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          },
+          "pad_ring_6": {
+            "center": [
+              3.81,
+              4,
+              1.68
+            ],
+            "bounds": [
+              3.03,
+              3.22,
+              1.6,
+              4.59,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          },
+          "pad_ring_7": {
+            "center": [
+              6.35,
+              4,
+              1.68
+            ],
+            "bounds": [
+              5.57,
+              3.22,
+              1.6,
+              7.13,
+              4.78,
+              1.68
+            ],
+            "parts": 16,
+            "radii": [
+              0.42,
+              0.78
+            ]
+          }
+        }
+      },
+      {
+        "ref": "GEO1",
+        "step": "ZF24HP.step",
+        "blob": "1f57f4698c08af6abf33390ffe308cdce730afcf",
+        "solidCount": 7,
+        "origin": [
+          0,
+          0,
+          2
+        ],
+        "rotationY": 0,
+        "pads": [
+          {
+            "pin": "G+",
+            "modelGroup": "terminal_positive",
+            "center": [
+              5,
+              0,
+              33.3
+            ],
+            "bounds": [
+              3.5,
+              -1.05,
+              31.7,
+              6.5,
+              1.05,
+              33.3
+            ],
+            "parts": 1,
+            "radii": [
+              1.830983
+            ],
+            "world": [
+              5,
+              0,
+              35.3
+            ],
+            "status": "nominal_model_geometry_only"
+          },
+          {
+            "pin": "G-",
+            "modelGroup": "terminal_negative",
+            "center": [
+              -5,
+              0,
+              33.3
+            ],
+            "bounds": [
+              -6.5,
+              -1.05,
+              31.7,
+              -3.5,
+              1.05,
+              33.3
+            ],
+            "parts": 1,
+            "radii": [
+              1.830983
+            ],
+            "world": [
+              -5,
+              0,
+              35.3
+            ],
+            "status": "nominal_model_geometry_only"
+          }
+        ],
+        "groups": {
+          "terminal_positive": {
+            "center": [
+              5,
+              0,
+              33.3
+            ],
+            "bounds": [
+              3.5,
+              -1.05,
+              31.7,
+              6.5,
+              1.05,
+              33.3
+            ],
+            "parts": 1,
+            "radii": [
+              1.830983
+            ]
+          },
+          "terminal_negative": {
+            "center": [
+              -5,
+              0,
+              33.3
+            ],
+            "bounds": [
+              -6.5,
+              -1.05,
+              31.7,
+              -3.5,
+              1.05,
+              33.3
+            ],
+            "parts": 1,
+            "radii": [
+              1.830983
+            ]
+          }
+        }
+      }
+    ],
+    "sourceExtraction": "GitHub STEP entity vertex traversal; compact numeric fixture; not native source STEP import",
+    "limitations": [
+      "Unverified hardware electrical pin labels and solder geometry",
+      "BMI disks omit drilled holes, BMP rings omit plated barrel",
+      "R14 actual installed resistor/lead geometry unverified"
+    ]
+  },
+  "candidateCount": 9,
+  "routes": [
+    {
+      "id": "JB1:1",
+      "start": [
+        20.0,
+        -30.0,
+        16.1
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        19.4
+      ],
+      "target": {
+        "pin": "VCC",
+        "modelGroup": "pad_ring_7",
+        "center": [
+          6.35,
+          4,
+          1.68
+        ],
+        "bounds": [
+          5.57,
+          3.22,
+          1.6,
+          7.13,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          19.4
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 22.939166741194054,
+      "leadMm": 0.9,
+      "prefixMm": 0.5,
+      "startTangent": [
+        0,
+        0,
+        1
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JB1:2",
+      "start": [
+        18.35,
+        -27.46,
+        15.35
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        21.94
+      ],
+      "target": {
+        "pin": "GND",
+        "modelGroup": "pad_ring_6",
+        "center": [
+          3.81,
+          4,
+          1.68
+        ],
+        "bounds": [
+          3.03,
+          3.22,
+          1.6,
+          4.59,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          21.94
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 17.128656601781636,
+      "leadMm": 1.3,
+      "prefixMm": 0.0,
+      "startTangent": [
+        -1,
+        0,
+        0
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JB1:3",
+      "start": [
+        18.35,
+        -24.92,
+        15.35
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        29.56
+      ],
+      "target": {
+        "pin": "CSB",
+        "modelGroup": "pad_ring_3",
+        "center": [
+          -3.81,
+          4,
+          1.68
+        ],
+        "bounds": [
+          -4.59,
+          3.22,
+          1.6,
+          -3.03,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          29.56
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 19.812414078191562,
+      "leadMm": 0.1,
+      "prefixMm": 0.0,
+      "startTangent": [
+        -1,
+        0,
+        0
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JB1:4",
+      "start": [
+        18.35,
+        -22.38,
+        15.35
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        32.1
+      ],
+      "target": {
+        "pin": "SDO",
+        "modelGroup": "pad_ring_2",
+        "center": [
+          -6.35,
+          4,
+          1.68
+        ],
+        "bounds": [
+          -7.13,
+          3.22,
+          1.6,
+          -5.57,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          32.1
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 27.693019595170988,
+      "leadMm": 3.1,
+      "prefixMm": 0.0,
+      "startTangent": [
+        -1,
+        0,
+        0
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JB1:5",
+      "start": [
+        18.35,
+        -19.84,
+        15.35
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        24.48
+      ],
+      "target": {
+        "pin": "SCL",
+        "modelGroup": "pad_ring_5",
+        "center": [
+          1.27,
+          4,
+          1.68
+        ],
+        "bounds": [
+          0.49,
+          3.22,
+          1.6,
+          2.05,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          24.48
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 16.306179824667385,
+      "leadMm": 1.3,
+      "prefixMm": 0.0,
+      "startTangent": [
+        -1,
+        0,
+        0
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JB1:6",
+      "start": [
+        20.0,
+        -17.3,
+        16.1
+      ],
+      "approachEnd": [
+        19.5,
+        -20,
+        27.02
+      ],
+      "target": {
+        "pin": "SDA",
+        "modelGroup": "pad_ring_4",
+        "center": [
+          -1.27,
+          4,
+          1.68
+        ],
+        "bounds": [
+          -2.05,
+          3.22,
+          1.6,
+          -0.49,
+          4.78,
+          1.68
+        ],
+        "parts": 16,
+        "radii": [
+          0.42,
+          0.78
+        ],
+        "world": [
+          21.68,
+          -20,
+          27.02
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "rear_through_hole_candidate",
+      "qualified": false,
+      "lengthMm": 19.233140598658252,
+      "leadMm": 0.1,
+      "prefixMm": 0.5,
+      "startTangent": [
+        0,
+        0,
+        1
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JG1:2",
+      "start": [
+        18.35,
+        18.54,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        24.54,
+        19.5
+      ],
+      "target": {
+        "pin": "GND",
+        "modelGroup": "pad_row_A_5",
+        "center": [
+          -5,
+          2.54,
+          1.68
+        ],
+        "bounds": [
+          -5.825,
+          1.715,
+          1.6,
+          -4.175,
+          3.365,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          24.54,
+          19.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "lengthMm": 13.050153208143566,
+      "leadMm": 1.430000000000001,
+      "prefixMm": 0.0,
+      "startTangent": [
+        -1,
+        0,
+        0
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JGE1:1",
+      "start": [
+        -8.0,
+        -21.0,
+        16.1
+      ],
+      "approachEnd": [
+        5.8,
+        0,
+        36.1
+      ],
+      "target": {
+        "pin": "G+",
+        "modelGroup": "terminal_positive",
+        "center": [
+          5,
+          0,
+          33.3
+        ],
+        "bounds": [
+          3.5,
+          -1.05,
+          31.7,
+          6.5,
+          1.05,
+          33.3
+        ],
+        "parts": 1,
+        "radii": [
+          1.830983
+        ],
+        "world": [
+          5,
+          0,
+          35.3
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "lengthMm": 54.7532478704157,
+      "leadMm": 23.1,
+      "prefixMm": 0.0,
+      "startTangent": [
+        0,
+        0,
+        1
+      ],
+      "minRadiusMm": 3.0
+    },
+    {
+      "id": "JGE1:2",
+      "start": [
+        -8.0,
+        -18.46,
+        16.1
+      ],
+      "approachEnd": [
+        -5.8,
+        0,
+        36.1
+      ],
+      "target": {
+        "pin": "G-",
+        "modelGroup": "terminal_negative",
+        "center": [
+          -5,
+          0,
+          33.3
+        ],
+        "bounds": [
+          -6.5,
+          -1.05,
+          31.7,
+          -3.5,
+          1.05,
+          33.3
+        ],
+        "parts": 1,
+        "radii": [
+          1.830983
+        ],
+        "world": [
+          -5,
+          0,
+          35.3
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "lengthMm": 42.21541001027217,
+      "leadMm": 20.1,
+      "prefixMm": 0.0,
+      "startTangent": [
+        0,
+        0,
+        1
+      ],
+      "minRadiusMm": 3.0
+    }
+  ],
+  "blocked": [
+    {
+      "id": "JG1:1",
+      "start": [
+        18.35,
+        16.0,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        27.08,
+        19.5
+      ],
+      "target": {
+        "pin": "3V3",
+        "modelGroup": "pad_row_A_6",
+        "center": [
+          -5,
+          5.08,
+          1.68
+        ],
+        "bounds": [
+          -5.825,
+          4.255,
+          1.6,
+          -4.175,
+          5.905,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          27.08,
+          19.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "rejections": {
+        "indicator_rear_R": 2,
+        "REMOTE_JL1_JL2_wire_copper_candidate.step:1": 4
+      }
+    },
+    {
+      "id": "JG1:3",
+      "start": [
+        18.35,
+        21.08,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        24.54,
+        29.5
+      ],
+      "target": {
+        "pin": "CS",
+        "modelGroup": "pad_row_B_4",
+        "center": [
+          5,
+          2.54,
+          1.68
+        ],
+        "bounds": [
+          4.175,
+          1.715,
+          1.6,
+          5.825,
+          3.365,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          24.54,
+          29.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "rejections": {
+        "indicator_guard": 6
+      }
+    },
+    {
+      "id": "JG1:4",
+      "start": [
+        18.35,
+        23.62,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        16.92,
+        29.5
+      ],
+      "target": {
+        "pin": "SAO",
+        "modelGroup": "pad_row_B_1",
+        "center": [
+          5,
+          -5.08,
+          1.68
+        ],
+        "bounds": [
+          4.175,
+          -5.905,
+          1.6,
+          5.825,
+          -4.255,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          16.92,
+          29.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "rejections": {
+        "indicator_guard": 2,
+        "REMOTE_JL1_JL2_wire_insulation_candidate.step:1": 2,
+        "REMOTE_JL1_JL2_wire_copper_candidate.step:1": 2
+      }
+    },
+    {
+      "id": "JG1:5",
+      "start": [
+        18.35,
+        26.16,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        22,
+        29.5
+      ],
+      "target": {
+        "pin": "SCL",
+        "modelGroup": "pad_row_B_3",
+        "center": [
+          5,
+          0,
+          1.68
+        ],
+        "bounds": [
+          4.175,
+          -0.825,
+          1.6,
+          5.825,
+          0.825,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          22,
+          29.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "rejections": {
+        "indicator_guard": 4,
+        "REMOTE_JL1_JL2_wire_copper_candidate.step:1": 2
+      }
+    },
+    {
+      "id": "JG1:6",
+      "start": [
+        18.35,
+        28.7,
+        15.35
+      ],
+      "approachEnd": [
+        17.82,
+        19.46,
+        29.5
+      ],
+      "target": {
+        "pin": "SDA",
+        "modelGroup": "pad_row_B_2",
+        "center": [
+          5,
+          -2.54,
+          1.68
+        ],
+        "bounds": [
+          4.175,
+          -3.365,
+          1.6,
+          5.825,
+          -1.715,
+          1.68
+        ],
+        "parts": 1,
+        "radii": [
+          0.825
+        ],
+        "world": [
+          18.32,
+          19.46,
+          29.5
+        ],
+        "status": "nominal_model_geometry_only"
+      },
+      "mode": "face_approach_candidate",
+      "qualified": false,
+      "rejections": {
+        "indicator_guard": 4,
+        "REMOTE_JL1_JL2_wire_copper_candidate.step:1": 2
+      }
+    }
+  ],
+  "optionCounts": {
+    "JG1:1": 0,
+    "JG1:2": 1,
+    "JG1:3": 0,
+    "JG1:4": 0,
+    "JG1:5": 0,
+    "JG1:6": 0,
+    "JB1:1": 6,
+    "JB1:2": 3,
+    "JB1:3": 6,
+    "JB1:4": 6,
+    "JB1:5": 6,
+    "JB1:6": 12,
+    "JGE1:1": 1,
+    "JGE1:2": 6
+  },
+  "searchNodes": 49,
+  "searchPairChecks": 237,
+  "screenObstacleCount": 214,
+  "limits": [
+    "Only approach paths, not soldered endpoint connections; no physical routing release",
+    "Imported prior terminal/housing and JL STEP models, reconstructed module/mount obstacles and assumed R14 keepout, not complete assembly",
+    "Finite U-bend search; no solution is not proof of impossibility",
+    "No qualified strain relief or XIAO final routing"
+  ],
+  "models": {
+    "REMOTE_sensor_approach_copper_candidate.step": {
+      "solids": 9,
+      "volumeMm3": 18.749538752571166
+    },
+    "REMOTE_sensor_approach_insulation_candidate.step": {
+      "solids": 9,
+      "volumeMm3": 70.9699337939118
+    }
+  },
+  "pairHits": [],
+  "totalApproachLengthMm": 233.1313885284953
+}

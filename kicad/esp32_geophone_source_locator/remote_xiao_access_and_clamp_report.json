@@ -1,0 +1,193 @@
+{
+  "pairHits": [],
+  "obstacleHits": [],
+  "witnessHits": [],
+  "checks": 1344,
+  "nominalChannelDiameterMm": 0.7,
+  "freeChannelDiameterMm": 0.66,
+  "freeStateRadialCompressionMm": 0.02,
+  "freeStateWitnessOverlapMm3": [
+    0.145267244301992,
+    0.14526724430199223,
+    0.14526724430199234,
+    0.14526724430199228,
+    0.14526724430199173,
+    0.14526724430199195
+  ],
+  "nominalWebMm": 0.1,
+  "mountPlaneXmm": -25.0,
+  "wallMatingAreaMm2": 44.35,
+  "threadEngagementMm": 1.5,
+  "insertDepthMm": 1.75,
+  "bottomReserveMm": 0.25,
+  "wallBossThicknessMm": 2.3,
+  "screwCount": 2,
+  "mountInterface": "Base flange intended to integrate into inner wall; case modification not performed",
+  "limits": [
+    "Nominal grooves and screw/insert envelopes, not mechanical material, pullout or fatigue qualification",
+    "Only 1.1 mm of the 3.4 mm guide is covered by current six launch paths; downstream routing must extend through guide",
+    "Actual case mounting and installation motions unverified"
+  ],
+  "xiaoAccess": [
+    {
+      "id": "JX1:1",
+      "pin": "1",
+      "center": [
+        -22.0,
+        27.5565,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:2",
+      "pin": "2",
+      "center": [
+        -22.0,
+        25.0165,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:3",
+      "pin": "3",
+      "center": [
+        -22.0,
+        22.4765,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:4",
+      "pin": "4",
+      "center": [
+        -22.0,
+        19.9365,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:5",
+      "pin": "5",
+      "center": [
+        -22.0,
+        17.3965,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:6",
+      "pin": "6",
+      "center": [
+        -22.0,
+        14.8565,
+        34.918
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:7",
+      "pin": "12",
+      "center": [
+        -22.0,
+        22.4765,
+        18.862
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:8",
+      "pin": "13",
+      "center": [
+        -22.0,
+        25.0165,
+        18.862
+      ],
+      "shortToolHits": [
+        [
+          "XIAO_lower_1",
+          1.8064157758141275
+        ]
+      ],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:9",
+      "pin": "14",
+      "center": [
+        -22.0,
+        27.5565,
+        18.862
+      ],
+      "shortToolHits": [
+        [
+          "XIAO_lower_1",
+          1.8064157758141277
+        ]
+      ],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    },
+    {
+      "id": "JX1:10",
+      "pin": "17",
+      "center": [
+        -22.0,
+        18.7188,
+        21.846
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": true
+    },
+    {
+      "id": "JX1:11",
+      "pin": "18",
+      "center": [
+        -22.0,
+        16.1805,
+        21.846
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": true
+    },
+    {
+      "id": "JX1:12",
+      "pin": "26",
+      "center": [
+        -22.0,
+        26.0888,
+        25.596
+      ],
+      "shortToolHits": [],
+      "longToolCrossesWall": true,
+      "electricalBlocked": false
+    }
+  ],
+  "model": {
+    "solids": 6,
+    "volumeMm3": 151.8220339587705
+  },
+  "additionalMountHardwareChecks": 324,
+  "additionalMountHardwareHits": []
+}
