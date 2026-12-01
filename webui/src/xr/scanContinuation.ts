@@ -1379,12 +1379,23 @@ function mergeOccupancy(
 }
 
 /** A signed axis permutation and integral shifts preserve lattice cells without interpolation. */
-export function preservesGrids(snapshot: ScanPointCloudSnapshot, { yaw, tx, ty, tz }: RigidTransform): boolean {
+export function preservesGrids(
+  snapshot: ScanPointCloudSnapshot,
+  { yaw, tx, ty, tz }: RigidTransform,
+  extension?: ScanPointCloudSnapshot,
+): boolean {
+  if (![yaw, tx, ty, tz].every(Number.isFinite)) return false;
   const quarterTurn = yaw / (Math.PI / 2);
   if (Math.abs(quarterTurn - Math.round(quarterTurn)) > 1e-6) return false;
-  const spacings = [snapshot.voxelSizeMeters, snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters];
-  return spacings.every((spacing) => spacing > 0 && [tx, ty, tz].every((value) =>
-    Math.abs(value - Math.round(value / spacing) * spacing) <= 1e-6));
+  const occSpacing = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
+  const spacings = [snapshot.voxelSizeMeters, occSpacing];
+  if (extension !== undefined) {
+    const extOccSpacing = extension.occupancyFineVoxelSizeMeters ?? extension.occupancyVoxelSizeMeters;
+    if (!Number.isFinite(extension.voxelSizeMeters) || Math.abs(snapshot.voxelSizeMeters - extension.voxelSizeMeters) > 1e-6) return false;
+    if (!Number.isFinite(extOccSpacing) || Math.abs(occSpacing - extOccSpacing) > 1e-6) return false;
+  }
+  return spacings.every((spacing) => Number.isFinite(spacing) && spacing > 0 && [tx, ty, tz].every((value) =>
+    Math.abs(value - Math.round(value / spacing) * spacing) <= Math.max(1e-6, Math.abs(value) * 1e-6)));
 }
 
 function mergeTsdf(
@@ -1459,8 +1470,10 @@ function mergeTsdf(
   for (let index = 0; index < base.tsdfPointCount; index += 1) {
     add(base, base.tsdfPositions, base.tsdfNormals, index, 0);
   }
-  for (let index = 0; index < extension.tsdfPointCount; index += 1) {
-    add(extension, extensionPositions, extensionNormals, index, 1);
+  if (preservesGrids(base, transform, extension)) {
+    for (let index = 0; index < extension.tsdfPointCount; index += 1) {
+      add(extension, extensionPositions, extensionNormals, index, 1);
+    }
   }
   const ordered = [...selected.values()].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const positions = new Float32Array(ordered.length * 3);

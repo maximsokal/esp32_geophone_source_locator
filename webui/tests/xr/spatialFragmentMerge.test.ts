@@ -97,4 +97,57 @@ it('preservesGrids accepts only quarter-turn yaw and integral voxel shifts acros
   // Half-voxel shift on occupancy (0.06 m) or TSDF (0.02 m) must not certify remapped cells.
   expect(preservesGrids(snapshot, { yaw: 0, tx: 0.06, ty: 0, tz: 0 })).toBe(false);
   expect(preservesGrids(snapshot, { yaw: 0, tx: 0, ty: -0.02, tz: 0 })).toBe(false);
+  // NaN / Infinity / invalid grid sizes / incompatible extension grid sizes must be rejected.
+  expect(preservesGrids(snapshot, { yaw: Number.NaN, tx: 0, ty: 0, tz: 0 })).toBe(false);
+  expect(preservesGrids(snapshot, { yaw: 0, tx: Number.POSITIVE_INFINITY, ty: 0, tz: 0 })).toBe(false);
+  expect(preservesGrids({ ...snapshot, voxelSizeMeters: 0 }, { yaw: 0, tx: 0, ty: 0, tz: 0 })).toBe(false);
+  expect(preservesGrids(snapshot, { yaw: 0, tx: 0, ty: 0, tz: 0 }, { ...snapshot, voxelSizeMeters: 0.08 })).toBe(false);
+});
+
+it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds uncertified off-grid extension FREE/TSDF through encode/decode', () => {
+  const bytes = Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url)));
+  const base = decodeScanArtifact(bytes);
+  const offGridSeed = { yaw: Math.PI / 12, tx: 0.06, ty: 0, tz: 0 };
+  const c = Math.cos(offGridSeed.yaw), s = Math.sin(offGridSeed.yaw);
+  const mapPoint = (x: number, y: number, z: number): [number, number, number] => [
+    c * x + s * y + offGridSeed.tx, -s * x + c * y + offGridSeed.ty, z + offGridSeed.tz,
+  ];
+  const invYaw = -offGridSeed.yaw, ic = Math.cos(invYaw), is = Math.sin(invYaw);
+  const toExt = (x: number, y: number, z: number): [number, number, number] => {
+    const dx = x - offGridSeed.tx, dy = y - offGridSeed.ty, dz = z - offGridSeed.tz;
+    return [ic * dx - is * dy, is * dx + ic * dy, dz];
+  };
+  const extPositions = new Float32Array(base.positions.length);
+  const extNormals = new Float32Array(base.normals.length);
+  for (let i = 0; i < base.positions.length; i += 3) {
+    extPositions.set(toExt(base.positions[i], base.positions[i + 1], base.positions[i + 2]), i);
+    const nx = base.normals[i], ny = base.normals[i + 1], nz = base.normals[i + 2];
+    extNormals.set([ic * nx - is * ny, is * nx + ic * ny, nz], i);
+  }
+  // Place an extension-only FREE voxel far outside base bounds so any remapping would be detectable.
+  const extFree = new Float32Array([10.0, 10.0, 0.2]);
+  const extTsdfPos = new Float32Array([10.0, 10.0, 0.2]);
+  const extension = {
+    ...base, positions: extPositions, normals: extNormals,
+    freeAirPositions: extFree, knownFreeVoxelCount: 1,
+    tsdfPositions: extTsdfPos, tsdfNormals: new Float32Array([0, 0, 1]),
+    tsdfConfidence: new Float32Array([0.99]), tsdfResidualMeters: new Float32Array([0.001]),
+    tsdfNormalConfidence: new Float32Array([0.99]), tsdfCoverageConfidence: new Float32Array([0.99]),
+    tsdfCoverageReady: new Uint8Array([1]), tsdfPointCount: 1,
+  };
+  const merged = registerAndMergeScanContinuation(base, extension, undefined, offGridSeed);
+  expect(merged.ok).toBe(true);
+  if (!merged.ok) return;
+  const roundTripped = decodeScanArtifact(encodeScanArtifact(merged.snapshot));
+  expect(roundTripped.knownFreeVoxelCount).toBeGreaterThan(0);
+  expect(roundTripped.knownFreeVoxelCount).toBeLessThanOrEqual(base.knownFreeVoxelCount);
+  expect(roundTripped.tsdfPointCount).toBeGreaterThan(0);
+  expect(roundTripped.tsdfPointCount).toBeLessThanOrEqual(base.tsdfPointCount);
+  const [mappedX] = mapPoint(10.0, 10.0, 0.2);
+  for (let i = 0; i < roundTripped.freeAirPositions.length; i += 3) {
+    expect(Math.abs(roundTripped.freeAirPositions[i] - mappedX)).toBeGreaterThan(0.5);
+  }
+  for (let i = 0; i < roundTripped.tsdfPositions.length; i += 3) {
+    expect(Math.abs(roundTripped.tsdfPositions[i] - mappedX)).toBeGreaterThan(0.5);
+  }
 });

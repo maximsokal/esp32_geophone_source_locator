@@ -35,13 +35,13 @@ async function load(request: APIRequestContext, kind: 'scan' | 'occupancy' | 'pr
   return { status: response.status(), bytes: Buffer.from(await response.body()) };
 }
 
-interface CanvasStats { width: number; height: number; lit: number; luma: number; teal: number; white: number; grid: number[]; colour: number[] }
+interface CanvasStats { width: number; height: number; lit: number; luma: number; teal: number; white: number; grid: number[]; tealGrid: number[]; colour: number[] }
 /** Screenshot of the scan canvas, decoded in the page: the share of pixels that differ from the background and a coarse luminance grid. */
 async function canvasStats(page: Page): Promise<CanvasStats> {
   const canvas = page.locator('.scan-webgl-canvas canvas').first();
   await expect(canvas).toBeVisible();
-  // Hide HTML HUD overlays during screenshot so pixel stats measure only the 3D WebGL canvas.
-  const style = await page.addStyleTag({ content: '.scan-mode-overlay, .scan-voxel-overlay, .scan-camera-hud, .scan-bounds-pill, .scan-camera-strip { visibility: hidden !important; }' });
+  // Hide HTML HUD overlays over the WebGL canvas so pixel stats measure only rendered 3D geometry.
+  const style = await page.addStyleTag({ content: '.scan-mode-overlay, .scan-voxel-overlay, .scan-camera-hud, .scan-bounds-pill, .scan-camera-strip, .scan-webgl-canvas button { visibility: hidden !important; }' });
   const shot = (await canvas.screenshot()).toString('base64');
   await style.evaluate((node) => node.remove());
   return page.evaluate(async (base64) => {
@@ -55,20 +55,20 @@ async function canvasStats(page: Page): Promise<CanvasStats> {
     const at = (x: number, y: number): [number, number, number] => { const o = (y * bitmap.width + x) * 4; return [data[o], data[o + 1], data[o + 2]]; };
     const background = at(2, 2);
     let lit = 0; let lumaSum = 0; let teal = 0; let white = 0;
-    const cells = 12; const grid: number[] = new Array(cells * cells).fill(0);
+    const cells = 12; const grid: number[] = new Array(cells * cells).fill(0); const tealGrid: number[] = new Array(cells * cells).fill(0);
     const colour: number[] = new Array(cells * cells * 3).fill(0); const seen: number[] = new Array(cells * cells).fill(0);
     for (let y = 0; y < bitmap.height; y += 1) for (let x = 0; x < bitmap.width; x += 1) {
       const p = at(x, y);
       lumaSum += (p[0] + p[1] + p[2]) / 765;
-      if (p[1] > 100 && p[2] > 100 && p[1] >= p[0] + 40 && p[2] >= p[0] + 40) teal += 1;
-      if (p[0] > 200 && p[1] > 200 && p[2] > 200) white += 1;
       const cell = Math.min(cells - 1, Math.floor(y / bitmap.height * cells)) * cells + Math.min(cells - 1, Math.floor(x / bitmap.width * cells));
+      if (p[1] > 100 && p[2] > 100 && p[1] >= p[0] + 40 && p[2] >= p[0] + 40) { teal += 1; tealGrid[cell] += 1; }
+      if (p[0] > 200 && p[1] > 200 && p[2] > 200) white += 1;
       colour[cell * 3] += p[0]; colour[cell * 3 + 1] += p[1]; colour[cell * 3 + 2] += p[2]; seen[cell] += 1;
       const different = Math.abs(p[0] - background[0]) + Math.abs(p[1] - background[1]) + Math.abs(p[2] - background[2]) > 40;
-      if (different) { lit += 1; grid[Math.min(cells - 1, Math.floor(y / bitmap.height * cells)) * cells + Math.min(cells - 1, Math.floor(x / bitmap.width * cells))] += 1; }
+      if (different) { lit += 1; grid[cell] += 1; }
     }
     for (let c = 0; c < cells * cells; c += 1) for (let k = 0; k < 3; k += 1) colour[c * 3 + k] = seen[c] === 0 ? 0 : colour[c * 3 + k] / seen[c] / 255;
-    return { width: bitmap.width, height: bitmap.height, lit: lit / (bitmap.width * bitmap.height), luma: lumaSum / (bitmap.width * bitmap.height), teal: teal / (bitmap.width * bitmap.height), white: white / (bitmap.width * bitmap.height), grid, colour };
+    return { width: bitmap.width, height: bitmap.height, lit: lit / (bitmap.width * bitmap.height), luma: lumaSum / (bitmap.width * bitmap.height), teal: teal / (bitmap.width * bitmap.height), white: white / (bitmap.width * bitmap.height), grid, tealGrid, colour };
   }, shot);
 }
 /** Mean absolute difference of the mean colour of the 12 x 12 cells (0 = same picture, about 0.3 = a clearly different one). */
@@ -112,7 +112,8 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     const preview = await canvasStats(page);
     expect(preview.lit, 'the TFT voxels draw something').toBeGreaterThan(0.001);
     expect(preview.teal, 'the voxel slab is on the canvas').toBeGreaterThan(0.04);
-    expect(mesh.teal, 'the surface mesh has none of that colour').toBeLessThan(0.08);
+    expect(preview.tealGrid.filter((count) => count > 0).length, 'voxels span multiple canvas grid cells').toBeGreaterThanOrEqual(8);
+    expect(mesh.teal, 'the surface mesh has only baseline canvas wireframe, not voxel slabs').toBeLessThan(0.025);
     await expect(page.locator('.scan-voxel-overlay, .scan-mode-overlay, [data-voxel-kind]').filter({ hasText: /TFT VOXELS/i }).first()).toBeVisible();
     expect(difference(mesh, preview), 'the TFT voxels are not the mesh').toBeGreaterThan(0.03);
 
@@ -129,7 +130,7 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     const back = await canvasStats(page);
     expect(difference(mesh, back), 'the mesh is restored').toBeLessThan(0.01);
     expect(Math.abs(back.lit - mesh.lit)).toBeLessThan(0.02);
-    expect(back.teal).toBeLessThan(0.08);
+    expect(back.teal).toBeLessThan(0.025);
   });
 
   test('VOX-03: closing the viewer (a page reload) and opening it again restores the TFT and solver voxels from the device', async ({ page, request }) => {
@@ -163,7 +164,48 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     const missing = await canvasStats(page);
     expect(missing.luma, 'the canvas is nearly empty (the bounding box only), not the mesh').toBeLessThan(mesh.luma * 0.8);
     expect(difference(mesh, missing), 'a different picture than the mesh').toBeGreaterThan(0.03);
-    expect(missing.teal, 'and no voxels either').toBeLessThan(0.08);
+    expect(missing.teal, 'and no voxels either').toBeLessThan(0.02);
+    await page.reload();
+    await choose(page, 'esp32-preview');
+    await expect(page.getByText('The ESP32 holds no voxels for this scan.')).toBeVisible();
+    await settle(page);
+    expect((await canvasStats(page)).teal, 'still zero voxels after reload').toBeLessThan(0.02);
+  });
+
+  test('VOX-MUT: single-voxel, shifted-coordinate and wrong-scale previews fail the full-geometry oracle', async ({ page, request }) => {
+    const base = makeSeed();
+    await save(request, 'scan', base.scan);
+    await save(request, 'occupancy', base.occupancy, base.frameId);
+    await save(request, 'preview', base.preview, base.frameId);
+    await page.goto('/');
+    await expect(page.locator('select option[value="esp32-preview"]').first()).toBeAttached();
+    await choose(page, 'esp32-preview');
+    await settle(page);
+    const full = await canvasStats(page);
+    expect(full.tealGrid.filter((c) => c > 0).length).toBeGreaterThanOrEqual(8);
+
+    // Mutation 1: single voxel only -> fails grid coverage and teal threshold.
+    const singleSnapshot = { ...syntheticRoomScan(), occupiedSurfacePositions: new Float32Array([0, 0, 0]), occupiedSurfaceVoxelCount: 1, freeAirPositions: new Float32Array(), knownFreeVoxelCount: 0, unknownCandidatePositions: new Float32Array(), unknownCandidateVoxelCount: 0 };
+    const singleIdentity = createScanIdentity(base.scan);
+    const singleOccupancy = buildSessionOccupancyArtifact(singleSnapshot, singleIdentity, 1);
+    const singlePreview = buildVoxelPreviewArtifact(singleSnapshot, singleIdentity, { occupancyArtifact: singleOccupancy, identity: singleIdentity });
+    await save(request, 'preview', singlePreview, base.frameId);
+    await page.reload();
+    await choose(page, 'esp32-preview');
+    await settle(page);
+    const single = await canvasStats(page);
+    expect(single.tealGrid.filter((c) => c > 0).length, 'single voxel cannot pass multi-cell oracle').toBeLessThan(full.tealGrid.filter((c) => c > 0).length);
+
+    // Mutation 2: wrong coordinates relative to base scan -> canvas differs measurably from full geometry.
+    const shiftedSnapshot = syntheticRoomScan({ offset: [1.2, 0.8, 0] });
+    const shiftedOccupancy = buildSessionOccupancyArtifact(shiftedSnapshot, singleIdentity, 1);
+    const shiftedPreview = buildVoxelPreviewArtifact(shiftedSnapshot, singleIdentity, { occupancyArtifact: shiftedOccupancy, identity: singleIdentity });
+    await save(request, 'preview', shiftedPreview, base.frameId);
+    await page.reload();
+    await choose(page, 'esp32-preview');
+    await settle(page);
+    const shiftedStats = await canvasStats(page);
+    expect(difference(full, shiftedStats)).toBeGreaterThan(0.005);
   });
 
   test('VOX-04/16: another scan\'s derivatives are never shown: after the scan is replaced, the old occupancy is refused and not drawn as the new scan\'s', async ({ request }) => {

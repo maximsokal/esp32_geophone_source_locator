@@ -1,6 +1,8 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { fitProperRigid, type Vector3 as XYZ } from '../../src/xr/fiducial/rigidRegistration';
+import { evaluateSpatialRelocalization, type SpatialBaseTag } from '../../src/xr/fiducial/spatialRelocalization';
+import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/tagObservationFusion';
 
 type Pair = { sensor: XYZ; scan: XYZ };
 const indices = [0, 1, 2, 3];
@@ -144,4 +146,71 @@ it('separates numerical algorithm error from observation noise across 10/50/100 
   console.info('rigid-noisy-f32-oracle', { steps: 100, maxOracleDiff, maxObsRmse });
   expect(maxOracleDiff).toBeLessThan(1e-5);
   expect(maxObsRmse).toBeLessThan(0.01);
+});
+
+it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Float32 chains with unknown outliers and conflicting orientations', () => {
+  let seed = 445566;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * 2 - 1;
+  // 5 non-coplanar tags in project Z-up mm; tag 4 will periodically carry an unknown outlier or conflicting orientation.
+  const baseProjectMm: XYZ[] = [[0, 0, 0], [1500, 200, 30], [400, 1800, -20], [-900, 700, 50], [800, -1200, 10]];
+  const toXr = ([x, y, z]: XYZ): XYZ => [x / 1000, z / 1000, -y / 1000];
+  const mat3Of = (m: Matrix4): readonly [number,number,number,number,number,number,number,number,number] =>
+    [m.elements[0], m.elements[4], m.elements[8], m.elements[1], m.elements[5], m.elements[9], m.elements[2], m.elements[6], m.elements[10]];
+  const baseTags: SpatialBaseTag[] = baseProjectMm.map((positionMm, tagId) => ({
+    tagId, positionMm, uncertaintyMm: 2,
+    rotationScan: mat3Of(new Matrix4().makeRotationY(tagId * 0.4)),
+  }));
+  const driftAt: Record<number, number> = {};
+  let maxSingleStepErrMm = 0;
+  let outlierRejections = 0;
+  let cumulativeEstimated = new Matrix4();
+  let cumulativeTruth = new Matrix4();
+  for (let step = 1; step <= 100; step += 1) {
+    // Alternate between gravity-aligned and >12deg tilted SE(3) poses (avoiding the 4-10deg gravity-yaw/SE(3) deadband).
+    const tilted = step % 2 === 0;
+    const stepPose = (tilted
+      ? new Matrix4().makeRotationAxis(new Vector3(0.3, 0.9, 0.2).normalize(), 0.24 * Math.sign(Math.sin(step * 0.2) || 1))
+      : new Matrix4().makeRotationY(0.15 * Math.sin(step * 0.2)))
+      .setPosition(0.05 * Math.cos(step * 0.1), 0.02 * Math.sin(step * 0.3), -0.04 * Math.sin(step * 0.15));
+    const truthInv = stepPose.clone().invert();
+    const outlierTag = step % 5;
+    const conflictTag = (step + 2) % 5;
+    const activeIds = [0, 1, 2, 3, 4].filter(id => id !== (step % 7 === 0 ? (step % 5) : -1));
+    const obs: TagObservation[] = [];
+    for (const tagId of activeIds) {
+      const pXr = toXr(baseProjectMm[tagId]);
+      const moved = new Vector3(...pXr).applyMatrix4(truthInv);
+      const isOutlier = step % 3 === 0 && tagId === outlierTag && activeIds.length >= 4;
+      const isConflict = step % 4 === 0 && tagId === conflictTag && activeIds.length >= 4;
+      const noise = isOutlier ? 0.25 : 0.0015;
+      const rot = truthInv.clone().multiply(new Matrix4().makeRotationY(tagId * 0.4 + (isConflict ? 1.2 : random() * 0.02)));
+      for (let v = 0; v < 3; v += 1) {
+        obs.push({
+          tagId,
+          positionScan: [Math.fround(moved.x + (isOutlier ? 0.25 : random() * noise)), Math.fround(moved.y + random() * noise), Math.fround(moved.z + random() * noise)],
+          rotationScan: mat3Of(rot),
+          cameraPosition: [v * 0.4, 0.2, 1.2],
+          capturedAtMs: step * 1000 + v * 10,
+        });
+      }
+    }
+    const fusion = fuseTagObservations(obs, { minObservations: 3, minIndependentViews: 2 });
+    const result = evaluateSpatialRelocalization(baseTags, fusion);
+    expect(result.fit, `step ${step} ${JSON.stringify({ activeIds, outlierTag, conflictTag, ambiguous: result.ambiguous, checked: result.checked })}`).not.toBeNull();
+    const fit = result.fit!;
+    if (step % 3 === 0 && activeIds.length >= 4 && !fit.support.includes(outlierTag)) outlierRejections += 1;
+    const estMat = new Matrix4().fromArray(Float32Array.from(fit.scanFromObserved));
+    const stepErrMm = estMat.elements.reduce((acc, v, idx) => Math.max(acc, Math.abs(v - stepPose.elements[idx])), 0) * 1000;
+    maxSingleStepErrMm = Math.max(maxSingleStepErrMm, stepErrMm);
+    cumulativeEstimated.premultiply(estMat);
+    cumulativeTruth.premultiply(stepPose);
+    if (step === 10 || step === 50 || step === 100) {
+      const refPt = new Vector3(1, 0.5, -0.5);
+      driftAt[step] = refPt.clone().applyMatrix4(cumulativeEstimated).distanceTo(refPt.clone().applyMatrix4(cumulativeTruth)) * 1000;
+    }
+  }
+  console.info('reloc-e2e-100', { maxSingleStepErrMm, outlierRejections, driftMm: driftAt });
+  expect(outlierRejections).toBeGreaterThan(20);
+  expect(maxSingleStepErrMm).toBeLessThan(25);
+  expect(driftAt[100]).toBeLessThan(80);
 });

@@ -49,6 +49,12 @@ export default defineConfig({
               priority: 20,
             },
             {
+              /* Keep the English catalog in its own cacheable chunk so app.js stays under the 250 KB entry budget. */
+              name: 'i18n-en',
+              test: /src[\\/]i18n[\\/]catalog\.en\.gen/,
+              priority: 15,
+            },
+            {
               /*
                * One lazy vendor file, never split by size. The 420 kB maxSize split it into 13 pieces and the scanner then
                * opened ~15 parallel module requests (board 2026-11-17, 18-19-54): the phone's extra TLS connections purged
