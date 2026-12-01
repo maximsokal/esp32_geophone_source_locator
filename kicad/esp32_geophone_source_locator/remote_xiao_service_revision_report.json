@@ -1,0 +1,55 @@
+{
+  "stage": "5.5.17.4.5.4",
+  "status": "local_geometry_candidate_release_blocked",
+  "cadquery": "2.8.0",
+  "oldMountYmm": 26.28,
+  "newMountYmm": 31.2,
+  "mountShiftMm": 4.919999999999998,
+  "oldToolHits": {
+    "JX1:8": [
+      "bracket",
+      "insert",
+      "screw"
+    ],
+    "JX1:9": [
+      "bracket",
+      "insert",
+      "screw"
+    ]
+  },
+  "shortToolClear": 12,
+  "shortToolTotal": 12,
+  "minimumRevisedMountToolGapMm": 0.8619999999999983,
+  "longToolAccessQualified": false,
+  "seatAreaMm2": 0.9600000000001419,
+  "oldCoverBackingMm": 0.4,
+  "newCoverBackingMm": 0.9,
+  "coverVolumeAddedMm3": 8.414999999999992,
+  "channelWebMm": 0.1,
+  "guideCoverageMm": 3.4,
+  "addedLengthPerLaneMm": 2.3,
+  "extendedLaunches": 6,
+  "minExtensionGapMm": 0.09999999999999964,
+  "freeStateOverlapMm3": [
+    0.145267244301992,
+    0.14526724430199223,
+    0.14526724430199234,
+    0.14526724430199228,
+    0.14526724430199173,
+    0.14526724430199195
+  ],
+  "localCollisionChecks": 457,
+  "collisionCount": 0,
+  "qualifiedFullWires": 0,
+  "fullAssemblyVerified": false,
+  "limits": [
+    "Reconstructed local mounts, launch paths and envelopes; not imported full assembly",
+    "Relocate case wall hole in future full assembly; coupon proof only",
+    "Cover backing increases geometric thickness, no load or material qualification",
+    "D11/D12 continuity and long tool approach remain unresolved"
+  ],
+  "stepRoundtrip": {
+    "solids": 22,
+    "volumeMm3": 261.0937368850659
+  }
+}

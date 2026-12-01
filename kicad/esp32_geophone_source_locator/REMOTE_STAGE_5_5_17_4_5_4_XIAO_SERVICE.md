@@ -1,0 +1,19 @@
+# Stage 5.5.17.4.5.4 — local XIAO mount and strain-relief revision (partial)
+
+Baseline 64e70614b9bfbb1f6d76721d91bf4a8cc67912df. Reviewed generate_reinforced_service_mounts.py, generate_insulated_service_mounts.py, generate_service_mounts.py, generate_remote_sensor_approaches.py, generate_remote_xiao_clamp.py, the nominal endpoint contract ac4d04adbbd56e83bbc9ba6e02d64380aded7ac0, prior launch report 386bfef4452a4552ae822d7e8f41e0de76b1b954 and XIAO access report 0853a20dca830ebaf15fdceb6760db4a52409793. CadQuery 2.8.0. The isolated runtime still cannot resolve github.com (git ls-remote exit 128); no complete checkout or assembly import. Native grill skills unavailable, manual source review; no independent reviewer.
+
+Reconstructed the original lower_1 reinforced bracket, insert, screw and washer; the local native screen reproduces the two blocked short tool cylinders (JX1:8 GND and JX1:9 VBUS), each intersecting bracket, insert and screw. Move this fastener center from y=26.28 to y=31.2 mm (a position previously used in the service-mount source before insulation revision), preserve z=19 and the original support finger coordinates. The proposed revised support retains 0.96 mm2 seat contact, clears all twelve nominal short tool cylinders against its own four bodies, minimum gap 0.862 mm. This is not a new twelve-pin full assembly tool-access qualification. An isolated 2 mm wall coupon validates filling the old 2.2 mm mounting hole and cutting the relocated hole, but the actual enclosure is not altered. The longer support rail, relocation, and screw access are not qualified for actual assembled parts.
+
+Reinforce the existing six-lane clamp cover by adding 0.5 mm backing thickness (0.40 to 0.90 mm at groove root, +125% geometric thickness). Preserve pitch, groove, hardware and 0.02 mm nominal radial compression. Added cover volume 8.415 mm3. The inter-channel web remains 0.1 mm; there is no structural load or material test, pullout/fatigue/creep qualification, nor claim of proportional strength increase. Extend the six odd JX1 launch segments from y=11.5 to y=9.2 without new bends; guide coverage increases from 1.1 to 3.4 mm. Extra length 2.3 mm per lane (13.8 mm total). Native envelope union with each reconstructed earlier launch, 0.1 mm nominal inter-wire gap, separate copper and insulation candidate bodies. The gap has no spare manufacturing tolerance. These are extensions, not complete wires.
+
+457 selected native local positive-volume screens passed, including reconstructed launches and selected component/pad envelopes. No full source STEP obstacle import, no complete assembly pairwise screen, no independent verification of final harness lengths, actual enclosure fit or assembly motion. Native roundtrip 22/22 valid solids, 261.0937368850659 mm3. STEP regenerated locally, Git blob af693d8075a3d132eb413e131d9fc978fd4036f3; it is not installed in the active spatial assembly.
+
+RED: six missing/unimplemented API errors. GREEN: 6/6 focused native tests in 7.259 s, py_compile PASS, separate CLI STEP export and import PASS. The test named test_local_screens_and_roundtrip checks counts and local screens; actual STEP roundtrip is checked separately by the CLI. Source/test blobs cbacdae4f088b68c231a8adc891737c73b267846 and c367007efc8e4096b31ff3083a1dabfc0e01f956 match the tested files.
+
+Reproduce from the KiCad project directory:
+```sh
+python -m unittest -v test_remote_xiao_service_revision
+python generate_remote_xiao_service_revision.py --out /tmp/remote-xiao-service
+```
+
+Still open: JG1:1,4,5,6 BMI160 approaches, integration and solder geometry of nominal sensor contacts, D11/D12 DNP link continuity, actual wall and full assembly checks, downstream XIAO wiring, material qualification. Full component wires remain 0/26; previous 5/5 JL interboard wires and 10/14 sensor approaches are unchanged. No user PC or GitHub CI/CD used. No fabrication release.
