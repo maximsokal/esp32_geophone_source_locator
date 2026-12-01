@@ -1,0 +1,453 @@
+{
+  "stage": "5.5.17.3.4",
+  "method": "No clipping; source copper envelope inflated 0.2 mm on all axes for pads and vias, 0.05 mm for surface segments; sensor STEP contact boxes inflated 0.2 mm. Assumptions, not measurements.",
+  "summary": [
+    {
+      "tag": "MAIN",
+      "sha": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+      "counts": {
+        "pads": 69,
+        "tracks": 368,
+        "vias": 41
+      },
+      "custom": 0,
+      "unknown": 0,
+      "zones": 2,
+      "arcs": 0,
+      "metalMinMm": 11.091803,
+      "bodyMinMm": 10.065,
+      "nearestBody": [
+        "MAIN:JX1.3:41",
+        "indicator_rear_L"
+      ],
+      "nearestMetal": [
+        "MAIN:JX1.3:41",
+        "indicator_rear_L"
+      ],
+      "near": 0,
+      "hits": 0
+    },
+    {
+      "tag": "IND",
+      "sha": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+      "counts": {
+        "pads": 21,
+        "tracks": 161,
+        "vias": 1
+      },
+      "custom": 0,
+      "unknown": 0,
+      "zones": 0,
+      "arcs": 0,
+      "metalMinMm": 2.694921,
+      "bodyMinMm": 1.9,
+      "nearestBody": [
+        "IND:D2.1:1",
+        "indicator_lower_L"
+      ],
+      "nearestMetal": [
+        "IND:D2.1:1",
+        "indicator_lower_L"
+      ],
+      "near": 0,
+      "hits": 0
+    },
+    {
+      "tag": "XIAO",
+      "sha": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+      "counts": {
+        "pads": 358,
+        "tracks": 430,
+        "vias": 281
+      },
+      "custom": 4,
+      "unknown": 0,
+      "zones": 12,
+      "arcs": 3,
+      "metalMinMm": 1.015,
+      "bodyMinMm": 0.107,
+      "nearestBody": [
+        "XIAO:U9.12:125",
+        "XIAO_lower_1"
+      ],
+      "nearestMetal": [
+        "XIAO:U9.1:80",
+        "XIAO_upper_1"
+      ],
+      "near": 24,
+      "hits": 0
+    },
+    {
+      "tag": "BMI160",
+      "sha": "24757ef782272b4bffaf55332e0014115e672eda",
+      "approximatePadSolids": 12,
+      "metalMinMm": 4.65,
+      "bodyMinMm": 1.017657,
+      "nearestBody": [
+        "BMI160:pad_row_A_1",
+        "BMI_lower_0"
+      ],
+      "nearestMetal": [
+        "BMI160:pad_row_A_1",
+        "BMI_lower_0"
+      ],
+      "near": 0,
+      "hits": 0
+    },
+    {
+      "tag": "BMP280",
+      "sha": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e",
+      "approximatePadSolids": 128,
+      "metalMinMm": 1.37,
+      "bodyMinMm": 0.436807,
+      "nearestBody": [
+        "BMP280:pad_ring_7_0",
+        "BMP_lower_1"
+      ],
+      "nearestMetal": [
+        "BMP280:pad_ring_1_0",
+        "BMP_lower_0"
+      ],
+      "near": 0,
+      "hits": 0
+    }
+  ],
+  "candidates": [
+    {
+      "contact": "XIAO:U9.1:81",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -20.635,
+        26.5435,
+        33.8555,
+        -20.165,
+        28.5695,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 2.688536
+    },
+    {
+      "contact": "XIAO:U9.1:82",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -22.235,
+        26.5435,
+        33.8555,
+        -21.765,
+        28.5695,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 1.191732
+    },
+    {
+      "contact": "XIAO:U9.2:85",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -20.635,
+        24.0035,
+        33.8555,
+        -20.165,
+        26.0295,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 3.535187
+    },
+    {
+      "contact": "XIAO:U9.2:86",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -22.235,
+        24.0035,
+        33.8555,
+        -21.765,
+        26.0295,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 2.586416
+    },
+    {
+      "contact": "XIAO:U9.3:89",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -20.635,
+        21.4635,
+        33.8555,
+        -20.165,
+        23.4895,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 5.532656
+    },
+    {
+      "contact": "XIAO:U9.3:90",
+      "bracket": "XIAO_upper_1",
+      "box": [
+        -22.235,
+        21.4635,
+        33.8555,
+        -21.765,
+        23.4895,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 4.980189
+    },
+    {
+      "contact": "XIAO:U9.5:97",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -20.635,
+        16.3835,
+        33.8555,
+        -20.165,
+        18.4095,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 4.323566
+    },
+    {
+      "contact": "XIAO:U9.5:98",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -22.235,
+        16.3835,
+        33.8555,
+        -21.765,
+        18.4095,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 3.589599
+    },
+    {
+      "contact": "XIAO:U9.6:101",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -20.635,
+        13.8435,
+        33.8555,
+        -20.165,
+        15.8695,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 2.8185
+    },
+    {
+      "contact": "XIAO:U9.6:102",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -22.235,
+        13.8435,
+        33.8555,
+        -21.765,
+        15.8695,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 1.461486
+    },
+    {
+      "contact": "XIAO:U9.7:105",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -20.635,
+        11.3035,
+        33.8555,
+        -20.165,
+        13.3295,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 2.688536
+    },
+    {
+      "contact": "XIAO:U9.7:106",
+      "bracket": "XIAO_upper_0",
+      "box": [
+        -22.235,
+        11.3035,
+        33.8555,
+        -21.765,
+        13.3295,
+        35.9805
+      ],
+      "body": 0.146114,
+      "metal": 1.191732
+    },
+    {
+      "contact": "XIAO:U9.8:109",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -20.635,
+        11.3035,
+        17.7995,
+        -20.165,
+        13.3295,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 2.615
+    },
+    {
+      "contact": "XIAO:U9.8:110",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -22.235,
+        11.3035,
+        17.7995,
+        -21.765,
+        13.3295,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 1.015
+    },
+    {
+      "contact": "XIAO:U9.9:113",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -20.635,
+        13.8435,
+        17.7995,
+        -20.165,
+        15.8695,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 2.640836
+    },
+    {
+      "contact": "XIAO:U9.9:114",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -22.235,
+        13.8435,
+        17.7995,
+        -21.765,
+        15.8695,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 1.079823
+    },
+    {
+      "contact": "XIAO:U9.10:117",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -20.635,
+        16.3835,
+        17.7995,
+        -20.165,
+        18.4095,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 3.911214
+    },
+    {
+      "contact": "XIAO:U9.10:118",
+      "bracket": "XIAO_lower_0",
+      "box": [
+        -22.235,
+        16.3835,
+        17.7995,
+        -21.765,
+        18.4095,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 3.080519
+    },
+    {
+      "contact": "XIAO:U9.12:125",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -20.635,
+        21.4635,
+        17.7995,
+        -20.165,
+        23.4895,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 2.927245
+    },
+    {
+      "contact": "XIAO:U9.12:126",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -22.235,
+        21.4635,
+        17.7995,
+        -21.765,
+        23.4895,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 1.661555
+    },
+    {
+      "contact": "XIAO:U9.13:129",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -20.635,
+        24.0035,
+        17.7995,
+        -20.165,
+        26.0295,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 2.615
+    },
+    {
+      "contact": "XIAO:U9.13:130",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -22.235,
+        24.0035,
+        17.7995,
+        -21.765,
+        26.0295,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 1.015
+    },
+    {
+      "contact": "XIAO:U9.14:133",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -20.635,
+        26.5435,
+        17.7995,
+        -20.165,
+        28.5695,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 2.615
+    },
+    {
+      "contact": "XIAO:U9.14:134",
+      "bracket": "XIAO_lower_1",
+      "box": [
+        -22.235,
+        26.5435,
+        17.7995,
+        -21.765,
+        28.5695,
+        19.9245
+      ],
+      "body": 0.107,
+      "metal": 1.015
+    }
+  ]
+}

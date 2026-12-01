@@ -1,0 +1,457 @@
+{
+  "solidPairs": 2628,
+  "staticHits": [],
+  "toolHits": [],
+  "toolCorridors": 18,
+  "bracketSweeps": 18,
+  "moduleSweeps": 4,
+  "screwWasherSweeps": 18,
+  "motionHits": [],
+  "bareBoardSweepOverlapMm3": 0.0,
+  "bracketRemovalOrder": [
+    "XIAO_upper_0",
+    "XIAO_upper_1",
+    "BMI_upper_0",
+    "BMI_upper_1",
+    "BMP_upper_0",
+    "BMP_upper_1",
+    "indicator_upper_L",
+    "indicator_upper_R",
+    "indicator_rear_L",
+    "XIAO_lower_0",
+    "XIAO_lower_1",
+    "BMI_lower_0",
+    "BMI_lower_1",
+    "BMP_lower_0",
+    "BMP_lower_1",
+    "indicator_lower_L",
+    "indicator_lower_R",
+    "indicator_rear_R"
+  ],
+  "seats": [
+    {
+      "name": "XIAO_lower_0",
+      "areaMm2": 0.9600000000001503
+    },
+    {
+      "name": "XIAO_lower_1",
+      "areaMm2": 0.9600000000001419
+    }
+  ],
+  "nominalD7DielectricMm": 0.48499999999999943,
+  "nominalD7MetalMm": 1.2149999999999999,
+  "tolerance": {
+    "assumedBandsMm": {
+      "screw": [
+        3.95,
+        4.05
+      ],
+      "wall": [
+        1.95,
+        2.05
+      ],
+      "washer": [
+        0.45,
+        0.55
+      ],
+      "seating": [
+        -0.05,
+        0.05
+      ],
+      "pocket_depth": [
+        1.85,
+        1.95
+      ],
+      "body_depth": [
+        2.35,
+        2.45
+      ],
+      "body_width": [
+        4.35,
+        4.45
+      ],
+      "pocket_width": [
+        3.05,
+        3.15
+      ],
+      "insert_depth": [
+        1.725,
+        1.775
+      ],
+      "insert_width": [
+        2.925,
+        2.975
+      ]
+    },
+    "corners": 1024,
+    "ranges": {
+      "penetrationMm": [
+        1.3000000000000003,
+        1.6999999999999997
+      ],
+      "tipClearanceMm": [
+        0.15000000000000036,
+        0.6499999999999997
+      ],
+      "effectiveEngagementMm": [
+        1.1000000000000003,
+        1.4999999999999998
+      ],
+      "sideBarrierMm": [
+        0.5999999999999999,
+        0.7000000000000002
+      ],
+      "backBarrierMm": [
+        0.40000000000000013,
+        0.6000000000000001
+      ],
+      "insertDepthFitMm": [
+        0.07500000000000018,
+        0.22499999999999987
+      ],
+      "insertWidthFitMm": [
+        0.07499999999999973,
+        0.2250000000000001
+      ]
+    },
+    "leadAllowanceMm": 0.2,
+    "status": "dimensional_screen_only"
+  },
+  "solder": {
+    "candidateChecks": [
+      {
+        "contact": "XIAO:U9.1:81",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 2.688535893381375,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.1:82",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 1.1917320378340082,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.2:85",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 3.5351867701721207,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.2:86",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 2.5864155698572495,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.3:89",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 5.532656278859187,
+        "commonMm3": 0
+      },
+      {
+        "contact": "XIAO:U9.3:90",
+        "bracket": "XIAO_upper_1",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 4.980189303630937,
+        "commonMm3": 0
+      },
+      {
+        "contact": "XIAO:U9.5:97",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 4.323565802667978,
+        "commonMm3": 0
+      },
+      {
+        "contact": "XIAO:U9.5:98",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549232096,
+        "metalDistanceMm": 3.5895990374970856,
+        "commonMm3": 0
+      },
+      {
+        "contact": "XIAO:U9.6:101",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 2.818499822600667,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.6:102",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 1.4614859732477756,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.7:105",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 2.688535893381375,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.7:106",
+        "bracket": "XIAO_upper_0",
+        "distanceMm": 0.14611382549231836,
+        "metalDistanceMm": 1.1917320378340082,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.8:109",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 2.6149999999999984,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.8:110",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 1.0150000000000006,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.9:113",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 2.6408364678639216,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.9:114",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 1.07982278638673,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.10:117",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 2.6149999999999984,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.10:118",
+        "bracket": "XIAO_lower_0",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 1.0150000000000006,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.12:125",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 2.927245334781489,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.12:126",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 1.6615550698065957,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.13:129",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 2.6149999999999984,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.13:130",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10699999999999932,
+        "metalDistanceMm": 1.0150000000000006,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.14:133",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 2.6149999999999984,
+        "commonMm3": 0.0
+      },
+      {
+        "contact": "XIAO:U9.14:134",
+        "bracket": "XIAO_lower_1",
+        "distanceMm": 0.10700000000000287,
+        "metalDistanceMm": 1.0150000000000006,
+        "commonMm3": 0.0
+      }
+    ],
+    "bodyLowerBoundMm": 0.10699999999999932,
+    "metalLowerBoundMm": 1.015,
+    "assumedAdditionalRelativeDisplacementMm": 0.1,
+    "bodyResidualMm": 0.006999999999999312,
+    "metalResidualMm": 0.9149999999999999,
+    "summary": [
+      {
+        "tag": "MAIN",
+        "sha": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+        "counts": {
+          "pads": 69,
+          "tracks": 368,
+          "vias": 41
+        },
+        "custom": 0,
+        "unknown": 0,
+        "zones": 2,
+        "arcs": 0,
+        "metalMinMm": 11.091803,
+        "bodyMinMm": 10.065,
+        "nearestBody": [
+          "MAIN:JX1.3:41",
+          "indicator_rear_L"
+        ],
+        "nearestMetal": [
+          "MAIN:JX1.3:41",
+          "indicator_rear_L"
+        ],
+        "near": 0,
+        "hits": 0
+      },
+      {
+        "tag": "IND",
+        "sha": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+        "counts": {
+          "pads": 21,
+          "tracks": 161,
+          "vias": 1
+        },
+        "custom": 0,
+        "unknown": 0,
+        "zones": 0,
+        "arcs": 0,
+        "metalMinMm": 2.694921,
+        "bodyMinMm": 1.9,
+        "nearestBody": [
+          "IND:D2.1:1",
+          "indicator_lower_L"
+        ],
+        "nearestMetal": [
+          "IND:D2.1:1",
+          "indicator_lower_L"
+        ],
+        "near": 0,
+        "hits": 0
+      },
+      {
+        "tag": "XIAO",
+        "sha": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+        "counts": {
+          "pads": 358,
+          "tracks": 430,
+          "vias": 281
+        },
+        "custom": 4,
+        "unknown": 0,
+        "zones": 12,
+        "arcs": 3,
+        "metalMinMm": 1.015,
+        "bodyMinMm": 0.107,
+        "nearestBody": [
+          "XIAO:U9.12:125",
+          "XIAO_lower_1"
+        ],
+        "nearestMetal": [
+          "XIAO:U9.1:80",
+          "XIAO_upper_1"
+        ],
+        "near": 24,
+        "hits": 0
+      },
+      {
+        "tag": "BMI160",
+        "sha": "24757ef782272b4bffaf55332e0014115e672eda",
+        "approximatePadSolids": 12,
+        "metalMinMm": 4.65,
+        "bodyMinMm": 1.017657,
+        "nearestBody": [
+          "BMI160:pad_row_A_1",
+          "BMI_lower_0"
+        ],
+        "nearestMetal": [
+          "BMI160:pad_row_A_1",
+          "BMI_lower_0"
+        ],
+        "near": 0,
+        "hits": 0
+      },
+      {
+        "tag": "BMP280",
+        "sha": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e",
+        "approximatePadSolids": 128,
+        "metalMinMm": 1.37,
+        "bodyMinMm": 0.436807,
+        "nearestBody": [
+          "BMP280:pad_ring_7_0",
+          "BMP_lower_1"
+        ],
+        "nearestMetal": [
+          "BMP280:pad_ring_1_0",
+          "BMP_lower_0"
+        ],
+        "near": 0,
+        "hits": 0
+      }
+    ],
+    "status": "assumption_only_not_physical_isolation"
+  },
+  "models": [
+    {
+      "name": "REMOTE_case_insulated_mounts_candidate",
+      "sha": "ea1bc8467eb7a54537bb99c7b83159cf5514db77"
+    },
+    {
+      "name": "REMOTE_reinforced_dielectric_brackets_candidate",
+      "sha": "e2265b5b9ac816e13d79a53a5503243ac27ce8d1"
+    },
+    {
+      "name": "REMOTE_reinforced_M2_inserts_candidate",
+      "sha": "5f1749b846c9e6fc5ee27f85c7dcc472f2581143"
+    },
+    {
+      "name": "REMOTE_spaced_M2_hex_fasteners_candidate",
+      "sha": "7cc499d9c86d38c478f6ae04e61a5d3f4ce08143"
+    },
+    {
+      "name": "REMOTE_M2_spacing_washers_candidate",
+      "sha": "071ac5b445ba1799d189dc8e40a785f1ae86b0dc"
+    }
+  ],
+  "cadGate": {
+    "status": "native_geometry_screen_pass_not_release",
+    "placements": 5,
+    "validImports": 5,
+    "nativePairChecks": 10,
+    "nativeInternalPairChecks": 1,
+    "errors": [],
+    "positiveVolumeIntersections": [],
+    "internalPositiveVolumeIntersections": [],
+    "limitations": [
+      "No automatic exemptions for intentional mating overlap",
+      "Inter- and intra-placement collision screen; physical tolerances and connectedness require separate review",
+      "Solid indices are zero-based within imported STEP placement",
+      "Bounding-box overlap threshold 1e-7 mm and common-volume threshold 1e-6 mm3",
+      "Manifest XYZ rotations applied sequentially; verify against actual KiCad rendering",
+      "No ERC, DRC, mechanical strength, tool or physical assembly approval"
+    ]
+  },
+  "status": "candidate_release_blocked",
+  "limits": [
+    "Assumed tolerance bands; insert fit and strength not qualified",
+    "Selected static envelopes, conservative constituent-prism service sweeps and tool screening only; populated main PCB motion and full assembly not checked",
+    "Assumed solder envelopes and 0.1 mm relative displacement, not full copper/physical isolation; residual 0.007 mm is marginal",
+    "Effective engagement 1.1 to 1.5 mm with assumed 0.2 mm lead allowance; no pullout/creep or torque qualification",
+    "Nominal tool envelope only; tolerance/actual handle and complete populated assembly unverified"
+  ]
+}
