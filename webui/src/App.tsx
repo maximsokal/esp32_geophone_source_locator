@@ -490,7 +490,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     });
   }
   /* The B cloud of the Continue in flight, kept only until its terminal state so that the diagnostic copy can be taken whatever the outcome. */
-  const continuationIncoming = useRef<{ snapshot: ScanPointCloudSnapshot; seed: { yaw: number; tx: number; ty: number; tz: number } | null; relock: RelockSummary | null } | null>(null);
+  const continuationIncoming = useRef<{ snapshot: ScanPointCloudSnapshot; seed: ScanFinishMeta['relockTransform'];
+    relock: RelockSummary | null; baseScanId: string | null; firstDepthLock?: ScanFinishMeta['firstDepthLock'];
+    tagCorrespondences?: ScanFinishMeta['tagCorrespondences'] } | null>(null);
   /** The ONE place where a Continue ends: logs its event, takes the bounded diagnostic copy of B and tells the host. Stale or repeated calls are dropped. */
   const settleContinuation = useCallback((token: number | null, outcome: ContinuationOutcome, diagnostics?: unknown): boolean => {
     const ledger = continuationLedger.current!;
@@ -503,9 +505,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     if (incoming !== null) {
       /* Phone Lab only (no hook in the production bundle): B and what the registration knew, whatever the outcome; bounded to the cloud and a small JSON. */
       capturePhoneLabBytes(outcome.state === 'success' ? 'continuation_b_merged' : 'continuation_b_rejected', () => encodeScanArtifact(incoming.snapshot));
-      capturePhoneLabBytes('continuation_seed_json', () => new TextEncoder().encode(JSON.stringify({
-        state: outcome.state, code: outcome.code, reason: outcome.params?.reason ?? outcome.code, seed: incoming.seed, relock: incoming.relock, diagnostics: diagnostics ?? null,
-      }).slice(0, 8192)));
+      capturePhoneLabBytes('continuation_seed_json', () => {
+        const record = {state:outcome.state,code:outcome.code,reason:outcome.params?.reason??outcome.code,seed:incoming.seed,
+          relock:incoming.relock,baseScanId:incoming.baseScanId,firstDepthLock:incoming.firstDepthLock,
+          tagCorrespondences:incoming.tagCorrespondences,diagnostics:diagnostics??null};
+        const json = JSON.stringify(record);
+        return new TextEncoder().encode(json.length<=8192?json:JSON.stringify({...record,diagnostics:null}));
+      });
     }
     void clientDiagnostics.flush();
     return true;
@@ -528,6 +534,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   if (scanPersistenceController.current === null) {
     scanPersistenceController.current = new ScanPersistenceController({
       saveScan: saveObjectScanArtifact,
+      loadScan: loadObjectScanArtifact,
       saveOccupancy: saveSessionOccupancyArtifact,
       savePreview: saveSessionPreviewArtifact,
       fetchInfo: fetchScanInfo,
@@ -1145,7 +1152,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         stored.artifact.scan_frame_id === scanDurabilityRef.current.durableId ? stored.artifact : null;
       const relockSummary = relockSummaryRef.current;
       const token = continuationLedger.current!.begin();
-      continuationIncoming.current = { snapshot: incoming, seed, relock: relockSummary };
+      continuationIncoming.current = { snapshot: incoming, seed, relock: relockSummary, baseScanId:baseId,
+        firstDepthLock:meta?.firstDepthLock,tagCorrespondences:meta?.tagCorrespondences };
       /* Overlap refines an existing tag lock. It cannot replace one. */
       const gate = continuationGate(seed, relockSummary);
       clientDiagnostics.info('SCAN_CONTINUATION_STARTED', {
@@ -1470,6 +1478,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       storageActionsDisabled,
       candidateId,
       identity,
+      intentAtFinish === 'continue',
     ).then((state) => {
         if (generation !== storageGeneration.current) return;
         if (state?.scan !== 'saved') {

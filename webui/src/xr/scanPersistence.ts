@@ -167,6 +167,7 @@ export function transitionScanPersistence(
 
 export interface ScanPersistencePorts {
   saveScan(objectId: string, sessionId: string, bytes: Uint8Array): Promise<ControlResult>;
+  loadScan?(objectId: string, sessionId: string): Promise<Uint8Array | null>;
   saveOccupancy(objectId: string, sessionId: string, bytes: Uint8Array, scanId?: string, scanSha256?: string): Promise<ControlResult>;
   savePreview(objectId: string, sessionId: string, bytes: Uint8Array, scanId?: string, scanSha256?: string): Promise<ControlResult>;
   fetchInfo(objectId: string, sessionId: string, kind: 'scan' | 'occupancy' | 'preview'): Promise<ScanArtifactInfo>;
@@ -235,6 +236,7 @@ interface PendingScan {
   scanId: string;
   previous: KnownScanIdentity;
   previousPersistence: ScanPersistenceState | null;
+  requireReadback?: boolean;
   buildOccupancy: () => DerivativeBytes;
   buildPreview: (occupancyBytes: Uint8Array | null) => DerivativeBytes;
   /** Settles when the early derivative preparation (issue #44) is over, whatever its outcome. */
@@ -344,6 +346,7 @@ export class ScanPersistenceController {
     blockedByRecording = false,
     candidateId?: string,
     suppliedIdentity?: ScanIdentity,
+    requireReadback = false,
   ): Promise<ScanPersistenceState | null> {
     const identity = suppliedIdentity ?? createScanIdentity(scanBytes);
     if (identity.byteLength !== scanBytes.byteLength || (candidateId !== undefined && candidateId !== identity.frameId)) {
@@ -363,6 +366,7 @@ export class ScanPersistenceController {
       scanId: candidateId ?? identity.frameId,
       previous: this.knownScan?.key === key ? this.knownScan.identity : { known: false, present: false, id: null },
       previousPersistence: this.state,
+      requireReadback,
       buildOccupancy,
       buildPreview,
     };
@@ -448,6 +452,7 @@ export class ScanPersistenceController {
       return this.verifyUnknown(epoch, pending, errorText(reason));
     }
     if (epoch !== this.epoch) return this.state;
+    if (pending.requireReadback) return this.verifyUnknown(epoch, pending, 'Device readback did not confirm the merged scan.');
     return this.commitScan(epoch, pending);
   }
 
@@ -456,7 +461,20 @@ export class ScanPersistenceController {
     try {
       const current = await this.readInfo(pending.objectId, pending.sessionId, 'scan');
       if (epoch !== this.epoch) return this.state;
-      if (current.present && current.id === pending.scanId) return this.commitScan(epoch, pending);
+      if (current.present && current.id === pending.scanId) {
+        if (!pending.requireReadback) return this.commitScan(epoch, pending);
+        const load = this.ports.loadScan;
+        if (load !== undefined && current.bytes === pending.identity.byteLength) {
+          const persisted = await retryPreemptedRead(() => load(pending.objectId, pending.sessionId));
+          if (epoch !== this.epoch) return this.state;
+          const expected = pending.bytes;
+          if (persisted !== null && expected !== null && persisted.length === expected.length &&
+              persisted.every((byte, i) => byte === expected[i])) return this.commitScan(epoch, pending);
+        }
+        // A matching CRC may still belong to a different generation. Retain both views and retry readback only.
+        this.dispatch(epoch, { type: 'scan-unknown', scanId: pending.scanId, error });
+        return this.state;
+      }
       if (sameScan(pending.previous, current)) {
         this.knownScan = { key: `${pending.objectId}/${pending.sessionId}`, identity: infoIdentity(current) };
         const previousKept = sameScan(pending.previous, current) && current.present;

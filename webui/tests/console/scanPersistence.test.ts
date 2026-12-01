@@ -345,6 +345,32 @@ const scanBytes = new Uint8Array([0x47, 0x58, 0x52, 0x31, 3, 2, 1]);
 const occupancyBytes = new Uint8Array([0x47, 0x4f, 0x43, 0x43, 5, 4, 3, 2]);
 const previewBytes = new Uint8Array([0x47, 0x58, 0x50, 0x52, 0x56, 0x31, 1, 0]);
 
+it('waits for exact Continue readback and refuses a matching CRC with different bytes', async () => {
+  const identity = createScanIdentity(scanBytes);
+  const info = { present:true, bytes:scanBytes.length, id:identity.frameId };
+  let finishRead!: (bytes:Uint8Array) => void;
+  const loadScan = vi.fn(() => new Promise<Uint8Array>(resolve => { finishRead=resolve; }));
+  const saveScan = vi.fn(async () => ({ok:true,action:'scan',id:identity.frameId}));
+  const saveOccupancy = vi.fn(async () => ({ok:true,action:'occupancy'}));
+  const controller = new ScanPersistenceController({saveScan,loadScan,saveOccupancy,
+    savePreview:async()=>({ok:true,action:'preview'}),fetchInfo:async()=>info});
+  const pending = controller.save('OBJ_0001','S000001',scanBytes,()=>occupancyBytes,()=>previewBytes,false,identity.frameId,identity,true);
+  await vi.waitFor(() => expect(loadScan).toHaveBeenCalledOnce());
+  expect(controller.currentState?.scan).toBe('verifying');
+  expect(saveOccupancy).not.toHaveBeenCalled();
+  const wrong = scanBytes.slice();
+  wrong[0] ^= 1;
+  finishRead(wrong);
+  expect(await pending).toMatchObject({scan:'unknown'});
+  expect(saveOccupancy).not.toHaveBeenCalled();
+  const retry = controller.retry('OBJ_0001','S000001');
+  await vi.waitFor(() => expect(loadScan).toHaveBeenCalledTimes(2));
+  finishRead(scanBytes.slice());
+  expect(await retry).toMatchObject({scan:'saved'});
+  expect(saveScan).toHaveBeenCalledOnce();
+  expect(saveOccupancy).toHaveBeenCalledOnce();
+});
+
 describe('scan persistence over real HTTP sockets', () => {
   let server: TestServer | null = null;
   afterEach(async () => {
