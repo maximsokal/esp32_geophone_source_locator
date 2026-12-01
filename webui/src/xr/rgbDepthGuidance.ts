@@ -1,3 +1,5 @@
+import { matrixAngularDistance } from './xrSpatialPose';
+
 export interface RgbDepthGuidanceFrame {
   width: number;
   height: number;
@@ -14,6 +16,7 @@ export interface RgbDepthGuidanceFrame {
   gradientX: Int8Array;
   gradientY: Int8Array;
   capturedAtMs: number;
+  spatialEpoch?: number;
   /** The camera pixels as read from the GPU (bottom row first), for a frame whose maps are computed where they are read. */
   sourceRgbaBottomUp?: Uint8Array;
 }
@@ -59,13 +62,6 @@ function lumaIndex(frame: RgbDepthGuidanceFrame, u: number, v: number): number {
   const y = clamp(Math.round(clamp01(v) * (frame.height - 1)), 0, frame.height - 1);
   return y * frame.width + x;
 }
-function matrixForward(matrix: ArrayLike<number>): readonly [number, number, number] | null {
-  if (matrix.length < 16) return null;
-  const x = -Number(matrix[8]), y = -Number(matrix[9]), z = -Number(matrix[10]);
-  const length = Math.hypot(x, y, z);
-  return Number.isFinite(length) && length > 1e-8 ? [x / length, y / length, z / length] : null;
-}
-
 /**
  * RGB may refine a CURRENT physical depth sample only while the camera pose is
  * still spatially aligned with the pose that captured that RGB image. Visual
@@ -79,7 +75,7 @@ export function rgbGuidanceMatchesView(
   maxRotationRadians = DEFAULT_POSE_ROTATION_GATE_RADIANS,
 ): boolean {
   const captured = frame.worldFromView;
-  if (captured === undefined || captured.length < 16 || worldFromView.length < 16) {
+  if (captured === undefined) {
     // Synthetic/legacy frames have no pose metadata. Keep them compatible; all
     // production Raw Camera frames are tagged in RawCameraGuidanceCapture.
     return true;
@@ -90,11 +86,7 @@ export function rgbGuidanceMatchesView(
     Number(captured[14]) - Number(worldFromView[14]),
   );
   if (!Number.isFinite(translation) || translation > maxTranslationMeters) return false;
-  const a = matrixForward(captured);
-  const b = matrixForward(worldFromView);
-  if (a === null || b === null) return false;
-  const dot = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1);
-  return Math.acos(dot) <= maxRotationRadians;
+  return matrixAngularDistance(captured, worldFromView) <= maxRotationRadians;
 }
 
 export function rgbaDownsampled(
@@ -222,7 +214,7 @@ export function lazyRgbDepthGuidanceFrame(
   width: number,
   height: number,
   capturedAtMs: number,
-  pose: { projectionMatrix?: Float32Array; worldFromView?: Float32Array } = {},
+  pose: { projectionMatrix?: Float32Array; worldFromView?: Float32Array; spatialEpoch?: number } = {},
 ): RgbDepthGuidanceFrame {
   let built: RgbDepthGuidanceFrame | null = null;
   const full = (): RgbDepthGuidanceFrame => (built ??= buildRgbDepthGuidanceFrame(pixels, width, height, width, height, 'bottom-left', capturedAtMs));
@@ -231,6 +223,7 @@ export function lazyRgbDepthGuidanceFrame(
     height,
     capturedAtMs,
     sourceRgbaBottomUp: pixels,
+    ...(pose.spatialEpoch === undefined ? {} : { spatialEpoch: pose.spatialEpoch }),
     ...(pose.projectionMatrix === undefined || pose.worldFromView === undefined ? {} : { projectionMatrix: pose.projectionMatrix, worldFromView: pose.worldFromView }),
     get luma() { return full().luma; },
     get rgba() { return full().rgba; },

@@ -1,0 +1,167 @@
+{
+  "generation": 3,
+  "capturedAtMs": 178567.5,
+  "shift": [
+    {
+      "tagId": 3,
+      "displacement": [
+        0.37594765395871416,
+        -0.10518740291237938,
+        0.001094845338672712
+      ]
+    },
+    {
+      "tagId": 1,
+      "displacement": [
+        0.611397546230036,
+        -0.09406675010205956,
+        -0.08899927444244271
+      ]
+    },
+    {
+      "tagId": 4,
+      "displacement": [
+        0.42708284329001356,
+        -0.09582043322891964,
+        -0.10645813680599825
+      ]
+    }
+  ],
+  "evidence": {
+    "kind": "rotation",
+    "witnesses": [
+      {
+        "tagId": 3,
+        "ageMs": 0,
+        "baseline": {
+          "position": [
+            -0.6330729353632542,
+            0.9975898735846555,
+            0.34034999323860027
+          ],
+          "uncertainty": 0.010201332276234513,
+          "sampleRadiusM": 0.010201332276234513,
+          "sampleCount": 3,
+          "firstCaptureMs": 107916.09999996424,
+          "lastCaptureMs": 114547.80000001192
+        },
+        "centre": {
+          "position": [
+            -0.25712528140454,
+            0.8924024706722761,
+            0.341444838577273
+          ],
+          "uncertainty": 0.003,
+          "sampleRadiusM": 0.0014784274124512529,
+          "sampleCount": 2,
+          "firstCaptureMs": 177886.5,
+          "lastCaptureMs": 178567.5
+        }
+      },
+      {
+        "tagId": 1,
+        "ageMs": 0,
+        "baseline": {
+          "position": [
+            -0.7798656043811452,
+            0.9915882024255712,
+            0.30438265453358676
+          ],
+          "uncertainty": 0.003,
+          "sampleRadiusM": 0.0009212102547669068,
+          "sampleCount": 3,
+          "firstCaptureMs": 115031.89999997616,
+          "lastCaptureMs": 116104.19999998808
+        },
+        "centre": {
+          "position": [
+            -0.16846805815110924,
+            0.8975214523235117,
+            0.21538338009114405
+          ],
+          "uncertainty": 0.003,
+          "sampleRadiusM": 0.0008444697604531291,
+          "sampleCount": 2,
+          "firstCaptureMs": 177886.5,
+          "lastCaptureMs": 178567.5
+        }
+      },
+      {
+        "tagId": 4,
+        "ageMs": 0,
+        "baseline": {
+          "position": [
+            -0.6980092579580276,
+            0.985670366729075,
+            0.37826824366176837
+          ],
+          "uncertainty": 0.003,
+          "sampleRadiusM": 0.000612808750615017,
+          "sampleCount": 3,
+          "firstCaptureMs": 117508.59999996424,
+          "lastCaptureMs": 118232.39999997616
+        },
+        "centre": {
+          "position": [
+            -0.27092641466801404,
+            0.8898499335001554,
+            0.2718101068557701
+          ],
+          "uncertainty": 0.003,
+          "sampleRadiusM": 0.0004110007564166609,
+          "sampleCount": 2,
+          "firstCaptureMs": 178235.19999998808,
+          "lastCaptureMs": 178567.5
+        }
+      }
+    ],
+    "triangleHeightsM": [
+      0.05318671795342291,
+      0.05151701132430136
+    ],
+    "sides": [
+      {
+        "tagIds": [
+          3,
+          1
+        ],
+        "beforeM": 0.15125394932899783,
+        "afterM": 0.15420051401926116
+      },
+      {
+        "tagIds": [
+          1,
+          4
+        ],
+        "beforeM": 0.11042899306744866,
+        "afterM": 0.11722006020546162
+      },
+      {
+        "tagIds": [
+          4,
+          3
+        ],
+        "beforeM": 0.07613536859414816,
+        "afterM": 0.0710350799767052
+      }
+    ],
+    "rotation": {
+      "feature": "edge",
+      "weights": [
+        -1,
+        1,
+        0
+      ],
+      "angleRad": 1.9443279676753997,
+      "lowerBoundRad": 1.8180173172849583,
+      "lengthsM": [
+        0.15125394932899783,
+        0.15420051401926116
+      ],
+      "uncertaintyM": [
+        0.013201332276234514,
+        0.006
+      ]
+    }
+  }
+}

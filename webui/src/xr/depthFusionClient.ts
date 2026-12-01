@@ -252,9 +252,11 @@ export class DepthFusionClient {
     });
   }
 
+  sealIntake(): void { this.intakeOpen = false; }
+
   /** Finish: no new frames; resolves when every accepted frame is done, or after the bounded wait with what is still outstanding. */
   drain(timeoutMs = this.drainTimeoutMs): Promise<{ drained: boolean; outstandingFrames: number; outstandingKeyframes: number }> {
-    this.intakeOpen = false;
+    this.sealIntake();
     const outcome = (drained: boolean) => ({ drained, outstandingFrames: this.inFlight.size, outstandingKeyframes: [...this.inFlight.values()].filter((f) => f.mandatory).length });
     if (this.inFlight.size === 0) return Promise.resolve(outcome(true));
     return new Promise((resolve) => {

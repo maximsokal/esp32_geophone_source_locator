@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { test, expect, catalog } from './fixtures/device';
 import type { DeviceApi } from './fixtures/api';
 import { workflowActions } from './fixtures/visual-states';
@@ -127,7 +128,7 @@ function expectOccupancyOfLastScan(uploads: Upload[]) {
   return frameId;
 }
 
-test('prepared Workflow Fresh saves measured sensors on one tap and discards a shifted replacement', async ({ page, api }) => {
+test('prepared Workflow Fresh saves measured sensors on one tap and quarantines a shifted replacement', async ({ page, api }) => {
   test.setTimeout(90_000);
   const t = catalog.en;
   const positions = [[0.08, 0.12, -1.5], [-0.38, 0.18, -1.55], [0.42, -0.15, -1.45]] as const;
@@ -202,7 +203,9 @@ test('prepared Workflow Fresh saves measured sensors on one tap and discards a s
     await setOffset(0.44);
     await driveFrames(page, 29, 16);
     await expect(page.getByRole('alert').filter({ hasText: t['xr.capture.spatial_shift'] })).toBeVisible();
+    await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
     await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: false });
+    await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toBeVisible();
   }
   await page.getByRole('button', { name: t['xr.scan_again'], exact: true }).click();
   await rejectShiftedPass();
@@ -219,6 +222,50 @@ test('prepared Workflow Fresh saves measured sensors on one tap and discards a s
   expect(emptyDevice.tagDeletes).toBe(0);
   expect(emptyDevice.commands).not.toContain('SCAN_COMPLETE');
   await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
+});
+
+test('tracking loss seals depth and exports an unverified fragment after reload', async ({ page, api }) => {
+  const t=catalog.en;
+  await installJourneyXr(page,'alpha-blend',true,undefined,[]);
+  const device=scanDevice(api);
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
+    json: { geometry:{available:false,pods:[]}, cs_pairs:{available:false,pairs:[]},picks:[],runs:[] },
+  }));
+  type Controls = { setTracking(state:string):void; depthCounters():{depthReads:number;depthSubmissions:number} };
+  const state = (tracking:string) => page.evaluate(value=>
+    (window as unknown as {__journeyXr:Controls}).__journeyXr.setTracking(value),tracking);
+  const counters = () => page.evaluate(() => (window as unknown as {__journeyXr:Controls}).__journeyXr.depthCounters());
+  await page.goto('/');
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect(page.locator('.xr-finish-button')).toBeEnabled();
+  await state('emulated');
+  await driveFrames(page,0,4);
+  expect(await counters()).toEqual({depthReads:0,depthSubmissions:0});
+  await state('tracked');
+  await driveFrames(page,4,30);
+  const before=await counters();
+  expect(before.depthSubmissions).toBeGreaterThan(0);
+  await state('lost');
+  await driveFrames(page,34,1);
+  await expect(page.getByText(t['xr.capture.tracking_lost'],{exact:true})).toBeVisible();
+  await state('tracked');
+  await driveFrames(page,35,10);
+  expect(await counters()).toEqual(before);
+  await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
+  await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toBeVisible();
+  expect(device.uploads).toEqual([]);
+  expect(device.commands).not.toContain('SCAN_COMPLETE');
+  await page.reload();
+  const button=page.getByRole('button',{name:t['xr.capture.fragment_download'],exact:true});
+  await expect(button).toBeVisible();
+  const delivered=page.waitForEvent('download');
+  await button.click();
+  const download=await delivered;
+  expect(download.suggestedFilename()).toMatch(/^geolocator-unverified-\d+\.bin$/);
+  const archive=decodeScanArtifact(new Uint8Array(await readFile(await download.path())));
+  expect(archive).toMatchObject({depthFrameCount:before.depthReads,sampledDepthFrames:before.depthSubmissions});
+  expect(device.uploads).toEqual([]);
 });
 
 test('Finish freezes depth before waiting for the last detector frame', async ({ page, api }) => {

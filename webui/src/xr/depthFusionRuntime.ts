@@ -92,6 +92,7 @@ export class RuntimeFusion {
 
   /** A new scan: every cache and every answer still on its way belongs to the old one. */
   reset(): void {
+    this.spatialSealed = false;
     this.coverage = null; this.coverageFetching = false;
     this.liveMeshInput = null; this.liveMeshFetching = false;
     this.guideMirror = null; this.guideFetching = null; this.guideFetchedAt = Number.NEGATIVE_INFINITY;
@@ -100,6 +101,17 @@ export class RuntimeFusion {
     if (this.parked) { this.clientInstance = this.createClient(); this.parked = false; }
     this.clientInstance.reset();
   }
+
+  /** Keep the accepted generation drainable by Finish and keeper recovery. */
+  sealSpatialEpoch(): void {
+    this.client.sealIntake();
+    this.liveMeshInput = null;
+    this.coverage = null;
+    this.guideMirror = null;
+    this.spatialSealed = true;
+  }
+
+  private spatialSealed = false;
 
   /** The XR_FUSION_STATS record when one is due (`final`: now, the scan ends); null otherwise. */
   takeStats(final = false): Record<string, number | string | boolean | null> | null {
@@ -141,10 +153,12 @@ export class RuntimeFusion {
    * Hands one XR depth frame to the fusion. Called inside the frame callback: the device buffer is COPIED here and nothing of the XR frame leaves it.
    * RGB guidance is matched exactly as the synchronous path matched it, and the monocular (AI) staging, which needs the live depth, is done here.
    */
-  submitFrame(depth: CpuDepthInformationLike, view: DepthSampleView, context: DepthFusionFrameContext, dataFormat: WebXrDepthDataFormat, nowMs: number): SubmitOutcome {
+  submitFrame(depth: CpuDepthInformationLike, view: DepthSampleView, context: DepthFusionFrameContext, dataFormat: WebXrDepthDataFormat, nowMs: number, spatialEpoch?: number): SubmitOutcome {
+    if (this.spatialSealed) return 'unavailable';
     const geometry = { projectionMatrix: Float32Array.from(view.projectionMatrix as ArrayLike<number>), worldFromView: Float32Array.from(view.transform.matrix as ArrayLike<number>) };
     const fresh = getFreshRgbGuidance(nowMs);
-    const guidance = fresh !== null && rgbGuidanceMatchesView(fresh, geometry.worldFromView) ? fresh : null;
+    const guidance = fresh !== null && (spatialEpoch === undefined || fresh.spatialEpoch === spatialEpoch) &&
+      rgbGuidanceMatchesView(fresh, geometry.worldFromView) ? fresh : null;
     if (context.evidenceKeyframe && guidance !== null && optionalMonocularPrior.isEnabled) optionalMonocularPrior.stagePostScan?.(guidance, prepareCpuDepthSampler(depth, dataFormat).sampler);
     const packet: FusionGuidancePacket | null = guidance === null ? null : {
       width: guidance.width, height: guidance.height,
@@ -160,24 +174,28 @@ export class RuntimeFusion {
 
   /** Asks for a coverage snapshot unless one is on its way; the answer is picked up with {@link takeCoverage}. */
   requestCoverage(budget: number): void {
-    if (this.coverageFetching || this.client.hasFailed !== null) return;
+    if (this.spatialSealed || this.coverageFetching || this.client.hasFailed !== null) return;
     this.coverageFetching = true;
-    const generation = this.client.currentGeneration;
-    this.client.request<LiveCoverageSnapshot>('coverage', { budget }).then((snapshot) => {
-      if (generation === this.client.currentGeneration) this.coverage = snapshot;
-    }, () => undefined).finally(() => { if (generation === this.client.currentGeneration) this.coverageFetching = false; });
+    const client = this.client;
+    const generation = client.currentGeneration;
+    const owns = () => client === this.client && generation === client.currentGeneration;
+    client.request<LiveCoverageSnapshot>('coverage', { budget }).then((snapshot) => {
+      if (!this.spatialSealed && owns()) this.coverage = snapshot;
+    }, () => undefined).finally(() => { if (owns()) this.coverageFetching = false; });
   }
 
   takeCoverage(): LiveCoverageSnapshot | null { const value = this.coverage; this.coverage = null; return value; }
 
   /** Live-mesh input, same pattern: ask when none is held or on its way, take it when the mesh client is ready for it. True when it was asked for now. */
   requestLiveMeshInput(maxPoints: number): boolean {
-    if (this.liveMeshFetching || this.liveMeshInput !== null || this.client.hasFailed !== null) return false;
+    if (this.spatialSealed || this.liveMeshFetching || this.liveMeshInput !== null || this.client.hasFailed !== null) return false;
     this.liveMeshFetching = true;
-    const generation = this.client.currentGeneration;
-    this.client.request<RuntimeFusion['liveMeshInput']>('liveMesh', { maxPoints }).then((input) => {
-      if (generation === this.client.currentGeneration) this.liveMeshInput = input;
-    }, () => undefined).finally(() => { if (generation === this.client.currentGeneration) this.liveMeshFetching = false; });
+    const client = this.client;
+    const generation = client.currentGeneration;
+    const owns = () => client === this.client && generation === client.currentGeneration;
+    client.request<RuntimeFusion['liveMeshInput']>('liveMesh', { maxPoints }).then((input) => {
+      if (!this.spatialSealed && owns()) this.liveMeshInput = input;
+    }, () => undefined).finally(() => { if (owns()) this.liveMeshFetching = false; });
     return true;
   }
 
@@ -191,15 +209,17 @@ export class RuntimeFusion {
 
   /** The certified structural snapshot, fresh from the owner of the state (also refreshes the mirror the manual pin resolver reads). */
   requestStructuralGuideSnapshot(): Promise<StructuralGuideSnapshot> {
-    const generation = this.client.currentGeneration;
-    return this.client.request<StructuralGuideSnapshot>('structuralGuide').then((snapshot) => {
-      if (generation === this.client.currentGeneration) { this.guideMirror = snapshot; this.guideFetchedAt = performance.now(); }
+    const client = this.client;
+    const generation = client.currentGeneration;
+    return client.request<StructuralGuideSnapshot>('structuralGuide').then((snapshot) => {
+      if (!this.spatialSealed && client === this.client && generation === client.currentGeneration) { this.guideMirror = snapshot; this.guideFetchedAt = performance.now(); }
       return snapshot;
     });
   }
 
   /** What the synchronous readers (manual pin previews) get: the latest certified snapshot, refreshed in the background at most once a second. */
   structuralGuideMirror(): StructuralGuideSnapshot | null {
+    if (this.spatialSealed) return null;
     const inline = this.client.inlineCore;
     if (inline !== null) return inline.accumulator.structuralGuideSnapshot();
     if (this.guideFetching === null && performance.now() - this.guideFetchedAt >= GUIDE_REFRESH_MIN_MS) {
@@ -242,7 +262,6 @@ export class RuntimeFusion {
     } catch (error) {
       /* A worker that stopped answering is replaced (checkpoint + journal) and asked once more; if that is not possible the error stands. */
       if (!ownsSnapshot() || !client.restart(`finish: ${error instanceof Error ? error.message : String(error)}`)) throw error;
-      client.resumeIntake();
       return attempt();
     }
   }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { estimateTagPose } from '../../src/xr/fiducial/tagPose';
+import { projectProjectPointToNormalized } from '../../src/xr/projectionMath';
+import { validTrackedTransform } from '../../src/xr/xrSpatialPose';
 import {
   projectToImage,
   projectionMatrix,
@@ -54,6 +57,31 @@ function estimate(corners: readonly [number, number][], tagSizeM = TAG_SIZE_M, m
 }
 
 describe('AprilTag planar pose', () => {
+  it('keeps a stationary tag and its overlay fixed in scan coordinates across combined rotations and XYZ translation',()=>{
+    const centre=[0.14,-0.09,-1.2] as const;
+    const half=TAG_SIZE_M/2;
+    const corners:Vec3[]=[[-half,-half,0],[half,-half,0],[half,half,0],[-half,half,0]];
+    for(const roll of [0,90,180,270,360]){
+      const position=new Vector3(0.03,-0.05,0.08);
+      const orientation=new Quaternion().setFromEuler(new Euler(0.13,-0.18,roll*Math.PI/180));
+      const transform=new Matrix4().compose(position,orientation,new Vector3(1,1,1));
+      const inverse=transform.clone().invert();
+      const matrix=Float32Array.from(transform.elements);
+      expect(validTrackedTransform({matrix,position,orientation})).toBe(true);
+      const imageCorners=corners.map(local=>{
+        const world=new Vector3(centre[0]+local[0],centre[1]+local[1],centre[2]);
+        const view=world.clone().applyMatrix4(inverse);
+        const u=(1+projection[0]*view.x/-view.z)/2;
+        const v=(1-projection[5]*view.y/-view.z)/2;
+        const pixel=projectProjectPointToNormalized(worldToProject(world.toArray()),projection,matrix);
+        expect(pixel).toMatchObject({u:expect.closeTo(u,6),v:expect.closeTo(v,6),visible:true});
+        return [u,v] as const;
+      });
+      const result=estimateTagPose({corners:imageCorners as never,projectionMatrix:projection,worldFromView:matrix,tagSizeM:TAG_SIZE_M});
+      expect(result.ok).toBe(true);
+      if(result.ok)expect(result.positionScan).toEqual(centre.map(value=>expect.closeTo(value,5)));
+    }
+  });
   it.each([0.3, 1, 3])('recovers pose at %s m and tilts through 70 degrees', (distance) => {
     for (const tilt of [0, 30, 60, 70]) {
       const result = estimate(cornersAt(distance, tilt));

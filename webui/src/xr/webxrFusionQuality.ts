@@ -79,7 +79,9 @@ function distance(a: PoseSample, b: PoseSample): number {
   return Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
 }
 
-function quaternionAngularDistance(a: PoseSample, b: PoseSample): number {
+type RotationSample = Pick<PoseSample, 'qx' | 'qy' | 'qz' | 'qw'>;
+
+export function quaternionAngularDistance(a: RotationSample, b: RotationSample): number {
   const dot = Math.abs(
     a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw,
   );

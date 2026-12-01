@@ -10,6 +10,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let session = null;
     let requests = 0;
     let dy = 0;
+    let tracking = 'tracked';
     let depthReads = 0;
     let depthSubmissions = 0;
     let holdDetector = false;
@@ -79,6 +80,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         },
         depthCounters: () => ({ depthReads, depthSubmissions }),
         setTrackingOffset: (meters) => { dy = meters; },
+        setTracking: (state) => { tracking = state; },
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;
           const x = tags === null ? index * 0.025 : (20 - Math.abs(index % 40 - 20)) * 0.025;
@@ -91,7 +93,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
           const time = 1000 + index * 250;
           taggedViews.set(time, position);
           session.driveNextFrame(time, {
-            session, getViewerPose: () => ({ transform, views: [view] }),
+            session, getViewerPose: () => tracking === 'lost' ? null : ({ transform, views: [view], emulatedPosition: tracking === 'emulated' }),
             getDepthInformation: () => {
               depthReads++;
               return { width: 64, height: 48, getDepthInMeters: () => 1.5 };

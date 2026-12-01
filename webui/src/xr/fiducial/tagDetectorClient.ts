@@ -6,6 +6,7 @@ export interface TagCameraFrame {
   height: number;
   rgba: Uint8Array;
   capturedAtMs: number;
+  spatialEpoch?: number;
   cameraPosition: readonly [number, number, number];
   cameraForward: readonly [number, number, number];
   projectionMatrix: ArrayLike<number>;
@@ -20,6 +21,7 @@ export interface DetectedAprilTagFrame {
   width: number;
   height: number;
   capturedAtMs: number;
+  spatialEpoch?: number;
   cameraPosition: readonly [number, number, number];
   cameraForward: readonly [number, number, number];
   detections: DetectedAprilTag[];
@@ -33,7 +35,7 @@ export interface DetectedAprilTagFrame {
 type WorkerResult = { type: 'result'; requestId: number; epoch: number; detections: DetectedAprilTag[]; pass?: 'full' | 'fast' | 'coarse'; workerMs?: number };
 type WorkerLike = Pick<Worker, 'addEventListener' | 'removeEventListener' | 'postMessage' | 'terminate'>;
 interface Pending {
-  epoch: number; width: number; height: number; capturedAtMs: number;
+  epoch: number; width: number; height: number; capturedAtMs: number; spatialEpoch?: number;
   cameraPosition: readonly [number, number, number]; cameraForward: readonly [number, number, number];
   projectionMatrix: Float32Array; worldFromView: Float32Array;
   resolve: (frame: DetectedAprilTagFrame | null) => void;
@@ -67,7 +69,7 @@ export class TagDetectorClient {
     const rgba = canTransferOwnedRgba ? frame.rgba : frame.rgba.slice();
     return new Promise((resolve, reject) => {
       this.pending.set(requestId, {
-        epoch: this.epoch, width: frame.width, height: frame.height, capturedAtMs: frame.capturedAtMs,
+        epoch: this.epoch, width: frame.width, height: frame.height, capturedAtMs: frame.capturedAtMs, spatialEpoch: frame.spatialEpoch,
         cameraPosition: [...frame.cameraPosition], cameraForward: [...frame.cameraForward],
         projectionMatrix: Float32Array.from(frame.projectionMatrix),
         worldFromView: Float32Array.from(frame.worldFromView), resolve, reject,
@@ -117,7 +119,7 @@ export class TagDetectorClient {
       return;
     }
     request.resolve({
-      width: request.width, height: request.height, capturedAtMs: request.capturedAtMs,
+      width: request.width, height: request.height, capturedAtMs: request.capturedAtMs, spatialEpoch: request.spatialEpoch,
       cameraPosition: request.cameraPosition, cameraForward: request.cameraForward,
       detections: message.detections, projectionMatrix: request.projectionMatrix, worldFromView: request.worldFromView,
       pass: message.pass, workerMs: message.workerMs,

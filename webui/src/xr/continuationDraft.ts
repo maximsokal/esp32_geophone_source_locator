@@ -1,4 +1,5 @@
 import type { ScanFinishMeta } from '../components/XrRuntimePanel';
+import type { SpatialInterruption } from './xrPoseTrace';
 
 export interface ContinuationDraft {
   id?: string;
@@ -42,4 +43,19 @@ export async function removeContinuationDraft(key: string, used: ContinuationDra
     };
     return read;
   });
+}
+
+export interface UnverifiedSpatialFragment {
+  bytes: Uint8Array;
+  capturedAtMs: number;
+  reason: SpatialInterruption;
+}
+
+// A separate key namespace, never read by Continue retry or scan persistence.
+export function readUnverifiedSpatialFragment(key: string): Promise<UnverifiedSpatialFragment | undefined> {
+  return accessDraft('readonly', store => store.get(`unverified-spatial:${key}`));
+}
+
+export async function saveUnverifiedSpatialFragment(key: string, fragment: UnverifiedSpatialFragment): Promise<void> {
+  await accessDraft('readwrite', store => store.put(fragment, `unverified-spatial:${key}`));
 }

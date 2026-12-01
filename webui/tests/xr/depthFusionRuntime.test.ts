@@ -44,6 +44,44 @@ function setup(options: ConstructorParameters<typeof RuntimeFusion>[0] = {}) {
 describe('RuntimeFusion', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('seals one spatial epoch without losing accepted depth or delivering its late live mesh snapshot',async()=>{
+    const {fusion,workers,submit}=setup();
+    fusion.reset();
+    const scene=frames(2);
+    workers[0].hold=true;
+    expect(submit(scene[0])).toBe('accepted');
+    expect(fusion.requestLiveMeshInput(500)).toBe(true);
+    fusion.sealSpatialEpoch();
+    expect(submit(scene[1])).toBe('unavailable');
+    expect(fusion.requestLiveMeshInput(500)).toBe(false);
+    const finishing=fusion.finish(1,1);
+    workers[0].release();
+    const {snapshot}=await finishing;
+    expect(snapshot.sampledDepthFrames).toBe(1);
+    expect(fusion.stats.integratedFrames).toBe(1);
+    expect(fusion.takeLiveMeshInput()).toBeNull();
+    fusion.reset();
+    expect(submit(scene[1])).toBe('accepted');
+    fusion.dispose();
+  });
+
+  it('replays only earlier admitted frames when a sealed worker restarts',async()=>{
+    const {fusion,workers,submit}=setup({maxRestarts:1});
+    fusion.reset();
+    const scene=frames(3);
+    expect(submit(scene[0])).toBe('accepted');
+    expect(submit(scene[1])).toBe('accepted');
+    fusion.sealSpatialEpoch();
+    workers[0].crash('test worker terminated after tracking loss');
+    expect(workers).toHaveLength(2);
+    expect(submit(scene[2])).toBe('unavailable');
+    const {snapshot}=await fusion.finish(2,2);
+    expect(snapshot.sampledDepthFrames).toBe(2);
+    expect(fusion.client.counters.replayedFrames).toBe(2);
+    expect(fusion.stats.integratedFrames).toBe(2);
+    fusion.dispose();
+  });
+
   it('refuses to carry a pending Finish into a new fusion generation', async () => {
     const { fusion, workers, submit } = setup();
     fusion.reset();

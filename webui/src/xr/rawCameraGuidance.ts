@@ -36,6 +36,7 @@ export type XrWebGlBindingConstructorLike = new (
 
 interface CameraReadbackMetadata {
   capturedAtMs: number;
+  spatialEpoch?: number;
   projectionMatrix?: Float32Array;
   worldFromView?: Float32Array;
   cameraPosition?: readonly [number, number, number];
@@ -101,20 +102,21 @@ function createProgram(gl: WebGLRenderingContext | WebGL2RenderingContext): WebG
   return program;
 }
 
-function captureMetadata(view: XrCameraViewLike, capturedAtMs: number): CameraReadbackMetadata {
+function captureMetadata(view: XrCameraViewLike, capturedAtMs: number, spatialEpoch?: number): CameraReadbackMetadata {
   if (
     view.projectionMatrix !== undefined && view.projectionMatrix.length >= 16 &&
     view.transform?.matrix !== undefined && view.transform.matrix.length >= 16
   ) {
     return {
       capturedAtMs,
+      spatialEpoch,
       projectionMatrix: Float32Array.from(view.projectionMatrix),
       worldFromView: Float32Array.from(view.transform.matrix),
       cameraPosition: [Number(view.transform.matrix[12]), Number(view.transform.matrix[13]), Number(view.transform.matrix[14])],
       cameraForward: [-Number(view.transform.matrix[8]), -Number(view.transform.matrix[9]), -Number(view.transform.matrix[10])],
     };
   }
-  return { capturedAtMs };
+  return { capturedAtMs, spatialEpoch };
 }
 
 function buildGuidance(
@@ -141,6 +143,7 @@ function buildTagFrame(
       metadata.cameraPosition === undefined || metadata.cameraForward === undefined) return null;
   return {
     width, height, rgba, rowOrder: 'bottom-up', capturedAtMs: metadata.capturedAtMs,
+    spatialEpoch: metadata.spatialEpoch,
     projectionMatrix: metadata.projectionMatrix, worldFromView: metadata.worldFromView,
     cameraPosition: metadata.cameraPosition, cameraForward: metadata.cameraForward,
     rgbaOwnership: 'owned',
@@ -296,6 +299,7 @@ export class RawCameraGuidanceCapture {
     binding: XrWebGlBindingLike,
     view: XrCameraViewLike,
     capturedAtMs: number,
+    spatialEpoch?: number,
   ): RgbDepthGuidanceFrame | null {
     if (this.disposed || view.camera == null) return null;
     const cameraTexture = binding.getCameraImage(view.camera);
@@ -305,7 +309,7 @@ export class RawCameraGuidanceCapture {
     const gl2 = webGl2Context(gl);
     const previous = captureWebGlState(gl, this.positionLocation);
     const previousRaster = captureWebGlRasterState(gl);
-    const metadata = captureMetadata(view, capturedAtMs);
+    const metadata = captureMetadata(view, capturedAtMs, spatialEpoch);
 
     try {
       // Standalone callers that do not poll per RAF can still harvest an older
@@ -348,6 +352,7 @@ export class RawCameraGuidanceCapture {
     binding: XrWebGlBindingLike,
     view: XrCameraViewLike,
     capturedAtMs: number,
+    spatialEpoch?: number,
   ): TagCameraFrame | null {
     if (this.disposed || view.camera == null) return null;
     const setupStarted = this.tagProfile === undefined ? 0 : performance.now();
@@ -361,7 +366,7 @@ export class RawCameraGuidanceCapture {
     const gl2 = webGl2Context(gl);
     const previous = captureWebGlState(gl, this.positionLocation);
     const previousRaster = captureWebGlRasterState(gl);
-    const metadata = captureMetadata(view, capturedAtMs);
+    const metadata = captureMetadata(view, capturedAtMs, spatialEpoch);
     this.tagProfile?.record('cameraSetup', performance.now() - setupStarted);
 
     try {

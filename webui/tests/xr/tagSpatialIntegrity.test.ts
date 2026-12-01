@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TagSpatialIntegrity } from '../../src/xr/fiducial/tagSpatialIntegrity';
 import posesFromPhone from './fixtures/phone-lab-092846-tag-poses.json';
+import physicalShift from './fixtures/phone-lab-160448-spatial-shift.json';
 
 const anchors = [[0.2, 0.9, -1], [-0.5, 0.9, -1.5], [0.6, 0.9, -2]] as const;
 
@@ -20,6 +21,17 @@ function scan() {
 }
 
 describe('capture spatial integrity', () => {
+  it('reproduces the exact 160448 veto on the logged tag centres without a reference-space reset', () => {
+    const integrity = new TagSpatialIntegrity();
+    // The physical log retains centres and uncertainty, not every raw sample.
+    const { tags } = integrity as unknown as {tags: Map<number, unknown>};
+    for (const {tagId,baseline,centre} of physicalShift.evidence.witnesses) {
+      tags.set(tagId,{baseline,centre,lastMs:centre.lastCaptureMs,samples:[],displaced:false});
+    }
+    let reported: unknown;
+    expect(integrity.commonShift(physicalShift.capturedAtMs,(_,evidence)=>{reported=evidence;})).toEqual(physicalShift.shift);
+    expect(reported).toEqual(physicalShift.evidence);
+  });
   it('keeps the original baseline through two 22 cm tracking steps', () => {
     const { frame } = scan();
     expect(frame(0.22)).toBeNull();

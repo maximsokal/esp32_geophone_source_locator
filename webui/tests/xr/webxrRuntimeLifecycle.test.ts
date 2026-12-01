@@ -124,7 +124,6 @@ function schedulerUnder(runtime:WebXrRuntime,pressure:LiveComputePressure):LiveC
 }
 async function flushMicrotasks():Promise<void>{for(let i=0;i<8;i+=1)await Promise.resolve();}
 async function until(check:()=>boolean):Promise<void>{for(let i=0;i<20&&!check();i+=1)await Promise.resolve();if(!check())throw new Error('Expected lifecycle operation did not reach its deferred boundary.');}
-function emptyPose(){return{transform:{position:{x:0,y:0,z:0},orientation:{x:0,y:0,z:0,w:1},matrix:new Float32Array(16)},views:[]};}
 function fakeFrame(session:FakeXrSession,getViewerPose:()=>unknown):never{return{session,getViewerPose} as never;}
 function evidencePose(){
   const matrix=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -136,8 +135,8 @@ function evidenceFrame(session:FakeXrSession):never{
   const pose=evidencePose();const matrix=pose.transform.matrix;
   return{session,getViewerPose:()=>pose,getDepthInformation:()=>({width:64,height:48,projectionMatrix:matrix,transform:{matrix},getDepthInMeters:()=>1.5})} as never;
 }
-function fakeTagFrame(capturedAtMs:number):TagCameraFrame{
-  return{width:1,height:1,rgba:new Uint8Array(4),capturedAtMs,cameraPosition:[0,0,0],cameraForward:[0,0,-1],projectionMatrix:new Float32Array(16),worldFromView:new Float32Array(16)};
+function fakeTagFrame(capturedAtMs:number,spatialEpoch?:number):TagCameraFrame{
+  return{width:1,height:1,rgba:new Uint8Array(4),capturedAtMs,spatialEpoch,cameraPosition:[0,0,0],cameraForward:[0,0,-1],projectionMatrix:new Float32Array(16),worldFromView:new Float32Array(16)};
 }
 
 beforeEach(()=>installEnvironment());
@@ -147,7 +146,7 @@ afterEach(async()=>{
 });
 
 describe('WebXrRuntime lifecycle ownership',()=>{
-  it('adds and moves a pin from a cold worker mirror with Guide OFF and round-trips the annotations', async () => {
+  it.each(['Finish','a spatial interruption'])('round-trips manual annotations and ignores a reply after %s', async boundary => {
     xr.queue(new FakeXrSession());
     const runtime = createRuntime();
     await runtime.start();
@@ -204,7 +203,8 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     const lateReply = deferred<typeof snapshot>();
     request.mockReturnValueOnce(lateReply.promise);
     const lateMove = runtime.queueManualPointAtNormalized(0.5, 0.5, added!.id);
-    runtime.freezeCaptureForFinish();
+    if(boundary==='Finish')runtime.freezeCaptureForFinish();
+    else runtime.quarantineSpatialVeto();
     lateReply.resolve(snapshot);
     expect(await lateMove).toBeNull();
     expect(runtime.getManualControlPoints()).toEqual(restored.manualControlPoints);
@@ -289,7 +289,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     const profiler=(runtime as unknown as {performanceProfiler:{record:(metric:'coverageDraw',durationMs:number)=>void}}).performanceProfiler;
     for(let index=0;index<16;index+=1)profiler.record('coverageDraw',15);
     expect(activeXrRenderPolicy()).toEqual({pointBudget:4800,drawIntervalMs:32});
-    session.driveNextFrame(16,fakeFrame(session,()=>emptyPose()));
+    session.driveNextFrame(16,fakeFrame(session,()=>evidencePose()));
     expect(runtime.getState().performance.pressure).toBe('high');
     expect(activeXrPerformancePressure()).toBe(runtime.getState().performance.pressure);
     expect(activeXrRenderPolicy()).toEqual({pointBudget:runtime.getState().performance.adaptiveCoveragePointBudget,drawIntervalMs:32});
@@ -299,7 +299,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     const runtime=createRuntime();let secondFrame:any=null;const original=Uint8Array.from([1,2,3,4]);
     runtime.subscribeTagFrames((frame)=>frame.rgba.fill(0));
     runtime.subscribeTagFrames((frame)=>{secondFrame=frame;});
-    (runtime as unknown as {acceptTagFrame:(frame:any)=>void}).acceptTagFrame({width:1,height:1,rgba:original,rgbaOwnership:'owned',capturedAtMs:1,projectionMatrix:new Float32Array(16),worldFromView:new Float32Array(16)});
+    (runtime as unknown as {acceptTagFrame:(frame:any)=>void}).acceptTagFrame({width:1,height:1,rgba:original,rgbaOwnership:'owned',capturedAtMs:1,spatialEpoch:0,projectionMatrix:new Float32Array(16),worldFromView:new Float32Array(16)});
     expect(secondFrame.rgba).not.toBe(original);expect(Array.from(secondFrame.rgba)).toEqual([1,2,3,4]);
   });
 
@@ -315,7 +315,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
 
   it('tears down on a core WebGL clear fault before another frame is scheduled',async()=>{
     const session=new FakeXrSession();xr.queue(session);const runtime=createRuntime();await runtime.start();throwOnGlClear=true;
-    session.driveNextFrame(16,fakeFrame(session,()=>emptyPose()));
+    session.driveNextFrame(16,fakeFrame(session,()=>evidencePose()));
     await until(()=>session.endCalls===1);await flushMicrotasks();
     expect(session.rafRequests).toBe(1);expect(session.liveFrameCallbacks).toBe(0);expect(runtime.getState().phase).toBe('error');
     expect(runtime.getState().error).toContain('xr-core-gl');expect(glContextsCreated).toBe(glContextsLost);
@@ -326,12 +326,12 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     const failingRenderer={render:vi.fn(()=>{throw new Error('coverage draw failed');}),dispose:vi.fn()};
     (runtime as unknown as {coverageRenderer:typeof failingRenderer}).coverageRenderer=failingRenderer;
     const captureDepth=vi.spyOn(runtime as unknown as {captureDepth:(time:number,frame:unknown,pose:unknown)=>void},'captureDepth');
-    session.driveNextFrame(16,fakeFrame(session,()=>emptyPose()));
+    session.driveNextFrame(16,fakeFrame(session,()=>evidencePose()));
     await flushMicrotasks();
     expect(failingRenderer.render).toHaveBeenCalledTimes(1);expect(failingRenderer.dispose).toHaveBeenCalledTimes(1);
     expect(captureDepth).toHaveBeenCalledTimes(1);expect(runtime.getState().coverageGuideError).toContain('coverage draw failed');
     expect(runtime.getState().phase).toBe('running');expect(session.endCalls).toBe(0);expect(session.liveFrameCallbacks).toBe(1);
-    session.driveNextFrame(32,fakeFrame(session,()=>emptyPose()));await flushMicrotasks();
+    session.driveNextFrame(32,fakeFrame(session,()=>evidencePose()));await flushMicrotasks();
     expect(failingRenderer.render).toHaveBeenCalledTimes(1);expect(captureDepth).toHaveBeenCalledTimes(2);expect(session.liveFrameCallbacks).toBe(1);
   });
 
@@ -352,7 +352,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       runtime.setLiveMeshMode(mode);
       return{session,runtime,internals,client,renderer};
     }
-    const frame=async(session:FakeXrSession,time:number)=>{session.driveNextFrame(time,fakeFrame(session,()=>emptyPose()));await flushMicrotasks();};
+    const frame=async(session:FakeXrSession,time:number)=>{session.driveNextFrame(time,fakeFrame(session,()=>evidencePose()));await flushMicrotasks();};
 
     it("'off' neither builds nor draws, whatever the pressure",async()=>{
       const{session,client,renderer}=await meshRuntime('off','low');
@@ -437,7 +437,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       internals.referenceMeshRenderer=renderer;
       return{session,runtime,internals,renderer};
     }
-    const frame=async(session:FakeXrSession,time:number)=>{session.driveNextFrame(time,fakeFrame(session,()=>emptyPose()));await flushMicrotasks();};
+    const frame=async(session:FakeXrSession,time:number)=>{session.driveNextFrame(time,fakeFrame(session,()=>evidencePose()));await flushMicrotasks();};
     const mesh={trianglesXr:new Float32Array(18),triangleCount:2};
 
     it('draws nothing until a mesh is set, uploads it once and draws it every frame',async()=>{
@@ -650,7 +650,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       const admitted={native:0,rgb:0,tag:0,visual:0};
       internal.captureNativePlaneGuidance=()=>{admitted.native+=1;};
       internal.captureRgbGuidance=()=>{admitted.rgb+=1;};
-      internal.captureTagGuidance=(time)=>{admitted.tag+=1;internal.acceptTagFrame(fakeTagFrame(time));};
+      internal.captureTagGuidance=(time)=>{admitted.tag+=1;internal.acceptTagFrame(fakeTagFrame(time,runtime.getState().spatialEpoch));};
       internal.maybeRecordVisualEvidence=()=>{admitted.visual+=1;};
       const sampleDepth=vi.spyOn(internal.pointCloud,'submitFrame');       /* the fusion hand-off (the accumulated state is owned by the fusion worker, inline in this test) */
       const tagFrames:TagCameraFrame[]=[];runtime.subscribeTagFrames((frame)=>tagFrames.push(frame));
@@ -744,6 +744,52 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     session.referenceSpacePromises.set('local-floor',Promise.resolve(space));return session;
   };
 
+  it.each(['null','emulated','bad-quaternion','bad-view','bad-projection'])(
+    'seals tracking on %s and quarantines the unchanged snapshot after recovery',
+    async reason=>{
+      const info=vi.spyOn(clientDiagnostics,'info');
+      const session=depthSession(new FakeReferenceSpace());xr.queue(session);
+      const runtime=createRuntime();await runtime.start();
+      const startEpoch=runtime.getState().spatialEpoch;
+      const internals=runtime as unknown as {
+        captureNativePlaneGuidance: (...args:unknown[])=>void;
+        acceptTagFrame: (frame:TagCameraFrame)=>void;
+      };
+      const planes=vi.spyOn(internals,'captureNativePlaneGuidance');
+      const tags=vi.fn();runtime.subscribeTagFrames(tags);
+      session.driveNextFrame(16,fakeFrame(session,()=>null));
+      session.driveNextFrame(116,fakeFrame(session,()=>({...evidencePose(),emulatedPosition:true})));
+      expect(runtime.getState()).toMatchObject({tracking:false,spatialEpoch:startEpoch,spatialInterruption:null,depthFrameCount:0});
+      expect(planes).not.toHaveBeenCalled();
+      for(const time of [216,416,616])session.driveNextFrame(time,evidenceFrame(session));
+      expect(runtime.getState().tracking).toBe(true);
+      const before=runtime.getPointCloudSnapshot();
+      expect(before.sampledDepthFrames).toBeGreaterThan(0);
+      const invalid=evidencePose();
+      if(reason==='bad-quaternion')invalid.transform.orientation.w=NaN;
+      if(reason==='bad-view')invalid.views[0].transform.matrix[10]=-1;
+      if(reason==='bad-projection')invalid.views[0].projectionMatrix.fill(0);
+      session.driveNextFrame(716,fakeFrame(session,()=>reason==='null'?null:{...invalid,emulatedPosition:reason==='emulated'}));
+      expect(runtime.getState()).toMatchObject({tracking:false,spatialInterruption:'tracking-loss',spatialEpoch:startEpoch+1,scanPaused:true});
+      runtime.setDepthGate(false);
+      internals.acceptTagFrame(fakeTagFrame(616,startEpoch));
+      expect(tags).not.toHaveBeenCalled();
+      for(let i=0;i<12;i++)session.driveNextFrame(816+i*100,evidenceFrame(session));
+      expect(runtime.getState().depthFrameCount).toBe(before.depthFrameCount);
+      expect(planes).toHaveBeenCalledTimes(3);
+      await runtime.stop();
+      expect(()=>runtime.getPointCloudSnapshot()).toThrow('not a publishable scan');
+      expect(runtime.getUnverifiedSnapshot()).toEqual(before);
+      expect(info).toHaveBeenCalledWith('XR_SPATIAL_TRACE_WINDOW',expect.objectContaining({reason:'tracking-loss',after:8}));
+      expect(info).toHaveBeenCalledWith('XR_SPATIAL_TRACE_FRAME',expect.objectContaining({
+        epoch:startEpoch,acceptedDepth:expect.objectContaining({ordinal:1}),depth:expect.objectContaining({worldFromView:expect.any(Array)}),
+      }));
+      expect(info).toHaveBeenCalledWith('XR_SPATIAL_TRACE_FRAME',expect.objectContaining({
+        epoch:startEpoch+1,xrTimeMs:816,tracking:true,worldFromView:expect.any(Array),quaternion:[0,0,0,1],
+      }));
+    },
+  );
+
   it('pauses evidence collection on reset, warns, and never mixes the two coordinate frames',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
     const space=new FakeReferenceSpace();const session=depthSession(space);xr.queue(session);
@@ -764,7 +810,10 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(runtime.getState().depthFrameCount).toBe(1);               /* no depth sample after the reset */
     expect(runtime.getState().originReset).toBe(true);                /* the periodic state update keeps the pause visible */
     expect(runtime.getState().scanPaused).toBe(true);
-    expect(runtime.getState().phase).toBe('running');                 /* Finish still works: what was scanned before the reset is kept */
+    expect(runtime.getState().phase).toBe('running');
+    await runtime.stop();
+    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
+    expect(()=>runtime.getPointCloudSnapshot()).toThrow('not a publishable scan');
   });
 
   it('reports a reset without a transform the same way and reacts only once',async()=>{
@@ -838,7 +887,7 @@ describe('the live mesh across every setting (mode x pressure x session state)',
   /** Drives frames every 100 ms for `ms`, each with a newly accepted depth frame (a moving scan) unless `still`, and returns how many times the worker was asked for a mesh. */
   async function run(r:Rig,ms:number,still=false):Promise<number>{
     const before=liveMeshWorkerBox.requests;
-    for(let elapsed=0;elapsed<ms;elapsed+=100){clock+=100;if(!still)r.internals.sampledDepthFrames+=1;r.session.driveNextFrame(clock,fakeFrame(r.session,()=>emptyPose()));await flushMicrotasks();}
+    for(let elapsed=0;elapsed<ms;elapsed+=100){clock+=100;if(!still)r.internals.sampledDepthFrames+=1;r.session.driveNextFrame(clock,fakeFrame(r.session,()=>evidencePose()));await flushMicrotasks();}
     return liveMeshWorkerBox.requests-before;
   }
 

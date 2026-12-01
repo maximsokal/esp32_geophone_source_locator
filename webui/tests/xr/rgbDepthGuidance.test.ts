@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { matrixAngularDistance } from '../../src/xr/xrSpatialPose';
+import { quaternionAngularDistance } from '../../src/xr/webxrFusionQuality';
 
 import {
   buildRgbDepthGuidanceFrame,
@@ -36,6 +39,28 @@ function transform(translationX = 0, yawRadians = 0): Float32Array {
 }
 
 describe('RGB-guided physical depth', () => {
+  it.each(['x','y','z'] as const)('checks the full 360 degree sweep about %s', axis => {
+    const reference=buildRgbDepthGuidanceFrameFromLuma(new Uint8Array(4),2,2,1);
+    reference.worldFromView=transform();
+    for(const degrees of [0,90,180,270,360]){
+      const euler=new Euler();
+      euler[axis]=degrees*Math.PI/180;
+      const pose=Float32Array.from(new Matrix4().makeRotationFromEuler(euler).elements);
+      expect(matrixAngularDistance(reference.worldFromView,pose)).toBeCloseTo(Math.min(degrees,360-degrees)*Math.PI/180,6);
+      expect(rgbGuidanceMatchesView(reference,pose)).toBe(degrees===0||degrees===360);
+    }
+  });
+
+  it('uses the shortest rotation across 180 degrees and ignores quaternion sign', () => {
+    const q=new Quaternion().setFromEuler(new Euler(0.3,-0.4,0.7));
+    expect(quaternionAngularDistance({qx:q.x,qy:q.y,qz:q.z,qw:q.w},{qx:-q.x,qy:-q.y,qz:-q.z,qw:-q.w})).toBeCloseTo(0,6);
+    expect(matrixAngularDistance(transform(0,179*Math.PI/180),transform(0,-179*Math.PI/180))).toBeCloseTo(2*Math.PI/180,6);
+    const moved=Float32Array.from(new Matrix4().compose(new Vector3(0.1,-0.2,0.3),q,new Vector3(1,1,1)).elements);
+    const frame=buildRgbDepthGuidanceFrameFromLuma(new Uint8Array(4),2,2,1);
+    frame.worldFromView=moved;
+    expect(rgbGuidanceMatchesView(frame,moved)).toBe(true);
+    expect(rgbGuidanceMatchesView(frame,transform())).toBe(false);
+  });
   it('keeps raw camera guidance capture defaults at 256x144', () => {
     expect([RAW_CAMERA_GUIDANCE_WIDTH, RAW_CAMERA_GUIDANCE_HEIGHT]).toEqual([256, 144]);
   });

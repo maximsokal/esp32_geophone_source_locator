@@ -50,6 +50,7 @@ vi.mock('../../src/xr/webxrRuntime',()=>({
     stop=async()=>{this.publish('stopping');this.generation+=1;this.publish('ended',{pointCount:1});};
     freezeCaptureForFinish=vi.fn();
     discardUnstableCapture=vi.fn(()=>this.setPhase('error'));
+    quarantineSpatialVeto=vi.fn(()=>this.setPhase('running',{spatialInterruption:'spatial-veto'}));
     dispose=async()=>{this.disposed+=1;};
   },
   probeWebXrCapabilities:()=>panelHarness.probeCapabilities(),
@@ -100,6 +101,7 @@ import { assessFreshRelock } from '../../src/xr/fiducial/freshRelockEvidence';
 import { LocaleProvider, translate } from '../../src/i18n';
 import { connectedRelockPods } from '../../src/domain/device';
 import { fullDeviceStatus } from './fixtures/deviceStatusFull';
+import { makeValidScanSnapshot } from '../xr/support/validScanSnapshot';
 import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import { TagObservationStore } from '../../src/xr/fiducial/tagObservationStore';
 import * as tagObservationFusion from '../../src/xr/fiducial/tagObservationFusion';
@@ -1038,54 +1040,37 @@ describe('tag-locked Continue (issue #45)',()=>{
     } finally { pose.mockRestore(); }
   });
 
-  it.each([['fresh',false],['fresh',true],['continue',false],['continue',true]] as const)('%s verifies a pending pre-reset frame (shift=%s)', async (intent,shifted)=>{
+  it.each(['fresh','continue'] as const)('%s quarantines Finish and ignores a pending tag from the previous spatial epoch', async intent=>{
     const ready=vi.fn();
     const anchors=vi.fn();
-    const callbacks={onPointCloudReady:ready,onTagAnchors:anchors};
+    const register=vi.fn();
+    const callbacks={onPointCloudReady:ready,onTagAnchors:anchors,onTagRegistrationResult:register};
     const renderer=await mountPanel(intent==='continue' ? props(callbacks) : callbacks);
     const runtime=panelHarness.runtimes[0];
     await startGeometry(runtime);
     const worker=panelHarness.workers[0];
     await observeGroup(runtime,worker,TAGS,100,5,0,true);
     if(intent==='continue') expect(hint(renderer,'aligned')).toHaveLength(1);
-    if(shifted) await observeGroup(runtime,worker,TAGS,1000,1,0.46);
     const estimate=vi.spyOn(tagPose,'estimateTagPose');
-    const captured=tagFrame(1001);
-    captured.projectionMatrix[0]=2;
-    captured.worldFromView[12]=0.3;
-    runtime.emitTagFrame(captured);
-    captured.projectionMatrix[0]=4;
-    captured.worldFromView[12]=0.9;
+    runtime.emitTagFrame(tagFrame(1001));
     const request=worker.messages.filter((item:any)=>item.type==='detect').at(-1);
-    await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
-    const resetOverlayCalls=runtime.overlayCalls.length;
+    await act(async()=>{runtime.setPhase('running',{originReset:true,spatialEpoch:2,spatialInterruption:'reference-reset'});await settleReact();});
     expect(renderer.root.findByType(LiveTagOverlay).props.active).toBe(false);
+    runtime.getUnverifiedSnapshot=vi.fn(()=>({...makeValidScanSnapshot(),sampledDepthFrames:4}));
     await act(async()=>{
-      if(shifted) finish(renderer).props.onClick();
-      const dx=shifted ? 0.46 : 0;
       worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections:TAGS.map(({tagId,x,z})=>({
-        tagId,corners:[[x+dx,z],[x+dx+1,z],[x+dx+1,z+1],[x+dx,z+1]],hammingDistance:0,
+        tagId,corners:[[x+0.46,z],[x+1.46,z],[x+1.46,z+1],[x+0.46,z+1]],hammingDistance:0,
       }))});
       await settleReact();
-      if(!shifted) {
-        runtime.emitTagFrame(tagFrame(1002));
-        expect(worker.messages.filter((item:any)=>item.type==='detect').at(-1)).toBe(request);
-        finish(renderer).props.onClick();
-        await settleReact();
-      }
+      expect(estimate.mock.calls.filter(([input])=>input.capturedAtMs===1001)).toHaveLength(0);
+      await finish(renderer).props.onClick();
+      await settleReact();
     });
-    const published=ready.mock.calls.some(([cloud])=>cloud!==null);
-    expect(published).toBe(!shifted);
-    expect(runtime.discardUnstableCapture).toHaveBeenCalledTimes(shifted ? 1 : 0);
-    expect(runtime.overlayCalls.slice(resetOverlayCalls).filter(Boolean)).toEqual([]);
-    const processed=estimate.mock.calls.filter(([input])=>input.capturedAtMs===1001);
-    expect(processed).toHaveLength(3);
-    expect(processed[0][0].projectionMatrix[0]).toBe(2);
-    expect(processed[0][0].worldFromView[12]).toBeCloseTo(0.3);
-    if(intent==='continue'&&!shifted) {
-      expect(ready.mock.lastCall?.[1]).toMatchObject({relockTransform:null,relock:{reason:'origin_reset'}});
-      expect(anchors).not.toHaveBeenCalled();
-    }
+    expect(ready.mock.calls).toEqual([[null]]);
+    expect(anchors).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+    expect(runtime.getUnverifiedSnapshot).toHaveBeenCalledOnce();
+    expect(renderer.root.findAllByType('button').map(textOf)).toContain(translate('en','xr.capture.fragment_download'));
     estimate.mockRestore();
   });
   it('Fresh revokes confirmation as soon as spatial evidence excludes a marker',async()=>{
@@ -1247,7 +1232,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     const turn=0.08;
     const rotated=TAGS.map(({tagId,x,z})=>({tagId,x:x*Math.cos(turn)-(3+z)*Math.sin(turn),z:x*Math.sin(turn)+(3+z)*Math.cos(turn)-3}));
     await observeGroup(runtime,worker,rotated,20000,3);
-    expect(runtime.discardUnstableCapture).toHaveBeenCalledOnce();
+    expect(runtime.quarantineSpatialVeto).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith('XR_COMMON_SPATIAL_SHIFT',expect.objectContaining({shift:expect.arrayContaining([{tagId:2,displacement:expect.any(Array)}])}));
     warn.mockRestore();
   });
@@ -1258,7 +1243,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     const {renderer,runtime,worker}=await startContinue({onPointCloudReady:points});
     await observeGroup(runtime,worker,TAGS,1,3);
     await observeGroup(runtime,worker,TAGS,20000,2,0.12);
-    expect(runtime.discardUnstableCapture).toHaveBeenCalledOnce();
+    expect(runtime.quarantineSpatialVeto).toHaveBeenCalledOnce();
     expect(points.mock.calls).toEqual([[null]]);
     expect(renderer.root.findAllByProps({role:'alert'}).map(textOf)).toContain(translate('en','xr.capture.spatial_shift'));
     expect(warn).toHaveBeenCalledWith('XR_COMMON_SPATIAL_SHIFT',expect.objectContaining({
