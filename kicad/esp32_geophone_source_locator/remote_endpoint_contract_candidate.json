@@ -1,0 +1,1039 @@
+{
+  "schema": 1,
+  "stage": "5.5.17.4.5.2",
+  "status": "source_pinned_endpoint_contract_not_physical_qualification",
+  "sourceBlobsInspectedRemotely": {
+    "remote_main_gnd_zone_candidate.kicad_pcb": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+    "remote_indicator_routing_candidate.kicad_pcb": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+    "vendor_XIAO_nRF54L15_v1.0.kicad_pcb": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+    "Diploma_Custom.kicad_sym": "ddf6e617c2a0346793f68b5dc600b979358e8228",
+    "remote_pcb_partition_contract.json": "a8bd4ef4b682f4e7db4f2e4f719495d35084306d",
+    "3dmodels/controllers/XIAO_nRF54L15_layout.json": "871e3fe59d667f634f2e252fe036e2a321f999a3",
+    "Diploma_Electrical.pretty/GY_BMI160_12pin_candidate.kicad_mod": "f1943b9578f38e8a1a18549538a07fabf0f683cf",
+    "Diploma_Electrical.pretty/GY_BMP280_6pin_candidate.kicad_mod": "c4a79a1b7de8241c64f271e2b506905f522752bc",
+    "Diploma_Electrical.pretty/ZF24HP_2terminal_candidate.kicad_mod": "b63fc71acfd8eb3193ba0d73af048f77b2bcde86"
+  },
+  "xiaoNominalTransform": "(-22,20+pcbX-108.4112,26.89-pcbY+72.836), back plane only",
+  "wires": [
+    {
+      "id": "JX1:1",
+      "start": {
+        "ref": "JX1",
+        "pin": 1,
+        "malePinRootMm": [
+          -22.0,
+          16.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_BLUE"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "1",
+        "sourcePad": "U9:1",
+        "sourceNet": "P1.04/A0/D0",
+        "sourcePcbAtMm": [
+          115.96770000000001,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          27.5565,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:2",
+      "start": {
+        "ref": "JX1",
+        "pin": 2,
+        "malePinRootMm": [
+          -19.46,
+          16.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_GREEN"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "2",
+        "sourcePad": "U9:2",
+        "sourceNet": "P1.05/A1/D1",
+        "sourcePcbAtMm": [
+          113.4277,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          25.0165,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:3",
+      "start": {
+        "ref": "JX1",
+        "pin": 3,
+        "malePinRootMm": [
+          -22.0,
+          18.54,
+          8.5
+        ],
+        "net": "REMOTE_LED_YELLOW"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "3",
+        "sourcePad": "U9:3",
+        "sourceNet": "P1.06/A2/D2",
+        "sourcePcbAtMm": [
+          110.88770000000001,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          22.4765,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:4",
+      "start": {
+        "ref": "JX1",
+        "pin": 4,
+        "malePinRootMm": [
+          -19.46,
+          18.54,
+          8.5
+        ],
+        "net": "REMOTE_LED_RED"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "4",
+        "sourcePad": "U9:4",
+        "sourceNet": "P1.07/A3/D3",
+        "sourcePcbAtMm": [
+          108.3477,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          19.9365,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:5",
+      "start": {
+        "ref": "JX1",
+        "pin": 5,
+        "malePinRootMm": [
+          -22.0,
+          21.08,
+          8.5
+        ],
+        "net": "TCAx_SDA"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "5",
+        "sourcePad": "U9:5",
+        "sourceNet": "P1.10/D4/SDA",
+        "sourcePcbAtMm": [
+          105.8077,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          17.3965,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:6",
+      "start": {
+        "ref": "JX1",
+        "pin": 6,
+        "malePinRootMm": [
+          -19.46,
+          21.08,
+          8.5
+        ],
+        "net": "TCAx_SCL"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "6",
+        "sourcePad": "U9:6",
+        "sourceNet": "P1.11/D5/SCL",
+        "sourcePcbAtMm": [
+          103.2677,
+          64.80799999999999
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          14.8565,
+          34.918
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:7",
+      "start": {
+        "ref": "JX1",
+        "pin": 7,
+        "malePinRootMm": [
+          -22.0,
+          23.62,
+          8.5
+        ],
+        "net": "REMOTE_3V3"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "12",
+        "sourcePad": "U9:12",
+        "sourceNet": "VSYS_3V3",
+        "sourcePcbAtMm": [
+          110.88770000000001,
+          80.864
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          22.4765,
+          18.862
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:8",
+      "start": {
+        "ref": "JX1",
+        "pin": 8,
+        "malePinRootMm": [
+          -19.46,
+          23.62,
+          8.5
+        ],
+        "net": "REMOTE_GND"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "13",
+        "sourcePad": "U9:13",
+        "sourceNet": "GND",
+        "sourcePcbAtMm": [
+          113.4277,
+          80.864
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          25.0165,
+          18.862
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:9",
+      "start": {
+        "ref": "JX1",
+        "pin": 9,
+        "malePinRootMm": [
+          -22.0,
+          26.16,
+          8.5
+        ],
+        "net": "REMOTE_5V"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "14",
+        "sourcePad": "U9:14",
+        "sourceNet": "VBUS",
+        "sourcePcbAtMm": [
+          115.96770000000001,
+          80.864
+        ],
+        "padSizeMm": [
+          1.626,
+          1.725
+        ],
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          27.5565,
+          18.862
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_pad_nominal_transform",
+        "candidateRouteReady": false,
+        "blocker": "Actual module revision, populated pad access and solder termination geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:10",
+      "start": {
+        "ref": "JX1",
+        "pin": 10,
+        "malePinRootMm": [
+          -19.46,
+          26.16,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SCL"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "17",
+        "sourcePad": "TP13:1",
+        "sourceNet": "Net-(TP13-T)",
+        "sourcePcbAtMm": [
+          107.13,
+          77.88
+        ],
+        "padDiameterMm": 1.6,
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          18.7188,
+          21.846
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_testpoint_nominal_transform",
+        "candidateRouteReady": false,
+        "signal": "P0.03/D11/IMU_SCL",
+        "seriesLink": "R16",
+        "seriesLinkValue": "0R",
+        "seriesLinkAttr": "smd dnp",
+        "blocker": "Source DNP series link; hardware continuity/population required"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:11",
+      "start": {
+        "ref": "JX1",
+        "pin": 11,
+        "malePinRootMm": [
+          -22.0,
+          28.7,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SDA"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "18",
+        "sourcePad": "TP14:1",
+        "sourceNet": "Net-(TP14-T)",
+        "sourcePcbAtMm": [
+          104.5917,
+          77.88
+        ],
+        "padDiameterMm": 1.6,
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          16.1805,
+          21.846
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_testpoint_nominal_transform",
+        "candidateRouteReady": false,
+        "signal": "P0.04/D12/IMU_SDA",
+        "seriesLink": "R17",
+        "seriesLinkValue": "0R",
+        "seriesLinkAttr": "smd dnp",
+        "blocker": "Source DNP series link; hardware continuity/population required"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JX1:12",
+      "start": {
+        "ref": "JX1",
+        "pin": 12,
+        "malePinRootMm": [
+          -19.46,
+          28.7,
+          8.5
+        ],
+        "net": "REMOTE_GND"
+      },
+      "destination": {
+        "ref": "U301",
+        "symbolPin": "26",
+        "sourcePad": "TP3:1",
+        "sourceNet": "GND",
+        "sourcePcbAtMm": [
+          114.5,
+          74.13
+        ],
+        "padDiameterMm": 1.143,
+        "side": "B.Cu",
+        "nominalWorldCenterMm": [
+          -22.0,
+          26.0888,
+          25.596
+        ],
+        "outwardNormal": [
+          -1,
+          0,
+          0
+        ],
+        "evidence": "vendor_pcb_testpoint_nominal_transform",
+        "candidateRouteReady": false,
+        "signal": "GND",
+        "seriesLink": null,
+        "seriesLinkValue": null,
+        "seriesLinkAttr": null,
+        "blocker": "Actual module revision and solder geometry not verified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:1",
+      "start": {
+        "ref": "JG1",
+        "pin": 1,
+        "malePinRootMm": [
+          20.0,
+          16.0,
+          8.5
+        ],
+        "net": "REMOTE_3V3"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "3V3",
+        "footprintLocalAtMm": [
+          -5,
+          -5.08
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:2",
+      "start": {
+        "ref": "JG1",
+        "pin": 2,
+        "malePinRootMm": [
+          20.0,
+          18.54,
+          8.5
+        ],
+        "net": "REMOTE_GND"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "GND",
+        "footprintLocalAtMm": [
+          -5,
+          -2.54
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:3",
+      "start": {
+        "ref": "JG1",
+        "pin": 3,
+        "malePinRootMm": [
+          20.0,
+          21.08,
+          8.5
+        ],
+        "net": "REMOTE_3V3"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "CS",
+        "footprintLocalAtMm": [
+          5,
+          -2.54
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:4",
+      "start": {
+        "ref": "JG1",
+        "pin": 4,
+        "malePinRootMm": [
+          20.0,
+          23.62,
+          8.5
+        ],
+        "net": "CANDIDATE_LOCAL_1_U18_SAO"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "SAO",
+        "footprintLocalAtMm": [
+          5,
+          5.08
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:5",
+      "start": {
+        "ref": "JG1",
+        "pin": 5,
+        "malePinRootMm": [
+          20.0,
+          26.16,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SCL"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "SCL",
+        "footprintLocalAtMm": [
+          5,
+          0
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JG1:6",
+      "start": {
+        "ref": "JG1",
+        "pin": 6,
+        "malePinRootMm": [
+          20.0,
+          28.7,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SDA"
+      },
+      "destination": {
+        "ref": "U18",
+        "symbolPin": "SDA",
+        "footprintLocalAtMm": [
+          5,
+          2.54
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:1",
+      "start": {
+        "ref": "JB1",
+        "pin": 1,
+        "malePinRootMm": [
+          20.0,
+          -30.0,
+          8.5
+        ],
+        "net": "REMOTE_3V3"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "VCC",
+        "footprintLocalAtMm": [
+          6.35,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:2",
+      "start": {
+        "ref": "JB1",
+        "pin": 2,
+        "malePinRootMm": [
+          20.0,
+          -27.46,
+          8.5
+        ],
+        "net": "REMOTE_GND"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "GND",
+        "footprintLocalAtMm": [
+          3.81,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:3",
+      "start": {
+        "ref": "JB1",
+        "pin": 3,
+        "malePinRootMm": [
+          20.0,
+          -24.92,
+          8.5
+        ],
+        "net": "CANDIDATE_LOCAL_7_U120_CSB"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "CSB",
+        "footprintLocalAtMm": [
+          -3.81,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:4",
+      "start": {
+        "ref": "JB1",
+        "pin": 4,
+        "malePinRootMm": [
+          20.0,
+          -22.38,
+          8.5
+        ],
+        "net": "CANDIDATE_LOCAL_8_U120_SDO"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "SDO",
+        "footprintLocalAtMm": [
+          -6.35,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:5",
+      "start": {
+        "ref": "JB1",
+        "pin": 5,
+        "malePinRootMm": [
+          20.0,
+          -19.84,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SCL"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "SCL",
+        "footprintLocalAtMm": [
+          1.27,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JB1:6",
+      "start": {
+        "ref": "JB1",
+        "pin": 6,
+        "malePinRootMm": [
+          20.0,
+          -17.3,
+          8.5
+        ],
+        "net": "REMOTE_LOCAL_SDA"
+      },
+      "destination": {
+        "ref": "U120",
+        "symbolPin": "SDA",
+        "footprintLocalAtMm": [
+          -1.27,
+          -4
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JGE1:1",
+      "start": {
+        "ref": "JGE1",
+        "pin": 1,
+        "malePinRootMm": [
+          -8.0,
+          -21.0,
+          8.5
+        ],
+        "net": "GEO_P"
+      },
+      "destination": {
+        "ref": "GEO1",
+        "symbolPin": "G+",
+        "footprintLocalAtMm": [
+          5,
+          0
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JGE1:2",
+      "start": {
+        "ref": "JGE1",
+        "pin": 2,
+        "malePinRootMm": [
+          -8.0,
+          -18.46,
+          8.5
+        ],
+        "net": "GEO_N"
+      },
+      "destination": {
+        "ref": "GEO1",
+        "symbolPin": "G-",
+        "footprintLocalAtMm": [
+          -5,
+          0
+        ],
+        "nominalWorldCenterMm": null,
+        "candidateRouteReady": false,
+        "evidence": "provisional_project_footprint_only",
+        "blocker": "Actual module pad mapping, model registration, terminal height and solder/connector envelope unverified"
+      },
+      "status": "blocked_endpoint_qualification"
+    },
+    {
+      "id": "JL1:1",
+      "start": {
+        "ref": "JL1",
+        "pin": 1,
+        "malePinRootMm": [
+          11.0,
+          34.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_BLUE"
+      },
+      "destination": {
+        "ref": "JL2",
+        "pin": 1,
+        "malePinRootMm": [
+          -5.08,
+          19.5,
+          25.1
+        ],
+        "net": "REMOTE_LED_BLUE",
+        "evidence": "both_candidate_PCB_pad_nets_and_placement",
+        "candidateRouteReady": true
+      },
+      "status": "interboard_candidate_route_built"
+    },
+    {
+      "id": "JL1:2",
+      "start": {
+        "ref": "JL1",
+        "pin": 2,
+        "malePinRootMm": [
+          13.54,
+          34.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_GREEN"
+      },
+      "destination": {
+        "ref": "JL2",
+        "pin": 2,
+        "malePinRootMm": [
+          -2.54,
+          19.5,
+          25.1
+        ],
+        "net": "REMOTE_LED_GREEN",
+        "evidence": "both_candidate_PCB_pad_nets_and_placement",
+        "candidateRouteReady": true
+      },
+      "status": "interboard_candidate_route_built"
+    },
+    {
+      "id": "JL1:3",
+      "start": {
+        "ref": "JL1",
+        "pin": 3,
+        "malePinRootMm": [
+          16.08,
+          34.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_YELLOW"
+      },
+      "destination": {
+        "ref": "JL2",
+        "pin": 3,
+        "malePinRootMm": [
+          0.0,
+          19.5,
+          25.1
+        ],
+        "net": "REMOTE_LED_YELLOW",
+        "evidence": "both_candidate_PCB_pad_nets_and_placement",
+        "candidateRouteReady": true
+      },
+      "status": "interboard_candidate_route_built"
+    },
+    {
+      "id": "JL1:4",
+      "start": {
+        "ref": "JL1",
+        "pin": 4,
+        "malePinRootMm": [
+          18.62,
+          34.0,
+          8.5
+        ],
+        "net": "REMOTE_LED_RED"
+      },
+      "destination": {
+        "ref": "JL2",
+        "pin": 4,
+        "malePinRootMm": [
+          2.54,
+          19.5,
+          25.1
+        ],
+        "net": "REMOTE_LED_RED",
+        "evidence": "both_candidate_PCB_pad_nets_and_placement",
+        "candidateRouteReady": true
+      },
+      "status": "interboard_candidate_route_built"
+    },
+    {
+      "id": "JL1:5",
+      "start": {
+        "ref": "JL1",
+        "pin": 5,
+        "malePinRootMm": [
+          21.16,
+          34.0,
+          8.5
+        ],
+        "net": "REMOTE_GND"
+      },
+      "destination": {
+        "ref": "JL2",
+        "pin": 5,
+        "malePinRootMm": [
+          5.08,
+          19.5,
+          25.1
+        ],
+        "net": "REMOTE_GND",
+        "evidence": "both_candidate_PCB_pad_nets_and_placement",
+        "candidateRouteReady": true
+      },
+      "status": "interboard_candidate_route_built"
+    }
+  ],
+  "socketEndings": 36,
+  "physicalWires": 31,
+  "interboardWires": 5,
+  "componentWires": 26,
+  "d11d12Resolution": {
+    "status": "blocked_hardware_revision_and_population",
+    "procedure": [
+      "Identify exact board revision and Sense/non-Sense population",
+      "With power disconnected, verify continuity of R16/R17 and TP13/TP14 against the actual board schematic",
+      "If link absent, choose manufacturer-supported access or review hardware change separately; do not assume test points connected",
+      "Confirm pads and clearance before soldering or routing"
+    ],
+    "noElectricalChanges": true
+  },
+  "limits": [
+    "Actual solder/termination contact centers are not certified; footprint-only coordinates cannot be used as world endpoints",
+    "D11/D12 links are DNP in pinned vendor source, not proven absent on purchased modules",
+    "All 31 wire identities captured; no component-side physical routes accepted"
+  ]
+}

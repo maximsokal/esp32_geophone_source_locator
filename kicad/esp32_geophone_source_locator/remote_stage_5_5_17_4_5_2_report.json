@@ -1,0 +1,260 @@
+{
+  "stage": "5.5.17.4.5.2",
+  "baseline": "0ef3e19fc1d04342333a2ff6d1de6966c45132ca",
+  "status": "partial_release_blocked",
+  "sourceHashes": {
+    "generate_remote_wire_routes.py": "c0ce9784b342d0ac3c92c09c31ff710832d8da1a",
+    "generate_remote_terminal_placement.py": "e20541beffe5781eb2005e6af7cace1249ce2315",
+    "generate_remote_socket_housing.py": "88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160",
+    "generate_remote_terminal_crimp.py": "fa96832e418798bb22d72e80fc6457715d58c617",
+    "generate_remote_terminal_sleeve.py": "655a641ccd461cbdce2051ee70845898c4993adb",
+    "remote_stage_5_5_17_4_5_report.json": "386bfef4452a4552ae822d7e8f41e0de76b1b954"
+  },
+  "cadquery": "2.8.0",
+  "routes": [
+    {
+      "pin": 1,
+      "net": "REMOTE_LED_BLUE",
+      "lengthMm": 57.16672286269283,
+      "arcs": 7
+    },
+    {
+      "pin": 2,
+      "net": "REMOTE_LED_GREEN",
+      "lengthMm": 70.30388980384689,
+      "arcs": 10
+    },
+    {
+      "pin": 3,
+      "net": "REMOTE_LED_YELLOW",
+      "lengthMm": 64.01627878423159,
+      "arcs": 11
+    },
+    {
+      "pin": 4,
+      "net": "REMOTE_LED_RED",
+      "lengthMm": 45.166722862692836,
+      "arcs": 7
+    },
+    {
+      "pin": 5,
+      "net": "REMOTE_GND",
+      "lengthMm": 47.166722862692836,
+      "arcs": 7
+    }
+  ],
+  "totalCenterlineMm": 283.82033717615695,
+  "screen": {
+    "obstacles": 247,
+    "staticChecks": 1235,
+    "staticHits": [],
+    "pairChecks": 10,
+    "pairs": [
+      {
+        "a": 1,
+        "b": 2,
+        "distanceMm": 1.8399999999999999,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 1,
+        "b": 3,
+        "distanceMm": 0.8238721453756188,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 1,
+        "b": 4,
+        "distanceMm": 4.17692526085852,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 1,
+        "b": 5,
+        "distanceMm": 6.276073394109319,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 2,
+        "b": 3,
+        "distanceMm": 0.7600000000000007,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 2,
+        "b": 4,
+        "distanceMm": 1.391684932626683,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 2,
+        "b": 5,
+        "distanceMm": 2.5836258320791754,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 3,
+        "b": 4,
+        "distanceMm": 1.8399999999999999,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 3,
+        "b": 5,
+        "distanceMm": 4.379999999999999,
+        "commonMm3": 0.0
+      },
+      {
+        "a": 4,
+        "b": 5,
+        "distanceMm": 0.41803398874989306,
+        "commonMm3": 0.0
+      }
+    ],
+    "minimumPairGapMm": 0.41803398874989306,
+    "materialInterfaces": [
+      [
+        "JL1",
+        1,
+        "copper"
+      ],
+      [
+        "JL1",
+        1,
+        "insulation"
+      ],
+      [
+        "JL2",
+        1,
+        "copper"
+      ],
+      [
+        "JL2",
+        1,
+        "insulation"
+      ],
+      [
+        "JL1",
+        2,
+        "copper"
+      ],
+      [
+        "JL1",
+        2,
+        "insulation"
+      ],
+      [
+        "JL2",
+        2,
+        "copper"
+      ],
+      [
+        "JL2",
+        2,
+        "insulation"
+      ],
+      [
+        "JL1",
+        3,
+        "copper"
+      ],
+      [
+        "JL1",
+        3,
+        "insulation"
+      ],
+      [
+        "JL2",
+        3,
+        "copper"
+      ],
+      [
+        "JL2",
+        3,
+        "insulation"
+      ],
+      [
+        "JL1",
+        4,
+        "copper"
+      ],
+      [
+        "JL1",
+        4,
+        "insulation"
+      ],
+      [
+        "JL2",
+        4,
+        "copper"
+      ],
+      [
+        "JL2",
+        4,
+        "insulation"
+      ],
+      [
+        "JL1",
+        5,
+        "copper"
+      ],
+      [
+        "JL1",
+        5,
+        "insulation"
+      ],
+      [
+        "JL2",
+        5,
+        "copper"
+      ],
+      [
+        "JL2",
+        5,
+        "insulation"
+      ]
+    ],
+    "preservedInitialSegments": 26
+  },
+  "models": {
+    "REMOTE_JL1_JL2_wire_copper_candidate.step": {
+      "solids": 5,
+      "placementBoundsVerified": true,
+      "volumeMm3": 22.826185887027023,
+      "roundtripVolumeDeltaMm3": 1.0135892125617829e-11
+    },
+    "REMOTE_JL1_JL2_wire_insulation_candidate.step": {
+      "solids": 5,
+      "placementBoundsVerified": true,
+      "volumeMm3": 86.40068017394206,
+      "roundtripVolumeDeltaMm3": 1.0260237104375847e-11
+    }
+  },
+  "remainingPhysicalWires": 26,
+  "limits": [
+    "Five complete interboard wires between ideal crimp exits, 26 component-side wires still unverified",
+    "Replaces ten old JL launch segments, not additive",
+    "Reconstructed obstacles with 0.6 mm Z guard, not full STEP or populated PCB assembly",
+    "No production cut length, pullout, electrical resistance, or physical qualification"
+  ],
+  "tests": {
+    "passed": 9,
+    "total": 9,
+    "seconds": 15.886,
+    "priorCombinedRegression": "not_run"
+  },
+  "endpointContract": "remote_endpoint_contract_candidate.json",
+  "endpointContractStatus": "31 identities; 26 physical endpoints not qualified",
+  "boardNetReview": {
+    "mainBlob": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+    "indicatorBlob": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+    "allFiveNetsMatch": true
+  },
+  "releaseBlockers": [
+    "26 complete component wire routes absent",
+    "D11/D12 series link actual population unverified",
+    "Actual component-side contacts, solder, and final cut lengths unverified",
+    "Mechanical strain relief and complete assembly verification absent",
+    "Prior side exit housing STEP still absent from main"
+  ]
+}
