@@ -1,0 +1,152 @@
+{
+  "stage": "5.5.17.4.2",
+  "status": "geometry_candidate_not_release",
+  "cadquery": "2.8.0",
+  "dimensions": {
+    "pitchMm": 2.54,
+    "cavityMm": 1.24,
+    "crimpChamberMm": 1.65,
+    "heightMm": 7.6,
+    "chamberDepthMm": 1.3999999999999995,
+    "freeSpringGapMm": 0.58,
+    "matedGapMm": 0.64,
+    "lockDiameterMm": 0.24,
+    "lockBoreMm": 0.28
+  },
+  "models": {
+    "REMOTE_socket_base_1x2_candidate": 55.186123896315024,
+    "REMOTE_socket_retainer_1x2_candidate": 14.560437879034199,
+    "REMOTE_socket_lock_pin_candidate": 0.024881413816431153,
+    "REMOTE_spring_terminal_free_candidate": 4.1677636363636354,
+    "REMOTE_spring_terminal_mated_candidate": 4.1677636363636354
+  },
+  "tolerance": {
+    "corners": 512,
+    "minCavityFitMm": 0.10000000000000009,
+    "minWallMm": 0.8599999999999999,
+    "minPinTipGapMm": 0.08000000000000007,
+    "minContactStopOverlapMm": 0.08000000000000007,
+    "minSpringTravelMm": 0.020000000000000018
+  },
+  "mountScreen": [
+    {
+      "ref": "JX1",
+      "minGapMm": 0.1999999999999993,
+      "nearest": "indicator_rear_L",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JG1",
+      "minGapMm": 0.1999999999999993,
+      "nearest": "indicator_rear_R",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JB1",
+      "minGapMm": 1.171537451385997,
+      "nearest": "BMP_lower_0",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JGE1",
+      "minGapMm": 4.510000000000002,
+      "nearest": "GEO1",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JL1",
+      "minGapMm": 0.6103277807866859,
+      "nearest": "indicator_lower_R",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JL2",
+      "minGapMm": 2.5,
+      "nearest": "indicator_PCB",
+      "hits": [],
+      "checks": 25
+    }
+  ],
+  "rejectedHeightScreen": [
+    {
+      "ref": "JX1",
+      "minGapMm": 0.0,
+      "nearest": "XIAO_lower_0",
+      "hits": [
+        {
+          "obstacle": "XIAO_lower_0",
+          "commonMm3": 2.049899999999999
+        },
+        {
+          "obstacle": "XIAO_lower_1",
+          "commonMm3": 5.198099999999995
+        },
+        {
+          "obstacle": "indicator_rear_L",
+          "commonMm3": 7.962499999999999
+        }
+      ],
+      "checks": 25
+    },
+    {
+      "ref": "JG1",
+      "minGapMm": 0.0,
+      "nearest": "indicator_rear_R",
+      "hits": [
+        {
+          "obstacle": "indicator_rear_R",
+          "commonMm3": 3.2500000000000018
+        }
+      ],
+      "checks": 25
+    },
+    {
+      "ref": "JB1",
+      "minGapMm": 0.6999999999999993,
+      "nearest": "BMP",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JGE1",
+      "minGapMm": 4.510000000000002,
+      "nearest": "GEO1",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JL1",
+      "minGapMm": 0.19000000000000128,
+      "nearest": "BMI_lower_1",
+      "hits": [],
+      "checks": 25
+    },
+    {
+      "ref": "JL2",
+      "minGapMm": 2.5,
+      "nearest": "indicator_PCB",
+      "hits": [],
+      "checks": 25
+    }
+  ],
+  "limits": [
+    "Source-code reconstructed conservative mount prisms, not imported full assembly STEP",
+    "Rigid prescribed deflection only; no spring force, fatigue, resistance or material qualification",
+    "Transverse lock pin requires retention and tool access validation",
+    "Crimp chamber is only 1.4 mm deep; no real crimp qualification",
+    "Candidate 1x2 STEP only; all four housing patterns generated in tests; no spatial PCB integration"
+  ],
+  "baselineCommit": "9f841f19e6b3ce05b856be794d848bd11d5f7f31",
+  "tests": {
+    "new": 10,
+    "previous": 8,
+    "passed": 18,
+    "durationSeconds": 3.482,
+    "fullRepositoryRun": false
+  }
+}
