@@ -15,6 +15,7 @@ interface RuntimeTestAccess {
   state: WebXrRuntimeState;
   session: object | null;
   evidenceFrozen: boolean;
+  hasLatestProjection: boolean;
   manualPoints: ManualControlPointStore;
   operatorEdges: OperatorEdgeStore;
 }
@@ -28,6 +29,7 @@ function createRunningRuntime(): { runtime: WebXrRuntime; internals: RuntimeTest
   internals.state = { ...runtime.getState(), phase: 'running' };
   internals.session = {};
   internals.evidenceFrozen = false;
+  internals.hasLatestProjection = true;
   return { runtime, internals };
 }
 

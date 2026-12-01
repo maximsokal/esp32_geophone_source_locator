@@ -18,6 +18,7 @@ function outcome(overrides: Partial<PhoneCalculationOutcome['result']> = {}): Ph
     sampleRateHz: 4000,
     uploaded: { runs: 3, picks: true },
     result: {
+      phase: 'run',
       status: 0,
       picks: {},
       runs: [

@@ -61,6 +61,7 @@ function scanDevice(api: DeviceApi) {
           const nodeBuffer = (globalThis as unknown as { Buffer: { from(bytes: Uint8Array): never } }).Buffer;
           await route.fulfill({ status: 200, contentType: 'application/octet-stream', body: nodeBuffer.from(stored) });
         } else {
+          api.expectedHttpErrors.add('/api/control');
           await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
         }
         return;
@@ -116,7 +117,8 @@ function expectOccupancyOfLastScan(uploads: Upload[]) {
   expect(scans.length).toBeGreaterThan(0);
   expect(occupancies.length).toBeGreaterThan(0);
   const scan = scans[scans.length - 1].bytes;
-  expect(decodeScanArtifact(scan).pointCount).toBeGreaterThan(0);
+  const captured=decodeScanArtifact(scan);
+  expect(captured.pointCount).toBeGreaterThan(0);
   const frameId = createScanIdentity(scan).frameId;
   const last = occupancies[occupancies.length - 1];
   const decoded = decodeOccupancySolverArtifact(last.bytes);
@@ -124,7 +126,8 @@ function expectOccupancyOfLastScan(uploads: Upload[]) {
   expect(last.scanId).toBe(frameId);
   expect(decoded.free.length / 3).toBeGreaterThan(0);
   expect(decoded.occupied.length / 3).toBeGreaterThan(0);
-  expect(decoded.header.voxel_size_m, 'the ESP32 gets voxels no finer than 0.25 m').toBeGreaterThanOrEqual(0.25);
+  expect(decoded.header.voxel_size_m, 'ESP32 occupancy preserves the native fine grid').toBeCloseTo(
+    captured.occupancyFineVoxelSizeMeters??captured.occupancyVoxelSizeMeters,6);
   return frameId;
 }
 
@@ -379,12 +382,9 @@ for (const locale of ['en', 'uk'] as const) {
       await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_choice']);
     }
 
-    async function startScanner(page: Page, button: 'xr.start_scan' = 'xr.start_scan') {
+    async function startScanner(page: Page) {
       await page.locator('[data-command="SCAN_START"]').click();
-      await expect(page.getByRole('heading', { name: t['scan.search_volume_title'], exact: true })).toBeVisible();
-      const start = page.getByRole('button', { name: t[button], exact: true });
-      await expect(start).toBeEnabled();
-      await start.click();
+      await expect(page.locator('.xr-finish-button')).toBeEnabled();
     }
 
     test('leaving a scan half way uploads nothing; the next scan is the one the device keeps', async ({ page, api }) => {
@@ -431,12 +431,12 @@ for (const locale of ['en', 'uk'] as const) {
       const first = expectOccupancyOfLastScan(device.uploads);
 
       await page.locator('[data-command="BACK"]').click();
-      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_choice']);
-      /* The workflow scanner writes the staging scan: scanning again is a fresh scan over it (no "continue"). */
-      await startScanner(page);
+      await page.getByRole('button', { name:t['xr.scan_again'], exact:true }).click();
+      await expect(page.locator('.xr-finish-button')).toBeEnabled();
       await expect.poll(() => journeyXrState(page)).toEqual({ requests: 2, active: true });
       await driveFrames(page, 8, 24); /* another path through the room: another scan */
       await page.locator('.xr-finish-button').click();
+      await expect.poll(() => device.uploads.filter(upload=>upload.kind==='occupancy')).toHaveLength(2);
       /* After Finish the operator stays on the result and continues with the button (they are not thrown to the recording page). */
       await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
       await page.locator('.console-floating-back').click();
@@ -444,7 +444,7 @@ for (const locale of ['en', 'uk'] as const) {
       const second = expectOccupancyOfLastScan(device.uploads);
       expect(second, 'the fresh scan is a new scan').not.toBe(first);
       expect(device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(2);
-      expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE', 'BACK', 'SCAN_START', 'SCAN_COMPLETE']);
+      expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE']);
     });
 
     test('Wi-Fi dropping during the voxel upload keeps the scanner open until the retry saves them', async ({ page, api }) => {

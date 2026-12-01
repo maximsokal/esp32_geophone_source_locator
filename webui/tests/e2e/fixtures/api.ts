@@ -88,7 +88,7 @@ export class DeviceApi {
         }
         if (request.method() === 'GET' && url.pathname === '/api/localization/runs' &&
             url.searchParams.get('object_id') === this.status.workflow?.object_id &&
-            url.searchParams.get('session_id') === this.status.workflow?.session_id) {
+            (url.searchParams.get('session_id') === this.status.workflow?.session_id || url.searchParams.get('session_id') === 'staging')) {
           if (url.searchParams.get('search_volume') === '1') {
             await route.fulfill({ json: {
               ok: true, object_id: url.searchParams.get('object_id'), session_id: url.searchParams.get('session_id'),
@@ -105,6 +105,12 @@ export class DeviceApi {
           return;
         }
         if (request.method() === 'POST' && url.pathname === '/api/control') {
+          if (url.searchParams.get('scan') === 'info' || url.searchParams.get('scan') === 'load') {
+            if (url.searchParams.get('scan') === 'load') this.expectedHttpErrors.add(url.pathname);
+            await route.fulfill({status:url.searchParams.get('scan')==='load'?404:200,
+              json:{ok:false,error:'ESP_ERR_NOT_FOUND'}});
+            return;
+          }
           const body = request.postDataJSON() as Record<string, unknown>;
           const workflow = this.status.workflow!;
           if (body.action === 'workflow_command' && body.generation === workflow.generation &&

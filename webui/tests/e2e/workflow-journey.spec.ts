@@ -39,12 +39,24 @@ for (const locale of ['en', 'uk'] as const) {
           const query = new URL(route.request().url()).searchParams;
           if (query.has('scan')) {
             expect(query.get('object_id')).toBe(workflow.object_id);
-            expect(query.get('session_id')).toBe('staging');
             const kind = query.get('kind') ?? 'scan';
+            const action = query.get('scan');
+            if(action==='save'||action==='delete') expect(query.get('session_id')).toBe('staging');
+            else expect(['staging',workflow.session_id]).toContain(query.get('session_id'));
             if (query.get('scan') === 'info') {
               await route.fulfill({ json: scanBytes === null || kind !== 'scan'
                 ? { ok: false, error: 'ESP_ERR_NOT_FOUND' }
                 : { ok: true, bytes: scanBytes.length, id: createScanIdentity(scanBytes).frameId } });
+            } else if (query.get('scan') === 'load') {
+              const stored = kind === 'scan' ? scanBytes : kind === 'occupancy' ? occupancyBytes : null;
+              if (stored === null) {
+                api.expectedHttpErrors.add('/api/control');
+                await route.fulfill({status:404,json:{ok:false,error:'ESP_ERR_NOT_FOUND'}});
+              } else {
+                await route.fulfill({contentType:'application/octet-stream',body:Buffer.from(stored)});
+              }
+            } else if (query.get('scan') === 'delete' && kind === 'tags') {
+              await route.fulfill({json:{ok:true,action:'tags'}});
             } else {
               expect(query.get('scan')).toBe('save');
               const bytes = route.request().postDataBuffer()!;
@@ -60,7 +72,7 @@ for (const locale of ['en', 'uk'] as const) {
                 occupancyBytes = new Uint8Array(bytes);
                 occupancyScanId = query.get('scan_id');
               }
-              await route.fulfill({ json: { ok: true } });
+              await route.fulfill({ json: { ok: true, ...(kind==='scan'&&scanBytes!==null?{id:createScanIdentity(scanBytes).frameId}:{}) } });
             }
             return;
           }
@@ -151,11 +163,8 @@ for (const locale of ['en', 'uk'] as const) {
         await expect(page.locator('[data-command="SCAN_SKIP"]')).toBeVisible();
         if (scan) {
           await page.locator('[data-command="SCAN_START"]').click();
-          await expect(page.getByRole('heading', { name: t['scan.search_volume_title'], exact: true })).toBeVisible();
-          const start = page.getByRole('button', { name: t['xr.start_scan'], exact: true });
-          await expect(start).toBeEnabled();
+          await expect(page.locator('.xr-finish-button')).toBeEnabled();
           await scenarioScreenshot(page, `${locale}-primary-scanner-ready`);
-          await start.click();
           await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
           await driveJourneyXr(page);
           await scenarioScreenshot(page, `${locale}-primary-scanner-running`);

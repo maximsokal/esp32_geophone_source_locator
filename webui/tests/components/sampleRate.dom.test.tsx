@@ -106,8 +106,9 @@ describe('objects recording card sample rate', () => {
   });
 });
 
-// STOPPED loads the material settings of the object; the other steps here make no HTTP request.
+// STOPPED also loads search-volume metadata for the selected session.
 function modelStoppedSettings() {
+  respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000001&search_volume=1', {search_volume:null});
   respondJson('/api/localization/runs?job=settings&object_id=OBJ_0001', {
     ok: true, settings: null, presets: [],
     standard_processing: {

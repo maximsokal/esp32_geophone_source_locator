@@ -1,10 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   base: './',
   plugins: [react()],
   test: {
+    // The DOM suite and browser drivers each have a dedicated runner.
+    exclude: [...configDefaults.exclude, 'tests/components/**', 'tests/**/*.spec.ts', 'tests/visual-tools.test.mjs'],
     /*
      * Near-limit scan fixtures, 100-cycle lifecycle soaks and Worker round trips
      * exceed the 5 s default when the whole suite runs on a loaded machine.

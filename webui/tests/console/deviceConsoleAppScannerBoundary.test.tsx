@@ -390,12 +390,13 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     const statusBeforeScanner = objectsBeforeScanner.props.status;
     const storeBeforeScanner = objectsBeforeScanner.props.store;
     const sessionsBeforeScanner = objectsBeforeScanner.props.sessions;
+    const attemptsBeforeOpening = scannerModule.attempts;
     await act(async () => {
       objectsBeforeScanner.props.onOpenScanner('OBJ_0001', 'S000001');
       await settleReact();
     });
 
-    expect(scannerModule.attempts).toBe(1);
+    expect(scannerModule.attempts).toBe(attemptsBeforeOpening + 1);
     expect(renderer.root.findByProps({ className: 'scanner-feature-shell' })).toBeDefined();
     expect(renderer.root.findByProps({ className: 'console-floating-back' })).toBeDefined();
     expect(renderer.root.findAllByProps({ role: 'status' }).some((node) => textOf(node).includes('SD'))).toBe(true);
@@ -418,7 +419,7 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
         await settleReact();
       });
     }
-    expect(scannerModule.attempts).toBe(SCANNER_MAX_IN_PLACE_RETRIES + 1);
+    expect(scannerModule.attempts).toBe(attemptsBeforeOpening + SCANNER_MAX_IN_PLACE_RETRIES + 1);
     expect(renderer.root.findByProps({ role: 'alert' })).toBeDefined();
     expect(renderer.root.findAllByType('button').some((button) => textOf(button) === translate('en', 'seismic.retry'))).toBe(false);
     expect(findButton(renderer, 'Reload page')).toBeDefined();
@@ -447,13 +448,13 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
       objectsAfterBack.props.onOpenScanner('OBJ_0001', 'S000001');
       await settleReact();
     });
-    expect(scannerModule.attempts).toBe(SCANNER_MAX_IN_PLACE_RETRIES + 2);
+    expect(scannerModule.attempts).toBe(attemptsBeforeOpening + SCANNER_MAX_IN_PLACE_RETRIES + 2);
     scannerModule.mode = 'success';
     await act(async () => {
       findButton(renderer, translate('en', 'seismic.retry')).props.onClick();
       await settleReact();
     });
-    expect(scannerModule.attempts).toBe(SCANNER_MAX_IN_PLACE_RETRIES + 3);
+    expect(scannerModule.attempts).toBe(attemptsBeforeOpening + SCANNER_MAX_IN_PLACE_RETRIES + 3);
     expect(renderer.root.findByProps({ 'data-testid': 'mocked-scanner' })).toBeDefined();
     expect(browser.timers.size).toBe(1);
   });

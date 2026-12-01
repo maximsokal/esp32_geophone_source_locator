@@ -16,6 +16,8 @@ import { fuseTagObservations, type TagObservation } from '../../src/xr/fiducial/
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { previewContinuationRegistration, registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
+import { continuationGate } from '../../src/xr/continuationOutcome';
+import { createScanIdentity } from '../../src/xr/scanIdentity';
 
 /*
  * Replay of the real phone-lab run 2026-11-22 12:41 (OBJ_0001): the first scan A, saved with its tag layout, and the Continue B that the phone could not
@@ -183,6 +185,25 @@ describe.skipIf(!existsSync(SAVES))('the real cloud of scan A merged through the
 const LAB_RUNS = resolve(__dirname, '../../../logs/phone-lab');
 const PHYSICAL_224122 = resolve(LAB_RUNS, '2026-11-30_224122/saves');
 const PHYSICAL_121000 = resolve(LAB_RUNS, '2026-12-01_121000/saves');
+const PHYSICAL_165351 = resolve(LAB_RUNS, '2026-11-30_165351/saves');
+it.skipIf(!existsSync(PHYSICAL_165351))('replays the 165351 collinear rejection at the real Continue entry', () => {
+  const read = (name:string) => new Uint8Array(readFileSync(resolve(PHYSICAL_165351,name)));
+  const scan=read('2026-11-30T14-55-27-549Z_scan_51239.bin');
+  const base=decodeScanArtifact(scan);
+  const rejected=decodeScanArtifact(read('2026-11-30T14-55-58-520Z_continuation_b_rejected_34672.bin'));
+  const final=read('2026-11-30T14-56-48-708Z_scan_89027.bin');
+  const initialTags=decodeTagPositions(new TextDecoder().decode(read('2026-11-30T14-55-27-860Z_tags_866.bin')));
+  const finalTags=decodeTagPositions(new TextDecoder().decode(read('2026-11-30T14-56-49-038Z_tags_620.bin')));
+  const first=JSON.parse(new TextDecoder().decode(read('2026-11-30T14-55-58-525Z_continuation_seed_json_374.bin')));
+  const later=JSON.parse(new TextDecoder().decode(read('2026-11-30T14-56-48-326Z_continuation_seed_json_1883.bin')));
+  expect(initialTags).toMatchObject({scan_frame_id:createScanIdentity(scan).frameId,nodes:Array(5).fill(expect.any(Object))});
+  expect(finalTags).toMatchObject({scan_frame_id:createScanIdentity(final).frameId,nodes:Array(3).fill(expect.any(Object))});
+  expect(base.pointCount).toBe(614);
+  expect(rejected.pointCount).toBeGreaterThan(0);
+  expect(decodeScanArtifact(final).pointCount).toBeGreaterThan(base.pointCount);
+  expect(continuationGate(first.seed,first.relock)).toMatchObject({ok:false,code:'collinear'});
+  expect(later).toMatchObject({state:'success',relock:{supportTagIds:[0,1,2]},diagnostics:{inliers:144}});
+});
 it.skipIf(!existsSync(PHYSICAL_121000))('replays the accepted 121000 physical clouds and recorded seed',()=>{
   const files=readdirSync(PHYSICAL_121000).sort();
   const read=(kind:string)=>new Uint8Array(readFileSync(resolve(PHYSICAL_121000,files.find(name=>name.includes(kind))!)));

@@ -1,10 +1,12 @@
 import { test, expect, catalog } from './fixtures/device';
+import { installJourneyXr } from './fixtures/xr-session';
 
 for (const locale of ['en', 'uk'] as const) {
   test.describe(locale, () => {
     test.use({ appLocale: locale });
     test('five sections and scanner return through real controls', async ({ page, api }) => {
       const t = catalog[locale];
+      await installJourneyXr(page);
       await page.goto('/');
       const nav = page.getByRole('navigation');
       await expect(nav.getByRole('button', { name: t['workflow.nav'], exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -33,7 +35,7 @@ for (const locale of ['en', 'uk'] as const) {
         });
       }
       await page.getByRole('button', { name: t['workflow.action.scan_start'], exact: true }).click();
-      await expect(page.getByRole('heading', { name: t['scan.search_volume_title'], exact: true })).toBeVisible();
+      await expect(page.locator('.scanner-feature-shell .xr-finish-button')).toBeEnabled();
       const path = test.info().outputPath(`${locale}-scanner.png`);
       await page.screenshot({ path, fullPage: true });
       await test.info().attach('scanner', { path, contentType: 'image/png' });

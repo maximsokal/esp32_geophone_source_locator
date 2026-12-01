@@ -41,6 +41,10 @@ export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { u
   api.overrides.set('GET /api/localization/runs', async route => {
     await route.fulfill({ json: { geometry: { available: true, pods: PODS }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] } });
   });
+  api.overrides.set('GET /api/seismic/session', async route => {
+    api.expectedHttpErrors.add('/api/seismic/session');
+    await route.fulfill({status:404,json:{ok:false,error:'ESP_ERR_NOT_FOUND'}});
+  });
   api.overrides.set('POST /api/control', async route => {
     const query = new URL(route.request().url()).searchParams;
     if (!query.has('scan')) { await route.fallback(); return; }
@@ -57,7 +61,10 @@ export function installSavedScan(api: DeviceApi, withTags: boolean, relock?: { u
       if (kind === 'tags' && relock && 'beforeLoad' in relock) await relock.beforeLoad?.();
       const body = kind === 'scan' ? nodeBuffer.from(scan) : kind === 'registration' ? nodeBuffer.from(registrationText)
         : kind === 'tags' && tags !== null ? nodeBuffer.from(tags) : null;
-      if (body === null) await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
+      if (body === null) {
+        api.expectedHttpErrors.add('/api/control');
+        await route.fulfill({ status: 404, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
+      }
       else await route.fulfill({ status: 200, contentType: 'application/octet-stream', body });
       return;
     }
