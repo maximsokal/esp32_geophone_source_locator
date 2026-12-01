@@ -15,8 +15,6 @@ test.beforeEach(async ({ page, api }) => {
   api.overrides.set('GET /stress/xr-mobile-stress.html', route => route.continue());
   api.overrides.set('GET /stress/xr-structural-stress.html', route => route.continue());
   await page.addInitScript(installGraphicsProbe);
-  // Exercise the TSDF reconstruction + meshoptimizer display-copy worker path; production defaults to 'surface-nets'.
-  await page.addInitScript(() => localStorage.setItem('geolocator.finalMesh', 'tsdf'));
 });
 
 test.afterEach(async ({ page, browser }, info) => {
@@ -30,6 +28,7 @@ test.afterEach(async ({ page, browser }, info) => {
 for (const locale of ['en', 'uk'] as const) test.describe(locale, () => {
   test.use({ appLocale: locale });
   test('recorded scan renders all layers, emitted mesh Workers, camera presets and resize', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('geolocator.finalMesh', 'tsdf'));
     await open(page);
     for (const mode of ['quality', 'surface', 'volume', 'mesh']) {
       await page.locator(`#mode-${mode}`).click();
@@ -152,6 +151,7 @@ for (const locale of ['en', 'uk'] as const) test.describe(`camera strip ${locale
 
 /* Issue #43: hiding and showing the Mesh layer must not reconstruct the same scan again (the phone run showed SCAN_TSDF_READY twice). */
 test('switching Mesh -> Search volume -> Mesh -> Quality -> Search volume -> Surface -> Mesh reconstructs the TSDF exactly once', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('geolocator.finalMesh', 'tsdf'));
   await open(page);
   const reconstructs = async () => (await journal(page)).workers.reduce((sum, worker) => sum + worker.requests.filter(type => type === 'reconstruct').length, 0);
   await page.locator('#mode-mesh').click();

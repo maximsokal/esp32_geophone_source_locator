@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { findSpatialFragmentPair, mergeSpatialFragments } from '../../src/xr/spatialFragmentMerge';
-import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
+import { preservesGrids, registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
 import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
 import type { Matrix3 } from '../../src/xr/fiducial/rigidRegistration';
 import type { UnverifiedSpatialFragment } from '../../src/xr/continuationDraft';
@@ -83,4 +83,18 @@ it.each(['se3','gravity-yaw'] as const)('exports an off-grid %s merge without ce
     maximumDistance=Math.max(maximumDistance,Math.min(...groundTruth.map(expected=>actual.distanceTo(expected))));
   }
   expect(maximumDistance).toBeLessThan(1e-5);
+});
+
+it('preservesGrids accepts only quarter-turn yaw and integral voxel shifts across both TSDF and occupancy lattices', () => {
+  const bytes = Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url)));
+  const snapshot = { ...decodeScanArtifact(bytes), voxelSizeMeters: 0.04, occupancyFineVoxelSizeMeters: 0.12 };
+  for (const deg of [0, 90, 180, 270, 360]) {
+    expect(preservesGrids(snapshot, { yaw: deg * Math.PI / 180, tx: -0.24, ty: 0.12, tz: -0.36 })).toBe(true);
+  }
+  for (const deg of [1, 15, 30, 45]) {
+    expect(preservesGrids(snapshot, { yaw: deg * Math.PI / 180, tx: 0, ty: 0, tz: 0 })).toBe(false);
+  }
+  // Half-voxel shift on occupancy (0.06 m) or TSDF (0.02 m) must not certify remapped cells.
+  expect(preservesGrids(snapshot, { yaw: 0, tx: 0.06, ty: 0, tz: 0 })).toBe(false);
+  expect(preservesGrids(snapshot, { yaw: 0, tx: 0, ty: -0.02, tz: 0 })).toBe(false);
 });

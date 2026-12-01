@@ -6,7 +6,7 @@ import { evaluateSpatialRelocalization, spatialFusionFromBase } from './fiducial
 import { rotationMatrix } from './fiducial/tagOrientation';
 import { multiplyMat4 } from './projectionMath';
 import { decodeScanArtifact, encodeScanArtifact, MAX_SCAN_ARTIFACT_BYTES } from './scanArtifact';
-import type { RigidTransform } from './scanContinuation';
+import { preservesGrids } from './scanContinuation';
 import { validRigidMatrix } from './xrSpatialPose';
 
 const identity = Array.from(rotationMatrix([1,0,0,0,1,0,0,0,1]));
@@ -81,15 +81,6 @@ export async function mergeSpatialFragments(
     reason:'compatible-merge',capturedAtMs:Date.now(),tags:base.tags,members,...(surfaceOnly?{surfaceOnly:true as const}:{}),
     alignment:{matrix:Array.from(rootFromExtension),
       rmsMm:fit.rmsMm,support:fit.support,mode:fit.mode,against:base.id,from:extension.id}};
-}
-
-/** A signed axis permutation and integral shifts preserve lattice cells without interpolation. */
-function preservesGrids(snapshot: ScanPointCloudSnapshot, {yaw,tx,ty,tz}: RigidTransform): boolean {
-  const quarterTurn=yaw/(Math.PI/2);
-  if (Math.abs(quarterTurn-Math.round(quarterTurn))>1e-6) return false;
-  const spacings=[snapshot.voxelSizeMeters,snapshot.occupancyFineVoxelSizeMeters??snapshot.occupancyVoxelSizeMeters];
-  return spacings.every(spacing=>spacing>0&&[tx,ty,tz].every(value=>
-    Math.abs(value-Math.round(value/spacing)*spacing)<=1e-6));
 }
 
 /** Convert Z-up project coordinates through the Y-up WebXR transform and back. */

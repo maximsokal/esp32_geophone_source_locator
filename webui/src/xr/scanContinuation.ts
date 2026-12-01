@@ -1357,8 +1357,11 @@ function mergeOccupancy(
     { positions: extensionOccupied, views: extension.occupiedSurfaceHitViews },
   ], voxel);
   const free = positionsMap(base.freeAirPositions, voxel);
-  for (const [key, point] of positionsMap(transformPositions(extension.freeAirPositions, transform), voxel)) {
-    if (!occupied.has(key)) free.set(key, point);
+  // Only grid-preserving transforms (quarter-turn yaw + integral voxel shifts) certify remapped free-space cells.
+  if (preservesGrids(base, transform)) {
+    for (const [key, point] of positionsMap(transformPositions(extension.freeAirPositions, transform), voxel)) {
+      if (!occupied.has(key)) free.set(key, point);
+    }
   }
   for (const key of occupied.keys()) free.delete(key);
   const unknown = enumerateUnknownCandidatePositions(
@@ -1373,6 +1376,15 @@ function mergeOccupancy(
     unknownCandidatePositions: unknown.unknownCandidatePositions,
     occupancyVoxelSizeMeters: unknown.occupancyVoxelSizeMeters,
   };
+}
+
+/** A signed axis permutation and integral shifts preserve lattice cells without interpolation. */
+export function preservesGrids(snapshot: ScanPointCloudSnapshot, { yaw, tx, ty, tz }: RigidTransform): boolean {
+  const quarterTurn = yaw / (Math.PI / 2);
+  if (Math.abs(quarterTurn - Math.round(quarterTurn)) > 1e-6) return false;
+  const spacings = [snapshot.voxelSizeMeters, snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters];
+  return spacings.every((spacing) => spacing > 0 && [tx, ty, tz].every((value) =>
+    Math.abs(value - Math.round(value / spacing) * spacing) <= 1e-6));
 }
 
 function mergeTsdf(

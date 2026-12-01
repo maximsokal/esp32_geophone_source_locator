@@ -110,3 +110,38 @@ it('composes 100 independently fitted epoch transforms in the correct order', ()
   console.info('rigid-chain-rmse-metres', { '10': errors[0], '50': errors[1], '100': errors[2] });
   expect(Math.max(...errors)).toBeLessThan(1e-9);
 });
+
+it('separates numerical algorithm error from observation noise across 10/50/100 Float32/outlier/near-degenerate relocalizations', () => {
+  let seed = 918273;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * 2 - 1;
+  const f32 = (p: XYZ): XYZ => [Math.fround(p[0]), Math.fround(p[1]), Math.fround(p[2])];
+  const base: XYZ[] = [[0, 0, 0], [1.5, .2, .03], [.4, 1.8, -.02], [-.9, .7, .05]];
+  let maxOracleDiff = 0;
+  let maxObsRmse = 0;
+  let previous = base;
+  for (let step = 1; step <= 100; step += 1) {
+    const nearDegenerate = step % 17 === 0;
+    const pose = new Matrix4().makeRotationAxis(new Vector3(.3, 1, .2).normalize(), step * .07)
+      .setPosition(Math.sin(step * .1), Math.cos(step * .1) * .5, step * .01);
+    const cleanNext = (nearDegenerate ? [[0, 0, 0], [1, 0, 0], [.5, .035, 0], [-.5, .035, 0]] as XYZ[] : previous)
+      .map(p => point(pose, p));
+    const noisyPairs: Pair[] = (nearDegenerate ? [[0, 0, 0], [1, 0, 0], [.5, .035, 0], [-.5, .035, 0]] as XYZ[] : previous)
+      .map((p, idx) => ({
+        sensor: f32(p),
+        scan: f32([
+          cleanNext[idx][0] + random() * .002 + (step % 10 === 0 && idx === 3 ? .015 : 0),
+          cleanNext[idx][1] + random() * .002,
+          cleanNext[idx][2] + random() * .002,
+        ]),
+      }));
+    const inliers = step % 10 === 0 ? noisyPairs.slice(0, 3) : noisyPairs;
+    const fit = production(inliers);
+    const oracle = horn(inliers);
+    maxOracleDiff = Math.max(maxOracleDiff, ...fit.elements.map((v, i) => Math.abs(v - oracle.elements[i])));
+    maxObsRmse = Math.max(maxObsRmse, rmse(fit, inliers));
+    previous = cleanNext;
+  }
+  console.info('rigid-noisy-f32-oracle', { steps: 100, maxOracleDiff, maxObsRmse });
+  expect(maxOracleDiff).toBeLessThan(1e-5);
+  expect(maxObsRmse).toBeLessThan(0.01);
+});

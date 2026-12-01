@@ -40,7 +40,10 @@ interface CanvasStats { width: number; height: number; lit: number; luma: number
 async function canvasStats(page: Page): Promise<CanvasStats> {
   const canvas = page.locator('.scan-webgl-canvas canvas').first();
   await expect(canvas).toBeVisible();
+  // Hide HTML HUD overlays during screenshot so pixel stats measure only the 3D WebGL canvas.
+  const style = await page.addStyleTag({ content: '.scan-mode-overlay, .scan-voxel-overlay, .scan-camera-hud, .scan-bounds-pill, .scan-camera-strip { visibility: hidden !important; }' });
   const shot = (await canvas.screenshot()).toString('base64');
+  await style.evaluate((node) => node.remove());
   return page.evaluate(async (base64) => {
     const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
     const bitmap = await createImageBitmap(blob);
