@@ -1,0 +1,15 @@
+# Stage 5.5.17.4.5.3 — restore missing socket housing dependency
+
+Baseline c696987243974ec73793f59cbaf681b17a3b317e. The shared obstacle importer in generate_remote_sensor_approaches.py required REMOTE_side_exit_socket_housings_candidate.step (Git blob a932ef959dd4ec28e8474efb8c55920c6d6b3471). It was not present in main; GitHub returned 404 for that blob. Earlier reports remain historical evidence, not a self-contained checkout. The original archive could not be retrieved in this session.
+
+Reconstructed the six socket housings using the published geometry and pin layout of generate_remote_terminal_placement.py (e20541beffe5781eb2005e6af7cace1249ce2315) and generate_remote_socket_housing.py (88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160), preserving six bases, six caps and twelve lock pins. CadQuery 2.8.0 / OpenCascade: 24 valid solids, total volume 1250.6718276178935 mm3 before export, matching the Stage 5.5.17.4.4 report. Default STEP was 3463198 bytes. The compact native export disables p-curves (documented option), 1333810 bytes. Imported volume 1250.6718276178922 mm3; all 24 bounds matched at 1e-5 mm; individual native common-volume comparisons matched both original reconstructed and imported volumes within 1e-5 mm3. No assertion of identity to the unavailable historical STEP bytes or vendor/physical qualification. New blob 65b0bc9d9ba54445838a83bacb52395f2f7b2491 matches the locally checked compact export byte for byte. Individual comparison records are in remote_socket_housing_reconstruction_native_report.json.
+
+Only the missing dependency binding changed in generate_remote_sensor_approaches.py; the other ten pinned STEP paths and blob IDs were verified in the main tree. Its downstream consumers (sensor U and grid approach searches, bundle verifier, clamp screen) now have a complete set of pinned model paths. No route regeneration or new route acceptance is claimed. The existing partial reports retain their old archive provenance.
+
+Recheck in the KiCad project directory with CadQuery 2.8.0:
+
+```sh
+python verify_remote_housing_reconstruction.py
+```
+
+The new verifier checks the exact published reconstructed blob, native solid count, total volume, bounds and individual common volumes against housing geometry rebuilt by the published generators. Four focused isolated tests passed (3.783 s) using locally transcribed source geometry: valid geometry, changed bytes, omitted expected body, displaced expected body. The verifier source blob matches the tested source. The full-checkout expected_parts CLI and all downstream route searches were not executed in this environment. Existing route and clamp reports remain partial; four BMI approaches, all 26 component-side complete wires, actual D11/D12 continuity, strain relief and full assembly verification remain unresolved. No PCB, electrical topology or active spatial preview changed. Native grill skills unavailable; manual source and documentation review. CAD export docs: https://cadquery.readthedocs.io/en/latest/importexport.html . Do not fabricate or energize.

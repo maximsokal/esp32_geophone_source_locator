@@ -88,7 +88,7 @@ PRIOR_MODELS={
 'REMOTE_36_terminal_metal_candidate.step':'8466d6db6f61344a860b321b762c3f43e91224ff',
 'REMOTE_36_terminal_copper_candidate.step':'011872f3deae0bc25254e95657a1ccfac437ba01',
 'REMOTE_36_terminal_insulation_candidate.step':'70e13ebe9871da64f1c53c7959b8b95fc878011a',
-'REMOTE_side_exit_socket_housings_candidate.step':'a932ef959dd4ec28e8474efb8c55920c6d6b3471',
+'REMOTE_side_exit_socket_housings_reconstructed_candidate.step':'65b0bc9d9ba54445838a83bacb52395f2f7b2491',
 'REMOTE_outer_JX1_drop_metal_candidate.step':'ac5e02f4c31b68b0eb254b92878146fbc4bc38e2',
 'REMOTE_outer_JX1_drop_copper_candidate.step':'4bc8685e247dd9abd2bf965726754e2b8cc6dc3f',
 'REMOTE_outer_JX1_drop_insulation_candidate.step':'c01e8c5ea839dc23c6e73c9dd96f1bf2f0a387e6',
