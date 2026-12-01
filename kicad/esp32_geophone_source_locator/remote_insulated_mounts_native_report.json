@@ -1,0 +1,579 @@
+{
+  "pairCount": 1485,
+  "positiveVolumeHits": [],
+  "driverHits": [],
+  "screwMotionHits": [],
+  "driverCount": 18,
+  "contacts": {
+    "lowerSeatContact": [
+      {
+        "name": "XIAO_lower_0",
+        "nominalSeatAreaMm2": 0.17000000000002652
+      },
+      {
+        "name": "XIAO_lower_1",
+        "nominalSeatAreaMm2": 0.16000000000002515
+      }
+    ],
+    "D7_RX_dielectricDistanceMm": 0.42850000000000144,
+    "D7_RX_metalDistanceMm": 0.9649999999999999,
+    "remainingConservativeCopperCandidates": [],
+    "sourceBroadPhase": [
+      {
+        "tag": "MAIN",
+        "sha": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+        "counts": {
+          "pads": 69,
+          "tracks": 368,
+          "vias": 41
+        },
+        "custom": 0,
+        "unknown": 0,
+        "zones": 2,
+        "arcs": 0,
+        "metalEnvelopeMinMm": 11.254471,
+        "nearest": [
+          "MAIN:segment54",
+          "indicator_rear_L"
+        ],
+        "unclippedNearPairs": 0,
+        "clippedNearPairs": 0
+      },
+      {
+        "tag": "IND",
+        "sha": "61582017d6837fbe895e65b1b32f67124f0d6cca",
+        "counts": {
+          "pads": 21,
+          "tracks": 161,
+          "vias": 1
+        },
+        "custom": 0,
+        "unknown": 0,
+        "zones": 0,
+        "arcs": 0,
+        "metalEnvelopeMinMm": 2.683696,
+        "nearest": [
+          "IND:D2.1:1",
+          "indicator_lower_L"
+        ],
+        "unclippedNearPairs": 0,
+        "clippedNearPairs": 0
+      },
+      {
+        "tag": "XIAO",
+        "sha": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+        "counts": {
+          "pads": 358,
+          "tracks": 430,
+          "vias": 281
+        },
+        "custom": 4,
+        "unknown": 0,
+        "zones": 12,
+        "arcs": 3,
+        "metalEnvelopeMinMm": 0.965,
+        "nearest": [
+          "XIAO:U9.8:108",
+          "XIAO_lower_0"
+        ],
+        "unclippedNearPairs": 3,
+        "clippedNearPairs": 0
+      },
+      {
+        "tag": "BMI160",
+        "sha": "24757ef782272b4bffaf55332e0014115e672eda",
+        "approximatePadSolids": 12,
+        "metalEnvelopeMinMm": 4.6,
+        "nearest": [
+          "BMI160:pad_row_A_1",
+          "BMI_lower_0"
+        ],
+        "nearPairs": 0
+      },
+      {
+        "tag": "BMP280",
+        "sha": "f9ab71d85c9ac55f036551ea5eacaef27e066c7e",
+        "approximatePadSolids": 128,
+        "metalEnvelopeMinMm": 1.32,
+        "nearest": [
+          "BMP280:pad_ring_1_0",
+          "BMP_lower_0"
+        ],
+        "nearPairs": 0
+      }
+    ]
+  },
+  "models": [
+    {
+      "path": "3dmodels/mechanical/REMOTE_case_insulated_mounts_candidate.step",
+      "solids": 1,
+      "sha": "ea1bc8467eb7a54537bb99c7b83159cf5514db77",
+      "volumeDifferenceMm3": 1.4551915228366852e-11
+    },
+    {
+      "path": "3dmodels/mechanical/REMOTE_dielectric_brackets_candidate.step",
+      "solids": 18,
+      "sha": "91fb75849100acd45d6760ca7b1915a8b8b74f26",
+      "volumeDifferenceMm3": 2.8421709430404007e-13
+    },
+    {
+      "path": "3dmodels/mechanical/REMOTE_isolated_M2_inserts_candidate.step",
+      "solids": 18,
+      "sha": "5ec5e6ed2d6df300d2e7f5410d0388d4c3733d05",
+      "volumeDifferenceMm3": 8.72546479513403e-12
+    },
+    {
+      "path": "3dmodels/mechanical/REMOTE_M2_hex_socket_fasteners_candidate.step",
+      "solids": 18,
+      "sha": "d4da2c75176c5cf015b08fdbcec686c5341f974b",
+      "volumeDifferenceMm3": 1.0459189070388675e-11
+    }
+  ],
+  "cadGate": {
+    "status": "native_geometry_screen_pass_not_release",
+    "placements": 4,
+    "validImports": 4,
+    "nativePairChecks": 6,
+    "nativeInternalPairChecks": 0,
+    "errors": [],
+    "positiveVolumeIntersections": [],
+    "internalPositiveVolumeIntersections": [],
+    "limitations": [
+      "No automatic exemptions for intentional mating overlap",
+      "Inter- and intra-placement collision screen; physical tolerances and connectedness require separate review",
+      "Solid indices are zero-based within imported STEP placement",
+      "Bounding-box overlap threshold 1e-7 mm and common-volume threshold 1e-6 mm3",
+      "Manifest XYZ rotations applied sequentially; verify against actual KiCad rendering",
+      "No ERC, DRC, mechanical strength, tool or physical assembly approval"
+    ]
+  },
+  "status": "candidate_release_blocked",
+  "mounts": [
+    {
+      "name": "XIAO_lower_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "XIAO_lower_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851324,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMI_lower_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMI_lower_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851324,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMP_lower_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851324,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMP_lower_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513245,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "XIAO_upper_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513223,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "XIAO_upper_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513223,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMI_upper_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513223,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMI_upper_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851322,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMP_upper_0",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851322,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "BMP_upper_1",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851322,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_lower_L",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_lower_R",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_upper_L",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_upper_R",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.288688635851325,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_rear_L",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513245,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    },
+    {
+      "name": "indicator_rear_R",
+      "radialPocketWallMm": 0.45,
+      "backWallMm": 0.3,
+      "insertDepthMm": 2,
+      "pocketDepthMm": 2.1,
+      "nominalTipOvertravelMm": 0.1,
+      "hexAcrossFlatsMm": 1.55,
+      "hexDepthMm": 1.1,
+      "hexVolumeMm3": 2.2886886358513245,
+      "insertPilotMm": 1.6,
+      "thread": "M2x0.4 through, nominal envelope only"
+    }
+  ],
+  "baselineMotion": {
+    "moduleMotion": [
+      {
+        "moving": "XIAO",
+        "hits": []
+      },
+      {
+        "moving": "BMI",
+        "hits": []
+      },
+      {
+        "moving": "BMP",
+        "hits": []
+      },
+      {
+        "moving": "indicator_PCB",
+        "hits": []
+      }
+    ],
+    "bracketMotion": [
+      {
+        "name": "XIAO_upper_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "XIAO_upper_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMI_upper_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMI_upper_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMP_upper_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMP_upper_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_upper_L",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_upper_R",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "XIAO_lower_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "XIAO_lower_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMI_lower_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMI_lower_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMP_lower_0",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "BMP_lower_1",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_lower_L",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_lower_R",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_rear_L",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      },
+      {
+        "name": "indicator_rear_R",
+        "caseSweepCommonMm3": 0.0,
+        "hits": []
+      }
+    ],
+    "screwMotion": [
+      {
+        "name": "XIAO_lower_0",
+        "hits": []
+      },
+      {
+        "name": "XIAO_lower_1",
+        "hits": []
+      },
+      {
+        "name": "BMI_lower_0",
+        "hits": []
+      },
+      {
+        "name": "BMI_lower_1",
+        "hits": []
+      },
+      {
+        "name": "BMP_lower_0",
+        "hits": []
+      },
+      {
+        "name": "BMP_lower_1",
+        "hits": []
+      },
+      {
+        "name": "XIAO_upper_0",
+        "hits": []
+      },
+      {
+        "name": "XIAO_upper_1",
+        "hits": []
+      },
+      {
+        "name": "BMI_upper_0",
+        "hits": []
+      },
+      {
+        "name": "BMI_upper_1",
+        "hits": []
+      },
+      {
+        "name": "BMP_upper_0",
+        "hits": []
+      },
+      {
+        "name": "BMP_upper_1",
+        "hits": []
+      },
+      {
+        "name": "indicator_lower_L",
+        "hits": []
+      },
+      {
+        "name": "indicator_lower_R",
+        "hits": []
+      },
+      {
+        "name": "indicator_upper_L",
+        "hits": []
+      },
+      {
+        "name": "indicator_upper_R",
+        "hits": []
+      },
+      {
+        "name": "indicator_rear_L",
+        "hits": []
+      },
+      {
+        "name": "indicator_rear_R",
+        "hits": []
+      }
+    ],
+    "bareBoardSweepAfterRemovalMm3": 0.0
+  },
+  "limitations": [
+    "Nominal PEEK dielectric body and custom square brass insert; material selection, fit, strength, actual tap/thread and continuity not qualified",
+    "Source copper AABBs conservative; selected pad native check only; unmodeled zones, arcs, solder, actual module geometry and full assembly remain",
+    "Do not fabricate or energize"
+  ]
+}
