@@ -1,0 +1,1706 @@
+{
+  "baselineCommit": "7cfd1bd9a6137bc8c2a33db466909377ae67a286",
+  "status": "partial service geometry; no release",
+  "hardwareReport": "remote_stage_5_5_16_hardware_report.json",
+  "sockets": [
+    {
+      "ref": "JX1",
+      "pins": 12,
+      "body": [
+        -23.25,
+        14.75,
+        8.5,
+        -18.21,
+        29.95,
+        14.5
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "U301",
+            "pin": "1"
+          },
+          "center": [
+            -22,
+            16,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            15.575,
+            8.5,
+            -21.575,
+            16.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "U301",
+            "pin": "2"
+          },
+          "center": [
+            -19.46,
+            16,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            15.575,
+            8.5,
+            -19.035,
+            16.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 3,
+          "target": {
+            "ref": "U301",
+            "pin": "3"
+          },
+          "center": [
+            -22,
+            18.54,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            18.115,
+            8.5,
+            -21.575,
+            18.965,
+            14.5
+          ]
+        },
+        {
+          "pin": 4,
+          "target": {
+            "ref": "U301",
+            "pin": "4"
+          },
+          "center": [
+            -19.46,
+            18.54,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            18.115,
+            8.5,
+            -19.035,
+            18.965,
+            14.5
+          ]
+        },
+        {
+          "pin": 5,
+          "target": {
+            "ref": "U301",
+            "pin": "5"
+          },
+          "center": [
+            -22,
+            21.08,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            20.654999999999998,
+            8.5,
+            -21.575,
+            21.505,
+            14.5
+          ]
+        },
+        {
+          "pin": 6,
+          "target": {
+            "ref": "U301",
+            "pin": "6"
+          },
+          "center": [
+            -19.46,
+            21.08,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            20.654999999999998,
+            8.5,
+            -19.035,
+            21.505,
+            14.5
+          ]
+        },
+        {
+          "pin": 7,
+          "target": {
+            "ref": "U301",
+            "pin": "12"
+          },
+          "center": [
+            -22,
+            23.62,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            23.195,
+            8.5,
+            -21.575,
+            24.045,
+            14.5
+          ]
+        },
+        {
+          "pin": 8,
+          "target": {
+            "ref": "U301",
+            "pin": "13"
+          },
+          "center": [
+            -19.46,
+            23.62,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            23.195,
+            8.5,
+            -19.035,
+            24.045,
+            14.5
+          ]
+        },
+        {
+          "pin": 9,
+          "target": {
+            "ref": "U301",
+            "pin": "14"
+          },
+          "center": [
+            -22,
+            26.16,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            25.735,
+            8.5,
+            -21.575,
+            26.585,
+            14.5
+          ]
+        },
+        {
+          "pin": 10,
+          "target": {
+            "ref": "U301",
+            "pin": "17"
+          },
+          "center": [
+            -19.46,
+            26.16,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            25.735,
+            8.5,
+            -19.035,
+            26.585,
+            14.5
+          ]
+        },
+        {
+          "pin": 11,
+          "target": {
+            "ref": "U301",
+            "pin": "18"
+          },
+          "center": [
+            -22,
+            28.7,
+            14.5
+          ],
+          "cavity": [
+            -22.425,
+            28.275,
+            8.5,
+            -21.575,
+            29.125,
+            14.5
+          ]
+        },
+        {
+          "pin": 12,
+          "target": {
+            "ref": "U301",
+            "pin": "26"
+          },
+          "center": [
+            -19.46,
+            28.7,
+            14.5
+          ],
+          "cavity": [
+            -19.885,
+            28.275,
+            8.5,
+            -19.035,
+            29.125,
+            14.5
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    },
+    {
+      "ref": "JG1",
+      "pins": 6,
+      "body": [
+        18.75,
+        14.75,
+        8.5,
+        21.25,
+        29.95,
+        14.5
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "U18",
+            "pin": "3V3"
+          },
+          "center": [
+            20,
+            16,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            15.575,
+            8.5,
+            20.425,
+            16.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "U18",
+            "pin": "GND"
+          },
+          "center": [
+            20,
+            18.54,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            18.115,
+            8.5,
+            20.425,
+            18.965,
+            14.5
+          ]
+        },
+        {
+          "pin": 3,
+          "target": {
+            "ref": "U18",
+            "pin": "CS"
+          },
+          "center": [
+            20,
+            21.08,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            20.654999999999998,
+            8.5,
+            20.425,
+            21.505,
+            14.5
+          ]
+        },
+        {
+          "pin": 4,
+          "target": {
+            "ref": "U18",
+            "pin": "SAO"
+          },
+          "center": [
+            20,
+            23.62,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            23.195,
+            8.5,
+            20.425,
+            24.045,
+            14.5
+          ]
+        },
+        {
+          "pin": 5,
+          "target": {
+            "ref": "U18",
+            "pin": "SCL"
+          },
+          "center": [
+            20,
+            26.16,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            25.735,
+            8.5,
+            20.425,
+            26.585,
+            14.5
+          ]
+        },
+        {
+          "pin": 6,
+          "target": {
+            "ref": "U18",
+            "pin": "SDA"
+          },
+          "center": [
+            20,
+            28.7,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            28.275,
+            8.5,
+            20.425,
+            29.125,
+            14.5
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    },
+    {
+      "ref": "JB1",
+      "pins": 6,
+      "body": [
+        18.75,
+        -31.25,
+        8.5,
+        21.25,
+        -16.05,
+        14.5
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "U120",
+            "pin": "VCC"
+          },
+          "center": [
+            20,
+            -30,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -30.425,
+            8.5,
+            20.425,
+            -29.575,
+            14.5
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "U120",
+            "pin": "GND"
+          },
+          "center": [
+            20,
+            -27.46,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -27.885,
+            8.5,
+            20.425,
+            -27.035,
+            14.5
+          ]
+        },
+        {
+          "pin": 3,
+          "target": {
+            "ref": "U120",
+            "pin": "CSB"
+          },
+          "center": [
+            20,
+            -24.92,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -25.345000000000002,
+            8.5,
+            20.425,
+            -24.495,
+            14.5
+          ]
+        },
+        {
+          "pin": 4,
+          "target": {
+            "ref": "U120",
+            "pin": "SDO"
+          },
+          "center": [
+            20,
+            -22.38,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -22.805,
+            8.5,
+            20.425,
+            -21.955,
+            14.5
+          ]
+        },
+        {
+          "pin": 5,
+          "target": {
+            "ref": "U120",
+            "pin": "SCL"
+          },
+          "center": [
+            20,
+            -19.84,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -20.265,
+            8.5,
+            20.425,
+            -19.415,
+            14.5
+          ]
+        },
+        {
+          "pin": 6,
+          "target": {
+            "ref": "U120",
+            "pin": "SDA"
+          },
+          "center": [
+            20,
+            -17.3,
+            14.5
+          ],
+          "cavity": [
+            19.575,
+            -17.725,
+            8.5,
+            20.425,
+            -16.875,
+            14.5
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    },
+    {
+      "ref": "JGE1",
+      "pins": 2,
+      "body": [
+        -9.25,
+        -22.25,
+        8.5,
+        -6.75,
+        -17.21,
+        14.5
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "GEO1",
+            "pin": "G+"
+          },
+          "center": [
+            -8,
+            -21,
+            14.5
+          ],
+          "cavity": [
+            -8.425,
+            -21.425,
+            8.5,
+            -7.575,
+            -20.575,
+            14.5
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "GEO1",
+            "pin": "G-"
+          },
+          "center": [
+            -8,
+            -18.46,
+            14.5
+          ],
+          "cavity": [
+            -8.425,
+            -18.885,
+            8.5,
+            -7.575,
+            -18.035,
+            14.5
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    },
+    {
+      "ref": "JL1",
+      "pins": 5,
+      "body": [
+        9.75,
+        32.75,
+        8.5,
+        22.41,
+        35.25,
+        14.5
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "U301",
+            "pin": "1"
+          },
+          "center": [
+            11,
+            34,
+            14.5
+          ],
+          "cavity": [
+            10.575,
+            33.575,
+            8.5,
+            11.425,
+            34.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "U301",
+            "pin": "2"
+          },
+          "center": [
+            13.54,
+            34,
+            14.5
+          ],
+          "cavity": [
+            13.114999999999998,
+            33.575,
+            8.5,
+            13.965,
+            34.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 3,
+          "target": {
+            "ref": "U301",
+            "pin": "3"
+          },
+          "center": [
+            16.08,
+            34,
+            14.5
+          ],
+          "cavity": [
+            15.654999999999998,
+            33.575,
+            8.5,
+            16.505,
+            34.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 4,
+          "target": {
+            "ref": "U301",
+            "pin": "4"
+          },
+          "center": [
+            18.62,
+            34,
+            14.5
+          ],
+          "cavity": [
+            18.195,
+            33.575,
+            8.5,
+            19.045,
+            34.425,
+            14.5
+          ]
+        },
+        {
+          "pin": 5,
+          "target": {
+            "ref": "U301",
+            "pin": "13"
+          },
+          "center": [
+            21.16,
+            34,
+            14.5
+          ],
+          "cavity": [
+            20.735,
+            33.575,
+            8.5,
+            21.585,
+            34.425,
+            14.5
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    },
+    {
+      "ref": "JL2",
+      "pins": 5,
+      "body": [
+        -6.33,
+        18.25,
+        25.1,
+        6.33,
+        20.75,
+        31.1
+      ],
+      "insertionMm": 6,
+      "cavitySquareMm": 0.85,
+      "wireStubMm": 1,
+      "hits": [],
+      "pinMap": [
+        {
+          "pin": 1,
+          "target": {
+            "ref": "U301",
+            "pin": "1"
+          },
+          "center": [
+            -5.08,
+            19.5,
+            31.1
+          ],
+          "cavity": [
+            -5.505,
+            19.075,
+            25.1,
+            -4.655,
+            19.925,
+            31.1
+          ]
+        },
+        {
+          "pin": 2,
+          "target": {
+            "ref": "U301",
+            "pin": "2"
+          },
+          "center": [
+            -2.54,
+            19.5,
+            31.1
+          ],
+          "cavity": [
+            -2.965,
+            19.075,
+            25.1,
+            -2.115,
+            19.925,
+            31.1
+          ]
+        },
+        {
+          "pin": 3,
+          "target": {
+            "ref": "U301",
+            "pin": "3"
+          },
+          "center": [
+            0,
+            19.5,
+            31.1
+          ],
+          "cavity": [
+            -0.425,
+            19.075,
+            25.1,
+            0.425,
+            19.925,
+            31.1
+          ]
+        },
+        {
+          "pin": 4,
+          "target": {
+            "ref": "U301",
+            "pin": "4"
+          },
+          "center": [
+            2.54,
+            19.5,
+            31.1
+          ],
+          "cavity": [
+            2.115,
+            19.075,
+            25.1,
+            2.965,
+            19.925,
+            31.1
+          ]
+        },
+        {
+          "pin": 5,
+          "target": {
+            "ref": "U301",
+            "pin": "13"
+          },
+          "center": [
+            5.08,
+            19.5,
+            31.1
+          ],
+          "cavity": [
+            4.655,
+            19.075,
+            25.1,
+            5.505,
+            19.925,
+            31.1
+          ]
+        }
+      ],
+      "rendered": true,
+      "limit": "Generic dielectric housing and terminal exit stubs; female contacts, crimping and full conductor path unverified"
+    }
+  ],
+  "preview": {
+    "remote": "remote_spatial_preview_v4_candidate.kicad_pcb",
+    "full": "diploma_spatial_preview_four_remote_v3_candidate.kicad_pcb",
+    "remoteModels": 53,
+    "fullModels": 274,
+    "models": [
+      {
+        "ref": "J6",
+        "model": "3dmodels/connectors/RJ45_single_candidate.step",
+        "origin": [
+          0,
+          27.365,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R13",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R15",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -10,
+          -34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C101",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -11,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C102",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          -19,
+          -7,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C303",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C304",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          -4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "C305",
+        "model": "3dmodels/passives/C_0805_sample.step",
+        "origin": [
+          19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R25",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R26",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R27",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          0,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R120",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          4,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R121",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          -19,
+          8,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R122",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -18,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R123",
+        "model": "3dmodels/passives/R_0805_sample.step",
+        "origin": [
+          0,
+          -22,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JX1",
+        "model": "3dmodels/connectors/REMOTE_Harness_2x6_P2p54_candidate.step",
+        "origin": [
+          -22,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JG1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          16,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JB1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x6_P2p54_candidate.step",
+        "origin": [
+          20,
+          -30,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JGE1",
+        "model": "3dmodels/connectors/REMOTE_Harness_1x2_P2p54_candidate.step",
+        "origin": [
+          -8,
+          -21,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JL1",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          11,
+          34,
+          6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D2",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -12.7,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D3",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          -5.08,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D4",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          2.54,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "D5",
+        "model": "3dmodels/passives/LED_D5_candidate.step",
+        "origin": [
+          10.16,
+          32.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R9",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R10",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          26.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R11",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -13,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R12",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          2,
+          23,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "JL2",
+        "model": "3dmodels/connectors/REMOTE_Harness_5x1_P2p54_candidate.step",
+        "origin": [
+          -5.08,
+          19.5,
+          22.6
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "U301",
+        "model": "3dmodels/controllers/XIAO_nRF54L15.step",
+        "origin": [
+          -22,
+          20,
+          26.89
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "U18",
+        "model": "3dmodels/sensors/GY_BMI160.step",
+        "origin": [
+          20,
+          22,
+          24.5
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ]
+      },
+      {
+        "ref": "U120",
+        "model": "3dmodels/sensors/BMP280_GY6_candidate.step",
+        "origin": [
+          20,
+          -24,
+          25.75
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      {
+        "ref": "GEO1",
+        "model": "3dmodels/sensors/ZF24HP.step",
+        "origin": [
+          0,
+          0,
+          2
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "R14",
+        "model": "3dmodels/passives/R_Axial_025W_candidate.step",
+        "origin": [
+          -3.81,
+          0,
+          38.1
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_antenna_registered_candidate",
+        "model": "3dmodels/mechanical/REMOTE_antenna_registered_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_main_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_main_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_indicator_substrate_preview",
+        "model": "3dmodels/mechanical/REMOTE_indicator_substrate_preview.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_coax_guides_candidate",
+        "model": "3dmodels/mechanical/REMOTE_coax_guides_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_LED_lightpipes_v2_candidate",
+        "model": "3dmodels/mechanical/REMOTE_LED_lightpipes_v2_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_lid_M25_candidate",
+        "model": "3dmodels/mechanical/REMOTE_lid_M25_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_inserts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_inserts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M25_screws_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M25_screws_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_curved_harness_corridors_candidate",
+        "model": "3dmodels/mechanical/REMOTE_curved_harness_corridors_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_case_captive_nut_candidate",
+        "model": "3dmodels/mechanical/REMOTE_case_captive_nut_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_captive_nut_bosses_candidate",
+        "model": "3dmodels/mechanical/REMOTE_captive_nut_bosses_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_main_screw_stop_tabs_candidate",
+        "model": "3dmodels/mechanical/REMOTE_main_screw_stop_tabs_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_DIN562_M2_nuts_candidate",
+        "model": "3dmodels/mechanical/REMOTE_DIN562_M2_nuts_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_M2_side_fasteners_candidate",
+        "model": "3dmodels/mechanical/REMOTE_M2_side_fasteners_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_other_loose_stops_candidate",
+        "model": "3dmodels/mechanical/REMOTE_other_loose_stops_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_lower_PCB_seats_candidate",
+        "model": "3dmodels/mechanical/REMOTE_lower_PCB_seats_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_upper_module_seats_candidate",
+        "model": "3dmodels/mechanical/REMOTE_upper_module_seats_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_female_socket_housings_candidate",
+        "model": "3dmodels/mechanical/REMOTE_female_socket_housings_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "ref": "REMOTE_terminal_wire_stubs_candidate",
+        "model": "3dmodels/mechanical/REMOTE_terminal_wire_stubs_candidate.step",
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "file": "remote_assembly_step_1_candidate.kicad_pcb",
+        "modelCount": 2,
+        "added": [
+          "REMOTE_case_captive_nut_candidate",
+          "REMOTE_lower_PCB_seats_candidate"
+        ]
+      },
+      {
+        "step": 2,
+        "file": "remote_assembly_step_2_candidate.kicad_pcb",
+        "modelCount": 26,
+        "added": [
+          "J6",
+          "R13",
+          "R15",
+          "C101",
+          "C102",
+          "C303",
+          "C304",
+          "C305",
+          "R25",
+          "R26",
+          "R27",
+          "R120",
+          "R121",
+          "R122",
+          "R123",
+          "JX1",
+          "JG1",
+          "JB1",
+          "JGE1",
+          "JL1",
+          "GEO1",
+          "R14",
+          "REMOTE_antenna_registered_candidate",
+          "REMOTE_main_substrate_preview"
+        ]
+      },
+      {
+        "step": 3,
+        "file": "remote_assembly_step_3_candidate.kicad_pcb",
+        "modelCount": 32,
+        "added": [
+          "U301",
+          "U18",
+          "U120",
+          "REMOTE_coax_guides_candidate",
+          "REMOTE_main_screw_stop_tabs_candidate",
+          "REMOTE_upper_module_seats_candidate"
+        ]
+      },
+      {
+        "step": 4,
+        "file": "remote_assembly_step_4_candidate.kicad_pcb",
+        "modelCount": 45,
+        "added": [
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "R9",
+          "R10",
+          "R11",
+          "R12",
+          "JL2",
+          "REMOTE_indicator_substrate_preview",
+          "REMOTE_curved_harness_corridors_candidate",
+          "REMOTE_female_socket_housings_candidate",
+          "REMOTE_terminal_wire_stubs_candidate"
+        ]
+      },
+      {
+        "step": 5,
+        "file": "remote_assembly_step_5_candidate.kicad_pcb",
+        "modelCount": 53,
+        "added": [
+          "REMOTE_LED_lightpipes_v2_candidate",
+          "REMOTE_lid_M25_candidate",
+          "REMOTE_M25_inserts_candidate",
+          "REMOTE_M25_screws_candidate",
+          "REMOTE_captive_nut_bosses_candidate",
+          "REMOTE_DIN562_M2_nuts_candidate",
+          "REMOTE_M2_side_fasteners_candidate",
+          "REMOTE_other_loose_stops_candidate"
+        ]
+      }
+    ]
+  },
+  "generated": {
+    "REMOTE_female_socket_housings_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_female_socket_housings_candidate.step",
+      "solids": 72,
+      "sha": "6bd72f82e6f465bba2e390398e8b0e66e00c07d3"
+    },
+    "REMOTE_terminal_wire_stubs_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_terminal_wire_stubs_candidate.step",
+      "solids": 36,
+      "sha": "d3c040d959d3f5bcefbbc7f2a2fbde344ccfebb5"
+    }
+  },
+  "limits": [
+    "STEP recipe parts touch but are not fused, native full assembly not tested",
+    "16 other stops and eight upper seats remain without verified fastening; eight main lower rests still separate",
+    "Socket bodies are generic cavity envelopes, female contacts and full wire endpoints not realized",
+    "Five assembly views are ordering illustrations, not a validated collision-free motion sequence; fasteners grouped in final step",
+    "No native KiCad ERC/DRC or board STEP, actual harness pinout unresolved; do not fabricate or energize"
+  ]
+}
