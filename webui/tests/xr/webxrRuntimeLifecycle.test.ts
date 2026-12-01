@@ -857,6 +857,32 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
   });
 
+  it('invalidates a recovery proposal if the anchor moves during the archive write', async () => {
+    vi.stubGlobal('XRRigidTransform', class {});
+    const space=new FakeReferenceSpace();
+    Object.assign(space,{getOffsetReferenceSpace:()=>new FakeReferenceSpace()});
+    const session=depthSession(space);xr.queue(session);
+    const runtime=createRuntime();await runtime.start();
+    const offset=evidencePose().transform.matrix;
+    let observedAnchor=offset;
+    const owner=runtime as unknown as {anchorFrame:{candidateOffset:()=>Float32Array}};
+    vi.spyOn(owner.anchorFrame,'candidateOffset').mockImplementation(()=>observedAnchor);
+    session.driveNextFrame(16,evidenceFrame(session));
+    session.driveNextFrame(216,fakeFrame(session,()=>null));
+    session.driveNextFrame(416,evidenceFrame(session));
+    const epoch=runtime.getState().spatialEpoch;
+    const disk=deferred<void>();
+    const archive=vi.fn(()=>disk.promise);
+    const resumed=runtime.resumeSpatialCapture(epoch,offset,archive);
+    expect(archive).toHaveBeenCalledOnce();
+    observedAnchor=offset.slice();observedAnchor[12]=.45;
+    session.driveNextFrame(616,evidenceFrame(session));
+    disk.resolve();
+    expect(await resumed).toBe(false);
+    expect(runtime.getState().spatialEpoch).toBeGreaterThan(epoch);
+    expect(runtime.getState()).toMatchObject({spatialInterruption:'tracking-loss',depthFrameCount:1});
+  });
+
   it('pauses evidence collection on reset, warns, and never mixes the two coordinate frames',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
     const space=new FakeReferenceSpace();const session=depthSession(space);xr.queue(session);

@@ -86,7 +86,7 @@ import {
 } from './webxrFusionQuality';
 import { matrixAngularDistance, validProjection, validRigidMatrix, validTrackedTransform } from './xrSpatialPose';
 import { XrPoseTrace, type SpatialInterruption, type XrPoseTraceFrame } from './xrPoseTrace';
-import { offsetXrSpace, XrAnchorFrame, type XrAnchorLike } from './xrAnchorFrame';
+import { offsetXrSpace, spatialOffsetsAgree, XrAnchorFrame, type XrAnchorLike } from './xrAnchorFrame';
 import {
   depthSensingPauseAction,
   shouldPauseXrScan,
@@ -524,6 +524,7 @@ export class WebXrRuntime{
         this.recoveryBusy||this.evidenceFrozen||(reason==='spatial-veto'&&rawFromScan!==null))return false;
     const space=rawFromScan===null?null:offsetXrSpace(reference,rawFromScan);
     if(rawFromScan!==null&&space===null)return false;
+    const anchorAtProposal=rawFromScan===null?null:this.recoveryAnchorOffset;
     this.recoveryBusy=true;
     this.publish({recoveryState:'checking'});
     try{
@@ -534,6 +535,10 @@ export class WebXrRuntime{
         await archive(snapshot,this.sealedEpoch,reason);
       }
       if(session!==this.session||epoch!==this.spatialEpoch||!this.recoveryTracking||this.evidenceFrozen)return false;
+      if(anchorAtProposal!==null&&(this.recoveryAnchorOffset===null||!spatialOffsetsAgree(anchorAtProposal,this.recoveryAnchorOffset))){
+        this.blockSpatialEvidence('tracking-loss');
+        return false;
+      }
       if(rawFromScan===null){
         const depthEnabled=this.depthEnabled;
         this.anchorFrame.dispose();
