@@ -7,13 +7,21 @@
  */
 
 import type { RelockTransform } from './continuationRelocalization';
+import { BoundedSpatialPointIndex } from '../boundedSpatialPointIndex';
+import { coverageQualityBand } from '../coverageQuality';
+
+export interface ReferenceCoverageEvidence {
+  confidence: Float32Array;
+  voxelSizeMeters: number;
+}
 
 export interface ReferenceOverlay {
   /** WebXR local-floor positions of the current session, 3 floats per point. */
   positions: Float32Array;
-  /** One value per point in [0,1]; constant here: the overlay shows where A was measured, not how well. */
+  /** One value per point in [0,1], from saved surface evidence when available. */
   confidence: Float32Array;
   pointCount: number;
+  rescanRadiusMeters?: number;
 }
 
 /** Points the overlay draws at most: a faint reference, not a second scan to render at full cost. */
@@ -79,12 +87,15 @@ export function buildReferenceOverlay(
   positionsProject: Float32Array,
   transform: RelockTransform | null,
   maxPoints = REFERENCE_OVERLAY_MAX_POINTS,
+  evidence?: ReferenceCoverageEvidence | null,
 ): ReferenceOverlay | null {
   if (transform === null || ![transform.yaw, transform.tx, transform.ty, transform.tz].every(Number.isFinite)) return null;
   const available = Math.floor(positionsProject.length / 3);
   if (available <= 0 || !(maxPoints > 0)) return null;
   const stride = Math.max(1, Math.ceil(available / maxPoints));
   const positions = new Float32Array(Math.min(available, maxPoints) * 3);
+  const confidence = new Float32Array(positions.length / 3).fill(REFERENCE_OVERLAY_CONFIDENCE);
+  const hasEvidence = evidence?.confidence.length === available && Number.isFinite(evidence.voxelSizeMeters) && evidence.voxelSizeMeters > 0;
   let count = 0;
   for (let index = 0; index < available && count < maxPoints; index += stride) {
     const x = positionsProject[index * 3];
@@ -95,8 +106,53 @@ export function buildReferenceOverlay(
     positions[count * 3] = local[0];
     positions[count * 3 + 1] = local[1];
     positions[count * 3 + 2] = local[2];
+    if (hasEvidence && Number.isFinite(evidence.confidence[index])) confidence[count] = evidence.confidence[index];
     count += 1;
   }
   if (count === 0) return null;
-  return { positions: positions.slice(0, count * 3), confidence: new Float32Array(count).fill(REFERENCE_OVERLAY_CONFIDENCE), pointCount: count };
+  return { positions: positions.slice(0, count * 3), confidence: confidence.slice(0,count), pointCount: count,
+    ...(hasEvidence ? { rescanRadiusMeters:evidence.voxelSizeMeters } : {}) };
+}
+
+/** A resolved location is removed once, on receipt of promoted coverage from the accepted scan frame. */
+export class ReferenceCoverageProgress {
+  private readonly pending: Uint8Array;
+  private readonly index: BoundedSpatialPointIndex;
+  private remaining = 0;
+
+  constructor(private readonly overlay: ReferenceOverlay) {
+    this.pending = new Uint8Array(overlay.pointCount);
+    for(let i=0;i<overlay.pointCount;i++) if(coverageQualityBand(overlay.confidence[i])!=='stable'){
+      this.pending[i]=1;
+      this.remaining++;
+    }
+    this.index=new BoundedSpatialPointIndex(overlay.positions,overlay.pointCount,overlay.rescanRadiusMeters??0);
+  }
+
+  update(positions: Float32Array, confidence: Float32Array): ReferenceOverlay | null {
+    const radius=this.overlay.rescanRadiusMeters;
+    if (radius===undefined||this.remaining===0) return null;
+    const before=this.remaining;
+    // Unpromoted surfels are capped below the stable band by surfaceRenderConfidence.
+    const count=Math.min(confidence.length,Math.floor(positions.length/3));
+    for(let i=0;i<count&&this.remaining>0;i++) {
+      if (coverageQualityBand(confidence[i])!=='stable') continue;
+      const offset=i*3;
+      for(const j of this.index.queryRadius([positions[offset],positions[offset+1],positions[offset+2]],Math.min(radius,this.index.cellSizeMeters))){
+        if(this.pending[j]!==1)continue;
+        this.pending[j]=2;
+        this.remaining--;
+      }
+    }
+    if(this.remaining===before)return null;
+    const outPositions=new Float32Array(this.overlay.positions.length);
+    const outConfidence=new Float32Array(this.overlay.pointCount);
+    let write=0;
+    for(let i=0;i<this.overlay.pointCount;i++){
+      if(this.pending[i]===2)continue;
+      outPositions.set(this.overlay.positions.subarray(i*3,i*3+3),write*3);
+      outConfidence[write++]=this.overlay.confidence[i];
+    }
+    return {positions:outPositions.subarray(0,write*3),confidence:outConfidence.subarray(0,write),pointCount:write};
+  }
 }

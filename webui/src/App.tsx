@@ -2003,6 +2003,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         scanIntent={scanIntentState}
         baseScanFrameId={scanDurability.durableId}
         getReferencePoints={() => scanDurability.durableSnapshot?.positions ?? null}
+        getReferenceCoverage={() => scanDurability.durableSnapshot}
         getReferenceMesh={() => {
           /* The mesh computed for the saved scan on screen; none if it was never computed (the Mesh layer was not shown) or belongs to another scan. */
           const held = savedScanMeshRef.current;

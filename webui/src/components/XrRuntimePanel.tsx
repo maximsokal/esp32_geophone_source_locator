@@ -58,7 +58,7 @@ import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
 import type { TagPositionsArtifact } from '../xr/fiducial/tagPositionsArtifact';
-import { buildReferenceMeshOverlay, buildReferenceOverlay } from '../xr/fiducial/referenceOverlay';
+import { buildReferenceMeshOverlay, buildReferenceOverlay, type ReferenceCoverageEvidence } from '../xr/fiducial/referenceOverlay';
 import { TagObservationStore } from '../xr/fiducial/tagObservationStore';
 import { makeTagRegistration, resolveContinuationTags, type ContinuationTagEvidence } from '../xr/fiducial/continuationTagResult';
 import { confirmedTagIds, frameJumpTagIds, mergeTagNotices, newFrameJumpNotices, newTagScanNotices, registrationOutcome, tagModeErrorLabel, tagScanNoticeText, TAG_FINALIZE_WINDOW_MS, type TagScanNotice } from '../xr/fiducial/tagModeState';
@@ -120,6 +120,7 @@ interface XrRuntimePanelProps {
   relockBaseStatus?: 'loading' | 'ready' | 'error';
   /** The base scan's measured points (project frame, metres) to show over the camera once the new session is tied to it (issue #45, gate 2). */
   getReferencePoints?: ()=>Float32Array|null;
+  getReferenceCoverage?: ()=>ReferenceCoverageEvidence|null;
   /** The saved scan's mesh (project frame triangle soup), when one exists; drawn over the camera after the tag lock. */
   getReferenceMesh?: ()=>Float32Array|null;
   /**
@@ -199,6 +200,7 @@ export function XrRuntimePanel({
   getRelockBase,
   relockBaseStatus = 'ready',
   getReferencePoints,
+  getReferenceCoverage,
   getReferenceMesh,
   onTagRegistrationResult,
   onTagAnchors,
@@ -257,6 +259,7 @@ export function XrRuntimePanel({
   const firstDepthLock = useRef<RelockTransform | null>(null);
   const relockArmedRef=useRef(false);const relockBaseRef=useRef<RelockBaseTag[]>([]);
   const getRelockBaseRef=useRef(getRelockBase);getRelockBaseRef.current=getRelockBase;const getReferencePointsRef=useRef(getReferencePoints);getReferencePointsRef.current=getReferencePoints;const getReferenceMeshRef=useRef(getReferenceMesh);getReferenceMeshRef.current=getReferenceMesh;
+  const referenceCoverageRef=useRef(getReferenceCoverage);referenceCoverageRef.current=getReferenceCoverage;
   const placeReferenceMesh=(transform:RelockTransform|null):void=>{const mesh=getReferenceMeshRef.current?.()??null;runtime.setReferenceMesh(mesh===null||transform===null?null:buildReferenceMeshOverlay(mesh,transform));};
   const disarmRelock=():void=>{relockArmedRef.current=false;relockBaseRef.current=[];relockHeld.current=null;runtime.setReferenceOverlay(null);runtime.setReferenceMesh(null);setRelock(null);setRelockMarkers({confirmed:[],support:[]});setRelockLoss(null);setRelockNeeds([]);relockEvidence.current=null;};
   const armRelock=():void=>{
@@ -356,7 +359,7 @@ export function XrRuntimePanel({
       relockRejection.current = null;
       setRelockLoss(null);
       const reference = getReferencePointsRef.current?.() ?? null;
-      runtime.setReferenceOverlay(reference === null ? null : buildReferenceOverlay(reference, next.transform));
+      runtime.setReferenceOverlay(reference === null ? null : buildReferenceOverlay(reference, next.transform, undefined, referenceCoverageRef.current?.()));
       placeReferenceMesh(next.transform);
       clientDiagnostics.info(held === null ? 'XR_RELOCK_LOCKED' : 'XR_RELOCK_REFINED', {
         tags: next.usedTagIds.join(','), previous: held?.usedTagIds,

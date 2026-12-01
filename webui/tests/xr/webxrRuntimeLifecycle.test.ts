@@ -883,6 +883,53 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(()=>runtime.getPointCloudSnapshot()).toThrow('not a publishable scan');
   });
 
+  it.each([5,15,30])('runs %i virtual minutes with shuffled interruptions, stale replies and rebinds', async minutes => {
+    vi.stubGlobal('XRRigidTransform', class {});
+    const space=new FakeReferenceSpace();
+    Object.assign(space,{getOffsetReferenceSpace:()=>new FakeReferenceSpace()});
+    const session=depthSession(space);xr.queue(session);
+    const runtime=createRuntime();await runtime.start();
+    const pose=evidencePose();
+    const live=fakeFrame(session,()=>pose);
+    const lost=fakeFrame(session,()=>null);
+    const offset=pose.transform.matrix;
+    const internals=runtime as unknown as {acceptTagFrame:(frame:TagCameraFrame)=>void};
+    const tags=vi.fn();runtime.subscribeTagFrames(tags);
+    const trace=vi.spyOn(clientDiagnostics,'info');
+    const heapStart=process.memoryUsage().heapUsed;
+    const start=performance.now();
+    let random=529681, pauses=0;
+    for(let time=100;time<=minutes*60_000;time+=100){
+      if(time%60_000===20_000){
+        random=(Math.imul(random,1664525)+1013904223)>>>0;
+        const before=runtime.getState().spatialEpoch;
+        if(random%2===0)session.driveNextFrame(time,lost);
+        else space.dispatchEvent(new Event('reset'));
+        expect(runtime.getState().spatialEpoch).toBeGreaterThan(before);
+        for(let wait=1;wait<=1+random%5;wait++){
+          await Promise.resolve();
+          internals.acceptTagFrame(fakeTagFrame(time-100,before));
+          session.driveNextFrame(time+wait,live);
+        }
+        const resolvingEpoch=runtime.getState().spatialEpoch;
+        const archived=vi.fn();
+        expect(await runtime.resumeSpatialCapture(resolvingEpoch,offset,archived)).toBe(true);
+        expect(archived).not.toHaveBeenCalled();
+        internals.acceptTagFrame(fakeTagFrame(time-1,resolvingEpoch));
+        pauses++;
+      }
+      session.driveNextFrame(time+10,live);
+    }
+    await runtime.stop();
+    expect(tags).not.toHaveBeenCalled();
+    const windows=trace.mock.calls.filter(([name])=>name==='XR_SPATIAL_TRACE_WINDOW');
+    expect(windows).toHaveLength(pauses);
+    for (const [, window] of windows) expect(window).toMatchObject({before:12,after:8});
+    console.info('xr-virtual-soak',{minutes,interruptions:pauses,frames:runtime.getState().frameCount,
+      hostWallMs:Math.round(performance.now()-start),heapDeltaBytes:process.memoryUsage().heapUsed-heapStart});
+    expect(pauses).toBe(minutes);
+  });
+
   it('reports a reset without a transform the same way and reacts only once',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
     const space=new FakeReferenceSpace();const session=depthSession(space);xr.queue(session);

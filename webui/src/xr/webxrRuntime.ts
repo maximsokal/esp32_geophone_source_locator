@@ -24,7 +24,7 @@ import {
   type CoverageRenderView,
   type CoverageRenderViewport,
 } from './liveCoverageRenderer';
-import type { ReferenceOverlay } from './fiducial/referenceOverlay';
+import { ReferenceCoverageProgress, type ReferenceOverlay } from './fiducial/referenceOverlay';
 import { LiveMeshRenderer, REFERENCE_MESH_STYLE } from './liveMeshRenderer';
 import type { ReferenceMeshOverlay } from './fiducial/referenceOverlay';
 import { LiveMeshClient } from './liveMeshClient';
@@ -410,6 +410,7 @@ export class WebXrRuntime{
   private hasTrustedPose = false;
   private poseTrace = new XrPoseTrace();
   private readonly anchorFrame = new XrAnchorFrame<XrReferenceSpaceLike>();
+  private referenceCoverageProgress: ReferenceCoverageProgress | null = null;
   private recoveryTracking=false;
   private sealedEpoch=0;
   private recoveryBusy=false;
@@ -876,7 +877,7 @@ export class WebXrRuntime{
     if(this.session!==null&&this.rafHandle!==null){try{this.session.cancelAnimationFrame?.(this.rafHandle);}catch{/* session ended */}}this.rafHandle=null;
     this.detachWebGlContextHandlers();try{document.documentElement.classList.remove('xr-session-active','xr-passthrough-active');}catch{/* document is already tearing down */}
     try{this.coverageRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.coverageRenderer=null;
-    try{this.referenceRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceRenderer=null;this.referenceOverlay=null;this.referenceOverlayDirty=false;
+    try{this.referenceRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceRenderer=null;this.referenceOverlay=null;this.referenceOverlayDirty=false;this.referenceCoverageProgress=null;
     this.disposeLiveMesh();this.liveMeshOff=false;
     this.pointCloud.park();                    /* every way a session ends releases the fusion worker; the scan's snapshot was taken before */
     try{this.referenceMeshRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceMeshRenderer=null;this.referenceMesh=null;this.referenceMeshDirty=false;
@@ -1053,6 +1054,8 @@ export class WebXrRuntime{
   private applyCoverageSnapshot(coverage:LiveCoverageSnapshot):void{
     const started=performance.now();
     try{
+      const updated=this.referenceCoverageProgress?.update(coverage.positions,coverage.confidence);
+      if(updated!=null){this.referenceOverlay=updated;this.referenceOverlayDirty=true;}
       const manualPositions=this.manualPoints.xrReferencePositions();
       const counts=countCoverageQualityBands(coverage.confidence.subarray(0,coverage.pointCount));
       this.coverageGuideActive=coverage.active&&this.coverageRenderer!==null;this.coverageVisibleCells=coverage.visibleCoverageCells;this.coverageReadyCells=coverage.readyCoverageCells;this.coverageTotalCells=coverage.totalCoverageCells;
@@ -1266,6 +1269,7 @@ export class WebXrRuntime{
    */
   setReferenceOverlay(overlay:ReferenceOverlay|null):void{
     this.referenceOverlay=overlay;this.referenceOverlayDirty=overlay!==null;
+    this.referenceCoverageProgress=overlay?.rescanRadiusMeters===undefined?null:new ReferenceCoverageProgress(overlay);
     if(overlay===null)this.referenceRenderer?.clear();
   }
 

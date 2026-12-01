@@ -8,11 +8,28 @@ import {
   REFERENCE_MESH_MAX_TRIANGLES,
   REFERENCE_OVERLAY_CONFIDENCE,
   REFERENCE_OVERLAY_MAX_POINTS,
+  ReferenceCoverageProgress,
 } from '../../src/xr/fiducial/referenceOverlay';
 import type { TagObservationFusion } from '../../src/xr/fiducial/tagObservationFusion';
 import { xrToProject } from '../../src/xr/fiducial/liveTagTracker';
 
 const TRUTH: RelockTransform = { yaw: 0.7, tx: 2.5, ty: -1.2, tz: 0.04 };
+
+it('clears only the measured weak areas with promoted independent coverage in the actual relock frame', () => {
+  const positions = Float32Array.of(1,2,3, 2,3,4, 3,4,5);
+  const overlay = buildReferenceOverlay(positions, TRUTH, 100, {confidence:Float32Array.of(.2,.4,.9),voxelSizeMeters:.04})!;
+  const progress = new ReferenceCoverageProgress(overlay);
+  const [x,y,z] = overlay.positions;
+  expect(progress.update(Float32Array.of(x,y,z),Float32Array.of(.46))).toBeNull();
+  expect(progress.update(Float32Array.of(x,y+.08,z),Float32Array.of(.98))).toBeNull();
+  const updated = progress.update(Float32Array.of(x,y,z),Float32Array.of(.9))!;
+  expect(updated.pointCount).toBe(2);
+  expect(updated.positions).toEqual(overlay.positions.slice(3));
+  expect(progress.update(Float32Array.of(x,y,z),Float32Array.of(.9))).toBeNull();
+  const next = progress.update(overlay.positions.slice(3,6), Float32Array.of(.9))!;
+  expect(next.positions).toEqual(overlay.positions.slice(6));
+  expect(overlay.pointCount).toBe(3);
+});
 
 /** B -> A (the lock's direction) applied to a point of B in project metres. */
 function toBase(p: readonly [number, number, number], t: RelockTransform): [number, number, number] {
