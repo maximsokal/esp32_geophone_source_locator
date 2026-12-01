@@ -50,3 +50,30 @@ it('uses the original frame when anchors are unavailable and deletes a result re
   await Promise.resolve();
   expect(anchor.delete).toHaveBeenCalledOnce();
 });
+
+it('rebinds the native anchor to the approved frame without applying the recovery offset twice', async () => {
+  vi.stubGlobal('XRRigidTransform', Transform);
+  const owner = new XrAnchorFrame<Reference>(), base = new Reference();
+  const first = { anchorSpace: {}, delete: vi.fn() }, second = { anchorSpace: {}, delete: vi.fn() };
+  let anchorX = 2;
+  const frame = {
+    createAnchor: vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second),
+    getPose: () => ({ transform: { matrix: matrix(anchorX) } }),
+  };
+  owner.sample(frame, base, {}, ['anchors']);
+  await Promise.resolve();
+  owner.sample(frame, base, {}, ['anchors']);
+  owner.restartAt(matrix(.45), new Reference(.45));
+  expect(first.delete).toHaveBeenCalledOnce();
+  expect(owner.sample(frame, base, {}, ['anchors'])?.x).toBeCloseTo(.45);
+  await Promise.resolve();
+  expect(owner.sample(frame, base, {}, ['anchors'])?.x).toBeCloseTo(.45);
+  anchorX = 2.04;
+  expect(owner.sample(frame, base, {}, ['anchors'])?.x).toBeCloseTo(.49);
+  anchorX = 2.08;
+  expect(owner.sample(frame, base, {}, ['anchors'])?.x).toBeCloseTo(.53);
+  anchorX = 2.12;
+  expect(owner.sample(frame, base, {}, ['anchors'])).toBeNull();
+  owner.dispose();
+  expect(second.delete).toHaveBeenCalledOnce();
+});

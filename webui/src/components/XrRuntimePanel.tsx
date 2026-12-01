@@ -448,9 +448,10 @@ export function XrRuntimePanel({
     const rawFromScan=fit===null?null:rigidInverse(fit.scanFromObserved);
     if(fit!==null&&rawFromScan===null)return false;
     try{
-      const resumed=await runtime.resumeSpatialCapture(epoch,rawFromScan,async(snapshot,previousEpoch,reason)=>{
+      const resumed=await runtime.resumeSpatialCapture(epoch,rawFromScan,async(snapshot,previousEpoch)=>{
         await persistFragment(owner.fragmentKey,{
-          id:crypto.randomUUID(),segmentId:owner.segmentId,epoch:previousEpoch,reason,bytes:encodeScanArtifact(snapshot),capturedAtMs:Date.now(),tags:base,
+          id:crypto.randomUUID(),segmentId:owner.segmentId,epoch:previousEpoch,reason:'recovery-checkpoint',
+          bytes:encodeScanArtifact(snapshot),capturedAtMs:Date.now(),tags:base,
           ...(fit===null?{}:{alignment:{matrix:Array.from(fit.scanFromObserved),rmsMm:fit.rmsMm,support:fit.support,mode:fit.mode}}),
         });
       });
@@ -1159,7 +1160,7 @@ export function XrRuntimePanel({
   };
 
   const availableFragments = fragments.filter(entry=>entry.key===fragmentKey);
-  const mergeCandidates=availableFragments.filter(entry=>entry.value.reason!=='compatible-merge'&&entry.value.reason!=='spatial-veto'&&
+  const mergeCandidates=availableFragments.filter(entry=>entry.value.reason!=='compatible-merge'&&entry.value.reason!=='spatial-veto'&&entry.value.reason!=='recovery-checkpoint'&&
     entry.status==='saved'&&(entry.value.tags?.length??0)>=3).filter((entry,i,entries)=>
       entry.value.segmentId===undefined||entries.findIndex(other=>other.value.segmentId===entry.value.segmentId)===i).slice(0,2);
   const activeFragmentMerge=fragmentMerge?.key===fragmentKey?fragmentMerge.state:null;

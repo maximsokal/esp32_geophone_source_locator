@@ -11,6 +11,7 @@ export async function mergeSpatialFragments(
 ):Promise<UnverifiedSpatialFragment|null>{
   if(base.tags===undefined||extension.tags===undefined||
       base.reason==='spatial-veto'||extension.reason==='spatial-veto'||
+      base.reason==='recovery-checkpoint'||extension.reason==='recovery-checkpoint'||
       (base.segmentId!==undefined&&base.segmentId===extension.segmentId))return null;
   const observations=spatialFusionFromBase(extension.tags);
   const {fit}=evaluateSpatialRelocalization(base.tags,observations);

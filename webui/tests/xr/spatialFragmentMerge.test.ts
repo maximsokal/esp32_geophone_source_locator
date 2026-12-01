@@ -21,6 +21,7 @@ it('merges only compatible local fragments and preserves both original encoded a
   expect(a.bytes).toEqual(bytes);expect(b.bytes).toEqual(bytes);
   expect(await mergeSpatialFragments(a,{...b,tags:[]},worker)).toBeNull();
   expect(await mergeSpatialFragments(a,{...b,reason:'spatial-veto'},worker)).toBeNull();
+  expect(await mergeSpatialFragments(a,{...b,reason:'recovery-checkpoint'},worker)).toBeNull();
   expect(await mergeSpatialFragments({...a,segmentId:'same'},{...b,segmentId:'same'},worker)).toBeNull();
   expect(worker.continue).toHaveBeenCalledOnce();
 });

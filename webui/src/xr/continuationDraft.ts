@@ -52,7 +52,7 @@ export interface UnverifiedSpatialFragment {
   epoch?: number;
   bytes: Uint8Array;
   capturedAtMs: number;
-  reason: SpatialInterruption | 'independent' | 'compatible-merge';
+  reason: SpatialInterruption | 'independent' | 'compatible-merge' | 'recovery-checkpoint';
   tags?: SpatialBaseTag[];
   alignment?: { matrix:number[]; rmsMm:number; support:number[]; mode:'gravity-yaw'|'se3'; against?:string; from?:string };
 }

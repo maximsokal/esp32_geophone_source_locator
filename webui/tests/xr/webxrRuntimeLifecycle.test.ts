@@ -830,6 +830,33 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     },
   );
 
+  it('revokes an in-flight recovery when a late veto reclassifies the archived epoch', async () => {
+    vi.stubGlobal('XRRigidTransform', class {});
+    const space = new FakeReferenceSpace();
+    Object.assign(space, { getOffsetReferenceSpace: () => new FakeReferenceSpace() });
+    const session = depthSession(space);
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    session.driveNextFrame(16, evidenceFrame(session));
+    session.driveNextFrame(216, fakeFrame(session, () => null));
+    session.driveNextFrame(416, evidenceFrame(session));
+    let release!: () => void;
+    const archive = vi.fn(() => new Promise<void>(resolve => { release = resolve; }));
+    const offset = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    const epoch = runtime.getState().spatialEpoch!;
+    const pending = runtime.resumeSpatialCapture(epoch, offset, archive);
+    expect(archive).toHaveBeenCalledOnce();
+    runtime.quarantineSpatialVeto();
+    release();
+    expect(await pending).toBe(false);
+    session.driveNextFrame(616, evidenceFrame(session));
+    expect(runtime.getState().spatialInterruption).toBe('spatial-veto');
+    expect(await runtime.resumeSpatialCapture(runtime.getState().spatialEpoch!, offset, vi.fn())).toBe(false);
+    await runtime.stop();
+    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
+  });
+
   it('pauses evidence collection on reset, warns, and never mixes the two coordinate frames',async()=>{
     const warn=vi.spyOn(clientDiagnostics,'warn');
     const space=new FakeReferenceSpace();const session=depthSession(space);xr.queue(session);

@@ -414,7 +414,6 @@ export class WebXrRuntime{
   private sealedEpoch=0;
   private recoveryBusy=false;
   private independentFragment=false;
-  private recoveredSpace:XrReferenceSpaceLike|null=null;
   private recoveryAnchorOffset:Float32Array|null=null;
   private fusionLostFrames=0;private lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;
   private lastLightEstimateMs=Number.NEGATIVE_INFINITY;private lastClientTelemetryMs=Number.NEGATIVE_INFINITY;
@@ -550,7 +549,8 @@ export class WebXrRuntime{
         this.keyframeSelector.reset(true);
         this.pointCloud.resumeSpatialEpoch();
       }
-      this.recoveredSpace=space;
+      if(rawFromScan!==null&&space!==null)this.anchorFrame.restartAt(rawFromScan,space);
+      this.recoveryTracking=false;
       this.recoveryAnchorOffset=null;
       this.lastRgbPose=null;
       this.lastAcceptedDepthMs=Number.NEGATIVE_INFINITY;
@@ -745,11 +745,13 @@ export class WebXrRuntime{
 
   private blockSpatialEvidence(reason: SpatialInterruption): void {
     if(this.spatialInterruption!==null){
-      if(!this.recoveryTracking)return;
+      const escalated=reason==='spatial-veto'&&this.spatialInterruption!==reason;
+      if(!this.recoveryTracking&&!escalated)return;
+      if(escalated)this.spatialInterruption=reason;
       this.recoveryTracking=false;
       this.recoveryAnchorOffset=null;
       this.spatialEpoch++;
-      this.publish({spatialEpoch:this.spatialEpoch,recoveryTracking:false});
+      this.publish({spatialEpoch:this.spatialEpoch,spatialInterruption:this.spatialInterruption,recoveryTracking:false});
       return;
     }
     this.poseTrace.begin(reason,this.frameCount);
@@ -854,7 +856,7 @@ export class WebXrRuntime{
 
   private resetScanState():void{
     this.poseTrace.flush();
-    this.recoveryTracking=false;this.recoveryBusy=false;this.independentFragment=false;this.recoveredSpace=null;this.recoveryAnchorOffset=null;
+    this.recoveryTracking=false;this.recoveryBusy=false;this.independentFragment=false;this.recoveryAnchorOffset=null;
     this.spatialEpoch += 1;this.spatialInterruption=null;this.hasTrustedPose=false;this.poseTrace=new XrPoseTrace();
     this.finalSnapshot=null;this.evidenceEpoch+=1;this.evidenceFrozen=false;this.frozenVisualEvidenceFrames=0;this.frameFaultCounts.clear();this.loggedFrameFaults.clear();this.frameFaultedGeneration=null;this.pointCloud.reset();this.keyframeSelector.reset();this.manualPoints.reset();this.operatorEdges.reset();this.performanceProfiler.reset();this.meshCadence.reset();this.coverageCadence.reset();this.tagCadence.reset();this.coverageWorkerMs=0;resetXrGuidanceRegistry();resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();
     this.hasLatestProjection=false;this.explicitStopRequested=false;this.scanPaused=false;this.originResetPaused=false;this.depthSensingPausedByApp=false;this.frameCount=0;this.lastUiUpdateMs=0;this.fusionLostFrames=0;
@@ -1321,7 +1323,7 @@ export class WebXrRuntime{
       const rawPose=frame.getViewerPose(referenceSpace);
       const rawValid=validViewerPose(rawPose);
       const scanSpace=rawValid&&!this.evidenceFrozen&&this.spatialInterruption===null&&!this.scanPaused
-        ?this.recoveredSpace??this.anchorFrame.sample(frame,referenceSpace,rawPose.transform,session.enabledFeatures):referenceSpace;
+        ?this.anchorFrame.sample(frame,referenceSpace,rawPose.transform,session.enabledFeatures):referenceSpace;
       const reportedPose=scanSpace===referenceSpace?rawPose:scanSpace===null?null:frame.getViewerPose(scanSpace);
       const poseValid=validViewerPose(reportedPose);
       if (!poseValid && this.hasTrustedPose) this.blockSpatialEvidence('tracking-loss');

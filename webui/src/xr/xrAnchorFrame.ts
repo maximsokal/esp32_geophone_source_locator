@@ -42,6 +42,8 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
   private anchorFromScan: Float32Array | null=null;
   private lastOffset: Float32Array | null=null;
   private scanSpace: T | null=null;
+  private verifiedOffset: Float32Array | null = null;
+  private fallbackSpace: T | null = null;
 
   dispose(): void {
     ++this.ticket;
@@ -51,6 +53,14 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
     this.anchorFromScan=null;
     this.lastOffset=null;
     this.scanSpace=null;
+    this.verifiedOffset=null;
+    this.fallbackSpace=null;
+  }
+
+  restartAt(rawFromScan: Float32Array, space: T): void {
+    this.dispose();
+    this.verifiedOffset = rawFromScan.slice();
+    this.fallbackSpace = space;
   }
 
   private delete(anchor: XrAnchorLike): void {
@@ -76,12 +86,13 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
 
   /** Null after activation means admission must close; silently reverting to local-floor would mix frames. */
   sample(frame: AnchorFrame, reference: T, cameraPose: object, enabledFeatures?: readonly string[]): T | null {
+    const fallback = this.fallbackSpace ?? reference;
     if(!this.attempted){
       this.attempted=true;
       if(frame.createAnchor===undefined||reference.getOffsetReferenceSpace===undefined||
           !('XRRigidTransform' in globalThis)||(enabledFeatures!==undefined&&!enabledFeatures.includes('anchors'))){
         clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'unavailable'});
-        return reference;
+        return fallback;
       }
       const ticket=this.ticket;
       try{
@@ -91,22 +102,26 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
         },()=>{if(ticket===this.ticket)clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'create-failed'});});
       }catch{clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'create-failed'});}
     }
-    if(this.anchor===null)return reference;
+    if(this.anchor===null)return fallback;
     try{
       const rawFromAnchor=this.observe(frame,reference);
-      if(rawFromAnchor===null)return this.anchorFromScan===null?reference:null;
+      if(rawFromAnchor===null)return this.anchorFromScan===null?fallback:null;
       if(this.anchorFromScan===null){
         // Bind at the first usable observation so attaching does not move existing data.
-        this.anchorFromScan=rigidInverse(rawFromAnchor);
-        if(this.anchorFromScan===null)return reference;
+        const anchorFromRaw=rigidInverse(rawFromAnchor);
+        if(anchorFromRaw===null)return fallback;
+        this.anchorFromScan=this.verifiedOffset===null?anchorFromRaw:multiplyMat4(anchorFromRaw,this.verifiedOffset);
+        if(this.anchorFromScan===null)return fallback;
         clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'relative',verified:false});
       }
       const offset=multiplyMat4(rawFromAnchor,this.anchorFromScan);
-      if(offset===null||(this.lastOffset!==null&&!spatialOffsetsAgree(this.lastOffset,offset)))return null;
+      if(offset===null)return null;
+      this.verifiedOffset??=offset;
+      if(!spatialOffsetsAgree(this.verifiedOffset,offset)||(this.lastOffset!==null&&!spatialOffsetsAgree(this.lastOffset,offset)))return null;
       if(this.lastOffset!==null&&offset.every((value,index)=>value===this.lastOffset![index]))return this.scanSpace;
       this.scanSpace=offsetXrSpace(reference,offset);
       this.lastOffset=offset;
       return this.scanSpace;
-    }catch{return this.anchorFromScan===null?reference:null;}
+    }catch{return this.anchorFromScan===null?fallback:null;}
   }
 }
