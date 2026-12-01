@@ -1,0 +1,2130 @@
+{
+  "stage": "5.5.17.4.5",
+  "baselineCommit": "013754b0ce527e088265f040f48e1ee34927faf1",
+  "status": "initial_routes_only_release_blocked",
+  "cadquery": "2.8.0",
+  "source": {
+    "verified": {
+      "generate_remote_socket_housing.py": "88da9fe3ebfbb9b08b80d88b7a8ffb4078ff8160",
+      "generate_remote_terminal_crimp.py": "fa96832e418798bb22d72e80fc6457715d58c617",
+      "generate_remote_terminal_sleeve.py": "655a641ccd461cbdce2051ee70845898c4993adb",
+      "generate_remote_terminal_placement.py": "e20541beffe5781eb2005e6af7cace1249ce2315",
+      "remote_stage_5_5_17_4_4_report.json": "8721d47e8970670a32fd7ec4be5bd7e5f71a6c2c"
+    },
+    "missing": [
+      "remote_stage_5_5_16_report.json",
+      "remote_pcb_partition_contract.json"
+    ]
+  },
+  "pins": [
+    {
+      "ref": "JX1",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        -22.0,
+        16.0,
+        8.5
+      ],
+      "side": -1,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        -19.46,
+        16.0,
+        8.5
+      ],
+      "side": 1,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        -22.0,
+        18.54,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        -19.46,
+        18.54,
+        8.5
+      ],
+      "side": 1,
+      "row": 1,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "5",
+      "origin": [
+        -22.0,
+        21.08,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 6,
+      "targetRef": "U301",
+      "targetPin": "6",
+      "origin": [
+        -19.46,
+        21.08,
+        8.5
+      ],
+      "side": 1,
+      "row": 2,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 7,
+      "targetRef": "U301",
+      "targetPin": "12",
+      "origin": [
+        -22.0,
+        23.62,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 8,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        -19.46,
+        23.62,
+        8.5
+      ],
+      "side": 1,
+      "row": 3,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 9,
+      "targetRef": "U301",
+      "targetPin": "14",
+      "origin": [
+        -22.0,
+        26.16,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 10,
+      "targetRef": "U301",
+      "targetPin": "17",
+      "origin": [
+        -19.46,
+        26.16,
+        8.5
+      ],
+      "side": 1,
+      "row": 4,
+      "col": 1
+    },
+    {
+      "ref": "JX1",
+      "pin": 11,
+      "targetRef": "U301",
+      "targetPin": "18",
+      "origin": [
+        -22.0,
+        28.7,
+        8.5
+      ],
+      "side": -1,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JX1",
+      "pin": 12,
+      "targetRef": "U301",
+      "targetPin": "26",
+      "origin": [
+        -19.46,
+        28.7,
+        8.5
+      ],
+      "side": 1,
+      "row": 5,
+      "col": 1
+    },
+    {
+      "ref": "JG1",
+      "pin": 1,
+      "targetRef": "U18",
+      "targetPin": "3V3",
+      "origin": [
+        20.0,
+        16.0,
+        8.5
+      ],
+      "side": -1,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 2,
+      "targetRef": "U18",
+      "targetPin": "GND",
+      "origin": [
+        20.0,
+        18.54,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 3,
+      "targetRef": "U18",
+      "targetPin": "CS",
+      "origin": [
+        20.0,
+        21.08,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 4,
+      "targetRef": "U18",
+      "targetPin": "SAO",
+      "origin": [
+        20.0,
+        23.62,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 5,
+      "targetRef": "U18",
+      "targetPin": "SCL",
+      "origin": [
+        20.0,
+        26.16,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JG1",
+      "pin": 6,
+      "targetRef": "U18",
+      "targetPin": "SDA",
+      "origin": [
+        20.0,
+        28.7,
+        8.5
+      ],
+      "side": -1,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 1,
+      "targetRef": "U120",
+      "targetPin": "VCC",
+      "origin": [
+        20.0,
+        -30.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 2,
+      "targetRef": "U120",
+      "targetPin": "GND",
+      "origin": [
+        20.0,
+        -27.46,
+        8.5
+      ],
+      "side": -1,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 3,
+      "targetRef": "U120",
+      "targetPin": "CSB",
+      "origin": [
+        20.0,
+        -24.92,
+        8.5
+      ],
+      "side": -1,
+      "row": 2,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 4,
+      "targetRef": "U120",
+      "targetPin": "SDO",
+      "origin": [
+        20.0,
+        -22.38,
+        8.5
+      ],
+      "side": -1,
+      "row": 3,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 5,
+      "targetRef": "U120",
+      "targetPin": "SCL",
+      "origin": [
+        20.0,
+        -19.84,
+        8.5
+      ],
+      "side": -1,
+      "row": 4,
+      "col": 0
+    },
+    {
+      "ref": "JB1",
+      "pin": 6,
+      "targetRef": "U120",
+      "targetPin": "SDA",
+      "origin": [
+        20.0,
+        -17.3,
+        8.5
+      ],
+      "side": 0,
+      "row": 5,
+      "col": 0
+    },
+    {
+      "ref": "JGE1",
+      "pin": 1,
+      "targetRef": "GEO1",
+      "targetPin": "G+",
+      "origin": [
+        -8.0,
+        -21.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JGE1",
+      "pin": 2,
+      "targetRef": "GEO1",
+      "targetPin": "G-",
+      "origin": [
+        -8.0,
+        -18.46,
+        8.5
+      ],
+      "side": 0,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "ref": "JL1",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        11.0,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JL1",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        13.54,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JL1",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        16.08,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 2
+    },
+    {
+      "ref": "JL1",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        18.62,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 3
+    },
+    {
+      "ref": "JL1",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        21.16,
+        34.0,
+        8.5
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 4
+    },
+    {
+      "ref": "JL2",
+      "pin": 1,
+      "targetRef": "U301",
+      "targetPin": "1",
+      "origin": [
+        -5.08,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "ref": "JL2",
+      "pin": 2,
+      "targetRef": "U301",
+      "targetPin": "2",
+      "origin": [
+        -2.54,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 1
+    },
+    {
+      "ref": "JL2",
+      "pin": 3,
+      "targetRef": "U301",
+      "targetPin": "3",
+      "origin": [
+        0.0,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 2
+    },
+    {
+      "ref": "JL2",
+      "pin": 4,
+      "targetRef": "U301",
+      "targetPin": "4",
+      "origin": [
+        2.54,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 3
+    },
+    {
+      "ref": "JL2",
+      "pin": 5,
+      "targetRef": "U301",
+      "targetPin": "13",
+      "origin": [
+        5.08,
+        19.5,
+        25.1
+      ],
+      "side": 0,
+      "row": 0,
+      "col": 4
+    }
+  ],
+  "routes": [
+    {
+      "key": [
+        "JX1",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        16.0,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        16.0,
+        13.75
+      ],
+      "arcMid": [
+        -23.95,
+        15.121320343559642,
+        11.628679656440358
+      ],
+      "arcEnd": [
+        -23.95,
+        13.0,
+        10.75
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        10.75
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 6.312388980384689
+    },
+    {
+      "key": [
+        "JX1",
+        3
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        18.54,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        18.54,
+        12.95
+      ],
+      "arcMid": [
+        -23.95,
+        17.66132034355964,
+        10.828679656440357
+      ],
+      "arcEnd": [
+        -23.95,
+        15.54,
+        9.95
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        9.95
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 9.65238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        5
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        21.08,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        21.08,
+        12.149999999999999
+      ],
+      "arcMid": [
+        -23.95,
+        20.20132034355964,
+        10.028679656440357
+      ],
+      "arcEnd": [
+        -23.95,
+        18.08,
+        9.149999999999999
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        9.149999999999999
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 12.992388980384689
+    },
+    {
+      "key": [
+        "JX1",
+        7
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        23.62,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        23.62,
+        11.35
+      ],
+      "arcMid": [
+        -23.95,
+        22.741320343559643,
+        9.228679656440356
+      ],
+      "arcEnd": [
+        -23.95,
+        20.62,
+        8.35
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        8.35
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 16.332388980384692
+    },
+    {
+      "key": [
+        "JX1",
+        9
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        26.16,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        26.16,
+        10.549999999999999
+      ],
+      "arcMid": [
+        -23.95,
+        25.281320343559642,
+        8.428679656440355
+      ],
+      "arcEnd": [
+        -23.95,
+        23.16,
+        7.549999999999999
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        7.549999999999999
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 19.67238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        11
+      ],
+      "radius": 3.0,
+      "start": [
+        -23.95,
+        28.7,
+        13.85
+      ],
+      "arcStart": [
+        -23.95,
+        28.7,
+        9.75
+      ],
+      "arcMid": [
+        -23.95,
+        27.82132034355964,
+        7.628679656440357
+      ],
+      "arcEnd": [
+        -23.95,
+        25.7,
+        6.75
+      ],
+      "end": [
+        -23.95,
+        11.5,
+        6.75
+      ],
+      "mode": "drop_to_lane",
+      "lengthMm": 23.012388980384685
+    },
+    {
+      "key": [
+        "JB1",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        20.0,
+        -30.0,
+        16.1
+      ],
+      "arcStart": [
+        20.0,
+        -30.0,
+        16.6
+      ],
+      "arcMid": [
+        19.121320343559642,
+        -30.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        17.0,
+        -30.0,
+        19.6
+      ],
+      "end": [
+        17.0,
+        -30.0,
+        19.6
+      ],
+      "mode": "-X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL1",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        11.0,
+        34.0,
+        16.1
+      ],
+      "arcStart": [
+        11.0,
+        34.0,
+        16.6
+      ],
+      "arcMid": [
+        11.878679656440358,
+        34.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        14.0,
+        34.0,
+        19.6
+      ],
+      "end": [
+        14.0,
+        34.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL1",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        13.54,
+        34.0,
+        16.1
+      ],
+      "arcStart": [
+        13.54,
+        34.0,
+        16.6
+      ],
+      "arcMid": [
+        14.418679656440357,
+        34.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        16.54,
+        34.0,
+        19.6
+      ],
+      "end": [
+        16.54,
+        34.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        4
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        18.54,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        18.54,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        18.54,
+        14.471320343559642
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        18.54,
+        12.35
+      ],
+      "end": [
+        -14.310000000000002,
+        18.54,
+        12.35
+      ],
+      "mode": "down",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        18.54,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        18.54,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        18.54,
+        14.471320343559642
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        18.54,
+        12.35
+      ],
+      "end": [
+        14.850000000000001,
+        18.54,
+        12.35
+      ],
+      "mode": "down",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JB1",
+        6
+      ],
+      "radius": 3.0,
+      "start": [
+        20.0,
+        -17.3,
+        16.1
+      ],
+      "arcStart": [
+        20.0,
+        -17.3,
+        16.6
+      ],
+      "arcMid": [
+        20.878679656440358,
+        -17.3,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        23.0,
+        -17.3,
+        19.6
+      ],
+      "end": [
+        23.0,
+        -17.3,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL1",
+        3
+      ],
+      "radius": 3.0,
+      "start": [
+        16.08,
+        34.0,
+        16.1
+      ],
+      "arcStart": [
+        16.08,
+        34.0,
+        16.6
+      ],
+      "arcMid": [
+        16.958679656440356,
+        34.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        19.08,
+        34.0,
+        19.6
+      ],
+      "end": [
+        19.08,
+        34.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL1",
+        4
+      ],
+      "radius": 3.0,
+      "start": [
+        18.62,
+        34.0,
+        16.1
+      ],
+      "arcStart": [
+        18.62,
+        34.0,
+        16.6
+      ],
+      "arcMid": [
+        19.49867965644036,
+        34.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        21.62,
+        34.0,
+        19.6
+      ],
+      "end": [
+        21.62,
+        34.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL1",
+        5
+      ],
+      "radius": 3.0,
+      "start": [
+        21.16,
+        34.0,
+        16.1
+      ],
+      "arcStart": [
+        21.16,
+        34.0,
+        16.6
+      ],
+      "arcMid": [
+        22.038679656440358,
+        34.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        24.16,
+        34.0,
+        19.6
+      ],
+      "end": [
+        24.16,
+        34.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        16.0,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        16.0,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        16.0,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        16.0,
+        18.35
+      ],
+      "end": [
+        -14.310000000000002,
+        16.0,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        6
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        21.08,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        21.08,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        21.08,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        21.08,
+        18.35
+      ],
+      "end": [
+        -14.310000000000002,
+        21.08,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        8
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        23.62,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        23.62,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        23.62,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        23.62,
+        18.35
+      ],
+      "end": [
+        -14.310000000000002,
+        23.62,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        10
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        26.16,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        26.16,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        26.16,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        26.16,
+        18.35
+      ],
+      "end": [
+        -14.310000000000002,
+        26.16,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JX1",
+        12
+      ],
+      "radius": 3.0,
+      "start": [
+        -17.810000000000002,
+        28.7,
+        15.35
+      ],
+      "arcStart": [
+        -17.310000000000002,
+        28.7,
+        15.35
+      ],
+      "arcMid": [
+        -15.18867965644036,
+        28.7,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        -14.310000000000002,
+        28.7,
+        18.35
+      ],
+      "end": [
+        -14.310000000000002,
+        28.7,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        16.0,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        16.0,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        16.0,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        16.0,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        16.0,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        3
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        21.08,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        21.08,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        21.08,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        21.08,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        21.08,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        4
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        23.62,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        23.62,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        23.62,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        23.62,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        23.62,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        5
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        26.16,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        26.16,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        26.16,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        26.16,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        26.16,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JG1",
+        6
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        28.7,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        28.7,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        28.7,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        28.7,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        28.7,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JB1",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        -27.46,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        -27.46,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        -27.46,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        -27.46,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        -27.46,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JB1",
+        3
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        -24.92,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        -24.92,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        -24.92,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        -24.92,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        -24.92,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JB1",
+        4
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        -22.38,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        -22.38,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        -22.38,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        -22.38,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        -22.38,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JB1",
+        5
+      ],
+      "radius": 3.0,
+      "start": [
+        18.35,
+        -19.84,
+        15.35
+      ],
+      "arcStart": [
+        17.85,
+        -19.84,
+        15.35
+      ],
+      "arcMid": [
+        15.72867965644036,
+        -19.84,
+        16.228679656440356
+      ],
+      "arcEnd": [
+        14.850000000000001,
+        -19.84,
+        18.35
+      ],
+      "end": [
+        14.850000000000001,
+        -19.84,
+        18.35
+      ],
+      "mode": "up",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JGE1",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        -8.0,
+        -21.0,
+        16.1
+      ],
+      "arcStart": [
+        -8.0,
+        -21.0,
+        16.6
+      ],
+      "arcMid": [
+        -7.121320343559643,
+        -21.0,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        -5.0,
+        -21.0,
+        19.6
+      ],
+      "end": [
+        -5.0,
+        -21.0,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JGE1",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        -8.0,
+        -18.46,
+        16.1
+      ],
+      "arcStart": [
+        -8.0,
+        -18.46,
+        16.6
+      ],
+      "arcMid": [
+        -7.121320343559643,
+        -18.46,
+        18.721320343559643
+      ],
+      "arcEnd": [
+        -5.0,
+        -18.46,
+        19.6
+      ],
+      "end": [
+        -5.0,
+        -18.46,
+        19.6
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL2",
+        1
+      ],
+      "radius": 3.0,
+      "start": [
+        -5.08,
+        19.5,
+        32.7
+      ],
+      "arcStart": [
+        -5.08,
+        19.5,
+        33.2
+      ],
+      "arcMid": [
+        -4.201320343559643,
+        19.5,
+        35.32132034355965
+      ],
+      "arcEnd": [
+        -2.08,
+        19.5,
+        36.2
+      ],
+      "end": [
+        -2.08,
+        19.5,
+        36.2
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL2",
+        2
+      ],
+      "radius": 3.0,
+      "start": [
+        -2.54,
+        19.5,
+        32.7
+      ],
+      "arcStart": [
+        -2.54,
+        19.5,
+        33.2
+      ],
+      "arcMid": [
+        -1.6613203435596429,
+        19.5,
+        35.32132034355965
+      ],
+      "arcEnd": [
+        0.45999999999999996,
+        19.5,
+        36.2
+      ],
+      "end": [
+        0.45999999999999996,
+        19.5,
+        36.2
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL2",
+        3
+      ],
+      "radius": 3.0,
+      "start": [
+        0.0,
+        19.5,
+        32.7
+      ],
+      "arcStart": [
+        0.0,
+        19.5,
+        33.2
+      ],
+      "arcMid": [
+        0.8786796564403573,
+        19.5,
+        35.32132034355965
+      ],
+      "arcEnd": [
+        3.0,
+        19.5,
+        36.2
+      ],
+      "end": [
+        3.0,
+        19.5,
+        36.2
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL2",
+        4
+      ],
+      "radius": 3.0,
+      "start": [
+        2.54,
+        19.5,
+        32.7
+      ],
+      "arcStart": [
+        2.54,
+        19.5,
+        33.2
+      ],
+      "arcMid": [
+        3.418679656440357,
+        19.5,
+        35.32132034355965
+      ],
+      "arcEnd": [
+        5.54,
+        19.5,
+        36.2
+      ],
+      "end": [
+        5.54,
+        19.5,
+        36.2
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    },
+    {
+      "key": [
+        "JL2",
+        5
+      ],
+      "radius": 3.0,
+      "start": [
+        5.08,
+        19.5,
+        32.7
+      ],
+      "arcStart": [
+        5.08,
+        19.5,
+        33.2
+      ],
+      "arcMid": [
+        5.958679656440357,
+        19.5,
+        35.32132034355965
+      ],
+      "arcEnd": [
+        8.08,
+        19.5,
+        36.2
+      ],
+      "end": [
+        8.08,
+        19.5,
+        36.2
+      ],
+      "mode": "+X",
+      "lengthMm": 5.21238898038469
+    }
+  ],
+  "availableOptions": {
+    "JX1:1": 1,
+    "JX1:2": 4,
+    "JX1:3": 1,
+    "JX1:4": 3,
+    "JX1:5": 1,
+    "JX1:6": 4,
+    "JX1:7": 1,
+    "JX1:8": 4,
+    "JX1:9": 1,
+    "JX1:10": 4,
+    "JX1:11": 1,
+    "JX1:12": 4,
+    "JG1:1": 4,
+    "JG1:2": 3,
+    "JG1:3": 4,
+    "JG1:4": 4,
+    "JG1:5": 4,
+    "JG1:6": 4,
+    "JB1:1": 2,
+    "JB1:2": 4,
+    "JB1:3": 4,
+    "JB1:4": 4,
+    "JB1:5": 4,
+    "JB1:6": 3,
+    "JGE1:1": 4,
+    "JGE1:2": 4,
+    "JL1:1": 2,
+    "JL1:2": 3,
+    "JL1:3": 4,
+    "JL1:4": 4,
+    "JL1:5": 4,
+    "JL2:1": 4,
+    "JL2:2": 4,
+    "JL2:3": 4,
+    "JL2:4": 4,
+    "JL2:5": 4
+  },
+  "rejectedOptions": {
+    "JX1:1": [],
+    "JX1:2": [],
+    "JX1:3": [],
+    "JX1:4": [
+      {
+        "mode": "up",
+        "hits": [
+          [
+            "indicator_rear_L",
+            0.8702463553513152
+          ]
+        ]
+      }
+    ],
+    "JX1:5": [],
+    "JX1:6": [],
+    "JX1:7": [],
+    "JX1:8": [],
+    "JX1:9": [],
+    "JX1:10": [],
+    "JX1:11": [],
+    "JX1:12": [],
+    "JG1:1": [],
+    "JG1:2": [
+      {
+        "mode": "up",
+        "hits": [
+          [
+            "indicator_rear_R",
+            0.8209024801512095
+          ]
+        ]
+      }
+    ],
+    "JG1:3": [],
+    "JG1:4": [],
+    "JG1:5": [],
+    "JG1:6": [],
+    "JB1:1": [
+      {
+        "mode": "+X",
+        "hits": [
+          [
+            "BMP_lower_0",
+            0.1301432707114331
+          ],
+          [
+            "BMP",
+            0.09625917098443311
+          ]
+        ]
+      },
+      {
+        "mode": "+Y",
+        "hits": [
+          [
+            "BMP",
+            0.6093577433425216
+          ]
+        ]
+      }
+    ],
+    "JB1:2": [],
+    "JB1:3": [],
+    "JB1:4": [],
+    "JB1:5": [],
+    "JB1:6": [
+      {
+        "mode": "-Y",
+        "hits": [
+          [
+            "BMP",
+            0.4351234059991016
+          ]
+        ]
+      }
+    ],
+    "JGE1:1": [],
+    "JGE1:2": [],
+    "JL1:1": [
+      {
+        "mode": "+Y",
+        "hits": [
+          [
+            "indicator_lower_R",
+            0.017774019569528097
+          ]
+        ]
+      },
+      {
+        "mode": "-X",
+        "hits": [
+          [
+            "RJ45",
+            0.10158958909372395
+          ]
+        ]
+      }
+    ],
+    "JL1:2": [
+      {
+        "mode": "+Y",
+        "hits": [
+          [
+            "indicator_lower_R",
+            0.5608414022331658
+          ],
+          [
+            "indicator_lower_R:insert",
+            0.04001935086357691
+          ],
+          [
+            "indicator_lower_R:screw_envelope",
+            0.1620416702201914
+          ]
+        ]
+      }
+    ],
+    "JL1:3": [],
+    "JL1:4": [],
+    "JL1:5": [],
+    "JL2:1": [],
+    "JL2:2": [],
+    "JL2:3": [],
+    "JL2:4": [],
+    "JL2:5": []
+  },
+  "searchNodes": 37,
+  "candidatePairChecks": 2400,
+  "unroutedInitial": [],
+  "screen": {
+    "routePairCount": 630,
+    "routePairHits": [],
+    "staticHits": [],
+    "replacementTerminalHits": [],
+    "guidePairHits": [],
+    "materialInterfaces": 72,
+    "invalidInterfacesOrOwnHits": [],
+    "minimumJacketGapMm": 0.09999999999999754,
+    "nearestPair": [
+      "JX1:9",
+      "JX1:11"
+    ]
+  },
+  "models": {
+    "REMOTE_initial_wire_copper_candidate.step": {
+      "solids": 36,
+      "placementBoundsVerified": true,
+      "volumeMm3": 19.65147158737873,
+      "roundtripVolumeDeltaMm3": 3.224798206247215e-11
+    },
+    "REMOTE_initial_wire_insulation_candidate.step": {
+      "solids": 36,
+      "placementBoundsVerified": true,
+      "volumeMm3": 74.38389050066405,
+      "roundtripVolumeDeltaMm3": 3.7843506106582936e-11
+    },
+    "REMOTE_initial_wire_drop_guide_candidate.step": {
+      "solids": 2,
+      "placementBoundsVerified": true,
+      "volumeMm3": 4.352000000000006,
+      "roundtripVolumeDeltaMm3": 1.7763568394002505e-15
+    },
+    "REMOTE_outer_JX1_drop_metal_candidate.step": {
+      "solids": 6,
+      "placementBoundsVerified": true,
+      "volumeMm3": 27.843567579082062,
+      "roundtripVolumeDeltaMm3": 2.5579538487363607e-13
+    },
+    "REMOTE_outer_JX1_drop_copper_candidate.step": {
+      "solids": 6,
+      "placementBoundsVerified": true,
+      "volumeMm3": 0.6176622484369824,
+      "roundtripVolumeDeltaMm3": 2.3314683517128287e-15
+    },
+    "REMOTE_outer_JX1_drop_insulation_candidate.step": {
+      "solids": 6,
+      "placementBoundsVerified": true,
+      "volumeMm3": 1.205504499406094,
+      "roundtripVolumeDeltaMm3": 2.55351295663786e-14
+    },
+    "REMOTE_outer_JX1_drop_boot_candidate.step": {
+      "solids": 6,
+      "placementBoundsVerified": true,
+      "volumeMm3": 4.873210756437787,
+      "roundtripVolumeDeltaMm3": 3.6415315207705135e-14
+    }
+  },
+  "dropContinuity": {
+    "unionSolids": 1,
+    "interfaceAreaMm2": 0.5227610175573609,
+    "unionVolumeMm3": 4.743538304586528,
+    "status": "geometry_only_not_electrical_resistance"
+  },
+  "auxiliaryAccess": {
+    "boardBlob": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+    "symbolBlob": "ddf6e617c2a0346793f68b5dc600b979358e8228",
+    "footprintBlob": "a8f484fa8661ce5ff08aaaac1dde248d49490381",
+    "modelLayoutBlob": "871e3fe59d667f634f2e252fe036e2a321f999a3",
+    "sourceRevision": "v1.0",
+    "pads": [
+      {
+        "symbolPin": "17",
+        "signal": "D11/P0.03",
+        "testPoint": "TP13",
+        "sourceBoardAtMm": [
+          107.13,
+          77.88
+        ],
+        "padDiameterMm": 1.6,
+        "candidateWorldCenterMm": [
+          -22.0,
+          18.7188,
+          21.846000000000004
+        ],
+        "link": "R16",
+        "linkPcbAttr": "smd dnp",
+        "shortNormalApproachMm": 2.9,
+        "approachRadiusMm": 0.5,
+        "shortApproachSupportHits": [],
+        "longNormalApproachMm": 6.0,
+        "longApproachCrossesCaseWall": true,
+        "status": "electrical_link_population_unverified"
+      },
+      {
+        "symbolPin": "18",
+        "signal": "D12/P0.04",
+        "testPoint": "TP14",
+        "sourceBoardAtMm": [
+          104.5917,
+          77.88
+        ],
+        "padDiameterMm": 1.6,
+        "candidateWorldCenterMm": [
+          -22.0,
+          16.18050000000001,
+          21.846000000000004
+        ],
+        "link": "R17",
+        "linkPcbAttr": "smd dnp",
+        "shortNormalApproachMm": 2.9,
+        "approachRadiusMm": 0.5,
+        "shortApproachSupportHits": [],
+        "longNormalApproachMm": 6.0,
+        "longApproachCrossesCaseWall": true,
+        "status": "electrical_link_population_unverified"
+      },
+      {
+        "symbolPin": "26",
+        "signal": "GND",
+        "testPoint": "TP3",
+        "sourceBoardAtMm": [
+          114.5,
+          74.13
+        ],
+        "padDiameterMm": 1.143,
+        "candidateWorldCenterMm": [
+          -22.0,
+          26.088800000000006,
+          25.596000000000004
+        ],
+        "link": null,
+        "linkPcbAttr": null,
+        "shortNormalApproachMm": 2.9,
+        "approachRadiusMm": 0.5,
+        "shortApproachSupportHits": [],
+        "longNormalApproachMm": 6.0,
+        "longApproachCrossesCaseWall": true,
+        "status": "ground_net_verified_from_source_not_hardware"
+      }
+    ],
+    "limits": [
+      "Physical revision, population and solder access unverified; DNP is not proof of actual absence",
+      "Tool radius and travel assumed; nominal transform from source PCB and model placement; not actual tool or pad solids",
+      "Use prewired module assembly candidate; do not bridge R16/R17 or change board without approved hardware review"
+    ]
+  },
+  "lengthsMm": {
+    "sumOfInitialSegments": 244.3460032938488,
+    "minimum": 5.21238898038469,
+    "maximum": 23.012388980384685
+  },
+  "limits": [
+    "36 initial launch paths only, not 36 end-to-end wires; JL1/JL2 share five circuits",
+    "No final endpoint geometry for XIAO auxiliary pads or other component-side contacts; exact physical revision/access unresolved",
+    "Reconstructed support and hardware envelopes and bare main PCB envelope, not full imported assembly",
+    "Drop terminal and boot assumed custom unqualified geometry; guide halves have no qualified attachment or clamping force; 0.8 mm lane pitch",
+    "No physical, insulation, resistance, pullout or full assembly tests; do not fabricate or energize"
+  ],
+  "tests": {
+    "newPassed": 10,
+    "newTotal": 10,
+    "durationSeconds": 22.501,
+    "priorCombinedRegression": "not_run",
+    "fullRepositoryRun": false,
+    "stepRoundtrip": 7
+  },
+  "completeEndpointToEndpointVerified": 0,
+  "initialSegmentsVerified": 36,
+  "sourceReview": {
+    "boardPcb": "git blob endpoint inspected actual v1.0 board",
+    "dnpEvidence": [
+      {
+        "ref": "R16",
+        "value": "0R",
+        "attr": "smd dnp",
+        "pad1": "P0.03/D11/IMU_SCL",
+        "pad2": "Net-(TP13-T)"
+      },
+      {
+        "ref": "R17",
+        "value": "0R",
+        "attr": "smd dnp",
+        "pad1": "P0.04/D12/IMU_SDA",
+        "pad2": "Net-(TP14-T)"
+      }
+    ],
+    "tp3Net": "GND",
+    "physicalFootprintSmdLocalAtMm": {
+      "17": [
+        -1.27,
+        5.000994
+      ],
+      "18": [
+        -3.81,
+        5.000994
+      ],
+      "26": [
+        6.11,
+        1.27
+      ]
+    }
+  },
+  "releaseBlockers": [
+    "End-to-end routes not built; 36 initial segments only",
+    "Auxiliary physical hardware population/revision unknown; R16/R17 DNP in source",
+    "Guide attachment and pullout qualification incomplete",
+    "Full imported assembly not audited",
+    "Existing Stage 5.5.17.4.4 housing STEP absent on main, candidate archive required"
+  ]
+}
