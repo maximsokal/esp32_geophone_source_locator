@@ -1,0 +1,119 @@
+{
+  "stage": "5.5.17.3",
+  "baselineCommit": "40e3aa992cfcbac9941c419f5f6014438c1a0337",
+  "status": "blocked_current_assembly_partial_candidate_only",
+  "sourceRecipeBlob": "2e2860f180237c521bcceacb65bf287ce5b56a64",
+  "sourceBoardBlob": "da5410d0280d546e8148e25f0bade7a6432d6a64",
+  "baselineCaseBlob": "8acbbb6ead73b5616ef507c1db2848392eecc04c",
+  "sourceEvidence": {
+    "base97BoxCoordinateFNV1a32": "ff514276",
+    "loose16BoxCoordinateFNV1a32": "f03ad343",
+    "boardOutlineMm": [
+      49,
+      75,
+      1.6
+    ],
+    "centeredApertureDiameterMm": 26,
+    "sweepZMm": [
+      4.4,
+      46.4
+    ],
+    "testScope": "Local native CadQuery 2.8.0 reconstructed fixture from exact pinned recipe coordinates and PCB Edge.Cuts; source coordinate fingerprints compared to GitHub; baseline STEP independently reconstructed and round-tripped, not a full checkout nor the actual published baseline STEP imported."
+  },
+  "sweep": {
+    "currentCaseMm3": 40.1,
+    "ifAllSixFixedAddedMm3": 49.2,
+    "alternateCaseMm3": 0,
+    "upperSeatHits": [
+      [
+        "indicator_left_front_seat",
+        7
+      ],
+      [
+        "indicator_right_front_seat",
+        7
+      ],
+      [
+        "U301_lower_seat_0",
+        4.8
+      ],
+      [
+        "U301_lower_seat_1",
+        4.8
+      ],
+      [
+        "U18_lower_seat_0",
+        5.5
+      ],
+      [
+        "U18_lower_seat_1",
+        3
+      ],
+      [
+        "U120_lower_seat_0",
+        4
+      ],
+      [
+        "U120_lower_seat_1",
+        4
+      ]
+    ],
+    "bridgeHits": [
+      [
+        "indicator_left_front_lower_bridge",
+        4.5
+      ],
+      [
+        "indicator_right_front_lower_bridge",
+        4.6
+      ]
+    ],
+    "endStopHitsMm3": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "rearPostDistanceToCaseMm": [
+      4,
+      4
+    ]
+  },
+  "candidate": {
+    "path": "3dmodels/mechanical/REMOTE_case_service_alternate_candidate.step",
+    "gitBlobSha": "dd973854d962c11ac95a1d949239997f5800e297",
+    "activePreviewBinding": false,
+    "casePrisms": 81,
+    "permanentMainPCBSeats": 8,
+    "integratedEndStops": 4,
+    "previousUpperSeatsOmittedFromCandidateCase": 8,
+    "bridgesLeftSeparate": 2,
+    "solidCount": 1,
+    "faceCount": 183,
+    "volumeMm3": 29648.219884,
+    "nativeExportRoundtrip": "PASS",
+    "compactPublishedStepEquivalent": "PASS",
+    "nativeCaseOnlyCadGate": "PASS",
+    "bareBoardSweepAfterImportMm3": 0
+  },
+  "tests": {
+    "passed": 7,
+    "total": 7,
+    "seconds": 3.515,
+    "cliExit": 2,
+    "sourceBlobSha": "a9035f34c874f0587a465b3ab8584b2b2a9dbed1",
+    "testBlobSha": "568a3bfd2b87d210a049370248bead1fc988cadb"
+  },
+  "remaining": {
+    "upperModuleAndIndicatorStops": 8,
+    "indicatorRearPosts": 2,
+    "indicatorLowerBridges": 2,
+    "previouslyFusedUpperSeatsNeedServiceRedesign": 8
+  },
+  "limits": [
+    "Alternative candidate not connected to current preview or assembly manifest; four end stops only integrated in experimental candidate.",
+    "No validated alternate motion for the current case; only straight vertical bare-board sweep is blocked.",
+    "No screw thread or rear-post attachment design, populated board motion, full assembly collision or native KiCad verification.",
+    "No manufacture or power authorization."
+  ]
+}
