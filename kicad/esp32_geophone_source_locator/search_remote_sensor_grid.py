@@ -42,11 +42,12 @@ def jl_samples(root):
     return np.array(result)
 
 
-def search(start,end,ds,de,region,items,wires):
+def search(start,end,ds,de,region,items,wires,*,lattice_step=1.,node_limit=90000,edge_filter=None):
+    if lattice_step not in (1.,.5) or node_limit<=0:raise ValueError('Invalid lattice configuration')
     start=np.array(start);end=np.array(end);origin,occ=occupancy(region,items,wires,start)
     axes=[];lookup=[]
     for i in range(3):
-        vals=sorted(set(round(float(b+n),6) for b in (start[i],end[i]) for n in range(-100,101) if region[i]+.35<=b+n<=region[i+3]-.35));axes.append(vals);lookup.append({v:j for j,v in enumerate(vals)})
+        vals=sorted(set(round(float(b+n*lattice_step),6) for b in (start[i],end[i]) for n in range(-200,201) if region[i]+.35<=b+n*lattice_step<=region[i+3]-.35));axes.append(vals);lookup.append({v:j for j,v in enumerate(vals)})
     def index(p):
         try:return tuple(lookup[i][round(float(p[i]),6)] for i in range(3))
         except KeyError:return None
@@ -58,7 +59,7 @@ def search(start,end,ds,de,region,items,wires):
         return not occ[z[:,0],z[:,1],z[:,2]].any()
     def coord(s):return np.array([axes[i][s[i]] for i in range(3)])
     startstate=(*si,ds);goal=(*ei,de);dist={startstate:0.};prev={};queue=[(float(np.linalg.norm(end-start)),0.,startstate)];nodes=0
-    while queue and nodes<90000:
+    while queue and nodes<node_limit:
         _,cost,s=heapq.heappop(queue)
         if cost>dist.get(s,math.inf)+1e-9:continue
         nodes+=1
@@ -85,6 +86,7 @@ def search(start,end,ds,de,region,items,wires):
         for ns,kind,l,pts in choices:
             nc=cost+l
             if nc>=dist.get(ns,math.inf)-1e-9 or not free(pts):continue
+            if edge_filter is not None and not edge_filter({'kind':kind,'a':a.tolist(),'b':coord(ns).tolist(),'d0':d,'d1':ns[3]}):continue
             dist[ns]=nc;prev[ns]=(s,kind);heur=float(np.linalg.norm(end-coord(ns)))
             heapq.heappush(queue,(nc+1.55*heur,nc,ns))
     return None,nodes
@@ -101,6 +103,42 @@ def build_segments(segs,start,tangent,radius=.35):
     return g.sweep(edges,g.vec(start),g.vec(tangent),radius),edges
 
 
+def native_edge_filter(obs):
+    cache={}
+    def allowed(seg):
+        key=(seg['kind'],tuple(seg['a']),tuple(seg['b']),seg['d0'],seg['d1'])
+        if key not in cache:
+            a,b=np.array(seg['a']),np.array(seg['b'])
+            bounds=tuple(np.concatenate((np.minimum(a,b)-.35,np.maximum(a,b)+.35)))
+            nearby=[(n,s,bb) for n,s,bb in obs if g.overlap(bounds,bb)]
+            if not nearby:cache[key]=True
+            else:
+                try:
+                    (shape,_),_=build_segments([seg],seg['a'],DIRS[seg['d0']])
+                    cache[key]=g.first_hit(shape,nearby) is None
+                except (ValueError,RuntimeError):cache[key]=False
+        return cache[key]
+    return allowed
+
+
+def find_native_candidate(start,end,ds,de,region,items,wires,obs):
+    attempts=[];edge_filter=native_edge_filter(obs)
+    for step,limit,use_native in ((1.,90000,False),(1.,90000,True),(.5,180000,True)):
+        if step==1. and use_native and attempts[-1]['status']=='no_route':continue
+        segs,nodes=search(start,end,ds,de,region,items,wires,lattice_step=step,node_limit=limit,edge_filter=edge_filter if use_native else None)
+        attempt={'latticeStepMm':step,'nativeEdges':use_native,'nodes':nodes,'nodeLimit':limit};attempts.append(attempt)
+        if not segs:attempt['status']='no_route';continue
+        try:
+            (shape,length),edges=build_segments(segs,start,DIRS[ds]);hit=g.first_hit(shape,obs)
+            if hit:attempt.update(status='native_collision',obstacle=hit);continue
+            (core,_),_=build_segments(segs,start,DIRS[ds],.16);jacket=g.one(shape.cut(core))
+            if g.common(core,jacket)>g.TOL or abs(core.Volume()+jacket.Volume()-shape.Volume())>1e-5:raise ValueError('Material partition')
+        except (ValueError,RuntimeError) as exc:attempt.update(status='invalid_geometry',reason=str(exc));continue
+        attempt['status']='accepted'
+        return {'shape':shape,'length':length,'edges':edges,'copper':core,'insulation':jacket,'segments':segs},attempts
+    return None,attempts
+
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parent);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args();root=a.root;a.out.mkdir(parents=True,exist_ok=False)
     prior=json.loads((root/'remote_stage_5_5_17_4_5_report.json').read_text());old={f"{r['key'][0]}:{r['key'][1]}":r for r in prior['routes'] if r['key'][0] not in ('JL1','JL2')};oldpts={k:old_samples(r) for k,r in old.items()};oldshapes={k:g.old_route(r) for k,r in old.items()};jl=jl_samples(root);items=g.imports(root)+g.module_obstacles()+g.mount_obstacles();selected={};blocked=[]
@@ -113,13 +151,10 @@ def main():
             region=(8,11,7,24,35,36) if ref=='JG1' else (6,-37,7,24,-13,36) if ref=='JB1' else (-19,-27,13,17,7,43.5)
             specs.append((k,start,end,ds,de,region,pad))
     for k,start,end,ds,de,region,pad in specs:
-        ws=np.concatenate([jl]+[v for q,v in oldpts.items() if q!=k]+[r['samples'] for r in selected.values()]);segs,nodes=search(start,end,ds,de,region,items,ws)
-        if not segs:blocked.append({'id':k,'reason':'finite_lattice_no_route','nodes':nodes});print(k,'blocked',nodes,flush=True);continue
-        try:(shape,length),edges=build_segments(segs,start,DIRS[ds]);obs=g.cached(items+[(q,s) for q,s in oldshapes.items() if q!=k]+[(q,r['shape']) for q,r in selected.items()]);hit=g.first_hit(shape,obs)
-        except (ValueError,RuntimeError) as exc:blocked.append({'id':k,'reason':str(exc),'nodes':nodes});print(k,'invalid',exc,flush=True);continue
-        if hit:blocked.append({'id':k,'reason':'native collision','obstacle':hit,'nodes':nodes});print(k,'hit',hit,nodes,flush=True);continue
-        (core,_),_=build_segments(segs,start,DIRS[ds],.16);jacket=g.one(shape.cut(core));selected[k]={'shape':shape,'copper':core,'insulation':jacket,'samples':samples(edges),'record':{'id':k,'start':start,'approachEnd':end,'target':pad,'lengthMm':length,'nodes':nodes,'segments':segs,'qualified':False}};print(k,'PASS',round(length,3),nodes,flush=True)
-    report={'stage':'5.5.17.4.5.3','status':'approach_candidates_only','candidateCount':len(selected),'routes':[v['record'] for v in selected.values()],'blocked':blocked,'minimumRadiusMm':3.,'obstacleCount':len(items),'limits':['Finite weighted lattice with voxel candidate pruning and native final intersection screen','No final solder joints or physical qualification; source model registration provisional','Prior JL shapes imported from exact blobs; remaining module and mount geometries reconstructed','No guarantee of optimality or impossibility for unresolved routes']};models={}
+        ws=np.concatenate([jl]+[v for q,v in oldpts.items() if q!=k]+[r['samples'] for r in selected.values()]);obs=g.cached(items+[(q,s) for q,s in oldshapes.items() if q!=k]+[(q,r['shape']) for q,r in selected.items()]);candidate,attempts=find_native_candidate(start,end,ds,de,region,items,ws,obs);nodes=sum(t['nodes'] for t in attempts)
+        if candidate is None:blocked.append({'id':k,'reason':'finite_lattice_no_accepted_route','nodes':nodes,'attempts':attempts});print(k,'blocked',nodes,flush=True);continue
+        shape,length,edges,core,jacket,segs=(candidate[n] for n in ('shape','length','edges','copper','insulation','segments'));selected[k]={'shape':shape,'copper':core,'insulation':jacket,'samples':samples(edges),'record':{'id':k,'start':start,'approachEnd':end,'target':pad,'lengthMm':length,'nodes':nodes,'segments':segs,'qualified':False,'attempts':attempts}};print(k,'PASS',round(length,3),nodes,flush=True)
+    report={'stage':'5.5.17.4.5.3','status':'approach_candidates_only','candidateCount':len(selected),'routes':[v['record'] for v in selected.values()],'blocked':blocked,'minimumRadiusMm':3.,'obstacleCount':len(items),'limits':['Finite 1.0/0.5 mm weighted lattices with voxel pruning, native edge retry and native final intersection screen','No final solder joints or physical qualification; source model registration provisional','Prior JL shapes imported from exact blobs; remaining module and mount geometries reconstructed','No guarantee of optimality or impossibility for unresolved routes']};models={}
     for kind in ('copper','insulation'):
         if not selected:continue
         compound=cq.Compound.makeCompound([v[kind] for v in selected.values()]);path=a.out/f'REMOTE_sensor_grid_approach_{kind}_candidate.step';cq.exporters.export(compound,str(path));restored=cq.importers.importStep(str(path)).val();assert restored.isValid() and len(restored.Solids())==len(selected) and abs(restored.Volume()-compound.Volume())<1e-5;models[path.name]={'solids':len(selected),'volumeMm3':compound.Volume()}
