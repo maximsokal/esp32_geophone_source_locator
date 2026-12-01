@@ -3,7 +3,8 @@ import { assertLayout, assertReachable, capture, openSection } from './helpers/l
 import { assertSemanticStyles } from './helpers/theme';
 
 for (const fault of ['width', 'position', 'text', 'color', 'blocked'] as const) {
-  test(`detector rejects ${fault} and restored page passes`, async ({ page }) => {
+  test(`detector rejects ${fault} and restored page passes`, async ({ page, api }) => {
+    if (fault === 'position') api.status.workflow!.has_scan = true;
     await page.goto('/');
     await openSection(page, fault === 'position' ? 'scanner' : 'objects', 'en');
     const check = fault === 'color' ? assertSemanticStyles : fault === 'blocked' ? assertReachable : assertLayout;

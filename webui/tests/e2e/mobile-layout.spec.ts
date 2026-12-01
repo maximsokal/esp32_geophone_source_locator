@@ -8,7 +8,8 @@ import { workflowActions } from './fixtures/visual-states';
 for (const locale of ['en', 'uk'] as const) {
   test.describe(locale, () => {
     test.use({ appLocale: locale });
-    test('reported Sensors spacing and scanner overlap', async ({ page }) => {
+    test('reported Sensors spacing and scanner overlap', async ({ page, api }) => {
+      api.status.workflow!.has_scan = true;
       await page.goto('/');
       const issues: string[] = [];
       for (const section of ['sensors', 'scanner'] as const) {
@@ -19,7 +20,8 @@ for (const locale of ['en', 'uk'] as const) {
       expect(issues).toEqual([]);
     });
     for (const [width, height] of contract.viewports) {
-      test(`all menus ${width}x${height}`, async ({ page }) => {
+      test(`all menus ${width}x${height}`, async ({ page, api }) => {
+        api.status.workflow!.has_scan = true;
         await page.setViewportSize({ width, height });
         await page.goto('/');
         for (const section of sections) {
@@ -34,6 +36,7 @@ for (const locale of ['en', 'uk'] as const) {
       });
     }
     test('200% text, long object name and resize', async ({ page, api }) => {
+      api.status.workflow!.has_scan = true;
       api.status.object_store!.objects[0].name = locale === 'en' ? 'LongQuarryNameWithoutBreaks123456' : 'ДовгаНазваОбєктаБезПробілів123456';
       Object.assign(api.status.power.channels![0], { stale: true, age_ms: 999999999 });
       Object.assign(api.status.power.channels![1], { overcurrent: 'critical', current_a: 12345.678, overcurrent_latched: true });
@@ -49,7 +52,8 @@ for (const locale of ['en', 'uk'] as const) {
         await assertReachable(page);
       }
     });
-    test('expanded Objects settings and scanner details', async ({ page }) => {
+    test('expanded Objects settings and scanner details', async ({ page, api }) => {
+      api.status.workflow!.has_scan = true;
       await page.goto('/');
       for (const section of ['objects', 'scanner'] as const) {
         await openSection(page, section, locale);

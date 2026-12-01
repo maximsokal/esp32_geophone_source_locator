@@ -15,6 +15,8 @@ test.beforeEach(async ({ page, api }) => {
   api.overrides.set('GET /stress/xr-mobile-stress.html', route => route.continue());
   api.overrides.set('GET /stress/xr-structural-stress.html', route => route.continue());
   await page.addInitScript(installGraphicsProbe);
+  // Exercise the TSDF reconstruction + meshoptimizer display-copy worker path; production defaults to 'surface-nets'.
+  await page.addInitScript(() => localStorage.setItem('geolocator.finalMesh', 'tsdf'));
 });
 
 test.afterEach(async ({ page, browser }, info) => {

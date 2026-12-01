@@ -6,7 +6,8 @@ for (const locale of ['en', 'uk'] as const) {
   test.describe(locale, () => {
     test.use({ appLocale: locale });
     for (const section of sections) {
-      test(`accessible ${section}`, async ({ page }) => {
+      test(`accessible ${section}`, async ({ page, api }) => {
+        if (section === 'scanner') api.status.workflow!.has_scan = true;
         await page.goto('/');
         await openSection(page, section, locale);
         const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();

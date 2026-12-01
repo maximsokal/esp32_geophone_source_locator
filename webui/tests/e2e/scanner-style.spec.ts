@@ -13,8 +13,7 @@ for (const locale of ['en', 'uk'] as const) {
         await installJourneyXr(page);
         await page.goto('/');
         await page.locator('[data-command="SCAN_START"]').click();
-        await expect(page.locator('.xr-start-button')).toBeEnabled();
-        await page.locator('.xr-start-button').click();
+        await expect(page.locator('.xr-finish-button')).toBeEnabled();
         await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
         for (const enlarged of [false, true]) {
           if (enlarged) await page.addStyleTag({ content: 'html { font-size: 200%; }' });
@@ -62,8 +61,7 @@ for (const locale of ['en', 'uk'] as const) {
         await installJourneyXr(page, blend);
         await page.goto('/');
         await page.locator('[data-command="SCAN_START"]').click();
-        await expect(page.locator('.xr-start-button')).toBeEnabled();
-        await page.locator('.xr-start-button').click();
+        await expect(page.locator('.xr-finish-button')).toBeEnabled();
         await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
         await expect(page.locator('html')).toHaveClass(/xr-passthrough-active/);
         for (const selector of ['html', 'body', '#root']) {

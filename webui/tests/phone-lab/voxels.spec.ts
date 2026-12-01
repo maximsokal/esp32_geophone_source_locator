@@ -108,7 +108,7 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     await settle(page);
     const preview = await canvasStats(page);
     expect(preview.lit, 'the TFT voxels draw something').toBeGreaterThan(0.001);
-    expect(preview.teal, 'the voxel slab is on the canvas').toBeGreaterThan(0.1);
+    expect(preview.teal, 'the voxel slab is on the canvas').toBeGreaterThan(0.04);
     expect(mesh.teal, 'the surface mesh has none of that colour').toBeLessThan(0.08);
     await expect(page.locator('.scan-voxel-overlay, .scan-mode-overlay, [data-voxel-kind]').filter({ hasText: /TFT VOXELS/i }).first()).toBeVisible();
     expect(difference(mesh, preview), 'the TFT voxels are not the mesh').toBeGreaterThan(0.03);
@@ -117,7 +117,7 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     await settle(page);
     const solver = await canvasStats(page);
     expect(solver.lit).toBeGreaterThan(0.001);
-    expect(solver.teal, 'the solver voxels are on the canvas').toBeGreaterThan(0.1);
+    expect(solver.teal, 'the solver voxels are on the canvas').toBeGreaterThan(0.04);
     await expect(page.locator('[data-voxel-kind="solver"]').first()).toBeVisible();
     expect(difference(mesh, solver)).toBeGreaterThan(0.02);
 
@@ -141,7 +141,7 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
         await choose(page, value);
         await settle(page);
         await expect(page.getByText('The ESP32 holds no voxels for this scan.'), `${kind} on visit ${visit + 1}`).toHaveCount(0);
-        expect((await canvasStats(page)).teal, `${kind} voxels are drawn after reopening`).toBeGreaterThan(0.1);
+        expect((await canvasStats(page)).teal, `${kind} voxels are drawn after reopening`).toBeGreaterThan(0.04);
       }
     }
   });

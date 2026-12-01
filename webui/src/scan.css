@@ -30,6 +30,22 @@
 
 .xr-runtime-controls-compact { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
+.xr-live-mesh-setting {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ui-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.xr-live-mesh-setting select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+
 .xr-finish-explainer {
   display: flex;
   align-items: center;
