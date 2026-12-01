@@ -39,15 +39,16 @@ function transform(translationX = 0, yawRadians = 0): Float32Array {
 }
 
 describe('RGB-guided physical depth', () => {
-  it.each(['x','y','z'] as const)('checks the full 360 degree sweep about %s', axis => {
+  it.each(['x','y','z'] as const)('checks rotations through 720 degrees about %s', axis => {
     const reference=buildRgbDepthGuidanceFrameFromLuma(new Uint8Array(4),2,2,1);
     reference.worldFromView=transform();
-    for(const degrees of [0,90,180,270,360]){
+    for(const degrees of [0,90,180,270,360,720]){
       const euler=new Euler();
       euler[axis]=degrees*Math.PI/180;
       const pose=Float32Array.from(new Matrix4().makeRotationFromEuler(euler).elements);
-      expect(matrixAngularDistance(reference.worldFromView,pose)).toBeCloseTo(Math.min(degrees,360-degrees)*Math.PI/180,6);
-      expect(rgbGuidanceMatchesView(reference,pose)).toBe(degrees===0||degrees===360);
+      const wrapped=degrees%360;
+      expect(matrixAngularDistance(reference.worldFromView,pose)).toBeCloseTo(Math.min(wrapped,360-wrapped)*Math.PI/180,6);
+      expect(rgbGuidanceMatchesView(reference,pose)).toBe(wrapped===0);
     }
   });
 

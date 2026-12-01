@@ -11,6 +11,9 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let requests = 0;
     let dy = 0;
     let tracking = 'tracked';
+    const reference = Object.assign(new EventTarget(), {
+      getOffsetReferenceSpace: transform => ({ offset: transform.position }),
+    });
     let depthReads = 0;
     let depthSubmissions = 0;
     let holdDetector = false;
@@ -62,11 +65,13 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         if (${gestureOnly} && !hasGesture()) throw new DOMException('Transient activation has expired', 'NotAllowedError');
         if (${failure === 'camera'}) throw new DOMException('Camera permission denied', 'NotAllowedError');
         session = new FakeXrSession();
+        session.referenceSpacePromises.set('local-floor',Promise.resolve(reference));
         Object.assign(session, { environmentBlendMode: ${JSON.stringify(blendMode)}, depthUsage: 'cpu-optimized', depthDataFormat: 'luminance-alpha', depthType: 'raw', depthActive: true });
         return session;
       }
     }});
     Object.assign(window, { XRWebGLLayer: FakeXrLayer, XRWebGLBinding: cameraBinding,
+      XRRigidTransform: class { constructor(position,orientation) { this.position=position; this.orientation=orientation; } },
       __journeyXr: {
         state: () => ({ requests, active: session?.active === true }),
         end: () => session?.end(),
@@ -81,6 +86,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         depthCounters: () => ({ depthReads, depthSubmissions }),
         setTrackingOffset: (meters) => { dy = meters; },
         setTracking: (state) => { tracking = state; },
+        resetReference: () => reference.dispatchEvent(new Event('reset')),
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;
           const x = tags === null ? index * 0.025 : (20 - Math.abs(index % 40 - 20)) * 0.025;
@@ -93,7 +99,15 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
           const time = 1000 + index * 250;
           taggedViews.set(time, position);
           session.driveNextFrame(time, {
-            session, getViewerPose: () => tracking === 'lost' ? null : ({ transform, views: [view], emulatedPosition: tracking === 'emulated' }),
+            session, getViewerPose: (space) => {
+              if(tracking === 'lost')return null;
+              const emulatedPosition=tracking==='emulated';
+              if(space?.offset===undefined)return {transform,views:[view],emulatedPosition};
+              const p={x:x-space.offset.x,y:dy-space.offset.y,z:-space.offset.z};
+              const composed={...transform,position:p,matrix:Float32Array.from(matrix)};
+              composed.matrix.set([p.x,p.y,p.z],12);
+              return {transform:composed,views:[{...view,transform:composed}],emulatedPosition};
+            },
             getDepthInformation: () => {
               depthReads++;
               return { width: 64, height: 48, getDepthInMeters: () => 1.5 };

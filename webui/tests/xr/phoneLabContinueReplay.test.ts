@@ -182,6 +182,19 @@ describe.skipIf(!existsSync(SAVES))('the real cloud of scan A merged through the
  */
 const LAB_RUNS = resolve(__dirname, '../../../logs/phone-lab');
 const PHYSICAL_224122 = resolve(LAB_RUNS, '2026-11-30_224122/saves');
+const PHYSICAL_121000 = resolve(LAB_RUNS, '2026-12-01_121000/saves');
+it.skipIf(!existsSync(PHYSICAL_121000))('replays the accepted 121000 physical clouds and recorded seed',()=>{
+  const files=readdirSync(PHYSICAL_121000).sort();
+  const read=(kind:string)=>new Uint8Array(readFileSync(resolve(PHYSICAL_121000,files.find(name=>name.includes(kind))!)));
+  const base=decodeScanArtifact(read('_scan_'));
+  const extension=decodeScanArtifact(read('_continuation_b_merged_'));
+  const logged=JSON.parse(new TextDecoder().decode(read('_continuation_seed_json_')));
+  expect(logged.diagnostics).toMatchObject({inliers:246,tagRefinement:'kept_seed'});
+  expect([base.pointCount,extension.pointCount]).toEqual([1096,1707]);
+  // The archive contains the seed and both clouds, without the original tag observation pairs.
+  const replay=registerAndMergeScanContinuation(base,extension,undefined,logged.seed);
+  expect(replay.ok).toBe(true);
+});
 describe.each([
   { run:'2026-12-01_121000', points:[1096,1707], inliers:119, rms:0.062554 },
   { run:'2026-11-30_224122', points:[2211,7735], inliers:73, rms:0.069755 },

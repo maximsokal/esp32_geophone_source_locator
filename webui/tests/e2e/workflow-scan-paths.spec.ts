@@ -194,7 +194,7 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   expect(originalUploads.map(upload => upload.kind)).toContain('occupancy');
   const setOffset = (offset: number) => page.evaluate(m =>
     (window as unknown as { __journeyXr: { setTrackingOffset: (m: number) => void } }).__journeyXr.setTrackingOffset(m), offset);
-  async function rejectShiftedPass() {
+  async function rejectShiftedPass(expectedFragments: number) {
     await expect(page.locator('.xr-finish-button')).toBeEnabled();
     await driveFrames(page, 0, 28);
     await setOffset(0.22);
@@ -205,10 +205,10 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
     await expect(page.getByRole('alert').filter({ hasText: t['xr.capture.spatial_shift'] })).toBeVisible();
     await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
     await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: false });
-    await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toBeVisible();
+    await expect(page.getByText(t['xr.capture.fragment_saved'], { exact: true })).toHaveCount(expectedFragments);
   }
   await page.getByRole('button', { name: t['xr.scan_again'], exact: true }).click();
-  await rejectShiftedPass();
+  await rejectShiftedPass(1);
   expect(device.uploads).toEqual(originalUploads);
   expect(device.tagDeletes).toBe(0);
   await expect.poll(sceneMarkers).toEqual([g1, main, g2]);
@@ -217,14 +217,14 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   Object.assign(emptyDevice.workflow, { has_scan: false, scan_upload_status: 'none' });
   await page.reload();
   await page.locator('[data-command="SCAN_START"]').click();
-  await rejectShiftedPass();
+  await rejectShiftedPass(2);
   expect(emptyDevice.uploads).toEqual([]);
   expect(emptyDevice.tagDeletes).toBe(0);
   expect(emptyDevice.commands).not.toContain('SCAN_COMPLETE');
   await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
 });
 
-test('tracking loss seals depth and exports an unverified fragment after reload', async ({ page, api }) => {
+test('tracking loss seals depth and exports both independent fragments after reload', async ({ page, api }) => {
   const t=catalog.en;
   await installJourneyXr(page,'alpha-blend',true,undefined,[]);
   const device=scanDevice(api);
@@ -252,20 +252,83 @@ test('tracking loss seals depth and exports an unverified fragment after reload'
   await state('tracked');
   await driveFrames(page,35,10);
   expect(await counters()).toEqual(before);
+  await page.getByRole('button',{name:t['xr.capture.fragment_start'],exact:true}).click();
+  await driveFrames(page,45,20);
+  await expect(page.getByText(t['xr.capture.fragment_active'],{exact:true})).toBeVisible();
+  const total=await counters();
+  expect(total.depthSubmissions).toBeGreaterThan(before.depthSubmissions);
   await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
-  await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toBeVisible();
+  await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toHaveCount(2);
   expect(device.uploads).toEqual([]);
   expect(device.commands).not.toContain('SCAN_COMPLETE');
   await page.reload();
-  const button=page.getByRole('button',{name:t['xr.capture.fragment_download'],exact:true});
-  await expect(button).toBeVisible();
-  const delivered=page.waitForEvent('download');
-  await button.click();
-  const download=await delivered;
-  expect(download.suggestedFilename()).toMatch(/^geolocator-unverified-\d+\.bin$/);
-  const archive=decodeScanArtifact(new Uint8Array(await readFile(await download.path())));
-  expect(archive).toMatchObject({depthFrameCount:before.depthReads,sampledDepthFrames:before.depthSubmissions});
+  const buttons=page.getByRole('button',{name:t['xr.capture.fragment_download'],exact:true});
+  await expect(buttons).toHaveCount(2);
+  const archives=[];
+  for(const button of await buttons.all()){
+    const delivered=page.waitForEvent('download');
+    await button.click();
+    const download=await delivered;
+    expect(download.suggestedFilename()).toMatch(/^geolocator-unverified-\d+\.bin$/);
+    archives.push(decodeScanArtifact(new Uint8Array(await readFile(await download.path()))));
+  }
+  expect(archives).toEqual(expect.arrayContaining([
+    expect.objectContaining({depthFrameCount:total.depthReads-before.depthReads,sampledDepthFrames:total.depthSubmissions-before.depthSubmissions}),
+    expect.objectContaining({depthFrameCount:before.depthReads,sampledDepthFrames:before.depthSubmissions}),
+  ]));
   expect(device.uploads).toEqual([]);
+});
+
+test('tracking recovers twice in the same map after changed raw coordinates, keeping the earlier fragments',async({page,api})=>{
+  test.setTimeout(90000);
+  const t=catalog.en;
+  const positions=[[0.08,0.12,-1.5],[-0.38,0.18,-1.55],[0.42,-0.15,-1.45]] as const;
+  await page.route('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm',
+    route=>route.fulfill({contentType:'text/javascript',body:'export {};'}));
+  await installJourneyXr(page,'alpha-blend',true,undefined,positions.map((position,id)=>({position,size:tagSizeMmForId(id)/1000})));
+  const device=scanDevice(api);
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set('GET /api/localization/runs',route=>route.fulfill({
+    json:{geometry:{available:false,pods:[]},cs_pairs:{available:false,pairs:[]},picks:[],runs:[]},
+  }));
+  type Controls={setTracking(value:string):void;setTrackingOffset(value:number):void;resetReference():void;depthCounters():{depthReads:number;depthSubmissions:number}};
+  const control=<K extends keyof Controls>(action:K,...args:Parameters<Controls[K]>)=>page.evaluate(({action,args})=>{
+    const bridge=(window as unknown as {__journeyXr:Record<string,(...args:unknown[])=>unknown>}).__journeyXr;
+    return bridge[action](...args) as ReturnType<Controls[K]>;
+  },{action,args});
+  await page.goto('/');
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect(page.locator('.xr-finish-button')).toBeEnabled();
+  await driveFrames(page,0,42);
+  await expect(page.locator('[data-fresh-relock="ready"]')).toBeVisible();
+  let index=42;
+  for(const displacement of [0.44,0.72]){
+    const before=await control('depthCounters');
+    if(displacement===0.44){
+      await control('setTracking','lost');
+      await driveFrames(page,index++,1);
+    }else await control('resetReference');
+    await control('setTrackingOffset',displacement);
+    await control('setTracking','tracked');
+    await driveFrames(page,index++,1);
+    expect(await control('depthCounters')).toEqual(before);
+    await expect(page.getByText(t['xr.capture.recovering'],{exact:true})).toBeVisible();
+    await driveFrames(page,index,37);
+    index+=37;
+    await expect(page.getByText(t['xr.capture.recovered'],{exact:true})).toBeVisible();
+    expect((await control('depthCounters')).depthSubmissions).toBeGreaterThan(before.depthSubmissions);
+  }
+  await page.locator('.xr-finish-button').click();
+  await expect.poll(()=>device.uploads.filter(upload=>upload.kind==='scan')).toHaveLength(1);
+  const snapshot=decodeScanArtifact(device.uploads.find(upload=>upload.kind==='scan')!.bytes);
+  expect(snapshot.sampledDepthFrames).toBe((await control('depthCounters')).depthSubmissions);
+  expect(snapshot.positions[1]).toBeCloseTo(1.5,2);
+  await page.reload();
+  const openScanner = page.getByRole('button', { name: t['workflow.open_3d'], exact: true });
+  const downloads = page.getByRole('button', { name: t['xr.capture.fragment_download'], exact: true });
+  await expect(openScanner.or(downloads.first())).toBeVisible();
+  if (await openScanner.isVisible()) await openScanner.click();
+  await expect(downloads).toHaveCount(2);
 });
 
 test('Finish freezes depth before waiting for the last detector frame', async ({ page, api }) => {

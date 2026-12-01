@@ -10,7 +10,11 @@ import { fitProperRigid, type Matrix3, type Vector3 } from './rigidRegistration'
 import { ORIENTATION_AGREEMENT_RAD, rotationMatrix } from './tagOrientation';
 import type { TagObservationFusion } from './tagObservationFusion';
 
-export interface SpatialBaseTag extends RelockBaseTag { rotationScan?: Matrix3 }
+export interface SpatialBaseTag extends RelockBaseTag {
+  rotationScan?: Matrix3;
+  inlierCount?: number;
+  independentViewCount?: number;
+}
 export interface SpatialFit {
   scanFromObserved: Float32Array;
   mode: 'gravity-yaw' | 'se3';
@@ -23,11 +27,24 @@ export interface SpatialFit {
 export function spatialBaseFromFusion(fusion: TagObservationFusion): SpatialBaseTag[] {
   return Object.values(fusion.byTagId).flatMap(tag=>tag?.confirmed? [{
     tagId:tag.tagId,positionMm:xrToProject(tag.positionScan).map(p=>p*1000) as unknown as Vector3,
-    uncertaintyMm:tag.spreadM*1000,rotationScan:tag.rotationScan,
+    uncertaintyMm:tag.spreadM*1000,rotationScan:tag.rotationScan,inlierCount:tag.inlierCount,independentViewCount:tag.independentViewCount,
   }]:[]);
 }
 
 const projectToXr=([x,y,z]:Vector3):Vector3=>[x,z,-y];
+
+export function spatialFusionFromBase(tags:readonly SpatialBaseTag[]):TagObservationFusion{
+  const byTagId:TagObservationFusion['byTagId']={};
+  for(const tag of tags){
+    if(!Number.isInteger(tag.tagId)||tag.tagId<0||tag.tagId>4)continue;
+    const position=projectToXr(tag.positionMm);
+    byTagId[tag.tagId as keyof typeof byTagId]={tagId:tag.tagId,positionScan:[position[0]/1000,position[1]/1000,position[2]/1000],
+      rotationScan:tag.rotationScan,spreadM:tag.uncertaintyMm/1000,observationCount:tag.inlierCount??0,
+      inlierCount:tag.inlierCount??0,independentViewCount:tag.independentViewCount??0,
+      confirmed:true,frameJump:false,jumpSeparationM:null};
+  }
+  return {byTagId,rejectedCount:0};
+}
 function residual(pair:RelockPair,m:ArrayLike<number>):number{
   const [x,y,z]=projectToXr(pair.b), [a,b,c]=projectToXr(pair.a);
   return Math.hypot(m[0]*x+m[4]*y+m[8]*z+m[12]*1000-a,

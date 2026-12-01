@@ -93,6 +93,7 @@ export class RuntimeFusion {
   /** A new scan: every cache and every answer still on its way belongs to the old one. */
   reset(): void {
     this.spatialSealed = false;
+    ++this.spatialViewEpoch;
     this.coverage = null; this.coverageFetching = false;
     this.liveMeshInput = null; this.liveMeshFetching = false;
     this.guideMirror = null; this.guideFetching = null; this.guideFetchedAt = Number.NEGATIVE_INFINITY;
@@ -105,13 +106,25 @@ export class RuntimeFusion {
   /** Keep the accepted generation drainable by Finish and keeper recovery. */
   sealSpatialEpoch(): void {
     this.client.sealIntake();
+    ++this.spatialViewEpoch;
     this.liveMeshInput = null;
     this.coverage = null;
     this.guideMirror = null;
+    this.coverageFetching = false;
+    this.liveMeshFetching = false;
+    this.guideFetching = null;
+    this.guideFetchedAt = Number.NEGATIVE_INFINITY;
     this.spatialSealed = true;
   }
 
   private spatialSealed = false;
+  private spatialViewEpoch = 0;
+
+  resumeSpatialEpoch(): void {
+    this.client.resumeIntake();
+    this.spatialSealed = false;
+    this.governor.reset();
+  }
 
   /** The XR_FUSION_STATS record when one is due (`final`: now, the scan ends); null otherwise. */
   takeStats(final = false): Record<string, number | string | boolean | null> | null {
@@ -178,7 +191,8 @@ export class RuntimeFusion {
     this.coverageFetching = true;
     const client = this.client;
     const generation = client.currentGeneration;
-    const owns = () => client === this.client && generation === client.currentGeneration;
+    const epoch=this.spatialViewEpoch;
+    const owns = () => client === this.client && generation === client.currentGeneration && epoch===this.spatialViewEpoch;
     client.request<LiveCoverageSnapshot>('coverage', { budget }).then((snapshot) => {
       if (!this.spatialSealed && owns()) this.coverage = snapshot;
     }, () => undefined).finally(() => { if (owns()) this.coverageFetching = false; });
@@ -192,7 +206,8 @@ export class RuntimeFusion {
     this.liveMeshFetching = true;
     const client = this.client;
     const generation = client.currentGeneration;
-    const owns = () => client === this.client && generation === client.currentGeneration;
+    const epoch=this.spatialViewEpoch;
+    const owns = () => client === this.client && generation === client.currentGeneration && epoch===this.spatialViewEpoch;
     client.request<RuntimeFusion['liveMeshInput']>('liveMesh', { maxPoints }).then((input) => {
       if (!this.spatialSealed && owns()) this.liveMeshInput = input;
     }, () => undefined).finally(() => { if (owns()) this.liveMeshFetching = false; });
@@ -211,8 +226,9 @@ export class RuntimeFusion {
   requestStructuralGuideSnapshot(): Promise<StructuralGuideSnapshot> {
     const client = this.client;
     const generation = client.currentGeneration;
+    const epoch=this.spatialViewEpoch;
     return client.request<StructuralGuideSnapshot>('structuralGuide').then((snapshot) => {
-      if (!this.spatialSealed && client === this.client && generation === client.currentGeneration) { this.guideMirror = snapshot; this.guideFetchedAt = performance.now(); }
+      if (!this.spatialSealed && client === this.client && generation === client.currentGeneration && epoch===this.spatialViewEpoch) { this.guideMirror = snapshot; this.guideFetchedAt = performance.now(); }
       return snapshot;
     });
   }

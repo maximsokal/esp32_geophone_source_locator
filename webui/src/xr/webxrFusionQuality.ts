@@ -167,14 +167,14 @@ export class WebXrFusionKeyframeSelector {
   private filteredAngularSpeed = 0;
   private keyframeId = 0;
 
-  reset(): void {
+  reset(preserveKeyframeIds=false): void {
     this.previousSample = null;
     this.lastKeyframe = null;
     this.lastKeyframeTimeMs = Number.NEGATIVE_INFINITY;
     this.lastPolishTimeMs = Number.NEGATIVE_INFINITY;
     this.filteredLinearSpeed = 0;
     this.filteredAngularSpeed = 0;
-    this.keyframeId = 0;
+    if(!preserveKeyframeIds)this.keyframeId = 0;
   }
 
   mark(): FusionSelectorMark {

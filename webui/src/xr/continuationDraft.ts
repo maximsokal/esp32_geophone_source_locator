@@ -1,5 +1,6 @@
 import type { ScanFinishMeta } from '../components/XrRuntimePanel';
 import type { SpatialInterruption } from './xrPoseTrace';
+import type { SpatialBaseTag } from './fiducial/spatialRelocalization';
 
 export interface ContinuationDraft {
   id?: string;
@@ -46,16 +47,25 @@ export async function removeContinuationDraft(key: string, used: ContinuationDra
 }
 
 export interface UnverifiedSpatialFragment {
+  id?: string;
+  segmentId?: string;
+  epoch?: number;
   bytes: Uint8Array;
   capturedAtMs: number;
-  reason: SpatialInterruption;
+  reason: SpatialInterruption | 'independent' | 'compatible-merge';
+  tags?: SpatialBaseTag[];
+  alignment?: { matrix:number[]; rmsMm:number; support:number[]; mode:'gravity-yaw'|'se3'; against?:string; from?:string };
 }
 
 // A separate key namespace, never read by Continue retry or scan persistence.
-export function readUnverifiedSpatialFragment(key: string): Promise<UnverifiedSpatialFragment | undefined> {
-  return accessDraft('readonly', store => store.get(`unverified-spatial:${key}`));
+export async function readUnverifiedSpatialFragments(key: string): Promise<UnverifiedSpatialFragment[]> {
+  const prefix=`unverified-spatial:${key}`;
+  const fragments=await accessDraft<UnverifiedSpatialFragment[]>('readonly',store=>store.getAll(
+    IDBKeyRange.bound(prefix,`${prefix}/\uffff`),
+  ));
+  return fragments.sort((a,b)=>b.capturedAtMs-a.capturedAtMs);
 }
 
 export async function saveUnverifiedSpatialFragment(key: string, fragment: UnverifiedSpatialFragment): Promise<void> {
-  await accessDraft('readwrite', store => store.put(fragment, `unverified-spatial:${key}`));
+  await accessDraft('readwrite', store => store.put(fragment, `unverified-spatial:${key}/${fragment.id??crypto.randomUUID()}`));
 }

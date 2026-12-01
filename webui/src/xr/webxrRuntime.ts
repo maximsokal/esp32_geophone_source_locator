@@ -86,7 +86,7 @@ import {
 } from './webxrFusionQuality';
 import { matrixAngularDistance, validProjection, validRigidMatrix, validTrackedTransform } from './xrSpatialPose';
 import { XrPoseTrace, type SpatialInterruption, type XrPoseTraceFrame } from './xrPoseTrace';
-import { XrAnchorFrame, type XrAnchorLike } from './xrAnchorFrame';
+import { offsetXrSpace, XrAnchorFrame, type XrAnchorLike } from './xrAnchorFrame';
 import {
   depthSensingPauseAction,
   shouldPauseXrScan,
@@ -150,7 +150,11 @@ export interface WebXrRuntimeState {
   /** The tracking origin was reset inside this session (XRReferenceSpace 'reset'): evidence collection is paused so two coordinate frames are never mixed. */
   originReset: boolean;
   spatialEpoch: number;
+  evidenceSpatialEpoch?: number;
   spatialInterruption: SpatialInterruption | null;
+  recoveryTracking?: boolean;
+  recoveryState?: 'recovering' | 'checking' | 'resumed' | 'independent';
+  independentFragment?: boolean;
   wakeLockActive: boolean;
   wakeLockError: string|null;
   depthAvailable: boolean;
@@ -282,7 +286,7 @@ const PLANE_GUIDANCE_INTERVAL_MS=350;
 
 const initialRuntimeState:WebXrRuntimeState={
   phase:'idle',referenceSpace:null,domOverlay:false,environmentBlendMode:null,frameCount:0,tracking:false,pose:null,
-  scanPaused:false,originReset:false,spatialEpoch:0,spatialInterruption:null,wakeLockActive:false,wakeLockError:null,depthAvailable:false,depthUsage:null,depthDataFormat:null,
+  scanPaused:false,originReset:false,spatialEpoch:0,spatialInterruption:null,recoveryTracking:false,recoveryState:undefined,independentFragment:false,wakeLockActive:false,wakeLockError:null,depthAvailable:false,depthUsage:null,depthDataFormat:null,
   depthType:null,depthWidth:null,depthHeight:null,depthFrameCount:0,sampledDepthFrames:0,pointCount:0,retainedPointCount:0,
   pointCloudVersion:0,keyframeCount:0,polishFrameCount:0,motionRejectedFrames:0,motionState:null,motionQuality:0,
   linearSpeedMetersPerSecond:0,angularSpeedRadiansPerSecond:0,linearAccelerationMetersPerSecond2:0,
@@ -406,6 +410,12 @@ export class WebXrRuntime{
   private hasTrustedPose = false;
   private poseTrace = new XrPoseTrace();
   private readonly anchorFrame = new XrAnchorFrame<XrReferenceSpaceLike>();
+  private recoveryTracking=false;
+  private sealedEpoch=0;
+  private recoveryBusy=false;
+  private independentFragment=false;
+  private recoveredSpace:XrReferenceSpaceLike|null=null;
+  private recoveryAnchorOffset:Float32Array|null=null;
   private fusionLostFrames=0;private lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;
   private lastLightEstimateMs=Number.NEGATIVE_INFINITY;private lastClientTelemetryMs=Number.NEGATIVE_INFINITY;
   private lastRgbCaptureMs=Number.NEGATIVE_INFINITY;private lastVisualEvidenceMs=Number.NEGATIVE_INFINITY;private lastPlaneGuidanceMs=Number.NEGATIVE_INFINITY;
@@ -496,13 +506,61 @@ export class WebXrRuntime{
   }
   getState():WebXrRuntimeState{return this.state;}
   getPointCloudSnapshot():ScanPointCloudSnapshot{
-    if(this.spatialInterruption!==null)throw new Error('The interrupted capture is not a publishable scan.');
+    if(this.spatialInterruption!==null||this.independentFragment)throw new Error('The interrupted capture is not a publishable scan.');
     const snapshot=this.finalSnapshot??(this.state.phase==='running'?this.createPointCloudSnapshot():null);
     if(snapshot===null)throw new Error('The scan snapshot is only available after Finish.');
     return snapshot;
   }
   getUnverifiedSnapshot(): ScanPointCloudSnapshot | null {
-    return this.state.phase === 'ended' && this.spatialInterruption !== null ? this.finalSnapshot : null;
+    return this.state.phase === 'ended' && (this.spatialInterruption !== null || this.independentFragment) ? this.finalSnapshot : null;
+  }
+  getRecoveryAnchorOffset():Float32Array|null{return this.recoveryAnchorOffset;}
+
+  /** The prior snapshot is archived before intake opens. Only the current quarantine epoch can commit. */
+  async resumeSpatialCapture(epoch:number,rawFromScan:Float32Array|null,
+    archive:(snapshot:ScanPointCloudSnapshot,epoch:number,reason:SpatialInterruption)=>Promise<void>):Promise<boolean>{
+    const session=this.session,reference=this.referenceSpace,reason=this.spatialInterruption;
+    if(session===null||reference===null||reason===null||epoch!==this.spatialEpoch||!this.recoveryTracking||
+        this.recoveryBusy||this.evidenceFrozen||(reason==='spatial-veto'&&rawFromScan!==null))return false;
+    const space=rawFromScan===null?null:offsetXrSpace(reference,rawFromScan);
+    if(rawFromScan!==null&&space===null)return false;
+    this.recoveryBusy=true;
+    this.publish({recoveryState:'checking'});
+    try{
+      const lostBefore=this.fusionLostFrames;
+      if(this.sampledDepthFrames>0){
+        const snapshot=this.pointCloud.mode==='inline'?this.createPointCloudSnapshot():await this.takeFinalSnapshot();
+        if(snapshot===null||lostBefore!==this.fusionLostFrames||session!==this.session||epoch!==this.spatialEpoch)return false;
+        await archive(snapshot,this.sealedEpoch,reason);
+      }
+      if(session!==this.session||epoch!==this.spatialEpoch||!this.recoveryTracking||this.evidenceFrozen)return false;
+      if(rawFromScan===null){
+        const depthEnabled=this.depthEnabled;
+        this.anchorFrame.dispose();
+        this.resetScanState();
+        this.depthEnabled=depthEnabled;
+        this.independentFragment=true;
+        this.depthGateBlocked=false;
+        this.setReferenceMesh(null);
+        this.setReferenceOverlay(null);
+      }else{
+        this.spatialEpoch++;
+        this.spatialInterruption=null;
+        this.originResetPaused=false;
+        this.keyframeSelector.reset(true);
+        this.pointCloud.resumeSpatialEpoch();
+      }
+      this.recoveredSpace=space;
+      this.recoveryAnchorOffset=null;
+      this.lastRgbPose=null;
+      this.lastAcceptedDepthMs=Number.NEGATIVE_INFINITY;
+      clientDiagnostics.info('XR_SPATIAL_ADMISSION_RESUMED',{epoch:this.spatialEpoch,independent:this.independentFragment});
+      this.publish({spatialEpoch:this.spatialEpoch,evidenceSpatialEpoch:this.spatialEpoch,spatialInterruption:null,originReset:false,scanPaused:this.scanPaused,
+        recoveryTracking:false,recoveryState:this.independentFragment?'independent':'resumed',independentFragment:this.independentFragment});
+      return true;
+    }finally{
+      if(session===this.session){this.recoveryBusy=false;if(this.spatialInterruption!==null)this.publish({recoveryState:'recovering'});}
+    }
   }
   getLifecycleGeneration():number{return this.lifecycleGeneration;}
   getLastManualPointId():number|null{return this.manualPoints.lastId;}
@@ -599,7 +657,8 @@ export class WebXrRuntime{
       if(!window.isSecureContext)throw new Error('Trusted HTTPS is required for WebXR.');
       if(xr===undefined)throw new Error('WebXR is not available in this browser.');
       if(Layer===undefined)throw new Error('XRWebGLLayer is unavailable.');
-      this.finalSnapshot=null;this.depthGateBlocked=false;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',spatialEpoch:this.spatialEpoch,monocularPriorStatus:optionalMonocularPrior.status});
+      this.finalSnapshot=null;this.depthGateBlocked=false;this.resetScanState();this.publish({...initialRuntimeState,phase:'starting',spatialEpoch:this.spatialEpoch,
+        evidenceSpatialEpoch:this.spatialEpoch,monocularPriorStatus:optionalMonocularPrior.status});
       if(!ownsAttempt()){if(session!==null)await this.endObsoleteSession(session);return;}
       session=preparedSession ?? await requestImmersiveAr();
       if(!ownsAttempt()){await this.endObsoleteSession(session);return;}
@@ -647,7 +706,7 @@ export class WebXrRuntime{
 
   async stop():Promise<void>{
     const session=this.session;const generation=this.lifecycleGeneration;
-    if(session===null||this.state.phase==='stopping'||this.disposed||this.finishingGeneration===generation)return;
+    if(session===null||this.state.phase==='stopping'||this.disposed||this.recoveryBusy||this.finishingGeneration===generation)return;
     this.finishingGeneration = generation;
     this.freezeCaptureForFinish();
     const ownsFinish = () => this.session === session && this.lifecycleGeneration === generation && !this.disposed;
@@ -685,21 +744,29 @@ export class WebXrRuntime{
   }
 
   private blockSpatialEvidence(reason: SpatialInterruption): void {
+    if(this.spatialInterruption!==null){
+      if(!this.recoveryTracking)return;
+      this.recoveryTracking=false;
+      this.recoveryAnchorOffset=null;
+      this.spatialEpoch++;
+      this.publish({spatialEpoch:this.spatialEpoch,recoveryTracking:false});
+      return;
+    }
     this.poseTrace.begin(reason,this.frameCount);
-    if (this.spatialInterruption !== null) return;
     this.spatialInterruption = reason;
+    this.sealedEpoch=this.spatialEpoch;
     this.spatialEpoch += 1;
     this.pointCloud.sealSpatialEpoch();
-    this.tagCaptureEnabled = false;
+    this.recoveryTracking=false;
     this.hasLatestProjection = false;
-    this.stopLiveMesh();
+    this.disposeLiveMesh();
     resetLatestProjectionMatrices();
     resetXrPlaneGuidanceRegistry();
     releaseXrGuidanceRegistryWorkers();
     optionalMonocularPrior.reset();
     this.rgbGuidanceAvailable = false;
     clientDiagnostics.warn('XR_SPATIAL_ADMISSION_CLOSED',{reason,epoch:this.spatialEpoch,frame:this.frameCount,acceptedDepth:this.sampledDepthFrames});
-    this.publish({spatialEpoch:this.spatialEpoch,spatialInterruption:reason,tracking:false,pose:null,scanPaused:true,
+    this.publish({spatialEpoch:this.spatialEpoch,spatialInterruption:reason,recoveryTracking:false,recoveryState:'recovering',tracking:false,pose:null,scanPaused:true,
       motionState:'paused',rgbGuidanceAvailable:false});
   }
 
@@ -786,6 +853,8 @@ export class WebXrRuntime{
   }
 
   private resetScanState():void{
+    this.poseTrace.flush();
+    this.recoveryTracking=false;this.recoveryBusy=false;this.independentFragment=false;this.recoveredSpace=null;this.recoveryAnchorOffset=null;
     this.spatialEpoch += 1;this.spatialInterruption=null;this.hasTrustedPose=false;this.poseTrace=new XrPoseTrace();
     this.finalSnapshot=null;this.evidenceEpoch+=1;this.evidenceFrozen=false;this.frozenVisualEvidenceFrames=0;this.frameFaultCounts.clear();this.loggedFrameFaults.clear();this.frameFaultedGeneration=null;this.pointCloud.reset();this.keyframeSelector.reset();this.manualPoints.reset();this.operatorEdges.reset();this.performanceProfiler.reset();this.meshCadence.reset();this.coverageCadence.reset();this.tagCadence.reset();this.coverageWorkerMs=0;resetXrGuidanceRegistry();resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();
     this.hasLatestProjection=false;this.explicitStopRequested=false;this.scanPaused=false;this.originResetPaused=false;this.depthSensingPausedByApp=false;this.frameCount=0;this.lastUiUpdateMs=0;this.fusionLostFrames=0;
@@ -827,7 +896,8 @@ export class WebXrRuntime{
     this.unwatchReferenceSpaceReset();
     if(typeof referenceSpace.addEventListener!=='function')return;
     const onReset=(event:XrReferenceSpaceResetEventLike):void=>{
-      if(this.session!==session||this.referenceSpace!==referenceSpace||this.lifecycleGeneration!==generation||this.originResetPaused)return;
+      if(this.session!==session||this.referenceSpace!==referenceSpace||this.lifecycleGeneration!==generation||
+          (this.originResetPaused&&!this.recoveryTracking))return;
       this.originResetPaused=true;
       const resetMatrix=event?.transform?.matrix;
       clientDiagnostics.warn('XR_REFERENCE_SPACE_RESET',{transformAvailable:event?.transform!==undefined&&event.transform!==null,
@@ -961,7 +1031,7 @@ export class WebXrRuntime{
     /* both ways of finishing (worker and inline fusion), and an interrupted scan, end here */
     this.logFusionStats(true);
     this.logTagCaptureProfile(true, generation);
-    clientDiagnostics.info(normalFinish?(this.spatialInterruption===null?'XR_SCAN_FINISHED':'XR_SCAN_QUARANTINED'):'XR_SCAN_INTERRUPTED',
+    clientDiagnostics.info(normalFinish?(this.spatialInterruption===null&&!this.independentFragment?'XR_SCAN_FINISHED':'XR_SCAN_QUARANTINED'):'XR_SCAN_INTERRUPTED',
       {...diagnostics,spatialEpoch:this.spatialEpoch,spatialInterruption:this.spatialInterruption});void clientDiagnostics.flush();
   }
 
@@ -1023,7 +1093,7 @@ export class WebXrRuntime{
   }
 
   private acceptTagFrame(frame:TagCameraFrame|null):void{
-    if(frame===null||this.evidenceFrozen||this.spatialInterruption!==null||frame.spatialEpoch!==this.spatialEpoch)return;
+    if(frame===null||this.evidenceFrozen||(this.spatialInterruption!==null&&!this.recoveryTracking)||frame.spatialEpoch!==this.spatialEpoch)return;
     const listeners=[...this.tagFrameListeners];
     // Transferring the first owned frame detaches its ArrayBuffer. Prepare one
     // explicit copy per additional subscriber before any listener can transfer.
@@ -1037,7 +1107,7 @@ export class WebXrRuntime{
 
   /** True when a new tag frame was read from the camera in this XR frame. */
   private captureTagGuidance(time:number,view:XrViewLike):boolean{
-    if(this.evidenceFrozen||this.originResetPaused||this.spatialInterruption!==null||!this.tagCaptureEnabled)return false;
+    if(this.evidenceFrozen||(this.spatialInterruption!==null&&!this.recoveryTracking)||!this.tagCaptureEnabled)return false;
     const capture=this.tagCameraCapture;if(capture===null)return false;
     try{this.acceptTagFrame(capture.pollReadyTag());}catch(error){this.disableCameraGuidance('tag',error,'tag-camera-readback');return false;}
     if(this.cameraBinding===null||view.camera==null){
@@ -1249,12 +1319,21 @@ export class WebXrRuntime{
       gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.viewport(0,0,layer.framebufferWidth,layer.framebufferHeight);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       faultClass='viewer-pose';
       const rawPose=frame.getViewerPose(referenceSpace);
-      const scanSpace=validViewerPose(rawPose)&&!this.evidenceFrozen&&this.spatialInterruption===null&&!this.scanPaused
-        ?this.anchorFrame.sample(frame,referenceSpace,rawPose.transform,session.enabledFeatures):referenceSpace;
+      const rawValid=validViewerPose(rawPose);
+      const scanSpace=rawValid&&!this.evidenceFrozen&&this.spatialInterruption===null&&!this.scanPaused
+        ?this.recoveredSpace??this.anchorFrame.sample(frame,referenceSpace,rawPose.transform,session.enabledFeatures):referenceSpace;
       const reportedPose=scanSpace===referenceSpace?rawPose:scanSpace===null?null:frame.getViewerPose(scanSpace);
       const poseValid=validViewerPose(reportedPose);
       if (!poseValid && this.hasTrustedPose) this.blockSpatialEvidence('tracking-loss');
       if (poseValid) this.hasTrustedPose=true;
+      if(this.spatialInterruption!==null&&rawValid&&!this.scanPaused&&!this.evidenceFrozen&&scanSpace!==null){
+        this.recoveryAnchorOffset=this.anchorFrame.candidateOffset(frame,referenceSpace);
+        if(!this.recoveryTracking){
+          this.recoveryTracking=true;
+          this.publish({recoveryTracking:true});
+        }
+        this.captureTagGuidance(time,rawPose.views[0]);
+      }
       const trace: XrPoseTraceFrame = {
         xrTimeMs:time,generation,epoch:this.spatialEpoch,frame:this.frameCount+1,tracking:poseValid,
         emulatedPosition:reportedPose?.emulatedPosition??null,

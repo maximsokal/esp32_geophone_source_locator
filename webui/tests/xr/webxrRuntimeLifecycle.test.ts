@@ -744,6 +744,46 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     session.referenceSpacePromises.set('local-floor',Promise.resolve(space));return session;
   };
 
+  it('uses the native offset-space view for depth and the published camera pose',async()=>{
+    class Rigid {constructor(readonly position:{x:number}){}}
+    vi.stubGlobal('XRRigidTransform',Rigid);
+    const space=Object.assign(new FakeReferenceSpace(),{
+      getOffsetReferenceSpace:(transform:Rigid)=>({origin:transform.position.x}),
+    });
+    const session=depthSession(space);xr.queue(session);
+    const runtime=createRuntime();await runtime.start();
+    const anchor={anchorSpace:{},delete:vi.fn()};
+    const at=(x:number)=>{
+      const pose=evidencePose();
+      pose.transform.position.x=x;
+      pose.transform.matrix[12]=x;
+      return pose;
+    };
+    let selected:unknown=null;
+    const frame=(x:number)=>({
+      session,createAnchor:async()=>anchor,trackedAnchors:new Set([anchor]),
+      getPose:()=>({transform:at(x).transform}),
+      getViewerPose:(viewSpace:typeof space|{origin:number})=>{
+        const pose=at('origin' in viewSpace?x-viewSpace.origin:x);
+        selected=pose.views[0];
+        return pose;
+      },
+      getDepthInformation:(view:unknown)=>{
+        expect(view).toBe(selected);
+        return {width:64,height:48,getDepthInMeters:()=>1.5};
+      },
+    } as never);
+    session.driveNextFrame(16,frame(0));await flushMicrotasks();
+    session.driveNextFrame(216,frame(0));
+    session.driveNextFrame(416,frame(0.05));
+    expect(runtime.getState().pose?.position[0]).toBeCloseTo(0,6);
+    expect(runtime.getState().depthFrameCount).toBe(3);
+    session.driveNextFrame(616,frame(0.6));
+    expect(runtime.getState()).toMatchObject({spatialInterruption:'tracking-loss',depthFrameCount:3});
+    await runtime.stop();
+    expect(anchor.delete).toHaveBeenCalledOnce();
+  });
+
   it.each(['null','emulated','bad-quaternion','bad-view','bad-projection'])(
     'seals tracking on %s and quarantines the unchanged snapshot after recovery',
     async reason=>{

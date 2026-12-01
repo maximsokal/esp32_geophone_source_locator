@@ -4,7 +4,12 @@ import { clientDiagnostics } from '../data/clientDiagnostics';
 import { connectedRelockPods, type DeviceStatus } from '../domain/device';
 import { MotionSwitchStats } from '../xr/motionStats';
 import { encodeScanArtifact } from '../xr/scanArtifact';
-import { readUnverifiedSpatialFragment, saveUnverifiedSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
+import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
+import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
+import { rigidInverse } from '../xr/projectionMath';
+import { spatialOffsetsAgree } from '../xr/xrAnchorFrame';
+import { mergeSpatialFragments } from '../xr/spatialFragmentMerge';
+import { ContinuationClient } from '../xr/continuationClient';
 import type { ScanLaunch } from '../xr/scanLaunch';
 import type { XrSessionLike } from '../xr/webxrRuntime';
 import { formatErrorText, translate, useLocale, useT } from '../i18n';
@@ -47,7 +52,7 @@ import { TAG_CONFIRM_MIN_OBSERVATIONS, TAG_CONFIRM_MIN_POSITIONS, fuseTagObserva
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { assessRelockBase, consistentRelockTagIds, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { assessRelockBase, consistentRelockTagIds, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, RELOCK_MAX_RMS_MM, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
@@ -375,7 +380,7 @@ export function XrRuntimePanel({
   };
   useEffect(()=>{
     /* A reset moves the origin: tags seen before it are in another frame, so the lock and what led to it are void (issue #36 / #45). */
-    if (!runtimeState.originReset || relockReset.current) return;
+    if (!runtimeState.originReset || relockReset.current || runtimeState.spatialInterruption) return;
     relockReset.current = true;
     if (!relockArmedRef.current) {
       // Fresh can keep the pre-reset epoch: the runtime stops sampling at reset.
@@ -383,7 +388,7 @@ export function XrRuntimePanel({
     }
     tagObservationsRef.current.clear();
     dropRelockLock('origin_reset', true);
-  },[runtimeState.originReset]);
+  },[runtimeState.originReset,runtimeState.spatialInterruption]);
   useEffect(()=>{if((runtimeState.phase==='idle'||runtimeState.phase==='error')&&relockArmedRef.current)disarmRelock();},[runtimeState.phase]);
   useEffect(()=>()=>{runtime.setReferenceOverlay(null);runtime.setReferenceMesh(null);},[runtime]);
   const[tagModeEnabled,setTagModeEnabled]=useState(false);const[guideStatus,setGuideStatus]=useState<StructuralGuideStatus|null>(null);const[technicalOpen,setTechnicalOpen]=useState(false);const[tagGeometry,setTagGeometry]=useState<LocalizationSessionGeometry|null>(null);const[tagGeometryAt,setTagGeometryAt]=useState<number|null>(null);const[tagGeometryLoading,setTagGeometryLoading]=useState(false);const[tagModeError,setTagModeError]=useState<string|null>(null);const [tagEvidence, setTagEvidence] = useState<TagObservationFusion['byTagId']>({});const[tagNotices,setTagNotices]=useState<TagScanNotice[]>([]);const tagConfirmedRef=useRef<number[]>([]);const tagJumpedRef=useRef<number[]>([]);const[tagRegistrationLabel,setTagRegistrationLabel]=useState<Parameters<typeof registrationOutcome>[0]>(null);
@@ -394,16 +399,80 @@ export function XrRuntimePanel({
   const onTagRegistrationResultRef=useRef(onTagRegistrationResult);const onTagAnchorsRef=useRef(onTagAnchors);onTagAnchorsRef.current=onTagAnchors;const sessionTagResultRef=useRef<RegistrationArtifact|null>(null);const tagSessionToken=useRef(0);
   const lastTagRequest = useRef<{ generation: number; epoch?: number; capturedAtMs: number; verdict: 'pending' | 'verified' | 'failed' } | null>(null);
   const fragmentKey = JSON.stringify([objectId,sessionId]);
-  const [fragment, setFragment] = useState<{ key:string; value:UnverifiedSpatialFragment; status:'saving'|'saved'|'in-tab' } | null>(null);
+  type FragmentEntry={key:string;value:UnverifiedSpatialFragment;status:'saving'|'saved'|'in-tab'};
+  const [fragments,setFragments]=useState<FragmentEntry[]>([]);
+  const [fragmentMerge,setFragmentMerge]=useState<{key:string;state:'checking'|'incompatible'|'combined'}|null>(null);
+  const recoveryEvidence=useRef<{epoch:number;base:SpatialBaseTag[];observations:RelockObservations;proposed:SpatialFit|null;pending:boolean}|null>(null);
   useEffect(()=>{
     if (typeof indexedDB === 'undefined') return;
     let active = true;
-    void readUnverifiedSpatialFragment(fragmentKey).then(value=>{
-      if(active&&value!==undefined)setFragment(current=>current?.key===fragmentKey ? current : {key:fragmentKey,value,status:'saved'});
+    void readUnverifiedSpatialFragments(fragmentKey).then(values=>{
+      if(active)setFragments(current=>[...current,...values.filter(value=>!current.some(entry=>entry.key===fragmentKey&&
+        (entry.value.id??entry.value.capturedAtMs)===(value.id??value.capturedAtMs))).map(value=>({key:fragmentKey,value,status:'saved' as const}))]);
     },()=>undefined);
     return ()=>{active=false;};
   },[fragmentKey]);
-  const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number; fragmentKey:string } | null>(null);
+  const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number; fragmentKey:string; segmentId:string } | null>(null);
+  async function persistFragment(archiveKey:string,value:UnverifiedSpatialFragment):Promise<void>{
+    setFragments(current=>[{key:archiveKey,value,status:'saving'},...current]);
+    try {
+      await saveUnverifiedSpatialFragment(archiveKey,value);
+      setFragments(current=>current.map(entry=>entry.value===value?{...entry,status:'saved'}:entry));
+    } catch (error) {
+      setFragments(current=>current.map(entry=>entry.value===value?{...entry,status:'in-tab'}:entry));
+      throw error;
+    }
+  }
+  const recoveryBase=():SpatialBaseTag[]=>{
+    const diverse=fuseTagObservations(tagObservationsRef.current.getObservations(),SCAN_TAG_FUSION);
+    const held=relockHeld.current;
+    const evidence=spatialTags(diverse,held?.fusion??null);
+    if(held!==null)return spatialBaseFromFusion(allowedFusion(held.fusion,evidence.excluded))
+      .filter(tag=>held.usedTagIds.includes(tag.tagId));
+    if(evidence.temporal===null)return spatialBaseFromFusion(evidence.fusion);
+    const temporal=allowedFusion(evidence.temporal,evidence.excluded);
+    const anchors=freshRelockAnchors(evidence.fusion,temporal);
+    return assessFreshRelock(anchors).tags.map(tag=>{
+      const id=tag.tagId as keyof TagObservationFusion['byTagId'];
+      const tagEvidence=evidence.fusion.byTagId[id];
+      const anchor=anchors.find(value=>value.tagId===tag.tagId)!;
+      const recent=temporal.byTagId[id];
+      const consistent=recent!==undefined&&Math.hypot(...recent.positionScan.map((value,i)=>value-anchor.positionScan[i]))*1000<=RELOCK_MAX_RMS_MM;
+      return {...tag,rotationScan:tagEvidence?.rotationScan??(consistent?recent?.rotationScan:undefined),
+        inlierCount:anchor.observationCount,independentViewCount:anchor.independentViewCount};
+    });
+  };
+  async function resumeCapture(epoch:number,fit:SpatialFit|null,base:SpatialBaseTag[]):Promise<boolean>{
+    const owner=captureOwner.current;
+    if(owner?.runtime!==runtime)return false;
+    const rawFromScan=fit===null?null:rigidInverse(fit.scanFromObserved);
+    if(fit!==null&&rawFromScan===null)return false;
+    try{
+      const resumed=await runtime.resumeSpatialCapture(epoch,rawFromScan,async(snapshot,previousEpoch,reason)=>{
+        await persistFragment(owner.fragmentKey,{
+          id:crypto.randomUUID(),segmentId:owner.segmentId,epoch:previousEpoch,reason,bytes:encodeScanArtifact(snapshot),capturedAtMs:Date.now(),tags:base,
+          ...(fit===null?{}:{alignment:{matrix:Array.from(fit.scanFromObserved),rmsMm:fit.rmsMm,support:fit.support,mode:fit.mode}}),
+        });
+      });
+      if(resumed&&fit===null&&captureOwner.current===owner){
+        owner.segmentId=crypto.randomUUID();
+        disarmRelock();
+        setActiveScanIntent('fresh');
+        spatialRejected.current=false;
+        setCaptureRejected(null);
+        tagObservationsRef.current.clear();
+        freshEvidence.current=new RelockObservations();
+        spatialEvidence.current=new TagSpatialIntegrity();
+        tagLiveRef.current.reset();
+        setTagEvidence({});
+      }
+      return resumed;
+    }catch(error){
+      clientDiagnostics.warn('XR_SPATIAL_RECOVERY_ARCHIVE_FAILED',error);
+      setCaptureRejected('xr.capture.fragment_encode_failed');
+      return false;
+    }
+  }
   const geometryGeneration = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const[staleRegistrationReason,setStaleRegistrationReason]=useState<RegistrationInapplicableReason|null>(null);
   const tagMountedRef=useRef(true);const tagTargetRef=useRef({objectId,sessionId});tagTargetRef.current={objectId,sessionId};const previousTagTargetRef=useRef({objectId,sessionId});
@@ -424,7 +493,8 @@ export function XrRuntimePanel({
     if (state.phase === 'starting' || state.phase === 'running') {
       const generation = runtime.getLifecycleGeneration();
       if (captureOwner.current?.runtime !== runtime || captureOwner.current.generation !== generation) {
-        captureOwner.current = {runtime,generation,fragmentKey};
+        captureOwner.current = {runtime,generation,fragmentKey,segmentId:crypto.randomUUID()};
+        recoveryEvidence.current=null;
         lastTagRequest.current = null;
         spatialEvidence.current = new TagSpatialIntegrity();
         spatialRejected.current = false;
@@ -474,21 +544,19 @@ export function XrRuntimePanel({
       tagGeometryEpoch.current+=1;
       const continuing = scanIntentRef.current === 'continue';
       const interruption = runtimeState.spatialInterruption;
-      if(runtimeState.phase==='ended'&&interruption){
+      if(runtimeState.phase==='ended'&&(interruption||runtimeState.independentFragment)){
         const snapshot = runtime.getUnverifiedSnapshot();
-        const archiveKey=captureOwner.current?.runtime===runtime?captureOwner.current.fragmentKey:null;
-        if(archiveKey!==null&&snapshot!==null&&snapshot.sampledDepthFrames>0){
+        const owner=captureOwner.current;
+        if(owner?.runtime===runtime&&snapshot!==null&&snapshot.sampledDepthFrames>0){
           try {
-            const value:UnverifiedSpatialFragment = {bytes:encodeScanArtifact(snapshot),capturedAtMs:Date.now(),reason:interruption};
-            setFragment({key:archiveKey,value,status:'saving'});
-            const reportStorage = (status:'saved'|'in-tab') => {
-              setFragment(current=>current?.value===value ? {...current,status} : current);
-            };
-            void saveUnverifiedSpatialFragment(archiveKey,value).then(()=>reportStorage('saved'),()=>reportStorage('in-tab'));
+            const value:UnverifiedSpatialFragment = {id:crypto.randomUUID(),segmentId:owner.segmentId,
+              epoch:runtimeState.evidenceSpatialEpoch??runtimeState.spatialEpoch,
+              bytes:encodeScanArtifact(snapshot),capturedAtMs:Date.now(),reason:interruption??'independent',tags:recoveryBase()};
+            void persistFragment(owner.fragmentKey,value).catch(()=>undefined);
           }catch(error){clientDiagnostics.warn('XR_SPATIAL_FRAGMENT_ENCODE_FAILED',error);setCaptureRejected('xr.capture.fragment_encode_failed');}
         }
       }
-      const finishedRaw=runtimeState.phase==='ended'&&(runtimeState.pointCount>0||continuing)&&!spatialRejected.current&&!interruption;
+      const finishedRaw=runtimeState.phase==='ended'&&(runtimeState.pointCount>0||continuing)&&!spatialRejected.current&&!interruption&&!runtimeState.independentFragment;
       const held = relockHeld.current;
       const candidate = relockCandidate.current;
       const neverLocked=relockArmedRef.current&&held===null;
@@ -625,8 +693,16 @@ export function XrRuntimePanel({
     tagFramesUnsubscribeRef.current=runtime.subscribeTagFrames((frame)=>{
       // The runtime stops admitting readbacks on reset. Only requests issued
       // before it may still complete in the stored capture-time coordinates.
-      if(!tagModeActiveRef.current||runtime.getState().originReset||runtime.getState().spatialInterruption||
-          frame.spatialEpoch!==runtime.getState().spatialEpoch||relockReset.current)return;
+      const state=runtime.getState();
+      const recovering=Boolean(state.spatialInterruption);
+      if(!tagModeActiveRef.current||frame.spatialEpoch!==state.spatialEpoch||
+          (recovering?!state.recoveryTracking||state.recoveryState==='checking':state.originReset||relockReset.current))return;
+      if(recovering&&recoveryEvidence.current?.epoch!==state.spatialEpoch){
+        const base=recoveryBase();
+        recoveryEvidence.current={epoch:state.spatialEpoch,base,observations:new RelockObservations(base),proposed:null,pending:false};
+        clientDiagnostics.info('XR_SPATIAL_RECOVERY_START',{epoch:state.spatialEpoch,support:base.map(tag=>tag.tagId)});
+      }
+      const recovery=recovering?recoveryEvidence.current:null;
       const stats=tagStatsRef.current;
       logTagStats(performance.now());
       if(client.busy){stats.busy+=1;return;}
@@ -639,7 +715,7 @@ export function XrRuntimePanel({
         runtime.getLifecycleGeneration() === request.generation && runtime.getState().spatialEpoch===request.epoch && tagSessionToken.current === token;
       // The capture marks its fresh RGBA buffer as owned; detect transfers that buffer to the worker.
       const task=client.detect(frame).then((detected)=>{
-        if(detected===null||detected.capturedAtMs!==request.capturedAtMs||detected.spatialEpoch!==request.epoch||(!tagModeActiveRef.current&&!tagAcceptPendingRef.current)||!ownsRequest()||!tagMountedRef.current||spatialRejected.current)return false;
+        if(detected===null||detected.capturedAtMs!==request.capturedAtMs||detected.spatialEpoch!==request.epoch||(!tagModeActiveRef.current&&!tagAcceptPendingRef.current)||!ownsRequest()||!tagMountedRef.current||(!recovering&&spatialRejected.current))return false;
         const resetAfterCapture = runtime.getState().originReset || relockReset.current;
         const keepTagPositions = !resetAfterCapture || scanIntentRef.current === 'fresh';
         const nowMs=performance.now();stats.answered+=1;stats.decodeMs.push(nowMs-decodeStartedMs);runtime.reportTagDecode(nowMs-decodeStartedMs);if(stats.decodeMs.length>120)stats.decodeMs.shift();
@@ -647,6 +723,12 @@ export function XrRuntimePanel({
         for(const detection of detected.detections){
           const size=defaultRegistrationTagSizes()[String(detection.tagId) as '0'|'1'|'2'|'3'|'4'];
           const pose=estimateTagPose({corners:detection.corners,projectionMatrix:detected.projectionMatrix,worldFromView:detected.worldFromView,tagSizeM:size,capturedAtMs:detected.capturedAtMs,cameraPosition:detected.cameraPosition,cameraForward:detected.cameraForward});
+          if(recovery!==null){
+            recovery.observations.record(detection.tagId,pose.ok?{tagId:detection.tagId,positionScan:pose.positionScan,
+              rotationScan:pose.rotationScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward}:null,
+            pose.ok?null:pose.reason);
+            continue;
+          }
           stats.detections+=1;
           const firstSeen=!resetAfterCapture&&tagLiveRef.current.ingest({tagId:detection.tagId,corners:detection.corners,pose,sizeM:size,capturedAtMs:detected.capturedAtMs});
           if(firstSeen)clientDiagnostics.info('XR_TAG_DETECTED',{tagId:detection.tagId,node:tagNodeForId(detection.tagId),hamming:detection.hammingDistance,pose:pose.ok,distanceM:pose.ok?Math.round(pose.distanceM*1000)/1000:null,reproj:pose.ok?Math.round(pose.reprojectionErrorNorm*10000)/10000:null,reason:pose.ok?null:pose.reason});
@@ -665,6 +747,24 @@ export function XrRuntimePanel({
             if (displacement !== undefined) clientDiagnostics.info('XR_TAG_SPATIAL_DISPLACEMENT', {tagId:detection.tagId,capturedAtMs:detected.capturedAtMs,displacement});
           }
           else{stats.posesRejected+=1;if(keepTagPositions)tagObservationsRef.current.recordRejected();}
+        }
+        if(recovery!==null){
+          if(recovery.pending||runtime.getState().spatialInterruption==='spatial-veto')return true;
+          const fusion=recovery.observations.fuse();
+          const {fit}=evaluateSpatialRelocalization(recovery.base,fusion);
+          const previous=recovery.proposed;
+          recovery.proposed=fit;
+          if(fit===null||previous===null||!spatialOffsetsAgree(previous.scanFromObserved,fit.scanFromObserved))return true;
+          const anchor=runtime.getRecoveryAnchorOffset();
+          const rawFromScan=rigidInverse(fit.scanFromObserved);
+          const nativeAgrees=anchor!==null&&rawFromScan!==null&&spatialOffsetsAgree(anchor,rawFromScan);
+          const diverse=fit.support.filter(id=>(fusion.byTagId[id as keyof typeof fusion.byTagId]?.independentViewCount??0)>=2).length>=3;
+          if(!nativeAgrees&&!diverse)return true;
+          recovery.pending=true;
+          clientDiagnostics.info('XR_SPATIAL_RECOVERY_FIT',{epoch:recovery.epoch,mode:fit.mode,rmsMm:fit.rmsMm,
+            yawRmsMm:fit.yawRmsMm,rigidRmsMm:fit.rigidRmsMm,support:fit.support,nativeAgrees});
+          void resumeCapture(recovery.epoch,fit,recovery.base);
+          return true;
         }
         logTagStats(nowMs);
         if(detected.detections.length===0)return true;
@@ -1023,7 +1123,7 @@ export function XrRuntimePanel({
   const finishingCapture = useRef<{ runtime: WebXrRuntime; generation: number } | null>(null);
   const finishScan = async (): Promise<void> => {
     const generation = runtime.getLifecycleGeneration();
-    if ((spatialRejected.current&&!runtime.getState().spatialInterruption) || runtime.getState().phase !== 'running' ||
+    if (runtime.getState().recoveryState==='checking'||(spatialRejected.current&&!runtime.getState().spatialInterruption) || runtime.getState().phase !== 'running' ||
         (finishingCapture.current?.runtime === runtime && finishingCapture.current.generation === generation)) return;
     const owner = { runtime, generation };
     finishingCapture.current = owner;
@@ -1031,7 +1131,9 @@ export function XrRuntimePanel({
     try {
       runtime.freezeCaptureForFinish();
       finishWithoutMerge.current = continuing && (continuationInvalid.current || relockAmbiguous.current || relockHeld.current === null || relockReset.current || runtime.getState().originReset || Boolean(runtime.getState().spatialInterruption));
-      const request = !runtime.getState().spatialInterruption&&lastTagRequest.current?.generation === generation ? lastTagRequest.current : null;
+      const state=runtime.getState();
+      const request = !state.spatialInterruption&&!state.independentFragment&&lastTagRequest.current?.generation===generation&&
+        lastTagRequest.current.epoch===state.spatialEpoch?lastTagRequest.current:null;
       const pending = request?.verdict === 'pending' ? tagTaskRef.current : null;
       const verified = pending === null ? request?.verdict === 'verified' : await boundedWait(pending, TAG_FINALIZE_WINDOW_MS);
       if (!tagMountedRef.current || (spatialRejected.current&&!runtime.getState().spatialInterruption) || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running') return;
@@ -1056,9 +1158,27 @@ export function XrRuntimePanel({
     }
   };
 
-  const availableFragment = fragment?.key===fragmentKey ? fragment : null;
-  const downloadFragment = () => {
-    if (availableFragment===null) return;
+  const availableFragments = fragments.filter(entry=>entry.key===fragmentKey);
+  const mergeCandidates=availableFragments.filter(entry=>entry.value.reason!=='compatible-merge'&&entry.value.reason!=='spatial-veto'&&
+    entry.status==='saved'&&(entry.value.tags?.length??0)>=3).filter((entry,i,entries)=>
+      entry.value.segmentId===undefined||entries.findIndex(other=>other.value.segmentId===entry.value.segmentId)===i).slice(0,2);
+  const activeFragmentMerge=fragmentMerge?.key===fragmentKey?fragmentMerge.state:null;
+  const mergeFragments=async()=>{
+    if(mergeCandidates.length!==2||activeFragmentMerge==='checking')return;
+    const [extension,base]=mergeCandidates;
+    setFragmentMerge({key:fragmentKey,state:'checking'});
+    const client=new ContinuationClient();
+    try{
+      const merged=await mergeSpatialFragments(base.value,extension.value,client);
+      if(merged===null){setFragmentMerge({key:fragmentKey,state:'incompatible'});return;}
+      await persistFragment(fragmentKey,merged);
+      setFragmentMerge({key:fragmentKey,state:'combined'});
+    }catch(error){
+      setFragmentMerge({key:fragmentKey,state:'incompatible'});
+      clientDiagnostics.warn('XR_SPATIAL_FRAGMENT_MERGE_FAILED',error);
+    }finally{client.dispose();}
+  };
+  const downloadFragment = (availableFragment:FragmentEntry) => {
     const url = URL.createObjectURL(new Blob([new Uint8Array(availableFragment.value.bytes)],{type:'application/octet-stream'}));
     const link = document.createElement('a');
     link.href=url;
@@ -1093,11 +1213,17 @@ export function XrRuntimePanel({
         {bleSupport==='supported'?<button type="button" className={bleActive?'xr-undo-button active':'xr-undo-button'} aria-pressed={bleActive} disabled={runtimeState.phase!=='running'} onClick={()=>void toggleBle()} title={t('xr.ble_hints_title')}>{bleActive?t('xr.ble_hints_on'):t('xr.ble_hints_off')}</button>:<div className="xr-finish-explainer">{describeBleRssiSupport(bleSupport,locale)}</div>}
       </div>
       {runtimeState.phase==='interrupted'&&<div className="xr-runtime-warning" role="status">{t('xr.session_interrupted')}</div>}
-      {!running&&availableFragment!==null&&<div className="xr-runtime-warning" role="status">
+      {!running&&availableFragments.map((availableFragment,index)=><div className="xr-runtime-warning" role="status" key={availableFragment.value.id??availableFragment.value.capturedAtMs}>
+        {availableFragments.length>1&&<span>{index+1} · </span>}
         <span>{t(availableFragment.status==='saving'?'xr.capture.fragment_saving':
           availableFragment.status==='saved'?'xr.capture.fragment_saved':'xr.capture.fragment_in_tab')}</span>
-        <button type="button" onClick={downloadFragment}>{t('xr.capture.fragment_download')}</button>
-      </div>}
+        <button type="button" onClick={()=>downloadFragment(availableFragment)}>{t('xr.capture.fragment_download')}</button>
+      </div>)}
+      {!running&&mergeCandidates.length===2&&<button type="button" disabled={activeFragmentMerge==='checking'} onClick={()=>void mergeFragments()}>
+        {t('xr.capture.fragment_check')}
+      </button>}
+      {!running&&activeFragmentMerge!==null&&<div role="status">{t(activeFragmentMerge==='checking'?'xr.capture.recovery_checking':
+        activeFragmentMerge==='combined'?'xr.capture.fragment_combined':'xr.capture.fragment_incompatible')}</div>}
       {runtimeState.depthError!==null&&<div className="xr-runtime-warning" role="status">{formatErrorText(locale,runtimeState.depthError)}</div>}{(captureRejected||runtimeState.error!==null)&&<div className="xr-runtime-error" role="alert">{captureRejected?t(captureRejected):formatErrorText(locale,runtimeState.error)}</div>}
       <details className="xr-technical-details" onToggle={(event)=>setTechnicalOpen(event.currentTarget.open)}><summary>{t('scan.details.technical')}</summary><dl className="xr-runtime-values">
         <div><dt>{t('xr.detail.depth_type')}</dt><dd>{runtimeState.depthType??'--'}</dd></div><div><dt>{t('xr.detail.depth_usage')}</dt><dd>{runtimeState.depthUsage??'--'}</dd></div><div><dt>{t('xr.detail.depth_format')}</dt><dd>{runtimeState.depthDataFormat??'--'}</dd></div><div><dt>{t('xr.detail.depth_size')}</dt><dd>{runtimeState.depthWidth&&runtimeState.depthHeight?`${formatNumber(locale,runtimeState.depthWidth)} × ${formatNumber(locale,runtimeState.depthHeight)}`:'--'}</dd></div>
@@ -1123,13 +1249,21 @@ export function XrRuntimePanel({
       <div className="xr-overlay-card xr-overlay-card-compact">{/* developer figures (counts, motion, CPU) are in the log, not over the camera */}
         {captureRejected && <div className="xr-overlay-warning" role="alert">{t(captureRejected)}</div>}
         {runtimeState.spatialInterruption==='tracking-loss'&&<div className="xr-overlay-warning" role="alert">{t('xr.capture.tracking_lost')}</div>}
-        {running && !continuing && <div className={freshReadiness.status === 'ready' ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-fresh-relock={freshReadiness.status}>
+        {running&&runtimeState.spatialInterruption&&runtimeState.recoveryTracking&&<div role="status">
+          <span>{t(runtimeState.recoveryState==='checking'?'xr.capture.recovery_checking':'xr.capture.recovering')}</span>
+          <button type="button" disabled={runtimeState.recoveryState==='checking'||checkingFinish}
+            onClick={()=>void resumeCapture(runtimeState.spatialEpoch,null,recoveryBase())}>{t('xr.capture.fragment_start')}</button>
+        </div>}
+        {running&&!runtimeState.spatialInterruption&&runtimeState.tracking&&<div role="status">
+          {t(runtimeState.recoveryState==='resumed'?'xr.capture.recovered':runtimeState.independentFragment?'xr.capture.fragment_active':'xr.capture.tracking_active')}
+        </div>}
+        {running && !continuing && !runtimeState.spatialInterruption && <div className={freshReadiness.status === 'ready' ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-fresh-relock={freshReadiness.status}>
           <div>{t(`xr.relock.fresh.${freshReadiness.status}`)}</div>
           {freshReadiness.status !== 'ready' && <div>{freshReadiness.suggestedTagIds.length === 0 ? t('xr.relock.fresh.find_wide')
             : freshReadiness.suggestedTagIds.length > 1 ? t('xr.relock.fresh.confirm_alternative', { tag: tagNodeForId(freshReadiness.suggestedTagIds[0]), alternative: tagNodeForId(freshReadiness.suggestedTagIds[1]) })
             : t('xr.relock.fresh.confirm', { tag: tagNodeForId(freshReadiness.suggestedTagIds[0]) })}</div>}
         </div>}
-        {running && continuing && <div className={heldRelock ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-relock={heldRelock ? 'aligned' : runtimeState.originReset ? 'reset' : relockLoss ?? 'searching'} data-relock-found={heldRelock ? RELOCK_MIN_TAGS : Math.min(relock?.found ?? 0, RELOCK_MIN_TAGS)}>
+        {running && continuing && !runtimeState.spatialInterruption && <div className={heldRelock ? 'xr-overlay-hint' : 'xr-overlay-warning'} role="status" data-relock={heldRelock ? 'aligned' : runtimeState.originReset ? 'reset' : relockLoss ?? 'searching'} data-relock-found={heldRelock ? RELOCK_MIN_TAGS : Math.min(relock?.found ?? 0, RELOCK_MIN_TAGS)}>
           <div>{heldRelock ? t('xr.relock.aligned_progress', { needed: RELOCK_MIN_TAGS }) : t('xr.relock.find', { found: Math.min(relock?.found ?? 0, RELOCK_MIN_TAGS), needed: RELOCK_MIN_TAGS })}</div>
           {!heldRelock && (runtimeState.originReset || relockLoss === 'reset' ? <div>{t('xr.relock.restart')}</div> : <>
             {relockLoss === 'lost' && <div>{t('xr.relock.lost')}</div>}
@@ -1151,7 +1285,7 @@ export function XrRuntimePanel({
         </div>}
         {runtimeState.phase==='running'&&runtimeState.fusionCatchingUp&&<div className="xr-overlay-hint" role="status" data-fusion="catching-up">{t('xr.fusion.catching_up')}</div>}
         {runtimeState.phase==='running'&&runtimeState.fusionLostFrames>0&&<div className="xr-overlay-hint" role="alert" data-fusion="lost">{t('xr.fusion.lost_frames',{count:runtimeState.fusionLostFrames})}</div>}
-        {runtimeState.originReset&&<div className="xr-overlay-warning" role="alert" data-origin-reset="true">{t('xr.origin_reset')}</div>}{runtimeState.scanPaused&&!runtimeState.originReset&&<div className="xr-overlay-warning">{t('xr.manual.paused')}</div>}{runtimeState.motionState==='too-fast'&&<div className="xr-overlay-warning">{t('xr.manual.move_slower')}</div>}{(runtimeState.motionState==='stationary'||runtimeState.motionState==='redundant')&&<div className="xr-overlay-hint">{t('xr.manual.move_viewpoint')}</div>}{runtimeState.manualPointErrorKey!==null&&<div className="xr-overlay-warning" role="status">{t(runtimeState.manualPointErrorKey)}</div>}{runtimeState.manualPointErrorKey===null&&runtimeState.manualPointError!==null&&<div className="xr-overlay-warning">{manualPlacementErrorLabel(runtimeState.manualPointError,locale)}</div>}
+        {runtimeState.originReset&&<div className="xr-overlay-warning" role="alert" data-origin-reset="true">{t('xr.origin_reset')}</div>}{runtimeState.scanPaused&&!runtimeState.originReset&&!runtimeState.spatialInterruption&&<div className="xr-overlay-warning">{t('xr.manual.paused')}</div>}{runtimeState.motionState==='too-fast'&&<div className="xr-overlay-warning">{t('xr.manual.move_slower')}</div>}{(runtimeState.motionState==='stationary'||runtimeState.motionState==='redundant')&&<div className="xr-overlay-hint">{t('xr.manual.move_viewpoint')}</div>}{runtimeState.manualPointErrorKey!==null&&<div className="xr-overlay-warning" role="status">{t(runtimeState.manualPointErrorKey)}</div>}{runtimeState.manualPointErrorKey===null&&runtimeState.manualPointError!==null&&<div className="xr-overlay-warning">{manualPlacementErrorLabel(runtimeState.manualPointError,locale)}</div>}
         {running&&!tagModeEnabled&&tagUnavailableReason!==null&&<div className="xr-overlay-hint">{t('xr.tag.unavailable',{reason:tagUnavailableReason})}</div>}
         {tagModeEnabled&&tagNotices.length>0&&<div className="xr-tag-notices" role="status" aria-live="polite">{tagNotices.map((notice)=><div key={`${notice.kind??'ok'}-${notice.tagId}`} className={notice.kind==='jump'?'xr-overlay-warning xr-tag-notice':'xr-overlay-hint xr-tag-notice'} data-node={notice.node} data-frame-jump={notice.kind==='jump'?'true':undefined}>{tagScanNoticeText(notice,locale)}</div>)}</div>}
         {tagModeError!==null&&<div className="xr-overlay-warning" role="status">{tagModeErrorLabel(tagModeError,locale)}</div>}
@@ -1164,7 +1298,7 @@ export function XrRuntimePanel({
                 ? formatNumber(locale,Math.round(preview.rmsMeters*1000)) : '—',
             })}
         </div>}
-        <button className="xr-finish-button" data-finish={runtimeState.spatialInterruption||noMerge ? 'without-merge' : continuing ? preview?.ready ? 'merge' : 'check-merge' : undefined} type="button" disabled={!running} onClick={()=>void finishScan()}>{t(runtimeState.spatialInterruption ? 'xr.capture.fragment_finish' : noMerge ? 'xr.relock.finish_without_merge' : continuing ? 'xr.relock.finish_check' : 'xr.finish_save')}</button>
+        <button className="xr-finish-button" data-finish={runtimeState.spatialInterruption||runtimeState.independentFragment||noMerge ? 'without-merge' : continuing ? preview?.ready ? 'merge' : 'check-merge' : undefined} type="button" disabled={!running||runtimeState.recoveryState==='checking'} onClick={()=>void finishScan()}>{t(runtimeState.spatialInterruption||runtimeState.independentFragment ? 'xr.capture.fragment_finish' : noMerge ? 'xr.relock.finish_without_merge' : continuing ? 'xr.relock.finish_check' : 'xr.finish_save')}</button>
       </div>
     </div>
   </>;

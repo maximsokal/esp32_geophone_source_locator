@@ -23,6 +23,7 @@ import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation'
 import physicalTags from './fixtures/phone-lab-230028-tags.json?raw';
 import physicalOutcome from './fixtures/phone-lab-230028-outcome.json?raw';
 import lastPhysicalTags from './fixtures/phone-lab-165351-tags.json?raw';
+import { evaluateSpatialRelocalization } from '../../src/xr/fiducial/spatialRelocalization';
 
 /* Ground truth: tags in the saved scan A (project frame, Z up, mm) and the same tags as session B sees them in WebXR local-floor (Y up, m). */
 const A: readonly RelockBaseTag[] = [
@@ -80,6 +81,7 @@ describe('tag-locked re-localisation of a Continue scan (issue #45, gate 1)', ()
     const result = evaluateRelock(base,fusionOf(...measured));
     expect(result).toMatchObject({phase:'locked',usedTagIds:[0,1,2],candidates:{checked:10}});
     expect(result.rmsMm).toBeCloseTo(0);
+    expect(evaluateSpatialRelocalization(base,fusionOf(...measured))).toMatchObject({checked:10,fit:{support:[0,1,2],mode:'gravity-yaw'}});
     expect(evaluateRelock([...base].reverse(),fusionOf(...measured.reverse()))).toEqual(result);
 
     // Reference search: solve all 16 subsets with an independent pair-vector

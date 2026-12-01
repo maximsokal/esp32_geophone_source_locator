@@ -32,11 +32,9 @@ export class XrPoseTrace {
   private readonly ring: XrPoseTraceFrame[] = [];
   private cursor = 0;
   private pending: EventWindow[] = [];
-  private readonly reported = new Set<SpatialInterruption>();
 
   begin(reason: SpatialInterruption, frame: number): void {
-    if (this.reported.has(reason)) return;
-    this.reported.add(reason);
+    if(this.pending.length>=3)this.flush();
     this.pending.push({ reason, frame, before: [...this.ring.slice(this.cursor), ...this.ring.slice(0,this.cursor)], after: [] });
   }
 
