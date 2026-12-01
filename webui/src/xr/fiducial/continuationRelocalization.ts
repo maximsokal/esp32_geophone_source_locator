@@ -114,7 +114,8 @@ export function relockBaseTags(artifact: TagPositionsArtifact | null, expectedSc
 }
 
 type Vec3 = readonly [number, number, number];
-interface Pair { tagId: number; a: Vec3; b: Vec3; sigmaMm: number }
+export interface RelockPair { tagId: number; a: Vec3; b: Vec3; sigmaMm: number }
+type Pair = RelockPair;
 
 const distance = (p: Vec3, q: Vec3): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
@@ -149,7 +150,7 @@ export function assessRelockBase(artifact: TagPositionsArtifact | null, scanId: 
 }
 
 /** Mean |distance in B - distance in A| per tag, millimetres, and the worst pair against its tolerance. */
-function pairAgreement(pairs: readonly Pair[]): boolean {
+export function pairAgreement(pairs: readonly Pair[]): boolean {
   for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
     const delta = Math.abs(distance(pairs[i].b, pairs[j].b) - distance(pairs[i].a, pairs[j].a));
     if (delta > Math.max(RELOCK_MIN_DISTANCE_TOLERANCE_MM, 3 * Math.hypot(pairs[i].sigmaMm, pairs[j].sigmaMm))) return false;
@@ -163,7 +164,7 @@ function residual(pair: Pair, { yaw, tx, ty, tz }: RelockTransform): number {
   return distance([c * x - s * y + tx * 1000, s * x + c * y + ty * 1000, z + tz * 1000], pair.a);
 }
 
-function supportHeight([p, q, r]: [Pair, Pair, Pair], horizontal = false): number {
+export function supportHeight([p, q, r]: [Pair, Pair, Pair], horizontal = false): number {
   const project = (point: Vec3): Vec3 => horizontal ? [point[0], point[1], 0] : point;
   return Math.min(triangleHeightMm(project(p.a), project(q.a), project(r.a)),
     triangleHeightMm(project(p.b), project(q.b), project(r.b)));
@@ -195,7 +196,7 @@ export function suggestRelockTag(base: readonly RelockBaseTag[], observedIds: re
   return best?.id ?? null;
 }
 /** Closed-form yaw + translation taking B onto A (least squares): the horizontal part is a 2D Procrustes fit, the vertical part a mean offset. */
-function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number; tx: number; ty: number; tz: number }; rmsMm: number; observableYaw: boolean } {
+export function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number; tx: number; ty: number; tz: number }; rmsMm: number; observableYaw: boolean } {
   const n = pairs.length;
   const cb = [0, 0, 0]; const ca = [0, 0, 0];
   for (const pair of pairs) for (let axis = 0; axis < 3; axis += 1) { cb[axis] += pair.b[axis] / n; ca[axis] += pair.a[axis] / n; }
@@ -227,7 +228,7 @@ function fitYawTranslation(pairs: readonly Pair[]): { transformMm: { yaw: number
  * The state of the lock for the tags of ONE reference-space epoch of B. `fusion` is the fusion of B's observations (any thresholds: reliability for
  * the lock is judged here); `base` the confirmed tags of A. A caller that sees a reference-space reset starts over with an empty fusion.
  */
-function relockPairs(base: readonly RelockBaseTag[], fusion: TagObservationFusion): Pair[] {
+export function relockPairs(base: readonly RelockBaseTag[], fusion: TagObservationFusion): Pair[] {
   const baseById = new Map(base.map((tag) => [tag.tagId, tag]));
   const pairs: Pair[] = [];
   for (const [id, tag] of Object.entries(fusion.byTagId)) {

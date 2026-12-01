@@ -125,7 +125,7 @@ function centeredCovariance(points: readonly Vector3[]): number[] {
   return covariance;
 }
 
-function fitCandidate(points: readonly Correspondence[], parity: 1 | -1): { rotation: number[]; translation: Vector3; rms: number } {
+function fitCandidate(points: readonly Pick<Correspondence,'sensor'|'scan'>[], parity: 1 | -1): { rotation: number[]; translation: Vector3; rms: number } {
   const sourceCenter: [number, number, number] = [0, 1, 2].map((axis) => points.reduce((sum, point) => sum + point.sensor[axis], 0) / points.length) as [number, number, number];
   const targetCenter: [number, number, number] = [0, 1, 2].map((axis) => points.reduce((sum, point) => sum + point.scan[axis], 0) / points.length) as [number, number, number];
   const cross = Array(9).fill(0) as number[];
@@ -147,6 +147,10 @@ function fitCandidate(points: readonly Correspondence[], parity: 1 | -1): { rota
     return sum + dx * dx + dy * dy + dz * dz;
   }, 0);
   return { rotation, translation, rms: Math.sqrt(squared / points.length) };
+}
+
+export function fitProperRigid(points: readonly {sensor:Vector3;scan:Vector3}[]) {
+  return fitCandidate(points,1);
 }
 
 export type FusedTagsById = Partial<Record<0 | 1 | 2 | 3 | 4, FusedRegistrationTag>>;

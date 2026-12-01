@@ -651,7 +651,7 @@ export function XrRuntimePanel({
           const firstSeen=!resetAfterCapture&&tagLiveRef.current.ingest({tagId:detection.tagId,corners:detection.corners,pose,sizeM:size,capturedAtMs:detected.capturedAtMs});
           if(firstSeen)clientDiagnostics.info('XR_TAG_DETECTED',{tagId:detection.tagId,node:tagNodeForId(detection.tagId),hamming:detection.hammingDistance,pose:pose.ok,distanceM:pose.ok?Math.round(pose.distanceM*1000)/1000:null,reproj:pose.ok?Math.round(pose.reprojectionErrorNorm*10000)/10000:null,reason:pose.ok?null:pose.reason});
           if(pose.ok&&nowMs-(tagPoseLoggedRef.current[detection.tagId]??-1e9)>=2000){tagPoseLoggedRef.current[detection.tagId]=nowMs;const r=(v:number)=>Math.round(v*1000)/1000;clientDiagnostics.info('XR_TAG_POSE',{tagId:detection.tagId,node:tagNodeForId(detection.tagId),x:r(pose.positionScan[0]),y:r(pose.positionScan[1]),z:r(pose.positionScan[2]),dist:r(pose.distanceM),reproj:Math.round(pose.reprojectionErrorNorm*10000)/10000,cam:detected.cameraPosition.map(r).join(','),pass:detected.pass??null,t:Math.round(detected.capturedAtMs)});}
-          const observation: TagObservation | null = pose.ok ? {tagId:detection.tagId,positionScan:pose.positionScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward} : null;
+          const observation: TagObservation | null = pose.ok ? {tagId:detection.tagId,positionScan:pose.positionScan,rotationScan:pose.rotationScan,capturedAtMs:pose.capturedAtMs,cameraPosition:pose.cameraPosition,cameraForward:pose.cameraForward} : null;
           if (!resetAfterCapture && !finishWithoutMerge.current) {
             relockEvidence.current?.record(detection.tagId, observation, pose.ok ? null : pose.reason);
           }

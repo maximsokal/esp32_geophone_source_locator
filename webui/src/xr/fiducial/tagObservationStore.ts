@@ -44,6 +44,7 @@ function cloneObservation(source: TagObservation): TagObservation {
   const result: TagObservation = {
     tagId: source.tagId,
     positionScan: [source.positionScan[0], source.positionScan[1], source.positionScan[2]],
+    ...(source.rotationScan===undefined?{}:{rotationScan:source.rotationScan.slice() as unknown as NonNullable<TagObservation['rotationScan']>}),
   };
   if (Number.isFinite(source.capturedAtMs)) result.capturedAtMs = source.capturedAtMs;
   if (finiteVector3(source.cameraPosition)) {

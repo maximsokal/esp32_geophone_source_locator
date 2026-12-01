@@ -1,3 +1,6 @@
+import { corroboratedTagRotation } from './tagOrientation';
+import type { Matrix3 } from './rigidRegistration';
+
 /**
  * Pure tag-observation fusion primitives. The capture pipeline must attach the
  * camera pose from the frame that captured the image; using a later XR pose
@@ -26,6 +29,7 @@ export type TagObservationVector3 = readonly [number, number, number];
 export interface TagObservation {
   tagId: number;
   positionScan: TagObservationVector3;
+  rotationScan?: Matrix3;
   capturedAtMs?: number;
   /** Camera position in the same frame as positionScan, sampled with the captured image. */
   cameraPosition?: TagObservationVector3;
@@ -38,6 +42,7 @@ export interface TagObservation {
 export interface FusedTagObservation {
   tagId: number;
   positionScan: [number, number, number];
+  rotationScan?: Matrix3;
   spreadM: number;
   observationCount: number;
   inlierCount: number;
@@ -192,9 +197,11 @@ export function fuseTagObservations(
     const jumpSeparationM = frameJump
       ? Math.hypot(centroidAxis(substantial[0], 0) - centroidAxis(substantial[1], 0), centroidAxis(substantial[0], 1) - centroidAxis(substantial[1], 1), centroidAxis(substantial[0], 2) - centroidAxis(substantial[1], 2))
       : null;
+    const rotationScan = frameJump ? undefined : corroboratedTagRotation(inliers);
     byTagId[tagId as 0 | 1 | 2 | 3 | 4] = {
       tagId,
       positionScan,
+      ...(rotationScan===undefined?{}:{rotationScan}),
       spreadM,
       observationCount: group.length,
       inlierCount: inliers.length,
