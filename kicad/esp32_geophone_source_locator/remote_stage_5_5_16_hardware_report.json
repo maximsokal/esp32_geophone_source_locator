@@ -1,0 +1,495 @@
+{
+  "baselineCommit": "ca8895a6d77b1192e86bb42b0a5e3cced2c1f845",
+  "status": "mount hardware candidate only",
+  "mounts": [
+    {
+      "id": "boss_L_-35",
+      "kind": "boss",
+      "sign": -1,
+      "y": -35,
+      "z": 38.5,
+      "nominal": "M2x10",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -20,
+        -37.1,
+        36.4,
+        -18.5,
+        -32.9,
+        40.6
+      ],
+      "plasticVolumeMm3": 131.38,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "boss_L_35",
+      "kind": "boss",
+      "sign": -1,
+      "y": 35,
+      "z": 38.5,
+      "nominal": "M2x10",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -20,
+        32.9,
+        36.4,
+        -18.5,
+        37.1,
+        40.6
+      ],
+      "plasticVolumeMm3": 131.38,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "boss_R_-35",
+      "kind": "boss",
+      "sign": 1,
+      "y": -35,
+      "z": 38.5,
+      "nominal": "M2x10",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        18.5,
+        -37.1,
+        36.4,
+        20,
+        -32.9,
+        40.6
+      ],
+      "plasticVolumeMm3": 131.38,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "boss_R_35",
+      "kind": "boss",
+      "sign": 1,
+      "y": 35,
+      "z": 38.5,
+      "nominal": "M2x10",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        18.5,
+        32.9,
+        36.4,
+        20,
+        37.1,
+        40.6
+      ],
+      "plasticVolumeMm3": 131.38,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_L_-33",
+      "kind": "stop",
+      "sign": -1,
+      "y": -33,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -24.3,
+        -35.1,
+        7.7,
+        -22.9,
+        -30.9,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_L_-6",
+      "kind": "stop",
+      "sign": -1,
+      "y": -6,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -24.3,
+        -8.1,
+        7.7,
+        -22.9,
+        -3.9,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_L_8",
+      "kind": "stop",
+      "sign": -1,
+      "y": 8,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -24.3,
+        5.9,
+        7.7,
+        -22.9,
+        10.1,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_L_33",
+      "kind": "stop",
+      "sign": -1,
+      "y": 33,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        -24.3,
+        30.9,
+        7.7,
+        -22.9,
+        35.1,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_R_-33",
+      "kind": "stop",
+      "sign": 1,
+      "y": -33,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        22.9,
+        -35.1,
+        7.7,
+        24.3,
+        -30.9,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_R_-6",
+      "kind": "stop",
+      "sign": 1,
+      "y": -6,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        22.9,
+        -8.1,
+        7.7,
+        24.3,
+        -3.9,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_R_8",
+      "kind": "stop",
+      "sign": 1,
+      "y": 8,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        22.9,
+        5.9,
+        7.7,
+        24.3,
+        10.1,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    },
+    {
+      "id": "stop_R_33",
+      "kind": "stop",
+      "sign": 1,
+      "y": 33,
+      "z": 9.8,
+      "nominal": "M2x4",
+      "nut": "DIN 562 M2 nominal 4x4x1.2",
+      "pocket": [
+        22.9,
+        30.9,
+        7.7,
+        24.3,
+        35.1,
+        11.9
+      ],
+      "plasticVolumeMm3": 28.016,
+      "nutVolumeMm3": 14.4,
+      "engagementMm": 1.2,
+      "pocketOpenInward": true
+    }
+  ],
+  "models": {
+    "REMOTE_case_captive_nut_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_case_captive_nut_candidate.step",
+      "solids": 81,
+      "sha": "bb65abbd3fb3ec29ed67b4fd6bdfe796cb6d44d4"
+    },
+    "REMOTE_captive_nut_bosses_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_captive_nut_bosses_candidate.step",
+      "solids": 160,
+      "sha": "8fce8c79af6dc9144b83d1fdf981a12f88583e4f"
+    },
+    "REMOTE_main_screw_stop_tabs_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_main_screw_stop_tabs_candidate.step",
+      "solids": 72,
+      "sha": "b0ed47ea953fab55bf51e20e7cc0f556650840f4"
+    },
+    "REMOTE_DIN562_M2_nuts_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_DIN562_M2_nuts_candidate.step",
+      "solids": 48,
+      "sha": "6e1cb857797e0972e4f9182db6599df4a128b612"
+    },
+    "REMOTE_M2_side_fasteners_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_M2_side_fasteners_candidate.step",
+      "solids": 24,
+      "sha": "32ac7e2de0a3af51e480c10d9c3d5024dd590988"
+    },
+    "REMOTE_other_loose_stops_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_other_loose_stops_candidate.step",
+      "solids": 16,
+      "sha": "442df27156487197274e2af2f718db6ffadee202"
+    },
+    "REMOTE_lower_PCB_seats_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_lower_PCB_seats_candidate.step",
+      "solids": 8,
+      "sha": "058dd23b7951c94b89af7fd0956ec24303e7a50a"
+    },
+    "REMOTE_upper_module_seats_candidate": {
+      "path": "3dmodels/mechanical/REMOTE_upper_module_seats_candidate.step",
+      "solids": 8,
+      "sha": "f233e2a363b9408e0ee94a46d49fab9b81e31e1a"
+    }
+  },
+  "externalToolEnvelopes": [
+    {
+      "ref": "boss_L_-35",
+      "bounds": [
+        -48.2,
+        -38,
+        35.5,
+        -28.2,
+        -32,
+        41.5
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "boss_L_35",
+      "bounds": [
+        -48.2,
+        32,
+        35.5,
+        -28.2,
+        38,
+        41.5
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "boss_R_-35",
+      "bounds": [
+        28.2,
+        -38,
+        35.5,
+        48.2,
+        -32,
+        41.5
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "boss_R_35",
+      "bounds": [
+        28.2,
+        32,
+        35.5,
+        48.2,
+        38,
+        41.5
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_L_-33",
+      "bounds": [
+        -48.2,
+        -36,
+        6.800000000000001,
+        -28.2,
+        -30,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_L_-6",
+      "bounds": [
+        -48.2,
+        -9,
+        6.800000000000001,
+        -28.2,
+        -3,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_L_8",
+      "bounds": [
+        -48.2,
+        5,
+        6.800000000000001,
+        -28.2,
+        11,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_L_33",
+      "bounds": [
+        -48.2,
+        30,
+        6.800000000000001,
+        -28.2,
+        36,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_R_-33",
+      "bounds": [
+        28.2,
+        -36,
+        6.800000000000001,
+        48.2,
+        -30,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_R_-6",
+      "bounds": [
+        28.2,
+        -9,
+        6.800000000000001,
+        48.2,
+        -3,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_R_8",
+      "bounds": [
+        28.2,
+        5,
+        6.800000000000001,
+        48.2,
+        11,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    },
+    {
+      "ref": "stop_R_33",
+      "bounds": [
+        28.2,
+        30,
+        6.800000000000001,
+        48.2,
+        36,
+        12.8
+      ],
+      "diameterMm": 6,
+      "lengthMm": 20
+    }
+  ],
+  "externalToolHits": [],
+  "toolAssumption": "6 mm diameter by 20 mm external axial envelope",
+  "nativeReconstruction": {
+    "engine": "CadQuery 2.8.0 / OpenCascade",
+    "cases": 12,
+    "validOneSolidLugs": 12,
+    "zeroCommonVolumeLugNutAndCylinderShaft": 12,
+    "volumesMm3": {
+      "boss": 131.38,
+      "stop": 28.016,
+      "nut": 14.4
+    },
+    "scope": "local reconstruction, not imported GitHub STEP"
+  },
+  "unattachedStops": [
+    "indicator_left_front_upper_stop",
+    "indicator_left_front_lower_bridge",
+    "indicator_right_front_upper_stop",
+    "indicator_right_front_lower_bridge",
+    "U301_top_stop_0",
+    "U301_top_stop_1",
+    "U18_top_stop_0",
+    "U18_top_stop_1",
+    "U120_top_stop_0",
+    "U120_top_stop_1",
+    "indicator_rear_post_-14.5",
+    "indicator_rear_post_14.5",
+    "main_end_stop_-20_-37.5",
+    "main_end_stop_-20_37.5",
+    "main_end_stop_20_-37.5",
+    "main_end_stop_20_37.5"
+  ],
+  "limits": [
+    "16 other stops and eight upper seats not fastened",
+    "Smooth shaft and nominal nut bore only; actual threaded engagement, retention, tolerances and torque unvalidated",
+    "No native imported assembly; do not fabricate or energize"
+  ]
+}
