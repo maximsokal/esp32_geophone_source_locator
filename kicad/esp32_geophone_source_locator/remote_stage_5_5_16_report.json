@@ -1702,5 +1702,49 @@
     "Socket bodies are generic cavity envelopes, female contacts and full wire endpoints not realized",
     "Five assembly views are ordering illustrations, not a validated collision-free motion sequence; fasteners grouped in final step",
     "No native KiCad ERC/DRC or board STEP, actual harness pinout unresolved; do not fabricate or energize"
-  ]
+  ],
+  "nativeCadGate": {
+    "script": "verify_remote_cad.py",
+    "test": "test_verify_remote_cad.py",
+    "syntheticChecks": 5,
+    "syntheticChecksPassed": 5,
+    "fullRepositoryImport": "not run",
+    "previewVerification": [
+      {
+        "file": "remote_spatial_preview_v4_candidate.kicad_pcb",
+        "placements": 53,
+        "missingModelPaths": []
+      },
+      {
+        "file": "diploma_spatial_preview_four_remote_v3_candidate.kicad_pcb",
+        "placements": 274,
+        "missingModelPaths": []
+      },
+      {
+        "file": "remote_assembly_step_1_candidate.kicad_pcb",
+        "placements": 2,
+        "missingModelPaths": []
+      },
+      {
+        "file": "remote_assembly_step_2_candidate.kicad_pcb",
+        "placements": 26,
+        "missingModelPaths": []
+      },
+      {
+        "file": "remote_assembly_step_3_candidate.kicad_pcb",
+        "placements": 32,
+        "missingModelPaths": []
+      },
+      {
+        "file": "remote_assembly_step_4_candidate.kicad_pcb",
+        "placements": 45,
+        "missingModelPaths": []
+      },
+      {
+        "file": "remote_assembly_step_5_candidate.kicad_pcb",
+        "placements": 53,
+        "missingModelPaths": []
+      }
+    ]
+  }
 }
