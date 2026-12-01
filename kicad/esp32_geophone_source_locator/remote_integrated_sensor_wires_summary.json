@@ -1,0 +1,93 @@
+{
+  "stage": "5.5.17.4.5.4",
+  "status": "integrated_sensor_wire_candidates_not_full_assembly",
+  "cadquery": "2.8.0",
+  "inputFixtureBlob": "ab89a790af75fee9a4081bcecc6b25803dc6fb24",
+  "inputs": [
+    {
+      "gitBlob": "5df54864198828d5982f34bb9cd6f7064b8b32a3",
+      "solids": 4
+    },
+    {
+      "gitBlob": "92ab47ed290516a9943344f73e52953e861265fb",
+      "solids": 12
+    },
+    {
+      "gitBlob": "af693d8075a3d132eb413e131d9fc978fd4036f3",
+      "solids": 22
+    }
+  ],
+  "continuousCandidateWires": 10,
+  "qualifiedFullWires": 0,
+  "fullAssemblyVerified": false,
+  "wirePairChecks": 45,
+  "minimumWireGapMm": 0.23197649680721844,
+  "xiaoCandidateChecks": 220,
+  "minimumXiaoCandidateGapLowerBoundMm": 12.583024148828454,
+  "routes": [
+    {
+      "id": "JB1:1",
+      "lengthMm": 25.419166741194054
+    },
+    {
+      "id": "JB1:2",
+      "lengthMm": 19.60865660178164
+    },
+    {
+      "id": "JB1:3",
+      "lengthMm": 22.292414078191563
+    },
+    {
+      "id": "JB1:4",
+      "lengthMm": 30.173019595170985
+    },
+    {
+      "id": "JB1:5",
+      "lengthMm": 27.46955592153876
+    },
+    {
+      "id": "JB1:6",
+      "lengthMm": 21.713140598658253
+    },
+    {
+      "id": "JG1:2",
+      "lengthMm": 24.02955592153876
+    },
+    {
+      "id": "JG1:3",
+      "lengthMm": 33.50955592153876
+    },
+    {
+      "id": "JGE1:1",
+      "lengthMm": 55.553247870415696
+    },
+    {
+      "id": "JGE1:2",
+      "lengthMm": 43.01541001027217
+    }
+  ],
+  "totalLengthMm": 302.78372326030063,
+  "stepRoundtrip": {
+    "solids": 26,
+    "individualGeometryMatches": 26,
+    "volumeMm3": 113.0945523903763,
+    "gitBlob": "15dfb3f14242e3e602c830b11f11c23f85aea1e5",
+    "maxBoundsErrorMm": 1.0000003669574653e-7,
+    "maxVolumeErrorMm3": 5.790035118025116e-12,
+    "maxAreaErrorMm2": 1.48929757415317e-11,
+    "maxCentroidErrorMm": 6.415632365849181e-12,
+    "maxSampledBoundaryErrorMm": 9.29486655894756e-12
+  },
+  "tests": {
+    "passed": 7,
+    "failed": 0,
+    "seconds": 60.625,
+    "cliExit": 0
+  },
+  "unresolvedApproaches": [
+    "JG1:1",
+    "JG1:4",
+    "JG1:5",
+    "JG1:6"
+  ]
+}
