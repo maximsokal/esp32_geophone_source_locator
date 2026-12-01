@@ -86,6 +86,7 @@ import {
 } from './webxrFusionQuality';
 import { matrixAngularDistance, validProjection, validRigidMatrix, validTrackedTransform } from './xrSpatialPose';
 import { XrPoseTrace, type SpatialInterruption, type XrPoseTraceFrame } from './xrPoseTrace';
+import { XrAnchorFrame, type XrAnchorLike } from './xrAnchorFrame';
 import {
   depthSensingPauseAction,
   shouldPauseXrScan,
@@ -203,6 +204,7 @@ interface XrRigidTransformLike { position:XrPointLike; orientation:Required<XrPo
 interface XrViewLike extends DepthSampleView, CoverageRenderView { projectionMatrix:ArrayLike<number>; transform:XrRigidTransformLike; camera?:XrCameraLike|null; }
 interface XrReferenceSpaceResetEventLike { transform?: {matrix?:ArrayLike<number>} | null }
 interface XrReferenceSpaceLike {
+  getOffsetReferenceSpace?(originOffset:object): XrReferenceSpaceLike;
   addEventListener?(type: 'reset', listener: (event: XrReferenceSpaceResetEventLike) => void): void;
   removeEventListener?(type: 'reset', listener: (event: XrReferenceSpaceResetEventLike) => void): void;
 }
@@ -215,6 +217,8 @@ type XrCpuDepthInformationLike = CpuDepthInformationLike & {
 };
 interface XrFrameLike extends XrPlaneFrameLike {
   session:XrSessionLike;
+  createAnchor?(pose:object,space:object):Promise<XrAnchorLike>;
+  trackedAnchors?:ReadonlySet<XrAnchorLike>;
   getViewerPose(referenceSpace:XrReferenceSpaceLike):XrViewerPoseLike|null;
   getDepthInformation?(view:XrViewLike):XrCpuDepthInformationLike|null;
   getLightEstimate?(probe:XrLightProbeLike):XrLightEstimateLike|null;
@@ -225,6 +229,7 @@ interface XrWebGlLayerLike {
   getViewport(view:CoverageRenderView):CoverageRenderViewport;
 }
 export interface XrSessionLike extends EventTarget {
+  enabledFeatures?:readonly string[];
   requestReferenceSpace(type:'local-floor'|'local'):Promise<XrReferenceSpaceLike>;
   requestAnimationFrame(callback:XrFrameCallback):number;
   cancelAnimationFrame?(handle:number):void;
@@ -370,7 +375,7 @@ export function requestImmersiveAr(): Promise<XrSessionLike> {
   }
   const depthFormats=['luminance-alpha','unsigned-short','float32'];
   return xr.requestSession('immersive-ar',{
-    optionalFeatures:['local-floor','dom-overlay','depth-sensing','light-estimation','camera-access','plane-detection'],domOverlay:{root:document.body},
+    optionalFeatures:['local-floor','dom-overlay','depth-sensing','light-estimation','camera-access','plane-detection','anchors'],domOverlay:{root:document.body},
     depthSensing:{usagePreference:['cpu-optimized','gpu-optimized'],dataFormatPreference:depthFormats,depthTypeRequest:['raw','smooth'],matchDepthView:true},
   });
 }
@@ -400,6 +405,7 @@ export class WebXrRuntime{
   private spatialInterruption: SpatialInterruption | null = null;
   private hasTrustedPose = false;
   private poseTrace = new XrPoseTrace();
+  private readonly anchorFrame = new XrAnchorFrame<XrReferenceSpaceLike>();
   private fusionLostFrames=0;private lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;
   private lastLightEstimateMs=Number.NEGATIVE_INFINITY;private lastClientTelemetryMs=Number.NEGATIVE_INFINITY;
   private lastRgbCaptureMs=Number.NEGATIVE_INFINITY;private lastVisualEvidenceMs=Number.NEGATIVE_INFINITY;private lastPlaneGuidanceMs=Number.NEGATIVE_INFINITY;
@@ -794,6 +800,7 @@ export class WebXrRuntime{
 
   private cleanupRuntime():void{
     this.poseTrace.flush();
+    this.anchorFrame.dispose();
     this.lifecycleGeneration+=1;this.detachSessionListeners(this.session);this.unwatchReferenceSpaceReset();this.originResetPaused=false;
     if(this.session!==null&&this.rafHandle!==null){try{this.session.cancelAnimationFrame?.(this.rafHandle);}catch{/* session ended */}}this.rafHandle=null;
     this.detachWebGlContextHandlers();try{document.documentElement.classList.remove('xr-session-active','xr-passthrough-active');}catch{/* document is already tearing down */}
@@ -1241,7 +1248,10 @@ export class WebXrRuntime{
       faultClass='xr-core-gl';
       gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer);gl.viewport(0,0,layer.framebufferWidth,layer.framebufferHeight);gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       faultClass='viewer-pose';
-      const reportedPose=frame.getViewerPose(referenceSpace);
+      const rawPose=frame.getViewerPose(referenceSpace);
+      const scanSpace=validViewerPose(rawPose)&&!this.evidenceFrozen&&this.spatialInterruption===null&&!this.scanPaused
+        ?this.anchorFrame.sample(frame,referenceSpace,rawPose.transform,session.enabledFeatures):referenceSpace;
+      const reportedPose=scanSpace===referenceSpace?rawPose:scanSpace===null?null:frame.getViewerPose(scanSpace);
       const poseValid=validViewerPose(reportedPose);
       if (!poseValid && this.hasTrustedPose) this.blockSpatialEvidence('tracking-loss');
       if (poseValid) this.hasTrustedPose=true;
@@ -1257,7 +1267,7 @@ export class WebXrRuntime{
       this.syncDepthSensingPauseInsideFrame();
       const pose=poseValid&&!this.evidenceFrozen&&this.spatialInterruption===null?reportedPose:null;
       faultClass='xr-frame-body';
-      if(pose!==null&&!this.scanPaused){this.captureNativePlaneGuidance(time,frame,referenceSpace);const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
+      if(pose!==null&&scanSpace!==null&&!this.scanPaused){this.captureNativePlaneGuidance(time,frame,scanSpace);const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
         const tagStarted=performance.now();const tagRead=this.captureTagGuidance(time,view);const rgbStarted=performance.now();this.captureRgbGuidance(time,view,tagRead);
         this.performanceProfiler.record('tagCapture',rgbStarted-tagStarted);this.performanceProfiler.record('rgbCapture',performance.now()-rgbStarted);}
       this.frameCount+=1;this.updateLightEstimate(time,frame);

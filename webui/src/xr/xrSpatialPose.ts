@@ -31,7 +31,7 @@ export function validRigidMatrix(m: ArrayLike<number>): boolean {
   return Math.abs(determinant - 1) <= RIGID_EPSILON;
 }
 
-function unitQuaternion(m: ArrayLike<number>): {qx:number;qy:number;qz:number;qw:number} {
+export function unitQuaternion(m: ArrayLike<number>): {qx:number;qy:number;qz:number;qw:number} {
   // Choose the largest component first. A trace-only conversion is singular at 180°.
   const trace = m[0]+m[5]+m[10];
   let x: number, y: number, z: number, w: number;
