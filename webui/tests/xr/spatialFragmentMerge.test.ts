@@ -108,25 +108,21 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
   const bytes = Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url)));
   const base = decodeScanArtifact(bytes);
   const offGridSeed = { yaw: Math.PI / 12, tx: 0.06, ty: 0, tz: 0 };
-  const c = Math.cos(offGridSeed.yaw), s = Math.sin(offGridSeed.yaw);
-  const mapPoint = (x: number, y: number, z: number): [number, number, number] => [
-    c * x + s * y + offGridSeed.tx, -s * x + c * y + offGridSeed.ty, z + offGridSeed.tz,
-  ];
-  const invYaw = -offGridSeed.yaw, ic = Math.cos(invYaw), is = Math.sin(invYaw);
-  const toExt = (x: number, y: number, z: number): [number, number, number] => {
-    const dx = x - offGridSeed.tx, dy = y - offGridSeed.ty, dz = z - offGridSeed.tz;
-    return [ic * dx - is * dy, is * dx + ic * dy, dz];
-  };
+  const baseFromExt = new Matrix4().makeRotationZ(offGridSeed.yaw).setPosition(offGridSeed.tx, offGridSeed.ty, offGridSeed.tz);
+  const extFromBase = baseFromExt.clone().invert();
+  const extFromBaseRot = extFromBase.clone().setPosition(0, 0, 0);
   const extPositions = new Float32Array(base.positions.length);
   const extNormals = new Float32Array(base.normals.length);
   for (let i = 0; i < base.positions.length; i += 3) {
-    extPositions.set(toExt(base.positions[i], base.positions[i + 1], base.positions[i + 2]), i);
-    const nx = base.normals[i], ny = base.normals[i + 1], nz = base.normals[i + 2];
-    extNormals.set([ic * nx - is * ny, is * nx + ic * ny, nz], i);
+    extPositions.set(new Vector3().fromArray(base.positions, i).applyMatrix4(extFromBase).toArray(), i);
+    extNormals.set(new Vector3().fromArray(base.normals, i).applyMatrix4(extFromBaseRot).toArray(), i);
   }
-  // Place an extension-only FREE voxel far outside base bounds so any remapping would be detectable.
-  const extFree = new Float32Array([10.0, 10.0, 0.2]);
-  const extTsdfPos = new Float32Array([10.0, 10.0, 0.2]);
+  // Place an extension-only FREE/TSDF sample far outside base bounds; Three.js Matrix4 gives exact mapped X ~ 7.1310678 m.
+  const extOnly = new Vector3(10.0, 10.0, 0.2);
+  const mappedExtOnly = extOnly.clone().applyMatrix4(baseFromExt);
+  expect(mappedExtOnly.x).toBeCloseTo(7.1310678, 5);
+  const extFree = new Float32Array(extOnly.toArray());
+  const extTsdfPos = new Float32Array(extOnly.toArray());
   const extension = {
     ...base, positions: extPositions, normals: extNormals,
     freeAirPositions: extFree, knownFreeVoxelCount: 1,
@@ -138,16 +134,22 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
   const merged = registerAndMergeScanContinuation(base, extension, undefined, offGridSeed);
   expect(merged.ok).toBe(true);
   if (!merged.ok) return;
+  expect(preservesGrids(base, merged.extensionToBase, extension)).toBe(false);
   const roundTripped = decodeScanArtifact(encodeScanArtifact(merged.snapshot));
   expect(roundTripped.knownFreeVoxelCount).toBeGreaterThan(0);
   expect(roundTripped.knownFreeVoxelCount).toBeLessThanOrEqual(base.knownFreeVoxelCount);
   expect(roundTripped.tsdfPointCount).toBeGreaterThan(0);
   expect(roundTripped.tsdfPointCount).toBeLessThanOrEqual(base.tsdfPointCount);
-  const [mappedX] = mapPoint(10.0, 10.0, 0.2);
+
+  const keyOf = (arr: Float32Array, i: number) => `${arr[i].toFixed(3)},${arr[i + 1].toFixed(3)},${arr[i + 2].toFixed(3)}`;
+  const baseFreeKeys = new Set(Array.from({ length: base.freeAirPositions.length / 3 }, (_, k) => keyOf(base.freeAirPositions, k * 3)));
+  const baseTsdfKeys = new Set(Array.from({ length: base.tsdfPointCount }, (_, k) => keyOf(base.tsdfPositions, k * 3)));
   for (let i = 0; i < roundTripped.freeAirPositions.length; i += 3) {
-    expect(Math.abs(roundTripped.freeAirPositions[i] - mappedX)).toBeGreaterThan(0.5);
+    expect(baseFreeKeys.has(keyOf(roundTripped.freeAirPositions, i))).toBe(true);
+    expect(new Vector3().fromArray(roundTripped.freeAirPositions, i).distanceTo(mappedExtOnly)).toBeGreaterThan(1.0);
   }
-  for (let i = 0; i < roundTripped.tsdfPositions.length; i += 3) {
-    expect(Math.abs(roundTripped.tsdfPositions[i] - mappedX)).toBeGreaterThan(0.5);
+  for (let i = 0; i < roundTripped.tsdfPointCount * 3; i += 3) {
+    expect(baseTsdfKeys.has(keyOf(roundTripped.tsdfPositions, i))).toBe(true);
+    expect(new Vector3().fromArray(roundTripped.tsdfPositions, i).distanceTo(mappedExtOnly)).toBeGreaterThan(1.0);
   }
 });

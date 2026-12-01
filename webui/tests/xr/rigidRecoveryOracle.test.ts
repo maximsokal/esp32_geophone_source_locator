@@ -160,9 +160,16 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
     tagId, positionMm, uncertaintyMm: 2,
     rotationScan: mat3Of(new Matrix4().makeRotationY(tagId * 0.4)),
   }));
+  const controlPoints = [new Vector3(0.2, 0.1, 0), new Vector3(1, 0.5, -0.5), new Vector3(-1.5, 2.0, 0.8), new Vector3(3.0, -2.5, 1.2)];
   const driftAt: Record<number, number> = {};
-  let maxSingleStepErrMm = 0;
+  let maxAngularErrorDeg = 0;
+  let maxTranslationErrorMm = 0;
+  let maxSpatialRmseMm = 0;
+  let maxSpatialErrorMm = 0;
+  let injectedOutliers = 0;
   let outlierRejections = 0;
+  let injectedConflicts = 0;
+  let conflictRejections = 0;
   let cumulativeEstimated = new Matrix4();
   let cumulativeTruth = new Matrix4();
   for (let step = 1; step <= 100; step += 1) {
@@ -176,12 +183,16 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
     const outlierTag = step % 5;
     const conflictTag = (step + 2) % 5;
     const activeIds = [0, 1, 2, 3, 4].filter(id => id !== (step % 7 === 0 ? (step % 5) : -1));
+    const stepOutlierInjected = step % 3 === 0 && activeIds.length >= 4 && activeIds.includes(outlierTag);
+    const stepConflictInjected = step % 4 === 0 && activeIds.length >= 4 && activeIds.includes(conflictTag);
+    if (stepOutlierInjected) injectedOutliers += 1;
+    if (stepConflictInjected) injectedConflicts += 1;
     const obs: TagObservation[] = [];
     for (const tagId of activeIds) {
       const pXr = toXr(baseProjectMm[tagId]);
       const moved = new Vector3(...pXr).applyMatrix4(truthInv);
-      const isOutlier = step % 3 === 0 && tagId === outlierTag && activeIds.length >= 4;
-      const isConflict = step % 4 === 0 && tagId === conflictTag && activeIds.length >= 4;
+      const isOutlier = stepOutlierInjected && tagId === outlierTag;
+      const isConflict = stepConflictInjected && tagId === conflictTag;
       const noise = isOutlier ? 0.25 : 0.0015;
       const rot = truthInv.clone().multiply(new Matrix4().makeRotationY(tagId * 0.4 + (isConflict ? 1.2 : random() * 0.02)));
       for (let v = 0; v < 3; v += 1) {
@@ -196,21 +207,44 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
     }
     const fusion = fuseTagObservations(obs, { minObservations: 3, minIndependentViews: 2 });
     const result = evaluateSpatialRelocalization(baseTags, fusion);
-    expect(result.fit, `step ${step} ${JSON.stringify({ activeIds, outlierTag, conflictTag, ambiguous: result.ambiguous, checked: result.checked })}`).not.toBeNull();
+    expect(result.checked).toBeGreaterThan(0);
+    expect(result.fit, `step ${step}`).not.toBeNull();
     const fit = result.fit!;
-    if (step % 3 === 0 && activeIds.length >= 4 && !fit.support.includes(outlierTag)) outlierRejections += 1;
+    expect(fit.mode).toBe(tilted ? 'se3' : 'gravity-yaw');
+    expect(fit.support.length).toBeGreaterThanOrEqual(3);
+    if (stepOutlierInjected && !fit.support.includes(outlierTag)) outlierRejections += 1;
+    if (stepConflictInjected && !fit.support.includes(conflictTag)) conflictRejections += 1;
     const estMat = new Matrix4().fromArray(Float32Array.from(fit.scanFromObserved));
-    const stepErrMm = estMat.elements.reduce((acc, v, idx) => Math.max(acc, Math.abs(v - stepPose.elements[idx])), 0) * 1000;
-    maxSingleStepErrMm = Math.max(maxSingleStepErrMm, stepErrMm);
+    const qEst = new Quaternion().setFromRotationMatrix(estMat);
+    const qTruth = new Quaternion().setFromRotationMatrix(stepPose);
+    maxAngularErrorDeg = Math.max(maxAngularErrorDeg, qEst.angleTo(qTruth) * (180 / Math.PI));
+    const tEst = new Vector3().setFromMatrixPosition(estMat);
+    const tTruth = new Vector3().setFromMatrixPosition(stepPose);
+    maxTranslationErrorMm = Math.max(maxTranslationErrorMm, tEst.distanceTo(tTruth) * 1000);
+    const pointErrorsMm = controlPoints.map(pt => pt.clone().applyMatrix4(estMat).distanceTo(pt.clone().applyMatrix4(stepPose)) * 1000);
+    maxSpatialErrorMm = Math.max(maxSpatialErrorMm, ...pointErrorsMm);
+    maxSpatialRmseMm = Math.max(maxSpatialRmseMm, Math.sqrt(pointErrorsMm.reduce((s, e) => s + e * e, 0) / pointErrorsMm.length));
     cumulativeEstimated.premultiply(estMat);
     cumulativeTruth.premultiply(stepPose);
     if (step === 10 || step === 50 || step === 100) {
-      const refPt = new Vector3(1, 0.5, -0.5);
-      driftAt[step] = refPt.clone().applyMatrix4(cumulativeEstimated).distanceTo(refPt.clone().applyMatrix4(cumulativeTruth)) * 1000;
+      driftAt[step] = Math.max(...controlPoints.map(pt =>
+        pt.clone().applyMatrix4(cumulativeEstimated).distanceTo(pt.clone().applyMatrix4(cumulativeTruth)) * 1000));
     }
   }
-  console.info('reloc-e2e-100', { maxSingleStepErrMm, outlierRejections, driftMm: driftAt });
-  expect(outlierRejections).toBeGreaterThan(20);
-  expect(maxSingleStepErrMm).toBeLessThan(25);
-  expect(driftAt[100]).toBeLessThan(80);
+  console.info('reloc-e2e-100', {
+    maxAngularErrorDeg, maxTranslationErrorMm, maxSpatialRmseMm, maxSpatialErrorMm,
+    injectedOutliers, outlierRejections, injectedConflicts, conflictRejections, driftMm: driftAt,
+  });
+  expect(outlierRejections).toBe(injectedOutliers);
+  expect(conflictRejections).toBeGreaterThan(15);
+  expect(maxAngularErrorDeg).toBeLessThan(0.5);
+  expect(maxTranslationErrorMm).toBeLessThan(5);
+  expect(maxSpatialRmseMm).toBeLessThan(15);
+  expect(driftAt[100]).toBeLessThan(120);
+
+  // Negative scenarios: < 3 tags must return null.
+  const twoTagFusion = fuseTagObservations([0, 1].flatMap(tagId => [0, 1, 2].map(v => ({
+    tagId, positionScan: toXr(baseProjectMm[tagId]), cameraPosition: [v * 0.4, 0.2, 1.2], capturedAtMs: v * 10,
+  }))), { minObservations: 3, minIndependentViews: 2 });
+  expect(evaluateSpatialRelocalization(baseTags, twoTagFusion).fit).toBeNull();
 });

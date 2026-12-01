@@ -82,6 +82,28 @@ async function choose(page: Page, value: 'mesh' | 'esp32-preview' | 'esp32-solve
 }
 async function settle(page: Page, ms = 1500): Promise<void> { await page.waitForTimeout(ms); }
 
+/** Shared geometry oracle for both positive VOX tests and negative mutation tests. */
+async function assertVoxelOracle(
+  page: Page,
+  kind: 'preview' | 'solver',
+  expected: { minTealGridCells: number; cellTextPattern?: RegExp; referenceStats?: CanvasStats },
+): Promise<CanvasStats> {
+  await expect(page.getByText('The ESP32 holds no voxels for this scan.'), `${kind} missing notice`).toHaveCount(0);
+  const overlay = page.locator(`[data-voxel-kind="${kind}"]`).first();
+  await expect(overlay, `${kind} overlay visible`).toBeVisible({ timeout: 2000 });
+  if (expected.cellTextPattern) {
+    await expect(page.getByText(expected.cellTextPattern).first(), `${kind} exact count/scale`).toBeVisible({ timeout: 2000 });
+  }
+  const stats = await canvasStats(page);
+  expect(stats.lit, `${kind} draws non-background pixels`).toBeGreaterThan(0.001);
+  expect(stats.teal, `${kind} teal voxel area`).toBeGreaterThan(0.04);
+  expect(stats.tealGrid.filter((count) => count > 0).length, `${kind} spans multiple grid cells`).toBeGreaterThanOrEqual(expected.minTealGridCells);
+  if (expected.referenceStats) {
+    expect(difference(expected.referenceStats, stats), `${kind} matches reference framing/position`).toBeLessThan(0.004);
+  }
+  return stats;
+}
+
 test.describe('ESP32 voxels in the real app on the phone lab', () => {
   test.beforeEach(async ({ request }) => { await clear(request); });
 
@@ -107,22 +129,15 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     expect(mesh.lit, 'the surface mesh draws something').toBeGreaterThan(0.01);
 
     await choose(page, 'esp32-preview');
-    await expect(page.getByText('The ESP32 holds no voxels for this scan.')).toHaveCount(0);
     await settle(page);
-    const preview = await canvasStats(page);
-    expect(preview.lit, 'the TFT voxels draw something').toBeGreaterThan(0.001);
-    expect(preview.teal, 'the voxel slab is on the canvas').toBeGreaterThan(0.04);
-    expect(preview.tealGrid.filter((count) => count > 0).length, 'voxels span multiple canvas grid cells').toBeGreaterThanOrEqual(8);
+    const preview = await assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/ });
     expect(mesh.teal, 'the surface mesh has only baseline canvas wireframe, not voxel slabs').toBeLessThan(0.025);
     await expect(page.locator('.scan-voxel-overlay, .scan-mode-overlay, [data-voxel-kind]').filter({ hasText: /TFT VOXELS/i }).first()).toBeVisible();
     expect(difference(mesh, preview), 'the TFT voxels are not the mesh').toBeGreaterThan(0.03);
 
     await choose(page, 'esp32-solver');
     await settle(page);
-    const solver = await canvasStats(page);
-    expect(solver.lit).toBeGreaterThan(0.001);
-    expect(solver.teal, 'the solver voxels are on the canvas').toBeGreaterThan(0.04);
-    await expect(page.locator('[data-voxel-kind="solver"]').first()).toBeVisible();
+    const solver = await assertVoxelOracle(page, 'solver', { minTealGridCells: 8 });
     expect(difference(mesh, solver)).toBeGreaterThan(0.02);
 
     await choose(page, 'mesh');
@@ -144,8 +159,7 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
       for (const [value, kind] of [['esp32-preview', 'preview'], ['esp32-solver', 'solver']] as const) {
         await choose(page, value);
         await settle(page);
-        await expect(page.getByText('The ESP32 holds no voxels for this scan.'), `${kind} on visit ${visit + 1}`).toHaveCount(0);
-        expect((await canvasStats(page)).teal, `${kind} voxels are drawn after reopening`).toBeGreaterThan(0.04);
+        await assertVoxelOracle(page, kind, { minTealGridCells: 8, ...(kind === 'preview' ? { cellTextPattern: /196 cells · 0\.06 m/ } : {}) });
       }
     }
   });
@@ -172,8 +186,9 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     expect((await canvasStats(page)).teal, 'still zero voxels after reload').toBeLessThan(0.02);
   });
 
-  test('VOX-MUT: single-voxel, shifted-coordinate and wrong-scale previews fail the full-geometry oracle', async ({ page, request }) => {
+  test('VOX-MUT: single-voxel, partial-loss, shifted-coordinate and wrong-scale previews fail the shared geometry oracle', async ({ page, request }) => {
     const base = makeSeed();
+    const id = createScanIdentity(base.scan);
     await save(request, 'scan', base.scan);
     await save(request, 'occupancy', base.occupancy, base.frameId);
     await save(request, 'preview', base.preview, base.frameId);
@@ -181,31 +196,44 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
     await expect(page.locator('select option[value="esp32-preview"]').first()).toBeAttached();
     await choose(page, 'esp32-preview');
     await settle(page);
-    const full = await canvasStats(page);
-    expect(full.tealGrid.filter((c) => c > 0).length).toBeGreaterThanOrEqual(8);
+    const full = await assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/ });
 
-    // Mutation 1: single voxel only -> fails grid coverage and teal threshold.
+    // Mutation 1: single voxel only -> fails shared oracle.
     const singleSnapshot = { ...syntheticRoomScan(), occupiedSurfacePositions: new Float32Array([0, 0, 0]), occupiedSurfaceVoxelCount: 1, freeAirPositions: new Float32Array(), knownFreeVoxelCount: 0, unknownCandidatePositions: new Float32Array(), unknownCandidateVoxelCount: 0 };
-    const singleIdentity = createScanIdentity(base.scan);
-    const singleOccupancy = buildSessionOccupancyArtifact(singleSnapshot, singleIdentity, 1);
-    const singlePreview = buildVoxelPreviewArtifact(singleSnapshot, singleIdentity, { occupancyArtifact: singleOccupancy, identity: singleIdentity });
-    await save(request, 'preview', singlePreview, base.frameId);
+    const singleOccupancy = buildSessionOccupancyArtifact(singleSnapshot, id, 1);
+    await save(request, 'preview', buildVoxelPreviewArtifact(singleSnapshot, id, { occupancyArtifact: singleOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    const single = await canvasStats(page);
-    expect(single.tealGrid.filter((c) => c > 0).length, 'single voxel cannot pass multi-cell oracle').toBeLessThan(full.tealGrid.filter((c) => c > 0).length);
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
 
-    // Mutation 2: wrong coordinates relative to base scan -> canvas differs measurably from full geometry.
-    const shiftedSnapshot = syntheticRoomScan({ offset: [1.2, 0.8, 0] });
-    const shiftedOccupancy = buildSessionOccupancyArtifact(shiftedSnapshot, singleIdentity, 1);
-    const shiftedPreview = buildVoxelPreviewArtifact(shiftedSnapshot, singleIdentity, { occupancyArtifact: shiftedOccupancy, identity: singleIdentity });
-    await save(request, 'preview', shiftedPreview, base.frameId);
+    // Mutation 2: partial voxel loss (only 12 cells) -> fails shared oracle.
+    const room = syntheticRoomScan();
+    const partialSnapshot = { ...room, occupiedSurfacePositions: room.occupiedSurfacePositions.slice(0, 36), occupiedSurfaceVoxelCount: 12, freeAirPositions: new Float32Array(), knownFreeVoxelCount: 0, unknownCandidatePositions: new Float32Array(), unknownCandidateVoxelCount: 0 };
+    const partialOccupancy = buildSessionOccupancyArtifact(partialSnapshot, id, 1);
+    await save(request, 'preview', buildVoxelPreviewArtifact(partialSnapshot, id, { occupancyArtifact: partialOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    const shiftedStats = await canvasStats(page);
-    expect(difference(full, shiftedStats)).toBeGreaterThan(0.005);
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+
+    // Mutation 3: wrong coordinates relative to base scan -> fails shared oracle.
+    const shiftedSnapshot = syntheticRoomScan({ offset: [1.2, 0.8, 0] });
+    const shiftedOccupancy = buildSessionOccupancyArtifact(shiftedSnapshot, id, 1);
+    await save(request, 'preview', buildVoxelPreviewArtifact(shiftedSnapshot, id, { occupancyArtifact: shiftedOccupancy, identity: id }), base.frameId);
+    await page.reload();
+    await choose(page, 'esp32-preview');
+    await settle(page);
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+
+    // Mutation 4: wrong voxel scale (0.24 m instead of 0.06 m) -> fails shared oracle.
+    const scaledSnapshot = { ...room, occupancyFineVoxelSizeMeters: 0.24, occupancyVoxelSizeMeters: 0.24 };
+    const scaledOccupancy = buildSessionOccupancyArtifact(scaledSnapshot, id, 1);
+    await save(request, 'preview', buildVoxelPreviewArtifact(scaledSnapshot, id, { occupancyArtifact: scaledOccupancy, identity: id }), base.frameId);
+    await page.reload();
+    await choose(page, 'esp32-preview');
+    await settle(page);
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
   });
 
   test('VOX-04/16: another scan\'s derivatives are never shown: after the scan is replaced, the old occupancy is refused and not drawn as the new scan\'s', async ({ request }) => {
