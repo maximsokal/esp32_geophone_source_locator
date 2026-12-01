@@ -1324,36 +1324,55 @@ describe('tag-locked Continue (issue #45)',()=>{
     unmount(renderer);
   });
 
-  it('reports bounded preliminary overlap, ignores an old result and leaves Finish available', async () => {
+  it.each(['low','high'])('reports bounded preliminary overlap under %s pressure and ignores an old result', async pressure => {
     previewWorkers.length=0;
     vi.stubGlobal('Worker', class {});
     const lease=vi.spyOn(liveComputeScheduler,'tryAcquire').mockResolvedValue({kind:'continuation',release:vi.fn()});
+    let now=10000;
+    const clock=vi.spyOn(performance,'now').mockImplementation(()=>now);
+    const diagnostics=vi.spyOn(clientDiagnostics,'info');
     try {
       const {renderer,runtime,worker}=await startContinue({getReferencePoints:()=>new Float32Array(900)});
       runtime.requestContinuationSample=vi.fn(async()=>new Float32Array(600));
       await observeGroup(runtime,worker,TAGS,100,4);
-      await act(async()=>{runtime.setPhase('running',{pointCount:200,keyframeCount:12});await settleReact();});
+      await act(async()=>{runtime.setPhase('running',{pointCount:200,keyframeCount:12,performance:{
+        ...runtime.getState().performance,pressure,frameDeltaP95Ms:pressure==='high'?72:28,
+      }});await settleReact();});
       const tick=()=>act(async()=>{(globalThis as any).__runPanelIntervals();await settleReact();});
       await tick();
       await tick();
       expect(previewWorkers).toHaveLength(1);
       expect(previewWorkers[0].postMessage).toHaveBeenCalledOnce();
+      expect(runtime.requestContinuationSample).toHaveBeenCalledWith(pressure==='high'?320:1800);
       expect(lease).toHaveBeenCalledWith('continuation');
       expect(finish(renderer).props.disabled).toBe(false);
-      await act(async()=>{previewWorkers[0].onmessage?.({data:{ready:false,inliers:100,overlapRatio:0.15,rmsMeters:0.086}});await settleReact();});
+      await act(async()=>{previewWorkers[0].onmessage?.({data:{workMs:4,result:{ready:false,inliers:100,overlapRatio:0.15,rmsMeters:0.086}}});await settleReact();});
       expect(renderer.root.findByProps({'data-merge-preview':'weak'})).toBeDefined();
       expect(finish(renderer).props['data-finish']).toBe('check-merge');
+      expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW',expect.objectContaining({pressure,workMs:4}));
+      if (pressure==='high') {
+        await tick();
+        expect(previewWorkers).toHaveLength(1);
+        expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW_SKIPPED',expect.objectContaining({reason:'cadence'}));
+        await act(async()=>{runtime.setPhase('running',{fusionCatchingUp:true});await settleReact();});
+        now+=8000;
+        await tick();
+        expect(previewWorkers).toHaveLength(1);
+        expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW_SKIPPED',expect.objectContaining({reason:'fusion_backlog'}));
+        await act(async()=>{runtime.setPhase('running',{fusionCatchingUp:false});await settleReact();});
+      }
       await tick();
-      await act(async()=>{previewWorkers[1].onmessage?.({data:{ready:true,inliers:150,overlapRatio:0.2,rmsMeters:0.055}});await settleReact();});
+      await act(async()=>{previewWorkers[1].onmessage?.({data:{workMs:4,result:{ready:true,inliers:150,overlapRatio:0.2,rmsMeters:0.055}}});await settleReact();});
       expect(finish(renderer).props['data-finish']).toBe('merge');
       await act(async()=>{runtime.setPhase('running',{pointCount:450,keyframeCount:26});await settleReact();});
       expect(finish(renderer).props['data-finish']).toBe('check-merge');
+      now+=8000;
       await tick();
       await act(async()=>{runtime.setPhase('running',{originReset:true});await settleReact();});
       expect(previewWorkers[2].terminate).toHaveBeenCalledOnce();
       expect(finish(renderer).props['data-finish']).toBe('without-merge');
       expect(finish(renderer).props.disabled).toBe(false);
-    } finally { lease.mockRestore(); }
+    } finally { lease.mockRestore(); clock.mockRestore(); diagnostics.mockRestore(); }
   });
 
   it('counts G4 by pod ID without using node_links and distinguishes stale inventory', () => {

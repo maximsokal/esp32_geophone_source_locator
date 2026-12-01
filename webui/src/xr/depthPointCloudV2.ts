@@ -1032,8 +1032,8 @@ export class DepthPointCloudAccumulator {
     };
   }
 
-  continuationSample(): Float32Array {
-    const count = Math.min(1800, this.promotedRepresentativeCount);
+  continuationSample(maxPoints = 1800): Float32Array {
+    const count = Math.min(clamp(Number.isFinite(maxPoints) ? Math.floor(maxPoints) : 0,0,1800), this.promotedRepresentativeCount);
     const positions = new Float32Array(count*3);
     if (count === 0) return positions;
     let seen = 0;

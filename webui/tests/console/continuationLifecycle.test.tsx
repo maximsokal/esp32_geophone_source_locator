@@ -9,12 +9,20 @@ const h = vi.hoisted(() => ({
   workers: [] as any[],
   outcomes: [] as any[],
   drafts: new Map<string, unknown>(),
+  draftStorageFails: false,
   fetchRuns: vi.fn(), loadScan: vi.fn(), loadReg: vi.fn(), saveReg: vi.fn(), delReg: vi.fn(),
   saveScan: vi.fn(), saveOcc: vi.fn(), savePrev: vi.fn(), info: vi.fn(), delScan: vi.fn(), saveTags: vi.fn(), delTags: vi.fn(), loadTags: vi.fn(),
 }));
 vi.mock('../../src/xr/continuationDraft', () => ({
-  readContinuationDraft: async (key:string) => h.drafts.get(key),
-  saveContinuationDraft: async (key:string,value:unknown) => { h.drafts.set(key,structuredClone(value)); },
+  readContinuationDraft: async (key:string) => {
+    if (h.draftStorageFails) throw new Error('IndexedDB unavailable');
+    return h.drafts.get(key);
+  },
+  saveContinuationDraft: async (key:string,value:unknown) => {
+    if (h.draftStorageFails) throw new Error('IndexedDB unavailable');
+    h.drafts.set(key,structuredClone(value));
+  },
+  removeContinuationDraft: async (key:string) => { h.drafts.delete(key); },
 }));
 
 vi.mock('../../src/api/deviceApi', async (importOriginal) => {
@@ -185,6 +193,7 @@ async function startContinue(extension = makeValidScanSnapshot()): Promise<any> 
 beforeEach(() => {
   h.props = null; h.viewportProps = null; h.viewportEvents = []; h.workers = []; h.outcomes = [];
   h.drafts.clear();
+  h.draftStorageFails=false;
   device.scan = null; device.occupancy = null; device.preview = null;
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('window', {
@@ -226,6 +235,86 @@ afterEach(() => {
 });
 
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
+  it('reports draft storage errors and keeps the rejected extension available in the current tab', async () => {
+    h.draftStorageFails=true;
+    const {renderer,baseBytes}=await openSavedBase();
+    expect(JSON.stringify(renderer.toJSON())).toContain('Browser storage could not access the scan draft');
+    const worker=await startContinue(changedSnapshot());
+    await act(async()=>{worker.send({type:'result',requestId:worker.request.requestId,generation:worker.request.generation,
+      result:{ok:false,reason:'overlap',diagnostics:null}});});
+    await flush();
+    expect(JSON.stringify(renderer.toJSON())).toContain('The unmerged extension is available in this tab');
+    expect(device.scan).toEqual(baseBytes);
+    expect(h.drafts.size).toBe(0);
+  });
+
+  it('replays a rejected draft after reload, publishing the new tag and preserving conflicting historical coordinates', async () => {
+    const points = Array.from({length:600},(_,i)=>[(i%30)*0.07,Math.floor(i/30)*0.10,0.002*Math.sin(i*0.42)]);
+    const bounds={min:[0,0,-0.002] as const,max:[2.03,1.9,0.002] as const};
+    const scan={...makeValidScanSnapshot(),positions:Float32Array.from(points.flat()),normals:Float32Array.from(points.flatMap(()=>[0,0,1])),
+      confidence:new Float32Array(600).fill(0.92),normalConfidence:new Float32Array(600).fill(0.9),
+      pointCount:600,rawPointCount:600,promotedPointCount:600,bounds,fullBounds:bounds,occupancyEnvelopeBounds:bounds,
+      manualControlPoints:[],operatorEdges:[]};
+    const baseBytes=encodeScanArtifact(scan);
+    device.scan=baseBytes;
+    const baseId=scanId(baseBytes);
+    const all=decodeTagPositions(phoneLabRelockTags);
+    const historical={...all,scan_frame_id:baseId,geometry_computed_at_ms:1234,nodes:all.nodes.slice(0,4)};
+    const [mx,my,mz]=historical.main_scan_position_mm;
+    const geometry={available:true,pods:all.nodes.slice(1).map(node=>({
+      pod:node.node_id-1,computed:true,leveled:true,computed_at_ms:1234,x_mm:node.x_mm,y_mm:node.y_mm,z_mm:node.z_mm,
+    }))};
+    h.fetchRuns.mockResolvedValue({geometry});
+    h.loadTags.mockResolvedValue(encodeTagPositions(historical));
+    const fusion=fuseTagObservations(all.nodes.flatMap(node=>Array.from({length:6},(_,i)=>({
+      tagId:node.tag_id,positionScan:[(mx+node.x_mm+(node.tag_id===3?150:0))/1000,(mz+node.z_mm)/1000,-(my+node.y_mm)/1000] as const,
+      cameraPosition:[i*0.2,0,0] as const,capturedAtMs:i+1,
+    }))));
+    const first=await mount();
+    await act(async()=>{expect(h.props.onScanIntent('continue')).toBe(true);h.props.onPointCloudReady(null);});
+    await act(async()=>{h.props.onPointCloudReady(scan,{
+      relockTransform:LOCK,firstDepthLock:LOCK,tagEvidence:{fusion,geometryGeneration:1234},
+    });});
+    const worker=h.workers.at(-1);
+    await act(async()=>{worker.send({type:'result',requestId:worker.request.requestId,generation:worker.request.generation,
+      result:{ok:false,reason:'overlap',diagnostics:null}});});
+    await flush();
+    expect(device.scan).toEqual(baseBytes);
+    expect(h.drafts.size).toBe(1);
+    act(()=>first.unmount());
+    mounted.splice(mounted.indexOf(first),1);
+    h.loadTags.mockRejectedValue(new Error('saved tags unavailable'));
+    const unreadable=await mount();
+    expect(unreadable.root.findByProps({'data-testid':'retry-continuation-draft'}).props.disabled).toBe(true);
+    act(()=>unreadable.unmount());
+    mounted.splice(mounted.indexOf(unreadable),1);
+    h.loadTags.mockResolvedValue(encodeTagPositions(historical));
+    h.fetchRuns.mockResolvedValue({geometry:{...geometry,pods:geometry.pods.map(pod=>({...pod,computed_at_ms:1235}))}});
+    const stale=await mount();
+    await act(async()=>{stale.root.findByProps({'data-testid':'retry-continuation-draft'}).props.onClick();});
+    expect(h.workers.at(-1)).toBe(worker);
+    expect(JSON.stringify(stale.toJSON())).toContain('different or unverified sensor geometry');
+    act(()=>stale.unmount());
+    mounted.splice(mounted.indexOf(stale),1);
+    h.fetchRuns.mockResolvedValue({geometry});
+    const reloaded=await mount();
+    await act(async()=>{reloaded.root.findByProps({'data-testid':'retry-continuation-draft'}).props.onClick();});
+    const retry=h.workers.at(-1);
+    expect(retry).not.toBe(worker);
+    await act(async()=>{processContinuationWorkerMessage(retry.request,{postMessage:message=>retry.send(message)});});
+    await vi.waitFor(()=>expect(h.saveTags).toHaveBeenCalledOnce());
+    await vi.waitFor(()=>expect(h.saveReg).toHaveBeenCalledOnce());
+    await vi.waitFor(()=>expect(h.drafts.size).toBe(0));
+    const tags=decodeTagPositions(h.saveTags.mock.lastCall![2]);
+    const registration=decodeRegistrationArtifact(h.saveReg.mock.lastCall![2]);
+    expect(tags.nodes.map(node=>node.tag_id)).toEqual([0,1,2,3,4]);
+    expect(tags.nodes[3]).toEqual(historical.nodes[3]);
+    expect(tags.nodes[4]).toMatchObject({confirmed:true});
+    expect(registration).toMatchObject({valid:true,geometry_computed_at_ms:1234,scan_frame_id:tags.scan_frame_id});
+    expect(registration.bindings.map(tag=>tag.tag_id)).toEqual([0,1,2,4]);
+    expect(h.viewportProps.sensorMarkers.find((marker:{tagId:number})=>marker.tagId===4)?.positionScanM).not.toBeNull();
+  });
+
   it('keeps rejected B as a separate draft and retries it after reopening the scan', async () => {
     const {renderer,baseBytes,baseId} = await openSavedBase();
     const worker = await startContinue(changedSnapshot());

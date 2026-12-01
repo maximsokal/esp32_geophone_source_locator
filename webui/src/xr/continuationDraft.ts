@@ -1,6 +1,8 @@
 import type { ScanFinishMeta } from '../components/XrRuntimePanel';
 
 export interface ContinuationDraft {
+  id?: string;
+  geometryGeneration?: number | null;
   baseId: string;
   bytes: Uint8Array;
   meta: Omit<ScanFinishMeta, 'resolveTags'>;
@@ -29,4 +31,15 @@ export function readContinuationDraft(key: string): Promise<ContinuationDraft | 
 
 export async function saveContinuationDraft(key: string, draft: ContinuationDraft): Promise<void> {
   await accessDraft('readwrite', store => store.put(draft, key));
+}
+
+export async function removeContinuationDraft(key: string, used: ContinuationDraft): Promise<void> {
+  await accessDraft('readwrite', store => {
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const current = read.result as ContinuationDraft | undefined;
+      if (current?.baseId === used.baseId && current.id === used.id) store.delete(key);
+    };
+    return read;
+  });
 }

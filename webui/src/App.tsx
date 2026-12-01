@@ -74,7 +74,8 @@ import {
   type RigidTransform,
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
-import { readContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
+import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
+import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
 import {
@@ -321,7 +322,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     objectId === null ? 'unbound' : 'loading',
   );
   const [scanStorageError, setScanStorageError] = useState<unknown | null>(null);
-  const [continuationDraft, setContinuationDraft] = useState<{key:string; draft:ContinuationDraft; durable:boolean} | null>(null);
+  type DraftRecord = {key:string; draft:ContinuationDraft; durable:boolean};
+  const [continuationDraft, setContinuationDraft] = useState<DraftRecord | null>(null);
+  const [draftStorageError, setDraftStorageError] = useState<string | null>(null);
+  const consumedDraft = useRef<{record:DraftRecord; scanId:string} | null>(null);
   const continuationDraftKey = objectId === null ? null : JSON.stringify([objectId,scanSessionId]);
   useEffect(() => {
     if (continuationDraftKey === null) return;
@@ -329,7 +333,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     void readContinuationDraft(continuationDraftKey).then(draft => {
       if (active && draft !== undefined) setContinuationDraft(current =>
         current?.key === continuationDraftKey ? current : {key:continuationDraftKey,draft,durable:true});
-    }, () => undefined);
+    }, () => { if (active) setDraftStorageError(continuationDraftKey); });
     return () => { active=false; };
   }, [continuationDraftKey]);
   const [liveTagAnchors, setLiveTagAnchors] = useState<readonly TagSensorAnchor[]>([]);
@@ -411,6 +415,18 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const continuationBaseRegistration = useRef<RegistrationArtifact | null>(null);
   const persistStageRef = useRef<(stage: ScanRegistrationStage) => void>(() => undefined);
   const [registrationStageView, setRegistrationStageView] = useState<RegistrationStageState>('idle');
+  useEffect(() => {
+    const consumed = consumedDraft.current;
+    if (consumed === null || consumed.record.key !== continuationDraftKey || scanStoragePhase !== 'saved' ||
+        consumed.scanId !== scanDurability.durableId ||
+        savedTagWrite?.key !== `${objectId}/${scanSessionId}/${consumed.scanId}` || savedTagWrite.status !== 'ready' ||
+        (registrationStageView !== 'saved' && registrationStageView !== 'idle')) return;
+    consumedDraft.current = null;
+    void removeContinuationDraft(consumed.record.key,consumed.record.draft).then(() => {
+      setContinuationDraft(current => current?.draft === consumed.record.draft ? null : current);
+      setDraftStorageError(current => current === consumed.record.key ? null : current);
+    }, () => setDraftStorageError(consumed.record.key));
+  }, [continuationDraftKey,objectId,scanSessionId,scanStoragePhase,scanDurability.durableId,savedTagWrite,registrationStageView]);
   const [registrationNotice, setRegistrationNotice] = useState<{ translationM: number; yawDeg: number } | null>(null);
   const [scanIntentState, setScanIntentState] = useState<ScanStartIntent>('fresh');
   const applyGeometry = useCallback((geometry: LocalizationSessionGeometry | null): void => {
@@ -1077,7 +1093,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The B -> A transform the tags of the finished Continue gave (issue #45); it is the registration of the merge. */
   const relockSeed = useRef<{ yaw: number; tx: number; ty: number; tz: number } | null>(null);
   const relockSummaryRef = useRef<RelockSummary | null>(null);
-  const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: ScanFinishMeta): void => {
+  const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: ScanFinishMeta, usedDraft?: DraftRecord): void => {
     setScanStorageError(null);
     relockSeed.current = incoming === null ? null : meta?.relockTransform ?? null;
     relockSummaryRef.current = incoming === null ? null : meta?.relock ?? null;
@@ -1181,17 +1197,25 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         setContinuationPhase(null);
         continuationPreviousPhase.current = null;
         if (!merged.ok) {
-          if (continuationDraftKey !== null && baseId !== null && seed !== null) {
+          if (usedDraft === undefined && continuationDraftKey !== null && baseId !== null && seed !== null) {
             try {
-              const draft = { baseId, bytes:encodeScanArtifact(incoming), meta:{
+              const draft = { id:crypto.randomUUID(), baseId, geometryGeneration:meta?.tagEvidence === undefined
+                ? geometryGenerationRef.current : meta.tagEvidence.geometryGeneration,
+                bytes:encodeScanArtifact(incoming), meta:{
                 relockTransform:seed, relock:meta?.relock, firstDepthLock:meta?.firstDepthLock, tagCorrespondences:meta?.tagCorrespondences,
+                tagEvidence:meta?.tagEvidence,
               } };
               const record = { key:continuationDraftKey,draft,durable:false };
               setContinuationDraft(record);
-              void saveContinuationDraft(continuationDraftKey,draft).then(() =>
-                setContinuationDraft(current => current === record ? { ...record,durable:true } : current),
-                error => clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_SAVE_FAILED', { error:String(error) }));
+              void saveContinuationDraft(continuationDraftKey,draft).then(() => {
+                setContinuationDraft(current => current === record ? { ...record,durable:true } : current);
+                setDraftStorageError(current => current === continuationDraftKey ? null : current);
+              }, error => {
+                setDraftStorageError(continuationDraftKey);
+                clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_SAVE_FAILED', { error:String(error) });
+              });
             } catch (error) {
+              setDraftStorageError(continuationDraftKey);
               clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_SAVE_FAILED', {error:String(error)});
             }
           }
@@ -1227,6 +1251,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           return;
         }
         let savedGeophones: RegistrationGeophonePositions | undefined;
+        if (usedDraft !== undefined && usedDraft.draft.geometryGeneration !== geometryGenerationRef.current) {
+          setScanStoragePhase(previousPhase);
+          setScanStorageError(TranslatedError.fromKey('scan.continuation.draft_geometry_changed'));
+          settleContinuation(token,{state:'rejected',code:'draft_geometry_changed',messageKey:'scan.continuation.draft_geometry_changed'});
+          scanIntent.current = 'fresh';
+          return;
+        }
         if (meta?.resolveTags !== undefined) {
           const saved = new Map<number, SavedRelockPosition>();
           const baseRegistration = continuationBaseRegistration.current;
@@ -1391,6 +1422,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const identity = encoded.identity;
 
     const candidateId = identity.frameId;
+    if (usedDraft !== undefined) consumedDraft.current = {record:usedDraft,scanId:candidateId};
     if (identity.sha256 !== undefined) scanShaByFrameId.current.set(candidateId, identity.sha256);
     activeScanCandidate.current = { snapshot, id: candidateId };
     /* MAX-403/405/416: registration for this candidate is resolved after the bounded tag window, never before the upload. */
@@ -1501,10 +1533,17 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     }
   }, [objectId, sessionId, scanSessionId, continuationDraftKey, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
 
+  const draftBaseTagStatus = savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading';
   const retryContinuationDraft = (): void => {
     const record = continuationDraft;
     if (record === null || record.key !== continuationDraftKey || record.draft.baseId !== scanDurabilityRef.current.durableId ||
-        storageActionsDisabled || continuationActive.current || scanDurabilityRef.current.captureActive) return;
+        draftBaseTagStatus !== 'ready' || storageActionsDisabled || continuationActive.current || scanDurabilityRef.current.captureActive) return;
+    const evidence = record.draft.meta.tagEvidence;
+    if (record.draft.geometryGeneration !== geometryGenerationRef.current ||
+        (evidence !== undefined && evidence.geometryGeneration !== record.draft.geometryGeneration)) {
+      setScanStorageError(TranslatedError.fromKey('scan.continuation.draft_geometry_changed'));
+      return;
+    }
     try {
       const snapshot = decodeScanArtifact(record.draft.bytes);
       if (!handleScanIntent('continue')) return;
@@ -1513,7 +1552,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       setTagAnchorsDelivered(true);
       provisionalTag.current = { artifact:null,final:true };
       rejectedContinuation.current = false;
-      handleScanReady(snapshot,record.draft.meta);
+      handleScanReady(snapshot,{...record.draft.meta,resolveTags:evidence === undefined ? undefined :
+        (transform,saved) => resolveContinuationTags(evidence,localizationGeometry,transform,saved)},record);
     } catch (error) {
       setScanStorageError(TranslatedError.fromKey('scan.continuation.draft_unreadable'));
       clientDiagnostics.warn('SCAN_CONTINUATION_DRAFT_READ_FAILED', {error:String(error)});
@@ -1833,12 +1873,16 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       {!xrSessionActive && continuationPhaseLabel !== null && (
         <div className="xr-runtime-warning" role="status" aria-live="polite">{continuationPhaseLabel}</div>
       )}
+      {!xrSessionActive && draftStorageError !== null && draftStorageError === continuationDraftKey && (
+        <div className="xr-runtime-warning" role="status">{t('scan.continuation.draft_storage_error')}</div>
+      )}
       {!xrSessionActive && continuationDraft !== null && continuationDraft.key === continuationDraftKey &&
         continuationDraft.draft.baseId === scanDurability.durableId && (
           <div className="xr-runtime-warning" role="status">
             {t(continuationDraft.durable ? 'scan.continuation.draft_saved' : 'scan.continuation.draft_in_memory')}
+            {draftBaseTagStatus !== 'ready' && <p>{t(draftBaseTagStatus === 'error' ? 'xr.relock.base_unreadable' : 'xr.relock.base_loading')}</p>}
             <button type="button" className="scan-clear-button" data-testid="retry-continuation-draft"
-              disabled={storageBusy || continuationPhaseLabel !== null || scanDurability.captureActive}
+              disabled={draftBaseTagStatus !== 'ready' || storageBusy || continuationPhaseLabel !== null || scanDurability.captureActive}
               onClick={retryContinuationDraft}>{t('scan.continuation.draft_retry')}</button>
           </div>
       )}

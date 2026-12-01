@@ -98,7 +98,7 @@ export class DepthFusionCore {
       case 'structuralGuide': payload = this.accumulator.structuralGuideSnapshot(); break;
       case 'snapshot': payload = this.accumulator.snapshot(params.depthFrameCount ?? 0, params.sampledDepthFrames ?? 0); break;
       case 'stats': payload = this.stats(); break;
-      case 'continuationSample': payload = this.accumulator.continuationSample(); break;
+      case 'continuationSample': payload = this.accumulator.continuationSample(params.maxPoints); break;
     }
     return { payload, workMs: this.clock() - started };
   }

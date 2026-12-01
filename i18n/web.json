@@ -1627,6 +1627,8 @@
     "scan.continuation.draft_in_memory": { "en": "The unmerged extension is available in this tab.", "uk": "Необ’єднаний додатковий скан доступний у цій вкладці." },
     "scan.continuation.draft_retry": { "en": "Retry merge from draft", "uk": "Повторити об’єднання з чернетки" },
     "scan.continuation.draft_unreadable": { "en": "The scan draft could not be read.", "uk": "Не вдалося прочитати чернетку скану." },
+    "scan.continuation.draft_storage_error": { "en": "Browser storage could not access the scan draft.", "uk": "Сховище браузера не змогло отримати доступ до чернетки скану." },
+    "scan.continuation.draft_geometry_changed": { "en": "This draft belongs to a different or unverified sensor geometry. The saved scan is unchanged.", "uk": "Чернетка належить до іншої або неперевіреної геометрії датчиків. Збережений скан не змінено." },
     "scan.continuation.memory_budget_exceeded": { "en": "Cannot continue: temporary memory estimate {estimate} bytes exceeds the {limit}-byte limit.", "uk": "Неможливо продовжити: оцінка тимчасової пам’яті {estimate} байт перевищує ліміт {limit} байт." },
     "scan.continuation.phase.registration": { "en": "Aligning the scans…", "uk": "Вирівнювання сканів…" },
     "scan.continuation.phase.stable": { "en": "Merging stable surface points…", "uk": "Об’єднання стабільних точок поверхні…" },

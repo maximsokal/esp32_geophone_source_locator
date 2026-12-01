@@ -44,16 +44,15 @@ import { TAG_CONFIRM_MIN_OBSERVATIONS, TAG_CONFIRM_MIN_POSITIONS, fuseTagObserva
 import { LIVE_MESH_MODES, readLiveMeshMode, writeLiveMeshMode } from '../xr/liveMeshSetting';
 import type { LiveMeshMode } from '../xr/webxrRuntime';
 import type { RelockSummary } from '../xr/continuationOutcome';
-import { assessRelockBase, consistentRelockTagIds, continuationTagFusion, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
+import { assessRelockBase, consistentRelockTagIds, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
 import type { TagPositionsArtifact } from '../xr/fiducial/tagPositionsArtifact';
 import { buildReferenceMeshOverlay, buildReferenceOverlay } from '../xr/fiducial/referenceOverlay';
 import { TagObservationStore } from '../xr/fiducial/tagObservationStore';
-import { registerSensorToScan } from '../xr/fiducial/rigidRegistration';
-import { geophonePositionsFromTags, geophonePositionsRegistrationBlock } from '../xr/fiducial/geophonePositions';
-import { confirmedTagIds, frameJumpTagIds, mergeTagNotices, newFrameJumpNotices, newTagScanNotices, registrationArtifactFromResult, registrationOutcome, tagModeErrorLabel, tagScanNoticeText, TAG_FINALIZE_WINDOW_MS, type TagScanNotice } from '../xr/fiducial/tagModeState';
+import { makeTagRegistration, resolveContinuationTags, type ContinuationTagEvidence } from '../xr/fiducial/continuationTagResult';
+import { confirmedTagIds, frameJumpTagIds, mergeTagNotices, newFrameJumpNotices, newTagScanNotices, registrationOutcome, tagModeErrorLabel, tagScanNoticeText, TAG_FINALIZE_WINDOW_MS, type TagScanNotice } from '../xr/fiducial/tagModeState';
 import { registrationApplicability, REGISTRATION_INAPPLICABLE_KEYS, type RegistrationInapplicableReason } from '../xr/registrationApplicability';
 import {
   canAttemptImmersiveAr,
@@ -137,6 +136,7 @@ export interface ScanFinishMeta {
   relockTransform: RelockTransform | null;
   relock?: RelockSummary | null;
   firstDepthLock?: RelockTransform;
+  tagEvidence?: ContinuationTagEvidence;
   tagCorrespondences?: readonly RelockCorrespondence[];
   resolveTags?: (transform: RelockTransform, saved: readonly SavedRelockPosition[]) => {
     anchors: TagSensorAnchor[];
@@ -500,16 +500,15 @@ export function XrRuntimePanel({
       }
       freshEvidence.current = null;
       /* MAX-403: the Finished scan is primary evidence and is handed over at once; tag finalization is a separate bounded stage. */
-      const frozenGeometry = tagGeometryRef.current;
-      const resolveTags: ScanFinishMeta['resolveTags'] = continuing && lockedForMerge !== null && finalFusion !== undefined
-        ? (transform, saved) => {
-          const fusion = continuationTagFusion(finalFusion, saved, transform);
-          return { anchors: tagSensorAnchorsFromFusion(fusion), registration: makeTagRegistration(fusion, frozenGeometry)?.artifact ?? null,
-            remoteOnly: frozenGeometry?.geometry.provenance?.topology_mode === 'remote_only' };
-        } : undefined;
+      const bound = tagGeometryRef.current;
+      const frozenGeometry = bound?.objectId === objectId && bound.sessionId === sessionId ? bound : null;
+      const tagEvidence = continuing && lockedForMerge !== null && finalFusion !== undefined
+        ? {fusion:finalFusion,geometryGeneration:frozenGeometry?.geometryComputedAtMs || null} : undefined;
+      const resolveTags: ScanFinishMeta['resolveTags'] = tagEvidence === undefined ? undefined :
+        (transform,saved) => resolveContinuationTags(tagEvidence,frozenGeometry?.geometry ?? null,transform,saved);
       if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{
         relockTransform:lockedForMerge?.transform ?? null,relock:relockSummary,
-        ...(lockedForMerge === null || firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current, tagCorrespondences, resolveTags }),
+        ...(lockedForMerge === null || firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current, tagCorrespondences, tagEvidence, resolveTags }),
       });
       if (finishedFreshAnchors !== null) {
         try {
@@ -553,15 +552,6 @@ export function XrRuntimePanel({
     if(!bleMountedRef.current||intent!==bleIntentRef.current)return;setBleActive(started);clientDiagnostics.info('XR_BLE_RSSI',{enabled:started,support:bleSupport});void clientDiagnostics.flush();
   };
 
-  const makeTagRegistration = (fusion: TagObservationFusion, bound: typeof tagGeometryRef.current) => {
-    if (bound === null || bound.objectId !== objectId || bound.sessionId !== sessionId) return null;
-    const result = registerSensorToScan({tags:fusion.byTagId,geometry:bound.geometry,geometryComputedAtMs:bound.geometryComputedAtMs});
-    const geophoneBlock = bound.geometry.provenance?.topology_mode === 'remote_only'
-      ? geophonePositionsRegistrationBlock(geophonePositionsFromTags({tags:fusion.byTagId})) : null;
-    const artifact = registrationArtifactFromResult(result,fusion,defaultRegistrationTagSizes(),bound.geometryComputedAtMs,Date.now(),null,undefined,geophoneBlock);
-    return { artifact, label: geophoneBlock===null?result:{...result,geophone_positions:geophoneBlock} };
-  };
-
   const stopTagMode=async(options:TagStopOptions={}):Promise<RegistrationArtifact|null>=>{
     if(!tagModeActiveRef.current)return null;
     tagAcceptPendingRef.current=options.discard!==true&&options.acceptPending!==false;tagModeActiveRef.current=false;setTagModeEnabled(false);runtime.setTagCaptureEnabled(false);tagFramesUnsubscribeRef.current?.();tagFramesUnsubscribeRef.current=null;
@@ -580,7 +570,7 @@ export function XrRuntimePanel({
        registration contract requires a geometry generation). The tags confirmed during the scan still reach the result view through onTagAnchors above. */
     if(bound===null||bound.objectId!==objectId||bound.sessionId!==sessionId){clientDiagnostics.info('XR_TAG_REGISTRATION_SKIPPED',{reason:'no_localization_geometry',confirmed:confirmedTagIds(fusion).join(','),observations:tagObservationsRef.current.retainedCount});void clientDiagnostics.flush();return null;}
     clientDiagnostics.info('XR_TAG_OBSERVATION_STORE_FINALIZED',{retained:tagObservationsRef.current.retainedCount,rejected:tagObservationsRef.current.rejectedCount,outliers:tagObservationsRef.current.outlierCount,evicted:tagObservationsRef.current.evictedCount});void clientDiagnostics.flush();
-    const {artifact,label} = makeTagRegistration(fusion, bound)!;
+    const {artifact,label} = makeTagRegistration(fusion,bound.geometry,bound.geometryComputedAtMs);
     /* Persistence is a separate stage owned by the parent after the scan commit (it needs the committed scan id). */
     try{encodeRegistrationArtifact(artifact);}catch{setTagModeError('Registration artifact was not accepted.');return null;}
     setTagRegistrationLabel(label);setTagModeError(null);
@@ -869,46 +859,67 @@ export function XrRuntimePanel({
     let active = true, pending = false;
     let stopWorker: (() => void) | undefined;
     let lastChecked = -Infinity;
+    let lastStarted = -Infinity;
     async function check() {
       const state = runtime.getState();
-      if (performance.now()-lastChecked > 8000) setCloudPreview(null);
-      if (pending || state.phase !== 'running' || state.fusionCatchingUp || state.scanPaused ||
-          state.pointCount < 120 || state.performance.pressure !== 'low') return;
+      const pressure = state.performance.pressure;
+      const maxPoints = pressure === 'high' ? 320 : pressure === 'medium' ? 600 : 1800;
+      const interval = pressure === 'high' ? 8000 : 4000;
+      const started = performance.now();
+      if (started-lastChecked > interval+4000) setCloudPreview(null);
+      const skipped = (reason:string) => clientDiagnostics.info('XR_CONTINUATION_PREVIEW_SKIPPED',{reason,pressure,maxPoints});
+      if (pending) return skipped('in_flight');
+      if (state.phase !== 'running' || state.scanPaused) return skipped('capture_paused');
+      if (state.fusionCatchingUp) return skipped('fusion_backlog');
+      if (state.pointCount < 120) return skipped('insufficient_depth');
+      if (pressure === 'high' && started-lastStarted < interval) return skipped('cadence');
       const lock = relockHeld.current;
       const points = getReferencePointsRef.current?.();
-      if (lock === null || points == null || points.length < 360) return;
+      if (lock === null || points == null || points.length < 360) return skipped('no_reference');
       pending = true;
       let lease: Awaited<ReturnType<typeof liveComputeScheduler.tryAcquire>> = null;
       try {
         lease = await liveComputeScheduler.tryAcquire('continuation');
-        if (lease === null || !active) return;
-        const extension = await runtime.requestContinuationSample();
-        if (!active || runtime.getLifecycleGeneration() !== generation || relockHeld.current !== lock || extension.length < 360) return;
+        if (lease === null) return skipped('worker_budget');
+        if (!active) return;
+        const extension = await runtime.requestContinuationSample(maxPoints);
+        if (!active || runtime.getLifecycleGeneration() !== generation || relockHeld.current !== lock) return skipped('stale_sample');
+        if (extension.length < 360) return skipped('sample_unavailable');
         const sampledAt = runtime.getState();
-        const base = new Float32Array(Math.min(points.length,5400));
+        if (sampledAt.fusionCatchingUp) return skipped('fusion_backlog');
+        if (sampledAt.phase !== 'running' || sampledAt.scanPaused) return skipped('capture_paused');
+        if ((sampledAt.performance.pressure === 'high' && maxPoints > 320) ||
+            (sampledAt.performance.pressure === 'medium' && maxPoints > 600)) return skipped('pressure_increased');
+        const base = new Float32Array(Math.min(points.length,maxPoints*3));
         for (let index=0;index<base.length;index+=3) {
           const offset = 3*Math.floor(index/3*(points.length/base.length));
           base[index]=points[offset]; base[index+1]=points[offset+1]; base[index+2]=points[offset+2];
         }
+        lastStarted = started;
         const worker = new ContinuationPreviewWorker();
-        const result = await new Promise<ReturnType<typeof previewContinuationRegistration>>(resolve => {
-          const done = (value: ReturnType<typeof previewContinuationRegistration>) => {
+        const report = await new Promise<{result:ReturnType<typeof previewContinuationRegistration>;workMs:number} | null>(resolve => {
+          const done = (value: {result:ReturnType<typeof previewContinuationRegistration>;workMs:number} | null) => {
+            worker.onmessage = null;
+            worker.onerror = null;
             window.clearTimeout(timeout);
             worker.terminate();
             stopWorker = undefined;
             resolve(value);
           };
-          const timeout = window.setTimeout(() => done(null), 1500);
+          const timeout = window.setTimeout(() => { skipped('worker_timeout'); done(null); },pressure === 'high' ? 250 : 1500);
           stopWorker = () => done(null);
           worker.onmessage = event => done(event.data);
-          worker.onerror = () => done(null);
+          worker.onerror = () => { skipped('worker_error'); done(null); };
           try { worker.postMessage({base,extension,seed:lock.transform}, [base.buffer,extension.buffer]); }
           catch { done(null); }
         });
-        if (!active || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running' || relockHeld.current !== lock) return;
+        if (!active || runtime.getLifecycleGeneration() !== generation || runtime.getState().phase !== 'running' || relockHeld.current !== lock) return skipped('stale_result');
+        if (report === null) return;
+        const {result,workMs} = report;
         lastChecked = performance.now();
+        clientDiagnostics.info('XR_CONTINUATION_PREVIEW',{pressure,maxPoints,workMs,elapsedMs:lastChecked-started,ready:result?.ready ?? false});
         setCloudPreview(result === null ? null : { result, lock, points:sampledAt.pointCount, keyframes:sampledAt.keyframeCount });
-      } catch { /* Finish still runs the authoritative check. */ }
+      } catch { skipped('sample_or_worker_error'); }
       finally { lease?.release(); pending = false; }
     }
     const timer = window.setInterval(() => void check(), 4000);

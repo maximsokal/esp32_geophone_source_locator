@@ -473,7 +473,7 @@ export class WebXrRuntime{
   getLastManualPointId():number|null{return this.manualPoints.lastId;}
   /** The accumulated state lives in the fusion worker, so the live structural handoff is asked for, not read. */
   requestStructuralWorkerSnapshot(){return this.pointCloud.requestStructuralWorkerSnapshot();}
-  requestContinuationSample(): Promise<Float32Array> { return this.pointCloud.requestContinuationSample(); }
+  requestContinuationSample(maxPoints: number): Promise<Float32Array> { return this.pointCloud.requestContinuationSample(maxPoints); }
   setStructuralGuideEnabled(enabled: boolean): void { this.structuralGuideEnabled = enabled; }
   setTagCaptureProfiling(enabled: boolean): void {
     this.tagCaptureProfile = enabled ? new TagCaptureProfile() : undefined;
