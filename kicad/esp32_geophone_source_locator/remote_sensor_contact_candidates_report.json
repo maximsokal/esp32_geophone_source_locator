@@ -1,0 +1,136 @@
+{
+  "stage": "5.5.17.4.5.4",
+  "status": "nominal_contacts_partial_release_blocked",
+  "cadquery": "2.8.0",
+  "fullComponentWiresVerified": 0,
+  "priorApproachCount": 10,
+  "candidateContactCount": 4,
+  "unresolvedApproaches": [
+    "JG1:1",
+    "JG1:4",
+    "JG1:5",
+    "JG1:6"
+  ],
+  "contacts": [
+    {
+      "id": "JG1:2",
+      "pin": "GND",
+      "modelGroup": "pad_row_A_5",
+      "start": [
+        17.82,
+        24.54,
+        19.5
+      ],
+      "end": [
+        18.32,
+        24.54,
+        19.5
+      ],
+      "extensionMm": 0.5,
+      "priorApproachLengthMm": 23.52955592153876,
+      "candidateLengthMm": 24.02955592153876,
+      "contactAreaMm2": 0.08042477193189883,
+      "minimumOtherRouteGapMm": 4.893156484870674,
+      "status": "nominal_bare_core_face_contact_only"
+    },
+    {
+      "id": "JG1:3",
+      "pin": "CS",
+      "modelGroup": "pad_row_B_4",
+      "start": [
+        17.82,
+        24.54,
+        29.5
+      ],
+      "end": [
+        18.32,
+        24.54,
+        29.5
+      ],
+      "extensionMm": 0.5,
+      "priorApproachLengthMm": 33.009555921538755,
+      "candidateLengthMm": 33.509555921538755,
+      "contactAreaMm2": 0.08042477193189883,
+      "minimumOtherRouteGapMm": 9.015,
+      "status": "nominal_bare_core_face_contact_only"
+    },
+    {
+      "id": "JGE1:1",
+      "pin": "G+",
+      "modelGroup": "terminal_positive",
+      "start": [
+        5.8,
+        0,
+        36.1
+      ],
+      "end": [
+        5.8,
+        0.0,
+        35.3
+      ],
+      "extensionMm": 0.8000000000000043,
+      "priorApproachLengthMm": 54.7532478704157,
+      "candidateLengthMm": 55.5532478704157,
+      "contactAreaMm2": 0.08042477193189883,
+      "minimumOtherRouteGapMm": 9.14,
+      "status": "nominal_bare_core_face_contact_only"
+    },
+    {
+      "id": "JGE1:2",
+      "pin": "G-",
+      "modelGroup": "terminal_negative",
+      "start": [
+        -5.8,
+        0,
+        36.1
+      ],
+      "end": [
+        -5.8,
+        0.0,
+        35.3
+      ],
+      "extensionMm": 0.8000000000000043,
+      "priorApproachLengthMm": 42.21541001027217,
+      "candidateLengthMm": 43.01541001027218,
+      "contactAreaMm2": 0.08042477193189883,
+      "minimumOtherRouteGapMm": 9.14,
+      "status": "nominal_bare_core_face_contact_only"
+    }
+  ],
+  "blocked": [
+    {
+      "id": "JB1:1",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    },
+    {
+      "id": "JB1:2",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    },
+    {
+      "id": "JB1:3",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    },
+    {
+      "id": "JB1:4",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    },
+    {
+      "id": "JB1:5",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    },
+    {
+      "id": "JB1:6",
+      "reason": "BMP plated barrel and rear-to-front path not modeled"
+    }
+  ],
+  "limits": [
+    "Only previously published approach paths reconstructed; no full assembly import",
+    "Exact nominal pad face vertices, no actual solder fillet or electrical qualification",
+    "BMP plated holes and geophone resistor installation unqualified",
+    "No change to existing assembly geometry or XIAO support"
+  ],
+  "stepRoundtrip": {
+    "solids": 4,
+    "volumeMm3": 0.20910440702293756
+  }
+}
