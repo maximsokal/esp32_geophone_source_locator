@@ -41,10 +41,10 @@ it('merges only compatible local fragments and preserves both original encoded a
   expect(findSpatialFragmentPair([merged!,a,b,c])?.map(fragment=>fragment.id)).toEqual(['c',merged!.id]);
 });
 
-it('exports a corroborated tilted merge as measured surfaces without remapping free-space voxels', async () => {
+it.each(['se3','gravity-yaw'] as const)('exports an off-grid %s merge without certifying remapped free-space voxels', async mode => {
   const bytes = Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url)));
   const snapshot = decodeScanArtifact(bytes);
-  const rawFromBase = new Matrix4().makeRotationX(.28).setPosition(.12, -.06, .08);
+  const rawFromBase = (mode==='se3'?new Matrix4().makeRotationX(.28):new Matrix4().makeRotationY(.28)).setPosition(.12,-.06,.08);
   const map = ([x,y,z]:readonly number[] | Float32Array, normal = false): readonly [number,number,number] => {
     const transform = normal ? rawFromBase.clone().setPosition(0,0,0) : rawFromBase;
     const p = new Vector3(x,z,-y).applyMatrix4(transform);
@@ -71,7 +71,7 @@ it('exports a corroborated tilted merge as measured surfaces without remapping f
   const client: Pick<ContinuationClient,'continue'> = { continue:vi.fn(async(base,extension,options) =>
     registerAndMergeScanContinuation(base,extension,undefined,options?.seed,options?.tagCorrespondences)) };
   const merged=await mergeSpatialFragments(a,b,client);
-  expect(merged).toMatchObject({surfaceOnly:true,alignment:{mode:'se3',support:[0,1,2]}});
+  expect(merged).toMatchObject({surfaceOnly:true,alignment:{mode,support:[0,1,2]}});
   expect(merged!.alignment!.matrix).toEqual(rawFromBase.clone().invert().elements.map(v=>expect.closeTo(v,5)));
   const result=decodeScanArtifact(merged!.bytes);
   expect(result).toMatchObject({tsdfPointCount:0,knownFreeVoxelCount:0,occupiedSurfaceVoxelCount:0,unknownCandidateVoxelCount:0});

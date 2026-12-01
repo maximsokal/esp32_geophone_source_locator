@@ -6,6 +6,7 @@ import { evaluateSpatialRelocalization, spatialFusionFromBase } from './fiducial
 import { rotationMatrix } from './fiducial/tagOrientation';
 import { multiplyMat4 } from './projectionMath';
 import { decodeScanArtifact, encodeScanArtifact, MAX_SCAN_ARTIFACT_BYTES } from './scanArtifact';
+import type { RigidTransform } from './scanContinuation';
 import { validRigidMatrix } from './xrSpatialPose';
 
 const identity = Array.from(rotationMatrix([1,0,0,0,1,0,0,0,1]));
@@ -57,14 +58,15 @@ export async function mergeSpatialFragments(
   if(fit===null)return null;
   const m=fit.scanFromObserved;
   const tilted=fit.mode==='se3';
-  const surfaceOnly=tilted||base.surfaceOnly===true||extension.surfaceOnly===true;
   const seed=tilted?{yaw:0,tx:0,ty:0,tz:0}:{yaw:Math.atan2(m[8],m[0]),tx:m[12],ty:-m[14],tz:m[13]};
+  const useSurfaces=tilted||base.surfaceOnly===true||extension.surfaceOnly===true||!preservesGrids(inputs[0],seed);
   const pairs=relockPairs(base.tags,observations).filter(pair=>fit.support.includes(pair.tagId)).map(pair=>
     tilted?{...pair,b:mapProjectVector(m,pair.b,1000)}:pair);
-  const baseSnapshot=surfaceOnly?measuredSurface(inputs[0]):inputs[0];
-  const extensionSnapshot=surfaceOnly?measuredSurface(inputs[1]):inputs[1];
+  const baseSnapshot=useSurfaces?measuredSurface(inputs[0]):inputs[0];
+  const extensionSnapshot=useSurfaces?measuredSurface(inputs[1]):inputs[1];
   const merged=await client.continue(baseSnapshot,tilted?transformSurface(extensionSnapshot,m):extensionSnapshot,{seed,tagCorrespondences:pairs});
   if(!merged.ok||!withinRelockBounds(seed,merged.extensionToBase)||contradictsRelock(merged.extensionToBase,pairs))return null;
+  const surfaceOnly=useSurfaces||!preservesGrids(inputs[0],merged.extensionToBase);
   const {yaw,tx,ty,tz}=merged.extensionToBase,c=Math.cos(yaw),s=Math.sin(yaw);
   const refinement=rotationMatrix([c,0,s,0,1,0,-s,0,c],[tx,tz,-ty]);
   const rootFromExtension=tilted?multiplyMat4(refinement,m):refinement;
@@ -79,6 +81,15 @@ export async function mergeSpatialFragments(
     reason:'compatible-merge',capturedAtMs:Date.now(),tags:base.tags,members,...(surfaceOnly?{surfaceOnly:true as const}:{}),
     alignment:{matrix:Array.from(rootFromExtension),
       rmsMm:fit.rmsMm,support:fit.support,mode:fit.mode,against:base.id,from:extension.id}};
+}
+
+/** A signed axis permutation and integral shifts preserve lattice cells without interpolation. */
+function preservesGrids(snapshot: ScanPointCloudSnapshot, {yaw,tx,ty,tz}: RigidTransform): boolean {
+  const quarterTurn=yaw/(Math.PI/2);
+  if (Math.abs(quarterTurn-Math.round(quarterTurn))>1e-6) return false;
+  const spacings=[snapshot.voxelSizeMeters,snapshot.occupancyFineVoxelSizeMeters??snapshot.occupancyVoxelSizeMeters];
+  return spacings.every(spacing=>spacing>0&&[tx,ty,tz].every(value=>
+    Math.abs(value-Math.round(value/spacing)*spacing)<=1e-6));
 }
 
 /** Convert Z-up project coordinates through the Y-up WebXR transform and back. */
