@@ -2001,6 +2001,7 @@ export const en: Record<I18nKey, string> = {
   "xr.capture.fragment_saved": "Unverified fragment saved in this browser. The saved scan is unchanged.",
   "xr.capture.fragment_saving": "Saving the unverified fragment…",
   "xr.capture.fragment_start": "Start a separate fragment",
+  "xr.capture.fragment_surface_only": "Surface export. No volume evidence.",
   "xr.capture.recovered": "Alignment recovered. Capture resumed.",
   "xr.capture.recovering": "Show three previously confirmed tags from different positions to recover tracking.",
   "xr.capture.recovery_checking": "Checking spatial alignment and saving the previous fragment…",

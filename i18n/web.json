@@ -1300,6 +1300,7 @@
     "xr.capture.fragment_finish": { "en": "Finish and save fragment", "uk": "Завершити й зберегти фрагмент" },
     "xr.capture.fragment_saving": { "en": "Saving the unverified fragment…", "uk": "Зберігаємо неперевірений фрагмент…" },
     "xr.capture.fragment_saved": { "en": "Unverified fragment saved in this browser. The saved scan is unchanged.", "uk": "Неперевірений фрагмент збережено в цьому браузері. Збережений скан не змінено." },
+    "xr.capture.fragment_surface_only": { "en": "Surface export. No volume evidence.", "uk": "Експорт поверхні. Без об’ємних вимірів." },
     "xr.capture.fragment_in_tab": { "en": "Browser storage failed. Download the unverified fragment before closing this tab.", "uk": "Помилка сховища браузера. Завантажте неперевірений фрагмент, перш ніж закрити вкладку." },
     "xr.capture.fragment_download": { "en": "Download fragment", "uk": "Завантажити фрагмент" },
     "xr.capture.fragment_encode_failed": { "en": "The unverified fragment could not be saved.", "uk": "Не вдалося зберегти неперевірений фрагмент." },

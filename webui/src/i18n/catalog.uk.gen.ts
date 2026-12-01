@@ -2001,6 +2001,7 @@ export const uk: Record<I18nKey, string> = {
   "xr.capture.fragment_saved": "Неперевірений фрагмент збережено в цьому браузері. Збережений скан не змінено.",
   "xr.capture.fragment_saving": "Зберігаємо неперевірений фрагмент…",
   "xr.capture.fragment_start": "Почати окремий фрагмент",
+  "xr.capture.fragment_surface_only": "Експорт поверхні. Без об’ємних вимірів.",
   "xr.capture.recovered": "Прив’язку відновлено. Збір даних продовжено.",
   "xr.capture.recovering": "Покажіть три раніше підтверджені мітки з різних позицій, щоб відновити прив’язку.",
   "xr.capture.recovery_checking": "Перевіряємо просторову прив’язку та зберігаємо попередній фрагмент…",

@@ -1999,6 +1999,7 @@ export const i18nKeys = [
   "xr.capture.fragment_saved",
   "xr.capture.fragment_saving",
   "xr.capture.fragment_start",
+  "xr.capture.fragment_surface_only",
   "xr.capture.recovered",
   "xr.capture.recovering",
   "xr.capture.recovery_checking",

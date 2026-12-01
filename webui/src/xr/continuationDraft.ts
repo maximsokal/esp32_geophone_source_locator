@@ -54,18 +54,29 @@ export interface UnverifiedSpatialFragment {
   capturedAtMs: number;
   reason: SpatialInterruption | 'independent' | 'compatible-merge' | 'recovery-checkpoint';
   tags?: SpatialBaseTag[];
+  members?: { sourceId: string; rootFromSource: number[] }[];
+  surfaceOnly?: true;
   alignment?: { matrix:number[]; rmsMm:number; support:number[]; mode:'gravity-yaw'|'se3'; against?:string; from?:string };
 }
 
-// A separate key namespace, never read by Continue retry or scan persistence.
-export async function readUnverifiedSpatialFragments(key: string): Promise<UnverifiedSpatialFragment[]> {
-  const prefix=`unverified-spatial:${key}`;
-  const fragments=await accessDraft<UnverifiedSpatialFragment[]>('readonly',store=>store.getAll(
-    IDBKeyRange.bound(prefix,`${prefix}/\uffff`),
-  ));
-  return fragments.sort((a,b)=>b.capturedAtMs-a.capturedAtMs);
+export type StoredSpatialFragment = Omit<UnverifiedSpatialFragment, 'bytes'> & { bytes: Blob | Uint8Array };
+
+export function spatialFragmentBlob(bytes: StoredSpatialFragment['bytes']): Blob {
+  return bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>], {type:'application/octet-stream'});
 }
 
-export async function saveUnverifiedSpatialFragment(key: string, fragment: UnverifiedSpatialFragment): Promise<void> {
-  await accessDraft('readwrite', store => store.put(fragment, `unverified-spatial:${key}/${fragment.id??crypto.randomUUID()}`));
+// A separate key namespace, never read by Continue retry or scan persistence.
+export async function readUnverifiedSpatialFragments(key: string): Promise<StoredSpatialFragment[]> {
+  const prefix=`unverified-spatial:${key}`;
+  const fragments=await accessDraft<StoredSpatialFragment[]>('readonly',store=>store.getAll(
+    IDBKeyRange.bound(prefix,`${prefix}/\uffff`),
+  ));
+  return fragments.filter(fragment => (fragment?.bytes instanceof Uint8Array || fragment?.bytes instanceof Blob) && Number.isFinite(fragment.capturedAtMs))
+    .sort((a,b)=>b.capturedAtMs-a.capturedAtMs)
+    .map(fragment=>({...fragment,bytes:spatialFragmentBlob(fragment.bytes)}));
+}
+
+export async function saveUnverifiedSpatialFragment(key: string, fragment: StoredSpatialFragment): Promise<void> {
+  const stored={...fragment,bytes:spatialFragmentBlob(fragment.bytes)};
+  await accessDraft('readwrite', store => store.add(stored, `unverified-spatial:${key}/${fragment.id??crypto.randomUUID()}`));
 }

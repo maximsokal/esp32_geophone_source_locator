@@ -4,11 +4,12 @@ import { clientDiagnostics } from '../data/clientDiagnostics';
 import { connectedRelockPods, type DeviceStatus } from '../domain/device';
 import { MotionSwitchStats } from '../xr/motionStats';
 import { encodeScanArtifact } from '../xr/scanArtifact';
-import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
+import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, spatialFragmentBlob,
+  type StoredSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
 import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
 import { rigidInverse } from '../xr/projectionMath';
 import { spatialOffsetsAgree } from '../xr/xrAnchorFrame';
-import { mergeSpatialFragments } from '../xr/spatialFragmentMerge';
+import { findSpatialFragmentPair, mergeSpatialFragments } from '../xr/spatialFragmentMerge';
 import { ContinuationClient } from '../xr/continuationClient';
 import type { ScanLaunch } from '../xr/scanLaunch';
 import type { XrSessionLike } from '../xr/webxrRuntime';
@@ -399,7 +400,7 @@ export function XrRuntimePanel({
   const onTagRegistrationResultRef=useRef(onTagRegistrationResult);const onTagAnchorsRef=useRef(onTagAnchors);onTagAnchorsRef.current=onTagAnchors;const sessionTagResultRef=useRef<RegistrationArtifact|null>(null);const tagSessionToken=useRef(0);
   const lastTagRequest = useRef<{ generation: number; epoch?: number; capturedAtMs: number; verdict: 'pending' | 'verified' | 'failed' } | null>(null);
   const fragmentKey = JSON.stringify([objectId,sessionId]);
-  type FragmentEntry={key:string;value:UnverifiedSpatialFragment;status:'saving'|'saved'|'in-tab'};
+  type FragmentEntry={key:string;value:StoredSpatialFragment;status:'saving'|'saved'|'in-tab'};
   const [fragments,setFragments]=useState<FragmentEntry[]>([]);
   const [fragmentMerge,setFragmentMerge]=useState<{key:string;state:'checking'|'incompatible'|'combined'}|null>(null);
   const recoveryEvidence=useRef<{epoch:number;base:SpatialBaseTag[];observations:RelockObservations;proposed:SpatialFit|null;pending:boolean}|null>(null);
@@ -407,13 +408,15 @@ export function XrRuntimePanel({
     if (typeof indexedDB === 'undefined') return;
     let active = true;
     void readUnverifiedSpatialFragments(fragmentKey).then(values=>{
-      if(active)setFragments(current=>[...current,...values.filter(value=>!current.some(entry=>entry.key===fragmentKey&&
-        (entry.value.id??entry.value.capturedAtMs)===(value.id??value.capturedAtMs))).map(value=>({key:fragmentKey,value,status:'saved' as const}))]);
+      if(active)setFragments(current=>[...current.filter(entry=>entry.key===fragmentKey||entry.status!=='saved'),
+        ...values.filter(value=>!current.some(entry=>entry.key===fragmentKey&&
+          (entry.value.id??entry.value.capturedAtMs)===(value.id??value.capturedAtMs))).map(value=>({key:fragmentKey,value,status:'saved' as const}))]);
     },()=>undefined);
     return ()=>{active=false;};
   },[fragmentKey]);
   const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number; fragmentKey:string; segmentId:string } | null>(null);
-  async function persistFragment(archiveKey:string,value:UnverifiedSpatialFragment):Promise<void>{
+  async function persistFragment(archiveKey:string,fragment:UnverifiedSpatialFragment):Promise<void>{
+    const value={...fragment,bytes:spatialFragmentBlob(fragment.bytes)};
     setFragments(current=>[{key:archiveKey,value,status:'saving'},...current]);
     try {
       await saveUnverifiedSpatialFragment(archiveKey,value);
@@ -1159,18 +1162,17 @@ export function XrRuntimePanel({
     }
   };
 
-  const availableFragments = fragments.filter(entry=>entry.key===fragmentKey);
-  const mergeCandidates=availableFragments.filter(entry=>entry.value.reason!=='compatible-merge'&&entry.value.reason!=='spatial-veto'&&entry.value.reason!=='recovery-checkpoint'&&
-    entry.status==='saved'&&(entry.value.tags?.length??0)>=3).filter((entry,i,entries)=>
-      entry.value.segmentId===undefined||entries.findIndex(other=>other.value.segmentId===entry.value.segmentId)===i).slice(0,2);
+  const availableFragments = useMemo(() => fragments.filter(entry=>entry.key===fragmentKey),[fragments,fragmentKey]);
+  const mergeCandidates=useMemo(()=>running?null:findSpatialFragmentPair(availableFragments.filter(entry=>entry.status==='saved').map(entry=>entry.value)),
+    [availableFragments,running]);
   const activeFragmentMerge=fragmentMerge?.key===fragmentKey?fragmentMerge.state:null;
   const mergeFragments=async()=>{
-    if(mergeCandidates.length!==2||activeFragmentMerge==='checking')return;
-    const [extension,base]=mergeCandidates;
+    if(mergeCandidates===null||activeFragmentMerge==='checking')return;
+    const [base,extension]=mergeCandidates;
     setFragmentMerge({key:fragmentKey,state:'checking'});
     const client=new ContinuationClient();
     try{
-      const merged=await mergeSpatialFragments(base.value,extension.value,client);
+      const merged=await mergeSpatialFragments(base,extension,client);
       if(merged===null){setFragmentMerge({key:fragmentKey,state:'incompatible'});return;}
       await persistFragment(fragmentKey,merged);
       setFragmentMerge({key:fragmentKey,state:'combined'});
@@ -1180,7 +1182,7 @@ export function XrRuntimePanel({
     }finally{client.dispose();}
   };
   const downloadFragment = (availableFragment:FragmentEntry) => {
-    const url = URL.createObjectURL(new Blob([new Uint8Array(availableFragment.value.bytes)],{type:'application/octet-stream'}));
+    const url = URL.createObjectURL(spatialFragmentBlob(availableFragment.value.bytes));
     const link = document.createElement('a');
     link.href=url;
     link.download=`geolocator-unverified-${availableFragment.value.capturedAtMs}.bin`;
@@ -1218,9 +1220,10 @@ export function XrRuntimePanel({
         {availableFragments.length>1&&<span>{index+1} · </span>}
         <span>{t(availableFragment.status==='saving'?'xr.capture.fragment_saving':
           availableFragment.status==='saved'?'xr.capture.fragment_saved':'xr.capture.fragment_in_tab')}</span>
+        {availableFragment.value.surfaceOnly&&<span>{t('xr.capture.fragment_surface_only')}</span>}
         <button type="button" onClick={()=>downloadFragment(availableFragment)}>{t('xr.capture.fragment_download')}</button>
       </div>)}
-      {!running&&mergeCandidates.length===2&&<button type="button" disabled={activeFragmentMerge==='checking'} onClick={()=>void mergeFragments()}>
+      {!running&&mergeCandidates!==null&&<button type="button" disabled={activeFragmentMerge==='checking'} onClick={()=>void mergeFragments()}>
         {t('xr.capture.fragment_check')}
       </button>}
       {!running&&activeFragmentMerge!==null&&<div role="status">{t(activeFragmentMerge==='checking'?'xr.capture.recovery_checking':
