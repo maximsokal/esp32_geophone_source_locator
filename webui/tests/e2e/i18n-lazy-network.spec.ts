@@ -149,3 +149,29 @@ test('rapid EN/UK switching while UK catalog is delayed settles cleanly without 
     holdUkCore.release();
   }
 });
+
+test('failed EN lazy catalog request produces no unhandled rejections, keeps core EN UI functional, and recovers on reload', async ({ page, api }) => {
+  Object.assign(api.status.workflow!, { step: 'IDLE', allowed_actions: [] });
+  let failEnLazy = true;
+  await page.route('**/assets/catalog.en.lazy.gen-*.js', async (route) => {
+    if (failEnLazy) {
+      api.expectedHttpErrors.add(new URL(route.request().url()).pathname);
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'injected_en_lazy_catalog_500' });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto('/');
+  await expect(page.locator('.device-dot')).toHaveClass(/online/);
+  await page.getByRole('navigation').getByRole('button', { name: catalog.en['nav.sensors'], exact: true }).click();
+  await expect(page.getByRole('heading', { name: catalog.en['sensors.acquisition_four_remotes'], exact: true })).toBeVisible();
+  expect(hasLeakedKey(await page.locator('body').innerText())).toBe(false);
+
+  failEnLazy = false;
+  await page.reload();
+  await expect(page.locator('.device-dot')).toHaveClass(/online/);
+  await page.getByRole('navigation').getByRole('button', { name: catalog.en['nav.sensors'], exact: true }).click();
+  await expect(page.getByRole('cell', { name: catalog.en['nrf_log.panel.no_records'], exact: true })).toBeVisible();
+  expect(hasLeakedKey(await page.locator('body').innerText())).toBe(false);
+});
