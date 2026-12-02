@@ -1,0 +1,93 @@
+{
+  "stage": "5.5.17.4.5.6",
+  "status": "split_launches_native_screen_pass_not_installed",
+  "sourceArchiveSHA256": "4e1934312e73beaad533d8692ba760e8619c53b9d61eac7b1a0155b1ecc7868c",
+  "cadquery": "2.8.0",
+  "assignment": {
+    "minusY": [
+      1,
+      3,
+      5
+    ],
+    "plusY": [
+      7,
+      9,
+      11
+    ]
+  },
+  "sourceCrimp": {
+    "angleDeg": 90,
+    "leadMm": 0.5,
+    "preservedMatingZoneLocalXMinMm": -1.4,
+    "nominalPinTipBridgeGapMm": 0.02,
+    "contactAreaMm2": 0.58746265734707,
+    "baselineEquivalentBodies": 4,
+    "unrelievedAlternativesRejected": 7,
+    "relievedNewLocalAlternativesValid": 6,
+    "relievedAlternativeRejected": 1,
+    "orientationTrials": 36,
+    "staticPass": 24
+  },
+  "pairMaterialChecks": 240,
+  "pairWireChecks": 15,
+  "minimumWireGapLowerBoundMm": 0.759999999999998,
+  "minimumConductiveGapLowerBoundMm": 0.10999999999999588,
+  "scene": {
+    "retainedBodies": 1202,
+    "staticChecks": 28848,
+    "nearChecks": 120,
+    "retainedGapChecks": 1182,
+    "minimumRetainedGapLowerBoundMm": 0.12999989999999784,
+    "hits": 0,
+    "omittedOldBodies": 30
+  },
+  "roundtrip": {
+    "solids": 24,
+    "individualMatches": 24,
+    "changedBoundaryMatches": 24,
+    "maxBoundsErrorMm": 3.552713678800501e-15,
+    "maxVolumeErrorMm3": 1.3500311979441904e-13,
+    "maxAreaErrorMm2": 2.1245227799226996e-12,
+    "maxCentroidErrorMm": 1.0351756631858297e-13,
+    "maxBoundarySampleErrorMm": 9.35429595959579e-12,
+    "stepBlob": "2fb2fd7ac9707f67a699f4518e1d08b3456dd33b",
+    "reportBlob": "04ae37805fafbbcd2c887819abe3096ecaa593bd"
+  },
+  "firstBend": {
+    "trials": 48,
+    "checks": 43680,
+    "passes": 5,
+    "passesByPin": {
+      "1": [
+        90,
+        135,
+        180
+      ],
+      "3": [],
+      "5": [],
+      "7": [],
+      "9": [],
+      "11": [
+        90,
+        135
+      ]
+    },
+    "reportBlob": "8e360658eeb33544a713ea890d6573cdfc4f9a80",
+    "family": "quarter-circle radius 3 mm, plane azimuth in XZ every 45 degrees, from 0.5 mm lead",
+    "allSixContinued": false
+  },
+  "tests": {
+    "passed": 4,
+    "failed": 0,
+    "seconds": 2.808
+  },
+  "completeXiaoCandidates": 3,
+  "qualifiedFullWires": 0,
+  "fullAssemblyVerified": false,
+  "finalClampDesigned": false,
+  "previewUnchanged": "REMOTE V12 / MAIN V11",
+  "verificationArchive": {
+    "name": "REMOTE_V12_split_crimp_launches_candidate.zip",
+    "sha256": "a405eedd78141a68be6c9ee5ceb310bbb2d75fd188991b60670045c288b01e39"
+  }
+}
