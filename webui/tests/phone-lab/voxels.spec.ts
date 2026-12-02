@@ -187,53 +187,59 @@ test.describe('ESP32 voxels in the real app on the phone lab', () => {
   });
 
   test('VOX-MUT: single-voxel, partial-loss, shifted-coordinate and wrong-scale previews fail the shared geometry oracle', async ({ page, request }) => {
+    const saveAndReadback = async (bytes: Uint8Array, frameId: string) => {
+      expect(await save(request, 'preview', bytes, frameId), 'mutated preview HTTP save').toBe(200);
+      const readback = await load(request, 'preview');
+      expect(readback.status, 'mutated preview HTTP readback').toBe(200);
+      expect(readback.bytes.equals(Buffer.from(bytes)), 'mutated preview byte-exact readback').toBe(true);
+    };
     const base = makeSeed();
     const id = createScanIdentity(base.scan);
-    await save(request, 'scan', base.scan);
-    await save(request, 'occupancy', base.occupancy, base.frameId);
-    await save(request, 'preview', base.preview, base.frameId);
+    expect(await save(request, 'scan', base.scan)).toBe(200);
+    expect(await save(request, 'occupancy', base.occupancy, base.frameId)).toBe(200);
+    await saveAndReadback(base.preview, base.frameId);
     await page.goto('/');
     await expect(page.locator('select option[value="esp32-preview"]').first()).toBeAttached();
     await choose(page, 'esp32-preview');
     await settle(page);
     const full = await assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/ });
 
-    // Mutation 1: single voxel only -> fails shared oracle.
+    // Mutation 1: single voxel only -> fails exact count/scale check.
     const singleSnapshot = { ...syntheticRoomScan(), occupiedSurfacePositions: new Float32Array([0, 0, 0]), occupiedSurfaceVoxelCount: 1, freeAirPositions: new Float32Array(), knownFreeVoxelCount: 0, unknownCandidatePositions: new Float32Array(), unknownCandidateVoxelCount: 0 };
     const singleOccupancy = buildSessionOccupancyArtifact(singleSnapshot, id, 1);
-    await save(request, 'preview', buildVoxelPreviewArtifact(singleSnapshot, id, { occupancyArtifact: singleOccupancy, identity: id }), base.frameId);
+    await saveAndReadback(buildVoxelPreviewArtifact(singleSnapshot, id, { occupancyArtifact: singleOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow(/preview exact count\/scale/);
 
-    // Mutation 2: partial voxel loss (only 12 cells) -> fails shared oracle.
+    // Mutation 2: partial voxel loss (only 12 cells) -> fails exact count/scale check.
     const room = syntheticRoomScan();
     const partialSnapshot = { ...room, occupiedSurfacePositions: room.occupiedSurfacePositions.slice(0, 36), occupiedSurfaceVoxelCount: 12, freeAirPositions: new Float32Array(), knownFreeVoxelCount: 0, unknownCandidatePositions: new Float32Array(), unknownCandidateVoxelCount: 0 };
     const partialOccupancy = buildSessionOccupancyArtifact(partialSnapshot, id, 1);
-    await save(request, 'preview', buildVoxelPreviewArtifact(partialSnapshot, id, { occupancyArtifact: partialOccupancy, identity: id }), base.frameId);
+    await saveAndReadback(buildVoxelPreviewArtifact(partialSnapshot, id, { occupancyArtifact: partialOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow(/preview exact count\/scale/);
 
-    // Mutation 3: wrong coordinates relative to base scan -> fails shared oracle.
+    // Mutation 3: wrong coordinates relative to base scan -> passes count/scale, fails reference framing/position check.
     const shiftedSnapshot = syntheticRoomScan({ offset: [1.2, 0.8, 0] });
     const shiftedOccupancy = buildSessionOccupancyArtifact(shiftedSnapshot, id, 1);
-    await save(request, 'preview', buildVoxelPreviewArtifact(shiftedSnapshot, id, { occupancyArtifact: shiftedOccupancy, identity: id }), base.frameId);
+    await saveAndReadback(buildVoxelPreviewArtifact(shiftedSnapshot, id, { occupancyArtifact: shiftedOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow(/preview matches reference framing\/position/);
 
-    // Mutation 4: wrong voxel scale (0.24 m instead of 0.06 m) -> fails shared oracle.
+    // Mutation 4: wrong voxel scale (0.24 m instead of 0.06 m) -> fails exact count/scale check.
     const scaledSnapshot = { ...room, occupancyFineVoxelSizeMeters: 0.24, occupancyVoxelSizeMeters: 0.24 };
     const scaledOccupancy = buildSessionOccupancyArtifact(scaledSnapshot, id, 1);
-    await save(request, 'preview', buildVoxelPreviewArtifact(scaledSnapshot, id, { occupancyArtifact: scaledOccupancy, identity: id }), base.frameId);
+    await saveAndReadback(buildVoxelPreviewArtifact(scaledSnapshot, id, { occupancyArtifact: scaledOccupancy, identity: id }), base.frameId);
     await page.reload();
     await choose(page, 'esp32-preview');
     await settle(page);
-    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow();
+    await expect(assertVoxelOracle(page, 'preview', { minTealGridCells: 8, cellTextPattern: /196 cells · 0\.06 m/, referenceStats: full })).rejects.toThrow(/preview exact count\/scale/);
   });
 
   test('VOX-04/16: another scan\'s derivatives are never shown: after the scan is replaced, the old occupancy is refused and not drawn as the new scan\'s', async ({ request }) => {

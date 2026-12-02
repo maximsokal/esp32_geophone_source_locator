@@ -168,7 +168,7 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
   let maxSpatialErrorMm = 0;
   let injectedOutliers = 0;
   let outlierRejections = 0;
-  let injectedConflicts = 0;
+  let corroboratedConflicts = 0;
   let conflictRejections = 0;
   let cumulativeEstimated = new Matrix4();
   let cumulativeTruth = new Matrix4();
@@ -186,7 +186,6 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
     const stepOutlierInjected = step % 3 === 0 && activeIds.length >= 4 && activeIds.includes(outlierTag);
     const stepConflictInjected = step % 4 === 0 && activeIds.length >= 4 && activeIds.includes(conflictTag);
     if (stepOutlierInjected) injectedOutliers += 1;
-    if (stepConflictInjected) injectedConflicts += 1;
     const obs: TagObservation[] = [];
     for (const tagId of activeIds) {
       const pXr = toXr(baseProjectMm[tagId]);
@@ -212,8 +211,10 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
     const fit = result.fit!;
     expect(fit.mode).toBe(tilted ? 'se3' : 'gravity-yaw');
     expect(fit.support.length).toBeGreaterThanOrEqual(3);
+    const conflictCorroborated = stepConflictInjected && fusion.byTagId[conflictTag as 0]?.rotationScan !== undefined;
+    if (conflictCorroborated) corroboratedConflicts += 1;
     if (stepOutlierInjected && !fit.support.includes(outlierTag)) outlierRejections += 1;
-    if (stepConflictInjected && !fit.support.includes(conflictTag)) conflictRejections += 1;
+    if (conflictCorroborated && !fit.support.includes(conflictTag)) conflictRejections += 1;
     const estMat = new Matrix4().fromArray(Float32Array.from(fit.scanFromObserved));
     const qEst = new Quaternion().setFromRotationMatrix(estMat);
     const qTruth = new Quaternion().setFromRotationMatrix(stepPose);
@@ -233,14 +234,26 @@ it('evaluates end-to-end evaluateSpatialRelocalization across 10/50/100 noisy Fl
   }
   console.info('reloc-e2e-100', {
     maxAngularErrorDeg, maxTranslationErrorMm, maxSpatialRmseMm, maxSpatialErrorMm,
-    injectedOutliers, outlierRejections, injectedConflicts, conflictRejections, driftMm: driftAt,
+    injectedOutliers, outlierRejections, corroboratedConflicts, conflictRejections, driftMm: driftAt,
   });
   expect(outlierRejections).toBe(injectedOutliers);
-  expect(conflictRejections).toBeGreaterThan(15);
+  expect(conflictRejections).toBe(corroboratedConflicts);
   expect(maxAngularErrorDeg).toBeLessThan(0.5);
   expect(maxTranslationErrorMm).toBeLessThan(5);
   expect(maxSpatialRmseMm).toBeLessThan(15);
-  expect(driftAt[100]).toBeLessThan(120);
+  expect(maxSpatialErrorMm).toBeLessThan(15);
+  expect(driftAt[10]).toBeLessThan(80);
+  expect(driftAt[50]).toBeLessThan(80);
+  expect(driftAt[100]).toBeLessThan(80);
+
+  // Focused regression: narrow-parallax observation withholds rotationScan while keeping valid position;
+  // corroborated conflicting orientation is rejected from support.
+  const narrowParallax = fuseTagObservations([0, 1, 2].map(v => ({
+    tagId: 2, positionScan: toXr(baseProjectMm[2]), rotationScan: mat3Of(new Matrix4().makeRotationY(2.0)),
+    cameraPosition: [v * 0.12, 0.2, 1.2], capturedAtMs: v * 10,
+  })), { minObservations: 3, minIndependentViews: 2 });
+  expect(narrowParallax.byTagId[2]?.confirmed).toBe(true);
+  expect(narrowParallax.byTagId[2]?.rotationScan).toBeUndefined();
 
   // Negative scenarios: < 3 tags must return null.
   const twoTagFusion = fuseTagObservations([0, 1].flatMap(tagId => [0, 1, 2].map(v => ({

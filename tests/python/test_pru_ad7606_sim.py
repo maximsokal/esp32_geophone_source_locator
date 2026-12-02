@@ -1,6 +1,7 @@
 """TI PRU Simulator tests for the real clpru-compiled PRU1 AD7606 ELF."""
 from __future__ import annotations
 
+import importlib.util
 import struct
 import sys
 from pathlib import Path
@@ -18,7 +19,12 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from simulator import Simulator  # noqa: E402
-from tools.headless_runner import _validate_linked_elf  # noqa: E402
+# Load headless_runner by file path so REPO_ROOT/tools in sys.modules never shadows SIM_ROOT/tools.
+_RUNNER_SPEC = importlib.util.spec_from_file_location("pru_sim_headless_runner", SIM_ROOT / "tools" / "headless_runner.py")
+assert _RUNNER_SPEC is not None and _RUNNER_SPEC.loader is not None
+_RUNNER_MOD = importlib.util.module_from_spec(_RUNNER_SPEC)
+_RUNNER_SPEC.loader.exec_module(_RUNNER_MOD)
+_validate_linked_elf = _RUNNER_MOD._validate_linked_elf
 from ad7606_pru_device import Ad7606DeviceModel  # noqa: E402
 
 SHM_ADDR = 0x00010000

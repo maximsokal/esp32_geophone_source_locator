@@ -142,14 +142,50 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
   expect(roundTripped.tsdfPointCount).toBeLessThanOrEqual(base.tsdfPointCount);
 
   const keyOf = (arr: Float32Array, i: number) => `${arr[i].toFixed(3)},${arr[i + 1].toFixed(3)},${arr[i + 2].toFixed(3)}`;
-  const baseFreeKeys = new Set(Array.from({ length: base.freeAirPositions.length / 3 }, (_, k) => keyOf(base.freeAirPositions, k * 3)));
-  const baseTsdfKeys = new Set(Array.from({ length: base.tsdfPointCount }, (_, k) => keyOf(base.tsdfPositions, k * 3)));
-  for (let i = 0; i < roundTripped.freeAirPositions.length; i += 3) {
-    expect(baseFreeKeys.has(keyOf(roundTripped.freeAirPositions, i))).toBe(true);
-    expect(new Vector3().fromArray(roundTripped.freeAirPositions, i).distanceTo(mappedExtOnly)).toBeGreaterThan(1.0);
+  const cellOf = (x: number, y: number, z: number, voxel: number) =>
+    `${Math.floor(x / voxel)}:${Math.floor(y / voxel)}:${Math.floor(z / voxel)}`;
+  const occVoxel = base.occupancyFineVoxelSizeMeters ?? base.occupancyVoxelSizeMeters;
+  const refined = merged.extensionToBase;
+  const refinedMat = new Matrix4().makeRotationZ(refined.yaw).setPosition(refined.tx, refined.ty, refined.tz);
+  const extOccCells = new Set<string>();
+  for (let i = 0; i < extension.occupiedSurfacePositions.length; i += 3) {
+    const p = new Vector3().fromArray(extension.occupiedSurfacePositions, i).applyMatrix4(refinedMat);
+    extOccCells.add(cellOf(p.x, p.y, p.z, occVoxel));
   }
-  for (let i = 0; i < roundTripped.tsdfPointCount * 3; i += 3) {
-    expect(baseTsdfKeys.has(keyOf(roundTripped.tsdfPositions, i))).toBe(true);
+  const expectedFreeKeys = new Set<string>();
+  for (let i = 0; i < base.freeAirPositions.length; i += 3) {
+    const c = cellOf(base.freeAirPositions[i], base.freeAirPositions[i + 1], base.freeAirPositions[i + 2], occVoxel);
+    if (!extOccCells.has(c)) expectedFreeKeys.add(keyOf(base.freeAirPositions, i));
+  }
+  const actualFreeKeys = new Set(Array.from({ length: roundTripped.freeAirPositions.length / 3 }, (_, k) => keyOf(roundTripped.freeAirPositions, k * 3)));
+  expect(actualFreeKeys).toEqual(expectedFreeKeys);
+
+  // Exact TSDF set and metadata preservation (no extension TSDF transferred, no base TSDF dropped).
+  const baseTsdfCells = new Set<string>();
+  const baseTsdfByPos = new Map<string, { conf: number; res: number; nConf: number; cConf: number; ready: number }>();
+  for (let k = 0; k < base.tsdfPointCount; k += 1) {
+    const i = k * 3;
+    baseTsdfCells.add(cellOf(base.tsdfPositions[i], base.tsdfPositions[i + 1], base.tsdfPositions[i + 2], base.voxelSizeMeters));
+    baseTsdfByPos.set(keyOf(base.tsdfPositions, i), {
+      conf: base.tsdfConfidence[k], res: base.tsdfResidualMeters[k],
+      nConf: base.tsdfNormalConfidence[k], cConf: base.tsdfCoverageConfidence[k],
+      ready: base.tsdfCoverageReady[k],
+    });
+  }
+  expect(roundTripped.tsdfPointCount).toBe(baseTsdfCells.size);
+  const actualTsdfCells = new Set<string>();
+  for (let k = 0; k < roundTripped.tsdfPointCount; k += 1) {
+    const i = k * 3;
+    const cell = cellOf(roundTripped.tsdfPositions[i], roundTripped.tsdfPositions[i + 1], roundTripped.tsdfPositions[i + 2], base.voxelSizeMeters);
+    actualTsdfCells.add(cell);
+    const expected = baseTsdfByPos.get(keyOf(roundTripped.tsdfPositions, i));
+    expect(expected).toBeDefined();
+    expect(roundTripped.tsdfConfidence[k]).toBeCloseTo(expected!.conf, 5);
+    expect(roundTripped.tsdfResidualMeters[k]).toBeCloseTo(expected!.res, 5);
+    expect(roundTripped.tsdfNormalConfidence[k]).toBeCloseTo(expected!.nConf, 5);
+    expect(roundTripped.tsdfCoverageConfidence[k]).toBeCloseTo(expected!.cConf, 5);
+    expect(roundTripped.tsdfCoverageReady[k]).toBe(expected!.ready);
     expect(new Vector3().fromArray(roundTripped.tsdfPositions, i).distanceTo(mappedExtOnly)).toBeGreaterThan(1.0);
   }
+  expect(actualTsdfCells).toEqual(baseTsdfCells);
 });
