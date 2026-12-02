@@ -1,0 +1,105 @@
+{
+  "stage": "5.5.17.4.5.5",
+  "status": "corrected_terminal_targets_verified_escape_partial",
+  "sourceArchive": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "cadquery": "2.8.0",
+  "targets": {
+    "count": 11,
+    "originalPairChecks": 1716,
+    "originalViolations": 1,
+    "originalMinimumGapMm": 0.01961515866728873,
+    "correctedPin": 12,
+    "oldCorridorXmm": -23.5,
+    "newCorridorXmm": -24.1,
+    "correctedStartMm": [
+      -24.1,
+      26.0888,
+      30.476532494923102
+    ],
+    "staticChecks": 27478,
+    "staticHits": 0,
+    "targetPairChecks": 55,
+    "minimumTargetGapLowerBoundMm": 1.45925921824225,
+    "existingWirePairChecks": 1496,
+    "existingWireGapLowerBoundMm": 0.162299799999996,
+    "nativeFaceChecks": 6,
+    "stepMatches": 22,
+    "stepBlob": "caef67a8bd55682404fd183fc5aebb4927a727a4",
+    "reportBlob": "75cc45e3964da51e979b6f678e31bbd2c4d64cb4"
+  },
+  "escape": {
+    "directTrials": 144,
+    "directPass": 0,
+    "earlyUpturnTrials": 360,
+    "earlyUpturnIndividualPass": 114,
+    "extendedToZ16_3IndividualPass": 66,
+    "compatibleCount": 3,
+    "compatibilityChecks": 5256,
+    "searchNodes": 2236,
+    "minimumSampleGapLowerBoundMm": 0.5309989965384438,
+    "selected": [
+      {
+        "pin": 3,
+        "leadMm": 0.1,
+        "azimuthDeg": 180,
+        "end": [
+          -23.95,
+          12.54,
+          13.75
+        ]
+      },
+      {
+        "pin": 5,
+        "leadMm": 0.1,
+        "azimuthDeg": 0,
+        "end": [
+          -23.95,
+          27.08,
+          13.75
+        ]
+      },
+      {
+        "pin": 11,
+        "leadMm": 4.1,
+        "azimuthDeg": 185,
+        "end": [
+          -24.472934456485948,
+          22.722831811449527,
+          9.75
+        ]
+      }
+    ],
+    "stepMatches": 6,
+    "stepBlob": "da9cac08f563adbb6ab44a7b9922dd7cd8eda4b0",
+    "allSixCompatible": false,
+    "installed": false
+  },
+  "routing": {
+    "sourceConnectedCandidate": "JX1:4",
+    "approachLengthMm": 55.88425859257904,
+    "firstSearchNodes": 25671,
+    "firstNativeScreen": "passed",
+    "firstDefaultCentroidErrorMm": 0.000013377567593060837,
+    "adaptiveCentroidErrorMm": 0.000015335027183537195,
+    "cleanedPathSegmentChecksPassed": 14,
+    "cleanedDefaultCentroidErrorMm": 0.000013875322553303144,
+    "thresholdMm": 0.00001,
+    "cleanedStepBlob": "1e205408da026a95bdfcdd1f621aff0651cf24d3",
+    "status": "blocked_step_roundtrip",
+    "pin6SearchNodes": [
+      6,
+      10
+    ],
+    "pin6Status": "finite_search_no_path",
+    "otherEvenPins": "not_run_after_roundtrip_failure",
+    "newVerifiedCompleteRoutes": 0
+  },
+  "tests": {
+    "relocation": 8,
+    "upturn": 3,
+    "failed": 0
+  },
+  "fullAssemblyVerified": false,
+  "qualifiedFullWires": 0,
+  "previewUnchanged": "REMOTE V11 / MAIN V10"
+}

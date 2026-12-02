@@ -47,6 +47,18 @@ class RelocationTests(unittest.TestCase):
         self.assertAlmostEqual(w.bbox_gap(a,b),0.)
         self.assertGreaterEqual(t.separated_gap(a,b),.1)
         self.assertLessEqual(t.separated_gap(a,b),a.distance(b)+1e-6)
+    def test_containment_is_not_clearance(self):
+        a=cq.Solid.makeBox(4,4,4)
+        b=cq.Solid.makeBox(1,1,1,cq.Vector(1,1,1))
+        self.assertEqual(t.separated_gap(a,b),0.)
+    def test_corrected_aux_ground_corridor(self):
+        point=(-22.035,26.0888,25.596)
+        outer,tip,start,tangent,length=t.target(point,-1,-24.1)
+        self.assertEqual(start[0],-24.1)
+        self.assertEqual(tangent,(0.,0.,-1.))
+        self.assertAlmostEqual(length,5.396948749501532,places=6)
+        self.assertAlmostEqual(tip.BoundingBox().xmax,point[0],places=6)
+        self.assertTrue(outer.isValid())
     def test_bad_groove_and_wrong_target_rejected(self):
         with self.assertRaises(ValueError):m.clamp(self.records,.2)
         with self.assertRaises(ValueError):t.target((-23.45,25.4165,35.193),1)
