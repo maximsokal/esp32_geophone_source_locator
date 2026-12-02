@@ -64,9 +64,30 @@ def test_a_failed_measurement_shutdown_never_keeps_the_power_on():
     tail = after_failure[plan:]
     # No bare early return between the measurement shutdown and the end of the sequence ...
     assert not re.search(r"\breturn\s*;", after_failure)
-    # ... and the emergency branch cuts the power itself.
-    assert tail.count("power_control_shutdown();") >= 2
+    # ... and both the emergency branch and final tail delegate to app_shutdown_execute_power_off.
+    assert tail.count("app_shutdown_execute_power_off(shutdown_reason);") >= 2
     assert "!plan.cut_power" not in tail  # the plan always cuts power; the code does not second-guess it
+
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "tools/run_host_tests.py",
+            "--manifest",
+            "tests/host/manifest.d/shutdown-drain-policy.json",
+            "--only",
+            "app_shutdown_policy_bridge_off",
+            "--only",
+            "app_shutdown_policy_bridge_on",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_the_drain_is_bounded_by_the_recording_stop_limit():

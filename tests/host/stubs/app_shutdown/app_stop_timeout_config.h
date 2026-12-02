@@ -1,0 +1,3 @@
+#pragma once
+
+#define APP_STOP_TIMEOUT_RECORDING_MS 1000U

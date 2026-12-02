@@ -190,14 +190,37 @@ def test_measurement_shutdown_failure_retains_task_dependencies_but_still_cuts_p
         "runtime_observability_set_health_phase(", 1
     )[0]
 
-    assert "cutting power without tearing its dependencies down" in failure
+    assert "skipping full teardown and entering power-off policy" in failure
     assert 'runtime_observability_log_snapshot("measurement-shutdown-failed");' in failure
     assert "deferring poweroff" not in failure
     assert "return;" not in failure
-    assert failure.index("power_control_shutdown();") < failure.index("app_poweroff_idle_forever();")
+    assert "app_shutdown_execute_power_off(shutdown_reason);" in failure
     assert "sensor_bus_deinit();" not in failure
     assert "seismic_recorder_stop();" not in failure
     assert "app_shutdown_stop_storage();" not in failure
+
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "tools/run_host_tests.py",
+            "--manifest",
+            "tests/host/manifest.d/shutdown-drain-policy.json",
+            "--only",
+            "app_shutdown_policy_bridge_off",
+            "--only",
+            "app_shutdown_policy_bridge_on",
+        ],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_insights_shutdown_precedes_web_and_wifi_teardown():

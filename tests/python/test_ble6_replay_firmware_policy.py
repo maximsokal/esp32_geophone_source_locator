@@ -1,4 +1,4 @@
-﻿"""Independent synthetic checks of the research replay's post-estimator policy."""
+"""Independent synthetic checks of the research replay's post-estimator policy."""
 import json
 import math
 import os
@@ -14,7 +14,14 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import ble6_research_replay as replay
 
 
+def _require_ncs_cs_de() -> None:
+    sdk = Path(os.environ.get("BLE6_NCS_ROOT", "C:/ncs/v3.4.0/nrf"))
+    if not (sdk / "subsys/bluetooth/cs_de/cs_de.c").is_file():
+        pytest.skip(f"NCS 3.4.0 is unavailable ({sdk / 'subsys/bluetooth/cs_de/cs_de.c'} not found)")
+
+
 def test_firmware_policy_synthetic(tmp_path):
+    _require_ncs_cs_de()
     work = ROOT / '.test-build' / 'ble6-policy' / tmp_path.name
     replay.build_and_replay([], workdir=work)
     manifest = work / 'policy-manifest.json'
@@ -32,6 +39,7 @@ def test_firmware_policy_synthetic(tmp_path):
 
 
 def test_replay_emits_firmware_sidecar_without_changing_raw_controls(tmp_path):
+    _require_ncs_cs_de()
     work = ROOT / '.test-build' / 'ble6-policy' / tmp_path.name
     cases = []
     for nominal in (3.3, 14.0):

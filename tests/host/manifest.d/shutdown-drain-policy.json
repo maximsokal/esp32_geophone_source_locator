@@ -8,6 +8,40 @@
         "main/app_shutdown_drain.c"
       ],
       "include_dirs": ["main"]
+    },
+    {
+      "name": "app_shutdown_policy_bridge_off",
+      "sources": [
+        "tests/host/app_shutdown_policy_test.c",
+        "main/app_shutdown.c",
+        "main/app_shutdown_drain.c",
+        "components/pb2_uart_bridge/pb2_bridge_policy.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/app_shutdown",
+        "main",
+        "components/power_control/include",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include"
+      ],
+      "defines": ["CONFIG_PB2_UART_BRIDGE_ENABLE=0"]
+    },
+    {
+      "name": "app_shutdown_policy_bridge_on",
+      "sources": [
+        "tests/host/app_shutdown_policy_test.c",
+        "main/app_shutdown.c",
+        "main/app_shutdown_drain.c",
+        "components/pb2_uart_bridge/pb2_bridge_policy.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/app_shutdown",
+        "main",
+        "components/power_control/include",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include"
+      ],
+      "defines": ["CONFIG_PB2_UART_BRIDGE_ENABLE=1"]
     }
   ]
 }
