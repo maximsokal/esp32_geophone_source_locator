@@ -202,3 +202,102 @@ it('reproduces the exact 201951 spatial-veto on logged G4/G3/G1 witnesses', () =
   expect(shift?.map(({ tagId }) => tagId)).toEqual([4, 3, 1]);
   expect(reports).toEqual([expect.objectContaining({ kind: 'rotation' })]);
 });
+
+describe('P0.1 — suspicion, corroboration, and recovery without unjustified veto', () => {
+  it('SPATIAL-ROTATION-01: 201951 asynchronous stale witnesses trigger suspicion only and clear when consistent evidence arrives', () => {
+    const evidence = new TagSpatialIntegrity();
+    for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189 + offset, 0.794968, -0.400253] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [-0.491413 + offset, 0.797394, -0.355094] });
+    }
+    for (const [offset, t] of [[0, 33115.3], [0.001, 35500], [-0.001, 38214.2]] as const) {
+      evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
+    }
+    for (const [t, g4, g3] of [
+      [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+      [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+    ] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
+    }
+    evidence.observe({ tagId: 1, capturedAtMs: 94433.5, positionScan: [-0.507, 0.8110, -0.5073] });
+    evidence.observe({ tagId: 1, capturedAtMs: 94774.0, positionScan: [-0.506, 0.8110, -0.5073] });
+
+    // First evaluation on asynchronous 2809.7 ms stale witnesses must be 'suspected', NEVER 'confirmed'
+    const first = evidence.evaluateSpatialShift(94774.0);
+    expect(first.status).toBe('suspected');
+    expect(evidence.isSuspected()).toBe(true);
+
+    // Subsequent consistent observations confirming the original coordinate frame automatically clear suspicion
+    for (const t of [94950, 95100, 95250]) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189, 0.794968, -0.400253] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [-0.491413, 0.797394, -0.355094] });
+      evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293, 0.803722, -0.504025] });
+    }
+    const cleared = evidence.evaluateSpatialShift(95250);
+    expect(cleared.status).toBe('cleared');
+    expect(evidence.isSuspected()).toBe(false);
+  });
+
+  it('SPATIAL-ROTATION-02: ordinary 6DoF camera rotation/translation with stationary tags & async noise never confirms veto', () => {
+    const evidence = new TagSpatialIntegrity();
+    const worldTags = [[0.2, 0.9, -1.0], [-0.5, 0.9, -1.5], [0.6, 0.9, -2.0]] as const;
+    // Simulate 60 frames with full roll/pitch/yaw camera motion and bounded optical PnP noise (±4 mm)
+    for (let f = 0; f < 60; f += 1) {
+      const t = 1000 + f * 100;
+      const camPos: [number, number, number] = [Math.sin(f * 0.1) * 0.5, 1.4 + Math.cos(f * 0.08) * 0.2, Math.cos(f * 0.1) * 0.4];
+      for (let id = 0; id < 3; id += 1) {
+        // Stagger observations asynchronously
+        if ((f + id) % 2 !== 0 && f >= 5) continue;
+        const [wx, wy, wz] = worldTags[id]!;
+        const noise = Math.sin(f * 1.7 + id * 2.3) * 0.004;
+        evidence.observe({
+          tagId: id,
+          capturedAtMs: t + id * 12,
+          positionScan: [wx + noise, wy - noise * 0.5, wz + noise * 0.5],
+          cameraPosition: camPos,
+        });
+      }
+      const res = evidence.evaluateSpatialShift(t + 30);
+      expect(res.status).not.toBe('confirmed');
+    }
+  });
+
+  it('SPATIAL-ROTATION-03 & 04: genuine corroborated shift confirms veto, and rebase prevents stale witness re-veto', () => {
+    const evidence = new TagSpatialIntegrity();
+    const base = [[0.18, 0, 0], [-0.09, 0.15588457, 0], [-0.09, -0.15588457, 0]] as const;
+    for (let f = 1; f <= 3; f += 1) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        evidence.observe({ tagId, capturedAtMs: f * 100, positionScan: [x, y, z] });
+      }
+    }
+    const angle = 0.12;
+    const rotated = (x: number, y: number, z: number): [number, number, number] => [
+      x * Math.cos(angle) - y * Math.sin(angle),
+      x * Math.sin(angle) + y * Math.cos(angle),
+      z,
+    ];
+    for (let f = 4; f <= 5; f += 1) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        evidence.observe({ tagId, capturedAtMs: f * 100, positionScan: rotated(x, y, z) });
+      }
+    }
+    expect(evidence.evaluateSpatialShift(500).status).toBe('suspected');
+
+    // Fresh corroborating observations confirm genuine spatial shift
+    for (const [tagId, [x, y, z]] of base.entries()) {
+      evidence.observe({ tagId, capturedAtMs: 600, positionScan: rotated(x, y, z) });
+    }
+    expect(evidence.evaluateSpatialShift(600).status).toBe('confirmed');
+
+    // After verified recovery, rebase() clears old witnesses so normal observations never immediately re-veto
+    evidence.rebase();
+    expect(evidence.isSuspected()).toBe(false);
+    for (let f = 7; f <= 10; f += 1) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        evidence.observe({ tagId, capturedAtMs: f * 100, positionScan: rotated(x, y, z) });
+      }
+      expect(evidence.evaluateSpatialShift(f * 100).status).toBe('none');
+    }
+  });
+});

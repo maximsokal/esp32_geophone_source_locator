@@ -200,16 +200,23 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
         const advice = showDetail && coached === quad.tagId ? detail.advice : null;
         const excluded = labels !== null && quad.style === 'provisional' && detail === undefined;
         const height = LABEL_LINE_HEIGHT * (1 + Number(showDetail || excluded) + Number(Boolean(advice))) + 2;
-        const position = labelPosition(quad.bounds, width, height, screen, obstacles);
+        const rollRad = (rollDeg * Math.PI) / 180;
+        const absCos = Math.abs(Math.cos(rollRad));
+        const absSin = Math.abs(Math.sin(rollRad));
+        const rotWidth = width * absCos + height * absSin;
+        const rotHeight = width * absSin + height * absCos;
+        const position = labelPosition(quad.bounds, rotWidth, rotHeight, screen, obstacles);
         if (position === null) return null;
         obstacles.push(position);
+        const cx = (position.left + position.right) / 2;
+        const cy = (position.top + position.bottom) / 2;
         return (
           <div
             key={quad.tagId}
             data-tag-label={quad.node}
             data-roll-deg={rollDeg.toFixed(1)}
             style={{
-              position: 'absolute', left: position.left + width / 2, top: position.bottom, transform: `translate(-50%, -100%) rotate(${rollDeg.toFixed(2)}deg)`,
+              position: 'absolute', left: cx, top: cy, transform: `translate(-50%, -50%) rotate(${rollDeg.toFixed(2)}deg)`,
               padding: '1px 6px', borderRadius: 8, background: 'rgba(8,14,24,0.72)', color: style.stroke, opacity: style.opacity,
               font: `700 11px/${LABEL_LINE_HEIGHT}px system-ui, sans-serif`, textAlign: 'center',
               width, boxSizing: 'border-box', whiteSpace: 'nowrap',

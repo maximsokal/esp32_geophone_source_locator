@@ -90,6 +90,7 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
   mkdirSync(join(runDir, 'saves'), { recursive: true });
   const file = (name) => join(runDir, name);
   const counts = { api: 0, events: 0, clientLog: 0, unmodeled: 0, saves: 0, rejectedPeers: 0 };
+  const heartbeats = new Map();
   const stamp = () => now().toISOString();
   const problem = (message) => { counts.unmodeled += 1; appendFileSync(file('problems.log'), `${stamp()} ${message}\n`); };
   let status = null;
@@ -243,6 +244,21 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
         const event = sanitizeLabEvent(raw, runId);
         if (event === null) continue;
         appendFileSync(file('events.jsonl'), `${JSON.stringify(event)}\n`);
+        if (event.type === 'HEARTBEAT' || event.type === 'PAGEHIDE' || event.type === 'PAGE_FREEZE') {
+          heartbeats.set(event.session, {
+            session: event.session,
+            lastEvent: event.type,
+            receivedAt: event.receivedAt,
+            data: event.data,
+          });
+          writeFileSync(file('heartbeats.json'), JSON.stringify(Object.fromEntries(heartbeats), null, 2));
+        } else if (event.type === 'DEVICE_INFO' && event.data?.previousSessionId) {
+          const prev = heartbeats.get(event.data.previousSessionId) ?? null;
+          appendFileSync(file('events.jsonl'), `${JSON.stringify({
+            runId, receivedAt: stamp(), type: 'BOOT_CORRELATION', session: event.session,
+            data: { previousSessionId: event.data.previousSessionId, previousHeartbeat: prev },
+          })}\n`);
+        }
         if (event.type === 'JS_ERROR' || event.type === 'JS_REJECTION' || event.type === 'CONSOLE_ERROR') appendFileSync(file('browser-errors.log'), `${event.receivedAt} ${event.type} ${JSON.stringify(event.data)}\n`);
         accepted += 1; counts.events += 1;
       }

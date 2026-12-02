@@ -3,6 +3,22 @@
 (function () {
   if (window.__phoneLab) return;
   var sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  var previousSessionId = null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      previousSessionId = localStorage.getItem('geolocator.labPageId');
+      localStorage.setItem('geolocator.labPageId', sessionId);
+    }
+  } catch (e) { /* restricted storage */ }
+  var lastOperation = null;
+  var activeOperations = [];
+  window.addEventListener('geolocator:operation', function (ev) {
+    if (ev && ev.detail) {
+      lastOperation = ev.detail.lastOperation || null;
+      activeOperations = Array.isArray(ev.detail.activeOps) ? ev.detail.activeOps : [];
+      emit('OP_' + String(ev.detail.state || 'EVENT'), { op: ev.detail.op, durationMs: ev.detail.durationMs });
+    }
+  });
   var queue = [];
   var seq = 0;
   var MAX_QUEUE = 400;
@@ -21,9 +37,16 @@
       fetch('/lab/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, keepalive: true }).catch(function () {});
     } catch (e) { /* telemetry must never break the app */ }
   }
-  setInterval(function () { flush(false); }, 2000);
-  document.addEventListener('visibilitychange', function () { emit('VISIBILITY', { state: document.visibilityState }); if (document.visibilityState === 'hidden') flush(true); });
-  window.addEventListener('pagehide', function () { emit('PAGEHIDE'); flush(true); });
+  setInterval(function () {
+    var mem = performance.memory ? { used: performance.memory.usedJSHeapSize, total: performance.memory.totalJSHeapSize, limit: performance.memory.jsHeapSizeLimit } : null;
+    emit('HEARTBEAT', { previousSessionId: previousSessionId, visibility: document.visibilityState, lastOperation: lastOperation, activeOperations: activeOperations, heap: mem });
+    flush(false);
+  }, 2000);
+  document.addEventListener('visibilitychange', function () { emit('VISIBILITY', { state: document.visibilityState, lastOperation: lastOperation }); if (document.visibilityState === 'hidden') flush(true); });
+  window.addEventListener('pagehide', function (e) { emit('PAGEHIDE', { persisted: !!(e && e.persisted), lastOperation: lastOperation }); flush(true); });
+  window.addEventListener('pageshow', function (e) { emit('PAGESHOW', { persisted: !!(e && e.persisted) }); });
+  document.addEventListener('freeze', function () { emit('PAGE_FREEZE', { lastOperation: lastOperation }); flush(true); });
+  document.addEventListener('resume', function () { emit('PAGE_RESUME', {}); });
 
   window.addEventListener('error', function (e) {
     emit('JS_ERROR', { message: String(e.message), source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack ? String(e.error.stack).slice(0, 1500) : null });
@@ -91,7 +114,10 @@
   function deviceInfo() {
     var gl = null; var renderer = null;
     try { gl = document.createElement('canvas').getContext('webgl2'); var ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { /* ignore */ }
-    var info = { userAgent: navigator.userAgent, secure: window.isSecureContext, screen: [screen.width, screen.height], dpr: window.devicePixelRatio, cores: navigator.hardwareConcurrency,
+    var info = { userAgent: navigator.userAgent, secure: window.isSecureContext, previousSessionId: previousSessionId,
+      wasDiscarded: !!document.wasDiscarded,
+      navigationType: (performance.getEntriesByType && performance.getEntriesByType('navigation')[0] && performance.getEntriesByType('navigation')[0].type) || null,
+      screen: [screen.width, screen.height], dpr: window.devicePixelRatio, cores: navigator.hardwareConcurrency,
       deviceMemoryGb: navigator.deviceMemory || null, webgl2: !!gl, gpu: renderer, xrApi: !!navigator.xr, mediaDevices: !!navigator.mediaDevices, connection: navigator.connection ? { type: navigator.connection.effectiveType, rtt: navigator.connection.rtt } : null, page: location.href };
     emit('DEVICE_INFO', info);
     if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-ar').then(function (ok) { emit('XR_SUPPORT', { immersiveAr: ok }); }, function (e) { emit('XR_SUPPORT', { error: String(e) }); });

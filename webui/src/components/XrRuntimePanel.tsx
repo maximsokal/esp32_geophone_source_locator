@@ -466,6 +466,8 @@ export function XrRuntimePanel({
       if(resumed&&captureOwner.current===owner){
         spatialRejected.current=false;
         setCaptureRejected(null);
+        recoveryEvidence.current=null;
+        spatialEvidence.current?.rebase();
         if(fit===null){
           owner.segmentId=crypto.randomUUID();
           disarmRelock();
@@ -476,7 +478,13 @@ export function XrRuntimePanel({
           tagLiveRef.current.reset();
           setTagEvidence({});
         }else{
-          runtime.setDepthGate(false);
+          if(scanIntentRef.current==='continue'){
+            const canOpenDepthGate=relockHeld.current!==null&&!continuationInvalid.current&&!relockAmbiguous.current;
+            if(canOpenDepthGate)relockReset.current=false;
+            runtime.setDepthGate(!canOpenDepthGate);
+          }else{
+            runtime.setDepthGate(false);
+          }
         }
       }
       return resumed;
@@ -785,18 +793,36 @@ export function XrRuntimePanel({
             fit:{...fit,scanFromObserved:Array.from(fit.scanFromObserved)},
           })));
           void resumeCapture(recovery.epoch,fit,recovery.base).then((ok)=>{
-            if(!ok&&recoveryEvidence.current===recovery)recovery.pending=false;
+            if(!ok&&recoveryEvidence.current===recovery){
+              recovery.pending=false;
+              recovery.proposed=null;
+            }
           });
           return true;
         }
         logTagStats(nowMs);
         if(detected.detections.length===0)return true;
         const phase = runtime.getState().phase;
-        const shift = phase === 'running' || phase === 'stopping'
-          ? spatialEvidence.current?.commonShift(detected.capturedAtMs, (shift, evidence) => {
-            clientDiagnostics.warn('XR_COMMON_SPATIAL_SHIFT', { generation:request.generation, capturedAtMs:detected.capturedAtMs, shift, evidence });
-          }) ?? null : null;
-        if (shift !== null) {
+        const evaluation = phase === 'running' || phase === 'stopping'
+          ? spatialEvidence.current?.evaluateSpatialShift(
+            detected.capturedAtMs,
+            (confirmedShift, evidence) => {
+              clientDiagnostics.warn('XR_COMMON_SPATIAL_SHIFT', { generation: request.generation, capturedAtMs: detected.capturedAtMs, shift: confirmedShift, evidence });
+            },
+            (suspectedShift, evidence) => {
+              clientDiagnostics.warn('XR_SPATIAL_SHIFT_SUSPECTED', { generation: request.generation, capturedAtMs: detected.capturedAtMs, shift: suspectedShift, evidence });
+            },
+          ) ?? null : null;
+        if (evaluation?.status === 'suspected') {
+          runtime.setSpatialSuspicion?.(true);
+          return true;
+        }
+        if (evaluation?.status === 'cleared') {
+          runtime.setSpatialSuspicion?.(false);
+          clientDiagnostics.info('XR_SPATIAL_SHIFT_CLEARED', { generation: request.generation, capturedAtMs: detected.capturedAtMs });
+        }
+        if (evaluation?.status === 'confirmed') {
+          runtime.setSpatialSuspicion?.(false);
           if (scanIntentRef.current === 'continue') runtime.setDepthGate(true);
           spatialRejected.current = true;
           setCaptureRejected('xr.capture.spatial_shift');
@@ -1120,8 +1146,9 @@ export function XrRuntimePanel({
       if (cancelled || writing) return;
       writing = true;
       try {
+        clientDiagnostics.beginOperation('xr_checkpoint_write', { intent: scanIntentRef.current });
         const snapshot = await runtime.takeCheckpointSnapshot();
-        if (cancelled || snapshot === null || snapshot.pointCount <= 0) return;
+        if (cancelled || snapshot === null || snapshot.pointCount <= 0) { clientDiagnostics.endOperation('xr_checkpoint_write', 'CANCELLED'); return; }
         const held = relockHeld.current;
         const tagCorrespondences = held === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, held);
         await saveDurableScanCheckpoint(checkpointKey, {
@@ -1145,7 +1172,9 @@ export function XrRuntimePanel({
             ...(tagCorrespondences === undefined ? {} : { tagCorrespondences }),
           } : {}),
         }, snapshot);
+        clientDiagnostics.endOperation('xr_checkpoint_write', 'COMPLETE', { stablePoints: snapshot.pointCount });
       } catch {
+        clientDiagnostics.endOperation('xr_checkpoint_write', 'FAILED');
         // Bounded checkpoint write failure must never abort live capture.
       } finally {
         writing = false;

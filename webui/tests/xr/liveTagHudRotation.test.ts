@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
 import { liveTagOverlayQuads, LiveTagTracker, xrToProject } from '../../src/xr/fiducial/liveTagTracker';
-import { projectProjectPointToNormalized, viewRollRadians } from '../../src/xr/projectionMath';
+import { ContinuousRollTracker, projectProjectPointToNormalized, viewRollRadians } from '../../src/xr/projectionMath';
 
 function makeWorldFromView(yawDeg: number, pitchDeg: number, rollDeg: number, pos: [number, number, number] = [0, 1.2, 0.5]): Float32Array {
   const euler = new THREE.Euler(
@@ -88,5 +88,63 @@ describe('P0.2 — full rotation support for AprilTag HUD', () => {
     expect(p2).not.toBeNull();
     expect(p1!.v).toBeCloseTo(p2!.v, 5);
     expect(p1!.u).not.toBeCloseTo(p2!.u, 2);
+  });
+
+  it('HUD-ROLL-01: tracks continuous camera roll from 0 to +1080 deg and back to -1080 deg without wrap or reset', () => {
+    const tracker = new ContinuousRollTracker();
+    let prevDeg = 0;
+    for (let deg = 0; deg <= 1080; deg += 5) {
+      const m = makeWorldFromView(0, 0, deg);
+      const rad = tracker.update(m);
+      const actualDeg = (rad * 180) / Math.PI;
+      expect(Math.abs(actualDeg - deg)).toBeLessThan(0.5);
+      if (deg > 0) expect(actualDeg).toBeGreaterThan(prevDeg);
+      prevDeg = actualDeg;
+    }
+    for (let deg = 1075; deg >= -1080; deg -= 5) {
+      const m = makeWorldFromView(0, 0, deg);
+      const rad = tracker.update(m);
+      const actualDeg = (rad * 180) / Math.PI;
+      expect(Math.abs(actualDeg - deg)).toBeLessThan(0.5);
+      expect(actualDeg).toBeLessThan(prevDeg);
+      prevDeg = actualDeg;
+    }
+  });
+
+  it('HUD-ROLL-02: crosses vertical gravity-projection singularity, handles q/-q and invalid poses smoothly', () => {
+    const tracker = new ContinuousRollTracker();
+    // Roll to 45 deg while pitched from 0 deg through +90 deg (vertical singularity) to +110 deg
+    for (let pitch = 0; pitch <= 110; pitch += 5) {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+        THREE.MathUtils.degToRad(pitch),
+        0,
+        THREE.MathUtils.degToRad(45),
+        'YXZ',
+      ));
+      // Alternate q and -q sign equivalence
+      if (pitch % 10 === 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      const m = new THREE.Matrix4().makeRotationFromQuaternion(q).elements;
+      const deg = (tracker.update(m) * 180) / Math.PI;
+      // Must never abruptly jump to 0 at pitch = 90 deg
+      expect(Math.abs(deg - 45)).toBeLessThan(2);
+    }
+    const beforeInvalid = tracker.getRollRadians();
+    expect(tracker.update(new Float32Array(16).fill(Number.NaN))).toBe(beforeInvalid);
+  });
+
+  it('HUD-ROLL-05: expires stale 2D fallback overlays when 3D pose is unavailable', () => {
+    const tracker = new LiveTagTracker();
+    tracker.ingest({
+      tagId: 0,
+      corners: [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]],
+      pose: { ok: false, reason: 'insufficient_pose' } as never,
+      sizeM: 0.12,
+      capturedAtMs: 1000,
+    });
+    const projection = makeProjection(9 / 16);
+    const worldFromView = makeWorldFromView(0, 0, 0);
+    expect(liveTagOverlayQuads(tracker.states(), (p) => projectProjectPointToNormalized(p, projection, worldFromView))).toHaveLength(1);
+    tracker.tick(1600);
+    expect(liveTagOverlayQuads(tracker.states(), (p) => projectProjectPointToNormalized(p, projection, worldFromView))).toHaveLength(0);
   });
 });

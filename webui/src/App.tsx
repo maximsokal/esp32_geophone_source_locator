@@ -1210,6 +1210,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       setScanStoragePhase('continuing');
       const client = continuationClient.current ?? (continuationClient.current = new ContinuationClient());
       if (seed !== null) clientDiagnostics.info('SCAN_CONTINUATION_SEEDED', { yawDeg: Math.round(seed.yaw * 5729.578) / 100, tx: Math.round(seed.tx * 1000) / 1000, ty: Math.round(seed.ty * 1000) / 1000, tz: Math.round(seed.tz * 1000) / 1000 });
+      clientDiagnostics.beginOperation('continue_merge', { basePoints: base.pointCount, extensionPoints: incoming.pointCount });
       void client.continue(base, incoming, {
         generation,
         seed,
@@ -1221,11 +1222,12 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           if (generation === continuationOwnerGeneration.current) setContinuationPhase(phase);
         },
       }).then((merged) => {
-        if (generation !== continuationOwnerGeneration.current) return;      /* superseded: whoever superseded it settled it */
+        if (generation !== continuationOwnerGeneration.current) { clientDiagnostics.endOperation('continue_merge', 'CANCELLED'); return; }      /* superseded: whoever superseded it settled it */
         continuationActive.current = false;
         setContinuationPhase(null);
         continuationPreviousPhase.current = null;
         if (!merged.ok) {
+          clientDiagnostics.endOperation('continue_merge', 'FAILED', { reason: merged.reason });
           if (usedDraft === undefined && continuationDraftKey !== null && baseId !== null && seed !== null) {
             try {
               const draft = { id:crypto.randomUUID(), baseId, geometryGeneration:meta?.tagEvidence === undefined
@@ -1331,18 +1333,20 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           annotationsTruncated: merged.diagnostics.annotationsTruncated ?? false,
           nearbyAttempt: merged.diagnostics.nearbyAttempt ?? null,
         });
+        clientDiagnostics.endOperation('continue_merge', 'COMPLETE', { mergedStablePoints: merged.snapshot.pointCount });
         settleContinuation(token, { state: 'success', code: 'merged', messageKey: null }, merged.diagnostics);
         void clientDiagnostics.flush();
         setTagOwner((owner) => ({ ...owner, frame: merged.extensionToBase, baseLayout }));
         void finalizeScanReady(merged.snapshot, intentAtFinish, merged.extensionToBase, savedGeophones, usedCheckpoint);
       }).catch((reason: unknown) => {
-        if (generation !== continuationOwnerGeneration.current) return;
+        if (generation !== continuationOwnerGeneration.current) { clientDiagnostics.endOperation('continue_merge', 'CANCELLED'); return; }
         continuationActive.current = false;
         setContinuationPhase(null);
         continuationPreviousPhase.current = null;
         setScanStoragePhase(previousPhase);
         scanIntent.current = 'fresh';
         const message = reason instanceof Error ? reason.message : String(reason);
+        clientDiagnostics.endOperation('continue_merge', 'FAILED', { reason: message });
         const budgetParams = reason instanceof ContinuationBudgetExceededError
           ? { estimate: formatNumber(locale, reason.estimate.estimatedBytes), limit: formatNumber(locale, reason.estimate.limitBytes) }
           : null;

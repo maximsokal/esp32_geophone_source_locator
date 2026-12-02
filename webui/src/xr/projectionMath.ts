@@ -85,3 +85,77 @@ export function viewRollRadians(worldFromView: ArrayLike<number>): number {
   if (Math.hypot(ux, uy) < 1e-4) return 0;
   return Math.atan2(ux, uy);
 }
+
+function unwrapNear(angle: number, reference: number): number {
+  let wrapped = angle;
+  while (wrapped - reference > Math.PI) wrapped -= 2 * Math.PI;
+  while (wrapped - reference < -Math.PI) wrapped += 2 * Math.PI;
+  return wrapped;
+}
+
+/**
+ * Unwrapped continuous 6DoF roll tracker.
+ * Integrates relative optical-axis rotation between consecutive valid poses so roll
+ * remains continuous across +/-180 deg, +/-360 deg, +/-1080 deg, and through the
+ * vertical gravity-projection singularity.
+ */
+export class ContinuousRollTracker {
+  private rollRadians = 0;
+  private hasPose = false;
+  private prevRight: [number, number, number] = [1, 0, 0];
+  private prevUp: [number, number, number] = [0, 1, 0];
+
+  reset(): void {
+    this.rollRadians = 0;
+    this.hasPose = false;
+    this.prevRight = [1, 0, 0];
+    this.prevUp = [0, 1, 0];
+  }
+
+  getRollRadians(): number {
+    return this.rollRadians;
+  }
+
+  update(worldFromView: ArrayLike<number>): number {
+    if (!finite16(worldFromView)) return this.rollRadians;
+    const rx = Number(worldFromView[0]);
+    const ry = Number(worldFromView[1]);
+    const rz = Number(worldFromView[2]);
+    const ux = Number(worldFromView[4]);
+    const uy = Number(worldFromView[5]);
+    const uz = Number(worldFromView[6]);
+    const rLen = Math.hypot(rx, ry, rz);
+    const uLen = Math.hypot(ux, uy, uz);
+    if (rLen < 1e-6 || uLen < 1e-6) return this.rollRadians;
+    const right: [number, number, number] = [rx / rLen, ry / rLen, rz / rLen];
+    const up: [number, number, number] = [ux / uLen, uy / uLen, uz / uLen];
+
+    const gravHypot = Math.hypot(right[1], up[1]);
+    if (!this.hasPose) {
+      this.hasPose = true;
+      this.prevRight = right;
+      this.prevUp = up;
+      this.rollRadians = gravHypot >= 0.05 ? Math.atan2(right[1], up[1]) : 0;
+      return this.rollRadians;
+    }
+
+    const sinDelta =
+      right[0] * this.prevUp[0] + right[1] * this.prevUp[1] + right[2] * this.prevUp[2];
+    const cosDelta =
+      right[0] * this.prevRight[0] + right[1] * this.prevRight[1] + right[2] * this.prevRight[2];
+    const delta = Math.atan2(sinDelta, cosDelta);
+    const predicted = this.rollRadians + delta;
+
+    // Outside the vertical singularity cone, gently re-sync with the gravity-referenced
+    // principal angle only when it agrees with the integrated optical-axis roll.
+    if (gravHypot >= 0.35) {
+      const anchored = unwrapNear(Math.atan2(right[1], up[1]), predicted);
+      this.rollRadians = Math.abs(anchored - predicted) < 0.25 ? anchored : predicted;
+    } else {
+      this.rollRadians = predicted;
+    }
+    this.prevRight = right;
+    this.prevUp = up;
+    return this.rollRadians;
+  }
+}

@@ -39,6 +39,19 @@ let nextRecord = 1;
 let droppedRecords = 0;
 let reportedDroppedRecords = 0;
 
+const pageInstanceId = (() => {
+  try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
+})();
+const activeOperations = new Map<string, number>();
+let lastOperation: { op: string; state: string; atMs: number; durationMs?: number } | null = null;
+
+function dispatchOp(op: string, state: string, atMs: number, durationMs?: number): void {
+  lastOperation = { op, state, atMs, durationMs };
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('geolocator:operation', { detail: { op, state, atMs, durationMs, lastOperation, activeOps: [...activeOperations.keys()] } }));
+  }
+}
+
 function safeString(value: unknown): string {
   if (value instanceof Error) return `${value.name}: ${value.message}`;
   if (typeof value === 'string') return value;
@@ -238,6 +251,24 @@ export const clientDiagnostics = {
   info(message: string, details?: unknown): void { enqueue('INFO', message, details); },
   warn(message: string, details?: unknown): void { enqueue('WARN', message, details); },
   error(message: string, details?: unknown): void { enqueue('ERROR', message, details); },
+  pageInstanceId(): string { return pageInstanceId; },
+  beginOperation(op: string, details?: unknown): void {
+    const atMs = Math.round(performance.now());
+    activeOperations.set(op, atMs);
+    dispatchOp(op, 'START', atMs);
+    enqueue('INFO', 'OP_START', { op, pageInstanceId, ...(details && typeof details === 'object' ? details : details !== undefined ? { detail: details } : {}) });
+  },
+  endOperation(op: string, state: 'COMPLETE' | 'FAILED' | 'CANCELLED', details?: unknown): void {
+    const atMs = Math.round(performance.now());
+    const started = activeOperations.get(op);
+    activeOperations.delete(op);
+    const durationMs = started === undefined ? undefined : Math.max(0, atMs - started);
+    dispatchOp(op, state, atMs, durationMs);
+    enqueue(state === 'FAILED' ? 'ERROR' : 'INFO', `OP_${state}`, {
+      op, pageInstanceId, durationMs,
+      ...(details && typeof details === 'object' ? details : details !== undefined ? { detail: details } : {}),
+    });
+  },
   flush,
 };
 
@@ -256,29 +287,14 @@ export function installClientDiagnostics(): void {
     nativeError(...args);
   };
 
-  window.addEventListener('error', (event) => {
-    enqueue('ERROR', 'WINDOW_ERROR', {
-      message: event.message,
-      file: event.filename,
-      line: event.lineno,
-      column: event.colno,
-    });
-  });
-  window.addEventListener('unhandledrejection', (event) => {
-    enqueue('ERROR', 'UNHANDLED_REJECTION', event.reason);
-  });
   window.addEventListener('online', () => {
     enqueue('INFO', 'BROWSER_ONLINE');
     nextAllowedFlushMs = 0;
     void flush();
   });
-  window.addEventListener('pagehide', flushWithBeacon);
 
-  enqueue('INFO', 'WEBUI_BOOT', {
-    buildId: buildId(),
-    href: location.href,
-    userAgent: navigator.userAgent,
-    secure: window.isSecureContext,
+  void import('./clientDiagnosticsCrash').then((m) => {
+    m.installCrashListeners(pageInstanceId, enqueue, flushWithBeacon, () => lastOperation, safeString, buildId());
   });
 
   /*
@@ -291,12 +307,15 @@ export function installClientDiagnostics(): void {
   heartbeatTimer = window.setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     enqueue('INFO', 'WEBUI_HEARTBEAT', {
+      pageInstanceId,
       visibility: document.visibilityState,
       deliveredBatches,
       failedBatches,
       queued: queue.length,
       droppedRecords,
       consecutiveFailures,
+      lastOperation,
+      activeOps: [...activeOperations.keys()],
     });
   }, HEARTBEAT_INTERVAL_MS);
 

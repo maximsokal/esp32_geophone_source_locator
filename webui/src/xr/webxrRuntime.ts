@@ -48,8 +48,8 @@ import { optionalMonocularPrior } from './monocularPriorRuntime';
 import { webXrLocalFloorToProject } from './scanViewportScene';
 import { OperatorEdgeStore, type OperatorEdge } from './operatorEdges';
 import {
+  ContinuousRollTracker,
   projectProjectPointToNormalized as projectProjectPointToScreen,
-  viewRollRadians,
   type NormalizedProjection,
 } from './projectionMath';
 import {
@@ -405,7 +405,7 @@ export class WebXrRuntime{
   private readonly frameFaultCounts=new Map<string,number>();private readonly loggedFrameFaults=new Set<string>();private frameFaultedGeneration:number|null=null;private fatalFrameTeardown=false;
   private contextCanvas:EventTarget|null=null;private contextLostListener:((event:Event)=>void)|null=null;private contextRestoredListener:(()=>void)|null=null;
   private finalSnapshot:ScanPointCloudSnapshot|null=null;
-  private depthGateBlocked=false;private explicitStopRequested=false;private evidenceFrozen=false;private evidenceEpoch=0;private frozenVisualEvidenceFrames=0;private scanPaused=false;private originResetPaused=false;private referenceSpaceResetCleanup:(()=>void)|null=null;private frameCount=0;private lastUiUpdateMs=0;
+  private depthGateBlocked=false;private explicitStopRequested=false;private evidenceFrozen=false;private evidenceEpoch=0;private frozenVisualEvidenceFrames=0;private scanPaused=false;private originResetPaused=false;private spatialSuspicionPaused=false;private referenceSpaceResetCleanup:(()=>void)|null=null;private frameCount=0;private lastUiUpdateMs=0;
   private spatialEpoch = 0;
   private spatialInterruption: SpatialInterruption | null = null;
   private hasTrustedPose = false;
@@ -442,7 +442,7 @@ export class WebXrRuntime{
   private readonly meshCadence=new AdaptiveCadence(LIVE_MESH_CADENCE);private readonly coverageCadence=new AdaptiveCadence(COVERAGE_CADENCE);private readonly tagCadence=new AdaptiveCadence(TAG_CADENCE);
   private coverageWorkerMs=0;
   private readonly performanceProfiler=new XrPerformanceProfiler();private readonly latestProjectionMatrix=new Float32Array(16);
-  private readonly latestWorldFromView=new Float32Array(16);private hasLatestProjection=false;
+  private readonly latestWorldFromView=new Float32Array(16);private readonly rollTracker=new ContinuousRollTracker();private hasLatestProjection=false;
 
   attach():void{
     if(this.disposed||this.attached)return;
@@ -518,6 +518,12 @@ export class WebXrRuntime{
   getRecoveryAnchorOffset():Float32Array|null{return this.recoveryAnchorOffset;}
 
   /** The prior snapshot is archived before intake opens. Only the current quarantine epoch can commit. */
+  setSpatialSuspicion(paused: boolean): void {
+    if (this.spatialSuspicionPaused === paused) return;
+    this.spatialSuspicionPaused = paused;
+    this.publish({ scanPaused: this.scanPaused || this.originResetPaused || this.spatialSuspicionPaused });
+  }
+
   async resumeSpatialCapture(epoch:number,rawFromScan:Float32Array|null,
     archive:(snapshot:ScanPointCloudSnapshot,epoch:number,reason:SpatialInterruption)=>Promise<void>):Promise<boolean>{
     const session=this.session,reference=this.referenceSpace,reason=this.spatialInterruption;
@@ -553,6 +559,7 @@ export class WebXrRuntime{
         this.spatialEpoch++;
         this.spatialInterruption=null;
         this.originResetPaused=false;
+        this.spatialSuspicionPaused=false;
         this.keyframeSelector.reset(true);
         this.pointCloud.resumeSpatialEpoch();
       }
@@ -602,10 +609,10 @@ export class WebXrRuntime{
   getManualControlPoints():readonly ManualControlPoint[]{return this.manualPoints.snapshot();}
   getOperatorEdges():readonly OperatorEdge[]{return this.operatorEdges.snapshot();}
   projectProjectPointToNormalized(point:ProjectPoint):NormalizedProjection|null{return this.hasLatestProjection?projectProjectPointToScreen(point,this.latestProjectionMatrix,this.latestWorldFromView):null;}
-  getViewRollRadians():number{return this.hasLatestProjection?viewRollRadians(this.latestWorldFromView):0;}
+  getViewRollRadians():number{return this.hasLatestProjection?this.rollTracker.getRollRadians():0;}
 
   addSuggestedManualPoint(position:ProjectPoint):{point:ManualControlPoint;created:boolean;snapped:boolean}|null{
-    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialInterruption!==null)return null;
+    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialSuspicionPaused||this.spatialInterruption!==null)return null;
     try{
       const stored=this.manualPoints.addOrSnap(position);this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.publish({manualPointCount:this.manualPoints.size,manualPointError:null,manualPointErrorKey:null});return stored;
     }catch(error){
@@ -614,7 +621,7 @@ export class WebXrRuntime{
     }
   }
   addOperatorEdge(start:ProjectPoint,end:ProjectPoint,confidence=1):OperatorEdge|null{
-    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialInterruption!==null)return null;const stored=this.operatorEdges.add(start,end,confidence);
+    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialSuspicionPaused||this.spatialInterruption!==null)return null;const stored=this.operatorEdges.add(start,end,confidence);
     if(stored!==null)this.publish({manualEdgeCount:this.operatorEdges.size,manualPointError:null,manualPointErrorKey:null});
     else if(this.operatorEdges.lastAddRejectionReason==='capacity')this.publish({manualPointError:null,manualPointErrorKey:'xr.manual.edge_capacity_reached'});
     return stored;
@@ -622,14 +629,14 @@ export class WebXrRuntime{
 
   /** Robust manual placement only. No screen coordinate is ever converted from one raw depth texel. */
   async queueManualPointAtNormalized(u:number,v:number,pointId:number|null=null):Promise<ManualControlPoint|null>{
-    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialInterruption!==null){this.publish({manualPointError:'Manual point can only be placed during an active AR scan.',manualPointErrorKey:null});return null;}
+    if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialSuspicionPaused||this.spatialInterruption!==null){this.publish({manualPointError:'Manual point can only be placed during an active AR scan.',manualPointErrorKey:null});return null;}
     const generation = this.lifecycleGeneration;
     const epoch = this.spatialEpoch;
     const session = this.session;
     const projection = this.hasLatestProjection ? this.latestProjectionMatrix.slice() : null;
     const worldFromView = this.latestWorldFromView.slice();
     const isCurrent = () => session === this.session && generation === this.lifecycleGeneration && epoch === this.spatialEpoch &&
-      this.state.phase === 'running' && !this.evidenceFrozen && !this.originResetPaused && this.spatialInterruption === null;
+      this.state.phase === 'running' && !this.evidenceFrozen && !this.originResetPaused && !this.spatialSuspicionPaused && this.spatialInterruption === null;
     try{
       const snapshot = await this.pointCloud.manualPlacementSnapshot();
       if (!isCurrent()) return null;
@@ -747,6 +754,7 @@ export class WebXrRuntime{
 
   quarantineSpatialVeto(): void {
     if (this.session === null) return;
+    this.spatialSuspicionPaused = false;
     this.recordFrameFault('spatial-integrity','Inconsistent spatial evidence. Capture quarantined.');
     this.blockSpatialEvidence('spatial-veto');
   }
@@ -867,7 +875,7 @@ export class WebXrRuntime{
     this.recoveryTracking=false;this.recoveryBusy=false;this.independentFragment=false;this.recoveryAnchorOffset=null;
     this.spatialEpoch += 1;this.spatialInterruption=null;this.hasTrustedPose=false;this.poseTrace=new XrPoseTrace();
     this.finalSnapshot=null;this.evidenceEpoch+=1;this.evidenceFrozen=false;this.frozenVisualEvidenceFrames=0;this.frameFaultCounts.clear();this.loggedFrameFaults.clear();this.frameFaultedGeneration=null;this.pointCloud.reset();this.keyframeSelector.reset();this.manualPoints.reset();this.operatorEdges.reset();this.performanceProfiler.reset();this.meshCadence.reset();this.coverageCadence.reset();this.tagCadence.reset();this.coverageWorkerMs=0;resetXrGuidanceRegistry();resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();
-    this.hasLatestProjection=false;this.explicitStopRequested=false;this.scanPaused=false;this.originResetPaused=false;this.depthSensingPausedByApp=false;this.frameCount=0;this.lastUiUpdateMs=0;this.fusionLostFrames=0;
+    this.hasLatestProjection=false;this.rollTracker.reset();this.explicitStopRequested=false;this.scanPaused=false;this.originResetPaused=false;this.spatialSuspicionPaused=false;this.depthSensingPausedByApp=false;this.frameCount=0;this.lastUiUpdateMs=0;this.fusionLostFrames=0;
     this.lastCoverageGpuUploadMs=Number.NEGATIVE_INFINITY;this.lastLightEstimateMs=Number.NEGATIVE_INFINITY;this.lastClientTelemetryMs=Number.NEGATIVE_INFINITY;
     this.lastAcceptedDepthMs=Number.NEGATIVE_INFINITY;this.lastRgbPose=null;this.lastRgbCaptureMs=Number.NEGATIVE_INFINITY;this.lastVisualEvidenceMs=Number.NEGATIVE_INFINITY;this.lastPlaneGuidanceMs=Number.NEGATIVE_INFINITY;this.depthFrameCount=0;this.sampledDepthFrames=0;this.pointCloudVersion=0;
     this.depthWidth=null;this.depthHeight=null;this.depthFailureReported=false;this.depthReadyLogged=false;this.depthEnabled=false;this.motionRejectedFrames=0;this.motionState=null;
@@ -880,7 +888,7 @@ export class WebXrRuntime{
   private cleanupRuntime():void{
     this.poseTrace.flush();
     this.anchorFrame.dispose();
-    this.lifecycleGeneration+=1;this.detachSessionListeners(this.session);this.unwatchReferenceSpaceReset();this.originResetPaused=false;
+    this.lifecycleGeneration+=1;this.detachSessionListeners(this.session);this.unwatchReferenceSpaceReset();this.originResetPaused=false;this.spatialSuspicionPaused=false;
     if(this.session!==null&&this.rafHandle!==null){try{this.session.cancelAnimationFrame?.(this.rafHandle);}catch{/* session ended */}}this.rafHandle=null;
     this.detachWebGlContextHandlers();try{document.documentElement.classList.remove('xr-session-active','xr-passthrough-active');}catch{/* document is already tearing down */}
     try{this.coverageRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.coverageRenderer=null;
@@ -957,12 +965,14 @@ export class WebXrRuntime{
   /** Finish: no more frames, the accepted ones are finished (bounded), then the snapshot of the worker-owned state; null when that could not be had. */
   private async takeFinalSnapshot():Promise<ScanPointCloudSnapshot|null>{
     const epoch = this.evidenceEpoch;
+    clientDiagnostics.beginOperation('xr_finish_drain', { epoch });
     try{
       const result=await this.pointCloud.finish(this.depthFrameCount,this.sampledDepthFrames);
-      if (epoch !== this.evidenceEpoch) return null;
+      if (epoch !== this.evidenceEpoch) { clientDiagnostics.endOperation('xr_finish_drain', 'CANCELLED', { epoch }); return null; }
       clientDiagnostics.info('XR_FUSION_FINISH_DRAIN',{drained:result.drained,outstandingFrames:result.outstandingFrames,outstandingKeyframes:result.outstandingKeyframes,mode:this.pointCloud.mode,droppedKeyframes:this.pointCloud.client.counters.droppedKeyframes,droppedOptional:this.pointCloud.client.counters.droppedOptional});
+      clientDiagnostics.endOperation('xr_finish_drain', 'COMPLETE', { stablePoints: result.snapshot.pointCount });
       return this.withAnnotations(result.snapshot);
-    }catch(error){clientDiagnostics.error('XR_FUSION_FINISH_FAILED',errorText(error));return null;}
+    }catch(error){clientDiagnostics.endOperation('xr_finish_drain', 'FAILED', { error: errorText(error) });clientDiagnostics.error('XR_FUSION_FINISH_FAILED',errorText(error));return null;}
   }
   async takeCheckpointSnapshot():Promise<ScanPointCloudSnapshot|null>{
     const epoch=this.evidenceEpoch;
@@ -1288,7 +1298,7 @@ export class WebXrRuntime{
   }
 
   private captureDepth(time:number,frame:XrFrameLike,pose:XrViewerPoseLike,trace?:XrPoseTraceFrame):void{
-    if(this.depthGateBlocked||this.scanPaused||this.originResetPaused||this.spatialInterruption!==null||!this.depthEnabled||pose.views.length===0)return;
+    if(this.depthGateBlocked||this.scanPaused||this.originResetPaused||this.spatialSuspicionPaused||this.spatialInterruption!==null||!this.depthEnabled||pose.views.length===0)return;
     if(typeof frame.getDepthInformation!=='function'){if(!this.depthFailureReported){this.depthFailureReported=true;this.publish({depthError:'XRFrame.getDepthInformation() is unavailable.'});}return;}
     const view=pose.views[0];
     try{
@@ -1366,7 +1376,7 @@ export class WebXrRuntime{
       this.syncDepthSensingPauseInsideFrame();
       const pose=poseValid&&!this.evidenceFrozen&&this.spatialInterruption===null?reportedPose:null;
       faultClass='xr-frame-body';
-      if(pose!==null&&scanSpace!==null&&!this.scanPaused){this.captureNativePlaneGuidance(time,frame,scanSpace);const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
+      if(pose!==null&&scanSpace!==null&&!this.scanPaused){this.captureNativePlaneGuidance(time,frame,scanSpace);const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;this.rollTracker.update(this.latestWorldFromView);setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
         const tagStarted=performance.now();const tagRead=this.captureTagGuidance(time,view);const rgbStarted=performance.now();this.captureRgbGuidance(time,view,tagRead);
         this.performanceProfiler.record('tagCapture',rgbStarted-tagStarted);this.performanceProfiler.record('rgbCapture',performance.now()-rgbStarted);}
       this.frameCount+=1;this.updateLightEstimate(time,frame);
@@ -1390,7 +1400,7 @@ export class WebXrRuntime{
       this.logFusionStats();this.performanceProfiler.record('frameWork',performance.now()-frameWorkStarted);this.reportClientTelemetry(time);
       if(time-this.lastUiUpdateMs>=100||this.frameCount<=1){
         this.lastUiUpdateMs=time;
-        const commonPatch={fusionCatchingUp:this.pointCloud.catchingUp,frameCount:this.frameCount,scanPaused:this.scanPaused||this.originResetPaused,originReset:this.originResetPaused,wakeLockActive:this.wakeLock!==null&&!this.wakeLock.released,depthWidth:this.depthWidth,depthHeight:this.depthHeight,depthFrameCount:this.depthFrameCount,sampledDepthFrames:this.sampledDepthFrames,pointCount:this.pointCloud.promotedCount,retainedPointCount:this.pointCloud.pointCount,pointCloudVersion:this.pointCloudVersion,keyframeCount:this.pointCloud.keyframeCount,polishFrameCount:this.pointCloud.polishFrameCount,motionRejectedFrames:this.motionRejectedFrames,motionState:this.scanPaused?'paused' as const:this.motionState,motionQuality:this.motionQuality,linearSpeedMetersPerSecond:this.linearSpeedMetersPerSecond,angularSpeedRadiansPerSecond:this.angularSpeedRadiansPerSecond,linearAccelerationMetersPerSecond2:this.linearAccelerationMetersPerSecond2,coverageGuideActive:this.coverageGuideActive,coverageGuideRenderPoints:this.coverageGuideRenderPoints,coverageVisibleCells:this.coverageVisibleCells,coverageReadyCells:this.coverageReadyCells,coverageTotalCells:this.coverageTotalCells,coverageTargetIndependentViews:this.coverageTargetIndependentViews,coverageAverageConfidence:this.coverageAverageConfidence,coverageWeakPoints:this.coverageWeakPoints,coverageImprovingPoints:this.coverageImprovingPoints,coverageStablePoints:this.coverageStablePoints,coverageGuideError:this.coverageGuideError,manualPointCount:this.manualPoints.size,manualEdgeCount:this.operatorEdges.size,performance:this.performanceProfiler.snapshot(),lightingEstimateAvailable:this.lightingEstimateAvailable,primaryLightIntensity:this.primaryLightIntensity,rgbGuidanceAvailable:this.rgbGuidanceAvailable,rgbGuidanceWidth:this.rgbGuidanceWidth,rgbGuidanceHeight:this.rgbGuidanceHeight,visualEvidenceFrames:getVisualEvidenceFrameCount(),monocularPriorStatus:optionalMonocularPrior.status};
+        const commonPatch={fusionCatchingUp:this.pointCloud.catchingUp,frameCount:this.frameCount,scanPaused:this.scanPaused||this.originResetPaused||this.spatialSuspicionPaused,originReset:this.originResetPaused,wakeLockActive:this.wakeLock!==null&&!this.wakeLock.released,depthWidth:this.depthWidth,depthHeight:this.depthHeight,depthFrameCount:this.depthFrameCount,sampledDepthFrames:this.sampledDepthFrames,pointCount:this.pointCloud.promotedCount,retainedPointCount:this.pointCloud.pointCount,pointCloudVersion:this.pointCloudVersion,keyframeCount:this.pointCloud.keyframeCount,polishFrameCount:this.pointCloud.polishFrameCount,motionRejectedFrames:this.motionRejectedFrames,motionState:this.scanPaused?'paused' as const:this.motionState,motionQuality:this.motionQuality,linearSpeedMetersPerSecond:this.linearSpeedMetersPerSecond,angularSpeedRadiansPerSecond:this.angularSpeedRadiansPerSecond,linearAccelerationMetersPerSecond2:this.linearAccelerationMetersPerSecond2,coverageGuideActive:this.coverageGuideActive,coverageGuideRenderPoints:this.coverageGuideRenderPoints,coverageVisibleCells:this.coverageVisibleCells,coverageReadyCells:this.coverageReadyCells,coverageTotalCells:this.coverageTotalCells,coverageTargetIndependentViews:this.coverageTargetIndependentViews,coverageAverageConfidence:this.coverageAverageConfidence,coverageWeakPoints:this.coverageWeakPoints,coverageImprovingPoints:this.coverageImprovingPoints,coverageStablePoints:this.coverageStablePoints,coverageGuideError:this.coverageGuideError,manualPointCount:this.manualPoints.size,manualEdgeCount:this.operatorEdges.size,performance:this.performanceProfiler.snapshot(),lightingEstimateAvailable:this.lightingEstimateAvailable,primaryLightIntensity:this.primaryLightIntensity,rgbGuidanceAvailable:this.rgbGuidanceAvailable,rgbGuidanceWidth:this.rgbGuidanceWidth,rgbGuidanceHeight:this.rgbGuidanceHeight,visualEvidenceFrames:getVisualEvidenceFrameCount(),monocularPriorStatus:optionalMonocularPrior.status};
         if(pose===null||this.spatialInterruption!==null)this.publish({...commonPatch,
           ...(this.spatialInterruption===null?{}:{scanPaused:true,motionState:'paused' as const}),tracking:false,pose:null});
         else{const{position,orientation}=pose.transform;this.publish({...commonPatch,tracking:true,pose:{position:[position.x,position.y,position.z],orientation:[orientation.x,orientation.y,orientation.z,orientation.w],views:pose.views.length}});}

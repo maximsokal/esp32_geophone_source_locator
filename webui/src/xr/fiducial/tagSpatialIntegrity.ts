@@ -6,6 +6,9 @@ const AGREEMENT_M = TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM / 1000;
 // A repeated pose can carry the same bias. Its measured spread is not a
 // calibration, so allow at least the 3 mm perturbation in the review fixture.
 const POSITION_UNCERTAINTY_FLOOR_M = 0.003;
+/** Maximum age / pairwise skew (ms) for witness centres to be treated as synchronous. */
+export const WITNESS_SYNCHRONY_MS = 1000;
+const CORROBORATION_MIN_ROUNDS = 2;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -29,12 +32,20 @@ interface RotationWitness {
   uncertaintyM: readonly [number, number];
 }
 
-interface SpatialVetoEvidence {
+export interface SpatialVetoEvidence {
   kind: 'translation' | 'rotation';
   witnesses: readonly { tagId: number; ageMs: number; baseline: Centre; centre: Centre }[];
   triangleHeightsM: readonly [number, number];
   sides: readonly { tagIds: readonly [number, number]; beforeM: number; afterM: number }[];
   rotation?: RotationWitness;
+}
+
+export type SpatialShiftStatus = 'none' | 'suspected' | 'confirmed' | 'cleared';
+
+export interface SpatialShiftEvaluation {
+  status: SpatialShiftStatus;
+  shift: { tagId: number; displacement: Vec3 }[] | null;
+  evidence: SpatialVetoEvidence | null;
 }
 
 /** The turn of any corresponding vector is a lower bound on the rigid turn.
@@ -100,6 +111,26 @@ interface TagTrack {
 /** Each tag gets a fixed reference from separate, agreeing captures. Adjacent shifts cannot move that reference. */
 export class TagSpatialIntegrity {
   private readonly tags = new Map<number, TagTrack>();
+  private suspicion: {
+    startedAtMs: number;
+    lastWitnessMs: Map<number, number>;
+    corroborations: number;
+  } | null = null;
+
+  /** Reset all witness state and baselines (e.g. after verified spatial recovery). */
+  rebase(): void {
+    this.tags.clear();
+    this.suspicion = null;
+  }
+
+  /** Clear active suspicion without discarding valid baselines. */
+  clearSuspicion(): void {
+    this.suspicion = null;
+  }
+
+  isSuspected(): boolean {
+    return this.suspicion !== null;
+  }
 
   observe(observation: TagObservation): TagObservationVector3 | undefined {
     const { tagId, capturedAtMs, positionScan } = observation;
@@ -192,5 +223,83 @@ export class TagSpatialIntegrity {
       }
     }
     return null;
+  }
+
+  /**
+   * Evidence-based suspicion -> corroboration -> confirmation/clearance state machine.
+   * An isolated noisy or asynchronous triangle triggers temporary 'suspected' isolation
+   * rather than an immediate irreversible veto.
+   */
+  evaluateSpatialShift(
+    atMs: number,
+    onConfirmed?: (shift: { tagId: number; displacement: Vec3 }[], evidence: SpatialVetoEvidence) => void,
+    onSuspected?: (shift: { tagId: number; displacement: Vec3 }[], evidence: SpatialVetoEvidence) => void,
+  ): SpatialShiftEvaluation {
+    let evidence: SpatialVetoEvidence | null = null;
+    const shift = this.commonShift(atMs, (_s, ev) => { evidence = ev; });
+
+    if (shift === null || evidence === null) {
+      if (this.suspicion !== null) {
+        // Clear suspicion once fresh observations arrive that do not trigger a shift.
+        const freshConsistent = [...this.suspicion.lastWitnessMs.entries()].some(([tagId, prevMs]) => {
+          const track = this.tags.get(tagId);
+          return track !== undefined && track.centre !== null && track.lastMs > prevMs &&
+            atMs - track.lastMs <= WITNESS_SYNCHRONY_MS;
+        });
+        if (freshConsistent) {
+          this.suspicion = null;
+          return { status: 'cleared', shift: null, evidence: null };
+        }
+        return { status: 'suspected', shift: null, evidence: null };
+      }
+      return { status: 'none', shift: null, evidence: null };
+    }
+
+    const ev = evidence as SpatialVetoEvidence;
+    const maxAgeMs = Math.max(...ev.witnesses.map(w => w.ageMs));
+    const captureTimes = ev.witnesses.map(w => w.centre.lastCaptureMs);
+    const ageSpreadMs = Math.max(...captureTimes) - Math.min(...captureTimes);
+    const isSynchronous = maxAgeMs <= WITNESS_SYNCHRONY_MS && ageSpreadMs <= WITNESS_SYNCHRONY_MS;
+
+    if (this.suspicion === null) {
+      // A synchronous rigid translation > RELOCK_ADOPT_MAX_SHIFT_MM across 3 fresh witnesses
+      // is already corroborated by 2+ independent samples per tag; confirm immediately.
+      if (isSynchronous && ev.kind === 'translation') {
+        onConfirmed?.(shift, ev);
+        return { status: 'confirmed', shift, evidence: ev };
+      }
+      this.suspicion = {
+        startedAtMs: atMs,
+        lastWitnessMs: new Map(ev.witnesses.map(w => [w.tagId, w.centre.lastCaptureMs])),
+        corroborations: 0,
+      };
+      onSuspected?.(shift, ev);
+      return { status: 'suspected', shift, evidence: ev };
+    }
+
+    // Count how many witness tags received fresh observations after suspicion began.
+    let updatedWitnesses = 0;
+    for (const w of ev.witnesses) {
+      const prevMs = this.suspicion.lastWitnessMs.get(w.tagId) ?? -Infinity;
+      if (w.centre.lastCaptureMs > prevMs) {
+        updatedWitnesses += 1;
+        this.suspicion.lastWitnessMs.set(w.tagId, w.centre.lastCaptureMs);
+      }
+    }
+
+    if (updatedWitnesses >= 2 || (updatedWitnesses >= 1 && isSynchronous)) {
+      this.suspicion.corroborations += 1;
+    }
+
+    // Asynchronous / stale witnesses must be refreshed into a synchronous or multi-round corroborated
+    // observation before confirming a spatial veto.
+    const requiredCorroborations = isSynchronous ? 1 : CORROBORATION_MIN_ROUNDS;
+    if (this.suspicion.corroborations >= requiredCorroborations && (isSynchronous || updatedWitnesses >= 2)) {
+      this.suspicion = null;
+      onConfirmed?.(shift, ev);
+      return { status: 'confirmed', shift, evidence: ev };
+    }
+
+    return { status: 'suspected', shift, evidence: ev };
   }
 }

@@ -157,11 +157,13 @@ export class LiveTagTracker {
     state.poseCount += 1;
   }
 
-  /** Marks tags that have not decoded for `staleMs` as LOST; returns their ids when newly lost. */
+  /** Marks tags that have not decoded for `staleMs` (or 500 ms for unanchored 2D detections) as LOST; returns their ids when newly lost. */
   tick(nowMs: number): number[] {
     const lost: number[] = [];
+    const max2dStaleMs = Math.min(this.options.staleMs, 500);
     for (const state of this.tags.values()) {
-      if (state.status !== 'LOST' && nowMs - state.lastSeenMs > this.options.staleMs) { state.status = 'LOST'; lost.push(state.tagId); }
+      const limit = state.cornersWorld === null ? max2dStaleMs : this.options.staleMs;
+      if (state.status !== 'LOST' && nowMs - state.lastSeenMs > limit) { state.status = 'LOST'; lost.push(state.tagId); }
     }
     return lost;
   }
@@ -193,7 +195,7 @@ export function liveTagOverlayQuads(states: readonly LiveTagState[], project: Pr
     if (state.cornersWorld !== null) {
       const projected = state.cornersWorld.map((corner) => project(xrToProject(corner)));
       if (projected.every((p) => p !== null)) points = projected.map((p) => [p!.u, p!.v] as [number, number]);
-    } else {
+    } else if (state.status !== 'LOST') {
       points = state.corners2d.map(([u, v]) => [u, v] as [number, number]);
     }
     if (points === null) continue;

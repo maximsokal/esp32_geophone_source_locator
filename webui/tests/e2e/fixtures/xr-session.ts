@@ -11,6 +11,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let session = null;
     let requests = 0;
     let dy = 0;
+    let roll = 0;
     let tracking = 'tracked';
     const reference = Object.assign(new EventTarget(), {
       getOffsetReferenceSpace: transform => ({ offset: transform.position }),
@@ -86,14 +87,17 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         },
         depthCounters: () => ({ depthReads, depthSubmissions }),
         setTrackingOffset: (meters) => { dy = meters; },
+        setRollRadians: (rad) => { roll = rad; },
         setTracking: (state) => { tracking = state; },
         resetReference: () => reference.dispatchEvent(new Event('reset')),
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;
           const x = tags === null ? index * 0.025 : (20 - Math.abs(index % 40 - 20)) * 0.025;
-          const matrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,dy,0,1]);
+          const c = Math.cos(roll);
+          const s = Math.sin(roll);
+          const matrix = new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,x,dy,0,1]);
           const position = { x, y: dy, z: 0 };
-          const orientation = { x: 0, y: 0, z: 0, w: 1 };
+          const orientation = { x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) };
           const projectionMatrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,-1.002,-1,0,0,-0.2002,0]);
           const transform = { matrix, position, orientation };
           const view = { projectionMatrix, transform, camera: tags === null ? undefined : { width: 1024, height: 1024 } };
