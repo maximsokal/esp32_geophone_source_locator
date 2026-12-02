@@ -1,0 +1,83 @@
+{
+  "stage": "5.5.17.4.5.5",
+  "status": "partial_clamp_and_angled_route_candidate_not_release",
+  "sourceArchive": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "cadquery": "2.8.0",
+  "clamp": {
+    "oldExtensionMm": 2.3,
+    "newExtensionMm": 0.4,
+    "guideProjectionMm": 3.5,
+    "oldFastenerZmm": 13.1,
+    "newFastenerZmm": 14.45,
+    "priorConflicts": 48,
+    "deltaStaticChecks": 14712,
+    "deltaStaticHits": 0,
+    "clampWireChecks": 36,
+    "hits": 0,
+    "unchangedCaseRetention": true,
+    "downstreamOuterRoutesComplete": 0
+  },
+  "xiao": {
+    "candidateCompleteRoutes": 1,
+    "route": "JX1:2",
+    "newLengthMm": 50.6547026606585,
+    "angleToBoardPlaneDeg": 30,
+    "bendRadiusMm": 3,
+    "bareLengthMm": 0.8,
+    "contactAreaMm2": 0.1608495438637978,
+    "staticChecks": 2510,
+    "staticHits": 0,
+    "retainedWireGapLowerBoundMm": 0.23349979999999704,
+    "retainedWireGapChecks": 108,
+    "otherApproachCandidates": 11,
+    "otherApproachStaticChecks": 27478,
+    "otherApproachStaticHits": 0,
+    "otherApproachClearanceStatus": "incomplete",
+    "physicalContinuityQualified": false
+  },
+  "roundtrip": {
+    "solids": 140,
+    "individualPropertyMatches": 140,
+    "changedBoundarySampleMatches": 20,
+    "wireAggregateVolumeErrorMm3": 0.000017552827443978458,
+    "models": [
+      {
+        "kind": "wires",
+        "gitBlob": "dec22afa7592274f11c5d0b9c9525ff9459ac6ca",
+        "solids": 68
+      },
+      {
+        "kind": "sockets",
+        "gitBlob": "82f145ea46b4abde766fe95738faa10635bcd817",
+        "solids": 24
+      },
+      {
+        "kind": "hardware",
+        "gitBlob": "fd82caa1314bdb67ab6ac762e0383447f848e8be",
+        "solids": 48
+      }
+    ]
+  },
+  "preview": {
+    "versions": [
+      "REMOTE V11",
+      "MAIN + four REMOTE V10"
+    ],
+    "models": [
+      54,
+      278
+    ],
+    "uuidCounts": [
+      110,
+      830
+    ],
+    "status": "partial_not_release"
+  },
+  "tests": {
+    "passed": 6,
+    "failed": 0,
+    "seconds": 2.174
+  },
+  "fullAssemblyVerified": false,
+  "qualifiedFullWires": 0
+}
