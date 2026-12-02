@@ -14,7 +14,7 @@ import {
 import type { ViewCommand } from '../../components/SceneViewport';
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
 import { clientDiagnostics } from '../../data/clientDiagnostics';
-import { loadLazyI18nCatalog, useT } from '../../i18n';
+import { ensureLazyI18nCatalog, useLazyI18n, useT } from '../../i18n';
 import {
   ScanDecodeClient,
   ScanDecodeCancelledError,
@@ -31,7 +31,7 @@ import { ScanRepresentationSelect, type ScanRepresentation } from '../../compone
 import { Esp32VoxelLoadStatus } from '../../components/Esp32VoxelLoadStatus';
 
 const ScanPointCloudViewport = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('../../components/ScanPointCloudViewport')])
+  Promise.all([ensureLazyI18nCatalog(), import('../../components/ScanPointCloudViewport')])
     .then(([, module]) => ({ default: module.ScanPointCloudViewport })));
 
 const VIEW: ViewCommand = { preset: 'perspective', sequence: 0 };
@@ -125,6 +125,7 @@ async function loadCompanions(
  */
 export default function WorkflowScanView({ objectId, sessionId, finished }: Props) {
   const t = useT();
+  useLazyI18n();
   const [state, setState] = useState<State>({ phase: 'loading' });
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const effectiveSession = sessionId !== null && sessionId !== '' ? sessionId : STAGING_SESSION_ID;

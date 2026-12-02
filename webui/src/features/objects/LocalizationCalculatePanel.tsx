@@ -28,7 +28,7 @@ import type {
   LocalizationRunTerminalStatus,
   LocalizationPickStatus,
 } from '../../api/deviceApi';
-import { formatErrorText, TranslatedError, useLocale, useT, translate, type I18nLocale, type I18nKey } from '../../i18n';
+import { formatErrorText, TranslatedError, useLazyI18n, useLocale, useT, translate, type I18nLocale, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber } from '../../i18n/format';
 
 interface Props {
@@ -350,6 +350,7 @@ function latestPickRecord(picks: LocalizationPickRecord[]): LocalizationPickReco
 export default function LocalizationCalculatePanel({ objectId, sessionId, busy, onClose }: Props) {
   const { locale } = useLocale();
   const t = useT();
+  useLazyI18n();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const formTouched = useRef(false);
   const [error, setError] = useState<unknown | null>(null);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -114,6 +114,9 @@ afterEach(() => {
   }
 });
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('nRF log panel', () => {
   it('queues a scan for the selected remote and shows its request ID', async () => {
     const view = await mount();

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -234,6 +234,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
   it('reports draft storage errors and keeps the rejected extension available in the current tab', async () => {
     h.draftStorageFails=true;

@@ -14,7 +14,7 @@ import { capturePhoneLabBytes } from '../xr/phoneLabCapture';
 import { ContinuationClient } from '../xr/continuationClient';
 import type { ScanLaunch } from '../xr/scanLaunch';
 import type { XrSessionLike } from '../xr/webxrRuntime';
-import { formatErrorText, translate, useLocale, useT } from '../i18n';
+import { formatErrorText, translate, useLazyI18n, useLocale, useT } from '../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../i18n/format';
 import {
   fetchLocalizationRuns,
@@ -207,7 +207,7 @@ export function XrRuntimePanel({
   onTagAnchors,
   onScanLaunchAborted,
 }:XrRuntimePanelProps){
-  const {locale}=useLocale();const t=useT();
+  const {locale}=useLocale();const t=useT();useLazyI18n();
   const [phoneLab] = useState(() =>
     typeof document !== 'undefined' &&
     document.querySelector?.('meta[name="geolocator-phone-lab"]') != null

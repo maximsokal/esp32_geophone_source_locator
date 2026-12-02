@@ -7,7 +7,6 @@ export default defineConfig({
   test: {
     // The DOM suite and browser drivers each have a dedicated runner.
     exclude: [...configDefaults.exclude, 'tests/components/**', 'tests/**/*.spec.ts', 'tests/visual-tools.test.mjs'],
-    setupFiles: ['./tests/setupI18n.ts'],
     /*
      * Near-limit scan fixtures, 100-cycle lifecycle soaks and Worker round trips
      * exceed the 5 s default when the whole suite runs on a loaded machine.

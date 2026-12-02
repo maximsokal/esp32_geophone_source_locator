@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -32,6 +32,9 @@ const BLANK: SWavePickFields = {
   ltaWindowSamples: '', staLtaTriggerRatio: '', minimumSnr: '',
 };
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('S-wave pick settings for PSAFUVS', () => {
   it('is off when every field is blank', () => {
     expect(sWavePickSettings(BLANK)).toEqual({ state: 'off' });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -56,6 +56,9 @@ const EXISTING_METHODS = [
   'suea_scan_voids', 'joint_fusion',
 ];
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('colours of the extended methods', () => {
   it('gives each its own stable colour, distinct from every existing method', () => {
     const colors = [...NEW_METHODS, ...EXISTING_METHODS].map((name, index) => methodColor(name, index));

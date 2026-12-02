@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -84,6 +84,9 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => { renderer?.unmount(); }); renderer = null; });
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('3D scan on the recording page', () => {
   it('before the recording exists it reads the staged scan, shows MAIN and the geophones where the tags put them, and promises the source', async () => {
     await mount({ sessionId: null, finished: false });

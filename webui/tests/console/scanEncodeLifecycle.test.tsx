@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -134,6 +134,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('App off-thread scan encoding lifecycle (MAX-392)', () => {
   it('returns while encoding is pending, shows the preparing status, and does not call the sync encoder or persistence', async () => {
     const renderer = await mount();

@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { staLtaThresholdIssue } from '../../src/features/objects/LocalizationCalculatePanel';
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('staLtaThresholdIssue (MAX-210)', () => {
   it('accepts a threshold below the LTA/STA bound', () => {
     expect(staLtaThresholdIssue(5, 50, 3.5)).toBeNull();

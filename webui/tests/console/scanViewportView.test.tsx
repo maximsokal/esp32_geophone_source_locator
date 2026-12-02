@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -75,6 +75,9 @@ function render(
 
 const MODES: ScanMode[] = ['quality', 'surface', 'search-volume', 'mesh'];
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('ScanPointCloudViewport', () => {
   it.each(MODES)('exposes the %s preset and its layer fingerprint', (mode) => {
     const view = scanViewForMode(mode);

@@ -35,80 +35,156 @@ export class TranslatedError extends Error {
   }
 }
 
-const englishCatalog: Partial<Record<I18nKey, string>> = { ...en };
-let englishLazyLoaded = false;
-let englishLazyPromise: Promise<void> | null = null;
-let ukrainianCatalog: Partial<Record<I18nKey, string>> | null = null;
-let ukrainianCatalogPromise: Promise<void> | null = null;
-let ukrainianLazyLoaded = false;
-let ukrainianLazyPromise: Promise<void> | null = null;
-const lazyCatalogListeners = new Set<() => void>();
+type PartialCatalog = Partial<Record<I18nKey, string>>;
 
-function notifyLazyCatalogListeners(): void {
-  for (const listener of lazyCatalogListeners) listener();
+type CatalogLoaders = {
+  enLazy: () => Promise<{ enLazy: Readonly<PartialCatalog> }>;
+  ukCore: () => Promise<{ uk: Readonly<PartialCatalog> }>;
+  ukLazy: () => Promise<{ ukLazy: Readonly<PartialCatalog> }>;
+};
+
+const defaultLoaders: CatalogLoaders = {
+  enLazy: () => import('./catalog.en.lazy.gen'),
+  ukCore: () => import('./catalog.uk.gen'),
+  ukLazy: () => import('./catalog.uk.lazy.gen'),
+};
+
+let activeLoaders: CatalogLoaders = defaultLoaders;
+
+const enCoreCatalog: Readonly<PartialCatalog> = en;
+let enLazyCatalog: PartialCatalog | null = null;
+let enLazyPromise: Promise<void> | null = null;
+let enLazyFailed = false;
+
+let ukCoreCatalog: PartialCatalog | null = null;
+let ukCorePromise: Promise<void> | null = null;
+let ukCoreFailed = false;
+
+let ukLazyCatalog: PartialCatalog | null = null;
+let ukLazyPromise: Promise<void> | null = null;
+let ukLazyFailed = false;
+
+let lazyCatalogRequested = false;
+let selectedLocaleSnapshot: I18nLocale = 'en';
+
+const catalogListeners = new Set<() => void>();
+
+function notifyCatalogListeners(): void {
+  for (const listener of catalogListeners) listener();
 }
 
-function loadUkrainianLazyCatalog(): Promise<void> {
-  if (ukrainianLazyLoaded) return Promise.resolve();
-  if (ukrainianLazyPromise === null) {
-    ukrainianLazyPromise = import('./catalog.uk.lazy.gen').then(({ ukLazy }) => {
-      if (ukrainianCatalog === null) {
-        ukrainianCatalog = { ...ukLazy };
-      } else {
-        Object.assign(ukrainianCatalog, ukLazy);
-      }
-      ukrainianLazyLoaded = true;
-      notifyLazyCatalogListeners();
+export function isCoreCatalogReady(locale: I18nLocale): boolean {
+  return locale === 'en' ? true : ukCoreCatalog !== null;
+}
+
+export function isLazyCatalogReady(locale: I18nLocale): boolean {
+  return locale === 'en' ? enLazyCatalog !== null : enLazyCatalog !== null && ukLazyCatalog !== null;
+}
+
+function loadEnglishLazyCatalog(): Promise<void> {
+  if (enLazyCatalog !== null) return Promise.resolve();
+  if (enLazyPromise === null) {
+    enLazyPromise = activeLoaders.enLazy().then(({ enLazy }) => {
+      enLazyCatalog = { ...enLazy };
+      enLazyFailed = false;
+      enLazyPromise = null;
+      notifyCatalogListeners();
     }).catch((error: unknown) => {
-      ukrainianLazyPromise = null;
+      enLazyPromise = null;
+      enLazyFailed = true;
+      notifyCatalogListeners();
       throw error;
     });
   }
-  return ukrainianLazyPromise;
+  return enLazyPromise;
+}
+
+function loadUkrainianCoreCatalog(): Promise<void> {
+  if (ukCoreCatalog !== null) return Promise.resolve();
+  if (ukCorePromise === null) {
+    ukCorePromise = activeLoaders.ukCore().then(({ uk }) => {
+      ukCoreCatalog = uk as PartialCatalog;
+      ukCoreFailed = false;
+      ukCorePromise = null;
+      notifyCatalogListeners();
+    }).catch((error: unknown) => {
+      ukCorePromise = null;
+      ukCoreFailed = true;
+      notifyCatalogListeners();
+      throw error;
+    });
+  }
+  return ukCorePromise;
+}
+
+function loadUkrainianLazyCatalog(): Promise<void> {
+  if (ukLazyCatalog !== null) return Promise.resolve();
+  if (ukLazyPromise === null) {
+    ukLazyPromise = activeLoaders.ukLazy().then(({ ukLazy }) => {
+      ukLazyCatalog = { ...ukLazy };
+      ukLazyFailed = false;
+      ukLazyPromise = null;
+      notifyCatalogListeners();
+    }).catch((error: unknown) => {
+      ukLazyPromise = null;
+      ukLazyFailed = true;
+      notifyCatalogListeners();
+      throw error;
+    });
+  }
+  return ukLazyPromise;
+}
+
+function shouldLoadUkrainianLazy(): boolean {
+  return selectedLocaleSnapshot === 'uk' || ukCoreCatalog !== null || ukCorePromise !== null;
 }
 
 export function loadLazyI18nCatalog(): Promise<void> {
-  const tasks: Promise<void>[] = [];
-  if (!englishLazyLoaded) {
-    if (englishLazyPromise === null) {
-      englishLazyPromise = import('./catalog.en.lazy.gen').then(({ enLazy }) => {
-        Object.assign(englishCatalog, enLazy);
-        englishLazyLoaded = true;
-        notifyLazyCatalogListeners();
-      }).catch((error: unknown) => {
-        englishLazyPromise = null;
-        throw error;
-      });
-    }
-    tasks.push(englishLazyPromise);
-  }
-  if ((ukrainianCatalog !== null || ukrainianCatalogPromise !== null) && !ukrainianLazyLoaded) {
+  lazyCatalogRequested = true;
+  const tasks: Promise<void>[] = [loadEnglishLazyCatalog()];
+  if (shouldLoadUkrainianLazy()) {
     tasks.push(loadUkrainianLazyCatalog());
   }
-  return tasks.length === 0 ? Promise.resolve() : Promise.all(tasks).then(() => undefined);
+  return Promise.all(tasks).then(() => undefined);
+}
+
+/**
+ * Non-rejecting lazy catalog loader for React.lazy wrappers and mount effects:
+ * awaits pending lazy catalog imports so components do not flash raw keys while
+ * network requests are in flight, without crashing ErrorBoundary-less Suspense
+ * trees or producing unhandled Promise rejections if a request fails.
+ */
+export function ensureLazyI18nCatalog(): Promise<void> {
+  lazyCatalogRequested = true;
+  const tasks: Promise<void>[] = [loadEnglishLazyCatalog().catch(() => undefined)];
+  if (shouldLoadUkrainianLazy()) {
+    tasks.push(loadUkrainianLazyCatalog().catch(() => undefined));
+  }
+  return Promise.all(tasks).then(() => undefined);
 }
 
 export function loadUkrainianCatalog(): Promise<void> {
-  const tasks: Promise<void>[] = [];
-  if (ukrainianCatalog === null) {
-    if (ukrainianCatalogPromise === null) {
-      ukrainianCatalogPromise = import('./catalog.uk.gen').then(({ uk }) => {
-        if (ukrainianCatalog === null) {
-          ukrainianCatalog = uk as Partial<Record<I18nKey, string>>;
-        } else {
-          Object.assign(ukrainianCatalog, uk);
-        }
-      }).catch((error: unknown) => {
-        ukrainianCatalogPromise = null;
-        throw error;
-      });
-    }
-    tasks.push(ukrainianCatalogPromise);
-  }
-  if ((englishLazyLoaded || englishLazyPromise !== null) && !ukrainianLazyLoaded) {
+  const tasks: Promise<void>[] = [loadUkrainianCoreCatalog()];
+  if (lazyCatalogRequested) {
     tasks.push(loadUkrainianLazyCatalog());
   }
-  return tasks.length === 0 ? Promise.resolve() : Promise.all(tasks).then(() => undefined);
+  return Promise.all(tasks).then(() => undefined);
+}
+
+export function __resetI18nForTests(customLoaders?: Partial<CatalogLoaders>): void {
+  activeLoaders = customLoaders === undefined ? defaultLoaders : { ...defaultLoaders, ...customLoaders };
+  enLazyCatalog = null;
+  enLazyPromise = null;
+  enLazyFailed = false;
+  ukCoreCatalog = null;
+  ukCorePromise = null;
+  ukCoreFailed = false;
+  ukLazyCatalog = null;
+  ukLazyPromise = null;
+  ukLazyFailed = false;
+  lazyCatalogRequested = false;
+  selectedLocaleSnapshot = 'en';
+  notifyCatalogListeners();
 }
 
 const STORAGE_KEY = 'geolocator.locale';
@@ -144,27 +220,52 @@ interface LocaleContextValue {
   selectedLocale: I18nLocale;
   localeLoading: boolean;
   localeLoadFailed: boolean;
+  coreCatalogReady: boolean;
+  lazyCatalogReady: boolean;
+  lazyCatalogLoadFailed: boolean;
   lazyVersion: number;
   setLocale: (locale: I18nLocale) => void;
 }
 
 const LocaleContext = createContext<LocaleContextValue>({
-  locale: 'en', selectedLocale: 'en', localeLoading: false, localeLoadFailed: false, lazyVersion: 0, setLocale: () => undefined,
+  locale: 'en',
+  selectedLocale: 'en',
+  localeLoading: false,
+  localeLoadFailed: false,
+  coreCatalogReady: true,
+  lazyCatalogReady: false,
+  lazyCatalogLoadFailed: false,
+  lazyVersion: 0,
+  setLocale: () => undefined,
 });
 
 export function LocaleProvider({ children, initialLocale }: { children?: ReactNode; initialLocale?: I18nLocale }) {
-  const [selectedLocale, setSelectedLocale] = useState<I18nLocale>(() => initialLocale ?? readSavedLocale());
+  const [selectedLocale, setSelectedLocale] = useState<I18nLocale>(() => {
+    const initial = initialLocale ?? readSavedLocale();
+    selectedLocaleSnapshot = initial;
+    return initial;
+  });
   const selectedLocaleRef = useRef(selectedLocale);
+  selectedLocaleRef.current = selectedLocale;
+  selectedLocaleSnapshot = selectedLocale;
+
   const [locale, setActiveLocale] = useState<I18nLocale>(() =>
-    selectedLocale === 'uk' && ukrainianCatalog !== null ? 'uk' : 'en');
-  const [localeLoading, setLocaleLoading] = useState(() => selectedLocale === 'uk' && ukrainianCatalog === null);
+    selectedLocale === 'uk' && ukCoreCatalog !== null ? 'uk' : 'en');
+  const [localeLoading, setLocaleLoading] = useState(() => selectedLocale === 'uk' && ukCoreCatalog === null);
   const [localeLoadFailed, setLocaleLoadFailed] = useState(false);
   const [lazyVersion, setLazyVersion] = useState(0);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
-    const listener = (): void => setLazyVersion((version) => version + 1);
-    lazyCatalogListeners.add(listener);
-    return () => { lazyCatalogListeners.delete(listener); };
+    const listener = (): void => {
+      setLazyVersion((version) => version + 1);
+      if (selectedLocaleRef.current === 'uk' && ukCoreCatalog !== null) {
+        setActiveLocale('uk');
+        setLocaleLoading(false);
+      }
+    };
+    catalogListeners.add(listener);
+    return () => { catalogListeners.delete(listener); };
   }, []);
 
   useEffect(() => {
@@ -172,55 +273,104 @@ export function LocaleProvider({ children, initialLocale }: { children?: ReactNo
   }, [selectedLocale]);
 
   useEffect(() => {
-    if (selectedLocaleRef.current !== selectedLocale || selectedLocale === 'en') return;
+    const seq = ++requestSeqRef.current;
+    if (selectedLocale === 'en') {
+      setActiveLocale('en');
+      setLocaleLoading(false);
+      if (lazyCatalogRequested && enLazyCatalog === null) {
+        void loadEnglishLazyCatalog().catch(() => undefined);
+      }
+      return;
+    }
 
-    if (ukrainianCatalog !== null) {
+    if (lazyCatalogRequested && ukLazyCatalog === null) {
+      void loadUkrainianLazyCatalog().catch(() => undefined);
+    }
+    if (lazyCatalogRequested && enLazyCatalog === null) {
+      void loadEnglishLazyCatalog().catch(() => undefined);
+    }
+
+    if (ukCoreCatalog !== null) {
       setActiveLocale('uk');
       setLocaleLoading(false);
       return;
     }
 
-    let current = true;
+    let active = true;
+    setActiveLocale('en');
     setLocaleLoading(true);
-    void loadUkrainianCatalog().then(() => {
-      if (current && selectedLocaleRef.current === 'uk') {
+    void loadUkrainianCoreCatalog().then(() => {
+      if (active && requestSeqRef.current === seq && selectedLocaleRef.current === 'uk') {
         setActiveLocale('uk');
         setLocaleLoading(false);
       }
     }).catch(() => {
-      if (current && selectedLocaleRef.current === 'uk') {
-        setActiveLocale('en');
+      if (active && requestSeqRef.current === seq && selectedLocaleRef.current === 'uk') {
+        selectedLocaleSnapshot = 'en';
         selectedLocaleRef.current = 'en';
+        setActiveLocale('en');
         setSelectedLocale('en');
         setLocaleLoading(false);
         setLocaleLoadFailed(true);
       }
     });
-    return () => { current = false; };
+    return () => { active = false; };
   }, [selectedLocale]);
 
   const setLocale = useCallback((next: I18nLocale) => {
+    selectedLocaleSnapshot = next;
     selectedLocaleRef.current = next;
     setSelectedLocale(next);
     setLocaleLoadFailed(false);
     if (next === 'en') {
       setActiveLocale('en');
       setLocaleLoading(false);
-    } else if (ukrainianCatalog !== null) {
+    } else if (ukCoreCatalog !== null) {
       setActiveLocale('uk');
       setLocaleLoading(false);
+      if (lazyCatalogRequested && ukLazyCatalog === null) {
+        void loadUkrainianLazyCatalog().catch(() => undefined);
+      }
     } else {
+      setActiveLocale('en');
       setLocaleLoading(true);
     }
   }, []);
 
+  const coreCatalogReady = selectedLocale === 'en' ? true : ukCoreCatalog !== null;
+  const lazyCatalogReady = selectedLocale === 'en'
+    ? enLazyCatalog !== null
+    : enLazyCatalog !== null && ukLazyCatalog !== null;
+  const lazyInFlight = lazyCatalogRequested && (
+    enLazyPromise !== null || (selectedLocale === 'uk' && ukLazyPromise !== null)
+  );
+  const lazyCatalogLoadFailed = enLazyFailed || (selectedLocale === 'uk' && ukLazyFailed);
+
   return createElement(LocaleContext.Provider, {
-    value: { locale, selectedLocale, localeLoading, localeLoadFailed, lazyVersion, setLocale },
+    value: {
+      locale,
+      selectedLocale,
+      localeLoading: localeLoading || lazyInFlight,
+      localeLoadFailed,
+      coreCatalogReady,
+      lazyCatalogReady,
+      lazyCatalogLoadFailed,
+      lazyVersion,
+      setLocale,
+    },
   }, children);
 }
 
 export function useLocale(): LocaleContextValue {
   return useContext(LocaleContext);
+}
+
+export function useLazyI18n(): boolean {
+  const { selectedLocale, lazyCatalogReady } = useLocale();
+  useEffect(() => {
+    void ensureLazyI18nCatalog();
+  }, [selectedLocale]);
+  return lazyCatalogReady;
 }
 
 export function useT(): (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string {
@@ -231,20 +381,45 @@ export function useT(): (key: I18nKey, params?: Readonly<Record<string, string |
   }, [locale, lazyVersion]);
 }
 
+function lookupEnglish(key: I18nKey): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(enCoreCatalog, key)) {
+    return enCoreCatalog[key];
+  }
+  if (enLazyCatalog !== null && Object.prototype.hasOwnProperty.call(enLazyCatalog, key)) {
+    return enLazyCatalog[key];
+  }
+  return undefined;
+}
+
+function lookupUkrainian(key: I18nKey): string | undefined {
+  if (ukCoreCatalog !== null && Object.prototype.hasOwnProperty.call(ukCoreCatalog, key)) {
+    return ukCoreCatalog[key];
+  }
+  if (ukLazyCatalog !== null && Object.prototype.hasOwnProperty.call(ukLazyCatalog, key)) {
+    return ukLazyCatalog[key];
+  }
+  return undefined;
+}
+
 /** Missing parameters stay visible as {name}, so incomplete translations are diagnosable. */
 export function translate(
   locale: I18nLocale,
   key: I18nKey,
   params?: Readonly<Record<string, string | number>>,
 ): string {
-  if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(englishCatalog, key)) {
+  if (typeof key !== 'string') {
     return String(key);
   }
 
   const typedKey = key as I18nKey;
-  const ukrainian = ukrainianCatalog?.[typedKey];
-  const fallback = englishCatalog[typedKey] ?? String(key);
-  const template = locale === 'uk' && ukrainian !== undefined && ukrainian !== '' ? ukrainian : fallback;
+  const english = lookupEnglish(typedKey);
+  const ukrainian = locale === 'uk' ? lookupUkrainian(typedKey) : undefined;
+  const template = locale === 'uk' && ukrainian !== undefined && ukrainian !== ''
+    ? ukrainian
+    : english;
+  if (template === undefined) {
+    return String(key);
+  }
   return template.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (placeholder, name: string) => {
     const value = params?.[name];
     return value === undefined ? placeholder : String(value);

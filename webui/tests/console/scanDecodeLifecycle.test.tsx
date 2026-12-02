@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -124,6 +124,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('App off-thread saved scan decode lifecycle (MAX-392)', () => {
   it('shows the reading status while worker validation is pending and does not expose an unvalidated snapshot', async () => {
     const bytes = encodeScanArtifact(makeValidScanSnapshot());

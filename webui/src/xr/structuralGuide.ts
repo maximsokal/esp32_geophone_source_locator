@@ -218,12 +218,6 @@ function cellKeyFromCoords(x: number, y: number, z: number): SpatialCellKey { re
 function cellKey(point: ProjectPoint, size: number): SpatialCellKey {
   return cellKeyFromCoords(cellCoord(point[0], size), cellCoord(point[1], size), cellCoord(point[2], size));
 }
-function compareCellKeys(a: SpatialCellKey, b: SpatialCellKey): number {
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  const sa = String(a);
-  const sb = String(b);
-  return sa < sb ? -1 : sa > sb ? 1 : 0;
-}
 function canonicalDirection(vector: ProjectVector): ProjectVector { return canonicalNormal(vector); }
 
 function symmetricEigen3(matrix: readonly number[]): { values: [number, number, number]; vectors: [ProjectVector, ProjectVector, ProjectVector] } {
@@ -370,7 +364,15 @@ function comparePatchSeeds(a: WeightedPoint, b: WeightedPoint): number {
   return 0;
 }
 
-type StructuralPointIndex = Map<SpatialCellKey, { points: WeightedPoint[]; ix: number; iy: number; iz: number }>;
+interface StructuralPointCell {
+  readonly label: string;
+  readonly points: WeightedPoint[];
+  readonly ix: number;
+  readonly iy: number;
+  readonly iz: number;
+}
+
+type StructuralPointIndex = Map<SpatialCellKey, StructuralPointCell>;
 
 function indexStructuralPoints(input: StructuralGuideInput): StructuralPointIndex {
   const cells: StructuralPointIndex = new Map();
@@ -383,15 +385,19 @@ function indexStructuralPoints(input: StructuralGuideInput): StructuralPointInde
     const normalized = normalize([nx, ny, nz]); if (normalized === null) continue;
     const ix = cellCoord(x, PATCH_CELL_METERS); const iy = cellCoord(y, PATCH_CELL_METERS); const iz = cellCoord(z, PATCH_CELL_METERS);
     const key = cellKeyFromCoords(ix, iy, iz);
-    const cell = cells.get(key) ?? { points: [], ix, iy, iz };
-    cell.points.push({ point: [x, y, z], inputNormal: normalized, confidence }); cells.set(key, cell);
+    let cell = cells.get(key);
+    if (cell === undefined) {
+      cell = { label: `${ix}:${iy}:${iz}`, points: [], ix, iy, iz };
+      cells.set(key, cell);
+    }
+    cell.points.push({ point: [x, y, z], inputNormal: normalized, confidence });
   }
   return cells;
 }
 
 function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIndex = indexStructuralPoints(input), cache?: StageCache<unknown>): PlanePatch[] {
   const patches: PlanePatch[] = [];
-  const orderedKeys = [...cells.keys()].sort(compareCellKeys);
+  const orderedCells = [...cells.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   let signatures: BlockSignatureGrid | null = null;
   if (cache !== undefined) {
     signatures = new BlockSignatureGrid(PATCH_CELL_METERS);
@@ -400,8 +406,7 @@ function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIn
     }
   }
   /* the patches of a cell read the points of the 27 cells around it: nothing else */
-  const patchesOfCell = (key: SpatialCellKey): PlanePatch[] => {
-    const cell = cells.get(key)!;
+  const patchesOfCell = (cell: StructuralPointCell): PlanePatch[] => {
     const patches: PlanePatch[] = [];
     // Greedy angular families, deterministic regardless of input order.
     const families: PatchFamily[] = [];
@@ -442,14 +447,13 @@ function buildPlanePatches(input: StructuralGuideInput, cells: StructuralPointIn
       const fit = robustPlaneFit(support);
       if (fit === null || fit.support < MIN_PATCH_SUPPORT) return;
       if (fit.planarity < PATCH_MIN_PLANARITY || fit.residual > PATCH_RESIDUAL_REJECT_METERS || fit.confidence < 0.48) return;
-      patches.push({ key: `${String(key)}:f${familyIndex}`, center: fit.center, normal: fit.normal, d: dot(fit.normal, fit.center), support: fit.support, supportPoints: fit.supportPoints, confidence: fit.confidence, planarity: fit.planarity, residualMeters: fit.residual, ix: cell.ix, iy: cell.iy, iz: cell.iz });
+      patches.push({ key: `${cell.label}:f${familyIndex}`, center: fit.center, normal: fit.normal, d: dot(fit.normal, fit.center), support: fit.support, supportPoints: fit.supportPoints, confidence: fit.confidence, planarity: fit.planarity, residualMeters: fit.residual, ix: cell.ix, iy: cell.iy, iz: cell.iz });
     });
     return patches;
   };
-  for (const key of orderedKeys) {
-    if (cache === undefined) { patches.push(...patchesOfCell(key)); continue; }
-    const cell = cells.get(key)!;
-    patches.push(...(cache.resolve(String(key), signatures!.neighbourhood(cell.ix, cell.iy, cell.iz), () => patchesOfCell(key)) as PlanePatch[]));
+  for (const cell of orderedCells) {
+    if (cache === undefined) { patches.push(...patchesOfCell(cell)); continue; }
+    patches.push(...(cache.resolve(cell.label, signatures!.neighbourhood(cell.ix, cell.iy, cell.iz), () => patchesOfCell(cell)) as PlanePatch[]));
   }
   return patches;
 }
@@ -498,9 +502,12 @@ const LINE_GAP_SPACINGS = 2;
 /** Face points are gathered once per patch within this radius of its centre. */
 const FACE_POINT_RADIUS_METERS = MAX_CORNER_CENTER_DISTANCE_METERS + LOCAL_EDGE_SUPPORT_RADIUS_METERS;
 const FACE_POINT_RADIUS_SQ = FACE_POINT_RADIUS_METERS * FACE_POINT_RADIUS_METERS;
+const FACE_CELL_PRUNE_SQ = (FACE_POINT_RADIUS_METERS + 1e-6) * (FACE_POINT_RADIUS_METERS + 1e-6);
 const LOCAL_EDGE_SUPPORT_RADIUS_SQ = LOCAL_EDGE_SUPPORT_RADIUS_METERS * LOCAL_EDGE_SUPPORT_RADIUS_METERS;
 const CORNER_LOCAL_SUPPORT_RADIUS_SQ = CORNER_LOCAL_SUPPORT_RADIUS_METERS * CORNER_LOCAL_SUPPORT_RADIUS_METERS;
 const MAX_PATCH_NEIGHBOUR_SQ = MAX_PATCH_NEIGHBOUR_METERS * MAX_PATCH_NEIGHBOUR_METERS;
+const SQ_UPPER_SLACK = 1 + 1e-12;
+const SQ_LOWER_SLACK = 1 - 1e-12;
 
 type FacePoints = Float64Array;
 
@@ -516,14 +523,14 @@ function gatherFacePoints(index: StructuralPointIndex, patch: PlanePatch): FaceP
   for (let dx = -reach; dx <= reach; dx += 1) {
     const minDx = dx === 0 ? 0 : (Math.abs(dx) - 1) * PATCH_CELL_METERS;
     const minDxSq = minDx * minDx;
-    if (minDxSq > FACE_POINT_RADIUS_SQ) continue;
+    if (minDxSq > FACE_CELL_PRUNE_SQ) continue;
     for (let dy = -reach; dy <= reach; dy += 1) {
       const minDy = dy === 0 ? 0 : (Math.abs(dy) - 1) * PATCH_CELL_METERS;
       const minDxDySq = minDxSq + minDy * minDy;
-      if (minDxDySq > FACE_POINT_RADIUS_SQ) continue;
+      if (minDxDySq > FACE_CELL_PRUNE_SQ) continue;
       for (let dz = -reach; dz <= reach; dz += 1) {
         const minDz = dz === 0 ? 0 : (Math.abs(dz) - 1) * PATCH_CELL_METERS;
-        if (minDxDySq + minDz * minDz > FACE_POINT_RADIUS_SQ) continue;
+        if (minDxDySq + minDz * minDz > FACE_CELL_PRUNE_SQ) continue;
         const cell = index.get(cellKeyFromCoords(cx + dx, cy + dy, cz + dz));
         if (cell === undefined) continue;
         for (const sample of cell.points) {
@@ -533,7 +540,9 @@ function gatherFacePoints(index: StructuralPointIndex, patch: PlanePatch): FaceP
           const sx = sp[0]; const sy = sp[1]; const sz = sp[2];
           if (Math.abs(nx * sx + ny * sy + nz * sz - pd) > planeGate) continue;
           const ddx = sx - px; const ddy = sy - py; const ddz = sz - pz;
-          if (ddx * ddx + ddy * ddy + ddz * ddz > FACE_POINT_RADIUS_SQ) continue;
+          const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+          if (distSq > FACE_POINT_RADIUS_SQ * SQ_UPPER_SLACK) continue;
+          if (distSq >= FACE_POINT_RADIUS_SQ * SQ_LOWER_SLACK && Math.hypot(ddx, ddy, ddz) > FACE_POINT_RADIUS_METERS) continue;
           coords.push(sx, sy, sz);
         }
       }
@@ -552,18 +561,18 @@ function faceLineSupport(
   const parameters: number[] = [];
   const perpendicular: number[] = [];
   for (let i = 0; i < face.length; i += 3) {
-    const dx = face[i] - lx;
-    const dy = face[i + 1] - ly;
-    const dz = face[i + 2] - lz;
-    const along = dx * ux + dy * uy + dz * uz;
+    const px = face[i]; const py = face[i + 1]; const pz = face[i + 2];
+    const along = (px - lx) * ux + (py - ly) * uy + (pz - lz) * uz;
     if (along < -LINE_SUPPORT_WINDOW_METERS || along > LINE_SUPPORT_WINDOW_METERS) continue;
-    const rx = dx - ux * along;
-    const ry = dy - uy * along;
-    const rz = dz - uz * along;
+    const rx = px - (lx + ux * along);
+    const ry = py - (ly + uy * along);
+    const rz = pz - (lz + uz * along);
     const offLineSq = rx * rx + ry * ry + rz * rz;
-    if (offLineSq > LOCAL_EDGE_SUPPORT_RADIUS_SQ) continue;
+    if (offLineSq > LOCAL_EDGE_SUPPORT_RADIUS_SQ * SQ_UPPER_SLACK) continue;
+    const offLine = Math.hypot(rx, ry, rz);
+    if (offLine > LOCAL_EDGE_SUPPORT_RADIUS_METERS) continue;
     parameters.push(along);
-    perpendicular.push(Math.sqrt(offLineSq));
+    perpendicular.push(offLine);
   }
   return parameters.length < MIN_EDGE_LOCAL_SUPPORT_POINTS ? null : { parameters, perpendicular };
 }
@@ -623,7 +632,7 @@ function supportRunAtAnchor(
   } else {
     const order = new Int32Array(n);
     for (let i = 0; i < n; i += 1) order[i] = i;
-    order.sort((l, r) => params[l] - params[r]);
+    order.sort((l, r) => params[l] - params[r] || l - r);
     const sortedP = new Array<number>(n);
     const sortedR = new Array<number>(n);
     for (let i = 0; i < n; i += 1) {
@@ -770,7 +779,9 @@ function localCornerSupport(face: FacePoints, point: ProjectPoint): number {
   const px = point[0]; const py = point[1]; const pz = point[2];
   for (let i = 0; i < face.length; i += 3) {
     const dx = face[i] - px; const dy = face[i + 1] - py; const dz = face[i + 2] - pz;
-    if (dx * dx + dy * dy + dz * dz <= CORNER_LOCAL_SUPPORT_RADIUS_SQ) count += 1;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq <= CORNER_LOCAL_SUPPORT_RADIUS_SQ * SQ_LOWER_SLACK) count += 1;
+    else if (distSq <= CORNER_LOCAL_SUPPORT_RADIUS_SQ * SQ_UPPER_SLACK && Math.hypot(dx, dy, dz) <= CORNER_LOCAL_SUPPORT_RADIUS_METERS) count += 1;
   }
   return count;
 }
@@ -864,8 +875,9 @@ export function detectStructuralGuideGeometry(
         if (j <= i) continue; candidateComparisons += 1; const b = patches[j];
         const cdx = a.center[0] - b.center[0]; const cdy = a.center[1] - b.center[1]; const cdz = a.center[2] - b.center[2];
         const centerDistSq = cdx * cdx + cdy * cdy + cdz * cdz;
-        if (centerDistSq > MAX_PATCH_NEIGHBOUR_SQ) continue;
-        const centerDistance = Math.sqrt(centerDistSq);
+        if (centerDistSq > MAX_PATCH_NEIGHBOUR_SQ * SQ_UPPER_SLACK) continue;
+        const centerDistance = Math.hypot(cdx, cdy, cdz);
+        if (centerDistance > MAX_PATCH_NEIGHBOUR_METERS) continue;
         const intersection = intersectTwoPlanesNear(a, b, midpoint(a.center, b.center)); if (intersection === null) continue;
         if (distance(intersection.point, a.center) > MAX_CORNER_CENTER_DISTANCE_METERS || distance(intersection.point, b.center) > MAX_CORNER_CENTER_DISTANCE_METERS) continue;
         const dihedral = interiorDihedral(a, b, intersection); if (!isEdgeDihedral(dihedral)) continue;

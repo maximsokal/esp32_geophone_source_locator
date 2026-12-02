@@ -9,7 +9,7 @@ import SensorsFeature from '../../src/features/sensors/SensorsFeature';
 import WorkflowPanel from '../../src/features/workflow/WorkflowPanel';
 import { formatNumber } from '../../src/i18n/format';
 import { fullDeviceStatus } from './fixtures/deviceStatusFull';
-import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
+import { ensureLazyI18nCatalog, loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
 
 const livePanelTracker = vi.hoisted(() => ({ mounts: 0, renders: 0 }));
 
@@ -186,8 +186,10 @@ describe('MAX-452 recording and acquisition controls', () => {
     expect(button).toBeDefined();
     await act(async () => {
       button?.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
+    });
+    await act(async () => {
+      await ensureLazyI18nCatalog();
+      await new Promise((resolve) => setTimeout(resolve, 60));
     });
     expect(allowed.root.findAll((node) => node.props.className === 'mock-live-seismic')).toHaveLength(1);
     const mountsAfterOpen = livePanelTracker.mounts;

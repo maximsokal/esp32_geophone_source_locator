@@ -1,4 +1,4 @@
-﻿"""Replay installed Nordic cs_de and project confidence over optional BLE CS research data.
+"""Replay installed Nordic cs_de and project confidence over optional BLE CS research data.
 
 Third-party data stays in nRF54L15/tests/ble6, ignored by Git. The executable
 uses a host FFT shim: this is not a Zephyr/controller or physical RF test.
@@ -158,6 +158,16 @@ def owl_cases(path, stride=200, include_diagnostics=False):
         offset += batch.num_rows
 
 
+def resolve_ncs_nrf_root() -> Path:
+    configured = os.environ.get("BLE6_NCS_ROOT")
+    if configured:
+        return Path(configured)
+    local_sdk = ROOT / ".tools" / "ncs" / "v3.4.0" / "nrf"
+    if (local_sdk / "subsys/bluetooth/cs_de/cs_de.c").is_file():
+        return local_sdk
+    return Path("C:/ncs/v3.4.0/nrf")
+
+
 def build_and_replay(cases, workdir=BUILD, nfft=512):
     """Return stock IFFT, production distance/phase, and plain confidence control.
 
@@ -166,7 +176,7 @@ def build_and_replay(cases, workdir=BUILD, nfft=512):
     """
     if nfft not in (512, 1024, 2048):
         raise ValueError("Unsupported FFT size")
-    sdk = Path(os.environ.get("BLE6_NCS_ROOT", "C:/ncs/v3.4.0/nrf"))
+    sdk = resolve_ncs_nrf_root()
     source = sdk / "subsys/bluetooth/cs_de/cs_de.c"
     if not source.is_file():
         raise FileNotFoundError(f"NCS 3.4.0 cs_de.c not found: {source}; set BLE6_NCS_ROOT")

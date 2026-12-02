@@ -9,7 +9,7 @@ import {
   sendControl,
 } from '../../api/deviceApi';
 import type { DeviceStatus, NrfLogCounters, NrfLogNodeId, NrfLogNodeSummary, NrfLogRecord } from '../../domain/device';
-import { useLocale, useT, type I18nKey } from '../../i18n';
+import { useLazyI18n, useLocale, useT, type I18nKey } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { NRF_LOG_EVENTS } from './nrfLogEvents.gen';
 import { formatEventArgs, formatEventArgsText, NRF_LOG_ARG_I18N_KEYS } from './nrfLogArgs';
@@ -111,6 +111,7 @@ function getNodeSummaries(status: DeviceStatus | null): NrfLogNodeSummary[] {
 
 export default function NrfLogPanel({ status }: { status: DeviceStatus | null }) {
   const t = useT();
+  useLazyI18n();
   const { locale } = useLocale();
   const nodes = useMemo(() => getNodeSummaries(status), [status?.nrf_logs]);
   const nodeIds = nodes.map((summary) => summary.node);

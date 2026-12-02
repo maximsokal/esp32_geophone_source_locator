@@ -65,6 +65,7 @@ for (const locale of ['en', 'uk'] as const) {
 
 export async function prepareVisualState(page: Page, api: DeviceApi, state: VisualState) {
   const t = catalog[state.locale];
+  if (state.section === 'scanner') api.status.workflow!.has_scan = true;
   if (state.step) Object.assign(api.status.workflow!, { step: state.step, allowed_actions: workflowActions[state.step] });
   // Record-ready: the source is stopped (the live signals are closed), so the sample rate can be chosen.
   if (state.step === 'RECORD_READY') Object.assign(api.status.acquisition, { running: false, requested_running: false, sample_rate_hz: 0 });

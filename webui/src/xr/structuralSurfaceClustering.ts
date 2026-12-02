@@ -21,15 +21,19 @@ interface Family {
   members: number;
 }
 
+interface BaseCellBucket {
+  readonly label: string;
+  readonly ix: number;
+  readonly iy: number;
+  readonly iz: number;
+  readonly samples: SourceSample[];
+}
+
 interface SourceSample extends SurfaceNormalEvidence {
   index: number;
   position: ProjectPoint;
   normal: Vector3;
   confidence: number;
-  baseCellKey: SpatialCellKey;
-  ix: number;
-  iy: number;
-  iz: number;
 }
 
 const MAX_FAMILIES_PER_CELL = 3;
@@ -56,10 +60,6 @@ function cellCoordinates(point: ProjectPoint, size: number): readonly [number, n
   return [Math.floor(point[0] / size), Math.floor(point[1] / size), Math.floor(point[2] / size)];
 }
 function coordinateKey(x: number, y: number, z: number): SpatialCellKey { return spatialCellKey(x, y, z); }
-function cellKey(point: ProjectPoint, size: number): SpatialCellKey {
-  const [x, y, z] = cellCoordinates(point, size);
-  return coordinateKey(x, y, z);
-}
 function compareVector(a: Vector3, b: Vector3): number {
   if (a[0] !== b[0]) return a[0] - b[0];
   if (a[1] !== b[1]) return a[1] - b[1];
@@ -96,14 +96,14 @@ function boundedNeighbourhoodEvidence(
   cx: number,
   cy: number,
   cz: number,
-  evidenceByCell: ReadonlyMap<SpatialCellKey, readonly SurfaceNormalEvidence[]>,
+  evidenceByCell: ReadonlyMap<SpatialCellKey, BaseCellBucket>,
 ): readonly SurfaceNormalEvidence[] {
   const combined: SurfaceNormalEvidence[] = [];
   for (let dx = -1; dx <= 1; dx += 1) {
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
-        const evidence = evidenceByCell.get(coordinateKey(cx + dx, cy + dy, cz + dz));
-        if (evidence !== undefined) combined.push(...evidence);
+        const bucket = evidenceByCell.get(coordinateKey(cx + dx, cy + dy, cz + dz));
+        if (bucket !== undefined) combined.push(...bucket.samples);
       }
     }
   }
@@ -146,7 +146,7 @@ export function clusterStructuralSurfaceFamilies(
 
   const baseCellSize = Math.max(0.045, Math.min(0.075, source.voxelSizeMeters * 1.35));
   const featureCellSize = Math.max(MIN_FEATURE_CELL_METERS, baseCellSize * FEATURE_CELL_SCALE);
-  const normalEvidenceByBaseCell = new Map<SpatialCellKey, SourceSample[]>();
+  const normalEvidenceByBaseCell = new Map<SpatialCellKey, BaseCellBucket>();
   const signatures = cache === undefined ? null : new BlockSignatureGrid(baseCellSize);
   let sampleCount = 0;
 
@@ -182,32 +182,32 @@ export function clusterStructuralSurfaceFamilies(
       normalY: normal[1],
       normalZ: normal[2],
       normalConfidence: confidence,
-      baseCellKey,
-      ix,
-      iy,
-      iz,
     };
     sampleCount += 1;
-    const evidence = normalEvidenceByBaseCell.get(baseCellKey) ?? [];
-    evidence.push(sample);
-    normalEvidenceByBaseCell.set(baseCellKey, evidence);
+    let bucket = normalEvidenceByBaseCell.get(baseCellKey);
+    if (bucket === undefined) {
+      bucket = { label: `${ix}:${iy}:${iz}`, ix, iy, iz, samples: [] };
+      normalEvidenceByBaseCell.set(baseCellKey, bucket);
+    }
+    bucket.samples.push(sample);
     signatures?.add(position[0], position[1], position[2], [position[0], position[1], position[2], source.normals[offset], source.normals[offset + 1], source.normals[offset + 2], source.confidence[index]]);
   }
   if (sampleCount === 0) return source;
 
   /* The families of a base cell depend on its own samples and, through the feature score, on the samples of the 27 cells around it: nothing else. */
-  const familiesOfBaseCell = (key: SpatialCellKey): Array<[string, Family[]]> => {
-    const cellSamples = normalEvidenceByBaseCell.get(key)!;
-    const first = cellSamples[0];
-    const featureScore = estimateSurfaceFeatureComplexity(boundedNeighbourhoodEvidence(first.ix, first.iy, first.iz, normalEvidenceByBaseCell)).score;
-    const cells = new Map<string, Family[]>();
-    for (const sample of [...cellSamples].sort(compareSourceSamples)) {
+  const familiesOfBaseCell = (bucket: BaseCellBucket): Array<[string, Family[]]> => {
+    const featureScore = estimateSurfaceFeatureComplexity(boundedNeighbourhoodEvidence(bucket.ix, bucket.iy, bucket.iz, normalEvidenceByBaseCell)).score;
     const featureRich = featureScore >= FEATURE_DETAIL_THRESHOLD;
-    const localCellKey = featureRich
-      ? `${String(sample.baseCellKey)}|feature:${String(cellKey(sample.position, featureCellSize))}`
-      : `${String(sample.baseCellKey)}|flat`;
     const familyNormalDot = featureRich ? FEATURE_FAMILY_NORMAL_DOT : FLAT_FAMILY_NORMAL_DOT;
-    const families = cells.get(localCellKey) ?? [];
+    const flatCellKey = `${bucket.label}|flat`;
+    const cells = new Map<string, Family[]>();
+    for (const sample of [...bucket.samples].sort(compareSourceSamples)) {
+      let localCellKey = flatCellKey;
+      if (featureRich) {
+        const [fx, fy, fz] = cellCoordinates(sample.position, featureCellSize);
+        localCellKey = `${bucket.label}|feature:${fx}:${fy}:${fz}`;
+      }
+      const families = cells.get(localCellKey) ?? [];
 
     let best: Family | null = null;
     let bestDot = familyNormalDot;
@@ -259,10 +259,10 @@ export function clusterStructuralSurfaceFamilies(
   };
 
   const entries: Array<[string, Family[]]> = [];
-  for (const key of [...normalEvidenceByBaseCell.keys()].sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))))) {
-    if (cache === undefined) { entries.push(...familiesOfBaseCell(key)); continue; }
-    const first = normalEvidenceByBaseCell.get(key)![0];
-    entries.push(...(cache.resolve(String(key), `${source.voxelSizeMeters}|${signatures!.neighbourhood(first.ix, first.iy, first.iz)}`, () => familiesOfBaseCell(key)) as Array<[string, Family[]]>));
+  const orderedBuckets = [...normalEvidenceByBaseCell.values()].sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  for (const bucket of orderedBuckets) {
+    if (cache === undefined) { entries.push(...familiesOfBaseCell(bucket)); continue; }
+    entries.push(...(cache.resolve(bucket.label, `${source.voxelSizeMeters}|${signatures!.neighbourhood(bucket.ix, bucket.iy, bucket.iz)}`, () => familiesOfBaseCell(bucket)) as Array<[string, Family[]]>));
   }
   const families = entries
     .sort(([left], [right]) => left.localeCompare(right))

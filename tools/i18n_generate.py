@@ -328,6 +328,7 @@ LAZY_WEBUI_FILES = {
     "components/StructuralGuideOverlay.tsx",
     "components/XrRuntimePanel.tsx",
     "features/nrflog/NrfLogPanel.tsx",
+    "features/nrflog/nrfLogArgs.ts",
     "features/objects/LocalizationCalculatePanel.tsx",
     "features/objects/LocalizationOverlayScene.tsx",
     "features/report/ReportView.tsx",
@@ -335,6 +336,12 @@ LAZY_WEBUI_FILES = {
     "features/seismic/LiveSeismicPanel.tsx",
     "features/seismic/SavedSeismicViewer.tsx",
     "features/workflow/WorkflowScanView.tsx",
+}
+
+
+SYNC_GESTURE_KEYS = {
+    "report.popup_blocked",
+    "report.preparing",
 }
 
 
@@ -362,10 +369,19 @@ def _partition_webui_keys(
         return webui_keys, []
 
     static_text = "\n".join(static_chunks)
+    template_prefixes = tuple(
+        sorted({m.group(1) for m in re.finditer(r"`([a-z0-9_]+(?:\.[a-z0-9_]+)*\.)\$\{", static_text)})
+    )
     core_keys: list[str] = []
     lazy_keys: list[str] = []
     for key in webui_keys:
-        if entries[key]["namespace"] == "common" or f"'{key}'" in static_text or f'"{key}"' in static_text:
+        if (
+            entries[key]["namespace"] == "common"
+            or key in SYNC_GESTURE_KEYS
+            or f"'{key}'" in static_text
+            or f'"{key}"' in static_text
+            or (template_prefixes and key.startswith(template_prefixes))
+        ):
             core_keys.append(key)
         else:
             lazy_keys.append(key)

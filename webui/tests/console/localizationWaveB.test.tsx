@@ -20,6 +20,9 @@ import LocalizationCalculatePanel from '../../src/features/objects/LocalizationC
 import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
 import { formatNumber } from '../../src/i18n/format';
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 beforeAll(async () => { await loadUkrainianCatalog(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 

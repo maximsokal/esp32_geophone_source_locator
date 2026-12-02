@@ -8,7 +8,7 @@ import type {
   RecordingSessionCollection,
 } from '../../domain/device';
 import { activeObject, normalizeCableLength, recordingWorkflowStepAllowed } from '../../domain/device';
-import { formatErrorText, loadLazyI18nCatalog, useLocale, useT } from '../../i18n';
+import { ensureLazyI18nCatalog, formatErrorText, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import {
   measurementControlLocked,
@@ -24,11 +24,11 @@ import '../seismic/SavedSeismicViewer.css';
 import '../workflow/workflow.css';
 
 const LiveSeismicPanel = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
 const SavedSeismicViewer = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('../seismic/SavedSeismicViewer')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('../seismic/SavedSeismicViewer')]).then(([, module]) => module));
 const LocalizationCalculatePanel = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('./LocalizationCalculatePanel')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('./LocalizationCalculatePanel')]).then(([, module]) => module));
 
 interface Props {
   status: DeviceStatus | null;
@@ -504,7 +504,7 @@ export default function ObjectsFeature(props: Props) {
                       onClick={() => {
                         setReportError(null);
                         const localeAtAdmission = selectedLocale;
-                        void Promise.all([loadLazyI18nCatalog(), import('../report/reportExport')])
+                        void Promise.all([ensureLazyI18nCatalog(), import('../report/reportExport')])
                           .then(([, module]) => module.openRecordingReport(selected, openSession, null, localeAtAdmission))
                           .catch((reason: unknown) => setReportError(reason instanceof Error ? reason.message : String(reason)));
                       }}

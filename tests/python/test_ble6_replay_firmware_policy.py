@@ -15,7 +15,7 @@ import ble6_research_replay as replay
 
 
 def _require_ncs_cs_de() -> None:
-    sdk = Path(os.environ.get("BLE6_NCS_ROOT", "C:/ncs/v3.4.0/nrf"))
+    sdk = replay.resolve_ncs_nrf_root()
     if not (sdk / "subsys/bluetooth/cs_de/cs_de.c").is_file():
         pytest.skip(f"NCS 3.4.0 is unavailable ({sdk / 'subsys/bluetooth/cs_de/cs_de.c'} not found)")
 

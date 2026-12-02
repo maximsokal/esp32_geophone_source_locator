@@ -3,12 +3,12 @@ import type { DeviceStatus, ObjectProfile } from '../../domain/device';
 import LevelingCard from './LevelingCard';
 import '../nrflog/NrfLogPanel.css';
 import './sensors.css';
-import { loadLazyI18nCatalog, useLocale, useT } from '../../i18n';
+import { ensureLazyI18nCatalog, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { NODE_LINK_STATUS_KEYS, nodeLinkClass } from './nodeLinkStatus';
 
 const NrfLogPanel = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('../nrflog/NrfLogPanel')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('../nrflog/NrfLogPanel')]).then(([, module]) => module));
 
 interface Props {
   status: DeviceStatus | null;

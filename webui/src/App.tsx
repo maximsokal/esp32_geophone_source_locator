@@ -121,7 +121,7 @@ import {
   type ScanMode,
 } from './xr/scanDisplayModes';
 import type { ScanPointCloudSnapshot, WebXrCapabilities } from './xr/webxrRuntime';
-import { formatErrorText, TranslatedError, translate, useLocale, useT, type I18nLocale } from './i18n';
+import { formatErrorText, TranslatedError, translate, useLazyI18n, useLocale, useT, type I18nLocale } from './i18n';
 import { formatDistance, formatNumber } from './i18n/format';
 /*
  * Imported statically, not lazily. Board 2026-11-17: the viewer chunk was fetched with import() while the scan was still being
@@ -300,6 +300,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const onContinuationOutcomeRef = useRef(onContinuationOutcome);
   onContinuationOutcomeRef.current = onContinuationOutcome;
   const t = useT();
+  useLazyI18n();
   const scanSessionId = scanPersistenceSessionId(sessionId);
   // The START response can advance the workflow before the next measurement status arrives.
   const storageActionsDisabled = scannerStorageActionsDisabled(status) ||

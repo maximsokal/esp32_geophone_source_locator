@@ -18,7 +18,7 @@ import type { ScanSceneMaterializationNeeds } from '../xr/postScanAdmission';
 import { optionalMonocularPrior } from '../xr/monocularPriorRuntime';
 import { releaseXrGuidanceRegistryWorkers } from '../xr/xrGuidanceRegistry';
 import { describeMeshQuality } from '../xr/meshQualityUi';
-import { loadLazyI18nCatalog, useLocale, useT } from '../i18n';
+import { useLazyI18n, useLocale, useT } from '../i18n';
 import { formatDistance, formatNumber } from '../i18n/format';
 import type { SensorPlacementMarker, SensorPlacementNode } from '../xr/sensorPlacementScene';
 import { buildSourceHighlightScene, sourceVoxelGridForScan, type SourceHighlightScene } from '../xr/sourceHighlight';
@@ -454,7 +454,7 @@ export function ScanPointCloudViewport({
 }: ScanPointCloudViewportProps) {
   const { locale } = useLocale();
   const t = useT();
-  useEffect(() => { void loadLazyI18nCatalog(); }, []);
+  useLazyI18n();
   /* With the ESP32 voxels on screen the scan layers are hidden and none of their work (points, TSDF mesh) is requested. */
   const voxelMode = esp32Voxels !== null || voxelsSelected;
   const display = useMemo<ScanDisplayOptions>(() => !voxelMode ? displayProp : {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -137,6 +137,9 @@ function lastCall<T>(mock: { mock: { calls: T[][] } }): T[] {
   return mock.mock.calls[mock.mock.calls.length - 1];
 }
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('App scan / registration lifecycle (MAX-405, MAX-403)', () => {
   it('binds a Fresh tag registration to the new scan, embeds it in occupancy and preview and persists it once after the commit', async () => {
     await mountApp();

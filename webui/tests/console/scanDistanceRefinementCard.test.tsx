@@ -8,6 +8,9 @@ import type { LocalizationSessionGeometry } from '../../src/api/deviceApi';
 import type { RegistrationArtifact } from '../../src/xr/fiducial/registrationArtifact';
 import { computeScanDistanceRefinement } from '../../src/xr/scanDistanceRefinement';
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 beforeAll(loadUkrainianCatalog);
 
 const GEOMETRY: LocalizationSessionGeometry = {

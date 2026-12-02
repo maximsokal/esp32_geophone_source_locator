@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -92,6 +92,9 @@ class FakeBluetooth {
   }
 }
 
+
+import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
+beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('bleRssiSupport', () => {
   it('degrades to a described "unavailable" state instead of failing', () => {
     expect(bleRssiSupport({ bluetooth: new FakeBluetooth() }, false)).toBe('insecure_context');

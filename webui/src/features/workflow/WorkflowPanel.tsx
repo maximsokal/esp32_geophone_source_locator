@@ -6,7 +6,7 @@ import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from
 import { SearchVolumeProjection } from '../../components/SearchVolumeProjection';
 import { scannerStorageActionsDisabled } from '../objects/measurementTransition';
 import type { PhoneLocationInput } from '../../domain/device';
-import { loadLazyI18nCatalog, useLocale, useT, type I18nKey } from '../../i18n';
+import { ensureLazyI18nCatalog, useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
 import MaterialSettingsForm from '../objects/MaterialSettingsForm';
 import WorkflowResultViewer from './WorkflowResultViewer';
@@ -29,9 +29,9 @@ import {
 } from './workflowViewModel';
 
 const LiveSeismicPanel = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
 const WorkflowScanView = lazy(() =>
-  Promise.all([loadLazyI18nCatalog(), import('./WorkflowScanView')]).then(([, module]) => module));
+  Promise.all([ensureLazyI18nCatalog(), import('./WorkflowScanView')]).then(([, module]) => module));
 
 /**
  * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
