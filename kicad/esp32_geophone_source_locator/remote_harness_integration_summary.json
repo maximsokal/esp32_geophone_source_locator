@@ -1,0 +1,88 @@
+{
+  "stage": "5.5.17.4.5.4",
+  "status": "sensor_material_integration_pass_preview_blocked",
+  "sourceBaseline": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "cadquery": "2.8.0",
+  "sensorHarness": {
+    "nominalWires": 14,
+    "replacedSourceBodies": 28,
+    "unchangedSourceBodies": 44,
+    "sensorPairChecks": 91,
+    "minPairGapLowerBoundMm": 0.21999999999999548,
+    "sourceAndCrossMaterialChecks": 30,
+    "unmodifiedTerminalChecks": 616,
+    "hits": [],
+    "stepRoundtripMatches": 78,
+    "models": [
+      {
+        "name": "REMOTE_36_terminal_copper_sensor_harness_candidate.step",
+        "gitBlob": "7a4941701d8b939bb8d266015640374ea18d4678",
+        "solids": 36
+      },
+      {
+        "name": "REMOTE_36_terminal_insulation_sensor_harness_candidate.step",
+        "gitBlob": "9bd4291f7531be719144711bb191fe59675f6615",
+        "solids": 36
+      },
+      {
+        "name": "REMOTE_sensor_solder_candidates.step",
+        "gitBlob": "d03b56a0dc8ad9448b1bd4eb172558d712f35705",
+        "solids": 6
+      }
+    ],
+    "fullReportBlob": "e52326ac5cf698b887b9751af9b1700ff1a64ecb"
+  },
+  "xiaoPads": {
+    "sourcePCB": "e6da89e5ac5c150002c689307f5b5aeaf94eb546",
+    "sourceFixtureBlob": "172a1252b8bb1b72ab699c282ed7433a847aa800",
+    "nativeXiaoStep": "e6543e9fd433001b097b7b490c62ff0ff4825f5a",
+    "padSolids": 17,
+    "targetCount": 12,
+    "oldCentersInsideDrill": 9,
+    "blockedElectricalLinks": 2,
+    "minimumNominalCopperEdgeMarginMm": 0.1938156688213327,
+    "stepMatches": 17,
+    "stepBlob": "29fcec3d87a2a79b2ee574667495de71fd82155d",
+    "reportBlob": "f0fc643217cf92e9fa55db2c2c478d16647728bd"
+  },
+  "preview": {
+    "status": "blocked",
+    "sensorWires": 14,
+    "interboardFused": 5,
+    "xiaoLaunchesFused": 12,
+    "xiaoRoutesToPads": 0,
+    "wireAndSolderBodies": 68,
+    "socketBodies": 24,
+    "hardwareBodies": 48,
+    "placements": [
+      54,
+      278
+    ],
+    "preservedUUIDs": [
+      110,
+      830
+    ],
+    "targetedCollisionPairs": 2592,
+    "targetedPositiveVolumeHits": 48,
+    "wireHits": 24,
+    "clampHits": 24,
+    "affectedExtendedWires": [
+      "JX1:1",
+      "JX1:3",
+      "JX1:5",
+      "JX1:7",
+      "JX1:9",
+      "JX1:11"
+    ],
+    "conflictReportBlob": "62c6444fd77b9c04d707d991ceeb78e4c3822c30",
+    "blockedPreviewReportBlob": "52b8d661227277bb51ad89fdb596a88b8127e17d",
+    "fullAssemblyScreen": "stopped_after_confirmed_conflicts"
+  },
+  "tests": {
+    "sensorHarness": 5,
+    "xiaoPads": 3,
+    "failed": 0
+  },
+  "qualifiedFullWires": 0,
+  "fullAssemblyVerified": false
+}
