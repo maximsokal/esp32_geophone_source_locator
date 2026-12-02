@@ -852,7 +852,30 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(await pending).toBe(false);
     session.driveNextFrame(616, evidenceFrame(session));
     expect(runtime.getState().spatialInterruption).toBe('spatial-veto');
-    expect(await runtime.resumeSpatialCapture(runtime.getState().spatialEpoch!, offset, vi.fn())).toBe(true);
+    // Stale epoch is rejected even for spatial-veto, and unrecovered capture preserves its snapshot.
+    expect(await runtime.resumeSpatialCapture(epoch, offset, vi.fn())).toBe(false);
+    await runtime.stop();
+    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
+  });
+
+  it('recovers from spatial-veto when valid independent evidence is provided and resumes accumulation', async () => {
+    vi.stubGlobal('XRRigidTransform', class {});
+    const space = new FakeReferenceSpace();
+    Object.assign(space, { getOffsetReferenceSpace: () => new FakeReferenceSpace() });
+    const session = depthSession(space);
+    xr.queue(session);
+    const runtime = createRuntime();
+    await runtime.start();
+    session.driveNextFrame(16, evidenceFrame(session));
+    runtime.quarantineSpatialVeto();
+    session.driveNextFrame(216, evidenceFrame(session));
+    expect(runtime.getState().spatialInterruption).toBe('spatial-veto');
+    const offset = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    const archive = vi.fn(async () => {});
+    expect(await runtime.resumeSpatialCapture(runtime.getState().spatialEpoch!, offset, archive)).toBe(true);
+    expect(archive).toHaveBeenCalledOnce();
+    expect(runtime.getState().spatialInterruption).toBeNull();
+    session.driveNextFrame(416, evidenceFrame(session));
     await runtime.stop();
     expect(runtime.getUnverifiedSnapshot()).toBeNull();
   });
@@ -905,7 +928,7 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(runtime.getState().scanPaused).toBe(true);
     expect(runtime.getState().phase).toBe('running');
     await runtime.stop();
-    expect(runtime.getUnverifiedSnapshot()).toBeNull();
+    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
     expect(()=>runtime.getPointCloudSnapshot()).toThrow('not a publishable scan');
   });
 

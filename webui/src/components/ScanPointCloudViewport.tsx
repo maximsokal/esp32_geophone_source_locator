@@ -639,9 +639,17 @@ export function ScanPointCloudViewport({
     }
 
     /* Idempotent by scan identity and settings: showing the Mesh layer again, an admission change or a re-render never recomputes a mesh we hold. */
+    if (!display.mesh || !admission.admitted.tsdfReconstruction) {
+      tsdfClient.cancel(display.mesh ? 'TSDF reconstruction deferred by post-scan admission.' : 'Mesh layer hidden.', true);
+      if (!display.mesh) {
+        setTsdfMesh(null);
+        setTsdfError(null);
+      }
+      return () => { cancelled = true; };
+    }
     const settingsKey = tsdfSettingsKey({ allowOptionalAi: admission.admitted.optionalAi, method: meshMethod });
     const fingerprint = tsdfGeometryFingerprint({ ...snapshot, occupancyFineVoxelSizeMeters: fineOccupancyVoxelSizeMeters(snapshot) });
-    const cachedMesh = display.mesh && admission.admitted.tsdfReconstruction ? tsdfCache.get(fingerprint, settingsKey) : null;
+    const cachedMesh = tsdfCache.get(fingerprint, settingsKey);
     if (cachedMesh !== null) {
       tsdfClient.cancel('TSDF result already held for this scan.', true);
       setTsdfMesh(cachedMesh);

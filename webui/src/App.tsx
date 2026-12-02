@@ -75,6 +75,7 @@ import {
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
 import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
+import { readDurableScanCheckpoint, removeDurableScanCheckpoint } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
@@ -428,6 +429,12 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       setDraftStorageError(current => current === consumed.record.key ? null : current);
     }, () => setDraftStorageError(consumed.record.key));
   }, [continuationDraftKey,objectId,scanSessionId,scanStoragePhase,scanDurability.durableId,savedTagWrite,registrationStageView]);
+
+  const durableCheckpointKey = objectId === null ? null : `${objectId}:${scanSessionId ?? 'staging'}`;
+  useEffect(() => {
+    if (durableCheckpointKey === null || scanStoragePhase !== 'saved' || scanDurability.durableId === null) return;
+    void removeDurableScanCheckpoint(durableCheckpointKey).catch(() => undefined);
+  }, [durableCheckpointKey, scanStoragePhase, scanDurability.durableId]);
   const [registrationNotice, setRegistrationNotice] = useState<{ translationM: number; yawDeg: number } | null>(null);
   const [scanIntentState, setScanIntentState] = useState<ScanStartIntent>('fresh');
   const applyGeometry = useCallback((geometry: LocalizationSessionGeometry | null): void => {
@@ -1542,6 +1549,24 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     });
     }
   }, [objectId, sessionId, scanSessionId, continuationDraftKey, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
+
+  const recoveredCheckpointRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (durableCheckpointKey === null || xrSessionActive || scanDurabilityRef.current.captureActive ||
+        (scanStoragePhase !== 'none' && scanStoragePhase !== 'saved') ||
+        recoveredCheckpointRef.current === durableCheckpointKey) return;
+    let active = true;
+    void readDurableScanCheckpoint(durableCheckpointKey).then((recovered) => {
+      if (!active || recovered === null || recovered.snapshot.pointCount <= 0) return;
+      const { checkpoint, snapshot } = recovered;
+      if (checkpoint.intent === 'fresh' && scanStoragePhase === 'saved') return;
+      if (checkpoint.intent === 'continue' && checkpoint.baseId !== null &&
+          checkpoint.baseId !== scanDurabilityRef.current.durableId) return;
+      recoveredCheckpointRef.current = durableCheckpointKey;
+      handleScanReady(snapshot);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [durableCheckpointKey, xrSessionActive, scanStoragePhase, handleScanReady]);
 
   const draftBaseTagStatus = savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading';
   const draftBaseTagsMatch = savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId;

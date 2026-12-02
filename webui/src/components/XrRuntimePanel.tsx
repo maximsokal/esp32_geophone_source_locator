@@ -1110,6 +1110,36 @@ export function XrRuntimePanel({
     const timer = window.setInterval(() => void check(), 4000);
     return () => { active=false; window.clearInterval(timer); stopWorker?.(); worker?.terminate(); };
   }, [previewSessionActive,runtime,baseScanFrameId]);
+
+  const checkpointKey = objectId === null ? null : `${objectId}:${sessionId ?? 'staging'}`;
+  useEffect(() => {
+    if (checkpointKey === null || runtimeState.phase !== 'running' || runtimeState.pointCount <= 0) return;
+    let cancelled = false;
+    let writing = false;
+    const writeCheckpoint = async (): Promise<void> => {
+      if (cancelled || writing) return;
+      writing = true;
+      try {
+        const snapshot = await runtime.takeCheckpointSnapshot();
+        if (cancelled || snapshot === null || snapshot.pointCount <= 0) return;
+        await saveDurableScanCheckpoint(checkpointKey, {
+          scanId: baseScanFrameIdRef.current ?? checkpointKey,
+          generation: runtime.getLifecycleGeneration(),
+          intent: scanIntentRef.current,
+          baseId: baseScanFrameIdRef.current,
+          acceptedFrames: snapshot.sampledDepthFrames,
+          stablePoints: snapshot.pointCount,
+          savedAtMs: Date.now(),
+        }, snapshot);
+      } catch {
+        // Bounded checkpoint write failure must never abort live capture.
+      } finally {
+        writing = false;
+      }
+    };
+    const timer = window.setInterval(() => { void writeCheckpoint(); }, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [checkpointKey, runtime, runtimeState.phase, runtimeState.pointCount > 0]);
   const preview = previewEnabled && cloudPreview !== null && relockHeld.current === cloudPreview.lock &&
     runtimeState.keyframeCount-cloudPreview.keyframes <= 12 &&
     Math.abs(runtimeState.pointCount-cloudPreview.points) <= Math.max(200,cloudPreview.points*0.20) ? cloudPreview.result : null;

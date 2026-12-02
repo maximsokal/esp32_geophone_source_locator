@@ -109,7 +109,7 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
       if (now - lastDraw < 33) return;
       lastDraw = now;
       const next = liveTagOverlayQuads(tracker.states(), (point) => runtime.projectProjectPointToNormalized(point));
-      const nextRollDeg = (runtime.getViewRollRadians() * 180) / Math.PI;
+      const nextRollDeg = ((runtime.getViewRollRadians?.() ?? 0) * 180) / Math.PI;
       const key = `${nextRollDeg.toFixed(1)}|${next.map((q) => `${q.tagId}${q.style}${q.points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`).join('|')}`;
       if (key !== lastKey.current) { lastKey.current = key; setQuads(next); setRollDeg(nextRollDeg); }
     };

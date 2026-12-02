@@ -252,9 +252,27 @@ export class RuntimeFusion {
     return this.structuralGuideMirror() ?? this.guideFetching;
   }
 
-  /** Inline only: a synchronous snapshot (the worker path has none; it must use {@link finish}). */
+  /** Inline only: a synchronous snapshot (the worker path has none; it must use {@link finish} or {@link checkpointSnapshot}). */
   inlineSnapshot(depthFrames: number, sampledFrames: number): ScanPointCloudSnapshot | null {
     return this.client.inlineCore?.accumulator.snapshot(depthFrames, sampledFrames) ?? null;
+  }
+
+  /** Non-destructive snapshot for periodic durable checkpoints in both inline and worker modes. */
+  async checkpointSnapshot(depthFrames: number, sampledFrames: number): Promise<ScanPointCloudSnapshot | null> {
+    if (this.spatialSealed) return null;
+    if (this.mode === 'inline') return this.inlineSnapshot(depthFrames, sampledFrames);
+    const client = this.client;
+    const generation = client.currentGeneration;
+    try {
+      const snapshot = await client.request<ScanPointCloudSnapshot>('snapshot', {
+        depthFrameCount: depthFrames,
+        sampledDepthFrames: sampledFrames,
+      });
+      if (this.spatialSealed || this.client !== client || client.currentGeneration !== generation) return null;
+      return snapshot;
+    } catch {
+      return null;
+    }
   }
 
   /**

@@ -964,6 +964,13 @@ export class WebXrRuntime{
       return this.withAnnotations(result.snapshot);
     }catch(error){clientDiagnostics.error('XR_FUSION_FINISH_FAILED',errorText(error));return null;}
   }
+  async takeCheckpointSnapshot():Promise<ScanPointCloudSnapshot|null>{
+    const epoch=this.evidenceEpoch;
+    if(this.state.phase!=='running'&&this.state.phase!=='stopping')return null;
+    const base=await this.pointCloud.checkpointSnapshot(this.depthFrameCount,this.sampledDepthFrames);
+    if(base===null||epoch!==this.evidenceEpoch)return null;
+    return this.withAnnotations(base);
+  }
   private handleFusionRecovery(report:FusionRecoveryReport):void{
     clientDiagnostics.warn('XR_FUSION_RECOVERED',{...report,reason:report.reason.slice(0,120)});void clientDiagnostics.flush();
     this.fusionLostFrames+=report.lostFrames;

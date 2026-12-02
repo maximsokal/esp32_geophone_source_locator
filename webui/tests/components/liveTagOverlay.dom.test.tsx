@@ -14,6 +14,7 @@ function fakeRuntime() {
   const runtime = {
     projectProjectPointToNormalized: vi.fn((point: readonly [number, number, number]) => (camera.visible
       ? { u: 0.5 + point[0] * 10 + camera.shiftU, v: 0.5 - point[2] * 10, clipDepth: 0, visible: true } : null)),
+    getViewRollRadians: vi.fn(() => 0),
   };
   return { camera, runtime: runtime as unknown as WebXrRuntime };
 }
@@ -28,6 +29,19 @@ function anchored(tracker: LiveTagTracker, tagId = 2, height = 0): void {
 const polygon = (container: HTMLElement, id: number) => container.querySelector(`polygon[data-tag-id="${id}"]`);
 
 describe('LiveTagOverlay', () => {
+  it('rotates rendered HUD labels continuously when the camera rolls while screen stays portrait', async () => {
+    const tracker = new LiveTagTracker();
+    anchored(tracker, 2);
+    const runtime = {
+      projectProjectPointToNormalized: () => ({ u: 0.5, v: 0.5, clipDepth: 0, visible: true }),
+      getViewRollRadians: () => Math.PI / 2,
+    } as unknown as WebXrRuntime;
+    const { container } = render(<LiveTagOverlay runtime={runtime} tracker={tracker} active evidence={{}} />);
+    const label = () => container.querySelector<HTMLElement>('[data-tag-label="G2"]');
+    await waitFor(() => expect(label()?.getAttribute('data-roll-deg')).toBe('90.0'));
+    expect(label()!.style.transform).toContain('rotate(90.00deg)');
+  });
+
   it('keeps the three-line G4 label off the visible G3 tag above it at 411x891', async () => {
     vi.stubGlobal('innerWidth', 411);
     vi.stubGlobal('innerHeight', 891);
