@@ -1,0 +1,122 @@
+{
+  "stage": "5.5.17.4.5.6",
+  "status": "experimental_v15_seven_nominal_routes_no_final_clamp",
+  "sourceArchive": "REMOTE_V14_complete_KiCad_candidate.zip",
+  "sourceSHA256": "dee13284301bc546dca3a58309dbff19384e041d50dab30c331667bdc0393a47",
+  "cadquery": "2.8.0",
+  "bracketScreen": {
+    "trials": 102,
+    "pin5": {
+      "trials": 51,
+      "insertCollisions": 20,
+      "caseCollisions": 11,
+      "otherBracketCollisions": 11,
+      "xiaoCollisions": 9,
+      "accepted": 0
+    },
+    "pin9": {
+      "trials": 51,
+      "insertCollisions": 17,
+      "protectedPocketViolations": 16,
+      "caseCollisions": 11,
+      "otherWireConflicts": 7,
+      "accepted": 0
+    },
+    "protectedInsertMarginMm": 0.5,
+    "reportBlob": "b80cf5edd68445d1cdfcd3f60342adb04c5bcdbe",
+    "bracketsChanged": false,
+    "physicalStrengthQualified": false
+  },
+  "lowerLaunches": {
+    "pins": [
+      5,
+      9
+    ],
+    "crimpAngleDeg": 45,
+    "leadMm": 2,
+    "endZmm": 12.837050147401335,
+    "retainedChecks": 28848,
+    "retainedGapLowerBoundMm": 0.12999979999999667,
+    "pairChecks": 15,
+    "pairGapLowerBoundMm": 0.11050252531694049,
+    "stepMatches": 24,
+    "stepBlob": "e6ebc5d5f2b5e13925c228080ff8a2480e1d3a85",
+    "reportBlob": "de81a14f67f3d39360df7d2f648147e65ea7f067"
+  },
+  "route5": {
+    "searchNodes": 9147,
+    "approachLengthMm": 57.60256059257903,
+    "lowerLeadMm": 2,
+    "segmentCount": 17,
+    "segmentChecks": 22554,
+    "minimumGapLowerBoundMm": 0.10460552756763425,
+    "contactAreaMm2": 0.16084954386379646,
+    "stepMatches": 2,
+    "stepBlob": "2f015412b3c0b42d9d1b4aaa62e066408648737a",
+    "replayStepBlob": "469d56e45034ae4159cf334abab43e639350ba10",
+    "replayReportBlob": "a1553fead5859c00f27a273b8ca29633c768ce80"
+  },
+  "routingSearch": {
+    "trials": 59,
+    "states": 1596279,
+    "noPath": 44,
+    "nativeReject": 2,
+    "stepBlocked": 12,
+    "accepted": 1,
+    "reportBlob": "94a37fce32017b31fabd9d0f433ef681a0067eb6",
+    "remainingOuterPins": [
+      1,
+      3,
+      7,
+      9,
+      11
+    ]
+  },
+  "preview": {
+    "wires": {
+      "solids": 68,
+      "matches": 68,
+      "changed": 12,
+      "blob": "ccfdd825a52872f2433d28803c88914d31e97a5b"
+    },
+    "hardware": {
+      "solids": 42,
+      "matches": 42,
+      "changed": 12,
+      "blob": "ccc4f3d618c1198eabbef40b435886d1910ff2e6"
+    },
+    "omittedOldClampBodies": 6,
+    "remote": {
+      "version": 15,
+      "models": 54,
+      "uuidCount": 110,
+      "blob": "a953d9fbff67eae9b4d51a26aee7e565df284465"
+    },
+    "full": {
+      "version": 14,
+      "models": 278,
+      "uuidCount": 830,
+      "blob": "8b8ee3481fe8dcd032f70fa619bf92c9f9175710"
+    },
+    "reportBlob": "74687bd8bc4659bd750b9824aa23025d7dad675a"
+  },
+  "tests": {
+    "new": 5,
+    "priorPlusLower": 20,
+    "route5": 2,
+    "failed": 0
+  },
+  "archive": {
+    "file": "REMOTE_V15_outer_experiment_complete_KiCad.zip",
+    "bytes": 17229252,
+    "entries": 662,
+    "sha256": "eb292d5ebcb8e73fbd3f52379e625c8d38c00310237979f643379e93bdbe30fb",
+    "crcPass": true,
+    "allNewPreviewModelReferencesPresent": true
+  },
+  "nominalRoutesInExperimentalPreview": 7,
+  "previousV14Unchanged": true,
+  "qualifiedFullWires": 0,
+  "finalClampDesigned": false,
+  "fullAssemblyVerified": false
+}
