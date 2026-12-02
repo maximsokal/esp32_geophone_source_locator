@@ -1,0 +1,154 @@
+{
+  "stage": "5.5.17.4.5.6",
+  "status": "five_nominal_xiao_routes_v13_staggered_launch_candidate_not_installed",
+  "sourceArchive": "REMOTE_V12_complete_KiCad_candidate.zip",
+  "sourceArchiveSHA256": "4e1934312e73beaad533d8692ba760e8619c53b9d61eac7b1a0155b1ecc7868c",
+  "cadquery": "2.8.0",
+  "staggered": {
+    "crimpAngles": {
+      "1": 90,
+      "3": 45,
+      "5": 120,
+      "7": 45,
+      "9": 120,
+      "11": 90
+    },
+    "bends": {
+      "1": 30,
+      "3": 30,
+      "5": 0,
+      "7": 30,
+      "9": 0,
+      "11": 30
+    },
+    "startHeightsMm": {
+      "1": 15.22,
+      "3": 14.25126370977443,
+      "5": 15.905,
+      "7": 14.25126370977443,
+      "9": 15.905,
+      "11": 15.22
+    },
+    "adjacentMiddleHeightDifferenceMm": 1.65373629022557,
+    "retainedChecks": 28848,
+    "retainedGapLowerBoundMm": 0.12999979999999667,
+    "pairChecks": 15,
+    "pairGapLowerBoundMm": 0.1609943766216464,
+    "trials": 20,
+    "acceptedBends": 4,
+    "rejectedBends": 16,
+    "blockedPins": {
+      "5": "REMOTE_reinforced_dielectric_brackets_candidate:16",
+      "9": "REMOTE_reinforced_dielectric_brackets_candidate:1"
+    },
+    "stepMatches": 24,
+    "stepBlob": "35b145b364f9f8f14198d8ae9e1eba6c9145d9e1",
+    "reportBlob": "6f61d15bad5afb148f813ba5aa2cb7b49b150b3c",
+    "installed": false
+  },
+  "alternativeTerminals": {
+    "trials": 18,
+    "passed": 8,
+    "byPin": {
+      "6": [
+        90,
+        270,
+        315
+      ],
+      "10": [
+        135,
+        270
+      ],
+      "12": [
+        135,
+        270,
+        315
+      ]
+    },
+    "reportBlob": "dc7f125f8dce8e7cf860505bee0353570396d65b"
+  },
+  "routes": {
+    "6": {
+      "searchNodes": 14490,
+      "lengthMm": 46.28908464219143,
+      "segmentChecks": 18945,
+      "minimumWireGapLowerBoundMm": 0.10999980000000065,
+      "contactAreaMm2": 0.16084954386379557,
+      "stepMatches": 2,
+      "stepBlob": "b1da80eb7f7d3de0131cc91d6f61925be387f830",
+      "reportBlob": "8f56c020aa77dcf74e26cf04ee85dc48bca0b095",
+      "copperCentroidErrorMm": 2.543569321921044e-12,
+      "construction": "single_continuous_sweep_exact_anchor"
+    },
+    "10": {
+      "searchNodes": 78262,
+      "lengthMm": 58.22433654296665,
+      "segmentChecks": 21437,
+      "minimumWireGapLowerBoundMm": 0.10999989999999826,
+      "contactAreaMm2": 0.16084954386379735,
+      "stepMatches": 2,
+      "stepBlob": "82fa22617afd44b10a2ddfeaca1ea6511369ce3e",
+      "reportBlob": "f1f35a59ce644c951e593ad79b60aede474dc178",
+      "copperCentroidErrorMm": 2.1667359667938746e-12,
+      "construction": "single_continuous_sweep_merged_terminal_straights",
+      "physicalD11ContinuityBlockedByR16DNP": true
+    },
+    "12": {
+      "status": "finite_lattice_no_path",
+      "nodes": [
+        21,
+        28,
+        54
+      ],
+      "latticeMm": [
+        1,
+        0.75,
+        0.5
+      ]
+    }
+  },
+  "preview": {
+    "nominalRoutes": [
+      2,
+      4,
+      6,
+      8,
+      10
+    ],
+    "replacedBodies": 4,
+    "unchangedBodies": 64,
+    "wireGroupSolids": 68,
+    "individualMatches": 68,
+    "changedBoundaryMatches": 4,
+    "wireGroupBlob": "00e1bd2171fbbb7250bab0dad6c62e9faf1e679e",
+    "remote": {
+      "version": 13,
+      "models": 54,
+      "uuidCount": 110,
+      "blob": "9defe1420377073d981f3e9e4d30bc0199bf1bbb"
+    },
+    "full": {
+      "version": 12,
+      "models": 278,
+      "uuidCount": 830,
+      "blob": "5f1484f3a5f5e66dee2a562eeead8b6040a0812a"
+    },
+    "reportBlob": "5da9085e3ab8ce19412b29a8d19e0dd65e19b810"
+  },
+  "tests": {
+    "passed": 7,
+    "failed": 0,
+    "seconds": 1.874
+  },
+  "archive": {
+    "file": "REMOTE_V13_complete_KiCad_candidate.zip",
+    "entries": 589,
+    "bytes": 14556197,
+    "sha256": "4f3d9d600f74a91694163fd33c07295704e46ba7836e825cb9aa90ffb7dd6890",
+    "crcPass": true,
+    "allReferencedModelsPresent": true
+  },
+  "qualifiedFullWires": 0,
+  "finalClampDesigned": false,
+  "fullAssemblyVerified": false
+}
