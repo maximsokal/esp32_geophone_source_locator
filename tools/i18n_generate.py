@@ -318,13 +318,71 @@ def _render_typescript_keys(entries: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _render_typescript_locale(entries: dict[str, dict[str, Any]], locale: str) -> str:
-    keys = sorted(entries)
+LAZY_WEBUI_FILES = {
+    "App.tsx",
+    "components/Esp32VoxelOverlay.tsx",
+    "components/LiveTagOverlay.tsx",
+    "components/ScanDistanceRefinementCard.tsx",
+    "components/ScanPointCloudViewport.tsx",
+    "components/ScanRepresentationSelect.tsx",
+    "components/StructuralGuideOverlay.tsx",
+    "components/XrRuntimePanel.tsx",
+    "features/nrflog/NrfLogPanel.tsx",
+    "features/objects/LocalizationCalculatePanel.tsx",
+    "features/objects/LocalizationOverlayScene.tsx",
+    "features/report/ReportView.tsx",
+    "features/report/reportExport.tsx",
+    "features/seismic/LiveSeismicPanel.tsx",
+    "features/seismic/SavedSeismicViewer.tsx",
+    "features/workflow/WorkflowScanView.tsx",
+}
+
+
+def _partition_webui_keys(
+    root: Path,
+    entries: dict[str, dict[str, Any]],
+    *,
+    source_roots: dict[str, Path] | None = None,
+) -> tuple[list[str], list[str]]:
+    web_root = root / "webui" / "src" if source_roots is None else source_roots.get("web")
+    webui_keys = sorted(key for key, entry in entries.items() if entry["namespace"] != "tft")
+    if web_root is None or not web_root.is_dir():
+        return webui_keys, []
+
+    static_chunks: list[str] = []
+    for path in sorted(list(web_root.rglob("*.ts")) + list(web_root.rglob("*.tsx"))):
+        if path.name.endswith(".gen.ts"):
+            continue
+        rel = path.relative_to(web_root).as_posix()
+        if rel in LAZY_WEBUI_FILES or rel.startswith("xr/"):
+            continue
+        static_chunks.append(path.read_text(encoding="utf-8", errors="ignore"))
+
+    if not static_chunks:
+        return webui_keys, []
+
+    static_text = "\n".join(static_chunks)
+    core_keys: list[str] = []
+    lazy_keys: list[str] = []
+    for key in webui_keys:
+        if entries[key]["namespace"] == "common" or f"'{key}'" in static_text or f'"{key}"' in static_text:
+            core_keys.append(key)
+        else:
+            lazy_keys.append(key)
+    return core_keys, lazy_keys
+
+
+def _render_typescript_locale(
+    entries: dict[str, dict[str, Any]],
+    locale: str,
+    keys: list[str],
+    export_name: str,
+) -> str:
     lines = [
         "// generated — do not edit",
         "import type { I18nKey } from './catalog.keys.gen';",
         "",
-        f"export const {locale}: Record<I18nKey, string> = {{",
+        f"export const {export_name}: Readonly<Partial<Record<I18nKey, string>>> = {{",
     ]
     lines.extend(f"  {_ts_string(key)}: {_ts_string(entries[key][locale])}," for key in keys)
     lines.extend(("};", ""))
@@ -413,11 +471,14 @@ def generate_outputs(
     entries, untranslated = load_catalogs(root)
     validate_concepts(root, entries, source_roots=source_roots)
     firmware_header, firmware_source = _render_firmware(entries)
+    core_keys, lazy_keys = _partition_webui_keys(root, entries, source_roots=source_roots)
     return (
         {
             Path("webui/src/i18n/catalog.keys.gen.ts"): _render_typescript_keys(entries),
-            Path("webui/src/i18n/catalog.en.gen.ts"): _render_typescript_locale(entries, "en"),
-            Path("webui/src/i18n/catalog.uk.gen.ts"): _render_typescript_locale(entries, "uk"),
+            Path("webui/src/i18n/catalog.en.gen.ts"): _render_typescript_locale(entries, "en", core_keys, "en"),
+            Path("webui/src/i18n/catalog.en.lazy.gen.ts"): _render_typescript_locale(entries, "en", lazy_keys, "enLazy"),
+            Path("webui/src/i18n/catalog.uk.gen.ts"): _render_typescript_locale(entries, "uk", core_keys, "uk"),
+            Path("webui/src/i18n/catalog.uk.lazy.gen.ts"): _render_typescript_locale(entries, "uk", lazy_keys, "ukLazy"),
             Path("components/ui_i18n/include/ui_i18n_catalog.gen.h"): firmware_header,
             Path("components/ui_i18n/ui_i18n_catalog.gen.c"): firmware_source,
         },

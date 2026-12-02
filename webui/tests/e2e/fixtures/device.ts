@@ -1,6 +1,9 @@
 import { test as base, expect } from '@playwright/test';
 import { en } from '../../../src/i18n/catalog.en.gen';
+import { enLazy } from '../../../src/i18n/catalog.en.lazy.gen';
 import { uk } from '../../../src/i18n/catalog.uk.gen';
+import { ukLazy } from '../../../src/i18n/catalog.uk.lazy.gen';
+import type { I18nKey } from '../../../src/i18n';
 import { DeviceApi } from './api';
 
 export const test = base.extend<{ api: DeviceApi; appLocale: 'en' | 'uk'; manualClock: boolean }>({
@@ -46,4 +49,7 @@ export const test = base.extend<{ api: DeviceApi; appLocale: 'en' | 'uk'; manual
 });
 
 export { expect };
-export const catalog = { en, uk };
+export const catalog: { en: Record<I18nKey, string>; uk: Record<I18nKey, string> } = {
+  en: { ...en, ...enLazy } as Record<I18nKey, string>,
+  uk: { ...uk, ...ukLazy } as Record<I18nKey, string>,
+};

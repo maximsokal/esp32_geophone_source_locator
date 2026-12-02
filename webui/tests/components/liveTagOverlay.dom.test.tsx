@@ -1,6 +1,9 @@
 import { render, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { LiveTagOverlay } from '../../src/components/LiveTagOverlay';
+import { loadLazyI18nCatalog } from '../../src/i18n';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 import { fuseTagObservations } from '../../src/xr/fiducial/tagObservationFusion';
 import { LiveTagTracker } from '../../src/xr/fiducial/liveTagTracker';
 import type { WebXrRuntime } from '../../src/xr/webxrRuntime';

@@ -26,9 +26,14 @@ vi.mock('../../src/api/deviceApi', async (importOriginal) => {
 import NrfLogPanel, { NRF_LOG_PANEL_I18N_KEYS, nrfLogsCsv, nrfLogsJson } from '../../src/features/nrflog/NrfLogPanel';
 import { NRF_LOG_EVENTS } from '../../src/features/nrflog/nrfLogEvents.gen';
 import type { DeviceStatus, NrfLogNodeSummary, NrfLogPage, NrfLogRecord } from '../../src/domain/device';
-import { en } from '../../src/i18n/catalog.en.gen';
-import { uk } from '../../src/i18n/catalog.uk.gen';
+import { en as enCore } from '../../src/i18n/catalog.en.gen';
+import { enLazy } from '../../src/i18n/catalog.en.lazy.gen';
+import { uk as ukCore } from '../../src/i18n/catalog.uk.gen';
+import { ukLazy } from '../../src/i18n/catalog.uk.lazy.gen';
 import type { I18nKey } from '../../src/i18n';
+
+const en = { ...enCore, ...enLazy } as Record<I18nKey, string>;
+const uk = { ...ukCore, ...ukLazy } as Record<I18nKey, string>;
 
 const sample = (overrides: Partial<NrfLogRecord> = {}): NrfLogRecord => ({
   token: 'opaque-token-1', boot_id: 11, seq: 1, uptime_ms: 100, esp_rx_uptime_ms: 120,

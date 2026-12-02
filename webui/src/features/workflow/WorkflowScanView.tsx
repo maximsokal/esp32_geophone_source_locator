@@ -14,7 +14,7 @@ import {
 import type { ViewCommand } from '../../components/SceneViewport';
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
 import { clientDiagnostics } from '../../data/clientDiagnostics';
-import { useT } from '../../i18n';
+import { loadLazyI18nCatalog, useT } from '../../i18n';
 import {
   ScanDecodeClient,
   ScanDecodeCancelledError,
@@ -31,7 +31,8 @@ import { ScanRepresentationSelect, type ScanRepresentation } from '../../compone
 import { Esp32VoxelLoadStatus } from '../../components/Esp32VoxelLoadStatus';
 
 const ScanPointCloudViewport = lazy(() =>
-  import('../../components/ScanPointCloudViewport').then((module) => ({ default: module.ScanPointCloudViewport })));
+  Promise.all([loadLazyI18nCatalog(), import('../../components/ScanPointCloudViewport')])
+    .then(([, module]) => ({ default: module.ScanPointCloudViewport })));
 
 const VIEW: ViewCommand = { preset: 'perspective', sequence: 0 };
 const DISPLAY = displayForScanMode('mesh');

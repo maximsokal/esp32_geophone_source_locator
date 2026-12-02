@@ -8,7 +8,7 @@ import type {
   RecordingSessionCollection,
 } from '../../domain/device';
 import { activeObject, normalizeCableLength, recordingWorkflowStepAllowed } from '../../domain/device';
-import { formatErrorText, useLocale, useT } from '../../i18n';
+import { formatErrorText, loadLazyI18nCatalog, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import {
   measurementControlLocked,
@@ -23,9 +23,12 @@ import { fetchScanInfo } from '../../api/deviceApi';
 import '../seismic/SavedSeismicViewer.css';
 import '../workflow/workflow.css';
 
-const LiveSeismicPanel = lazy(() => import('../seismic/LiveSeismicPanel'));
-const SavedSeismicViewer = lazy(() => import('../seismic/SavedSeismicViewer'));
-const LocalizationCalculatePanel = lazy(() => import('./LocalizationCalculatePanel'));
+const LiveSeismicPanel = lazy(() =>
+  Promise.all([loadLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
+const SavedSeismicViewer = lazy(() =>
+  Promise.all([loadLazyI18nCatalog(), import('../seismic/SavedSeismicViewer')]).then(([, module]) => module));
+const LocalizationCalculatePanel = lazy(() =>
+  Promise.all([loadLazyI18nCatalog(), import('./LocalizationCalculatePanel')]).then(([, module]) => module));
 
 interface Props {
   status: DeviceStatus | null;
@@ -501,8 +504,8 @@ export default function ObjectsFeature(props: Props) {
                       onClick={() => {
                         setReportError(null);
                         const localeAtAdmission = selectedLocale;
-                        void import('../report/reportExport')
-                          .then((module) => module.openRecordingReport(selected, openSession, null, localeAtAdmission))
+                        void Promise.all([loadLazyI18nCatalog(), import('../report/reportExport')])
+                          .then(([, module]) => module.openRecordingReport(selected, openSession, null, localeAtAdmission))
                           .catch((reason: unknown) => setReportError(reason instanceof Error ? reason.message : String(reason)));
                       }}
                     >{t('objects.export_pdf')}</button>

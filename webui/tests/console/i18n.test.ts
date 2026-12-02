@@ -3,9 +3,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 
-import { formatErrorText, loadUkrainianCatalog, LocaleProvider, persistLocale, readSavedLocale, TranslatedError, translate, useLocale, useT, type I18nKey, type I18nLocale } from '../../src/i18n';
+import { formatErrorText, loadLazyI18nCatalog, loadUkrainianCatalog, LocaleProvider, persistLocale, readSavedLocale, TranslatedError, translate, useLocale, useT, type I18nKey, type I18nLocale } from '../../src/i18n';
 import { en } from '../../src/i18n/catalog.en.gen';
+import { enLazy } from '../../src/i18n/catalog.en.lazy.gen';
 import { uk } from '../../src/i18n/catalog.uk.gen';
+import { ukLazy } from '../../src/i18n/catalog.uk.lazy.gen';
 import { formatDate, formatDistance, formatNumber, formatPercent } from '../../src/i18n/format';
 import DeviceConsoleApp from '../../src/DeviceConsoleApp';
 import ObjectsFeature from '../../src/features/objects/ObjectsFeature';
@@ -16,7 +18,10 @@ const readCatalog = (url: URL): CatalogFile => JSON.parse(readFileSync(url, 'utf
 const hasLeakedKey = (html: string): boolean => /(?:^|\s)[a-z_]+\.[a-z_.]+(?=\s|$)/.test(html.replace(/<[^>]*>/g, ' '));
 
 afterEach(() => vi.unstubAllGlobals());
-beforeAll(async () => { await loadUkrainianCatalog(); });
+beforeAll(async () => {
+  await loadUkrainianCatalog();
+  await loadLazyI18nCatalog();
+});
 
 describe('i18n catalog translation', () => {
   it('keeps the product brand explicitly identical in both locales', () => {
@@ -30,7 +35,7 @@ describe('i18n catalog translation', () => {
   });
 
   it.each(['en', 'uk'] as const)('maps raw text that matches an English catalog value in %s', (locale) => {
-    expect(formatErrorText(locale, en['scan.storage.paused'])).toBe(translate(locale, 'scan.storage.paused'));
+    expect(formatErrorText(locale, translate('en', 'scan.storage.paused'))).toBe(translate(locale, 'scan.storage.paused'));
   });
 
   it('passes explicitly translated errors through unchanged', () => {
@@ -83,16 +88,18 @@ describe('i18n catalog translation', () => {
   });
 
   it('keeps WebUI and report catalogs bilingual and current in the generated catalog', () => {
+    const allEn = { ...en, ...enLazy };
+    const allUk = { ...uk, ...ukLazy };
     for (const url of [new URL('../../../i18n/web.json', import.meta.url), new URL('../../../i18n/report.json', import.meta.url)]) {
       const entries = readCatalog(url).entries;
       for (const [key, value] of Object.entries(entries)) {
         expect(value.en.trim(), `${key} English`).not.toBe('');
         expect(value.uk.trim(), `${key} Ukrainian`).not.toBe('');
-        expect(en[key as I18nKey]).toBe(value.en);
-        expect(uk[key as I18nKey]).toBe(value.uk);
+        expect(allEn[key as I18nKey]).toBe(value.en);
+        expect(allUk[key as I18nKey]).toBe(value.uk);
       }
     }
-    expect(Object.keys(en).sort()).toEqual(Object.keys(uk).sort());
+    expect(Object.keys(allEn).sort()).toEqual(Object.keys(allUk).sort());
   });
 
   it.each(['en', 'uk'] as const)('renders the console header and objects screen in %s without leaking keys', (locale: I18nLocale) => {

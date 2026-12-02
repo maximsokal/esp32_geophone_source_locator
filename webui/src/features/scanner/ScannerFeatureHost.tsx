@@ -1,5 +1,5 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
-import { useT } from '../../i18n';
+import { loadLazyI18nCatalog, useT } from '../../i18n';
 import type { DeviceStatus } from '../../domain/device';
 import type { ScanLaunch } from '../../xr/scanLaunch';
 import type { ContinuationOutcome } from '../../xr/continuationOutcome';
@@ -34,7 +34,8 @@ export interface ScannerFeatureHostProps extends ScannerFeatureProps {
   sessionStorage?: ScannerSessionStorage;
 }
 
-export const preloadScannerFeature: ScannerFeatureLoader = () => import('../../App');
+export const preloadScannerFeature: ScannerFeatureLoader = () =>
+  Promise.all([loadLazyI18nCatalog(), import('../../App')]).then(([, module]) => module);
 
 function getSessionStorage(injected?: ScannerSessionStorage): ScannerSessionStorage | undefined {
   if (injected !== undefined) return injected;
@@ -120,7 +121,7 @@ export default function ScannerFeatureHost({
   }, []);
 
   const ScannerFeature = useMemo(() => lazy(async () => {
-    const module = await loadScanner();
+    const [, module] = await Promise.all([loadLazyI18nCatalog(), loadScanner()]);
     const LoadedScanner = (props: ScannerFeatureProps) => (
       <ScannerLoadedNotice onLoaded={onScannerLoaded}>
         <module.default {...props} />

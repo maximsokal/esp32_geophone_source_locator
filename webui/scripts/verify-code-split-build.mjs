@@ -36,6 +36,8 @@ const [scannerKey, scanner] = requireDynamic('src/App.tsx', 'WebXR scanner');
 const [seismicKey] = requireDynamic('src/features/seismic/LiveSeismicPanel.tsx', 'Live seismic panel');
 const [viewportKey, viewport] = requireDynamic('src/components/ScanPointCloudViewport.tsx', '3D result viewport');
 const [ukCatalogKey] = requireDynamic('src/i18n/catalog.uk.gen.ts', 'Ukrainian catalog');
+const [enLazyCatalogKey] = requireDynamic('src/i18n/catalog.en.lazy.gen.ts', 'Lazy English catalog');
+const [ukLazyCatalogKey] = requireDynamic('src/i18n/catalog.uk.lazy.gen.ts', 'Lazy Ukrainian catalog');
 forbidDynamic('src/features/objects/ObjectsFeature.tsx', 'Object workspace');
 forbidDynamic('src/features/sensors/SensorsFeature.tsx', 'Sensor diagnostics');
 
@@ -53,7 +55,7 @@ if ((viewport.css ?? []).length !== 0) {
 }
 
 const [entryKey, entryValue] = appEntry;
-for (const dynamicKey of [scannerKey, seismicKey, viewportKey, ukCatalogKey]) {
+for (const dynamicKey of [scannerKey, seismicKey, viewportKey, ukCatalogKey, enLazyCatalogKey, ukLazyCatalogKey]) {
   if ((entryValue.imports ?? []).includes(dynamicKey)) {
     throw new Error(`${dynamicKey} unexpectedly appears in the static entry dependency list.`);
   }
@@ -93,8 +95,8 @@ function staticDependencyKeys(startKey) {
 }
 
 const initialGraph = staticDependencyKeys(entryKey);
-if (initialGraph.has(ukCatalogKey)) {
-  throw new Error('Ukrainian catalog is reachable through the initial static import graph.');
+if (initialGraph.has(ukCatalogKey) || initialGraph.has(enLazyCatalogKey) || initialGraph.has(ukLazyCatalogKey)) {
+  throw new Error('Lazy i18n catalog is reachable through the initial static import graph.');
 }
 
 let totalRaw = 0;
@@ -113,6 +115,27 @@ const appRow = rows.find((row) => row.name === appFile);
 if (appRow === undefined) throw new Error(`Entry asset ${entryValue.file} not found in dist/assets.`);
 if (appRow.rawBytes >= 250_000) {
   throw new Error(`Initial console entry is too large: ${appRow.rawBytes} bytes (target < 250000).`);
+}
+
+const initialJsFiles = new Set([...initialGraph].map((key) => basename(manifest[key].file)));
+if (initialJsFiles.size > 4) {
+  throw new Error(`Initial static JS request count regressed: ${initialJsFiles.size} (max 4).`);
+}
+let initialStaticRaw = 0;
+let initialStaticGzip = 0;
+for (const row of rows) {
+  if (initialJsFiles.has(row.name)) {
+    initialStaticRaw += row.rawBytes;
+    initialStaticGzip += row.gzipBytes;
+  }
+}
+const INITIAL_JS_RAW_BUDGET = 448_521; // >= 15% reduction from 527,672 B baseline (#66)
+const INITIAL_JS_GZIP_BUDGET = 130_792; // >= 15% reduction from 153,873 B baseline (#66)
+if (initialStaticRaw > INITIAL_JS_RAW_BUDGET) {
+  throw new Error(`Initial static JS raw size ${initialStaticRaw} exceeds budget ${INITIAL_JS_RAW_BUDGET}.`);
+}
+if (initialStaticGzip > INITIAL_JS_GZIP_BUDGET) {
+  throw new Error(`Initial static JS gzip size ${initialStaticGzip} exceeds budget ${INITIAL_JS_GZIP_BUDGET}.`);
 }
 
 const webCatalog = JSON.parse(await readFile(resolve(root, '../i18n/web.json'), 'utf8'));
@@ -194,6 +217,7 @@ for (const row of rows) {
   console.log(`  ${row.name.padEnd(48)} raw=${String(row.rawBytes).padStart(8)} gzip=${String(row.gzipBytes).padStart(8)}`);
 }
 console.log(`Initial console entry: ${appRow.name} raw=${appRow.rawBytes} gzip=${appRow.gzipBytes}`);
+console.log(`Initial static JS graph: ${initialJsFiles.size} files raw=${initialStaticRaw} gzip=${initialStaticGzip}`);
 console.log(`Initial vendor requests: ${initialVendorNames.length} (${initialVendorNames.join(', ')})`);
 console.log('Initial HTML modulepreload: disabled');
 console.log(`Total JS: raw=${totalRaw} gzip=${totalGzip}`);

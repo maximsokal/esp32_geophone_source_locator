@@ -35,20 +35,73 @@ export class TranslatedError extends Error {
   }
 }
 
-let ukrainianCatalog: Record<I18nKey, string> | null = null;
+const englishCatalog: Partial<Record<I18nKey, string>> = { ...en };
+let englishLazyLoaded = false;
+let englishLazyPromise: Promise<void> | null = null;
+let ukrainianCatalog: Partial<Record<I18nKey, string>> | null = null;
 let ukrainianCatalogPromise: Promise<void> | null = null;
+let ukrainianLazyLoaded = false;
+let ukrainianLazyPromise: Promise<void> | null = null;
 
-export function loadUkrainianCatalog(): Promise<void> {
-  if (ukrainianCatalog !== null) return Promise.resolve();
-  if (ukrainianCatalogPromise === null) {
-    ukrainianCatalogPromise = import('./catalog.uk.gen').then(({ uk }) => {
-      ukrainianCatalog = uk;
+function loadUkrainianLazyCatalog(): Promise<void> {
+  if (ukrainianLazyLoaded) return Promise.resolve();
+  if (ukrainianLazyPromise === null) {
+    ukrainianLazyPromise = import('./catalog.uk.lazy.gen').then(({ ukLazy }) => {
+      if (ukrainianCatalog === null) {
+        ukrainianCatalog = { ...ukLazy };
+      } else {
+        Object.assign(ukrainianCatalog, ukLazy);
+      }
+      ukrainianLazyLoaded = true;
     }).catch((error: unknown) => {
-      ukrainianCatalogPromise = null;
+      ukrainianLazyPromise = null;
       throw error;
     });
   }
-  return ukrainianCatalogPromise;
+  return ukrainianLazyPromise;
+}
+
+export function loadLazyI18nCatalog(): Promise<void> {
+  const tasks: Promise<void>[] = [];
+  if (!englishLazyLoaded) {
+    if (englishLazyPromise === null) {
+      englishLazyPromise = import('./catalog.en.lazy.gen').then(({ enLazy }) => {
+        Object.assign(englishCatalog, enLazy);
+        englishLazyLoaded = true;
+      }).catch((error: unknown) => {
+        englishLazyPromise = null;
+        throw error;
+      });
+    }
+    tasks.push(englishLazyPromise);
+  }
+  if ((ukrainianCatalog !== null || ukrainianCatalogPromise !== null) && !ukrainianLazyLoaded) {
+    tasks.push(loadUkrainianLazyCatalog());
+  }
+  return tasks.length === 0 ? Promise.resolve() : Promise.all(tasks).then(() => undefined);
+}
+
+export function loadUkrainianCatalog(): Promise<void> {
+  const tasks: Promise<void>[] = [];
+  if (ukrainianCatalog === null) {
+    if (ukrainianCatalogPromise === null) {
+      ukrainianCatalogPromise = import('./catalog.uk.gen').then(({ uk }) => {
+        if (ukrainianCatalog === null) {
+          ukrainianCatalog = uk as Partial<Record<I18nKey, string>>;
+        } else {
+          Object.assign(ukrainianCatalog, uk);
+        }
+      }).catch((error: unknown) => {
+        ukrainianCatalogPromise = null;
+        throw error;
+      });
+    }
+    tasks.push(ukrainianCatalogPromise);
+  }
+  if ((englishLazyLoaded || englishLazyPromise !== null) && !ukrainianLazyLoaded) {
+    tasks.push(loadUkrainianLazyCatalog());
+  }
+  return tasks.length === 0 ? Promise.resolve() : Promise.all(tasks).then(() => undefined);
 }
 
 const STORAGE_KEY = 'geolocator.locale';
@@ -166,13 +219,14 @@ export function translate(
   key: I18nKey,
   params?: Readonly<Record<string, string | number>>,
 ): string {
-  if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(en, key)) {
+  if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(englishCatalog, key)) {
     return String(key);
   }
 
   const typedKey = key as I18nKey;
   const ukrainian = ukrainianCatalog?.[typedKey];
-  const template = locale === 'uk' && ukrainian !== undefined && ukrainian !== '' ? ukrainian : en[typedKey];
+  const fallback = englishCatalog[typedKey] ?? String(key);
+  const template = locale === 'uk' && ukrainian !== undefined && ukrainian !== '' ? ukrainian : fallback;
   return template.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (placeholder, name: string) => {
     const value = params?.[name];
     return value === undefined ? placeholder : String(value);

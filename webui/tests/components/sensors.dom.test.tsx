@@ -1,9 +1,11 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import SensorsFeature from '../../src/features/sensors/SensorsFeature';
-import { translate } from '../../src/i18n';
+import { loadLazyI18nCatalog, translate } from '../../src/i18n';
 import { readyStatus, renderUi } from './setup';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 describe.each(['en', 'uk'] as const)('sensors DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);

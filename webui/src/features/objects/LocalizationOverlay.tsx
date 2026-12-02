@@ -12,10 +12,11 @@ import {
   uncertaintyText,
   type ResultVariant,
 } from '../../domain/localizationOverlay';
-import { translate, useLocale, useT } from '../../i18n';
+import { loadLazyI18nCatalog, translate, useLocale, useT } from '../../i18n';
 import { formatDistance, formatNumber } from '../../i18n/format';
 
-const LocalizationOverlayScene = lazy(() => import('./LocalizationOverlayScene'));
+const LocalizationOverlayScene = lazy(() =>
+  Promise.all([loadLazyI18nCatalog(), import('./LocalizationOverlayScene')]).then(([, module]) => module));
 
 interface Props {
   runs: LocalizationRun[];

@@ -8,11 +8,13 @@ import {
   NRF_LOG_ARG_I18N_KEYS,
 } from '../../src/features/nrflog/nrfLogArgs';
 import { en } from '../../src/i18n/catalog.en.gen';
+import { enLazy } from '../../src/i18n/catalog.en.lazy.gen';
 import { uk } from '../../src/i18n/catalog.uk.gen';
+import { ukLazy } from '../../src/i18n/catalog.uk.lazy.gen';
 import type { I18nKey } from '../../src/i18n';
 
-const english = (key: I18nKey): string => en[key];
-const ukrainian = (key: I18nKey): string => uk[key];
+const english = (key: I18nKey): string => en[key] ?? enLazy[key] ?? '';
+const ukrainian = (key: I18nKey): string => uk[key] ?? ukLazy[key] ?? '';
 
 describe('nRF log event arguments', () => {
   it.each([
@@ -116,8 +118,8 @@ describe('nRF log event arguments', () => {
       expect(NRF_LOG_ARG_FORMATS).toHaveProperty(event.name);
     }
     for (const key of NRF_LOG_ARG_I18N_KEYS) {
-      expect(en[key], `${key} English`).toBeTruthy();
-      expect(uk[key], `${key} Ukrainian`).toBeTruthy();
+      expect(english(key), `${key} English`).toBeTruthy();
+      expect(ukrainian(key), `${key} Ukrainian`).toBeTruthy();
     }
   });
   it('decodes signed RF powers and never presents unknown noise or antenna hardware as healthy', () => {
