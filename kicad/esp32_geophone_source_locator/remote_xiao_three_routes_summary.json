@@ -1,0 +1,166 @@
+{
+  "stage": "5.5.17.4.5.5",
+  "status": "partial_three_xiao_routes_in_v12_not_release",
+  "sourceArchive": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "cadquery": "2.8.0",
+  "route4": {
+    "pin": 4,
+    "approachLengthMm": 55.88425859257904,
+    "staticAndGapChecks": 19035,
+    "minGapLowerBoundMm": 0.35636291977416856,
+    "contactAreaMm2": 0.16084954386379735,
+    "precisionMode": 1,
+    "priorCentroidErrorMm": 0.000013377567593060837,
+    "newCentroidErrorMm": 2.017372886569064e-12,
+    "stepMatches": 2,
+    "stepBlob": "7a81f4bbba00597bd5ddab14c15c1edea101faca",
+    "fullReportBlob": "2bc5dbabb88c5b4c9d729e8b117c453b3054fe85"
+  },
+  "route8": {
+    "pin": 8,
+    "approachLengthMm": 42.943695651424974,
+    "staticAndGapChecks": 15204,
+    "minGapLowerBoundMm": 0.10999989999999826,
+    "contactAreaMm2": 0.16084954386379735,
+    "precisionMode": -1,
+    "centroidErrorMm": 0.0000012947567727083321,
+    "stepMatches": 2,
+    "stepBlob": "5f8f2e6cc5376c0e5fb0ca39e10c84189e333e6d",
+    "replayStepBlob": "c487c5cf4529a42ada0ac3939c3a73b6d2b74ccf",
+    "fullReportBlob": "45f073c3815f712b2358f7e81b790a8b11ea8a51"
+  },
+  "variableUpturn": {
+    "trials": 1254,
+    "individualStaticPass": 979,
+    "individualByPin": {
+      "1": 108,
+      "3": 273,
+      "5": 224,
+      "7": 158,
+      "9": 108,
+      "11": 108
+    },
+    "pairCompatibilityChecks": 386890,
+    "searchNodes": 3921,
+    "compatibleSubset": [
+      1,
+      11,
+      7
+    ],
+    "minimumNativeGapLowerBoundMm": 0.4003297357715068,
+    "stepMatches": 6,
+    "stepBlob": "8d0084050d46fced0ec52cca847fd2bd903b4f9a",
+    "reportBlob": "4db7fea067a05074e5709aac4c8a0dd55203557d",
+    "allSixCompatible": false,
+    "installed": false
+  },
+  "remainingSearch": {
+    "priorEvenLaunches": {
+      "pins": [
+        6,
+        8,
+        10,
+        12
+      ],
+      "status": "finite_lattice_exhaustion"
+    },
+    "directSourceSearch": {
+      "pin6Nodes": [
+        120000,
+        120000
+      ],
+      "pin8Nodes": 12052,
+      "pin10Nodes": [
+        50000,
+        50000
+      ],
+      "pin12Nodes": [
+        50000,
+        50000
+      ],
+      "oddPinNodes": {
+        "1": [
+          1,
+          1
+        ],
+        "3": [
+          1,
+          1
+        ],
+        "5": [
+          1,
+          1
+        ],
+        "7": [
+          1,
+          1
+        ],
+        "9": [
+          1,
+          1
+        ],
+        "11": [
+          2,
+          2
+        ]
+      },
+      "status": "finite_search_not_impossibility"
+    }
+  },
+  "preview": {
+    "nominalRoutes": [
+      2,
+      4,
+      8
+    ],
+    "replacedBodies": 4,
+    "retainedBodies": 64,
+    "wireGroupSolids": 68,
+    "individualMatches": 68,
+    "changedBoundaryMatches": 4,
+    "wireGroupPrecisionMode": 1,
+    "wireGroupBlob": "25a51e335d3dd0c3204313ab446064b50a338bb8",
+    "remote": {
+      "version": 12,
+      "models": 54,
+      "uuidCount": 110,
+      "blob": "49fce3ec4ecb870d2324e36b1ff6261f6e97690d"
+    },
+    "full": {
+      "version": 11,
+      "models": 278,
+      "uuidCount": 830,
+      "blob": "f99db11c6585bf7259bcf8ba674e150d69c44705"
+    },
+    "reportBlob": "eb57369310acf9eceeff8cb8588340f0790ef1df"
+  },
+  "motion": {
+    "status": "sampled_only_not_continuous_qualification",
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "stepMm": 0.25,
+    "poses": 42,
+    "checks": 51670,
+    "hits": 0,
+    "screwTravelMm": 3.25,
+    "coverTravelMm": 4,
+    "reportBlob": "a6a847b065683103bb32550199ffe02ea24337e5"
+  },
+  "tests": {
+    "route4": 3,
+    "route8": 3,
+    "failed": 0
+  },
+  "archive": {
+    "file": "REMOTE_V12_complete_KiCad_candidate.zip",
+    "bytes": 12834975,
+    "entries": 529,
+    "sha256": "4e1934312e73beaad533d8692ba760e8619c53b9d61eac7b1a0155b1ecc7868c",
+    "allReferencedModelsPresent": true
+  },
+  "fullAssemblyVerified": false,
+  "qualifiedFullWires": 0
+}
