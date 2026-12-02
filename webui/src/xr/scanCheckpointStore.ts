@@ -1,5 +1,8 @@
 import { decodeScanArtifact, encodeScanArtifact } from './scanArtifact';
+import type { ScanFinishMeta } from '../components/XrRuntimePanel';
 import type { ScanPointCloudSnapshot } from './webxrRuntime';
+
+export type DurableCheckpointMeta = Omit<ScanFinishMeta, 'resolveTags'>;
 
 export interface DurableScanCheckpoint {
   schema: 1;
@@ -10,6 +13,11 @@ export interface DurableScanCheckpoint {
   acceptedFrames: number;
   stablePoints: number;
   savedAtMs: number;
+  relockTransform?: DurableCheckpointMeta['relockTransform'];
+  relock?: DurableCheckpointMeta['relock'];
+  firstDepthLock?: DurableCheckpointMeta['firstDepthLock'];
+  tagCorrespondences?: DurableCheckpointMeta['tagCorrespondences'];
+  tagEvidence?: DurableCheckpointMeta['tagEvidence'];
   artifactBytes: Uint8Array;
 }
 

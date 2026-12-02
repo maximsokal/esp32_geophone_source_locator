@@ -1122,6 +1122,8 @@ export function XrRuntimePanel({
       try {
         const snapshot = await runtime.takeCheckpointSnapshot();
         if (cancelled || snapshot === null || snapshot.pointCount <= 0) return;
+        const held = relockHeld.current;
+        const tagCorrespondences = held === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, held);
         await saveDurableScanCheckpoint(checkpointKey, {
           scanId: baseScanFrameIdRef.current ?? checkpointKey,
           generation: runtime.getLifecycleGeneration(),
@@ -1130,6 +1132,18 @@ export function XrRuntimePanel({
           acceptedFrames: snapshot.sampledDepthFrames,
           stablePoints: snapshot.pointCount,
           savedAtMs: Date.now(),
+          ...(scanIntentRef.current === 'continue' && held !== null ? {
+            relockTransform: held.transform,
+            relock: {
+              baseTags: relockBaseCountRef.current,
+              found: held.usedTagIds.length,
+              needed: RELOCK_MIN_TAGS,
+              reason: null,
+              supportTagIds: held.usedTagIds,
+            },
+            ...(firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current }),
+            ...(tagCorrespondences === undefined ? {} : { tagCorrespondences }),
+          } : {}),
         }, snapshot);
       } catch {
         // Bounded checkpoint write failure must never abort live capture.

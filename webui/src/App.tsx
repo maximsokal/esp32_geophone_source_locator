@@ -431,8 +431,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   }, [continuationDraftKey,objectId,scanSessionId,scanStoragePhase,scanDurability.durableId,savedTagWrite,registrationStageView]);
 
   const durableCheckpointKey = objectId === null ? null : `${objectId}:${scanSessionId ?? 'staging'}`;
+  const consumedCheckpointRef = useRef<{ key: string; baseId: string | null } | null>(null);
   useEffect(() => {
-    if (durableCheckpointKey === null || scanStoragePhase !== 'saved' || scanDurability.durableId === null) return;
+    const consumed = consumedCheckpointRef.current;
+    if (consumed === null || durableCheckpointKey === null || consumed.key !== durableCheckpointKey ||
+        scanStoragePhase !== 'saved' || scanDurability.durableId === null ||
+        scanDurability.durableId === consumed.baseId) return;
+    consumedCheckpointRef.current = null;
     void removeDurableScanCheckpoint(durableCheckpointKey).catch(() => undefined);
   }, [durableCheckpointKey, scanStoragePhase, scanDurability.durableId]);
   const [registrationNotice, setRegistrationNotice] = useState<{ translationM: number; yawDeg: number } | null>(null);
@@ -1553,20 +1558,47 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const recoveredCheckpointRef = useRef<string | null>(null);
   useEffect(() => {
     if (durableCheckpointKey === null || xrSessionActive || scanDurabilityRef.current.captureActive ||
-        (scanStoragePhase !== 'none' && scanStoragePhase !== 'saved') ||
+        (scanStoragePhase !== 'none' && scanStoragePhase !== 'loaded' && scanStoragePhase !== 'saved') ||
         recoveredCheckpointRef.current === durableCheckpointKey) return;
     let active = true;
     void readDurableScanCheckpoint(durableCheckpointKey).then((recovered) => {
       if (!active || recovered === null || recovered.snapshot.pointCount <= 0) return;
       const { checkpoint, snapshot } = recovered;
-      if (checkpoint.intent === 'fresh' && scanStoragePhase === 'saved') return;
-      if (checkpoint.intent === 'continue' && checkpoint.baseId !== null &&
-          checkpoint.baseId !== scanDurabilityRef.current.durableId) return;
-      recoveredCheckpointRef.current = durableCheckpointKey;
-      handleScanReady(snapshot);
+      if (checkpoint.intent === 'fresh') {
+        if (scanStoragePhase !== 'none' || checkpoint.baseId !== null) return;
+        if (!handleScanIntent('fresh')) return;
+        recoveredCheckpointRef.current = durableCheckpointKey;
+        consumedCheckpointRef.current = { key: durableCheckpointKey, baseId: null };
+        handleScanReady(snapshot);
+        return;
+      }
+      if (checkpoint.intent === 'continue') {
+        if ((scanStoragePhase !== 'loaded' && scanStoragePhase !== 'saved') || checkpoint.baseId === null ||
+            checkpoint.baseId !== scanDurabilityRef.current.durableId ||
+            checkpoint.relockTransform == null ||
+            !continueAvailable(scanDurabilityRef.current) ||
+            continuationActive.current) {
+          return;
+        }
+        if (!handleScanIntent('continue')) return;
+        recoveredCheckpointRef.current = durableCheckpointKey;
+        setTagOwner({ baseId: checkpoint.baseId, frame: 'pending' });
+        setLiveTagAnchors([]);
+        setTagAnchorsDelivered(true);
+        provisionalTag.current = { artifact: null, final: true };
+        rejectedContinuation.current = false;
+        consumedCheckpointRef.current = { key: durableCheckpointKey, baseId: checkpoint.baseId };
+        handleScanReady(snapshot, {
+          relockTransform: checkpoint.relockTransform,
+          relock: checkpoint.relock ?? null,
+          ...(checkpoint.firstDepthLock !== undefined ? { firstDepthLock: checkpoint.firstDepthLock } : {}),
+          ...(checkpoint.tagCorrespondences !== undefined ? { tagCorrespondences: checkpoint.tagCorrespondences } : {}),
+          ...(checkpoint.tagEvidence !== undefined ? { tagEvidence: checkpoint.tagEvidence } : {}),
+        });
+      }
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [durableCheckpointKey, xrSessionActive, scanStoragePhase, handleScanReady]);
+  }, [durableCheckpointKey, xrSessionActive, scanStoragePhase, scanDurability, handleScanIntent, handleScanReady]);
 
   const draftBaseTagStatus = savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading';
   const draftBaseTagsMatch = savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId;
