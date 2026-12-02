@@ -1,0 +1,89 @@
+{
+  "baseline": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "status": "local_revision_screen_pass_not_release",
+  "sourcePreviewPlacements": 54,
+  "otherPreviewPlacements": 49,
+  "unchangedSolids": 1345,
+  "changedBodyMatches": {
+    "bracket": 1,
+    "insert": 1,
+    "screw": 1,
+    "washer": 1
+  },
+  "localPairChecks": 6735,
+  "positiveVolumeHits": [],
+  "externalDriverHits": [],
+  "oldHoleFilledMm3": 7.602654221687296,
+  "newHoleRemainingMm3": 0,
+  "caseVolumeBeforeMm3": 29511.372108009593,
+  "caseVolumeAfterMm3": 29511.372108009593,
+  "shortToolClearancesToRevisedMountMm": {
+    "JX1:1": 13.293738298590414,
+    "JX1:2": 13.784669973436557,
+    "JX1:3": 14.69011442517797,
+    "JX1:4": 15.9417321547944,
+    "JX1:5": 17.467324126035017,
+    "JX1:6": 18.54222476497954,
+    "JX1:7": 0.913309590995545,
+    "JX1:8": 0.8619999999999983,
+    "JX1:9": 0.8619999999999983,
+    "JX1:10": 5.711575749357001,
+    "JX1:11": 7.853967440683501,
+    "JX1:12": 4.772561184092604
+  },
+  "seatAreaMm2": 0.9600000000001419,
+  "limits": [
+    "Native static screen of changed bodies versus v8 mechanical preview, not full pairwise assembly qualification",
+    "Case and replacement groups are design candidates, not manufacturing release",
+    "Legacy harness corridor and socket previews remain in v8; downstream wiring and populated installation motion unresolved",
+    "Long solder-tool access and D11/D12 continuity remain unqualified"
+  ],
+  "models": {
+    "case": {
+      "path": "3dmodels/mechanical/REMOTE_case_insulated_mounts_xiao_revised_candidate.step",
+      "gitBlob": "6effa954a90771a13b69b0f39e3ca1ff4d421a10",
+      "solids": 1,
+      "individualGeometryMatches": 1
+    },
+    "bracket": {
+      "path": "3dmodels/mechanical/REMOTE_reinforced_dielectric_brackets_xiao_revised_candidate.step",
+      "gitBlob": "a72575c6b12b78b2e88ecebd2d495bebd55b7122",
+      "solids": 18,
+      "individualGeometryMatches": 18
+    },
+    "insert": {
+      "path": "3dmodels/mechanical/REMOTE_reinforced_M2_inserts_xiao_revised_candidate.step",
+      "gitBlob": "bd01af152f7817102ad01051681b754920542ddc",
+      "solids": 18,
+      "individualGeometryMatches": 18
+    },
+    "screw": {
+      "path": "3dmodels/mechanical/REMOTE_spaced_M2_hex_fasteners_xiao_revised_candidate.step",
+      "gitBlob": "5c7e8b683ec98246edae1bc76aae511d0e2d9d10",
+      "solids": 18,
+      "individualGeometryMatches": 18
+    },
+    "washer": {
+      "path": "3dmodels/mechanical/REMOTE_M2_spacing_washers_xiao_revised_candidate.step",
+      "gitBlob": "1b5bcfef3f3a658bf20f501bf34137d39915521d",
+      "solids": 18,
+      "individualGeometryMatches": 18
+    }
+  },
+  "previews": [
+    {
+      "path": "remote_spatial_preview_v9_candidate.kicad_pcb",
+      "placements": 54,
+      "updatedModelReferences": 5,
+      "preservedUUIDs": 110,
+      "gitBlob": "73cf1d31c585ad9fbaae5a00b522a37c50a146c0"
+    },
+    {
+      "path": "diploma_spatial_preview_four_remote_v8_candidate.kicad_pcb",
+      "placements": 278,
+      "updatedModelReferences": 20,
+      "preservedUUIDs": 830,
+      "gitBlob": "c3deb5beb85f3443c30967b9ff8725f3f9cb619b"
+    }
+  ]
+}
