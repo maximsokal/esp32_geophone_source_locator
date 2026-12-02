@@ -4,6 +4,7 @@ import { clientDiagnostics } from '../data/clientDiagnostics';
 import { connectedRelockPods, type DeviceStatus } from '../domain/device';
 import { MotionSwitchStats } from '../xr/motionStats';
 import { encodeScanArtifact } from '../xr/scanArtifact';
+import { readDurableScanCheckpoint, removeDurableScanCheckpoint, saveDurableScanCheckpoint } from '../xr/scanCheckpointStore';
 import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, spatialFragmentBlob,
   type StoredSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
 import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
@@ -462,17 +463,21 @@ export function XrRuntimePanel({
           ...(fit===null?{}:{alignment:{matrix:Array.from(fit.scanFromObserved),rmsMm:fit.rmsMm,support:fit.support,mode:fit.mode}}),
         });
       });
-      if(resumed&&fit===null&&captureOwner.current===owner){
-        owner.segmentId=crypto.randomUUID();
-        disarmRelock();
-        setActiveScanIntent('fresh');
+      if(resumed&&captureOwner.current===owner){
         spatialRejected.current=false;
         setCaptureRejected(null);
-        tagObservationsRef.current.clear();
-        freshEvidence.current=new RelockObservations();
-        spatialEvidence.current=new TagSpatialIntegrity();
-        tagLiveRef.current.reset();
-        setTagEvidence({});
+        if(fit===null){
+          owner.segmentId=crypto.randomUUID();
+          disarmRelock();
+          setActiveScanIntent('fresh');
+          tagObservationsRef.current.clear();
+          freshEvidence.current=new RelockObservations();
+          spatialEvidence.current=new TagSpatialIntegrity();
+          tagLiveRef.current.reset();
+          setTagEvidence({});
+        }else{
+          runtime.setDepthGate(false);
+        }
       }
       return resumed;
     }catch(error){
@@ -779,7 +784,9 @@ export function XrRuntimePanel({
             observations:recovery.observations.replayObservations(detected.capturedAtMs),
             fit:{...fit,scanFromObserved:Array.from(fit.scanFromObserved)},
           })));
-          void resumeCapture(recovery.epoch,fit,recovery.base);
+          void resumeCapture(recovery.epoch,fit,recovery.base).then((ok)=>{
+            if(!ok&&recoveryEvidence.current===recovery)recovery.pending=false;
+          });
           return true;
         }
         logTagStats(nowMs);

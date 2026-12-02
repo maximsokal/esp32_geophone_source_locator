@@ -121,7 +121,7 @@ export function evaluatePostScanAdmission(input: PostScanAdmissionInput, evaluat
     : Math.max(1, Math.floor(Math.max(0, memoryBudgetBytes - fixedWorkingSetBytes) / tsdfScratchBytes));
   const channelCapacity = Math.max(1, Math.min(MAX_TSDF_CHANNELS, Math.floor(input.directionalChannelCount ?? MAX_TSDF_CHANNELS)));
   const workerConcurrency = input.meshRequested
-    ? Math.max(1, Math.min(cpuWorkerCapacity, memoryWorkerCapacity, channelCapacity))
+    ? Math.max(1, Math.min(cpuWorkerCapacity, memoryWorkerCapacity, channelCapacity, input.persistenceBusy ? 1 : MAX_TSDF_CHANNELS))
     : 0;
   const plannedWorkerScratchBytes = tsdfScratchBytes * workerConcurrency;
   const totalPlannedBytes = fixedWorkingSetBytes + plannedWorkerScratchBytes;

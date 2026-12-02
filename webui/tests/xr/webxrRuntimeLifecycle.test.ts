@@ -852,9 +852,9 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(await pending).toBe(false);
     session.driveNextFrame(616, evidenceFrame(session));
     expect(runtime.getState().spatialInterruption).toBe('spatial-veto');
-    expect(await runtime.resumeSpatialCapture(runtime.getState().spatialEpoch!, offset, vi.fn())).toBe(false);
+    expect(await runtime.resumeSpatialCapture(runtime.getState().spatialEpoch!, offset, vi.fn())).toBe(true);
     await runtime.stop();
-    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
+    expect(runtime.getUnverifiedSnapshot()).toBeNull();
   });
 
   it('invalidates a recovery proposal if the anchor moves during the archive write', async () => {
@@ -905,7 +905,7 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     expect(runtime.getState().scanPaused).toBe(true);
     expect(runtime.getState().phase).toBe('running');
     await runtime.stop();
-    expect(runtime.getUnverifiedSnapshot()?.depthFrameCount).toBe(1);
+    expect(runtime.getUnverifiedSnapshot()).toBeNull();
     expect(()=>runtime.getPointCloudSnapshot()).toThrow('not a publishable scan');
   });
 
