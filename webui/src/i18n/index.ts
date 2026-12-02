@@ -42,6 +42,11 @@ let ukrainianCatalog: Partial<Record<I18nKey, string>> | null = null;
 let ukrainianCatalogPromise: Promise<void> | null = null;
 let ukrainianLazyLoaded = false;
 let ukrainianLazyPromise: Promise<void> | null = null;
+const lazyCatalogListeners = new Set<() => void>();
+
+function notifyLazyCatalogListeners(): void {
+  for (const listener of lazyCatalogListeners) listener();
+}
 
 function loadUkrainianLazyCatalog(): Promise<void> {
   if (ukrainianLazyLoaded) return Promise.resolve();
@@ -53,6 +58,7 @@ function loadUkrainianLazyCatalog(): Promise<void> {
         Object.assign(ukrainianCatalog, ukLazy);
       }
       ukrainianLazyLoaded = true;
+      notifyLazyCatalogListeners();
     }).catch((error: unknown) => {
       ukrainianLazyPromise = null;
       throw error;
@@ -68,6 +74,7 @@ export function loadLazyI18nCatalog(): Promise<void> {
       englishLazyPromise = import('./catalog.en.lazy.gen').then(({ enLazy }) => {
         Object.assign(englishCatalog, enLazy);
         englishLazyLoaded = true;
+        notifyLazyCatalogListeners();
       }).catch((error: unknown) => {
         englishLazyPromise = null;
         throw error;
@@ -137,11 +144,12 @@ interface LocaleContextValue {
   selectedLocale: I18nLocale;
   localeLoading: boolean;
   localeLoadFailed: boolean;
+  lazyVersion: number;
   setLocale: (locale: I18nLocale) => void;
 }
 
 const LocaleContext = createContext<LocaleContextValue>({
-  locale: 'en', selectedLocale: 'en', localeLoading: false, localeLoadFailed: false, setLocale: () => undefined,
+  locale: 'en', selectedLocale: 'en', localeLoading: false, localeLoadFailed: false, lazyVersion: 0, setLocale: () => undefined,
 });
 
 export function LocaleProvider({ children, initialLocale }: { children?: ReactNode; initialLocale?: I18nLocale }) {
@@ -151,6 +159,13 @@ export function LocaleProvider({ children, initialLocale }: { children?: ReactNo
     selectedLocale === 'uk' && ukrainianCatalog !== null ? 'uk' : 'en');
   const [localeLoading, setLocaleLoading] = useState(() => selectedLocale === 'uk' && ukrainianCatalog === null);
   const [localeLoadFailed, setLocaleLoadFailed] = useState(false);
+  const [lazyVersion, setLazyVersion] = useState(0);
+
+  useEffect(() => {
+    const listener = (): void => setLazyVersion((version) => version + 1);
+    lazyCatalogListeners.add(listener);
+    return () => { lazyCatalogListeners.delete(listener); };
+  }, []);
 
   useEffect(() => {
     persistLocale(selectedLocale);
@@ -200,7 +215,7 @@ export function LocaleProvider({ children, initialLocale }: { children?: ReactNo
   }, []);
 
   return createElement(LocaleContext.Provider, {
-    value: { locale, selectedLocale, localeLoading, localeLoadFailed, setLocale },
+    value: { locale, selectedLocale, localeLoading, localeLoadFailed, lazyVersion, setLocale },
   }, children);
 }
 
@@ -209,8 +224,11 @@ export function useLocale(): LocaleContextValue {
 }
 
 export function useT(): (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string {
-  const { locale } = useLocale();
-  return useCallback((key: I18nKey, params?: Readonly<Record<string, string | number>>) => translate(locale, key, params), [locale]);
+  const { locale, lazyVersion } = useLocale();
+  return useCallback((key: I18nKey, params?: Readonly<Record<string, string | number>>) => {
+    void lazyVersion;
+    return translate(locale, key, params);
+  }, [locale, lazyVersion]);
 }
 
 /** Missing parameters stay visible as {name}, so incomplete translations are diagnosable. */
