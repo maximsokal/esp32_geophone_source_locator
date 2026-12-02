@@ -333,6 +333,12 @@ export class TagSpatialIntegrity {
       return { status: 'confirmed', shift, evidence: ev };
     }
 
+    if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
+      this.suspicion = null;
+      onConfirmed?.(shift, ev);
+      return { status: 'confirmed', shift, evidence: ev };
+    }
+
     return { status: 'suspected', shift, evidence: ev };
   }
 }

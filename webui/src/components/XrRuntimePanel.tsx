@@ -234,6 +234,7 @@ export function XrRuntimePanel({
   const spatialEvidence = useRef<TagSpatialIntegrity | null>(null);
   const corroboratedFreshJumps = useRef(new Set<number>());
   const spatialRejected = useRef(false);
+  const suspicionStartedMs = useRef<number | null>(null);
   const preLockExclusions = useRef(new Set<number>());
   const [captureRejected,setCaptureRejected] = useState<'xr.capture.spatial_shift' | 'xr.capture.tag_timeout' | 'xr.capture.fragment_encode_failed' | null>(null);
   const excludedTagIds = (...fusions: (TagObservationFusion | null)[]) => new Set([
@@ -465,6 +466,7 @@ export function XrRuntimePanel({
       });
       if(resumed&&captureOwner.current===owner){
         spatialRejected.current=false;
+        suspicionStartedMs.current=null;
         setCaptureRejected(null);
         recoveryEvidence.current=null;
         spatialEvidence.current?.rebase();
@@ -519,6 +521,7 @@ export function XrRuntimePanel({
         lastTagRequest.current = null;
         spatialEvidence.current = new TagSpatialIntegrity();
         spatialRejected.current = false;
+        suspicionStartedMs.current = null;
         setCaptureRejected(null);
         tagManualOffRef.current = false;
         onPointCloudReadyRef.current?.(null);
@@ -527,6 +530,16 @@ export function XrRuntimePanel({
         clientDiagnostics.info('XR_STRUCTURAL_GUIDE_MODE', { enabled: structuralGuideEnabled, intent: scanIntentRef.current, generation });
         armRelock();
       }
+    }
+    if (state.phase === 'running' && suspicionStartedMs.current !== null &&
+        performance.now() - suspicionStartedMs.current > 4000 && !spatialRejected.current) {
+      suspicionStartedMs.current = null;
+      spatialEvidence.current?.rebase();
+      runtime.setSpatialSuspicion?.(false);
+      if (scanIntentRef.current === 'continue') runtime.setDepthGate(true);
+      spatialRejected.current = true;
+      setCaptureRejected('xr.capture.spatial_shift');
+      runtime.quarantineSpatialVeto();
     }
     setRuntimeState(state);
   };
@@ -823,14 +836,17 @@ export function XrRuntimePanel({
             },
           ) ?? null : null;
         if (evaluation?.status === 'suspected') {
+          suspicionStartedMs.current ??= performance.now();
           runtime.setSpatialSuspicion?.(true);
           return true;
         }
         if (evaluation?.status === 'cleared') {
+          suspicionStartedMs.current = null;
           runtime.setSpatialSuspicion?.(false);
           clientDiagnostics.info('XR_SPATIAL_SHIFT_CLEARED', { generation: request.generation, capturedAtMs: detected.capturedAtMs });
         }
         if (evaluation?.status === 'confirmed') {
+          suspicionStartedMs.current = null;
           runtime.setSpatialSuspicion?.(false);
           if (scanIntentRef.current === 'continue') runtime.setDepthGate(true);
           spatialRejected.current = true;

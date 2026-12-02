@@ -263,10 +263,11 @@ export const clientDiagnostics = {
   endOperation(opOrId: string, state: 'COMPLETE' | 'FAILED' | 'CANCELLED', details?: unknown): void {
     const opId = activeOperations.has(opOrId)
       ? opOrId
-      : [...activeOperations.keys()].reverse().find((k) => k.startsWith(`${opOrId}#`)) ?? opOrId;
-    const started = activeOperations.get(opId);
+      : [...activeOperations.keys()].reverse().find((k) => k.startsWith(`${opOrId}#`));
+    if (opId === undefined) return;
+    const started = activeOperations.get(opId)!;
     activeOperations.delete(opId);
-    opEvent(opId, state, started === undefined ? undefined : Math.max(0, Math.round(performance.now()) - started), details);
+    opEvent(opId, state, Math.max(0, Math.round(performance.now()) - started), details);
   },
   flush,
 };

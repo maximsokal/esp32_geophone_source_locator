@@ -44,12 +44,19 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         if (message.type !== 'detect') return postMessage.call(this, message, transfers);
         const view = taggedViews.get(message.capturedAtMs);
         if (view === undefined) throw new Error('No XR view for the captured tag image');
+        const m = view.matrix;
         const detections = tags.map(({position: [x,y,z], size}, tagId) => ({
           tagId, hammingDistance: 0,
-          corners: [[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dy]) => [
-            (1 + (x - view.x + dx * size / 2) / -z) / 2,
-            (1 - (y + dy * size / 2) / -z) / 2,
-          ]),
+          corners: [[-1,-1],[1,-1],[1,1],[-1,1]].map(([dx,dy]) => {
+            const wx = x + (dx * size) / 2 - view.position.x;
+            const wy = y + (dy * size) / 2 - view.position.y;
+            const wz = z - view.position.z;
+            const vx = m[0] * wx + m[1] * wy + m[2] * wz;
+            const vy = m[4] * wx + m[5] * wy + m[6] * wz;
+            const vz = m[8] * wx + m[9] * wy + m[10] * wz;
+            const depth = Math.max(1e-4, -vz);
+            return [(1 + vx / depth) / 2, (1 - vy / depth) / 2];
+          }),
         }));
         const deliver = () => this.dispatchEvent(new MessageEvent('message', { data: {
           type: 'result', requestId: message.requestId, epoch: message.epoch, detections, pass: 'full',
@@ -118,7 +125,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
           const transform = { matrix, position, orientation };
           const view = { projectionMatrix, transform, camera: tags === null ? undefined : { width: 1024, height: 1024 } };
           const time = 1000 + index * 250;
-          taggedViews.set(time, position);
+          taggedViews.set(time, { position, matrix });
           session.driveNextFrame(time, {
             session, getViewerPose: (space) => {
               if(tracking === 'lost')return null;

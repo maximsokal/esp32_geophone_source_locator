@@ -80,6 +80,20 @@ describe('P0.4 — Chrome crash diagnostics & bounded telemetry', () => {
     expect(combined).toContain('RejectedPromise');
     expect(combined).toContain('OP_FAILED');
 
+    // Defect #4: every operation emits at most ONE terminal event (e.g. CANCELLED after COMPLETE is ignored)
+    sentBodies.length = 0;
+    const opId = clientDiagnostics.beginOperation('tsdf_reconstruct', { scan: 'scan-1' });
+    clientDiagnostics.endOperation(opId, 'COMPLETE', { triangles: 120 });
+    clientDiagnostics.endOperation(opId, 'CANCELLED', { reason: 'unmount' });
+    clientDiagnostics.error('WEBGL_CONTEXT_LOST', { surface: 'tsdf' });
+    clientDiagnostics.error('WORKER_ERROR', { worker: 'tsdf' });
+    await clientDiagnostics.flush();
+    const opLog = sentBodies.join('\n');
+    expect(opLog).toContain('OP_COMPLETE');
+    expect(opLog).not.toContain('OP_CANCELLED');
+    expect(opLog).toContain('WEBGL_CONTEXT_LOST');
+    expect(opLog).toContain('WORKER_ERROR');
+
     // CRASH-LOG-04: sustained high-volume logging stays bounded and reports dropped records
     sentBodies.length = 0;
     for (let i = 0; i < 400; i += 1) {
