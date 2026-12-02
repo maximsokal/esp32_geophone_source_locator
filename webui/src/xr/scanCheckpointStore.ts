@@ -91,6 +91,12 @@ export async function readDurableScanCheckpoint(
   }
 }
 
+export interface DurableCheckpointIdentity {
+  scanId: string;
+  generation: number;
+  savedAtMs: number;
+}
+
 export async function removeDurableScanCheckpoint(key: string): Promise<void> {
   const db = await openCheckpointDb();
   try {
@@ -99,6 +105,38 @@ export async function removeDurableScanCheckpoint(key: string): Promise<void> {
       tx.objectStore(STORE_NAME).delete(key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to remove scan checkpoint'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function removeDurableScanCheckpointIfMatch(
+  key: string,
+  expected: DurableCheckpointIdentity,
+): Promise<boolean> {
+  const db = await openCheckpointDb();
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(key);
+      let removed = false;
+      getReq.onsuccess = () => {
+        const raw = getReq.result as Partial<DurableScanCheckpoint> | undefined;
+        if (
+          raw !== undefined &&
+          raw !== null &&
+          raw.scanId === expected.scanId &&
+          raw.generation === expected.generation &&
+          raw.savedAtMs === expected.savedAtMs
+        ) {
+          store.delete(key);
+          removed = true;
+        }
+      };
+      tx.oncomplete = () => resolve(removed);
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to remove matching scan checkpoint'));
     });
   } finally {
     db.close();

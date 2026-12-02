@@ -3,7 +3,8 @@ import { FakeXrLayer, FakeXrSession } from '../../xr/support/xrFakes';
 
 /** Simulates the device XR protocol only; the production runtime, Workers and WebGL still run. */
 export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-blend' | 'additive' = 'opaque', gestureOnly = false, failure?: 'camera' | 'webxr',
-  tags?: readonly { position: readonly [number, number, number]; size: number }[]) {
+  tags?: readonly { position: readonly [number, number, number]; size: number }[],
+  depthAt?: (u: number, v: number) => number) {
   await page.addInitScript({ content: `(() => {
     const FakeXrSession = ${FakeXrSession.toString()};
     const FakeXrLayer = ${FakeXrLayer.toString()};
@@ -110,7 +111,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
             },
             getDepthInformation: () => {
               depthReads++;
-              return { width: 64, height: 48, getDepthInMeters: () => 1.5 };
+              return { width: 64, height: 48, getDepthInMeters: ${depthAt ? depthAt.toString() : '() => 1.5'} };
             }
           });
         }

@@ -75,7 +75,7 @@ import {
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
 import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
-import { readDurableScanCheckpoint, removeDurableScanCheckpoint } from './xr/scanCheckpointStore';
+import { readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
@@ -431,14 +431,20 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   }, [continuationDraftKey,objectId,scanSessionId,scanStoragePhase,scanDurability.durableId,savedTagWrite,registrationStageView]);
 
   const durableCheckpointKey = objectId === null ? null : `${objectId}:${scanSessionId ?? 'staging'}`;
-  const consumedCheckpointRef = useRef<{ key: string; baseId: string | null } | null>(null);
+  const consumedCheckpointRef = useRef<(DurableCheckpointIdentity & {
+    key: string;
+    baseId: string | null;
+    committedFrameId: string | null;
+  }) | null>(null);
   useEffect(() => {
     const consumed = consumedCheckpointRef.current;
     if (consumed === null || durableCheckpointKey === null || consumed.key !== durableCheckpointKey ||
+        consumed.committedFrameId === null ||
         scanStoragePhase !== 'saved' || scanDurability.durableId === null ||
+        scanDurability.durableId !== consumed.committedFrameId ||
         scanDurability.durableId === consumed.baseId) return;
     consumedCheckpointRef.current = null;
-    void removeDurableScanCheckpoint(durableCheckpointKey).catch(() => undefined);
+    void removeDurableScanCheckpointIfMatch(durableCheckpointKey, consumed).catch(() => undefined);
   }, [durableCheckpointKey, scanStoragePhase, scanDurability.durableId]);
   const [registrationNotice, setRegistrationNotice] = useState<{ translationM: number; yawDeg: number } | null>(null);
   const [scanIntentState, setScanIntentState] = useState<ScanStartIntent>('fresh');
@@ -1113,12 +1119,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The B -> A transform the tags of the finished Continue gave (issue #45); it is the registration of the merge. */
   const relockSeed = useRef<{ yaw: number; tx: number; ty: number; tz: number } | null>(null);
   const relockSummaryRef = useRef<RelockSummary | null>(null);
-  const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: ScanFinishMeta, usedDraft?: DraftRecord): void => {
+  type ConsumedCheckpointSeed = DurableCheckpointIdentity & { key: string; baseId: string | null };
+  const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: ScanFinishMeta, usedDraft?: DraftRecord, usedCheckpoint?: ConsumedCheckpointSeed): void => {
     setScanStorageError(null);
     relockSeed.current = incoming === null ? null : meta?.relockTransform ?? null;
     relockSummaryRef.current = incoming === null ? null : meta?.relock ?? null;
 
     if (incoming === null) {
+      consumedCheckpointRef.current = null;
       setLiveTagAnchors([]); // a new scanner generation: anchors of the previous scan do not carry over
       excludedScanTagsRef.current = new Set();
       setExcludedScanTags(excludedScanTagsRef.current);
@@ -1326,7 +1334,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         settleContinuation(token, { state: 'success', code: 'merged', messageKey: null }, merged.diagnostics);
         void clientDiagnostics.flush();
         setTagOwner((owner) => ({ ...owner, frame: merged.extensionToBase, baseLayout }));
-        void finalizeScanReady(merged.snapshot, intentAtFinish, merged.extensionToBase, savedGeophones);
+        void finalizeScanReady(merged.snapshot, intentAtFinish, merged.extensionToBase, savedGeophones, usedCheckpoint);
       }).catch((reason: unknown) => {
         if (generation !== continuationOwnerGeneration.current) return;
         continuationActive.current = false;
@@ -1353,13 +1361,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       return;
     }
 
-    void finalizeScanReady(incoming, intentAtFinish, null);
+    void finalizeScanReady(incoming, intentAtFinish, null, undefined, usedCheckpoint);
 
     async function finalizeScanReady(
       snapshot: ScanPointCloudSnapshot,
       intentAtFinish: ScanStartIntent,
       extensionToBase: RigidTransform | null,
       savedGeophones?: RegistrationGeophonePositions,
+      usedCheckpoint?: ConsumedCheckpointSeed,
     ): Promise<void> {
 
     selectMode('quality');
@@ -1444,6 +1453,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
 
     const candidateId = identity.frameId;
     if (usedDraft !== undefined) consumedDraft.current = {record:usedDraft,scanId:candidateId};
+    if (usedCheckpoint !== undefined) consumedCheckpointRef.current = { ...usedCheckpoint, committedFrameId: candidateId };
     if (identity.sha256 !== undefined) scanShaByFrameId.current.set(candidateId, identity.sha256);
     activeScanCandidate.current = { snapshot, id: candidateId };
     /* MAX-403/405/416: registration for this candidate is resolved after the bounded tag window, never before the upload. */
@@ -1495,6 +1505,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     ).then((state) => {
         if (generation !== storageGeneration.current) return;
         if (state?.scan !== 'saved') {
+          if (usedCheckpoint !== undefined) consumedCheckpointRef.current = null;
           const message = state?.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE;
           if (state?.outcome === 'unknown' || state?.scan === 'unknown' || state?.scan === 'derived_stale') {
             setScanStorageError(TranslatedError.fromKey('scan.storage.unknown'));
@@ -1568,8 +1579,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         if (scanStoragePhase !== 'none' || checkpoint.baseId !== null) return;
         if (!handleScanIntent('fresh')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
-        consumedCheckpointRef.current = { key: durableCheckpointKey, baseId: null };
-        handleScanReady(snapshot);
+        handleScanReady(snapshot, undefined, undefined, {
+          key: durableCheckpointKey,
+          scanId: checkpoint.scanId,
+          generation: checkpoint.generation,
+          savedAtMs: checkpoint.savedAtMs,
+          baseId: null,
+        });
         return;
       }
       if (checkpoint.intent === 'continue') {
@@ -1587,13 +1603,18 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         setTagAnchorsDelivered(true);
         provisionalTag.current = { artifact: null, final: true };
         rejectedContinuation.current = false;
-        consumedCheckpointRef.current = { key: durableCheckpointKey, baseId: checkpoint.baseId };
         handleScanReady(snapshot, {
           relockTransform: checkpoint.relockTransform,
           relock: checkpoint.relock ?? null,
           ...(checkpoint.firstDepthLock !== undefined ? { firstDepthLock: checkpoint.firstDepthLock } : {}),
           ...(checkpoint.tagCorrespondences !== undefined ? { tagCorrespondences: checkpoint.tagCorrespondences } : {}),
           ...(checkpoint.tagEvidence !== undefined ? { tagEvidence: checkpoint.tagEvidence } : {}),
+        }, undefined, {
+          key: durableCheckpointKey,
+          scanId: checkpoint.scanId,
+          generation: checkpoint.generation,
+          savedAtMs: checkpoint.savedAtMs,
+          baseId: checkpoint.baseId,
         });
       }
     }).catch(() => undefined);
