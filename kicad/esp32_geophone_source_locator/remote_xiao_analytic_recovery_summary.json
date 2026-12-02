@@ -1,0 +1,129 @@
+{
+  "stage": "5.5.17.4.5.6",
+  "status": "experimental_v16_eight_nominal_routes_no_final_clamp",
+  "sourceArchive": "REMOTE_V15_outer_experiment_complete_KiCad.zip",
+  "sourceSHA256": "eb292d5ebcb8e73fbd3f52379e625c8d38c00310237979f643379e93bdbe30fb",
+  "cadquery": "2.8.0",
+  "recovered": {
+    "1": {
+      "rejectedStepBlob": "aae912b38d823622f493d9dbe71fdc4f86660b2a",
+      "lengthMm": 59.17858931323634,
+      "edges": 18,
+      "staticAndGapChecks": 23769,
+      "minGapLowerBoundMm": 0.13999979999857004,
+      "verifiedStepBlob": "8baf5ed2360c2145c0cdf016c983c6103d919229",
+      "installed": false
+    },
+    "3": {
+      "rejectedStepBlob": "6ddbb93b43dd404eb9bf5acdbb214a049c70fa7c",
+      "lengthMm": 58.54285164827124,
+      "edges": 19,
+      "staticAndGapChecks": 25020,
+      "minGapLowerBoundMm": 0.11692696247787637,
+      "verifiedStepBlob": "a5b64a5a3b7f3507fd0bacfd2e520c4226390609",
+      "installed": true
+    },
+    "11": {
+      "rejectedStepBlob": "dbf11e4c2b7e30361c88e1aca8683c7d4373fae3",
+      "lengthMm": 66.62951421291436,
+      "edges": 19,
+      "staticAndGapChecks": 25020,
+      "minGapLowerBoundMm": 0.16615232270611813,
+      "verifiedStepBlob": "42a744e23564681c6681f5ec161ce7fa9669390e",
+      "installed": false
+    }
+  },
+  "allRecoveredRoundtripMatches": 6,
+  "precisionMode": 1,
+  "individualChecksTotal": 73809,
+  "pairSegmentChecks": 1160,
+  "pairConflicts": [
+    {
+      "a": 1,
+      "b": 3,
+      "volumeMm3": 0.21085339957708535
+    },
+    {
+      "a": 1,
+      "b": 11,
+      "volumeMm3": 0.35272293258003606
+    },
+    {
+      "a": 3,
+      "b": 11,
+      "volumeMm3": 0.2715709532586356
+    }
+  ],
+  "sourceBooleanDiagnostic": "native common returned zero for independently imported identical source geometry; direct fusion of exact V15 source solids and individual roundtrip used instead",
+  "search79": {
+    "trials": 32,
+    "states": 700155,
+    "accepted": 0,
+    "status": "finite_lattice_no_path",
+    "corridorsXmm": [
+      -23.5,
+      -24.1
+    ]
+  },
+  "laneProbe": {
+    "pin": 11,
+    "completedRejectedShiftsMm": [
+      1,
+      1.25,
+      1.5,
+      2,
+      2.5,
+      3,
+      3.5
+    ],
+    "status": "stopped_without_accepted_route",
+    "pin1NotRun": true
+  },
+  "preview": {
+    "nominalRoutes": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      10,
+      12
+    ],
+    "wireGroupSolids": 68,
+    "individualMatches": 68,
+    "changedBoundaryMatches": 2,
+    "retainedBodies": 66,
+    "wireGroupBlob": "fbd02c724e28ef80bf0665f0336fafaf8aabb80a",
+    "remote": {
+      "version": 16,
+      "models": 54,
+      "uuidCount": 110,
+      "blob": "fdbf790f099b1b68903c370c84a009d108bcd87d"
+    },
+    "full": {
+      "version": 15,
+      "models": 278,
+      "uuidCount": 830,
+      "blob": "cadcfed60666f00dd62aecad8b6d8ee0e8cf8ebd"
+    }
+  },
+  "tests": {
+    "new": 4,
+    "combined": 26,
+    "failed": 0,
+    "combinedSeconds": 11.511,
+    "realFixtureReplays": 3
+  },
+  "archive": {
+    "file": "REMOTE_V16_outer_experiment_complete_KiCad.zip",
+    "entries": 696,
+    "bytes": 18037622,
+    "sha256": "ca49872bc978b0713ae08d51b1892668470353d37b3fa6c59e0126c6c841a046",
+    "crcPass": true,
+    "allModelReferencesPresent": true
+  },
+  "finalClampDesigned": false,
+  "fullAssemblyVerified": false,
+  "qualifiedFullWires": 0
+}
