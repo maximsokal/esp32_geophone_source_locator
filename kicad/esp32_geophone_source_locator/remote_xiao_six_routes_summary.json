@@ -1,0 +1,137 @@
+{
+  "stage": "5.5.17.4.5.6",
+  "status": "six_nominal_xiao_routes_v14_six_bent_outer_launch_candidates",
+  "sourceArchive": "REMOTE_V13_complete_KiCad_candidate.zip",
+  "sourceArchiveSHA256": "4f3d9d600f74a91694163fd33c07295704e46ba7836e825cb9aa90ffb7dd6890",
+  "cadquery": "2.8.0",
+  "route12": {
+    "searchNodes": 26269,
+    "approachLengthMm": 48.132036434882735,
+    "segmentChecks": 18885,
+    "minGapLowerBoundMm": 0.22089655329190094,
+    "contactAreaMm2": 0.16084954386379824,
+    "precisionMode": 1,
+    "construction": "two_tangent_sweeps_fused",
+    "copperCentroidErrorMm": 1.2620887210581778e-12,
+    "stepMatches": 2,
+    "stepBlob": "4fcc1a38e466f3178290f87d7ca3394567f4a851",
+    "reportBlob": "6caa1316a7ef1bd21b2dc0592479b22fb157566d"
+  },
+  "revisedLaunches": {
+    "changedPins": [
+      5,
+      9
+    ],
+    "straightLeadMm": 0.1,
+    "bendDeg": 5,
+    "radiusMm": 3,
+    "allSixBent": true,
+    "retainedChecks": 28848,
+    "pairChecks": 15,
+    "pairGapLowerBoundMm": 0.16099437662119698,
+    "retainedGapLowerBoundMm": 0.12999979999999667,
+    "stepMatches": 24,
+    "stepBlob": "19dd57c3d0fcd516bf9bea44975ed2066418332f",
+    "reportBlob": "091e5f6f6b4ce259132cd0b958ee38e09e165c0d",
+    "installed": false
+  },
+  "continuationProbe": {
+    "trials": 76,
+    "freeStraightMm": {
+      "1": 1,
+      "3": 5,
+      "5": 0.25,
+      "7": 4,
+      "9": 0,
+      "11": 1
+    },
+    "cardinalPass": {
+      "1": 2,
+      "3": 12,
+      "5": 0,
+      "7": 8,
+      "9": 0,
+      "11": 2
+    },
+    "scope": "individual continuation only; no simultaneous downstream route proof",
+    "pin5Blocker": "REMOTE_reinforced_dielectric_brackets_candidate:16",
+    "pin9Blocker": "REMOTE_reinforced_dielectric_brackets_candidate:1"
+  },
+  "outer3Search": {
+    "status": "finite_search_no_path",
+    "nodes": [
+      10,
+      120000,
+      26,
+      180000
+    ],
+    "latticeMm": [
+      1,
+      1,
+      0.5,
+      0.5
+    ],
+    "reverse": [
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "preview": {
+    "nominalRoutes": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "replacedBodies": 2,
+    "unchangedBodies": 66,
+    "wireGroupSolids": 68,
+    "individualMatches": 68,
+    "changedBoundaryMatches": 2,
+    "wireGroupBlob": "b227db2fada15970fde280b736171f3d55ec89df",
+    "remote": {
+      "version": 14,
+      "models": 54,
+      "uuidCount": 110,
+      "blob": "f3fca3af65eb80995d774d49b3984d61db60671e"
+    },
+    "full": {
+      "version": 13,
+      "models": 278,
+      "uuidCount": 830,
+      "blob": "aa01c973339eb819f37271ffb88d6ed6c00d7504"
+    },
+    "reportBlob": "12f0dee7a678d48e29ace2fb16a816e0946e8198"
+  },
+  "currentClampMotionDelta": {
+    "changedPins": [
+      6,
+      10,
+      12
+    ],
+    "checks": 120,
+    "hits": 0,
+    "status": "nominal_continuous_linear_screen_delta_pass"
+  },
+  "tests": {
+    "new": 4,
+    "combined": 17,
+    "failed": 0,
+    "combinedSeconds": 2.811
+  },
+  "archive": {
+    "file": "REMOTE_V14_complete_KiCad_candidate.zip",
+    "entries": 626,
+    "bytes": 15572256,
+    "sha256": "dee13284301bc546dca3a58309dbff19384e041d50dab30c331667bdc0393a47",
+    "crcPass": true,
+    "allReferencedModelsPresent": true
+  },
+  "qualifiedFullWires": 0,
+  "finalClampDesigned": false,
+  "fullAssemblyVerified": false
+}

@@ -1,0 +1,23 @@
+# Stage 5.5.17.4.5.6 — V14 six internal paths and revised outer launch candidates
+
+Partial nominal assembly, not fabrication/power release. Source complete V13 archive SHA256 4f3d9d600f74a91694163fd33c07295704e46ba7836e825cb9aa90ffb7dd6890. Exact sources and prior reports manually reviewed, native grill-with-docs not available. CadQuery 2.8.0, isolated environment, no user PC or CI.
+
+## JX1:12
+Recover the completed previous diagnostic search and verify it independently. The 135-degree terminal-plane approach and radius-3 mm 45-degree transition enable a cardinal goal. Grid search 26269 states, 48.132036434882735 mm. Five initial export modes fail. Partition the sweep at the transition (first 10 of 14 edges and remaining 4), then fuse the exact tangent core/jacket sections to the original source bodies and clipped tip; preserve geometry and thresholds. Mode 1 strict individual STEP gate passes. Independent generator: 18885 native segment overlap/gap checks, min lower bound .22089655329190094 mm, TP3 source-derived contact area .16084954386379824 mm2, both material bodies single valid solids, 2/2 matches. Copper centroid error 1.2620887210581778e-12 mm. Verified blob 4fcc1a38e466f3178290f87d7ca3394567f4a851. This is a nominal modeled contact, not actual solder/continuity.
+
+## Outer launches
+Previous V13 staggered set rechecked. For JX1:5 and 9 retain 120-degree crimp, shorten initial lead .5 to .1 mm and use 5-degree bend in plane 90 with 3 mm radius. Both new material fusions and all four material partitions are valid; no bracket modification. Independent combined screen against V13 with accepted 12 replacing prior launch: 28848 retained-body checks and 15 inter-contact pairs, lower bounds .12999979999999667 and .16099437662119698 mm, no hits, strict STEP 24/24. Exact replay blob 19dd57c3d0fcd516bf9bea44975ed2066418332f. Six bent initial sections compatible; not installed. Omit only 30 old outer material/crimp/boot/clamp bodies in alternative scene.
+
+76 individual continuation probes in alternative scene: free tested straight lengths (1,3,5,7,9,11) = 1,5,.25,4,0,1 mm; accepted cardinal transitions = 2,12,0,8,0,2. JX1:5 still blocked beyond .25 mm by bracket 16, JX1:9 by bracket 1 already at .25 mm. This does not establish simultaneous downstream paths. JX1:3 alternative +X transition tested in full alternative scene with reserved other odd targets: reverse lattice exhausts 10/26 states, forward hits caps 120000/180000 on 1/.5 mm grids; no accepted full path. Not proof of impossibility. Avoid repeating the same blocked directions.
+
+## V14 partial preview
+Replace indices 11,42 in pinned V13 wire group, retain other 66. Export 68/68 individual property matches, two changed boundary sample matches, group blob b227db2fada15970fde280b736171f3d55ec89df. REMOTE V14 / full MAIN V13 retain 54/278 references and 110/830 UUIDs. Existing clamp unchanged. Delta continuous positive-volume motion screen vs six material bodies added after V12 (pins 6,10,12): 120 checks, zero hits. Combined with prior V12 linear motion evidence, no new nominal collision detected for current clamp; no screwdriver, rotation, strength, tolerance stack or final clamp qualification.
+
+## Reproduction and scope
+Complete archive REMOTE_V14_complete_KiCad_candidate.zip, 626 entries, 15572256 bytes, SHA256 dee13284301bc546dca3a58309dbff19384e041d50dab30c331667bdc0393a47; CRC and all new PCB references checked. Actual large generated STEP and PCB remain in archive; no broken references added to repository. Diagnostic scripts use original /tmp/cadnext and /tmp/nextverify layouts, not standalone portable commands. Tested generators in repository:
+```sh
+python -m unittest -v test_remote_xiao_route4 test_remote_xiao_route8 test_remote_xiao_staggered_route6 test_remote_xiao_route12
+python generate_remote_xiao_route12.py --pads /path/to/verification/input/REMOTE_XIAO_back_pad_geometry_candidate.step --pad-report /path/to/verification/input/remote_xiao_pad_geometry_report.json --out /tmp/route12-replay
+python verify_remote_xiao_revised_launches.py --prior /path/to/verification/staggered_stage/staggered_launches/REMOTE_XIAO_staggered_bent_launch_candidates.step --route12 /path/to/verification/stage14/route12_verified/REMOTE_XIAO_JX1_12_source_connected_candidate.step --route12-sha 4fcc1a38e466f3178290f87d7ca3394567f4a851 --out /tmp/launch-replay
+```
+4 new tests and combined 17/17 in 2.811 s, py_compile passes. Six nominal internal XIAO paths; six outer paths remain incomplete, final clamp not designed. Actual electrical continuity through D11/D12 population links, solder, full assembly static/dynamic validation and native KiCad DRC remain open. Fully qualified wires 0/26.
