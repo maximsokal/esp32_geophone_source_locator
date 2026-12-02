@@ -73,3 +73,15 @@ export function projectProjectPointToNormalized(
     visible: u>=0&&u<=1&&v>=0&&v<=1&&ndcZ>=-1&&ndcZ<=1,
   };
 }
+
+/**
+ * Continuous camera roll angle (radians) relative to WebXR world-up (0, 1, 0),
+ * derived directly from the camera's view->world basis without Euler branches.
+ */
+export function viewRollRadians(worldFromView: ArrayLike<number>): number {
+  if (!finite16(worldFromView)) return 0;
+  const ux = Number(worldFromView[1]);
+  const uy = Number(worldFromView[5]);
+  if (Math.hypot(ux, uy) < 1e-4) return 0;
+  return Math.atan2(ux, uy);
+}

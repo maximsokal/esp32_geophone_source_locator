@@ -72,6 +72,7 @@ function labelPosition(tag: ScreenRect, width: number, height: number, screen: S
 export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTagIds, relock }: Props) {
   const t = useT();
   const [quads, setQuads] = useState<OverlayQuad[]>([]);
+  const [rollDeg, setRollDeg] = useState(0);
   const [hud, setHud] = useState<ScreenRect[]>([]);
   const lastKey = useRef('');
   useEffect(() => {
@@ -108,8 +109,9 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
       if (now - lastDraw < 33) return;
       lastDraw = now;
       const next = liveTagOverlayQuads(tracker.states(), (point) => runtime.projectProjectPointToNormalized(point));
-      const key = next.map((q) => `${q.tagId}${q.style}${q.points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`).join('|');
-      if (key !== lastKey.current) { lastKey.current = key; setQuads(next); }
+      const nextRollDeg = (runtime.getViewRollRadians() * 180) / Math.PI;
+      const key = `${nextRollDeg.toFixed(1)}|${next.map((q) => `${q.tagId}${q.style}${q.points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`).join('|')}`;
+      if (key !== lastKey.current) { lastKey.current = key; setQuads(next); setRollDeg(nextRollDeg); }
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
@@ -205,8 +207,9 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
           <div
             key={quad.tagId}
             data-tag-label={quad.node}
+            data-roll-deg={rollDeg.toFixed(1)}
             style={{
-              position: 'absolute', left: position.left + width / 2, top: position.bottom, transform: 'translate(-50%, -100%)',
+              position: 'absolute', left: position.left + width / 2, top: position.bottom, transform: `translate(-50%, -100%) rotate(${rollDeg.toFixed(2)}deg)`,
               padding: '1px 6px', borderRadius: 8, background: 'rgba(8,14,24,0.72)', color: style.stroke, opacity: style.opacity,
               font: `700 11px/${LABEL_LINE_HEIGHT}px system-ui, sans-serif`, textAlign: 'center',
               width, boxSizing: 'border-box', whiteSpace: 'nowrap',

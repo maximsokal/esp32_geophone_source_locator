@@ -175,3 +175,30 @@ it('detects a compact 0.1 rad turn below 20 mm per marker', () => {
     }),
   })]);
 });
+
+it('reproduces the exact 201951 spatial-veto on logged G4/G3/G1 witnesses', () => {
+  const evidence = new TagSpatialIntegrity();
+  // Baseline captures (t = 24572..25363 for G4/G3, t = 33115..38214 for G1)
+  for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
+    evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189 + offset, 0.794968, -0.400253] });
+    evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [-0.491413 + offset, 0.797394, -0.355094] });
+  }
+  for (const [offset, t] of [[0, 33115.3], [0.001, 35500], [-0.001, 38214.2]] as const) {
+    evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
+  }
+  // Later asynchronous centres: G4/G3 at 90578..91964.3 ms, G1 at 94433.5..94774 ms (ageMs = 2809.7 ms)
+  for (const [t, g4, g3] of [
+    [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+    [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+  ] as const) {
+    evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
+    evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
+  }
+  evidence.observe({ tagId: 1, capturedAtMs: 94433.5, positionScan: [-0.507, 0.8110, -0.5073] });
+  evidence.observe({ tagId: 1, capturedAtMs: 94774.0, positionScan: [-0.506, 0.8110, -0.5073] });
+
+  const reports: unknown[] = [];
+  const shift = evidence.commonShift(94774.0, (_shift, report) => reports.push(report));
+  expect(shift?.map(({ tagId }) => tagId)).toEqual([4, 3, 1]);
+  expect(reports).toEqual([expect.objectContaining({ kind: 'rotation' })]);
+});

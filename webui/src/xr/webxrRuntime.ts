@@ -49,6 +49,7 @@ import { webXrLocalFloorToProject } from './scanViewportScene';
 import { OperatorEdgeStore, type OperatorEdge } from './operatorEdges';
 import {
   projectProjectPointToNormalized as projectProjectPointToScreen,
+  viewRollRadians,
   type NormalizedProjection,
 } from './projectionMath';
 import {
@@ -521,7 +522,7 @@ export class WebXrRuntime{
     archive:(snapshot:ScanPointCloudSnapshot,epoch:number,reason:SpatialInterruption)=>Promise<void>):Promise<boolean>{
     const session=this.session,reference=this.referenceSpace,reason=this.spatialInterruption;
     if(session===null||reference===null||reason===null||epoch!==this.spatialEpoch||!this.recoveryTracking||
-        this.recoveryBusy||this.evidenceFrozen||(reason==='spatial-veto'&&rawFromScan!==null))return false;
+        this.recoveryBusy||this.evidenceFrozen)return false;
     const space=rawFromScan===null?null:offsetXrSpace(reference,rawFromScan);
     if(rawFromScan!==null&&space===null)return false;
     const anchorAtProposal=rawFromScan===null?null:this.recoveryAnchorOffset;
@@ -601,6 +602,7 @@ export class WebXrRuntime{
   getManualControlPoints():readonly ManualControlPoint[]{return this.manualPoints.snapshot();}
   getOperatorEdges():readonly OperatorEdge[]{return this.operatorEdges.snapshot();}
   projectProjectPointToNormalized(point:ProjectPoint):NormalizedProjection|null{return this.hasLatestProjection?projectProjectPointToScreen(point,this.latestProjectionMatrix,this.latestWorldFromView):null;}
+  getViewRollRadians():number{return this.hasLatestProjection?viewRollRadians(this.latestWorldFromView):0;}
 
   addSuggestedManualPoint(position:ProjectPoint):{point:ManualControlPoint;created:boolean;snapped:boolean}|null{
     if(this.session===null||this.state.phase!=='running'||!this.hasLatestProjection||this.evidenceFrozen||this.originResetPaused||this.spatialInterruption!==null)return null;
@@ -1022,7 +1024,7 @@ export class WebXrRuntime{
 
   private handleSessionEnd(session:XrSessionLike,generation:number):void{
     if(this.session!==session||this.lifecycleGeneration!==generation)return;
-    const normalFinish=this.explicitStopRequested;const snapshot=normalFinish?(this.finalSnapshot??this.createPointCloudSnapshot()):null;this.finalSnapshot=snapshot;const performance=this.performanceProfiler.snapshot();
+    const normalFinish=this.explicitStopRequested;const snapshot=normalFinish?(this.finalSnapshot??this.createPointCloudSnapshot()):(this.finalSnapshot??(this.pointCloud.mode==='inline'&&this.sampledDepthFrames>0?this.createPointCloudSnapshot():null));this.finalSnapshot=snapshot;const performance=this.performanceProfiler.snapshot();
     const visualEvidenceFrames=normalFinish?this.frozenVisualEvidenceFrames:getVisualEvidenceFrameCount();
     const pointCount=snapshot?.pointCount??this.pointCloud.promotedCount;const retainedPointCount=snapshot?.rawPointCount??this.pointCloud.pointCount;
     const keyframeCount=snapshot?.integrationKeyframes??this.pointCloud.keyframeCount;const polishFrameCount=snapshot?.polishFrames??this.pointCloud.polishFrameCount;

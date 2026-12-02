@@ -759,7 +759,7 @@ export function XrRuntimePanel({
           else{stats.posesRejected+=1;if(keepTagPositions)tagObservationsRef.current.recordRejected();}
         }
         if(recovery!==null){
-          if(!newRecoveryEvidence||recovery.pending||runtime.getState().spatialInterruption==='spatial-veto')return true;
+          if(!newRecoveryEvidence||recovery.pending)return true;
           const fusion=recovery.observations.fuse(detected.capturedAtMs);
           const {fit}=evaluateSpatialRelocalization(recovery.base,fusion);
           const previous=recovery.proposed;
