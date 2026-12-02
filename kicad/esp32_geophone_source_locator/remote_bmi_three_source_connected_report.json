@@ -1,0 +1,77 @@
+{
+  "status": "three_source_to_nominal_pad_candidate_wires",
+  "sourceBaseline": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "nativeStaticBodies": 1242,
+  "previousArtifactSolids": 26,
+  "records": [
+    {
+      "id": "JG1:4",
+      "pin": "SAO",
+      "approachLengthMm": 52.50388980384689,
+      "bareLengthMm": 0.5,
+      "lengthFromLaunchMm": 53.00388980384689,
+      "nativeTargetBody": "U18:60",
+      "nativePadFaceContactMm2": 0.08042477193189883,
+      "terminalInterfaces": {
+        "copper": "REMOTE_36_terminal_copper_candidate.step:15",
+        "insulation": "REMOTE_36_terminal_insulation_candidate.step:15"
+      },
+      "fusedMaterialSolids": {
+        "copper": 1,
+        "insulation": 1
+      },
+      "tipNativeIntersections": [],
+      "minPriorArtifactGapLowerBoundMm": 0.21999999999999548
+    },
+    {
+      "id": "JG1:5",
+      "pin": "SCL",
+      "approachLengthMm": 57.2515008234622,
+      "bareLengthMm": 0.5,
+      "lengthFromLaunchMm": 57.7515008234622,
+      "nativeTargetBody": "U18:62",
+      "nativePadFaceContactMm2": 0.08042477193189883,
+      "terminalInterfaces": {
+        "copper": "REMOTE_36_terminal_copper_candidate.step:16",
+        "insulation": "REMOTE_36_terminal_insulation_candidate.step:16"
+      },
+      "fusedMaterialSolids": {
+        "copper": 1,
+        "insulation": 1
+      },
+      "tipNativeIntersections": [],
+      "minPriorArtifactGapLowerBoundMm": 0.8428976602001022
+    },
+    {
+      "id": "JG1:6",
+      "pin": "SDA",
+      "approachLengthMm": 57.31911184307751,
+      "bareLengthMm": 0.5,
+      "lengthFromLaunchMm": 57.81911184307751,
+      "nativeTargetBody": "U18:61",
+      "nativePadFaceContactMm2": 0.08042477193189883,
+      "terminalInterfaces": {
+        "copper": "REMOTE_36_terminal_copper_candidate.step:17",
+        "insulation": "REMOTE_36_terminal_insulation_candidate.step:17"
+      },
+      "fusedMaterialSolids": {
+        "copper": 1,
+        "insulation": 1
+      },
+      "tipNativeIntersections": [],
+      "minPriorArtifactGapLowerBoundMm": 0.3016985574512907
+    }
+  ],
+  "newPairChecks": 3,
+  "stepRoundtrip": {
+    "solids": 6,
+    "individualMatches": 6,
+    "gitBlob": "2bcf9930d2ec3b5e4bc3bd3e339be45269060445"
+  },
+  "limits": [
+    "Full source copper and insulation fused to candidate approach; no actual solder or electrical continuity qualification",
+    "Original v8 physical model collision screens for approaches; old display placeholders excluded",
+    "Do not add fused bodies alongside original source bodies; replacements require assembly integration",
+    "JG1:1 remains unresolved"
+  ]
+}
