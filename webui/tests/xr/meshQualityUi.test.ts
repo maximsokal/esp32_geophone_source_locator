@@ -1,4 +1,6 @@
-import { uk } from '../../src/i18n/catalog.uk.gen';
+import { uk as ukCore } from '../../src/i18n/catalog.uk.gen';
+import { ukLazy } from '../../src/i18n/catalog.uk.lazy.gen';
+const uk = { ...ukCore, ...ukLazy };
 import { describe, expect, it } from 'vitest';
 
 import { translate } from '../../src/i18n';

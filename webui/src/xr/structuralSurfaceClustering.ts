@@ -7,6 +7,7 @@ import {
   type SurfaceNormalEvidence,
 } from './surfaceFeatureDensity';
 import { BlockSignatureGrid, type StageCache } from './structuralBlockCache';
+import { spatialCellKey, type SpatialCellKey } from './spatialCellKey';
 
 type Vector3 = readonly [number, number, number];
 
@@ -25,7 +26,10 @@ interface SourceSample extends SurfaceNormalEvidence {
   position: ProjectPoint;
   normal: Vector3;
   confidence: number;
-  baseCellKey: string;
+  baseCellKey: SpatialCellKey;
+  ix: number;
+  iy: number;
+  iz: number;
 }
 
 const MAX_FAMILIES_PER_CELL = 3;
@@ -51,16 +55,10 @@ function canonical(normal: Vector3): Vector3 {
 function cellCoordinates(point: ProjectPoint, size: number): readonly [number, number, number] {
   return [Math.floor(point[0] / size), Math.floor(point[1] / size), Math.floor(point[2] / size)];
 }
-function coordinateKey(x: number, y: number, z: number): string { return `${x}:${y}:${z}`; }
-function cellKey(point: ProjectPoint, size: number): string {
+function coordinateKey(x: number, y: number, z: number): SpatialCellKey { return spatialCellKey(x, y, z); }
+function cellKey(point: ProjectPoint, size: number): SpatialCellKey {
   const [x, y, z] = cellCoordinates(point, size);
   return coordinateKey(x, y, z);
-}
-function parseCoordinateKey(key: string): readonly [number, number, number] | null {
-  const values = key.split(':');
-  if (values.length !== 3) return null;
-  const x = Number(values[0]), y = Number(values[1]), z = Number(values[2]);
-  return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) ? [x, y, z] : null;
 }
 function compareVector(a: Vector3, b: Vector3): number {
   if (a[0] !== b[0]) return a[0] - b[0];
@@ -95,20 +93,16 @@ function compareSourceSamples(a: SourceSample, b: SourceSample): number {
 }
 
 function boundedNeighbourhoodEvidence(
-  key: string,
-  evidenceByCell: ReadonlyMap<string, readonly SurfaceNormalEvidence[]>,
+  cx: number,
+  cy: number,
+  cz: number,
+  evidenceByCell: ReadonlyMap<SpatialCellKey, readonly SurfaceNormalEvidence[]>,
 ): readonly SurfaceNormalEvidence[] {
-  const coordinate = parseCoordinateKey(key);
-  if (coordinate === null) return [...(evidenceByCell.get(key) ?? [])].sort(compareNormalEvidence);
   const combined: SurfaceNormalEvidence[] = [];
   for (let dx = -1; dx <= 1; dx += 1) {
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
-        const evidence = evidenceByCell.get(coordinateKey(
-          coordinate[0] + dx,
-          coordinate[1] + dy,
-          coordinate[2] + dz,
-        ));
+        const evidence = evidenceByCell.get(coordinateKey(cx + dx, cy + dy, cz + dz));
         if (evidence !== undefined) combined.push(...evidence);
       }
     }
@@ -152,7 +146,7 @@ export function clusterStructuralSurfaceFamilies(
 
   const baseCellSize = Math.max(0.045, Math.min(0.075, source.voxelSizeMeters * 1.35));
   const featureCellSize = Math.max(MIN_FEATURE_CELL_METERS, baseCellSize * FEATURE_CELL_SCALE);
-  const normalEvidenceByBaseCell = new Map<string, SourceSample[]>();
+  const normalEvidenceByBaseCell = new Map<SpatialCellKey, SourceSample[]>();
   const signatures = cache === undefined ? null : new BlockSignatureGrid(baseCellSize);
   let sampleCount = 0;
 
@@ -174,7 +168,8 @@ export function clusterStructuralSurfaceFamilies(
     if (rawNormal === null) continue;
     // MAX-260: keep the observation-side sign (see structuralGuide.ts).
     const normal = rawNormal;
-    const baseCellKey = cellKey(position, baseCellSize);
+    const [ix, iy, iz] = cellCoordinates(position, baseCellSize);
+    const baseCellKey = coordinateKey(ix, iy, iz);
     const sample: SourceSample = {
       index,
       position,
@@ -188,6 +183,9 @@ export function clusterStructuralSurfaceFamilies(
       normalZ: normal[2],
       normalConfidence: confidence,
       baseCellKey,
+      ix,
+      iy,
+      iz,
     };
     sampleCount += 1;
     const evidence = normalEvidenceByBaseCell.get(baseCellKey) ?? [];
@@ -198,14 +196,16 @@ export function clusterStructuralSurfaceFamilies(
   if (sampleCount === 0) return source;
 
   /* The families of a base cell depend on its own samples and, through the feature score, on the samples of the 27 cells around it: nothing else. */
-  const familiesOfBaseCell = (key: string): Array<[string, Family[]]> => {
-    const featureScore = estimateSurfaceFeatureComplexity(boundedNeighbourhoodEvidence(key, normalEvidenceByBaseCell)).score;
+  const familiesOfBaseCell = (key: SpatialCellKey): Array<[string, Family[]]> => {
+    const cellSamples = normalEvidenceByBaseCell.get(key)!;
+    const first = cellSamples[0];
+    const featureScore = estimateSurfaceFeatureComplexity(boundedNeighbourhoodEvidence(first.ix, first.iy, first.iz, normalEvidenceByBaseCell)).score;
     const cells = new Map<string, Family[]>();
-    for (const sample of [...normalEvidenceByBaseCell.get(key)!].sort(compareSourceSamples)) {
+    for (const sample of [...cellSamples].sort(compareSourceSamples)) {
     const featureRich = featureScore >= FEATURE_DETAIL_THRESHOLD;
     const localCellKey = featureRich
-      ? `${sample.baseCellKey}|feature:${cellKey(sample.position, featureCellSize)}`
-      : `${sample.baseCellKey}|flat`;
+      ? `${String(sample.baseCellKey)}|feature:${String(cellKey(sample.position, featureCellSize))}`
+      : `${String(sample.baseCellKey)}|flat`;
     const familyNormalDot = featureRich ? FEATURE_FAMILY_NORMAL_DOT : FLAT_FAMILY_NORMAL_DOT;
     const families = cells.get(localCellKey) ?? [];
 
@@ -259,10 +259,10 @@ export function clusterStructuralSurfaceFamilies(
   };
 
   const entries: Array<[string, Family[]]> = [];
-  for (const key of [...normalEvidenceByBaseCell.keys()].sort()) {
+  for (const key of [...normalEvidenceByBaseCell.keys()].sort((a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))))) {
     if (cache === undefined) { entries.push(...familiesOfBaseCell(key)); continue; }
-    const [ix, iy, iz] = parseCoordinateKey(key)!;
-    entries.push(...(cache.resolve(key, `${source.voxelSizeMeters}|${signatures!.neighbourhood(ix, iy, iz)}`, () => familiesOfBaseCell(key)) as Array<[string, Family[]]>));
+    const first = normalEvidenceByBaseCell.get(key)![0];
+    entries.push(...(cache.resolve(String(key), `${source.voxelSizeMeters}|${signatures!.neighbourhood(first.ix, first.iy, first.iz)}`, () => familiesOfBaseCell(key)) as Array<[string, Family[]]>));
   }
   const families = entries
     .sort(([left], [right]) => left.localeCompare(right))
