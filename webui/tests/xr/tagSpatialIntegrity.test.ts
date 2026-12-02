@@ -300,4 +300,64 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
       expect(evidence.evaluateSpatialShift(f * 100).status).toBe('none');
     }
   });
+
+  it('SPATIAL-ROTATION-05: rejects single-witness clearance, handles disappeared tags via timeout, and rejects conflicting observations', () => {
+    // 1. Single-witness clearance must NOT clear suspicion (only G1 returns to baseline while G4/G3 have not updated)
+    const evidence = new TagSpatialIntegrity();
+    for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189 + offset, 0.794968, -0.400253] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [-0.491413 + offset, 0.797394, -0.355094] });
+    }
+    for (const [offset, t] of [[0, 33115.3], [0.001, 35500], [-0.001, 38214.2]] as const) {
+      evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
+    }
+    for (const [t, g4, g3] of [
+      [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+      [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+    ] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
+    }
+    evidence.observe({ tagId: 1, capturedAtMs: 94433.5, positionScan: [-0.507, 0.8110, -0.5073] });
+    evidence.observe({ tagId: 1, capturedAtMs: 94774.0, positionScan: [-0.506, 0.8110, -0.5073] });
+    expect(evidence.evaluateSpatialShift(94774.0).status).toBe('suspected');
+
+    // Only G1 returns to baseline -> single witness cannot clear suspicion
+    for (const t of [94900, 95000, 95100]) {
+      evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293, 0.803722, -0.504025] });
+    }
+    expect(evidence.evaluateSpatialShift(95100).status).toBe('suspected');
+    expect(evidence.isSuspected()).toBe(true);
+
+    // 2. If remaining tags disappear beyond SUSPICION_TIMEOUT_MS, suspicion escalates rather than hanging
+    expect(evidence.checkSuspicionTimeout(99500)).toBe(true);
+    expect(evidence.isSuspected()).toBe(false);
+
+    // 3. Conflicting observations (2 tags match baseline, 1 remains shifted > 100mm) must NOT clear suspicion
+    const evidence2 = new TagSpatialIntegrity();
+    const base = [[0.18, 0, 0], [-0.09, 0.15588457, 0], [-0.09, -0.15588457, 0]] as const;
+    const angle = 0.12;
+    const rot = (x: number, y: number, z: number): [number, number, number] => [
+      x * Math.cos(angle) - y * Math.sin(angle),
+      x * Math.sin(angle) + y * Math.cos(angle),
+      z,
+    ];
+    for (let f = 1; f <= 3; f += 1) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        evidence2.observe({ tagId, capturedAtMs: f * 100, positionScan: [x, y, z] });
+      }
+    }
+    for (let f = 4; f <= 5; f += 1) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        evidence2.observe({ tagId, capturedAtMs: f * 100, positionScan: rot(x, y, z) });
+      }
+    }
+    expect(evidence2.evaluateSpatialShift(500).status).toBe('suspected');
+    for (const t of [600, 700, 800]) {
+      evidence2.observe({ tagId: 0, capturedAtMs: t, positionScan: [...base[0]] });
+      evidence2.observe({ tagId: 1, capturedAtMs: t, positionScan: [...base[1]] });
+      evidence2.observe({ tagId: 2, capturedAtMs: t, positionScan: [base[2][0] + 0.15, base[2][1], base[2][2]] });
+    }
+    expect(evidence2.evaluateSpatialShift(800).status).toBe('suspected');
+  });
 });

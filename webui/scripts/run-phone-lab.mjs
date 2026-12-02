@@ -1,4 +1,5 @@
 // Phone Lab: serves the real WebUI to a phone over the home Wi-Fi (HTTPS, fake ESP32 API, telemetry) and prints a QR code.
+import { execFileSync } from 'node:child_process';
 import { request } from 'node:https';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
@@ -60,8 +61,14 @@ const vite = await createViteServer({
 await vite.listen();
 
 const url = `https://${lan.address}:${PORT}/`;
+let gitSha = null;
+let gitDirty = null;
+try {
+  gitSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
+  gitDirty = execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim().length > 0;
+} catch { /* git metadata unavailable */ }
 writeFileSync(join(runDir, 'run-metadata.json'), JSON.stringify({
-  runId, startedAt: new Date().toISOString(), url, lan, certMode: cert.mode, chainVerified: cert.chainVerified,
+  runId, gitSha, gitDirty, startedAt: new Date().toISOString(), url, lan, certMode: cert.mode, chainVerified: cert.chainVerified,
   certExpires: new Date(cert.notAfterMs).toISOString(), node: process.version,
 }, null, 2));
 

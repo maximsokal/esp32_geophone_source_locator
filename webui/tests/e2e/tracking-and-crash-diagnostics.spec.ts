@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures/device';
+import { test, expect, catalog } from './fixtures/device';
 import { installJourneyXr, journeyXrState } from './fixtures/xr-session';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { tagSizeMmForId } from '../../src/xr/fiducial/tagBindings.gen';
@@ -64,32 +64,49 @@ test('TRACKING-RECOVERY-01 & CRASH-LOG-01/03: automatic recovery preserves scan,
   await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
   await expect(page.locator('.xr-finish-button')).toBeEnabled();
 
-  // Accumulate geometry A
+  // Accumulate geometry A at depth 1.5 m (y_scan ~ 1.5)
   for (let i = 0; i < 36; i += 1) {
     await page.evaluate((idx) => (window as unknown as { __journeyXr: { frame(n: number): void } }).__journeyXr.frame(idx), i);
     await page.waitForTimeout(50);
   }
 
-  // Trigger tracking loss, then restore tracking and verify automatic recovery + Finish
+  // Trigger tracking loss, then restore tracking with distinguishable geometry B at depth 2.2 m (y_scan ~ 2.2)
   await page.evaluate(() => {
-    const bridge = (window as unknown as { __journeyXr: { setTracking(s: string): void; frame(n: number): void } }).__journeyXr;
+    const bridge = (window as unknown as { __journeyXr: { setTracking(s: string): void; setDepthMeters(m: number): void; frame(n: number): void } }).__journeyXr;
     bridge.setTracking('lost');
     bridge.frame(36);
+    bridge.setDepthMeters(2.2);
   });
   await page.waitForTimeout(100);
   await page.evaluate(() => {
     const bridge = (window as unknown as { __journeyXr: { setTracking(s: string): void } }).__journeyXr;
     bridge.setTracking('tracked');
   });
-  for (let i = 37; i < 65; i += 1) {
-    await page.evaluate((idx) => (window as unknown as { __journeyXr: { frame(n: number): void } }).__journeyXr.frame(idx), i);
+  let idx = 37;
+  for (let i = 0; i < 40; i += 1) {
+    await page.evaluate((n) => (window as unknown as { __journeyXr: { frame(n: number): void } }).__journeyXr.frame(n), idx++);
+    await page.waitForTimeout(50);
+  }
+  await expect(page.getByText(catalog.en['xr.capture.recovered'], { exact: true })).toBeVisible();
+
+  // Accumulate distinguishable post-recovery geometry B at depth 2.2 m
+  for (let i = 0; i < 36; i += 1) {
+    await page.evaluate((n) => (window as unknown as { __journeyXr: { frame(n: number): void } }).__journeyXr.frame(n), idx++);
     await page.waitForTimeout(50);
   }
 
   await page.locator('.xr-finish-button').click();
   await expect.poll(() => savedScanBytes !== null, { timeout: 15_000 }).toBe(true);
   const decoded = decodeScanArtifact(savedScanBytes!);
-  expect(decoded.pointCount).toBeGreaterThan(50);
+  let nearCount = 0;
+  let farCount = 0;
+  for (let i = 0; i < decoded.pointCount; i += 1) {
+    const y = decoded.positions[i * 3 + 1]!;
+    if (y >= 1.4 && y <= 1.6) nearCount += 1;
+    if (y >= 2.1 && y <= 2.3) farCount += 1;
+  }
+  expect(nearCount).toBeGreaterThan(20);
+  expect(farCount).toBeGreaterThan(20);
 
   // CRASH-LOG-03: Close page abruptly without graceful teardown, open page2, verify previousPageInstanceId correlation on WEBUI_BOOT
   await page.close();

@@ -43,13 +43,15 @@ const pageInstanceId = (() => {
   try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`; }
 })();
 const activeOperations = new Map<string, number>();
-let lastOperation: { op: string; state: string; atMs: number; durationMs?: number } | null = null;
+let nextOpSeq = 1;
+let lastOperation: { opId: string; op: string; state: string; atMs: number; durationMs?: number } | null = null;
 
-function dispatchOp(op: string, state: string, atMs: number, durationMs?: number): void {
-  lastOperation = { op, state, atMs, durationMs };
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-    window.dispatchEvent(new CustomEvent('geolocator:operation', { detail: { op, state, atMs, durationMs, lastOperation, activeOps: [...activeOperations.keys()] } }));
-  }
+function opEvent(opId: string, state: string, durationMs?: number, details?: unknown): void {
+  const atMs = Math.round(performance.now());
+  const op = opId.split('#')[0];
+  lastOperation = { opId, op, state, atMs, durationMs };
+  if (typeof window !== 'undefined') window.dispatchEvent?.(new CustomEvent('geolocator:operation', { detail: { opId, op, state, durationMs, lastOperation, activeOps: [...activeOperations.keys()] } }));
+  enqueue(state === 'FAILED' ? 'ERROR' : 'INFO', `OP_${state}`, Object.assign({ opId, op, pageInstanceId, durationMs }, details && typeof details === 'object' ? details : undefined));
 }
 
 function safeString(value: unknown): string {
@@ -252,22 +254,19 @@ export const clientDiagnostics = {
   warn(message: string, details?: unknown): void { enqueue('WARN', message, details); },
   error(message: string, details?: unknown): void { enqueue('ERROR', message, details); },
   pageInstanceId(): string { return pageInstanceId; },
-  beginOperation(op: string, details?: unknown): void {
-    const atMs = Math.round(performance.now());
-    activeOperations.set(op, atMs);
-    dispatchOp(op, 'START', atMs);
-    enqueue('INFO', 'OP_START', { op, pageInstanceId, ...(details && typeof details === 'object' ? details : details !== undefined ? { detail: details } : {}) });
+  beginOperation(op: string, details?: unknown): string {
+    const opId = `${op}#${nextOpSeq++}`;
+    activeOperations.set(opId, Math.round(performance.now()));
+    opEvent(opId, 'START', undefined, details);
+    return opId;
   },
-  endOperation(op: string, state: 'COMPLETE' | 'FAILED' | 'CANCELLED', details?: unknown): void {
-    const atMs = Math.round(performance.now());
-    const started = activeOperations.get(op);
-    activeOperations.delete(op);
-    const durationMs = started === undefined ? undefined : Math.max(0, atMs - started);
-    dispatchOp(op, state, atMs, durationMs);
-    enqueue(state === 'FAILED' ? 'ERROR' : 'INFO', `OP_${state}`, {
-      op, pageInstanceId, durationMs,
-      ...(details && typeof details === 'object' ? details : details !== undefined ? { detail: details } : {}),
-    });
+  endOperation(opOrId: string, state: 'COMPLETE' | 'FAILED' | 'CANCELLED', details?: unknown): void {
+    const opId = activeOperations.has(opOrId)
+      ? opOrId
+      : [...activeOperations.keys()].reverse().find((k) => k.startsWith(`${opOrId}#`)) ?? opOrId;
+    const started = activeOperations.get(opId);
+    activeOperations.delete(opId);
+    opEvent(opId, state, started === undefined ? undefined : Math.max(0, Math.round(performance.now()) - started), details);
   },
   flush,
 };

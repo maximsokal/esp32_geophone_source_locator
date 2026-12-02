@@ -1409,6 +1409,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     setScanStorageError(null);
     setScanStoragePhase('preparing');
     const encoder = scanEncodeClient.current ?? (scanEncodeClient.current = new ScanEncodeClient());
+    const encodeOpId = clientDiagnostics.beginOperation('scan_encode', { objectId, sessionId: scanSessionId, stablePoints: snapshot.pointCount });
     let encoded: ScanEncodeResult;
     try {
       encoded = await encoder.encode(snapshot, {
@@ -1425,13 +1426,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       });
     }
     catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason);
+      clientDiagnostics.endOperation(encodeOpId, reason instanceof ScanEncodeCancelledError ? 'CANCELLED' : 'FAILED', { error: message });
       if (encodeGeneration !== scanEncodeOwnerGeneration.current ||
           scanEncodeOwner.current.objectId !== encodeOwner.objectId ||
           scanEncodeOwner.current.sessionId !== encodeOwner.sessionId ||
           generation !== storageGeneration.current ||
           reason instanceof ScanEncodeCancelledError) return;
       scanEncodePreviousPhase.current = null;
-      const message = reason instanceof Error ? reason.message : String(reason);
       if (intentAtFinish !== 'continue') {
         updateScanDurability((current) => confirmScanNotCommitted(beginProvisionalScan(current, snapshot, 'unencoded'), current.durableSnapshot !== null));
       }
@@ -1448,9 +1450,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         scanEncodeOwner.current.objectId !== encodeOwner.objectId ||
         scanEncodeOwner.current.sessionId !== encodeOwner.sessionId ||
         generation !== storageGeneration.current) {
+      clientDiagnostics.endOperation(encodeOpId, 'CANCELLED');
       releaseScanEncodeResult(encoded);
       return;
     }
+    clientDiagnostics.endOperation(encodeOpId, 'COMPLETE', { scanId: encoded.identity.frameId, bytes: encoded.bytes.byteLength });
     scanEncodePreviousPhase.current = null;
     const artifact = encoded.bytes;
     const identity = encoded.identity;
@@ -1481,6 +1485,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     let decodedOccupancy: DecodedOccupancyArtifact | null = null;
     updateScanDurability((current) => beginProvisionalScan(current, snapshot, candidateId));
     setScanStoragePhase('saving');
+    const uploadOpId = clientDiagnostics.beginOperation('scan_upload', { objectId, sessionId: scanSessionId, scanId: candidateId, bytes: artifact.byteLength });
     void persistenceController.save(
       objectId,
       scanSessionId,
@@ -1507,8 +1512,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       identity,
       intentAtFinish === 'continue',
     ).then((state) => {
-        if (generation !== storageGeneration.current) return;
+        if (generation !== storageGeneration.current) { clientDiagnostics.endOperation(uploadOpId, 'CANCELLED', { scanId: candidateId }); return; }
         if (state?.scan !== 'saved') {
+          clientDiagnostics.endOperation(uploadOpId, 'FAILED', { scanId: candidateId, error: state?.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE });
           if (usedCheckpoint !== undefined) consumedCheckpointRef.current = null;
           const message = state?.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE;
           if (state?.outcome === 'unknown' || state?.scan === 'unknown' || state?.scan === 'derived_stale') {
@@ -1531,6 +1537,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           void clientDiagnostics.flush();
           return;
         }
+        clientDiagnostics.endOperation(uploadOpId, 'COMPLETE', { scanId: candidateId, bytes: identity.byteLength });
         setScanStoragePhase('saved');
         setScanStorageError(null);
         scanIntent.current = 'fresh';

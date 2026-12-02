@@ -801,7 +801,16 @@ export function XrRuntimePanel({
           return true;
         }
         logTagStats(nowMs);
-        if(detected.detections.length===0)return true;
+        if(detected.detections.length===0){
+          if(spatialEvidence.current?.checkSuspicionTimeout?.(detected.capturedAtMs)){
+            runtime.setSpatialSuspicion?.(false);
+            if(scanIntentRef.current==='continue')runtime.setDepthGate(true);
+            spatialRejected.current=true;
+            setCaptureRejected('xr.capture.spatial_shift');
+            runtime.quarantineSpatialVeto();
+          }
+          return true;
+        }
         const phase = runtime.getState().phase;
         const evaluation = phase === 'running' || phase === 'stopping'
           ? spatialEvidence.current?.evaluateSpatialShift(

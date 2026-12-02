@@ -683,8 +683,10 @@ export function ScanPointCloudViewport({
 
     setTsdfMesh(null);
     setTsdfError(null);
+    const tsdfOpId = clientDiagnostics.beginOperation('tsdf_reconstruct', { scan: fingerprint, tsdfPoints: snapshot.tsdfPointCount, settings: settingsKey });
     void reconstruction.then((result) => {
-      if (cancelled) return;
+      if (cancelled) { clientDiagnostics.endOperation(tsdfOpId, 'CANCELLED', { scan: fingerprint }); return; }
+      clientDiagnostics.endOperation(tsdfOpId, 'COMPLETE', { scan: fingerprint, triangles: result.triangleCount });
       tsdfCache.set(fingerprint, settingsKey, result);
       setTsdfMesh(result);
       onMeshReadyRef.current?.(snapshot, drawnTriangles(result));
@@ -695,14 +697,16 @@ export function ScanPointCloudViewport({
       })) clientDiagnostics.info(event, fields);
       void clientDiagnostics.flush();
     }).catch((error) => {
-      if (cancelled) return;
+      if (cancelled) { clientDiagnostics.endOperation(tsdfOpId, 'CANCELLED', { scan: fingerprint }); return; }
       const message = error instanceof Error ? error.message : String(error);
+      clientDiagnostics.endOperation(tsdfOpId, 'FAILED', { scan: fingerprint, error: message });
       if (message.includes('reset') || message.includes('superseded') || message.includes('disposed')) return;
       setTsdfError(message);
       clientDiagnostics.warn('SCAN_TSDF_FAILED', error);
     });
     return () => {
       cancelled = true;
+      clientDiagnostics.endOperation(tsdfOpId, 'CANCELLED', { scan: fingerprint });
       tsdfClient.cancel('TSDF reconstruction demand or admission changed.', true);
     };
   }, [admission.admitted.optionalAi, admission.admitted.tsdfReconstruction, admission.bytes.workerConcurrency, display.mesh, postScanGeneration, snapshot, tsdfCache, tsdfClient]);

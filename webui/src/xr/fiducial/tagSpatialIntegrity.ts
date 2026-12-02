@@ -8,6 +8,8 @@ const AGREEMENT_M = TAG_LAYOUT_PROVISIONAL_MAX_SPREAD_MM / 1000;
 const POSITION_UNCERTAINTY_FLOOR_M = 0.003;
 /** Maximum age / pairwise skew (ms) for witness centres to be treated as synchronous. */
 export const WITNESS_SYNCHRONY_MS = 1000;
+/** Maximum duration (ms) a spatial-shift suspicion may remain unresolved if tags disappear. */
+export const SUSPICION_TIMEOUT_MS = 4000;
 const CORROBORATION_MIN_ROUNDS = 2;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
@@ -132,6 +134,18 @@ export class TagSpatialIntegrity {
     return this.suspicion !== null;
   }
 
+  /**
+   * Returns true if an active suspicion has timed out without fresh, mutually consistent
+   * clearance (e.g. tags disappeared from view), and clears the suspicion so the caller
+   * can quarantine the suspect interval without indefinite suspension.
+   */
+  checkSuspicionTimeout(atMs: number): boolean {
+    if (this.suspicion === null) return false;
+    if (atMs - this.suspicion.startedAtMs <= SUSPICION_TIMEOUT_MS) return false;
+    this.suspicion = null;
+    return true;
+  }
+
   observe(observation: TagObservation): TagObservationVector3 | undefined {
     const { tagId, capturedAtMs, positionScan } = observation;
     if (!Number.isInteger(tagId) || tagId < 0 || tagId > 4 || capturedAtMs === undefined ||
@@ -240,15 +254,34 @@ export class TagSpatialIntegrity {
 
     if (shift === null || evidence === null) {
       if (this.suspicion !== null) {
-        // Clear suspicion once fresh observations arrive that do not trigger a shift.
-        const freshConsistent = [...this.suspicion.lastWitnessMs.entries()].some(([tagId, prevMs]) => {
+        // Clear suspicion ONLY when ALL suspected witnesses (at least 3) have fresh,
+        // temporally synchronous observations after suspicion began that agree with their baselines.
+        const witnessEntries = [...this.suspicion.lastWitnessMs.entries()];
+        const freshWitnessTracks = witnessEntries.flatMap(([tagId]) => {
           const track = this.tags.get(tagId);
-          return track !== undefined && track.centre !== null && track.lastMs > prevMs &&
-            atMs - track.lastMs <= WITNESS_SYNCHRONY_MS;
+          if (
+            track === undefined ||
+            track.centre === null ||
+            track.baseline === null ||
+            track.displaced ||
+            track.lastMs <= this.suspicion!.startedAtMs ||
+            atMs - track.lastMs > WITNESS_SYNCHRONY_MS ||
+            distance(track.centre.position, track.baseline.position) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM
+          ) {
+            return [];
+          }
+          return [track];
         });
-        if (freshConsistent) {
+        const allCleared = freshWitnessTracks.length >= 3 && freshWitnessTracks.length === witnessEntries.length;
+        const times = freshWitnessTracks.map((t) => t.centre!.lastCaptureMs);
+        const synchronousClearance = allCleared && (Math.max(...times) - Math.min(...times) <= WITNESS_SYNCHRONY_MS);
+        if (synchronousClearance) {
           this.suspicion = null;
           return { status: 'cleared', shift: null, evidence: null };
+        }
+        if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
+          this.suspicion = null;
+          return { status: 'confirmed', shift: [], evidence: null };
         }
         return { status: 'suspected', shift: null, evidence: null };
       }

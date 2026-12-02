@@ -12,6 +12,8 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let requests = 0;
     let dy = 0;
     let roll = 0;
+    let pitch = 0;
+    let depthMeters = 1.5;
     let tracking = 'tracked';
     const reference = Object.assign(new EventTarget(), {
       getOffsetReferenceSpace: transform => ({ offset: transform.position }),
@@ -88,16 +90,30 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         depthCounters: () => ({ depthReads, depthSubmissions }),
         setTrackingOffset: (meters) => { dy = meters; },
         setRollRadians: (rad) => { roll = rad; },
+        setPitchRadians: (rad) => { pitch = rad; },
+        setDepthMeters: (m) => { depthMeters = m; },
         setTracking: (state) => { tracking = state; },
         resetReference: () => reference.dispatchEvent(new Event('reset')),
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;
           const x = tags === null ? index * 0.025 : (20 - Math.abs(index % 40 - 20)) * 0.025;
-          const c = Math.cos(roll);
-          const s = Math.sin(roll);
-          const matrix = new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,x,dy,0,1]);
+          const cr = Math.cos(roll), sr = Math.sin(roll);
+          const cp = Math.cos(pitch), sp = Math.sin(pitch);
+          // Column-major R = Rx(pitch) * Rz(roll)
+          const matrix = new Float32Array([
+            cr, cp * sr, sp * sr, 0,
+            -sr, cp * cr, sp * cr, 0,
+            0, -sp, cp, 0,
+            x, dy, 0, 1,
+          ]);
           const position = { x, y: dy, z: 0 };
-          const orientation = { x: 0, y: 0, z: Math.sin(roll / 2), w: Math.cos(roll / 2) };
+          const hp = pitch / 2, hr = roll / 2;
+          const orientation = {
+            x: Math.sin(hp) * Math.cos(hr),
+            y: -Math.sin(hp) * Math.sin(hr),
+            z: Math.cos(hp) * Math.sin(hr),
+            w: Math.cos(hp) * Math.cos(hr),
+          };
           const projectionMatrix = new Float32Array([1,0,0,0,0,1,0,0,0,0,-1.002,-1,0,0,-0.2002,0]);
           const transform = { matrix, position, orientation };
           const view = { projectionMatrix, transform, camera: tags === null ? undefined : { width: 1024, height: 1024 } };
@@ -115,7 +131,7 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
             },
             getDepthInformation: () => {
               depthReads++;
-              return { width: 64, height: 48, getDepthInMeters: ${depthAt ? depthAt.toString() : '() => 1.5'} };
+              return { width: 64, height: 48, getDepthInMeters: ${depthAt ? depthAt.toString() : '() => depthMeters'} };
             }
           });
         }

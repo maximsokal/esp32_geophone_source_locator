@@ -1377,7 +1377,7 @@ export class WebXrRuntime{
       const pose=poseValid&&!this.evidenceFrozen&&this.spatialInterruption===null?reportedPose:null;
       faultClass='xr-frame-body';
       if(pose!==null&&scanSpace!==null&&!this.scanPaused){this.captureNativePlaneGuidance(time,frame,scanSpace);const view=pose.views[0];for(let index=0;index<16;index+=1){this.latestProjectionMatrix[index]=Number(view.projectionMatrix[index]);this.latestWorldFromView[index]=Number(view.transform.matrix[index]);}this.hasLatestProjection=true;this.rollTracker.update(this.latestWorldFromView);setLatestProjectionMatrices(this.latestProjectionMatrix,this.latestWorldFromView);
-        const tagStarted=performance.now();const tagRead=this.captureTagGuidance(time,view);const rgbStarted=performance.now();this.captureRgbGuidance(time,view,tagRead);
+        const tagStarted=performance.now();const tagRead=this.captureTagGuidance(time,view);const rgbStarted=performance.now();if(!this.spatialSuspicionPaused)this.captureRgbGuidance(time,view,tagRead);
         this.performanceProfiler.record('tagCapture',rgbStarted-tagStarted);this.performanceProfiler.record('rgbCapture',performance.now()-rgbStarted);}
       this.frameCount+=1;this.updateLightEstimate(time,frame);
       if(pose!==null&&!this.scanPaused)this.captureDepth(time,frame,pose,trace);
