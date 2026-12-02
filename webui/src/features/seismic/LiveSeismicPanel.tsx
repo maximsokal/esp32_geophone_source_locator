@@ -7,7 +7,7 @@ import {
   retireRequestOwner,
 } from '../../api/deviceApi';
 import type { DeviceNodeLink, SeismicSnapshot } from '../../domain/device';
-import { useLocale, useT } from '../../i18n';
+import { useLazyI18n, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
 import { NODE_LINK_STATUS_KEYS, nodeLinkClass, waveformLinkStatus } from '../sensors/nodeLinkStatus';
@@ -24,6 +24,7 @@ interface Props {
 }
 
 export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Props) {
+  useLazyI18n();
   const { locale } = useLocale();
   const t = useT();
   const [snapshot, setSnapshot] = useState<SeismicSnapshot | null>(null);

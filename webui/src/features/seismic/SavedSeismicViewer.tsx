@@ -4,7 +4,7 @@ import type {
   RecordingSessionSummary,
   SavedSeismicSnapshot,
 } from '../../domain/device';
-import { useLocale, useT } from '../../i18n';
+import { useLazyI18n, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
 import './SavedSeismicViewer.css';
@@ -37,6 +37,7 @@ function terminalLabel(snapshot: SavedSeismicSnapshot, t: (key: 'seismic.status.
 }
 
 export default function SavedSeismicViewer({ objectId, sessionId, summary, onClose }: Props) {
+  useLazyI18n();
   const { locale } = useLocale();
   const t = useT();
   const [snapshot, setSnapshot] = useState<SavedSeismicSnapshot | null>(null);

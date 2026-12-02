@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadLazyI18nCatalog } from '../../src/i18n';
 import { describeAiPrior } from '../../src/xr/aiPriorUi';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 const base = {
   enabled: true,

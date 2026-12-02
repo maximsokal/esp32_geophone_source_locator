@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 
 import { ScanPointCloudViewport } from '../src/components/ScanPointCloudViewport';
 import type { ViewCommand } from '../src/components/SceneViewport';
-import { LocaleProvider } from '../src/i18n';
+import { ensureLazyI18nCatalog, LocaleProvider } from '../src/i18n';
 import { decodeScanArtifact } from '../src/xr/scanArtifact';
 import { displayForScanMode } from '../src/xr/scanDisplayModes';
 import type { ScanPointCloudSnapshot } from '../src/xr/webxrRuntime';
@@ -40,4 +40,6 @@ function Harness() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<LocaleProvider><Harness /></LocaleProvider>);
+void ensureLazyI18nCatalog().then(() => {
+  createRoot(document.getElementById('root')!).render(<LocaleProvider><Harness /></LocaleProvider>);
+});

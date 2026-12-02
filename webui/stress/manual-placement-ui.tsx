@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '../src/scan.css';
+import { ensureLazyI18nCatalog } from '../src/i18n';
 import {
   ManualControlPointStore,
   type ProjectPoint,
@@ -195,5 +196,7 @@ function Fixture() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Fixture />);
-(window as Window & { __MANUAL_PLACEMENT_UI_READY__?: boolean }).__MANUAL_PLACEMENT_UI_READY__ = true;
+void ensureLazyI18nCatalog().then(() => {
+  createRoot(document.getElementById('root')!).render(<Fixture />);
+  (window as Window & { __MANUAL_PLACEMENT_UI_READY__?: boolean }).__MANUAL_PLACEMENT_UI_READY__ = true;
+});

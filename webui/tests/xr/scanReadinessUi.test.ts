@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadLazyI18nCatalog } from '../../src/i18n';
 import type { ScanCapabilityReadiness } from '../../src/xr/scanCapabilityReadiness';
 import { compactScanReadinessLabel } from '../../src/xr/scanReadinessUi';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 function readiness(overrides: Partial<ScanCapabilityReadiness> = {}): ScanCapabilityReadiness {
   return {

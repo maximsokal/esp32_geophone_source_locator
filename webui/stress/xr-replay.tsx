@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 
 import LiveSeismicPanel from '../src/features/seismic/LiveSeismicPanel';
-import { LocaleProvider } from '../src/i18n';
+import { ensureLazyI18nCatalog, LocaleProvider } from '../src/i18n';
 import { drawSyntheticScene } from '../src/tag-lab/ReplayFrameSource';
 import { DepthPointCloudAccumulator } from '../src/xr/depthPointCloud';
 import { TagDetectorClient } from '../src/xr/fiducial/tagDetectorClient';
@@ -181,6 +181,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
 /* The same page without a scan: what the seismic panel and the tag detector do when the scanner is not there. */
 async function withoutScan(pack: Pack, options: ReplayOptions) {
+  await ensureLazyI18nCatalog();
   const react = createRoot(document.getElementById('seismic')!);
   seismicCalls.length = 0;
   react.render(<LocaleProvider><LiveSeismicPanel /></LocaleProvider>);
@@ -214,6 +215,7 @@ function startTags(pack: Pack) {
 
 /* ------------------------------------------------------------------ one session */
 async function replay(pack: Pack, options: ReplayOptions) {
+  await ensureLazyI18nCatalog();
   const runtime = new WebXrRuntime();
   runtime.attach();
   const internals = runtime as unknown as Record<string, any>;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
   MANUAL_ANNOTATION_CAPACITY_MESSAGE,
@@ -8,7 +8,9 @@ import {
   projectDepthSampleToProject,
   projectPointToXrReference,
 } from '../../src/xr/manualControlPoints';
-import { loadUkrainianCatalog, translate, type I18nKey } from '../../src/i18n';
+import { loadLazyI18nCatalog, loadUkrainianCatalog, translate, type I18nKey } from '../../src/i18n';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 const identity = new Float32Array([
   1, 0, 0, 0,

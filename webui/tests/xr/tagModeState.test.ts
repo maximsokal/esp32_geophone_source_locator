@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fuseTagObservations } from '../../src/xr/fiducial/tagObservationFusion';
 import { confirmedTagIds, frameJumpTagIds, mergeTagNotices, newFrameJumpNotices, newTagScanNotices, registrationOutcome, tagChipStatuses, tagScanNoticeText } from '../../src/xr/fiducial/tagModeState';
 import { formatNumber } from '../../src/i18n/format';
-import { loadUkrainianCatalog, translate, type I18nLocale } from '../../src/i18n';
+import { loadLazyI18nCatalog, loadUkrainianCatalog, translate, type I18nLocale } from '../../src/i18n';
+
+beforeAll(async () => {
+  await loadLazyI18nCatalog();
+  await loadUkrainianCatalog();
+});
 
 describe('tag-mode status', () => {
   it.each(['en', 'uk'] as const)('maps fused observations to localized chip labels in %s', (locale: I18nLocale) => {

@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { loadUkrainianCatalog, translate } from '../../src/i18n';
+import { loadLazyI18nCatalog, loadUkrainianCatalog, translate } from '../../src/i18n';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 import { authorizeCertifiedManualPlacement, MANUAL_ANNOTATION_CAPACITY_MESSAGE, MAX_MANUAL_CONTROL_POINTS, ManualControlPointStore } from '../../src/xr/manualControlPoints';
 import { MAX_OPERATOR_EDGES, OperatorEdgeStore } from '../../src/xr/operatorEdges';
 import { WebXrRuntime, type WebXrRuntimeState } from '../../src/xr/webxrRuntime';

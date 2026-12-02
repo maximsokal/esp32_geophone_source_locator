@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadLazyI18nCatalog } from '../../src/i18n';
 import { AR } from '../../src/xr/fiducial/jsAruco2';
 import { detectAprilTags } from '../../src/xr/fiducial/tagDetector';
 import { fuseTagObservations } from '../../src/xr/fiducial/tagObservationFusion';
@@ -28,6 +29,8 @@ const projection = projectionMatrix(intrinsics);
 const TAG_SIZE_M = defaultRegistrationTagSizes()['1'];
 
 interface RenderOptions { noise?: number; blurPasses?: number }
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 function solveCell(point: readonly [number, number], quad: readonly (readonly [number, number])[]): [number, number] | null {
   const [p00, p10, p11, p01] = quad;

@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadLazyI18nCatalog } from '../../src/i18n';
 import {
   displayFingerprint,
   displayForScanMode,
   scanModeLabel,
   type ScanMode,
 } from '../../src/xr/scanDisplayModes';
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 const modes: ScanMode[] = ['quality', 'surface', 'search-volume', 'mesh'];
 

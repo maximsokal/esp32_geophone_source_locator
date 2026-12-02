@@ -1,12 +1,17 @@
 import { uk as ukCore } from '../../src/i18n/catalog.uk.gen';
 import { ukLazy } from '../../src/i18n/catalog.uk.lazy.gen';
 const uk = { ...ukCore, ...ukLazy };
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-import { translate } from '../../src/i18n';
+import { loadLazyI18nCatalog, loadUkrainianCatalog, translate } from '../../src/i18n';
 import { formatNumber, formatPercent } from '../../src/i18n/format';
 import { describeMeshQuality } from '../../src/xr/meshQualityUi';
 import type { SparseTsdfMesh } from '../../src/xr/sparseTsdf';
+
+beforeAll(async () => {
+  await loadLazyI18nCatalog();
+  await loadUkrainianCatalog();
+});
 
 function mesh(overrides: Partial<SparseTsdfMesh> = {}): SparseTsdfMesh {
   return {

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadLazyI18nCatalog } from '../../src/i18n';
 import type { StructuralGuidePointCloudSnapshot } from '../../src/xr/depthPointCloudV2';
 import { DepthPointCloudAccumulator } from '../../src/xr/depthPointCloudV2';
 import { computeScanCapabilityReadiness, computeStructuralFaceCapability, structuralFaceDensityTarget } from '../../src/xr/scanCapabilityReadiness';
@@ -27,6 +28,8 @@ function rng(seed: number): () => number {
 
 interface Cloud { positions: number[]; normals: number[]; confidence: number[] }
 const empty = (): Cloud => ({ positions: [], normals: [], confidence: [] });
+
+beforeAll(async () => { await loadLazyI18nCatalog(); });
 
 /** Rectangle face from origin along unit u (length lu) and v (length lv), jittered grid sampling; normal u x v. */
 function face(cloud: Cloud, origin: V3, u: V3, v: V3, lu: number, lv: number, spacing: number, next: () => number): void {

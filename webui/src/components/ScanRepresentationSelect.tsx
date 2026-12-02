@@ -1,4 +1,4 @@
-import { useT } from '../i18n';
+import { useLazyI18n, useT } from '../i18n';
 
 export type ScanRepresentation = 'mesh' | 'esp32-preview' | 'esp32-solver';
 
@@ -18,6 +18,7 @@ export function ScanRepresentationSelect({ representation, meshActive, preview, 
   solver?: Esp32PreviewAvailability;
   onChoose: (choice: ScanRepresentation) => void;
 }) {
+  useLazyI18n();
   const t = useT();
   const value = representation !== 'mesh' ? representation : meshActive ? 'mesh' : '';
   return (

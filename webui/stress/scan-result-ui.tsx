@@ -13,7 +13,7 @@ import { XrRuntimePanel } from '../src/components/XrRuntimePanel';
 import LocalizationOverlayScene from '../src/features/objects/LocalizationOverlayScene';
 import type { LocalizationOverlayModel } from '../src/domain/localizationOverlay';
 import { demoScene } from '../src/data/demoScene';
-import { LocaleProvider } from '../src/i18n';
+import { ensureLazyI18nCatalog, LocaleProvider } from '../src/i18n';
 import { encodeScanArtifact } from '../src/xr/scanArtifact';
 import { ScanDecodeClient } from '../src/xr/scanDecodeClient';
 import { makeValidScanSnapshot } from '../tests/xr/support/validScanSnapshot';
@@ -154,4 +154,6 @@ function Harness() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<LocaleProvider><Harness /></LocaleProvider>);
+void ensureLazyI18nCatalog().then(() => {
+  createRoot(document.getElementById('root')!).render(<LocaleProvider><Harness /></LocaleProvider>);
+});
