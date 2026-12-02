@@ -1,0 +1,120 @@
+{
+  "stage": "5.5.17.4.5.5",
+  "status": "spatial_escape_partial_current_clamp_continuous_screen_pass",
+  "sourceArchive": "REMOTE_V12_complete_KiCad_candidate.zip",
+  "sourceArchiveSHA256": "4e1934312e73beaad533d8692ba760e8619c53b9d61eac7b1a0155b1ecc7868c",
+  "cadquery": "2.8.0",
+  "spatialEscape": {
+    "trials": 912,
+    "individualStaticPass": 54,
+    "counts": {
+      "1": 0,
+      "3": 54,
+      "5": 0,
+      "7": 0,
+      "9": 0,
+      "11": 0
+    },
+    "selectedPin": 3,
+    "lengthMm": 11.322873423572375,
+    "radiiMm": [
+      3,
+      3,
+      3
+    ],
+    "leadMm": 0.1,
+    "azimuthDeg": 180,
+    "tiltDeg": 60,
+    "twistDeg": -60,
+    "staticChecks": 1226,
+    "retainedWireGapChecks": 66,
+    "minRetainedWireGapLowerBoundMm": 0.7083996920938915,
+    "hits": 0,
+    "stepMatches": 2,
+    "stepBlob": "b32f837ad5b3e5a0fa7feec40ebfee7848853f66",
+    "reportBlob": "8bed79957c39cbbc885bba01ac0d1d682b272a73",
+    "installed": false
+  },
+  "mixedSearch": {
+    "individualStaticPass": 1033,
+    "pairChecks": 425014,
+    "searchNodes": 4140,
+    "selected": [
+      1,
+      5,
+      11
+    ],
+    "minimumSelectedPairGapLowerBoundMm": 0.26433986665422304,
+    "stepMatches": 6,
+    "stepBlob": "69e3657667286da132af35156f8e9fe7a0eb006d",
+    "reportBlob": "f5ddb3e7f4eae69c290790cadda12a997a6718be",
+    "allSixCompatible": false,
+    "installed": false
+  },
+  "reverseEven": {
+    "pin6Nodes": [
+      4,
+      6
+    ],
+    "pin10Nodes": [
+      1,
+      2
+    ],
+    "pin12Nodes": [
+      1,
+      1
+    ],
+    "latticeMm": [
+      1,
+      0.75
+    ],
+    "accepted": 0,
+    "reportBlob": "7e2b33a90532b99b56487b82e0e17d4f3ddbb55d",
+    "status": "finite_lattice_no_path",
+    "alternativeTerminalProbe": "stopped_no_results"
+  },
+  "currentClampContinuousMotion": {
+    "screwTravelMm": 3.25,
+    "coverTravelMm": 4,
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "parts": [
+      {
+        "name": "screw0",
+        "checks": 1231,
+        "near": 8,
+        "hits": 0
+      },
+      {
+        "name": "screw1",
+        "checks": 1231,
+        "near": 20,
+        "hits": 0
+      },
+      {
+        "name": "cover",
+        "checks": 22122,
+        "near": 192,
+        "hits": 0,
+        "envelopes": 18
+      }
+    ],
+    "totalChecks": 24584,
+    "maximumAggregateUpperBoundMm3": 0,
+    "reportBlob": "78aabc93411bb8028b37ab672c2400d86e45d435",
+    "status": "continuous_linear_positive_volume_screen_pass_nominal_current_clamp_only",
+    "finalClampDesigned": false
+  },
+  "tests": {
+    "motion": 5,
+    "spatial": 3,
+    "failed": 0
+  },
+  "completeXiaoCandidates": 3,
+  "qualifiedFullWires": 0,
+  "fullAssemblyVerified": false,
+  "previewUnchanged": "REMOTE V12 / MAIN V11"
+}
