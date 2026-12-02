@@ -1,0 +1,39 @@
+{
+  "status": "source_to_nominal_pad_candidate_wire",
+  "sourceBaseline": "e9f5c24c127f55f9aa367584cad805b7c56c6097",
+  "nativeStaticBodies": 1242,
+  "previousArtifactSolids": 32,
+  "records": [
+    {
+      "id": "JG1:1",
+      "pin": "3V3",
+      "approachLengthMm": 65.3638898038469,
+      "bareLengthMm": 0.5,
+      "lengthFromLaunchMm": 65.8638898038469,
+      "nativeTargetBody": "U18:58",
+      "nativePadFaceContactMm2": 0.08042477193189883,
+      "terminalInterfaces": {
+        "copper": "REMOTE_36_terminal_copper_candidate.step:12",
+        "insulation": "REMOTE_36_terminal_insulation_candidate.step:12"
+      },
+      "fusedMaterialSolids": {
+        "copper": 1,
+        "insulation": 1
+      },
+      "tipNativeIntersections": [],
+      "minPriorArtifactGapLowerBoundMm": 0.2712878049270468
+    }
+  ],
+  "newPairChecks": 0,
+  "stepRoundtrip": {
+    "solids": 2,
+    "individualMatches": 2,
+    "gitBlob": "95e99b86f361028e73a95e6c63d03eb836a05d4b"
+  },
+  "limits": [
+    "Full source copper and insulation fused to candidate approach; no actual solder or electrical continuity qualification",
+    "Original v8 physical model collision screens for approaches; old display placeholders excluded",
+    "Do not add fused bodies alongside original source bodies; replacements require assembly integration",
+    "Physical solder and electrical qualification remain unresolved"
+  ]
+}
