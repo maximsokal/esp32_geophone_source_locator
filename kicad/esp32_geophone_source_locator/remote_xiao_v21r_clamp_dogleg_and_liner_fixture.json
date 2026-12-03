@@ -1,0 +1,128 @@
+{
+  "status": "six_nominal_support_candidates_and_liner_concepts_not_release",
+  "sourceArchiveSHA256": "e075a415a782736f033f638a077f34d1fa456674f5d6f8a4067dcfd2c7314ce9",
+  "sourceWireBlob": "134002d2fc11e28b8c8c9fbc6f7548de02c49742",
+  "sourceCaseBlob": "6effa954a90771a13b69b0f39e3ca1ff4d421a10",
+  "supportRadiusMm": 0.6,
+  "baseSupportCandidates": {
+    "5": {
+      "sourceEdge": 10,
+      "offsetMm": 2.6123889803846905,
+      "arcStart": [
+        -18.567346938286928,
+        8.664442394460423,
+        31.598109643433165
+      ],
+      "arcMid": [
+        -19.424482987214148,
+        8.158386310647419,
+        31.598109643433165
+      ],
+      "arcEnd": [
+        -20.400018517489737,
+        7.9606354686652825,
+        31.598109643433165
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "capSign": 1,
+      "baseHalf": 0,
+      "points": [
+        [
+          -19.272381912609674,
+          7.7623241146425945,
+          32.0223737121451
+        ],
+        [
+          -18.917479405199234,
+          6.838178990631337,
+          33.01232320580626
+        ],
+        [
+          -22.054820706211753,
+          6.6395615849444045,
+          34.072983377586084
+        ],
+        [
+          -25.12,
+          6.6395615849444045,
+          34.072983377586084
+        ]
+      ],
+      "lengthMm": 7.782913356801849,
+      "stepBlob": "97ec22ed3a8ee8dff0bc6b91864feeea10d3a301",
+      "stepMatches": 3,
+      "caseOverlapMm3": 0.13571680263508007,
+      "sourceInsulationVolumeErrorMm3": 0,
+      "individualCandidateOnly": true
+    },
+    "11": {
+      "sourceEdge": 32,
+      "baseHalf": 1,
+      "points": [
+        [
+          -14.577123676298001,
+          2.73621937403741,
+          23.12307537468511
+        ],
+        [
+          -13.62581439420178,
+          2.494035478502205,
+          24.12125251855336
+        ],
+        [
+          -14.806213373649753,
+          3.4738367500156215,
+          26.886509779218066
+        ],
+        [
+          -25.12,
+          3.4738367500156215,
+          26.886509779218066
+        ]
+      ],
+      "stepBlob": "117fed99910d3daee332088e3c384c87f65ede87",
+      "stepMatches": 2,
+      "postImportStaticChecks": 9,
+      "localCapReleaseChecks": 6,
+      "caseOverlapMm3": 0.13571680263508032,
+      "baseOverlapMm3": 0.09746205407367857
+    }
+  },
+  "linerConcept": {
+    "lengthMm": 2,
+    "rigidOuterRadiusMm": 0.75,
+    "rigidBoreRadiusMm": 0.45,
+    "freeInnerRadiusMm": 0.34,
+    "freeOuterRadiusMm": 0.4422668877499197,
+    "installedInnerRadiusMm": 0.35,
+    "installedOuterRadiusMm": 0.45,
+    "idealAnnularVolumeMm3": 0.502654824574367,
+    "sourceBeforeRelocating5": true,
+    "installedGroupBlob": "b835ae1ed7a8f7b534d0a3fea4a5fc427248a961",
+    "freeGroupBlob": "bb3b30c799e9de243231eb7f51b367c9426e620b",
+    "installedSTEPMatches": 24,
+    "freeSTEPMatches": 12,
+    "pairChecks": 276,
+    "postImportStaticChecks": 299,
+    "physicalRetentionVerified": false
+  },
+  "fastenerScreen": {
+    "nominalM1EnvelopeOnly": true,
+    "driverDiameterMm": 2,
+    "localTravelMm": 6,
+    "trials": 56,
+    "twoAxisCandidatePins": [
+      7
+    ],
+    "oneAxisOnlyPins": [
+      5,
+      11
+    ],
+    "fullAssemblyAccessVerified": false
+  },
+  "manufacturingRelease": false
+}
