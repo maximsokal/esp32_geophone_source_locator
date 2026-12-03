@@ -1,0 +1,122 @@
+{
+  "status": "four_provisional_wall_supports_local_cap_release_not_release",
+  "sourceWireBlob": "134002d2fc11e28b8c8c9fbc6f7548de02c49742",
+  "channelSourceBlob": "216749f43277a0726445d13abade4f76d9ae0739",
+  "supportRadiusMm": 0.6,
+  "channelLengthMm": 2,
+  "boreRadiusMm": 0.35,
+  "outerRadiusMm": 0.75,
+  "localReleaseTravelMm": 2,
+  "anchors": {
+    "1": {
+      "channelSource": "V21R curved checkpoint edge 2",
+      "baseHalf": 1,
+      "start": [
+        -22.413166841091417,
+        7.91639899450623,
+        15.683600006761093
+      ],
+      "end": [
+        -25.12,
+        3.9163989945062303,
+        15.683600006761093
+      ],
+      "lengthMm": 4.829797692467772,
+      "caseOverlapMm3": 0.352397867956427,
+      "baseOverlapMm3": 0.10103086494933372
+    },
+    "3": {
+      "sourceEdge": 2,
+      "sourceArcStart": [
+        -22.882653061712833,
+        12.318900500623304,
+        12.889621140189577
+      ],
+      "sourceArcMid": [
+        -22.02551701278556,
+        11.812844416810389,
+        12.889621140189584
+      ],
+      "splitNormal": [
+        -1.21158798709363e-15,
+        1.1988654640221099e-14,
+        1
+      ],
+      "capSign": 1,
+      "baseHalf": 0,
+      "start": [
+        -22.1366537707734,
+        11.523450876758169,
+        12.352685389843236
+      ],
+      "end": [
+        -25.12,
+        11.523450876758169,
+        8.352685389843236
+      ],
+      "lengthMm": 4.990025523325565,
+      "caseOverlapMm3": 0.3245078060554917,
+      "baseOverlapMm3": 0.1516738309690821,
+      "stepBlob": "564ff8d8373b733089b345703d38a83bbedd3f39"
+    },
+    "7": {
+      "channelSource": "V21R straight checkpoint edge 38",
+      "baseHalf": 0,
+      "start": [
+        -12.074205994569704,
+        18.53366251213906,
+        35.97651144464495
+      ],
+      "end": [
+        -25.12,
+        18.53366251213906,
+        39.97651144464495
+      ],
+      "lengthMm": 13.645246103757934,
+      "caseOverlapMm3": 0.1446966260486559,
+      "baseOverlapMm3": 0.12983257162046657
+    },
+    "9": {
+      "sourceEdge": 11,
+      "sourceArcStart": [
+        -21.260471627387385,
+        33.65514116062496,
+        24.475674066218556
+      ],
+      "sourceArcMid": [
+        -22.071320343560057,
+        33.0778203435606,
+        24.475674066218474
+      ],
+      "splitNormal": [
+        -1.0315225371421574e-13,
+        3.3403574322576522e-15,
+        1
+      ],
+      "capSign": -1,
+      "baseHalf": 1,
+      "start": [
+        -22.290523445727953,
+        33.29702344572842,
+        25.0126098165648
+      ],
+      "end": [
+        -25.12,
+        33.29702344572842,
+        29.0126098165648
+      ],
+      "lengthMm": 4.8995854489104715,
+      "caseOverlapMm3": 0.339310092006361,
+      "baseOverlapMm3": 0.11205217201895432,
+      "stepBlob": "0bb3c0c3daea37054003079f38c015ec9f0ff61d"
+    }
+  },
+  "initialSupportBlob": "09b8caee88cfbd9e578f5052aef9240764dbb604",
+  "unanchoredPins": [
+    5,
+    11
+  ],
+  "caseModified": false,
+  "pcbModified": false,
+  "fullAssemblyVerified": false
+}
