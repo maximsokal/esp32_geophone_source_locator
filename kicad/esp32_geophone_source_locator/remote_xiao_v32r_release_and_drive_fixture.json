@@ -1,0 +1,155 @@
+{
+  "status": "conditional_nominal_CAD_checkpoint_not_physical_release",
+  "sourceArchiveSHA256": "f2a52694c0b3da2c35d7674f86cce70788fc4998b3143d565f0ac33747bda4c0",
+  "pin1": {
+    "mouthReliefMm": 0.01,
+    "nominalRemainingEngagementMm": 0.04,
+    "relievedJawBlob": "56ae13a954d330b3ba5696b9c76b8d9904b7a380",
+    "relievedPairBlob": "bc9525ddcd24fe694e189240e2dc40e81ab4597f",
+    "relativeRingIntervals": 64,
+    "relativeRingNativeChecks": 127,
+    "relativeRingGapLowerBoundMm": 0.0072083386221741845,
+    "independentPairStepBlob": "e9477f1fd771b573c57754c0ae631a4b8a1b21bb",
+    "rigidPairNearPairs": 63,
+    "rigidPairIntervals": 198,
+    "rigidPairNativeChecks": 333,
+    "rigidPairGapLowerBoundMm": 0.010603546026231203,
+    "localReleaseCertified": false
+  },
+  "pin7": {
+    "sourceShaftBlobs": [
+      "2d24b7f2d9cad69ab6f3314f3a0f3d557cf529f3",
+      "cc393b5ef378d126fd90e0f1d356ef5316c1e8ec"
+    ],
+    "waypointsMm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        0.19973268391269297,
+        -0.10478769489180371,
+        -0.10782575748073617
+      ],
+      [
+        0.39946536782538594,
+        -0.20957538978360743,
+        -0.21565151496147233
+      ],
+      [
+        0.7495538131076795,
+        0.004121331723082239,
+        -0.35447439382918244
+      ],
+      [
+        0.8999095744772803,
+        0.14332136869616457,
+        -0.21123859268414683
+      ],
+      [
+        1.050265335846881,
+        0.2825214056692469,
+        -0.06800279153911123
+      ],
+      [
+        1.200621097216482,
+        0.42172144264232925,
+        0.07523300960592441
+      ],
+      [
+        1.3509768585860824,
+        0.5609214796154116,
+        0.21846881075096006
+      ],
+      [
+        1.3509768585860822,
+        0.7402058590408227,
+        0.04423588821895047
+      ],
+      [
+        1.5507095424987754,
+        0.81470254357443,
+        -0.23782279179379529
+      ],
+      [
+        1.7504422264114678,
+        0.8891992281080373,
+        -0.5198814718065411
+      ],
+      [
+        1.7998191489545603,
+        0.8244958756685623,
+        -0.9451759529643224
+      ],
+      [
+        1.7998191489545603,
+        1.0037802550939732,
+        -1.1194088754963318
+      ],
+      [
+        1.8491960714976523,
+        0.9390769026544982,
+        -1.5447033566541135
+      ],
+      [
+        1.8985729940407445,
+        0.8743735502150232,
+        -1.9699978378118947
+      ]
+    ],
+    "normalProjectionMm": 2,
+    "pathLengthMm": 4.439157588755425,
+    "certifiedEdges": 14,
+    "finalIntervals": 325,
+    "finalNewNativeChecks": 98,
+    "finalReusedOrProjectionDecisions": 303,
+    "requiredGapMm": 0.005,
+    "minNearPairGapLowerBoundMm": 0.005013736617580211,
+    "endpointStepBlob": "7d1f3be9dc2ca8363722a2d10190f08a217c5265",
+    "endpointStepMatches": 5,
+    "continuousLocalRelease": true,
+    "fullExternalExtraction": false
+  },
+  "pin9": {
+    "sourcePairBlob": "d9cc3b4b9e84f8c6d4c7c0ea5aeacf72d8bdfa32",
+    "localReleaseCertified": false,
+    "trunnionCentersMm": [
+      [
+        -20.20466538211115,
+        31.211165382111602,
+        46
+      ],
+      [
+        -21.83463728958854,
+        31.841137289589206,
+        46
+      ]
+    ],
+    "trunnionAxis": [
+      -0.7071067811865122,
+      -0.7071067811865829,
+      -7.057766870405714e-14
+    ],
+    "trunnionWidthMm": 0.6,
+    "collarDiameterMm": 0.44,
+    "shaftWithTrunnionStepBlob": "7d81f473aff6a378462103bad4469a7a9aa72681",
+    "trunnionIntervals": 14,
+    "trunnionNativeChecks": 22,
+    "trunnionGapLowerBoundMm": 0.012761169942623517,
+    "rotarySectorPitchRadiusMm": 5,
+    "rotarySectorStepBlob": "20071de636c29786fafd9182b21fa2c76cfa8a68",
+    "rotarySectorIntervals": 5,
+    "rotarySectorNativeChecks": 7,
+    "rotaryForeignMovingGapLowerBoundMm": 0.08911598349641081,
+    "nominalOwnDockingGapMm": 0.005
+  },
+  "drive": {
+    "keyedCamAndGuidedFollowerBlob": "b72d9abdb3e18e021923214cfb70611f48e4d0a9",
+    "stepMatches": 33,
+    "cycleSampleStates": 17,
+    "nativeNearPairChecks": 646,
+    "fullDriveConstructed": false
+  },
+  "regressionTestsPassed": 8
+}
