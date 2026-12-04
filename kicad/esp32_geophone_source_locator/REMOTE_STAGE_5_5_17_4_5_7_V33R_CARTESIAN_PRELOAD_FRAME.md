@@ -1,0 +1,21 @@
+# Stage 5.5.17.4.5.7 — V33R Cartesian output, preload and common frame
+
+Source: exact V32R archive SHA256 63869502961884ca07b9fab15f044cd37d89dae77a2f1907f53881a8ea7ed308, 1392 entries, CRC PASS. CadQuery 2.8.0, isolated VM; actual archived scripts and CAD geometry reviewed; native grill-with-docs not available. No user PC or GitHub CI.
+
+## Output mechanism
+
+Two crossed sliding stages on actual JX1:9 trunnion axes, integral journal extensions and retention collars, two U stages and two N stages, common fixed output frame. Nine solid bodies STEP 9/9, blob df64190cecc0400d82ceb5349a043facab825e58. Nine sampled poses clear, continuous nominal pair certificate 36/36 pairs, 254 intervals, 468 native comparisons. Four guided linear transmission terminal rods subsequently added: U guide relative to fixed frame, N guide relative to translating U stage; 0.06 mm rod radius, 0.085 mm guide radius, nominal radial clearance 0.025 mm. Actual STEP 9/9 blob 4d8e1590372dd5029a70a39292067b038746c9b6, nine samples, 191 near comparisons, continuous 36/36, 254 intervals, 470 native comparisons. Own D docking gap nominal 0.005 mm, floating point tolerance 1e-7 mm. No force or retention qualification.
+
+## Preload and common frame
+
+Actual V32 cam subassembly supplemented with six extended follower stems and spring collars, six springs and shared frame with all guides and bushings. STEP 32/32, blob bff436d15b93f92e64f64b7227a8e38bfbc3d384. 17 sampled full-cycle poses, 1139 close native comparisons, no positive overlap above 1e-6 mm3. Actual initial helical geometry, conservative annulus for dynamic screening; no elastic simulation. Wire diameter .16 mm, mean coil diameter 1.3 mm, six turns, assumed free length 7 mm and shear modulus 79 GPa. Sampled working lengths 4.4135885156..6.3901206901 mm, conditional rate .4909482628 N/mm and force .299419..1.269794 N. Conditional Wahl-corrected peak shear stress 1211.97 MPa, not a qualified material or fabrication design.
+
+Actual common external frame connects output frame to cam frame via two .30 mm radius supports. STEP 40/40 blob 14c914be3d12a4280b011cfe843b74c9d497a8b4, 17 sampled poses, 1501 close-pair native comparisons, no positive overlap above 1e-6 mm3. Continuous analytical swept-box separation for 248 cross-subassembly pairs (minimum 7.3276166863 mm) and 78 added-support pairs (minimum .6723429093 mm). These bounds use analytical stroke limits, not sampled extrema. **No physical transmission links connect the six cam followers to the four linear terminal rods and two rotary sectors.** Motion of both subassemblies prescribed independently. Continuous internal cam contact, actuator-driven kinematics, loads and actual force transmission not qualified. Push-pull flexible transmission is only a proposed architecture, including required reversal for U coordinate and moving-frame anchor for N/rotation.
+
+## Release searches
+
+JX1:1 .125-mm fixed-orientation search resumed: 34 expanded nodes, 396 sampled configurations, 100 frontier nodes; no accepted complete trajectory. JX1:9 .05-mm fixed-orientation search exhausted: 12 expanded nodes, 106 sampled configurations. New first step of opened JX1:9 group: +.1 deg rotation about local tangent and simultaneous .05-mm normal translation. Continuous certificate 97/97 near pairs, 101 intervals, 105 native distances, accepted nominal first step only. No full release of either pin; finite search not impossibility proof. Previous full 2-mm local-release certificates for 3/5/7/11 retained.
+
+## Artifact
+
+REMOTE_V33R_cartesian_preload_common_frame_checkpoint.zip: 1448 entries, 33444916 bytes, SHA256 72fc331ed4fe95bcb35bc1e6ce44e18d872985549ec3e3e2779fb58a3217649d, CRC PASS, all 1392 source entries independently verified byte-identical, no duplicate entries. Source-only bundle REMOTE_V33R_replay_sources.zip: 24 files, 51842 bytes, SHA256 3526e1a2643f57cfd2e52d1255d2c6182a1465ddd57c8ec8fcdd259db6b6592e. Eight tests passed in 2.212 s, including actual independent native STEP imports, report coverage and artifact identity. Exact source and STEP Git blob IDs in archive verification/v33_tool/source_identity.json. Actual binary and executable scripts supplied in chat archive, this report only published to main. No installed PCB/case/wire changes, no fabrication/power release. All processes finished or stopped.
