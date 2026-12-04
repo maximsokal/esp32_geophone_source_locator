@@ -1,0 +1,168 @@
+{
+  "status": "nominal_rigid_motion_and_cam_core_checkpoint_not_release",
+  "sourceArchiveSHA256": "11bc8fdadda16a565d9fd69e6c251eccb67026f2c2b32d8d552f613918a514b8",
+  "pin9": {
+    "radiusMm": 0.11,
+    "pathsMm": [
+      [
+        [
+          -22.848663977485018,
+          33.85516397748548,
+          24.514063512591143
+        ],
+        [
+          -22.95466538211115,
+          33.9611653821116,
+          24.519298437096506
+        ],
+        [
+          -22.95466538211115,
+          33.9611653821116,
+          25.269298437096506
+        ],
+        [
+          -24.45466538211115,
+          33.9611653821116,
+          26.769298437096506
+        ],
+        [
+          -24.45466538211115,
+          33.9611653821116,
+          27.519298437096506
+        ],
+        [
+          -24.45466538211115,
+          34.7111653821116,
+          28.269298437096506
+        ],
+        [
+          -24.45466538211115,
+          34.7111653821116,
+          35.01929843709651
+        ],
+        [
+          -23.70466538211115,
+          33.9611653821116,
+          35.76929843709651
+        ],
+        [
+          -23.70466538211115,
+          33.2111653821116,
+          35.76929843709651
+        ],
+        [
+          -21.20466538211115,
+          31.711165382111602,
+          35.76929843709651
+        ],
+        [
+          -20.20466538211115,
+          31.211165382111602,
+          35.76929843709651
+        ],
+        [
+          -20.20466538211115,
+          31.211165382111602,
+          46
+        ]
+      ],
+      [
+        [
+          -21.293976709635103,
+          32.300476709635724,
+          24.51406351259131
+        ],
+        [
+          -20.83463728958854,
+          31.841137289589206,
+          24.536748185447983
+        ],
+        [
+          -21.83463728958854,
+          31.841137289589206,
+          24.536748185447983
+        ],
+        [
+          -21.83463728958854,
+          31.841137289589206,
+          33
+        ],
+        [
+          -20.33463728958854,
+          30.841137289589206,
+          33
+        ],
+        [
+          -20.33463728958854,
+          30.841137289589206,
+          37
+        ],
+        [
+          -21.83463728958854,
+          31.841137289589206,
+          37
+        ],
+        [
+          -21.83463728958854,
+          31.841137289589206,
+          46
+        ]
+      ]
+    ],
+    "sampledPairStepBlob": "5346b1f310d477fa4000c27c17fcb4bb9d8a9ca7",
+    "certifiedPairStepBlob": "d9cc3b4b9e84f8c6d4c7c0ea5aeacf72d8bdfa32",
+    "requiredGapMm": 0.005,
+    "minCertifiedNearPairGapMm": 0.005830645779264565,
+    "intervals": 197,
+    "rootNearPairs": 103,
+    "continuousRigidOpening": true,
+    "continuousRingCoMotion": false
+  },
+  "pin11": {
+    "waypointsMm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        -0.1961566678931579,
+        -0.07590588529341916,
+        -0.13513274295623423
+      ],
+      [
+        -1.8792376113980465,
+        0.02081874236094816,
+        -0.983886466963275
+      ]
+    ],
+    "normalProjectionMm": 2,
+    "certifiedIntervals": 125,
+    "nativeCertificateChecks": 186,
+    "endpointStepBlob": "a5484452354d3c63ce41a6507704e13836f2e9b0",
+    "continuousLocalTranslation": true,
+    "fullExternalExtraction": false
+  },
+  "pin1": {
+    "rigidOpeningCertificateRetained": true,
+    "ringModelFixedPairs": 20,
+    "firstRelativeIntervals": 463,
+    "secondRelativeFailureFraction": 0.5,
+    "secondRelativeGapMm": 0.0033120624979788645,
+    "continuousRingCoMotion": false
+  },
+  "cam": {
+    "pin": 9,
+    "basePitchRadiusMm": 10,
+    "rollerRadiusMm": 1,
+    "angleConversionRadiusMm": 5,
+    "diskThicknessMm": 2,
+    "axialPitchMm": 3,
+    "boreRadiusMm": 2,
+    "cassetteStepBlob": "fc85544b54f0c05f7fd7f315515ade426ccaa4b8",
+    "stepBodies": 13,
+    "offKnotChecks": 438,
+    "maxAbsOffKnotGapErrorMm": 3.9820376296351156e-7,
+    "connectedDrive": false
+  }
+}
