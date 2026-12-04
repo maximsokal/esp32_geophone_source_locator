@@ -1,0 +1,27 @@
+# Stage 5.5.17.4.5.7 — V34R transmission, preload and native cam contact
+
+Source exact V33R archive SHA256 72fc331ed4fe95bcb35bc1e6ce44e18d872985549ec3e3e2779fb58a3217649d, 1448 members, CRC PASS. CadQuery 2.8.0 isolated VM. Reviewed actual archived scripts/geometry and available native API manually; native grill-with-docs unavailable. No user PC or GitHub CI.
+
+## Release
+
+JX1:1 resumed V33 .125-mm fixed-orientation lattice, exhausted with 211 expanded nodes, 1127 memoized configurations, zero frontier. No accepted path. This is a finite lattice result, not impossibility proof.
+
+JX1:9 new four-dimensional sampled search from previously certified +.1 degree rotation about local tangent and .05 mm normal translation. .05-mm translation step and .1-degree rotation step. 23 expanded nodes, 299 samples, 473 native comparisons and 9705 reused distance decisions; 27 frontier entries remain. Sampled prefix reaches .20 mm normal translation. Three additional edges at fixed +.1 degree angle, each .05 mm normal translation, independently continuously certified: 96/96, 96/96, 95/95 near pairs; 99+100+99=298 intervals and 102+104+103=309 native comparisons. Required nominal gap .005 mm. Prior certified first edge retained. No full 2-mm path. Prior local release certificates for 3/5/7/11 retained.
+
+## Four linear transmission prototypes
+
+Actual V33 common drive STEP blob 14c914be3d12a4280b011cfe843b74c9d497a8b4. Four five-body terminal candidates (20/20 STEP). Offset input arms 2.5 mm, nominal exposed core 2 mm, ferrules .35 mm. Exact R1 filleted centerlines for channels 0/1/3/4, curved lengths 16.43165087, 35.34933460, 33.08990406, 40.18523072 mm. Core radius .06 mm, sheath inner/outer radii .085/.135 mm, nominal radial gap .025 mm. Four initial curved core/shell STEP pairs 2/2 each. Channel 3 original route rejected at common frame; lower approach z51.5 mm accepted. Initial assembly diagnostic detected two .35-mm core gaps per channel inside the ferrules; corrected core extensions close all gaps to numerical precision, all four cores and four sheaths fuse as single valid solids. Final combined STEP 12/12 (four cores, four sheaths, four arms), blob dcca3ab1395104d40ef48c9e49937823ee04bff3. Independent conservative exact-centerline envelope static screen 4501 comparisons, 41 near native comparisons, zero unresolved foreign violations; 16 own intended interfaces classified separately. Full fused-body pair attempts were interrupted; segmented screen completed. No mounting brackets for ferrules, no proven terminal crimp attachment, no dynamic core/sheath routing or force transmission. No mechanically closed drive. Exact paths in remote_xiao_v34r_transmission_fixture.json.
+
+## Rotary output interfaces
+
+Two actual R5 sectors modified with integral .06-mm radius pins and radial-slot forks (.28 x .14 mm slot, .91 mm axial offset), two STEP pairs 2/2 each, nine prescribed opening states clear against output subassembly. Own fork/hub nominal gap .01 mm. Independent 36 cross-pair checks, minimum gap 1.157106781183012 mm. STEP blobs 08683f99c70e867e51848a7983b2966814dfc49e and 22941fc6945bde6c09a507cec0f7ab835cb5e054. Actual signed output law jaw_sign*R*sin(theta), rather than old cam R*theta; maximum magnitude discrepancy .0000753845644813067 mm. One sign reversal required. No rotary link to cam follower, guide anchors, corrected cam profile or force/continuous actuation qualification.
+
+## Conditional spring sizing and cam contact
+
+Channel-specific sizing with 1001 fraction samples and analytic derivative margins. Assumed G=79 GPa, min force target .3 N, max free length 8 mm, two inactive end turns, .5-mm minimum solid-height reserve, same .16-mm wire and 1.3-mm mean coil diameter. Chosen active turns 16/15/16/16/16/16; free lengths 7.0296..7.9183 mm, rate .1841..1964 N/mm, max force .4946398579841992 N, maximum conditional Wahl shear 472.11320509665967 MPa versus V33 1211.97 MPa. Min solid-height reserve 1.53308 mm. Six new initial-pose uniform helical CAD probes STEP 6/6 blob 1e0da3a9f5bef09968bf26350505df8fa6502c51. Inactive/ground ends not actually modeled; material, fatigue, stiffness model, target load and preload adequacy unqualified. No installed spring replacement in the original drive.
+
+Actual V33 cam solids reimported. Solved distance from radial roller center to rotated cam minus roller radius = 0 using independent 8..12 mm root brackets, 13 angles times 6 cams, 78 solved contact positions and 675 native distances. Maximum deviation vs prescribed displacement .00000039820377928379 mm. Sampled nominal geometric result, assumes positive contact maintained, not mechanical drive or continuous dynamics.
+
+## Artifacts and limitations
+
+REMOTE_V34R_transmission_preload_contact_checkpoint.zip: 1509 members, 34035042 bytes, SHA256 b2cd81912b206ccc251cccfccdacd6fc1f8f843d5a8bc2617dcc890d2bf72d03. CRC PASS, no duplicates, all original 1448 members byte-identical. Source-only bundle REMOTE_V34R_replay_sources.zip: 32 files, 59119 bytes, SHA256 9947204315a3a3df66101b724a75b650457f209b73f2652b6eaa2f1e98bc0df1. Seven report/identity tests and four native/coverage tests PASS. All actual CAD, scripts, negative logs, reports and hashes under verification/v34_tool. Full archive and source bundle supplied in chat; fixture and this report published to main, not the binary STEP or executable scripts. No original PCB, case or wire modifications. All computation stopped. No full external release, no continuous closed-drive qualification, no manufacturing or fabrication/power release.
