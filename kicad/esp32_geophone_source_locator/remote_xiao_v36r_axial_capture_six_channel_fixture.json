@@ -1,0 +1,162 @@
+{
+  "status": "nominal_cad_candidate_not_mechanically_closed",
+  "sourceArchiveSHA256": "39f57f5150973db72f00d22e3aa8acf146971ad57de112ae60c66ac9b1a6c244",
+  "capture": {
+    "sourceBlob": "adf4bde9ef317b6c36fa026ece793840ff343c56",
+    "grooveCenterMm": 0.15,
+    "grooveWidthMm": 0.05,
+    "grooveOuterRadiusMm": 0.115,
+    "keeperWidthMm": 0.04,
+    "keeperInnerRadiusMm": 0.12,
+    "keeperOuterRadiusMm": 0.15,
+    "nominalKeeperGapMm": 0.005,
+    "ferruleLengthMm": 0.35,
+    "probeStepBlob": "cea3c5dc0a3b2bde2debf5b41cbea0003ba275a8",
+    "integratedStepBlob": "3842ae6723d0fd81f02cea756b56fd6ce7edc5a4",
+    "replayedEight": true,
+    "assemblyQualified": false
+  },
+  "rotary": {
+    "radiusMm": 1,
+    "channels": [
+      {
+        "j": 2,
+        "lengthMm": 45.1827186816159,
+        "stepBlob": "218547cc796b2925733fdd6224bedf1add9ab600",
+        "pointsMm": [
+          [
+            -18.28975234852755,
+            32.04625234852817,
+            63
+          ],
+          [
+            -20.28975234852755,
+            32.04625234852817,
+            63
+          ],
+          [
+            -20.28975234852755,
+            43,
+            63
+          ],
+          [
+            -15.990308966239343,
+            43,
+            63
+          ],
+          [
+            -15.990308966239343,
+            43,
+            52.5
+          ],
+          [
+            -15.990308966239343,
+            28.354453986118166,
+            52.5
+          ],
+          [
+            -15.990308966239343,
+            28.354453986118166,
+            47.57000000000045
+          ]
+        ]
+      },
+      {
+        "j": 5,
+        "lengthMm": 49.29912195679724,
+        "stepBlob": "845eaa1f3e35bd49b0e0409b017ca7d950642779",
+        "pointsMm": [
+          [
+            -18.28975234852755,
+            32.04625234852817,
+            72
+          ],
+          [
+            -20.28975234852755,
+            32.04625234852817,
+            72
+          ],
+          [
+            -20.28975234852755,
+            43,
+            72
+          ],
+          [
+            -26.04899370546067,
+            43,
+            72
+          ],
+          [
+            -26.04899370546067,
+            43,
+            52.5
+          ],
+          [
+            -26.04899370546067,
+            34.69784868558265,
+            52.5
+          ],
+          [
+            -26.04899370546067,
+            34.69784868558265,
+            47.56999999999955
+          ]
+        ]
+      }
+    ],
+    "openStepBlob": "dc57a025b7042f6acb0bb4ec6904663ca86c1201",
+    "fullOpeningStrokeMm": 0.22438471451089959,
+    "anchored": false
+  },
+  "drive": {
+    "upwardStepBlob": "bfef639e0d7923519505a1f8b63007c92e67a3f7",
+    "combinedStepBlob": "8a02e3dc10c882e83fed0315dd73db8a1eb95901",
+    "combinedBodies": 60,
+    "linearCaptureChecks": 8,
+    "rootCount": 60,
+    "cableCrossChecks": 18395,
+    "rotaryRigidChecks": 6280,
+    "rootInversionMaxError": 3.9820204911222845e-7,
+    "mechanicallyClosed": false
+  },
+  "release": {
+    "pin1": {
+      "certifiedPrefixMm": 1.2,
+      "sampledPrefixMm": 1.75,
+      "certifiedExtensionWaypoints": [
+        [
+          18,
+          0,
+          0,
+          0
+        ],
+        [
+          22,
+          0,
+          0,
+          0
+        ],
+        [
+          23,
+          1,
+          0,
+          1
+        ],
+        [
+          24,
+          1,
+          -1,
+          2
+        ]
+      ],
+      "translationStepMm": 0.05,
+      "angleStepDeg": 0.1,
+      "fullRelease": false
+    },
+    "pin9": {
+      "certifiedPrefixMm": 0.2,
+      "fullRelease": false
+    }
+  },
+  "testsPassed": 10
+}
