@@ -1,0 +1,268 @@
+{
+  "status": "experimental_geometry_not_fabrication_release",
+  "sourceArchiveSHA256": "3047cd7196c4e543b9fffb8a32002e32c360845a089222da4a6c51379bb5edf3",
+  "sourceCaseBlob": "2667d10d9616bef3c08905af7520f6d6d326d5ac",
+  "wireBlob": "134002d2fc11e28b8c8c9fbc6f7548de02c49742",
+  "roots": [
+    {
+      "pin": 7,
+      "segment": 0,
+      "side": "end",
+      "a": [
+        -24.116127764824313,
+        18.53366251213906,
+        39.66871193937671
+      ],
+      "b": [
+        -25.12,
+        18.53366251213906,
+        39.97651144464495
+      ],
+      "stepBlob": "8524bffdfd6e6c8f14139c7f01523fb62787f834",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 0,
+      "side": "start",
+      "a": [
+        -14.577123676298001,
+        2.73621937403741,
+        23.12307537468511
+      ],
+      "b": [
+        -13.863641714725837,
+        2.5545814523860066,
+        23.871708232586297
+      ],
+      "stepBlob": "e04af80d0fb59dc2ac8dabb955b99b96d44a8779",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 0,
+      "side": "end",
+      "a": [
+        -14.339296355773945,
+        2.6756734001536087,
+        23.372619660652173
+      ],
+      "b": [
+        -13.62581439420178,
+        2.494035478502205,
+        24.12125251855336
+      ],
+      "stepBlob": "5c3a90b71cd1b18e48c57a54ce9d1ab7f0d0c1c2",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 1,
+      "side": "start",
+      "a": [
+        -13.62581439420178,
+        2.494035478502205,
+        24.12125251855336
+      ],
+      "b": [
+        -14.017753073095138,
+        2.8193678640949074,
+        25.039426200855292
+      ],
+      "stepBlob": "8abd79ff49887ee5161d0a16423ea64dc91c4bf4",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 1,
+      "side": "end",
+      "a": [
+        -14.414274694756395,
+        3.1485043644229194,
+        25.968336096916133
+      ],
+      "b": [
+        -14.806213373649753,
+        3.4738367500156215,
+        26.886509779218066
+      ],
+      "stepBlob": "49d31d9f657abdca4f8c54d6222f48dc1feb6f4f",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 2,
+      "side": "start",
+      "a": [
+        -14.806213373649753,
+        3.4738367500156215,
+        26.886509779218066
+      ],
+      "b": [
+        -15.856213373649753,
+        3.4738367500156215,
+        26.886509779218066
+      ],
+      "stepBlob": "62c34f021b42d12bdee929b285f2004c5349bc2c",
+      "radiusMm": 1
+    },
+    {
+      "pin": 11,
+      "segment": 2,
+      "side": "end",
+      "a": [
+        -24.07,
+        3.4738367500156215,
+        26.886509779218066
+      ],
+      "b": [
+        -25.12,
+        3.4738367500156215,
+        26.886509779218066
+      ],
+      "stepBlob": "c6fe7200dda934dea8d57d1b6ac2296b79c52fa9",
+      "radiusMm": 1
+    }
+  ],
+  "ringGeometry": {
+    "innerRadiusMm": 0.755,
+    "outerRadiusMm": 0.875,
+    "widthMm": 0.4,
+    "gripStartRadiusMm": 0.81,
+    "gripAngularInsetDeg": 8
+  },
+  "stops": {
+    "widthMm": 0.15,
+    "innerRadiusMm": 0.65,
+    "outerRadiusMm": 0.9,
+    "centerOffsetMm": 0.315,
+    "side": "fixed_half"
+  },
+  "rings": [
+    {
+      "pin": 3,
+      "centerMm": 1,
+      "coverageDeg": 200,
+      "stops": [
+        {
+          "centerMm": 0.685,
+          "stepBlob": "d5c0bc0b8d538650f20d4df26b77ca387372a902"
+        },
+        {
+          "centerMm": 1.315,
+          "stepBlob": "befa2160ffba108419908600732eefbc744261a0"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.06,
+        "lengthMm": 0.16,
+        "stepBlob": "10816cd84dc66af80d0549f4fb5bb9b1c98ccbe5"
+      }
+    },
+    {
+      "pin": 5,
+      "centerMm": 0.4,
+      "coverageDeg": 200,
+      "stops": [
+        {
+          "centerMm": 0.08500000000000002,
+          "stepBlob": "733dc2e2d04327087320e90072187374097f1b9b"
+        },
+        {
+          "centerMm": 0.7150000000000001,
+          "stepBlob": "1db7360538cfd80d6427ecee18e16861400e4b09"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.05,
+        "lengthMm": 0.12,
+        "stepBlob": "4dc56b4d89f409ddd2a2912a5782d944715ffba5"
+      }
+    },
+    {
+      "pin": 7,
+      "centerMm": 1,
+      "coverageDeg": 220,
+      "stops": [
+        {
+          "centerMm": 0.685,
+          "stepBlob": "2f6124dd6017494009f01ab8b9cc3549ead71682"
+        },
+        {
+          "centerMm": 1.315,
+          "stepBlob": "e71bb2b411c3ce93acadda3ae6fd2703e3f8973a"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.08,
+        "lengthMm": 0.2,
+        "stepBlob": "b47706a36525234350af13031a6108434e79bba7"
+      }
+    },
+    {
+      "pin": 9,
+      "centerMm": 1,
+      "coverageDeg": 200,
+      "stops": [
+        {
+          "centerMm": 0.685,
+          "stepBlob": "2d8af8ed04f84f43c6d94662b98d5003a3c2cd30"
+        },
+        {
+          "centerMm": 1.315,
+          "stepBlob": "903706a58a05a6f5a1fa53840f28479bc256edff"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.06,
+        "lengthMm": 0.16,
+        "stepBlob": "89e30df17e1f914dcf8620a1e545bc1d02467c6f"
+      }
+    },
+    {
+      "pin": 11,
+      "centerMm": 1,
+      "coverageDeg": 200,
+      "stops": [
+        {
+          "centerMm": 0.685,
+          "stepBlob": "965234fd214eaa3d2f15dc2f8b64c8119f518fdf"
+        },
+        {
+          "centerMm": 1.315,
+          "stepBlob": "361c82c479b9b9591e34c1074a55c829b894c51d"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.08,
+        "lengthMm": 0.2,
+        "stepBlob": "dbd1e960ddfa3eb0b4c534d6653d4a8513ee9224"
+      }
+    },
+    {
+      "pin": 1,
+      "centerMm": 1,
+      "coverageDeg": 220,
+      "stops": [
+        {
+          "centerMm": 0.685,
+          "stepBlob": "90ea99e312c5cc7c01e9380eda5f055aea7ca9e1"
+        },
+        {
+          "centerMm": 1.315,
+          "stepBlob": "20b46f78e184b97a5d547e0cc13252a352a07fbd"
+        }
+      ],
+      "grip": {
+        "radiusMm": 0.05,
+        "lengthMm": 0.12,
+        "stepBlob": "0348f8c5008a9d54878a6551ddec107f83867090"
+      }
+    }
+  ],
+  "rootCaseBlob": "f1ca4eef277cbf39b56b12ac9d0276bd386f2012",
+  "stopCaseBlob": "d90683e46425383e2b774ddabddba484b9eb6335",
+  "stopsGroupBlob": "62b740c794988ebe7f2147aa4de8d58ec30eb240",
+  "gripRingsGroupBlob": "2143f0f6853adf7b45d217f0e2ab1ebca17ab6e0",
+  "qualifiedInstallation": false
+}
