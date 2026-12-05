@@ -1060,6 +1060,9 @@ describe('tag-locked Continue (issue #45)',()=>{
     await act(async()=>{runtime.setPhase('running',{originReset:true,spatialEpoch:2,spatialInterruption:'reference-reset'});await settleReact();});
     expect(renderer.root.findByType(LiveTagOverlay).props.active).toBe(false);
     runtime.getUnverifiedSnapshot=vi.fn(()=>({...makeValidScanSnapshot(),sampledDepthFrames:4}));
+    const uploads:string[]=[];
+    const originalFetch=globalThis.fetch;
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>{uploads.push(String(url));return new Response(null,{status:200});}));
     await act(async()=>{
       worker.emit('message',{type:'result',requestId:request.requestId,epoch:request.epoch,detections:TAGS.map(({tagId,x,z})=>({
         tagId,corners:[[x+0.46,z],[x+1.46,z],[x+1.46,z+1],[x+0.46,z+1]],hammingDistance:0,
@@ -1073,7 +1076,10 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(anchors).not.toHaveBeenCalled();
     expect(register).not.toHaveBeenCalled();
     expect(runtime.getUnverifiedSnapshot).toHaveBeenCalledOnce();
-    expect(renderer.root.findAllByType('button').map(textOf)).toContain(translate('en','xr.capture.fragment_download'));
+    // Issue #45: the unverified fragment is debug evidence. The operator sees no download button; the bytes go to the PC log folder.
+    expect(renderer.root.findAllByType('button').map(textOf)).not.toContain(translate('en','xr.capture.fragment_download'));
+    expect(uploads).toContain('/lab/capture?name=unverified_fragment');
+    vi.stubGlobal('fetch',originalFetch);
     estimate.mockRestore();
   });
   it('Fresh revokes confirmation as soon as spatial evidence excludes a marker',async()=>{

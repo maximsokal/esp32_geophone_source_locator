@@ -11,6 +11,14 @@ export const WITNESS_SYNCHRONY_MS = 1000;
 /** Maximum duration (ms) a spatial-shift suspicion may remain unresolved if tags disappear. */
 export const SUSPICION_TIMEOUT_MS = 4000;
 const CORROBORATION_MIN_ROUNDS = 2;
+/** Shorter vectors turn by more than the jitter alone allows on a thin triangle (Issue #45, run 114311: 7-8 cm vectors, 6-19 mm jitter). */
+export const ROTATION_MIN_VECTOR_LENGTH_M = 0.10;
+/** Rotation is not confirmed when the camera path is provably continuous and every tag moved less than this. */
+export const ROTATION_CONTINUOUS_POSE_MAX_DISPLACEMENT_M = 0.025;
+/** Camera pose steps faster than this, or gaps longer than the second limit, are not evidence of continuous tracking. */
+export const CAMERA_PATH_MAX_SPEED_MPS = 4;
+export const CAMERA_PATH_MAX_GAP_MS = 1500;
+const CAMERA_PATH_MAX_ENTRIES = 600;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -62,6 +70,7 @@ function observedTurn(before: readonly Centre[], after: readonly Centre[], weigh
   const lengthA = Math.hypot(...a), lengthB = Math.hypot(...b);
   const errorA = radius(before), errorB = radius(after);
   if (lengthA <= errorA || lengthB <= errorB) return null;
+  if (Math.min(lengthA, lengthB) < ROTATION_MIN_VECTOR_LENGTH_M) return null;
   const angleRad = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (lengthA * lengthB))));
   const lowerBoundRad = angleRad - Math.asin(errorA / lengthA) - Math.asin(errorB / lengthB);
   return lowerBoundRad > RELOCK_ADOPT_MAX_TURN_RAD
@@ -113,6 +122,7 @@ interface TagTrack {
 /** Each tag gets a fixed reference from separate, agreeing captures. Adjacent shifts cannot move that reference. */
 export class TagSpatialIntegrity {
   private readonly tags = new Map<number, TagTrack>();
+  private cameraPath: { ms: number; position: Vec3 }[] = [];
   private suspicion: {
     startedAtMs: number;
     lastWitnessMs: Map<number, number>;
@@ -122,7 +132,20 @@ export class TagSpatialIntegrity {
   /** Reset all witness state and baselines (e.g. after verified spatial recovery). */
   rebase(): void {
     this.tags.clear();
+    this.cameraPath = [];
     this.suspicion = null;
+  }
+
+  /** True only when camera samples cover [fromMs,toMs] without a pose jump or a long gap. */
+  private cameraPathContinuous(fromMs: number, toMs: number): boolean {
+    const path = this.cameraPath.filter(entry => entry.ms >= fromMs && entry.ms <= toMs);
+    if (path.length < 2) return false;
+    for (let i = 1; i < path.length; i++) {
+      const dt = path[i].ms - path[i - 1].ms;
+      if (dt > CAMERA_PATH_MAX_GAP_MS) return false;
+      if (distance(path[i].position, path[i - 1].position) / Math.max(dt, 1) * 1000 > CAMERA_PATH_MAX_SPEED_MPS) return false;
+    }
+    return true;
   }
 
   /** Clear active suspicion without discarding valid baselines. */
@@ -155,6 +178,11 @@ export class TagSpatialIntegrity {
     if (capturedAtMs - track.lastMs > RELOCK_TAG_RECENCY_MS) track.samples = [];
     track.lastMs = capturedAtMs;
     track.centre = null;
+    if (observation.cameraPosition !== undefined && observation.cameraPosition.every(Number.isFinite) &&
+        (this.cameraPath.length === 0 || capturedAtMs > this.cameraPath[this.cameraPath.length - 1].ms)) {
+      this.cameraPath.push({ ms: capturedAtMs, position: observation.cameraPosition });
+      if (this.cameraPath.length > CAMERA_PATH_MAX_ENTRIES) this.cameraPath.shift();
+    }
     track.samples.push({ position: positionScan, camera: observation.cameraPosition, capturedAtMs });
     if (track.samples.length > RELOCK_MIN_OBSERVATIONS) track.samples.shift();
     this.tags.set(tagId, track);
@@ -233,7 +261,14 @@ export class TagSpatialIntegrity {
         if (translates) return report(heights);
         if (Math.min(...heights) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
         const rotation = observableRotation(triple.map(x => x.baseline), triple.map(x => x.centre));
-        if (rotation !== null) return report(heights, rotation);
+        if (rotation !== null) {
+          // Tags that stayed within noise while the camera pose stayed continuous are jitter, not a moved scan.
+          const maxDisplacement = Math.max(...triple.map(({ displacement }) => Math.hypot(...displacement)));
+          const fromMs = Math.min(...triple.map(x => x.baseline.lastCaptureMs));
+          const toMs = Math.max(...triple.map(x => x.centre.lastCaptureMs));
+          if (maxDisplacement <= ROTATION_CONTINUOUS_POSE_MAX_DISPLACEMENT_M && this.cameraPathContinuous(fromMs, toMs)) continue;
+          return report(heights, rotation);
+        }
       }
     }
     return null;

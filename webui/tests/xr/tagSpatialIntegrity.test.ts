@@ -361,3 +361,42 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
     expect(evidence2.evaluateSpatialShift(800).status).toBe('suspected');
   });
 });
+
+/* Issue #45, run 114311: 6-19 mm jitter on ~8 cm vectors produced a false rotation veto that blocked scanning and Continue. */
+describe('false rotation veto from jitter', () => {
+  const run = (radiusM: number, angle: number, camera: ((frame: number) => [number, number, number]) | null) => {
+    const base = [0, 1, 2].map(i => [radiusM * Math.cos(i * 2 * Math.PI / 3), radiusM * Math.sin(i * 2 * Math.PI / 3), 0]);
+    const evidence = new TagSpatialIntegrity();
+    for (let frame = 1; frame <= 5; frame++) {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        const positionScan: [number, number, number] = frame <= 3 ? [x, y, z]
+          : [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z];
+        evidence.observe({ tagId, capturedAtMs: frame * 100, positionScan, ...(camera === null ? {} : { cameraPosition: camera(frame) }) });
+      }
+    }
+    return evidence.commonShift(500);
+  };
+  const smooth = (frame: number): [number, number, number] => [frame * 0.01, 1.5, 0];
+  const jumping = (frame: number): [number, number, number] => [frame <= 3 ? 0 : 0.8, 1.5, 0];
+
+  it('does not veto a turn measured on vectors shorter than 10 cm, even without camera data', () => {
+    // 0.045 m radius: ~7.8 cm sides, 22 mm displacement at 0.5 rad (lower bound clears 0.05 rad only without the length guard)
+    expect(run(0.045, 0.5, null)).toBeNull();
+  });
+
+  it('does not veto small displacements while the camera pose is continuous', () => {
+    expect(run(0.18, 0.1, smooth)).toBeNull();           // 18 mm per marker, smooth camera path
+  });
+
+  it('still vetoes the same small displacements when the camera pose jumped', () => {
+    expect(run(0.18, 0.1, jumping)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]);
+  });
+
+  it('still vetoes a genuine turn without camera evidence', () => {
+    expect(run(0.18, 0.1, null)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]);
+  });
+
+  it('still vetoes a large turn even with a continuous camera path', () => {
+    expect(run(0.5, 0.2, smooth)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]);   // 100 mm per marker
+  });
+});

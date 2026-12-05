@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { XrAnchorFrame } from '../../src/xr/xrAnchorFrame';
+import { ANCHOR_UNOBSERVED_GRACE_MS, XrAnchorFrame } from '../../src/xr/xrAnchorFrame';
 
 const matrix = (tx=0) => Float32Array.of(1,0,0,0,0,1,0,0,0,0,1,0,tx,0,0,1);
 class Reference {
@@ -12,7 +12,7 @@ class Transform {
 
 afterEach(()=>vi.unstubAllGlobals());
 
-it('uses one native offset, never authorizes a discontinuity or an emulated/missing anchor pose',async()=>{
+it('uses one native offset, holds a brief anchor gap, never authorizes a discontinuity or a long anchor loss',async()=>{
   vi.stubGlobal('XRRigidTransform',Transform);
   const owner=new XrAnchorFrame<Reference>(),base=new Reference();
   const anchor={anchorSpace:{},delete:vi.fn()};
@@ -24,13 +24,21 @@ it('uses one native offset, never authorizes a discontinuity or an emulated/miss
   expect(owner.sample(frame,base,{},['anchors'])?.x).toBeCloseTo(0);
   x=2.05;
   expect(owner.sample(frame,base,{},['anchors'])?.x).toBeCloseTo(0.05);
+  let now=1000;
+  vi.spyOn(performance,'now').mockImplementation(()=>now);
+  // Issue #45 (run 133740): a brief gap with an untracked/emulated anchor must not close admission; the last offset is held.
   emulatedPosition=true;
-  expect(owner.sample(frame,base,{},['anchors'])).toBeNull();
+  expect(owner.sample(frame,base,{},['anchors'])?.x).toBeCloseTo(0.05);
   expect(owner.candidateOffset(frame,base)).toBeNull();
+  now+=1000;
+  expect(owner.sample(frame,base,{},['anchors'])?.x).toBeCloseTo(0.05);
+  now+=ANCHOR_UNOBSERVED_GRACE_MS;
+  expect(owner.sample(frame,base,{},['anchors'])).toBeNull();            // too long: admission must close
   emulatedPosition=false;x=2.8;
-  expect(owner.sample(frame,base,{},['anchors'])).toBeNull();
+  expect(owner.sample(frame,base,{},['anchors'])).toBeNull();            // a 0.8 m discontinuity is never authorised
   expect(owner.candidateOffset(frame,base)?.[12]).toBeCloseTo(0.8);
   frame.trackedAnchors.clear();
+  now+=10;
   expect(owner.sample(frame,base,{},['anchors'])).toBeNull();
   owner.dispose();
   expect(frame.createAnchor).toHaveBeenCalledOnce();

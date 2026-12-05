@@ -182,6 +182,15 @@ function previewPhase(preview:ManualPlacementPreview):ManualCursorPhase{return!p
 function previewDistanceMeters(preview:ManualPlacementPreview,state:WebXrRuntimeState):number|null{const target=preview.resolution.position,pose=state.pose;if(target===null||pose===null)return null;return Math.hypot(target[0]-pose.position[0],target[1]+pose.position[2],target[2]-pose.position[1]);}
 function cursorLabel(cursor:ManualCursorState,count:number,locale:'en'|'uk',t:ReturnType<typeof useT>):string{if(cursor.phase==='dragging'&&cursor.preview===null)return t('xr.manual.reticle');if(cursor.phase==='confirmed')return t('xr.manual.pin_confirmed',{count:formatNumber(locale,count)});if(cursor.phase==='scan-more'||cursor.preview===null)return t('xr.manual.scan_more');const confidence=formatPercent(locale,cursor.preview.resolution.confidence);const distance=cursor.distanceMeters===null?'':` · ${formatDistance(locale,cursor.distanceMeters)}`;return`${manualPreviewLabel(cursor.preview,locale)} ${confidence}${distance}`;}
 
+
+/** Unverified fragments are debug evidence: hidden from the operator, copied to the PC next to the Phone Lab logs (Issue #45). */
+const SHOW_FRAGMENT_DEBUG_UI = false;
+function uploadFragmentToLabLogs(fragment: Pick<UnverifiedSpatialFragment, "reason" | "epoch"> & { bytes: Blob }): void {
+  void fetch('/lab/capture?name=unverified_fragment', { method: 'POST', body: fragment.bytes })
+    .then(response => clientDiagnostics.info('XR_SPATIAL_FRAGMENT_UPLOADED', { ok: response.ok, status: response.status, bytes: fragment.bytes.size, reason: fragment.reason, epoch: fragment.epoch }))
+    .catch(error => clientDiagnostics.warn('XR_SPATIAL_FRAGMENT_UPLOAD_FAILED', error));
+}
+
 export function XrRuntimePanel({
   deviceStatus=null,
   objectId=null,
@@ -423,6 +432,7 @@ export function XrRuntimePanel({
   const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number; fragmentKey:string; segmentId:string } | null>(null);
   async function persistFragment(archiveKey:string,fragment:UnverifiedSpatialFragment):Promise<void>{
     const value={...fragment,bytes:spatialFragmentBlob(fragment.bytes)};
+    uploadFragmentToLabLogs(value);
     setFragments(current=>[{key:archiveKey,value,status:'saving'},...current]);
     try {
       await saveUnverifiedSpatialFragment(archiveKey,value);
@@ -1433,17 +1443,17 @@ export function XrRuntimePanel({
         {bleSupport==='supported'?<button type="button" className={bleActive?'xr-undo-button active':'xr-undo-button'} aria-pressed={bleActive} disabled={runtimeState.phase!=='running'} onClick={()=>void toggleBle()} title={t('xr.ble_hints_title')}>{bleActive?t('xr.ble_hints_on'):t('xr.ble_hints_off')}</button>:<div className="xr-finish-explainer">{describeBleRssiSupport(bleSupport,locale)}</div>}
       </div>
       {runtimeState.phase==='interrupted'&&<div className="xr-runtime-warning" role="status">{t('xr.session_interrupted')}</div>}
-      {!running&&availableFragments.map((availableFragment,index)=><div className="xr-runtime-warning" role="status" key={availableFragment.value.id??availableFragment.value.capturedAtMs}>
+      {SHOW_FRAGMENT_DEBUG_UI&&!running&&availableFragments.map((availableFragment,index)=><div className="xr-runtime-warning" role="status" key={availableFragment.value.id??availableFragment.value.capturedAtMs}>
         {availableFragments.length>1&&<span>{index+1} · </span>}
         <span>{t(availableFragment.status==='saving'?'xr.capture.fragment_saving':
           availableFragment.status==='saved'?'xr.capture.fragment_saved':'xr.capture.fragment_in_tab')}</span>
         {availableFragment.value.surfaceOnly&&<span>{t('xr.capture.fragment_surface_only')}</span>}
         <button type="button" onClick={()=>downloadFragment(availableFragment)}>{t('xr.capture.fragment_download')}</button>
       </div>)}
-      {!running&&mergeCandidates!==null&&<button type="button" disabled={activeFragmentMerge==='checking'} onClick={()=>void mergeFragments()}>
+      {SHOW_FRAGMENT_DEBUG_UI&&!running&&mergeCandidates!==null&&<button type="button" disabled={activeFragmentMerge==='checking'} onClick={()=>void mergeFragments()}>
         {t('xr.capture.fragment_check')}
       </button>}
-      {!running&&activeFragmentMerge!==null&&<div role="status">{t(activeFragmentMerge==='checking'?'xr.capture.recovery_checking':
+      {SHOW_FRAGMENT_DEBUG_UI&&!running&&activeFragmentMerge!==null&&<div role="status">{t(activeFragmentMerge==='checking'?'xr.capture.recovery_checking':
         activeFragmentMerge==='combined'?'xr.capture.fragment_combined':'xr.capture.fragment_incompatible')}</div>}
       {runtimeState.depthError!==null&&<div className="xr-runtime-warning" role="status">{formatErrorText(locale,runtimeState.depthError)}</div>}{(captureRejected||runtimeState.error!==null)&&<div className="xr-runtime-error" role="alert">{captureRejected?t(captureRejected):formatErrorText(locale,runtimeState.error)}</div>}
       <details className="xr-technical-details" onToggle={(event)=>setTechnicalOpen(event.currentTarget.open)}><summary>{t('scan.details.technical')}</summary><dl className="xr-runtime-values">
@@ -1472,8 +1482,7 @@ export function XrRuntimePanel({
         {runtimeState.spatialInterruption==='tracking-loss'&&<div className="xr-overlay-warning" role="alert">{t('xr.capture.tracking_lost')}</div>}
         {running&&runtimeState.spatialInterruption&&runtimeState.recoveryTracking&&<div role="status">
           <span>{t(runtimeState.recoveryState==='checking'?'xr.capture.recovery_checking':'xr.capture.recovering')}</span>
-          <button type="button" disabled={runtimeState.recoveryState==='checking'||checkingFinish}
-            onClick={()=>void resumeCapture(runtimeState.spatialEpoch,null,recoveryBase())}>{t('xr.capture.fragment_start')}</button>
+          {/* No 'start a separate fragment' button: such a fragment cannot be used anywhere. Recovery is automatic once three known tags are seen. */}
         </div>}
         {running&&!runtimeState.spatialInterruption&&runtimeState.tracking&&<div role="status">
           {t(runtimeState.recoveryState==='resumed'?'xr.capture.recovered':runtimeState.independentFragment?'xr.capture.fragment_active':'xr.capture.tracking_active')}
