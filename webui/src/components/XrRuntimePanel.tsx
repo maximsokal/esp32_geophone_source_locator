@@ -183,13 +183,8 @@ function previewDistanceMeters(preview:ManualPlacementPreview,state:WebXrRuntime
 function cursorLabel(cursor:ManualCursorState,count:number,locale:'en'|'uk',t:ReturnType<typeof useT>):string{if(cursor.phase==='dragging'&&cursor.preview===null)return t('xr.manual.reticle');if(cursor.phase==='confirmed')return t('xr.manual.pin_confirmed',{count:formatNumber(locale,count)});if(cursor.phase==='scan-more'||cursor.preview===null)return t('xr.manual.scan_more');const confidence=formatPercent(locale,cursor.preview.resolution.confidence);const distance=cursor.distanceMeters===null?'':` · ${formatDistance(locale,cursor.distanceMeters)}`;return`${manualPreviewLabel(cursor.preview,locale)} ${confidence}${distance}`;}
 
 
-/** Unverified fragments are debug evidence: hidden from the operator, copied to the PC next to the Phone Lab logs (Issue #45). */
+/** Unverified fragments are debug evidence: hidden from the operator, handed to the Phone Lab logs on the PC (Issue #45). */
 const SHOW_FRAGMENT_DEBUG_UI = false;
-function uploadFragmentToLabLogs(fragment: Pick<UnverifiedSpatialFragment, "reason" | "epoch"> & { bytes: Blob }): void {
-  void fetch('/lab/capture?name=unverified_fragment', { method: 'POST', body: fragment.bytes })
-    .then(response => clientDiagnostics.info('XR_SPATIAL_FRAGMENT_UPLOADED', { ok: response.ok, status: response.status, bytes: fragment.bytes.size, reason: fragment.reason, epoch: fragment.epoch }))
-    .catch(error => clientDiagnostics.warn('XR_SPATIAL_FRAGMENT_UPLOAD_FAILED', error));
-}
 
 export function XrRuntimePanel({
   deviceStatus=null,
@@ -432,7 +427,7 @@ export function XrRuntimePanel({
   const captureOwner = useRef<{ runtime: WebXrRuntime; generation: number; fragmentKey:string; segmentId:string } | null>(null);
   async function persistFragment(archiveKey:string,fragment:UnverifiedSpatialFragment):Promise<void>{
     const value={...fragment,bytes:spatialFragmentBlob(fragment.bytes)};
-    uploadFragmentToLabLogs(value);
+    capturePhoneLabBytes('unverified_fragment', () => fragment.bytes);   // production bundle: no hook, nothing happens
     setFragments(current=>[{key:archiveKey,value,status:'saving'},...current]);
     try {
       await saveUnverifiedSpatialFragment(archiveKey,value);
@@ -541,6 +536,8 @@ export function XrRuntimePanel({
         armRelock();
       }
     }
+    // Issue #45: a rotation veto on a few millimetres is only credible when the runtime itself saw the pose break.
+    if (state.phase === 'running' && (!state.tracking || state.originReset || state.spatialInterruption !== null)) spatialEvidence.current?.noteDiscontinuity?.(performance.now());
     if (state.phase === 'running' && suspicionStartedMs.current !== null &&
         performance.now() - suspicionStartedMs.current > 4000 && !spatialRejected.current) {
       suspicionStartedMs.current = null;

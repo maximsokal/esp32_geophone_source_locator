@@ -336,6 +336,23 @@ describe('SparseTsdfMeshClient lazy worker lifecycle', () => {
     expect(worker.messages.some((message) => message.type === 'reset')).toBe(true);
   });
 
+  it('turns a message-less worker error event into a readable failure and keeps the next request alive', async () => {
+    class FailingWorker extends FakeWorker {
+      private readonly failures = new Set<(event: ErrorEvent) => void>();
+      override addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+        if (type === 'error' && typeof listener === 'function') this.failures.add(listener as (event: ErrorEvent) => void);
+        super.addEventListener(type, listener);
+      }
+      override postMessage(message: Record<string, unknown>): void {
+        if (message.type === 'reconstruct') { queueMicrotask(() => { for (const listener of this.failures) listener({ message: '' } as ErrorEvent); }); return; }
+        super.postMessage(message);
+      }
+    }
+    const client = new SparseTsdfMeshClient(() => new FailingWorker() as unknown as Worker, preflightFactory);
+    await expect(client.reconstruct(gridInput())).rejects.toThrow(/failed to start or crashed/);
+    client.dispose();
+  });
+
   it('does not create a TSDF worker when physical mesh preflight is not ready', async () => {
     let factoryCalls = 0;
     const client = new SparseTsdfMeshClient(() => {

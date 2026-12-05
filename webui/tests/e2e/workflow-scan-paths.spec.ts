@@ -227,8 +227,13 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
 });
 
-test('tracking loss seals depth and exports both independent fragments after reload', async ({ page, api }) => {
+/* Issue #45: an interrupted scan's unverified fragment is debug evidence. The operator gets no fragment buttons; the bytes go to the Phone Lab log folder. */
+test('tracking loss seals depth, offers no separate-fragment flow and hands the fragment to the log folder', async ({ page, api }) => {
   const t=catalog.en;
+  await page.addInitScript(() => {
+    const captured: { name: string; bytes: number }[] = [];
+    Object.assign(window, { __phoneLabCaptured: captured, __phoneLab: { capture: (name: string, bytes: Uint8Array) => { captured.push({ name, bytes: bytes.byteLength }); } } });
+  });
   await installJourneyXr(page,'alpha-blend',true,undefined,[]);
   const device=scanDevice(api);
   api.expectedHttpErrors.add('/api/control');
@@ -254,35 +259,20 @@ test('tracking loss seals depth and exports both independent fragments after rel
   await expect(page.getByText(t['xr.capture.tracking_lost'],{exact:true})).toBeVisible();
   await state('tracked');
   await driveFrames(page,35,10);
-  expect(await counters()).toEqual(before);
-  await page.getByRole('button',{name:t['xr.capture.fragment_start'],exact:true}).click();
-  await driveFrames(page,45,20);
-  await expect(page.getByText(t['xr.capture.fragment_active'],{exact:true})).toBeVisible();
-  const total=await counters();
-  expect(total.depthSubmissions).toBeGreaterThan(before.depthSubmissions);
+  expect(await counters()).toEqual(before);                                   // depth stays sealed after the loss
+  await expect(page.getByRole('button',{name:t['xr.capture.fragment_start'],exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true})).toBeVisible();
   await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
-  await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toHaveCount(2);
-  expect(device.uploads).toEqual([]);
-  expect(device.commands).not.toContain('SCAN_COMPLETE');
-  await page.reload();
-  const buttons=page.getByRole('button',{name:t['xr.capture.fragment_download'],exact:true});
-  await expect(buttons).toHaveCount(2);
-  const archives=[];
-  for(const button of await buttons.all()){
-    const delivered=page.waitForEvent('download');
-    await button.click();
-    const download=await delivered;
-    expect(download.suggestedFilename()).toMatch(/^geolocator-unverified-\d+\.bin$/);
-    archives.push(decodeScanArtifact(new Uint8Array(await readFile(await download.path()))));
-  }
-  expect(archives).toEqual(expect.arrayContaining([
-    expect.objectContaining({depthFrameCount:total.depthReads-before.depthReads,sampledDepthFrames:total.depthSubmissions-before.depthSubmissions}),
-    expect.objectContaining({depthFrameCount:before.depthReads,sampledDepthFrames:before.depthSubmissions}),
-  ]));
-  expect(device.uploads).toEqual([]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __phoneLabCaptured: { name: string; bytes: number }[] }).__phoneLabCaptured))
+    .toEqual([expect.objectContaining({ name: 'unverified_fragment', bytes: expect.any(Number) })]);
+  await expect(page.getByRole('button',{name:t['xr.capture.fragment_download'],exact:true})).toHaveCount(0);
+  await expect(page.getByText(t['xr.capture.fragment_saved'],{exact:true})).toHaveCount(0);
+  // What was scanned before the loss is saved (the message says so); only the data after the loss is not added.
+  await expect.poll(()=>device.uploads.filter(upload=>upload.kind==='scan')).toHaveLength(1);
+  await expect.poll(()=>device.commands).toContain('SCAN_COMPLETE');
 });
 
-test('tracking recovers twice in the same map after changed raw coordinates, keeping the earlier fragments',async({page,api})=>{
+test('tracking recovers twice in the same map after changed raw coordinates and saves one scan',async({page,api})=>{
   test.setTimeout(90000);
   const t=catalog.en;
   const positions=[[0.08,0.12,-1.5],[-0.38,0.18,-1.55],[0.42,-0.15,-1.45]] as const;
@@ -327,11 +317,8 @@ test('tracking recovers twice in the same map after changed raw coordinates, kee
   expect(snapshot.sampledDepthFrames).toBe((await control('depthCounters')).depthSubmissions);
   expect(snapshot.positions[1]).toBeCloseTo(1.5,2);
   await page.reload();
-  const openScanner = page.getByRole('button', { name: t['workflow.open_3d'], exact: true });
-  const downloads = page.getByRole('button', { name: t['xr.capture.fragment_download'], exact: true });
-  await expect(openScanner.or(downloads.first())).toBeVisible();
-  if (await openScanner.isVisible()) await openScanner.click();
-  await expect(downloads).toHaveCount(2);
+  // No fragment buttons exist any more: the earlier parts were handed to the log folder, the operator sees the one saved scan.
+  await expect(page.getByRole('button', { name: t['xr.capture.fragment_download'], exact: true })).toHaveCount(0);
 });
 
 test('Finish freezes depth before waiting for the last detector frame', async ({ page, api }) => {

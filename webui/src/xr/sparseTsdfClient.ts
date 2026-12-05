@@ -460,6 +460,7 @@ export class SparseTsdfMeshClient {
     if (this.pending === null) return;
     const pending = this.pending;
     this.pending = null;
-    pending.reject(event.error ?? new Error(event.message));
+    /* An ErrorEvent without message, file or line is how a browser reports a worker script that never loaded (network or dev-server hiccup) (Issue #45, run 135929). */
+    pending.reject(event.error ?? new Error(event.message || 'The sparse TSDF worker failed to start or crashed; the browser gave no details (its script probably could not be loaded).'));
   };
 }

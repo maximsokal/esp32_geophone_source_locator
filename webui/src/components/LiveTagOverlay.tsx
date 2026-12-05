@@ -111,7 +111,9 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
     let lastRevolutions = 0;
     let lastTracking = true;
     const sampleRotation = (now: number, rollDeg: number, visibleTagIds: readonly number[]): void => {
-      const state = runtime.getState();
+      /* Diagnostics must never break the HUD: a runtime without a readable state simply produces no sample. */
+      const state = runtime.getState?.();
+      if (state === undefined) { lastRoll = rollDeg; return; }
       const revolutions = Math.trunc(rollDeg / 360);
       const jump = Math.abs(rollDeg - lastRoll) > 45;
       const exceptional = jump || revolutions !== lastRevolutions || state.tracking !== lastTracking;

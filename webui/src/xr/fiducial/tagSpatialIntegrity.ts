@@ -15,9 +15,10 @@ const CORROBORATION_MIN_ROUNDS = 2;
 export const ROTATION_MIN_VECTOR_LENGTH_M = 0.10;
 /** Rotation is not confirmed when the camera path is provably continuous and every tag moved less than this. */
 export const ROTATION_CONTINUOUS_POSE_MAX_DISPLACEMENT_M = 0.025;
-/** Camera pose steps faster than this, or gaps longer than the second limit, are not evidence of continuous tracking. */
+/** A camera pose step faster than this between two close samples is a pose jump, not hand motion. */
 export const CAMERA_PATH_MAX_SPEED_MPS = 4;
-export const CAMERA_PATH_MAX_GAP_MS = 1500;
+/** Samples further apart than this say nothing about speed (tags go out of view between looks): the runtime's own tracking record decides there. */
+export const CAMERA_PATH_MAX_STEP_MS = 1500;
 const CAMERA_PATH_MAX_ENTRIES = 600;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
@@ -123,6 +124,7 @@ interface TagTrack {
 export class TagSpatialIntegrity {
   private readonly tags = new Map<number, TagTrack>();
   private cameraPath: { ms: number; position: Vec3 }[] = [];
+  private lastDiscontinuityMs = -Infinity;
   private suspicion: {
     startedAtMs: number;
     lastWitnessMs: Map<number, number>;
@@ -133,17 +135,26 @@ export class TagSpatialIntegrity {
   rebase(): void {
     this.tags.clear();
     this.cameraPath = [];
+    this.lastDiscontinuityMs = -Infinity;
     this.suspicion = null;
   }
 
-  /** True only when camera samples cover [fromMs,toMs] without a pose jump or a long gap. */
+  /** The runtime reports lost tracking, a reset origin or an interrupted epoch at this time (same clock as capturedAtMs). */
+  noteDiscontinuity(atMs: number): void {
+    if (Number.isFinite(atMs)) this.lastDiscontinuityMs = Math.max(this.lastDiscontinuityMs, atMs);
+  }
+
+  /**
+   * True only with affirmative evidence: camera samples exist inside [fromMs,toMs], the runtime reported no tracking loss since fromMs, and
+   * no close pair of samples shows a pose jump. Long gaps are not a break by themselves: tags leave the view between looks.
+   */
   private cameraPathContinuous(fromMs: number, toMs: number): boolean {
+    if (this.lastDiscontinuityMs >= fromMs) return false;
     const path = this.cameraPath.filter(entry => entry.ms >= fromMs && entry.ms <= toMs);
     if (path.length < 2) return false;
     for (let i = 1; i < path.length; i++) {
       const dt = path[i].ms - path[i - 1].ms;
-      if (dt > CAMERA_PATH_MAX_GAP_MS) return false;
-      if (distance(path[i].position, path[i - 1].position) / Math.max(dt, 1) * 1000 > CAMERA_PATH_MAX_SPEED_MPS) return false;
+      if (dt <= CAMERA_PATH_MAX_STEP_MS && distance(path[i].position, path[i - 1].position) / Math.max(dt, 1) * 1000 > CAMERA_PATH_MAX_SPEED_MPS) return false;
     }
     return true;
   }

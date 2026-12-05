@@ -400,3 +400,24 @@ describe('false rotation veto from jitter', () => {
     expect(run(0.5, 0.2, smooth)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]);   // 100 mm per marker
   });
 });
+
+/* Issue #45, run 135929: tags go out of view between looks, so the camera samples have multi-second gaps. */
+describe('rotation veto with gaps between tag looks', () => {
+  const run = (noteBreak: boolean) => {
+    const radius = 0.18, angle = 0.1;
+    const base = [0, 1, 2].map(i => [radius * Math.cos(i * 2 * Math.PI / 3), radius * Math.sin(i * 2 * Math.PI / 3), 0]);
+    const evidence = new TagSpatialIntegrity();
+    const times = [1000, 4000, 7000, 10000, 13000];            // 3 s between looks
+    times.forEach((ms, index) => {
+      for (const [tagId, [x, y, z]] of base.entries()) {
+        const turned = index >= 3;
+        const positionScan: [number, number, number] = turned ? [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle), z] : [x, y, z];
+        evidence.observe({ tagId, capturedAtMs: ms, positionScan, cameraPosition: [index * 0.05, 1.5, 0] });
+      }
+    });
+    if (noteBreak) evidence.noteDiscontinuity(9000);            // the runtime saw tracking break between baseline and centre
+    return evidence.commonShift(13000);
+  };
+  it('does not veto 18 mm when the runtime saw no tracking break', () => { expect(run(false)).toBeNull(); });
+  it('vetoes the same 18 mm once the runtime reported a tracking break', () => { expect(run(true)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]); });
+});
