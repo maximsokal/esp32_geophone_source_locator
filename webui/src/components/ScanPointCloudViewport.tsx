@@ -620,6 +620,26 @@ export function ScanPointCloudViewport({
 
   useEffect(() => () => tsdfClient.dispose(), [tsdfClient]);
   useEffect(() => {
+    clientDiagnostics.crumb('SCAN_VIEWPORT_MOUNTED', { points: snapshot.pointCount, tsdfPoints: snapshot.tsdfPointCount, tentative: snapshot.tentativePointCount, mesh: display.mesh });
+    return () => clientDiagnostics.crumb('SCAN_VIEWPORT_UNMOUNTED');
+  }, []);
+  /*
+   * The reconstruction effect is keyed by what the mesh actually depends on: the geometry fingerprint and the admitted stages. A new snapshot
+   * OBJECT of the same geometry (a recovered or re-materialized scan) or a worker budget that changed after persistence finished must not cancel and
+   * restart a reconstruction that is already running (issue #45: four starts for one scan on a 4 GB phone).
+   */
+  const snapshotLatest = useRef(snapshot);
+  snapshotLatest.current = snapshot;
+  const workerBudgetLatest = useRef(admission.bytes.workerConcurrency);
+  workerBudgetLatest.current = admission.bytes.workerConcurrency;
+  const tsdfScanKey = useMemo(
+    () => tsdfGeometryFingerprint({ ...snapshot, occupancyFineVoxelSizeMeters: fineOccupancyVoxelSizeMeters(snapshot) }),
+    [snapshot],
+  );
+  useEffect(() => {
+    if (tsdfMesh !== null && display.mesh) onMeshReadyRef.current?.(snapshot, drawnTriangles(tsdfMesh));
+  }, [snapshot]);
+  useEffect(() => {
     if ((!display.mesh || admission.bytes.underMemoryPressure || snapshot.tsdfPointCount < MESH_MIN_POINTS) && optionalMonocularPrior.isEnabled) {
       void optionalMonocularPrior.releaseMemory();
     }
@@ -631,6 +651,8 @@ export function ScanPointCloudViewport({
 
   useEffect(() => {
     let cancelled = false;
+    const snapshot = snapshotLatest.current;
+    const workerBudget = workerBudgetLatest.current;
     if (snapshot.tsdfPointCount < MESH_MIN_POINTS) {
       tsdfClient.cancel('Scan does not meet the TSDF minimum point count.', true);
       setTsdfMesh(null);
@@ -666,7 +688,7 @@ export function ScanPointCloudViewport({
       admission.admitted.tsdfReconstruction,
       () => buildTsdfRequestArgs(snapshot),
       (input) => tsdfClient.reconstruct(input, {
-        postScanWorkerBudget: admission.bytes.workerConcurrency,
+        postScanWorkerBudget: workerBudget,
         allowOptionalAi: admission.admitted.optionalAi,
         method: meshMethod,
         displayEvidence: displayEvidenceOf(snapshot),
@@ -715,7 +737,7 @@ export function ScanPointCloudViewport({
       }
       tsdfClient.cancel('TSDF reconstruction demand or admission changed.', true);
     };
-  }, [admission.admitted.optionalAi, admission.admitted.tsdfReconstruction, admission.bytes.workerConcurrency, display.mesh, postScanGeneration, snapshot, tsdfCache, tsdfClient]);
+  }, [admission.admitted.optionalAi, admission.admitted.tsdfReconstruction, display.mesh, postScanGeneration, tsdfScanKey, tsdfCache, tsdfClient]);
 
   const meshPositions = useMemo(
     () => tsdfMesh === null
@@ -754,7 +776,7 @@ export function ScanPointCloudViewport({
   };
 
   return <div ref={shellRef} className="viewport-shell scan-viewport" aria-label={t('scan.aria_label')} data-scan-mode={mode ?? 'custom'} data-layer-fingerprint={fingerprint} data-camera-revision={interactionRevision} data-camera-distance={cameraDistance.toFixed(4)} data-source-highlight-reason={sourceHighlights.reason ?? undefined}>
-    <Canvas className="scan-webgl-canvas" camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers searchVolume={searchVolume} voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={meshWireframe} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
+    <Canvas className="scan-webgl-canvas" onCreated={() => clientDiagnostics.crumb('SCAN_VIEWPORT_CANVAS_CREATED')} camera={{ position:[3.2,2.5,3.6], fov:50, near:0.01, far:120 }} dpr={[1,1.5]} gl={{ antialias:true, alpha:false, powerPreference:'high-performance' }} onContextMenu={(event) => event.preventDefault()}><SceneLayers searchVolume={searchVolume} voxelView={esp32Voxels} onVoxelPick={setPickedVoxel} prepared={prepared} display={display} meshPositions={meshPositions} wireframe={meshWireframe} sensorMarkers={sensorMarkers} sourceHighlights={sourceHighlights} selectedNode={selectedNode} onSensorSelect={selectSensorNode} identityKey={viewportIdentityKey} overlayResetKeys={overlayResetKeys} onOverlayFailure={handleOverlayFailure} onOverlayRecovered={handleOverlayRecovered} /><CameraController command={viewCommand} extent={cameraFitExtent} onInteractionEnd={handleInteractionEnd} controlsRef={controlsOwner} panMode={panMode} hud={hud} /></Canvas>
     {/* Layout (TASK 07): the hints stack from the top, the inset, the voxel details, the camera strip and the axis note stack from the bottom, in normal flow, so a text that wraps can never slide under a button. */}
     <div className="scan-viewport-badges">
       <div className="scan-source-badge">{scanSourceBadgeText(snapshot, locale)}</div>

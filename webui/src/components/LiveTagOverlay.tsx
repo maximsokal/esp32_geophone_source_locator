@@ -1,3 +1,4 @@
+import { clientDiagnostics } from '../data/clientDiagnostics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { liveTagOverlayQuads, type LiveTagTracker, type OverlayQuad } from '../xr/fiducial/liveTagTracker';
@@ -104,12 +105,38 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
     if (!active) { setQuads([]); lastKey.current = ''; return undefined; }
     let raf = 0;
     let lastDraw = 0;
+    /* Bounded rotation telemetry (issue #45): one sample per 2 s plus exceptional transitions; never per frame, never camera pixels. */
+    let lastSampleMs = Number.NEGATIVE_INFINITY;
+    let lastRoll = 0;
+    let lastRevolutions = 0;
+    let lastTracking = true;
+    const sampleRotation = (now: number, rollDeg: number, visibleTagIds: readonly number[]): void => {
+      const state = runtime.getState();
+      const revolutions = Math.trunc(rollDeg / 360);
+      const jump = Math.abs(rollDeg - lastRoll) > 45;
+      const exceptional = jump || revolutions !== lastRevolutions || state.tracking !== lastTracking;
+      if (!exceptional && now - lastSampleMs < 2000) { lastRoll = rollDeg; return; }
+      lastSampleMs = now;
+      const q = state.pose?.orientation ?? null;
+      /* The camera optical axis is near vertical: the gravity projection that defines roll degenerates there. */
+      const forwardY = q === null ? null : 2 * (q[3] * q[0] - q[1] * q[2]);
+      clientDiagnostics.info('XR_ROTATION_SAMPLE', {
+        reason: jump ? 'roll_jump' : revolutions !== lastRevolutions ? 'revolution' : state.tracking !== lastTracking ? 'tracking' : 'interval',
+        rollDeg: Math.round(rollDeg * 10) / 10, deltaDeg: Math.round((rollDeg - lastRoll) * 10) / 10, revolutions,
+        quaternion: q === null ? null : q.map((v) => Math.round(v * 1e4) / 1e4),
+        tracking: state.tracking, gravitySingularity: forwardY === null ? null : Math.abs(forwardY) > 0.99, forwardY: forwardY === null ? null : Math.round(forwardY * 1e3) / 1e3,
+        visibleTagIds, hudRects: hud.length,
+        viewport: { w: window.innerWidth, h: window.innerHeight, vw: window.visualViewport?.width ?? null, vh: window.visualViewport?.height ?? null },
+      });
+      lastRoll = rollDeg; lastRevolutions = revolutions; lastTracking = state.tracking;
+    };
     const frame = (now: number): void => {
       raf = requestAnimationFrame(frame);
       if (now - lastDraw < 33) return;
       lastDraw = now;
       const next = liveTagOverlayQuads(tracker.states(), (point) => runtime.projectProjectPointToNormalized(point));
       const nextRollDeg = ((runtime.getViewRollRadians?.() ?? 0) * 180) / Math.PI;
+      sampleRotation(now, nextRollDeg, next.map((q) => q.tagId));
       const key = `${nextRollDeg.toFixed(1)}|${next.map((q) => `${q.tagId}${q.style}${q.points.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(';')}`).join('|')}`;
       if (key !== lastKey.current) { lastKey.current = key; setQuads(next); setRollDeg(nextRollDeg); }
     };

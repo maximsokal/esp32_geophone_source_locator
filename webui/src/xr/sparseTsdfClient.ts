@@ -1,3 +1,4 @@
+import { instrumentWorker } from './workerTelemetry';
 import { clientDiagnostics } from '../data/clientDiagnostics';
 import { deviceComputeProfilePromise } from './deviceComputeProfile';
 import type { DisplayEvidence } from './meshDisplayCleanup';
@@ -431,7 +432,8 @@ export class SparseTsdfMeshClient {
     if (this.worker !== null) return this.worker;
     const worker = this.workerFactory();
     worker.addEventListener('message', this.handleMessage);
-    worker.addEventListener('error', this.handleError);
+    instrumentWorker('sparse-tsdf', worker);
+        worker.addEventListener('error', this.handleError);
     worker.postMessage({ type: 'reset', epoch: this.epoch });
     this.worker = worker;
     return worker;

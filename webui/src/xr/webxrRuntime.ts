@@ -1,4 +1,5 @@
 import { clientDiagnostics } from '../data/clientDiagnostics';
+import { ledgerGl, ledgerTypedArray, startResourceSampler } from './resourceTelemetry';
 import type { I18nKey } from '../i18n';
 import { countCoverageQualityBands } from './coverageQuality';
 import { deviceComputeProfilePromise } from './deviceComputeProfile';
@@ -98,6 +99,8 @@ import {
   getLatestStructuralPlanePriorCount,
   resetXrPlaneGuidanceRegistry,
 } from './xrPlaneGuidanceRegistry';
+
+const FINISH_PREPARE_TIMEOUT_MS=4000;
 
 export type XrRuntimePhase = 'idle'|'starting'|'running'|'stopping'|'ended'|'interrupted'|'error';
 
@@ -719,10 +722,42 @@ export class WebXrRuntime{
     this.tagCaptureEnabled = false;
   }
 
+  /**
+   * Finish transaction ownership: one transaction id per Finish. The prepare hook runs after the accepted final snapshot exists and BEFORE any
+   * destructive XR teardown, so the owner can persist a recoverable finalization record while every source of truth is still alive.
+   */
+  private finishTransactionId:string|null=null;
+  private finishPrepareHook:((snapshot:ScanPointCloudSnapshot,transactionId:string)=>Promise<void>)|null=null;
+  setFinishPrepareHook(hook:((snapshot:ScanPointCloudSnapshot,transactionId:string)=>Promise<void>)|null):void{this.finishPrepareHook=hook;}
+  getFinishTransactionId():string|null{return this.finishTransactionId;}
+  private lastFinishTransactionId:string|null=null;
+  getLastFinishTransactionId():string|null{return this.finishTransactionId??this.lastFinishTransactionId;}
+  private diagnosticsIntent:string|null=null;
+  setDiagnosticsIntent(intent:string|null):void{this.diagnosticsIntent=intent;}
+  private stopResourceSampler:(()=>void)|null=null;
+  private finishEvent(name:string,extra:Record<string,unknown>={}):void{
+    clientDiagnostics.crumb(name,{transactionId:this.finishTransactionId,pageInstanceId:clientDiagnostics.pageInstanceId(),scanIntent:this.diagnosticsIntent,lifecycleGeneration:this.lifecycleGeneration,
+      spatialEpoch:this.spatialEpoch,evidenceEpoch:this.evidenceEpoch,monotonicMs:Math.round(performance.now()),...extra});
+  }
+  private async runFinishPrepareHook(snapshot:ScanPointCloudSnapshot,transactionId:string):Promise<void>{
+    const hook=this.finishPrepareHook;if(hook===null)return;
+    this.finishEvent('XR_FINAL_CHECKPOINT_START',{stablePoints:snapshot.pointCount});
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    try{
+      await Promise.race([hook(snapshot,transactionId),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('final checkpoint timeout')),FINISH_PREPARE_TIMEOUT_MS);})]);
+      this.finishEvent('XR_FINAL_CHECKPOINT_COMMITTED',{stablePoints:snapshot.pointCount});
+    }catch(error){
+      /* A failed durable write must not trap the operator in a running session; the periodic checkpoint remains the fallback. */
+      clientDiagnostics.warn('XR_FINAL_CHECKPOINT_FAILED',{transactionId,error:errorText(error)});
+    }finally{if(timer!==undefined)clearTimeout(timer);}
+    void clientDiagnostics.flush();
+  }
   async stop():Promise<void>{
     const session=this.session;const generation=this.lifecycleGeneration;
     if(session===null||this.state.phase==='stopping'||this.disposed||this.recoveryBusy||this.finishingGeneration===generation)return;
     this.finishingGeneration = generation;
+    this.finishTransactionId=`fin-${Date.now().toString(36)}-${generation}`;
+    this.finishEvent('XR_FINISH_CLICK');this.finishEvent('XR_FINISH_TRANSACTION_START');
     this.freezeCaptureForFinish();
     const ownsFinish = () => this.session === session && this.lifecycleGeneration === generation && !this.disposed;
     try {
@@ -734,13 +769,19 @@ export class WebXrRuntime{
         return;
       }
       this.finalSnapshot=snapshot;
+      if(snapshot!==null){
+        this.finishEvent('XR_FINAL_SNAPSHOT_READY',{stablePoints:snapshot.pointCount,tentativePoints:snapshot.tentativePointCount});
+        await this.runFinishPrepareHook(snapshot,this.finishTransactionId);
+        if(!ownsFinish())return;
+      }
       if(snapshot===null){this.evidenceFrozen=false;if(this.spatialInterruption===null)this.pointCloud.client.resumeIntake();this.publish({error:'The scan could not be finished: the depth fusion did not answer. Nothing was saved; the scan is still running.'});return;}
       this.explicitStopRequested=true;
       clientDiagnostics.info('XR_FINISH_REQUEST',{evidenceEpoch:this.evidenceEpoch,depthFrames:snapshot.depthFrameCount,integratedFrames:snapshot.sampledDepthFrames,stablePoints:snapshot.pointCount,retainedPoints:snapshot.rawPointCount,keyframes:snapshot.integrationKeyframes,polishFrames:snapshot.polishFrames,manualPoints:snapshot.manualControlPoints.length,operatorEdges:snapshot.operatorEdges.length,visualEvidenceFrames:this.frozenVisualEvidenceFrames});void clientDiagnostics.flush();this.publish({phase:'stopping',error:null});
-      try{await this.requestSessionEnd(session);if(ownsFinish())this.handleSessionEnd(session,generation);await this.waitForWakeLockReleases();}
+      try{this.finishEvent('XR_END_REQUESTED');await this.requestSessionEnd(session);if(ownsFinish()){this.finishEvent('XR_END_EVENT');this.handleSessionEnd(session,generation);}await this.waitForWakeLockReleases();}
       catch(error){if(!ownsFinish())return;this.explicitStopRequested=false;this.publish({phase:'running',error:errorText(error)});}
     } finally {
       if (this.finishingGeneration === generation) this.finishingGeneration = null;
+      if (this.finishTransactionId!==null) { this.finishEvent('XR_FINISH_TRANSACTION_COMPLETE'); this.lastFinishTransactionId=this.finishTransactionId; this.finishTransactionId=null; }
     }
   }
 
@@ -850,10 +891,12 @@ export class WebXrRuntime{
     const onLost=(event:Event):void=>{
       // A lost XR context invalidates the renderer and readback resources, so this session is torn down as fatal.
       event.preventDefault();
+      clientDiagnostics.error('XR_WEBGL_CONTEXT_LOST',{current:this.gl===gl&&this.session===session&&this.lifecycleGeneration===generation,generation,frameCount:this.frameCount,transactionId:this.finishTransactionId,pageInstanceId:clientDiagnostics.pageInstanceId()});void clientDiagnostics.flush();
       if(this.gl!==gl||this.session!==session||this.lifecycleGeneration!==generation)return;
       this.handleFatalFrameFault(session,generation,new Error('WebGL context was lost.'),'webgl-context-lost');
     };
     const onRestored=():void=>{
+      clientDiagnostics.warn('XR_WEBGL_CONTEXT_RESTORED',{generation,current:this.gl===gl});
       // Context restoration after fatal teardown is intentionally ignored. The
       // XR session and its GL resources have already been released.
       if(this.gl!==gl||this.session!==session||this.lifecycleGeneration!==generation)return;
@@ -886,21 +929,40 @@ export class WebXrRuntime{
   }
 
   private cleanupRuntime():void{
-    this.poseTrace.flush();
-    this.anchorFrame.dispose();
-    this.lifecycleGeneration+=1;this.detachSessionListeners(this.session);this.unwatchReferenceSpaceReset();this.originResetPaused=false;this.spatialSuspicionPaused=false;
-    if(this.session!==null&&this.rafHandle!==null){try{this.session.cancelAnimationFrame?.(this.rafHandle);}catch{/* session ended */}}this.rafHandle=null;
-    this.detachWebGlContextHandlers();try{document.documentElement.classList.remove('xr-session-active','xr-passthrough-active');}catch{/* document is already tearing down */}
-    try{this.coverageRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.coverageRenderer=null;
-    try{this.referenceRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceRenderer=null;this.referenceOverlay=null;this.referenceOverlayDirty=false;this.referenceCoverageProgress=null;
-    this.disposeLiveMesh();this.liveMeshOff=false;
-    this.pointCloud.park();                    /* every way a session ends releases the fusion worker; the scan's snapshot was taken before */
-    try{this.referenceMeshRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceMeshRenderer=null;this.referenceMesh=null;this.referenceMeshDirty=false;
-    try{this.cameraCapture?.dispose();}catch{/* continue releasing the remaining XR resources */}this.cameraCapture=null;
-    try{this.tagCameraCapture?.dispose();}catch{/* continue releasing the remaining XR resources */}this.tagCameraCapture=null;
+    const finishTx=this.finishTransactionId!==null;
+    if(finishTx)this.finishEvent('XR_CLEANUP_START');
+    try{this.cleanupRuntimeResources();}finally{if(finishTx)this.finishEvent('XR_CLEANUP_COMPLETE');}
+  }
+  /** One teardown step: its start and its outcome are delivered separately, so a renderer lost inside it names the culprit. */
+  private cleanupStep(resource:string,action:()=>void):void{
+    const started=performance.now();
+    clientDiagnostics.crumb('XR_CLEANUP_RESOURCE',{resource,phase:'start',transactionId:this.finishTransactionId,pageInstanceId:clientDiagnostics.pageInstanceId(),generation:this.lifecycleGeneration,monotonicMs:Math.round(started)});
+    try{action();clientDiagnostics.crumb('XR_CLEANUP_RESOURCE',{resource,phase:'done',ms:Math.round(performance.now()-started),transactionId:this.finishTransactionId,generation:this.lifecycleGeneration});}
+    catch(error){clientDiagnostics.warn('XR_CLEANUP_RESOURCE',{resource,phase:'failed',ms:Math.round(performance.now()-started),error:errorText(error),transactionId:this.finishTransactionId,generation:this.lifecycleGeneration});}
+  }
+  private cleanupRuntimeResources():void{
+    const alreadyReleased=this.gl===null&&this.session===null;
+    if(alreadyReleased)clientDiagnostics.warn('XR_CLEANUP_DOUBLE',{transactionId:this.finishTransactionId,generation:this.lifecycleGeneration});
+    this.stopResourceSampler?.();this.stopResourceSampler=null;
+    this.cleanupStep('pose_trace',()=>this.poseTrace.flush());
+    /* The session is already over here: its anchors go with it. XRAnchor.delete() now would crash the renderer (phone run 2026-12-05_113652). */
+    this.cleanupStep('anchor_frame',()=>this.anchorFrame.dispose({sessionEnded:true}));
+    this.lifecycleGeneration+=1;
+    this.cleanupStep('session_listeners',()=>{this.detachSessionListeners(this.session);this.unwatchReferenceSpaceReset();});
+    this.originResetPaused=false;this.spatialSuspicionPaused=false;
+    this.cleanupStep('animation_frame',()=>{if(this.session!==null&&this.rafHandle!==null){try{this.session.cancelAnimationFrame?.(this.rafHandle);}catch{/* session ended */}}this.rafHandle=null;});
+    this.cleanupStep('webgl_context_handlers',()=>{this.detachWebGlContextHandlers();try{document.documentElement.classList.remove('xr-session-active','xr-passthrough-active');}catch{/* document is already tearing down */}});
+    this.cleanupStep('coverage_renderer',()=>{try{this.coverageRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.coverageRenderer=null;});
+    this.cleanupStep('reference_renderer',()=>{try{this.referenceRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceRenderer=null;this.referenceOverlay=null;this.referenceOverlayDirty=false;this.referenceCoverageProgress=null;});
+    this.cleanupStep('live_mesh',()=>{this.disposeLiveMesh();this.liveMeshOff=false;});
+    this.cleanupStep('fusion_worker',()=>this.pointCloud.park());
+    this.cleanupStep('reference_mesh',()=>{try{this.referenceMeshRenderer?.dispose();}catch{/* continue releasing the remaining XR resources */}this.referenceMeshRenderer=null;this.referenceMesh=null;this.referenceMeshDirty=false;});
+    this.cleanupStep('camera_capture',()=>{try{this.cameraCapture?.dispose();}catch{/* continue releasing the remaining XR resources */}this.cameraCapture=null;});
+    this.cleanupStep('tag_camera_capture',()=>{try{this.tagCameraCapture?.dispose();}catch{/* continue releasing the remaining XR resources */}this.tagCameraCapture=null;});
     this.tagCaptureEnabled=false;this.lastTagCaptureMs=Number.NEGATIVE_INFINITY;this.cameraBinding=null;
-    setLatestRgbGuidance(null);resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();this.lightProbe=null;void this.releaseWakeLock();
-    try{releaseWebGlContext(this.gl);}catch{/* context loss can make WEBGL_lose_context unavailable */}
+    this.cleanupStep('guidance_registries',()=>{setLatestRgbGuidance(null);resetXrPlaneGuidanceRegistry();resetLatestProjectionMatrices();this.lightProbe=null;});
+    this.cleanupStep('wake_lock',()=>{void this.releaseWakeLock();});
+    this.cleanupStep('webgl_context',()=>{try{releaseWebGlContext(this.gl);clientDiagnostics.info('XR_WEBGL_CONTEXT_RELEASED',{generation:this.lifecycleGeneration});}catch{/* context loss can make WEBGL_lose_context unavailable */}});
     this.session=null;this.referenceSpace=null;this.gl=null;this.layer=null;
     this.scanPaused=false;this.depthEnabled=false;this.depthSensingPausedByApp=false;this.coverageGuideActive=false;this.coverageGuideRenderPoints=0;this.rgbGuidanceAvailable=false;
   }
@@ -935,6 +997,14 @@ export class WebXrRuntime{
   private attachSession(session:XrSessionLike,generation:number):void{
     this.session=session;const onEnd=():void=>this.handleSessionEnd(session,generation);const onVisibility=():void=>this.handleSessionVisibilityChange(session,generation);
     this.sessionEndListener=onEnd;this.sessionVisibilityListener=onVisibility;session.addEventListener('end',onEnd);session.addEventListener('visibilitychange',onVisibility);
+    this.stopResourceSampler?.();
+    ledgerGl('contextsLive',1);
+    this.stopResourceSampler=startResourceSampler(()=>{
+      ledgerTypedArray('fusion_points_estimate',this.pointCloud.pointCount*16);
+      return{generation,phase:this.state.phase,frameCount:this.frameCount,depthFrames:this.depthFrameCount,integratedFrames:this.sampledDepthFrames,
+        stablePoints:this.pointCloud.promotedCount,retainedPoints:this.pointCloud.pointCount,transactionId:this.finishTransactionId,
+        pageInstanceId:clientDiagnostics.pageInstanceId(),scanIntent:this.diagnosticsIntent};
+    });
   }
 
   private detachSessionListeners(session:XrSessionLike|null):void{
@@ -1041,11 +1111,14 @@ export class WebXrRuntime{
 
   private handleSessionEnd(session:XrSessionLike,generation:number):void{
     if(this.session!==session||this.lifecycleGeneration!==generation)return;
+    clientDiagnostics.crumb('XR_SESSION_END_HANDLER',{step:'enter',explicit:this.explicitStopRequested,transactionId:this.finishTransactionId});
     const normalFinish=this.explicitStopRequested;const snapshot=normalFinish?(this.finalSnapshot??this.createPointCloudSnapshot()):(this.finalSnapshot??(this.pointCloud.mode==='inline'&&this.sampledDepthFrames>0?this.createPointCloudSnapshot():null));this.finalSnapshot=snapshot;const performance=this.performanceProfiler.snapshot();
     const visualEvidenceFrames=normalFinish?this.frozenVisualEvidenceFrames:getVisualEvidenceFrameCount();
     const pointCount=snapshot?.pointCount??this.pointCloud.promotedCount;const retainedPointCount=snapshot?.rawPointCount??this.pointCloud.pointCount;
     const keyframeCount=snapshot?.integrationKeyframes??this.pointCloud.keyframeCount;const polishFrameCount=snapshot?.polishFrames??this.pointCloud.polishFrameCount;
+    clientDiagnostics.crumb('XR_SESSION_END_HANDLER',{step:'snapshot_taken',points:snapshot?.pointCount??null,normalFinish});
     this.cleanupRuntime();this.explicitStopRequested=false;
+    clientDiagnostics.crumb('XR_SESSION_END_HANDLER',{step:'before_publish_ended'});
     this.publish({phase:normalFinish?'ended':'interrupted',referenceSpace:null,domOverlay:false,environmentBlendMode:null,tracking:false,pose:null,scanPaused:false,wakeLockActive:false,
       depthFrameCount:this.depthFrameCount,sampledDepthFrames:this.sampledDepthFrames,pointCount,retainedPointCount,keyframeCount,
       polishFrameCount,pointCloudVersion:this.pointCloudVersion,coverageGuideActive:false,coverageGuideRenderPoints:0,coverageVisibleCells:this.coverageVisibleCells,
@@ -1055,6 +1128,7 @@ export class WebXrRuntime{
       rgbGuidanceHeight:this.rgbGuidanceHeight,visualEvidenceFrames,monocularPriorStatus:optionalMonocularPrior.status,motionState:normalFinish?this.motionState:'paused',error:null});
     const diagnostics={evidenceEpoch:this.evidenceEpoch,depthFrames:snapshot?.depthFrameCount??this.depthFrameCount,integratedFrames:snapshot?.sampledDepthFrames??this.sampledDepthFrames,stablePoints:pointCount,retainedPoints:retainedPointCount,keyframes:keyframeCount,polishFrames:polishFrameCount,weak:this.coverageWeakPoints,improving:this.coverageImprovingPoints,stable:this.coverageStablePoints,manualPoints:snapshot?.manualControlPoints.length??this.manualPoints.size,operatorEdges:snapshot?.operatorEdges.length??this.operatorEdges.size,visualEvidenceFrames,monocularPriorStatus:optionalMonocularPrior.status,monocularPriorCalibration:Number(optionalMonocularPrior.calibrationConfidence.toFixed(3)),performance};
     if(snapshot!==null)Object.assign(diagnostics,{tentativePoints:snapshot.tentativePointCount,residualMm:Math.round(snapshot.averageStableResidualMeters*1000)});
+    clientDiagnostics.crumb('XR_SESSION_END_HANDLER',{step:'published'});
     /* both ways of finishing (worker and inline fusion), and an interrupted scan, end here */
     this.logFusionStats(true);
     this.logTagCaptureProfile(true, generation);

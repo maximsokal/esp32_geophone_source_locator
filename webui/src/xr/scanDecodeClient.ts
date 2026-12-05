@@ -1,3 +1,4 @@
+import { instrumentWorker } from './workerTelemetry';
 import ScanDecodeWorker from './scanDecodeWorker?worker&inline';
 import {
   decodeScanArtifactWithIdentityAndMetrics,
@@ -201,6 +202,7 @@ export class ScanDecodeClient {
         };
         this.pending = pending;
         worker.addEventListener('message', this.handleMessage);
+        instrumentWorker('scan-decode', worker);
         worker.addEventListener('error', this.handleError);
         worker.addEventListener('messageerror', this.handleMessageError);
         const request: ScanDecodeWorkerRequest = {

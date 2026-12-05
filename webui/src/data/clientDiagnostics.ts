@@ -103,8 +103,11 @@ function enqueue(level: ClientLogLevel, message: string, details?: unknown): voi
   const timeMs = Math.round(performance.now());
   for (const line of linesOf(message, sanitize(`${message}${suffix}`), record)) queue.push({ level, timeMs, message: line, record });
   trimQueue('oldest');
-  scheduleFlush(level === 'ERROR' ? ERROR_FLUSH_DELAY_MS : FLUSH_INTERVAL_MS);
+  /* Lifecycle boundaries that precede a possible renderer loss are delivered at once, not at the next periodic flush (issue #45). */
+  scheduleFlush(level === 'ERROR' || CRITICAL_EVENT.test(message) ? ERROR_FLUSH_DELAY_MS : FLUSH_INTERVAL_MS);
 }
+
+const CRITICAL_EVENT = /^(XR_FINISH_|XR_FINAL_|XR_END_|XR_CLEANUP_|XR_RESULT_HANDOFF_|XR_TAG_FINALIZATION_|SCAN_CHECKPOINT_WRITE_|XR_WORKER_|XR_WEBGL_|OP_(START|FAILED))/;
 
 function scheduleFlush(delayMs: number): void {
   /* XR/domain modules also use diagnostics in Node-based unit tests. */
@@ -213,6 +216,43 @@ async function flush(): Promise<void> {
   }
 }
 
+/*
+ * Breadcrumbs: network logs cannot outlive a renderer that dies inside a synchronous stretch of code (issue #45: nothing after XR_SESSION_ENDED
+ * ever arrived). A crumb is written to localStorage SYNCHRONOUSLY before the next step runs, and the queue is pushed with a beacon at once.
+ * The next page that boots reports the crumbs of the page that vanished, so the last crumb names the step that was running.
+ */
+const CRUMB_KEY = 'geolocator.breadcrumbs';
+const CRUMB_LIMIT = 80;
+interface Crumb { p: string; t: number; w: number; n: string; d?: string }
+
+function readCrumbs(): Crumb[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CRUMB_KEY) ?? '[]') as unknown;
+    return Array.isArray(parsed) ? parsed as Crumb[] : [];
+  } catch { return []; }
+}
+
+function crumb(name: string, details?: unknown): void {
+  const entry: Crumb = { p: pageInstanceId, t: Math.round(performance.now()), w: Date.now(), n: name,
+    ...(details === undefined ? {} : { d: safeString(details).slice(0, 400) }) };
+  try { localStorage.setItem(CRUMB_KEY, JSON.stringify([...readCrumbs(), entry].slice(-CRUMB_LIMIT))); } catch { /* storage full or blocked: the network log still has it */ }
+  enqueue('INFO', name, details);
+  flushWithBeacon();
+}
+
+/** Reports (once) the crumbs left by earlier pages and removes them; the current page's own crumbs stay. */
+function reportPreviousCrumbs(): void {
+  const all = readCrumbs();
+  const previous = all.filter((entry) => entry.p !== pageInstanceId);
+  if (previous.length === 0) return;
+  try { localStorage.setItem(CRUMB_KEY, JSON.stringify(all.filter((entry) => entry.p === pageInstanceId))); } catch { /* ignore */ }
+  enqueue('WARN', 'PREVIOUS_PAGE_BREADCRUMBS', {
+    previousPageInstanceId: previous[previous.length - 1].p, count: previous.length,
+    last: previous[previous.length - 1].n,
+    crumbs: previous.slice(-40).map((entry) => `${entry.w}|${entry.t}|${entry.n}${entry.d === undefined ? '' : `|${entry.d.slice(0, 160)}`}`),
+  });
+}
+
 function flushWithBeacon(): void {
   if (queue.length === 0 || typeof navigator.sendBeacon !== 'function') return;
   const batch = takeBatch();
@@ -254,6 +294,7 @@ export const clientDiagnostics = {
   warn(message: string, details?: unknown): void { enqueue('WARN', message, details); },
   error(message: string, details?: unknown): void { enqueue('ERROR', message, details); },
   pageInstanceId(): string { return pageInstanceId; },
+  crumb,
   beginOperation(op: string, details?: unknown): string {
     const opId = `${op}#${nextOpSeq++}`;
     activeOperations.set(opId, Math.round(performance.now()));
@@ -293,6 +334,7 @@ export function installClientDiagnostics(): void {
     void flush();
   });
 
+  reportPreviousCrumbs();
   void import('./clientDiagnosticsCrash').then((m) => {
     m.installCrashListeners(pageInstanceId, enqueue, flushWithBeacon, () => lastOperation, safeString, buildId());
   });

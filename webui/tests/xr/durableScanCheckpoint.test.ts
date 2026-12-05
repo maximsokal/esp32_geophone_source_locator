@@ -5,6 +5,8 @@ import {
   removeDurableScanCheckpoint,
   removeDurableScanCheckpointIfMatch,
   saveDurableScanCheckpoint,
+  validateFreshTagEvidence,
+  type DurableFreshTagEvidence,
 } from '../../src/xr/scanCheckpointStore';
 import { makeValidScanSnapshot } from './support/validScanSnapshot';
 
@@ -118,5 +120,54 @@ describe('P0.3 — durable scan checkpoint store', () => {
 
     expect(await removeDurableScanCheckpointIfMatch(key, { scanId: 'scan-a', generation: 5, savedAtMs: 999000 })).toBe(true);
     expect(await readDurableScanCheckpoint(key)).toBeNull();
+  });
+
+  describe('issue #45 — fresh tag evidence rides with the checkpoint', () => {
+    const anchor = (tagId: number, confirmed = true) => ({
+      tagId, node: tagId === 0 ? 'MAIN' : `G${tagId}`, positionScan: [0.1 * tagId, 1.0, 0.5] as [number, number, number],
+      spreadM: 0.004, observationCount: 12, independentViewCount: 4, confirmed,
+    });
+    const evidence = (over: Partial<DurableFreshTagEvidence> = {}): DurableFreshTagEvidence => ({
+      anchors: [0, 1, 2, 3, 4].map((id) => anchor(id)), excluded: [], generation: 7, spatialEpoch: 2, capturedAtMs: 1_000_000, source: 'periodic', ...over,
+    });
+    const checkpoint = { generation: 7, savedAtMs: 1_000_500 };
+
+    it('round-trips the tag anchors through IndexedDB with the same geometry generation', async () => {
+      const snap = makeValidScanSnapshot();
+      await saveDurableScanCheckpoint('OBJ_0001:staging', {
+        scanId: 'OBJ_0001:staging', generation: 7, intent: 'fresh', baseId: null, acceptedFrames: snap.sampledDepthFrames,
+        stablePoints: snap.pointCount, savedAtMs: 1_000_500, freshTags: evidence(),
+        finalization: { transactionId: 'fin-1', committedAtMs: 1_000_500 },
+      }, snap);
+      const recovered = await readDurableScanCheckpoint('OBJ_0001:staging');
+      const checked = validateFreshTagEvidence(recovered!.checkpoint.freshTags, recovered!.checkpoint);
+      expect(checked.ok).toBe(true);
+      if (checked.ok) expect(checked.evidence.anchors.map((a) => a.tagId)).toEqual([0, 1, 2, 3, 4]);
+      expect(recovered!.checkpoint.finalization?.transactionId).toBe('fin-1');
+    });
+
+    it('never restores excluded ids and does not promote provisional anchors', () => {
+      const raw = evidence({ excluded: [3], anchors: [anchor(0), anchor(1), anchor(2, false), anchor(3)] });
+      const checked = validateFreshTagEvidence(raw, checkpoint);
+      expect(checked.ok).toBe(true);
+      if (!checked.ok) return;
+      expect(checked.evidence.anchors.map((a) => a.tagId)).toEqual([0, 1, 2]);
+      expect(checked.evidence.anchors.find((a) => a.tagId === 2)!.confirmed).toBe(false);
+    });
+
+    it.each([
+      ['absent', undefined],
+      ['malformed', { ...evidence(), anchors: [{ tagId: 1 }] }],
+      ['malformed', { ...evidence(), anchors: [{ ...anchor(1), positionScan: [Number.NaN, 0, 0] }] }],
+      ['malformed', { ...evidence(), source: 'other' }],
+      ['frame_mismatch', { ...evidence(), anchors: [{ ...anchor(1), node: 'G4' }] }],
+      ['generation_mismatch', evidence({ generation: 6 })],
+      ['stale', evidence({ capturedAtMs: 1_000_500 - 120_000 })],
+      ['no_anchors', evidence({ anchors: [anchor(1)], excluded: [1] })],
+    ])('rejects %s evidence explicitly', (reason, raw) => {
+      const checked = validateFreshTagEvidence(raw, checkpoint);
+      expect(checked.ok).toBe(false);
+      if (!checked.ok) expect(checked.reason).toBe(reason);
+    });
   });
 });

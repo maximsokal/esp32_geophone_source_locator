@@ -4,7 +4,7 @@ import { clientDiagnostics } from '../data/clientDiagnostics';
 import { connectedRelockPods, type DeviceStatus } from '../domain/device';
 import { MotionSwitchStats } from '../xr/motionStats';
 import { encodeScanArtifact } from '../xr/scanArtifact';
-import { readDurableScanCheckpoint, removeDurableScanCheckpoint, saveDurableScanCheckpoint } from '../xr/scanCheckpointStore';
+import { readDurableScanCheckpoint, removeDurableScanCheckpoint, saveDurableScanCheckpoint, type DurableFreshTagEvidence } from '../xr/scanCheckpointStore';
 import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, spatialFragmentBlob,
   type StoredSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
 import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
@@ -576,6 +576,7 @@ export function XrRuntimePanel({
       })();
     }else if((runtimeState.phase==='ended'||runtimeState.phase==='interrupted')&&previous!==runtimeState.phase){
       tagGeometryEpoch.current+=1;
+      clientDiagnostics.crumb('XR_PANEL_ENDED_EFFECT',{step:'enter',phase:runtimeState.phase,points:runtimeState.pointCount});
       const continuing = scanIntentRef.current === 'continue';
       const interruption = runtimeState.spatialInterruption;
       if(runtimeState.phase==='ended'&&(interruption||runtimeState.independentFragment)){
@@ -599,7 +600,9 @@ export function XrRuntimePanel({
       const evidence = relockEvidence.current;
       const fresh = freshEvidence.current;
       const rawRelock = evidence?.fuse() ?? null;
+      clientDiagnostics.crumb('XR_PANEL_ENDED_EFFECT',{step:'before_tag_fusion',finished});
       const finalTags = finished ? spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(), SCAN_TAG_FUSION), rawRelock) : null;
+      clientDiagnostics.crumb('XR_PANEL_ENDED_EFFECT',{step:'tag_fusion_done'});
       const excluded = finalTags?.excluded ?? excludedTagIds(rawRelock);
       const finalFusion = finalTags?.fusion;
       const lockedForMerge=finishWithoutMerge.current || continuationInvalid.current || relockAmbiguous.current || reset || interruption ||
@@ -619,6 +622,7 @@ export function XrRuntimePanel({
       }
       if(runtimeState.phase==='ended'&&neverLocked)clientDiagnostics.warn('XR_RELOCK_NEVER_LOCKED',{pointCount:runtimeState.pointCount});
       const tagCorrespondences = lockedForMerge === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, lockedForMerge);
+      clientDiagnostics.crumb('XR_PANEL_ENDED_EFFECT',{step:'relock_summary_done'});
       disarmRelock();
       let finishedFreshAnchors: TagSensorAnchor[] | null = null;
       if (finalFusion !== undefined && !continuing) {
@@ -628,6 +632,7 @@ export function XrRuntimePanel({
         else onTagAnchorsRef.current?.(anchors, [...excluded]);
         if (scanIntentRef.current === 'fresh') finishedFreshAnchors = anchors;
       }
+      clientDiagnostics.crumb('XR_PANEL_ENDED_EFFECT',{step:'anchors_delivered',anchors:finishedFreshAnchors?.length ?? 0});
       freshEvidence.current = null;
       /* MAX-403: the Finished scan is primary evidence and is handed over at once; tag finalization is a separate bounded stage. */
       const bound = tagGeometryRef.current;
@@ -636,6 +641,13 @@ export function XrRuntimePanel({
         ? {fusion:finalFusion,geometryGeneration:frozenGeometry?.geometryComputedAtMs || null} : undefined;
       const resolveTags: ScanFinishMeta['resolveTags'] = tagEvidence === undefined ? undefined :
         (transform,saved) => resolveContinuationTags(tagEvidence,frozenGeometry?.geometry ?? null,transform,saved);
+      const finishIds={transactionId:runtime.getLastFinishTransactionId?.() ?? null,pageInstanceId:clientDiagnostics.pageInstanceId(),scanIntent:scanIntentRef.current,objectId,sessionId,
+        lifecycleGeneration:runtime.getLifecycleGeneration(),spatialEpoch:runtime.getState().spatialEpoch ?? null,monotonicMs:Math.round(performance.now())};
+      if(finished&&tagMountedRef.current){
+        clientDiagnostics.crumb('XR_FINAL_TAG_EVIDENCE_READY',{...finishIds,fusedTagIds:finalFusion===undefined?[]:Object.keys(finalFusion.byTagId).map(Number),excluded:[...excluded],
+          confirmed:finalFusion===undefined?[]:Object.values(finalFusion.byTagId).filter(tag=>tag?.confirmed).map(tag=>tag!.tagId)});
+        clientDiagnostics.crumb('XR_RESULT_HANDOFF_START',finishIds);
+      }
       if(finished&&tagMountedRef.current)onPointCloudReadyRef.current?.(runtime.getPointCloudSnapshot(),{
         relockTransform:lockedForMerge?.transform ?? null,relock:relockSummary,
         ...(lockedForMerge === null || firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current, tagCorrespondences, tagEvidence, resolveTags }),
@@ -654,9 +666,12 @@ export function XrRuntimePanel({
       }
       const publishTags = finished && !continuing;
       const finishedGeneration = runtime.getLifecycleGeneration();
+      if(finished&&tagMountedRef.current)clientDiagnostics.crumb('XR_RESULT_HANDOFF_COMPLETE',{...finishIds,monotonicMs:Math.round(performance.now())});
       void (async()=>{
         let artifact:RegistrationArtifact|null=null;
-        try{artifact=await tagStopRef.current({discard:!publishTags,acceptPending:false,finalTags});}catch{artifact=null;}
+        if(publishTags)clientDiagnostics.crumb('XR_TAG_FINALIZATION_START',{...finishIds,monotonicMs:Math.round(performance.now())});
+        try{artifact=await tagStopRef.current({discard:!publishTags,acceptPending:false,finalTags});}catch(error){artifact=null;if(publishTags)clientDiagnostics.warn('XR_TAG_FINALIZATION_FAILED',{...finishIds,error:error instanceof Error?error.message:String(error)});}
+        if(publishTags)clientDiagnostics.crumb('XR_TAG_FINALIZATION_COMPLETE',{...finishIds,registration:artifact!==null,monotonicMs:Math.round(performance.now())});
         if(!tagMountedRef.current||!publishTags||runtime.getLifecycleGeneration()!==finishedGeneration)return;
         onTagRegistrationResultRef.current?.(artifact??(excluded.size === 0 ? sessionTagResultRef.current : null),true);
       })();
@@ -1162,7 +1177,114 @@ export function XrRuntimePanel({
     return () => { active=false; window.clearInterval(timer); stopWorker?.(); worker?.terminate(); };
   }, [previewSessionActive,runtime,baseScanFrameId]);
 
+  /* Continue availability is explained every time it or its blocking reason changes (MAX issue #45 P0.4). */
+  const lastAvailabilityKey = useRef('');
+  useEffect(() => {
+    const blockingReason = continueAvailable ? null
+      : relockBaseStatus !== 'ready' ? `tag_sidecar_${relockBaseStatus}`
+      : `relock_base_${availableRelockBase.status}`;
+    const key = `${continueAvailable}|${blockingReason}|${baseScanFrameId}|${availableRelockBase.tags.length}|${savedScanBusy}|${runtimeState.phase}`;
+    if (key === lastAvailabilityKey.current) return;
+    lastAvailabilityKey.current = key;
+    clientDiagnostics.info('SCAN_CONTINUE_AVAILABILITY', {
+      enabled: continueAvailable, blockingReason, savedScanBusy, phase: runtimeState.phase, durableScanId: baseScanFrameId,
+      relockBaseStatus, availableRelockBaseStatus: availableRelockBase.status,
+      eligibleTagIds: availableRelockBase.tags.map(tag => tag.tagId), eligibleTagCount: availableRelockBase.tags.length,
+      triangleHeightMm: availableRelockBase.heightMm,
+    });
+  }, [continueAvailable, relockBaseStatus, availableRelockBase.status, availableRelockBase.tags.length, baseScanFrameId, savedScanBusy, runtimeState.phase]);
   const checkpointKey = objectId === null ? null : `${objectId}:${sessionId ?? 'staging'}`;
+  /* Checkpoint writes are serialized: a slow periodic write can never land after (and replace) the Finish transaction's final record. */
+  const checkpointQueue = useRef<Promise<void>>(Promise.resolve());
+  const finalCheckpointGeneration = useRef<number | null>(null);
+  /** Fresh scans: the tag anchors exactly as the normal Finish would deliver them, fused from the same capture generation. */
+  const collectFreshTagEvidence = (generation: number, source: DurableFreshTagEvidence['source']): DurableFreshTagEvidence | undefined => {
+    if (scanIntentRef.current !== 'fresh') return undefined;
+    try {
+      const tags = spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(), SCAN_TAG_FUSION), relockEvidence.current?.fuse() ?? null);
+      const anchors = (tags.temporal === null ? tagSensorAnchorsFromFusion(tags.fusion) : freshRelockAnchors(tags.fusion, allowedFusion(tags.temporal, tags.excluded)))
+        .filter(anchor => Number.isFinite(anchor.spreadM) && anchor.positionScan.every(Number.isFinite));
+      clientDiagnostics.info('XR_TAG_CHECKPOINT_SUMMARY', {
+        source, generation, spatialEpoch: runtime.getState().spatialEpoch ?? null,
+        observed: anchors.map(anchor => anchor.tagId), confirmed: anchors.filter(anchor => anchor.confirmed).map(anchor => anchor.tagId),
+        excluded: [...tags.excluded],
+        fusionEvidencePresent: anchors.length > 0,
+      });
+      if (anchors.length === 0 && tags.excluded.size === 0) return undefined;
+      return { anchors, excluded: [...tags.excluded], generation, spatialEpoch: runtime.getState().spatialEpoch ?? null, capturedAtMs: Date.now(), source };
+    } catch (error) {
+      clientDiagnostics.warn('XR_TAG_CHECKPOINT_EVIDENCE_FAILED', error);
+      return undefined;
+    }
+  };
+  const writeDurableCheckpoint = async (key: string, snapshot: ScanPointCloudSnapshot, kind: 'periodic' | 'final', transactionId?: string): Promise<void> => {
+    const generation = runtime.getLifecycleGeneration();
+    const held = relockHeld.current;
+    const tagCorrespondences = held === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, held);
+    const freshTags = collectFreshTagEvidence(generation, kind === 'final' ? 'finish' : 'periodic');
+    /* Continue: the same fusion evidence the normal Finish hands to resolveContinuationTags, so an interrupted B can still merge A's markers. */
+    let continueTagEvidence: ContinuationTagEvidence | undefined;
+    if (scanIntentRef.current === 'continue' && held !== null) {
+      try {
+        const tags = spatialTags(fuseTagObservations(tagObservationsRef.current.getObservations(), SCAN_TAG_FUSION), relockEvidence.current?.fuse() ?? null);
+        const bound = tagGeometryRef.current;
+        if (Object.keys(tags.fusion.byTagId).length > 0) continueTagEvidence = { fusion: tags.fusion, geometryGeneration: bound?.geometryComputedAtMs || null };
+      } catch (error) { clientDiagnostics.warn('XR_TAG_CHECKPOINT_EVIDENCE_FAILED', error); }
+    }
+    const savedAtMs = Date.now();
+    const meta = {
+      scanId: baseScanFrameIdRef.current ?? key,
+      generation,
+      intent: scanIntentRef.current,
+      baseId: baseScanFrameIdRef.current,
+      acceptedFrames: snapshot.sampledDepthFrames,
+      stablePoints: snapshot.pointCount,
+      savedAtMs,
+      ...(freshTags === undefined ? {} : { freshTags }),
+      ...(continueTagEvidence === undefined ? {} : { tagEvidence: continueTagEvidence }),
+      ...(kind === 'final' && transactionId !== undefined ? { finalization: { transactionId, committedAtMs: savedAtMs } } : {}),
+      ...(scanIntentRef.current === 'continue' && held !== null ? {
+        relockTransform: held.transform,
+        relock: {
+          baseTags: relockBaseCountRef.current,
+          found: held.usedTagIds.length,
+          needed: RELOCK_MIN_TAGS,
+          reason: null,
+          supportTagIds: held.usedTagIds,
+        },
+        ...(firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current }),
+        ...(tagCorrespondences === undefined ? {} : { tagCorrespondences }),
+      } : {}),
+    };
+    const ids = { key, kind, generation, transactionId: transactionId ?? null, stablePoints: snapshot.pointCount,
+      tentativePoints: snapshot.tentativePointCount, acceptedFrames: snapshot.sampledDepthFrames,
+      tagAnchors: freshTags?.anchors.map(anchor => anchor.tagId) ?? [], tagEvidencePresent: freshTags !== undefined || continueTagEvidence !== undefined,
+      continueTagIds: continueTagEvidence === undefined ? [] : Object.keys(continueTagEvidence.fusion.byTagId).map(Number),
+      relockMetadataPresent: meta.relockTransform !== undefined };
+    clientDiagnostics.info('SCAN_CHECKPOINT_CAPTURED', ids);
+    clientDiagnostics.info('SCAN_CHECKPOINT_WRITE_STARTED', ids);
+    const write = checkpointQueue.current.then(async () => {
+      if (kind === 'periodic' && finalCheckpointGeneration.current === generation) return;
+      try {
+        await saveDurableScanCheckpoint(key, meta, snapshot);
+        if (kind === 'final') finalCheckpointGeneration.current = generation;
+        clientDiagnostics.info('SCAN_CHECKPOINT_WRITE_COMMITTED', ids);
+      } catch (error) {
+        clientDiagnostics.warn('SCAN_CHECKPOINT_WRITE_FAILED', { ...ids, error: error instanceof Error ? error.message : String(error) });
+        throw error;
+      }
+    });
+    checkpointQueue.current = write.catch(() => undefined);
+    await write;
+  };
+  const finalCheckpointHookRef = useRef<((snapshot: ScanPointCloudSnapshot, transactionId: string) => Promise<void>) | null>(null);
+  finalCheckpointHookRef.current = checkpointKey === null ? null
+    : (snapshot, transactionId) => snapshot.pointCount <= 0 ? Promise.resolve() : writeDurableCheckpoint(checkpointKey, snapshot, 'final', transactionId);
+  useEffect(() => { runtime.setDiagnosticsIntent?.(scanIntentRef.current); }, [runtime, scanIntent]);
+  useEffect(() => {
+    runtime.setFinishPrepareHook?.((snapshot, transactionId) => finalCheckpointHookRef.current?.(snapshot, transactionId) ?? Promise.resolve());
+    return () => runtime.setFinishPrepareHook?.(null);
+  }, [runtime]);
   useEffect(() => {
     if (checkpointKey === null || runtimeState.phase !== 'running' || runtimeState.pointCount <= 0) return;
     let cancelled = false;
@@ -1174,33 +1296,11 @@ export function XrRuntimePanel({
         clientDiagnostics.beginOperation('xr_checkpoint_write', { intent: scanIntentRef.current });
         const snapshot = await runtime.takeCheckpointSnapshot();
         if (cancelled || snapshot === null || snapshot.pointCount <= 0) { clientDiagnostics.endOperation('xr_checkpoint_write', 'CANCELLED'); return; }
-        const held = relockHeld.current;
-        const tagCorrespondences = held === null ? undefined : frozenRelockCorrespondences(relockBaseRef.current, held);
-        await saveDurableScanCheckpoint(checkpointKey, {
-          scanId: baseScanFrameIdRef.current ?? checkpointKey,
-          generation: runtime.getLifecycleGeneration(),
-          intent: scanIntentRef.current,
-          baseId: baseScanFrameIdRef.current,
-          acceptedFrames: snapshot.sampledDepthFrames,
-          stablePoints: snapshot.pointCount,
-          savedAtMs: Date.now(),
-          ...(scanIntentRef.current === 'continue' && held !== null ? {
-            relockTransform: held.transform,
-            relock: {
-              baseTags: relockBaseCountRef.current,
-              found: held.usedTagIds.length,
-              needed: RELOCK_MIN_TAGS,
-              reason: null,
-              supportTagIds: held.usedTagIds,
-            },
-            ...(firstDepthLock.current === null ? {} : { firstDepthLock: firstDepthLock.current }),
-            ...(tagCorrespondences === undefined ? {} : { tagCorrespondences }),
-          } : {}),
-        }, snapshot);
+        await writeDurableCheckpoint(checkpointKey, snapshot, 'periodic');
         clientDiagnostics.endOperation('xr_checkpoint_write', 'COMPLETE', { stablePoints: snapshot.pointCount });
       } catch {
         clientDiagnostics.endOperation('xr_checkpoint_write', 'FAILED');
-        // Bounded checkpoint write failure must never abort live capture.
+        // Bounded checkpoint write failure must never abort live capture; the failure itself is reported by SCAN_CHECKPOINT_WRITE_FAILED.
       } finally {
         writing = false;
       }

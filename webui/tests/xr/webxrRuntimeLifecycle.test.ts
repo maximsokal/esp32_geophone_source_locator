@@ -569,6 +569,36 @@ describe('WebXrRuntime lifecycle ownership',()=>{
     expect(wakeLock.liveSentinels.size).toBe(0);
   });
 
+  it('persists the final record BEFORE any destructive XR teardown (issue #45 Finish transaction)',async()=>{
+    const session=new FakeXrSession();session.depthUsage='cpu-optimized';session.depthDataFormat='luminance-alpha';session.depthType='raw';session.depthActive=true;xr.queue(session);
+    const runtime=createRuntime();await runtime.start();
+    const order:string[]=[];let seenTx:string|null=null;let activeAtHook=false;
+    runtime.setFinishPrepareHook(async(snapshot,tx)=>{
+      seenTx=tx;activeAtHook=session.active&&session.liveFrameCallbacks>0&&document.documentElement.classList.contains('xr-session-active');
+      order.push(`hook:${snapshot.pointCount>=0}`);await new Promise(r=>setTimeout(r,5));order.push('hook-done');
+    });
+    const originalEnd=session.end.bind(session);session.end=(()=>{order.push('session.end');return originalEnd();}) as typeof session.end;
+    await runtime.stop();
+    expect(order.indexOf('hook-done')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('hook-done')).toBeLessThan(order.indexOf('session.end'));
+    expect(activeAtHook).toBe(true);expect(seenTx).toMatch(/^fin-/);expect(runtime.getState().phase).toBe('ended');
+    expect(runtime.getFinishTransactionId()).toBeNull();
+    /* The snapshot Finish hands to the viewer and the server must survive the artifact codec with every key and array intact (issue #45). */
+    const finalSnapshot=runtime.getPointCloudSnapshot() as unknown as Record<string,unknown>;
+    const roundTrip=decodeScanArtifact(encodeScanArtifact(finalSnapshot as never)) as unknown as Record<string,unknown>;
+    expect(Object.keys(finalSnapshot).filter(key=>!(key in roundTrip))).toEqual([]);
+    for(const key of Object.keys(finalSnapshot)){
+      const before=finalSnapshot[key],after=roundTrip[key];
+      if(ArrayBuffer.isView(before)||Array.isArray(before))expect((after as ArrayLike<unknown>).length,key).toBe((before as ArrayLike<unknown>).length);
+      else if(typeof before==='number')expect(after,key).toBe(before);
+    }
+  });
+  it('still finishes when the final checkpoint write fails (periodic checkpoint remains the fallback)',async()=>{
+    const session=new FakeXrSession();session.depthUsage='cpu-optimized';session.depthDataFormat='luminance-alpha';session.depthType='raw';session.depthActive=true;xr.queue(session);
+    const runtime=createRuntime();await runtime.start();
+    runtime.setFinishPrepareHook(async()=>{throw new Error('QuotaExceededError');});
+    await runtime.stop();expect(runtime.getState().phase).toBe('ended');expect(session.active).toBe(false);
+  });
   it('keeps Finish failure recoverable and retries to a fully ended session',async()=>{
     const session=new FakeXrSession();session.depthUsage='cpu-optimized';session.depthDataFormat='luminance-alpha';session.depthType='raw';session.depthActive=true;session.endFailures=1;xr.queue(session);const runtime=createRuntime();await runtime.start();
     await runtime.stop();expect(runtime.getState().phase).toBe('running');expect(runtime.getState().error).toContain('Fake XR session end failed');
@@ -781,7 +811,8 @@ describe('XRReferenceSpace reset inside a running session (issue #36)',()=>{
     session.driveNextFrame(616,frame(0.6));
     expect(runtime.getState()).toMatchObject({spatialInterruption:'tracking-loss',depthFrameCount:3});
     await runtime.stop();
-    expect(anchor.delete).toHaveBeenCalledOnce();
+    /* The session is over: its anchors go with it. XRAnchor.delete() after the end crashed the Chrome renderer (phone run 2026-12-05_113652). */
+    expect(anchor.delete).not.toHaveBeenCalled();
   });
 
   it.each(['null','emulated','bad-quaternion','bad-view','bad-projection'])(

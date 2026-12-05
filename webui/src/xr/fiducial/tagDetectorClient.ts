@@ -1,3 +1,4 @@
+import { instrumentWorker } from '../workerTelemetry';
 import TagDetectorWorker from './tagDetector.worker.ts?worker&inline';
 import type { DetectedAprilTag } from './tagDetector';
 
@@ -100,7 +101,8 @@ export class TagDetectorClient {
       const worker = this.factory();
       this.worker = worker;
       worker.addEventListener('message', this.onMessage);
-      worker.addEventListener('error', this.onError);
+      instrumentWorker('tag-detector', worker);
+        worker.addEventListener('error', this.onError);
       worker.postMessage({ type: 'reset', epoch: this.epoch });
       return true;
     } catch {

@@ -77,3 +77,34 @@ it('rebinds the native anchor to the approved frame without applying the recover
   owner.dispose();
   expect(second.delete).toHaveBeenCalledOnce();
 });
+
+it('never calls XRAnchor.delete() once the session has ended (renderer crash after XR_END_EVENT, issue #45)',async()=>{
+  vi.stubGlobal('XRRigidTransform',Transform);
+  const owner=new XrAnchorFrame<Reference>(),base=new Reference();
+  const held={anchorSpace:{},delete:vi.fn(()=>{throw new Error('native crash stand-in');})};
+  const frame={createAnchor:vi.fn(async()=>held)};
+  owner.sample(frame,base,{},['anchors']);
+  await Promise.resolve();
+  owner.dispose({sessionEnded:true});
+  expect(held.delete).not.toHaveBeenCalled();
+  // an anchor that was still being created when the session ended is forgotten too
+  const late={anchorSpace:{},delete:vi.fn()};
+  let resolveLate!:(value:typeof late)=>void;
+  const pending={createAnchor:vi.fn(()=>new Promise<typeof late>(resolve=>{resolveLate=resolve;}))};
+  const second=new XrAnchorFrame<Reference>();
+  second.sample(pending,base,{},['anchors']);
+  second.dispose({sessionEnded:true});
+  resolveLate(late);
+  await Promise.resolve();
+  expect(late.delete).not.toHaveBeenCalled();
+});
+
+it('still deletes the anchor on a live restart',async()=>{
+  vi.stubGlobal('XRRigidTransform',Transform);
+  const owner=new XrAnchorFrame<Reference>(),base=new Reference();
+  const anchor={anchorSpace:{},delete:vi.fn()};
+  owner.sample({createAnchor:vi.fn(async()=>anchor)},base,{},['anchors']);
+  await Promise.resolve();
+  owner.restartAt(new Float32Array(16),base);
+  expect(anchor.delete).toHaveBeenCalledOnce();
+});

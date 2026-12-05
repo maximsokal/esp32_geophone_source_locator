@@ -1,8 +1,69 @@
 import { decodeScanArtifact, encodeScanArtifact } from './scanArtifact';
 import type { ScanFinishMeta } from '../components/XrRuntimePanel';
 import type { ScanPointCloudSnapshot } from './webxrRuntime';
+import { tagNodeForId } from './fiducial/tagBindings.gen';
+import type { TagSensorAnchor } from './fiducial/liveTagTracker';
 
 export type DurableCheckpointMeta = Omit<ScanFinishMeta, 'resolveTags'>;
+
+/**
+ * Fresh-scan AprilTag evidence taken from the same capture generation as the checkpoint geometry. These are the anchors the normal Finish
+ * would deliver (tagSensorAnchorsFromFusion / freshRelockAnchors), so recovery feeds them to the unchanged tag-layout pipeline.
+ */
+export interface DurableFreshTagEvidence {
+  anchors: TagSensorAnchor[];
+  /** Tag ids spatially excluded or rejected: never restored as markers. */
+  excluded: number[];
+  /** Capture lifecycle generation the anchors were fused in (must equal the checkpoint generation). */
+  generation: number;
+  spatialEpoch: number | null;
+  capturedAtMs: number;
+  source: 'periodic' | 'finish';
+}
+
+export type FreshTagEvidenceRejection =
+  | 'absent' | 'malformed' | 'generation_mismatch' | 'no_anchors' | 'stale' | 'frame_mismatch';
+
+/** Longest age (ms) of tag evidence relative to its checkpoint for it to count as the same capture generation. */
+export const FRESH_TAG_EVIDENCE_MAX_SKEW_MS = 30_000;
+
+function isTriple(value: unknown): value is [number, number, number] {
+  return Array.isArray(value) && value.length === 3 && value.every((item) => typeof item === 'number' && Number.isFinite(item));
+}
+
+/** Validates evidence read from IndexedDB. Never repairs: anything unsafe is rejected with an explicit reason. */
+export function validateFreshTagEvidence(
+  raw: unknown,
+  checkpoint: { generation: number; savedAtMs: number },
+): { ok: true; evidence: DurableFreshTagEvidence } | { ok: false; reason: FreshTagEvidenceRejection } {
+  if (raw === undefined || raw === null) return { ok: false, reason: 'absent' };
+  if (typeof raw !== 'object') return { ok: false, reason: 'malformed' };
+  const value = raw as Partial<DurableFreshTagEvidence>;
+  if (!Array.isArray(value.anchors) || !Array.isArray(value.excluded) || !Number.isSafeInteger(value.generation) ||
+      !Number.isFinite(value.capturedAtMs) || (value.source !== 'periodic' && value.source !== 'finish') ||
+      !value.excluded.every((id) => Number.isSafeInteger(id)) ||
+      (value.spatialEpoch !== null && !Number.isSafeInteger(value.spatialEpoch))) {
+    return { ok: false, reason: 'malformed' };
+  }
+  const seen = new Set<number>();
+  for (const anchor of value.anchors as unknown[]) {
+    const item = anchor as Partial<TagSensorAnchor> | null;
+    if (item === null || typeof item !== 'object' || !Number.isSafeInteger(item.tagId) || (item.tagId as number) < 0 ||
+        seen.has(item.tagId as number) || !isTriple(item.positionScan) || typeof item.confirmed !== 'boolean' ||
+        !Number.isFinite(item.spreadM) || !Number.isSafeInteger(item.observationCount) ||
+        !Number.isSafeInteger(item.independentViewCount)) {
+      return { ok: false, reason: 'malformed' };
+    }
+    if (item.node !== tagNodeForId(item.tagId as number)) return { ok: false, reason: 'frame_mismatch' };
+    seen.add(item.tagId as number);
+  }
+  if (value.generation !== checkpoint.generation) return { ok: false, reason: 'generation_mismatch' };
+  if (Math.abs(checkpoint.savedAtMs - (value.capturedAtMs as number)) > FRESH_TAG_EVIDENCE_MAX_SKEW_MS) return { ok: false, reason: 'stale' };
+  const excluded = new Set(value.excluded as number[]);
+  const anchors = (value.anchors as TagSensorAnchor[]).filter((anchor) => !excluded.has(anchor.tagId));
+  if (anchors.length === 0) return { ok: false, reason: 'no_anchors' };
+  return { ok: true, evidence: { ...(value as DurableFreshTagEvidence), anchors } };
+}
 
 export interface DurableScanCheckpoint {
   schema: 1;
@@ -18,6 +79,10 @@ export interface DurableScanCheckpoint {
   firstDepthLock?: DurableCheckpointMeta['firstDepthLock'];
   tagCorrespondences?: DurableCheckpointMeta['tagCorrespondences'];
   tagEvidence?: DurableCheckpointMeta['tagEvidence'];
+  /** Fresh intent: the tag anchors of the same capture generation (periodic writer or the Finish transaction). */
+  freshTags?: DurableFreshTagEvidence;
+  /** Written by the Finish transaction before XR teardown: the geometry is the accepted final snapshot. */
+  finalization?: { transactionId: string; committedAtMs: number };
   artifactBytes: Uint8Array;
 }
 

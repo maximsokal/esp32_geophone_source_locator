@@ -1,3 +1,4 @@
+import { instrumentWorker } from './workerTelemetry';
 import type { CpuDepthInformationLike, DepthFusionFrameContext } from './depthPointCloudV2';
 import type { WebXrDepthDataFormat } from './cpuDepthSampler';
 import { DepthFusionCore, createDepthFusionHandler } from './depthFusionCore';
@@ -291,7 +292,8 @@ export class DepthFusionClient {
 
   private listen(worker: Worker): void {
     worker.addEventListener('message', this.handleMessage);
-    worker.addEventListener('error', this.handleError);
+    instrumentWorker('depth-fusion', worker);
+        worker.addEventListener('error', this.handleError);
     worker.addEventListener('messageerror', this.handleMessageError);
   }
 

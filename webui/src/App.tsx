@@ -75,7 +75,7 @@ import {
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
 import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
-import { readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
+import { readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
@@ -435,6 +435,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     key: string;
     baseId: string | null;
     committedFrameId: string | null;
+    /** The checkpoint carried tag evidence: it is the only copy until the tag sidecar of the committed scan is verified. */
+    requiresTags?: boolean;
   }) | null>(null);
   useEffect(() => {
     const consumed = consumedCheckpointRef.current;
@@ -443,9 +445,22 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         scanStoragePhase !== 'saved' || scanDurability.durableId === null ||
         scanDurability.durableId !== consumed.committedFrameId ||
         scanDurability.durableId === consumed.baseId) return;
+    if (consumed.requiresTags === true) {
+      const tagsDone = savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` && savedTagWrite.status === 'ready';
+      if (!tagsDone) {
+        clientDiagnostics.info('SCAN_CHECKPOINT_CLEANUP_DEFERRED', {
+          key: durableCheckpointKey, scanId: scanDurability.durableId, pending: ['tags'],
+          tagWriteStatus: savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` ? savedTagWrite.status : 'not_started',
+        });
+        return;
+      }
+    }
     consumedCheckpointRef.current = null;
-    void removeDurableScanCheckpointIfMatch(durableCheckpointKey, consumed).catch(() => undefined);
-  }, [durableCheckpointKey, scanStoragePhase, scanDurability.durableId]);
+    clientDiagnostics.info('SCAN_CHECKPOINT_CLEANUP_ALLOWED', { key: durableCheckpointKey, scanId: scanDurability.durableId, pending: [] });
+    void removeDurableScanCheckpointIfMatch(durableCheckpointKey, consumed).catch((error) => {
+      clientDiagnostics.warn('SCAN_CHECKPOINT_CLEANUP_FAILED', { key: durableCheckpointKey, error: error instanceof Error ? error.message : String(error) });
+    });
+  }, [durableCheckpointKey, scanStoragePhase, scanDurability.durableId, savedTagWrite, objectId, scanSessionId]);
   const [registrationNotice, setRegistrationNotice] = useState<{ translationM: number; yawDeg: number } | null>(null);
   const [scanIntentState, setScanIntentState] = useState<ScanStartIntent>('fresh');
   const applyGeometry = useCallback((geometry: LocalizationSessionGeometry | null): void => {
@@ -858,6 +873,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             savedTagArtifactRef.current = { objectId, sessionId: scanSessionId, artifact };
             setSavedTagView(artifact);
             savedTagLayoutRef.current = { scanId: artifact.scan_frame_id ?? '', nodes: artifact.nodes.length, confirmed: artifact.nodes.filter((node) => node.confirmed).length };
+            clientDiagnostics.info('SCAN_TAG_ARTIFACT_READBACK', {
+              objectId, sessionId: scanSessionId, scanFrameId: artifact.scan_frame_id, durableScanId: scanDurabilityRef.current.durableId,
+              matchesDurableScan: artifact.scan_frame_id === scanDurabilityRef.current.durableId, source: 'restored_sidecar',
+              markers: artifact.nodes.map((node) => ({ tagId: node.tag_id, nodeId: node.node_id, confirmed: node.confirmed, xyzMm: [node.x_mm, node.y_mm, node.z_mm] })),
+            });
           } catch (reason) {
             tagStatus = 'error';
             clientDiagnostics.warn('TAG_POSITIONS_RESTORE_FAILED', { objectId, sessionId: scanSessionId, error: reason instanceof Error ? reason.message : String(reason) });
@@ -1095,6 +1115,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   }, [reloadSessionRegistration]);
 
   const handleSessionActiveChange = useCallback((active: boolean): void => {
+    clientDiagnostics.crumb('APP_XR_SESSION_ACTIVE', { active });
     setXrSessionActive(active);
     if (!active) {
       cancelScanDecode('Scanner session ended.');
@@ -1119,8 +1140,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The B -> A transform the tags of the finished Continue gave (issue #45); it is the registration of the merge. */
   const relockSeed = useRef<{ yaw: number; tx: number; ty: number; tz: number } | null>(null);
   const relockSummaryRef = useRef<RelockSummary | null>(null);
-  type ConsumedCheckpointSeed = DurableCheckpointIdentity & { key: string; baseId: string | null };
+  type ConsumedCheckpointSeed = DurableCheckpointIdentity & { key: string; baseId: string | null; requiresTags?: boolean };
   const handleScanReady = useCallback((incoming: ScanPointCloudSnapshot | null, meta?: ScanFinishMeta, usedDraft?: DraftRecord, usedCheckpoint?: ConsumedCheckpointSeed): void => {
+    clientDiagnostics.crumb('APP_HANDLE_SCAN_READY', { step: 'enter', points: incoming?.pointCount ?? null, intent: scanIntent.current, checkpoint: usedCheckpoint !== undefined });
     setScanStorageError(null);
     relockSeed.current = incoming === null ? null : meta?.relockTransform ?? null;
     relockSummaryRef.current = incoming === null ? null : meta?.relock ?? null;
@@ -1374,7 +1396,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       savedGeophones?: RegistrationGeophonePositions,
       usedCheckpoint?: ConsumedCheckpointSeed,
     ): Promise<void> {
-
+    clientDiagnostics.crumb('APP_FINALIZE_SCAN_READY', { step: 'enter', points: snapshot.pointCount, intent: intentAtFinish });
     selectMode('quality');
     clientDiagnostics.info('SCAN_RESULT_READY', {
       stablePoints: snapshot.pointCount,
@@ -1408,6 +1430,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     scanEncodePreviousPhase.current = previousEncodePhase;
     setScanStorageError(null);
     setScanStoragePhase('preparing');
+    clientDiagnostics.crumb('APP_FINALIZE_SCAN_READY', { step: 'before_encode' });
     const encoder = scanEncodeClient.current ?? (scanEncodeClient.current = new ScanEncodeClient());
     const encodeOpId = clientDiagnostics.beginOperation('scan_encode', { objectId, sessionId: scanSessionId, stablePoints: snapshot.pointCount });
     let encoded: ScanEncodeResult;
@@ -1590,13 +1613,45 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         if (scanStoragePhase !== 'none' || checkpoint.baseId !== null) return;
         if (!handleScanIntent('fresh')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
+        const recoveryIds = {
+          key: durableCheckpointKey, generation: checkpoint.generation, sequenceSavedAtMs: checkpoint.savedAtMs,
+          kind: checkpoint.finalization === undefined ? 'periodic' : 'finish',
+          transactionId: checkpoint.finalization?.transactionId ?? null,
+          stablePoints: snapshot.pointCount, tentativePoints: snapshot.tentativePointCount, acceptedFrames: checkpoint.acceptedFrames,
+          snapshotBytes: checkpoint.artifactBytes.byteLength,
+        };
+        clientDiagnostics.info('SCAN_CHECKPOINT_RECOVERY_STARTED', recoveryIds);
+        const tagCheck = validateFreshTagEvidence(checkpoint.freshTags, checkpoint);
+        if (tagCheck.ok) {
+          clientDiagnostics.info('SCAN_CHECKPOINT_RECOVERY_ACCEPTED', {
+            ...recoveryIds, tagEvidence: 'accepted', tagIds: tagCheck.evidence.anchors.map(anchor => anchor.tagId),
+            confirmedTagIds: tagCheck.evidence.anchors.filter(anchor => anchor.confirmed).map(anchor => anchor.tagId),
+            excludedTagIds: tagCheck.evidence.excluded,
+          });
+        } else {
+          clientDiagnostics.warn('SCAN_CHECKPOINT_RECOVERY_REJECTED', { ...recoveryIds, scope: 'tag_evidence', reason: tagCheck.reason, geometryKept: true });
+        }
         handleScanReady(snapshot, undefined, undefined, {
           key: durableCheckpointKey,
           scanId: checkpoint.scanId,
           generation: checkpoint.generation,
           savedAtMs: checkpoint.savedAtMs,
           baseId: null,
+          requiresTags: tagCheck.ok,
         });
+        if (tagCheck.ok) {
+          /* The anchors are delivered exactly like a normal Finish: the existing layout/registration pipeline then saves the tags of the recovered scan. */
+          excludedScanTagsRef.current = new Set(tagCheck.evidence.excluded);
+          setExcludedScanTags(excludedScanTagsRef.current);
+          setLiveTagAnchors(tagCheck.evidence.anchors);
+          setTagAnchorsDelivered(true);
+          clientDiagnostics.info('XR_TAG_EVIDENCE_RESTORED', {
+            key: durableCheckpointKey, source: 'checkpoint', generation: checkpoint.generation,
+            markers: tagCheck.evidence.anchors.map(anchor => ({ tagId: anchor.tagId, node: anchor.node, confirmed: anchor.confirmed, position: anchor.positionScan })),
+            excluded: tagCheck.evidence.excluded,
+          });
+        }
+        clientDiagnostics.info('SCAN_CHECKPOINT_RECOVERY_COMPLETED', { ...recoveryIds, tagsRestored: tagCheck.ok });
         return;
       }
       if (checkpoint.intent === 'continue') {
@@ -1609,6 +1664,14 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }
         if (!handleScanIntent('continue')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
+        const evidenceUsable = checkpoint.tagEvidence !== undefined &&
+          checkpoint.tagEvidence.geometryGeneration === geometryGenerationRef.current;
+        clientDiagnostics.info(evidenceUsable ? 'SCAN_CHECKPOINT_RECOVERY_ACCEPTED' : 'SCAN_CHECKPOINT_RECOVERY_REJECTED', {
+          key: durableCheckpointKey, scope: 'continue_tag_evidence', generation: checkpoint.generation, baseId: checkpoint.baseId,
+          tagEvidencePresent: checkpoint.tagEvidence !== undefined,
+          tagIds: checkpoint.tagEvidence === undefined ? [] : Object.keys(checkpoint.tagEvidence.fusion.byTagId).map(Number),
+          reason: checkpoint.tagEvidence === undefined ? 'absent' : evidenceUsable ? null : 'geometry_generation_mismatch', geometryKept: true,
+        });
         setTagOwner({ baseId: checkpoint.baseId, frame: 'pending' });
         setLiveTagAnchors([]);
         setTagAnchorsDelivered(true);
@@ -1620,6 +1683,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           ...(checkpoint.firstDepthLock !== undefined ? { firstDepthLock: checkpoint.firstDepthLock } : {}),
           ...(checkpoint.tagCorrespondences !== undefined ? { tagCorrespondences: checkpoint.tagCorrespondences } : {}),
           ...(checkpoint.tagEvidence !== undefined ? { tagEvidence: checkpoint.tagEvidence } : {}),
+          ...(evidenceUsable ? { resolveTags: (transform: NonNullable<ScanFinishMeta['relockTransform']>, saved: Parameters<NonNullable<ScanFinishMeta['resolveTags']>>[1]) =>
+            resolveContinuationTags(checkpoint.tagEvidence!, localizationGeometry, transform, saved) } : {}),
         }, undefined, {
           key: durableCheckpointKey,
           scanId: checkpoint.scanId,
@@ -1628,7 +1693,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           baseId: checkpoint.baseId,
         });
       }
-    }).catch(() => undefined);
+    }).catch((error) => {
+      clientDiagnostics.warn('SCAN_CHECKPOINT_RECOVERY_REJECTED', { key: durableCheckpointKey, scope: 'read', reason: 'indexeddb_read_failed', error: error instanceof Error ? error.message : String(error) });
+    });
     return () => { active = false; };
   }, [durableCheckpointKey, xrSessionActive, scanStoragePhase, scanDurability, handleScanIntent, handleScanReady]);
 
@@ -1828,6 +1895,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       return;
     }
     setSavedTagWrite({ key: relockKey, status: 'loading' });
+    const artifactIds = {
+      objectId, sessionId: scanSessionId, scanId, anchors: scanFrameAnchors.map(anchor => ({ tagId: anchor.tagId, confirmed: anchor.confirmed })),
+      excludedTagIds: [...excludedScanTags], layoutNodes: built.layout?.nodes.map(node => node.nodeId) ?? [], layoutReason: built.layout === null ? built.reason : null,
+      inherit: keepBaseline, continueReadiness: candidateReadiness.status, frame: typeof tagOwner.frame === 'string' ? tagOwner.frame : 'transform',
+    };
+    clientDiagnostics.info('SCAN_TAG_ARTIFACT_BUILD', artifactIds);
+    clientDiagnostics.info('SCAN_TAG_ARTIFACT_SAVE_START', artifactIds);
     void (async () => {
       try {
         if (baseline !== null) {
@@ -1861,8 +1935,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           });
         }
         if (tagUploadKeyRef.current === key) setSavedTagWrite({ key: relockKey, status: 'ready' });
+        clientDiagnostics.info('SCAN_TAG_ARTIFACT_SAVE_COMPLETE', { ...artifactIds, verifiedByCurrentView: tagUploadKeyRef.current === key });
         tagRetryAttempts.current = 0;
       } catch (reason) {
+        clientDiagnostics.error('SCAN_TAG_ARTIFACT_SAVE_FAILED', { ...artifactIds, error: reason instanceof Error ? reason.message : String(reason), attempt: tagRetryAttempts.current + 1 });
         clientDiagnostics.warn('TAG_POSITIONS_SAVE_FAILED', { objectId, sessionId: scanSessionId, error: reason instanceof Error ? reason.message : String(reason), attempt: tagRetryAttempts.current + 1 });
         /* Only the owner of the latest attempt may reopen it: a newer key (other scan, anchors or object) keeps its own state. */
         if (tagUploadKeyRef.current === key) {
@@ -1894,6 +1970,32 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     },
     [durableViewport, sensorPlacementScene, scanFrameAnchors, savedTagView, scanDurability.durableId, tagAnchorsOwned, excludedScanTags, tagOwner],
   );
+  /* Which device markers the result viewport shows, from which source, and why an expected one is absent (issue #45 P0.4). */
+  const markerLogKey = useRef('');
+  useEffect(() => {
+    if (!durableViewport) return;
+    const source = scanFrameAnchors.length > 0 ? 'live_or_checkpoint'
+      : savedTagView !== null && savedTagView.scan_frame_id === scanDurability.durableId ? 'restored_sidecar'
+        : viewerRegistration !== null ? 'registration' : 'none';
+    const shown = resultSensorMarkers.map(marker => `${marker.node}:${marker.status}`).sort().join(',');
+    const key = `${scanDurability.durableId}|${source}|${shown}|${[...excludedScanTags].sort().join(',')}|${tagAnchorsOwned}`;
+    if (key === markerLogKey.current) return;
+    markerLogKey.current = key;
+    const present = new Set(resultSensorMarkers.map(marker => marker.node));
+    const absent = ['MAIN', 'G1', 'G2', 'G3', 'G4'].filter(node => !present.has(node as never)).map(node => ({
+      node,
+      reason: excludedScanTags.has(tagIdForNode(node as never)) ? 'excluded_or_rejected'
+        : !tagAnchorsOwned && scanFrameAnchors.length === 0 && savedTagView === null ? 'no_tag_evidence_for_this_scan'
+          : !tagAnchorsOwned && scanFrameAnchors.length === 0 ? 'sidecar_for_other_scan_or_not_owned'
+            : 'not_observed_or_not_in_layout',
+    }));
+    clientDiagnostics.info('SCAN_VIEWPORT_MARKERS_CHANGED', {
+      scanId: scanDurability.durableId, source, tagAnchorsOwned, coordinateFrame: typeof tagOwner.frame === 'string' ? tagOwner.frame : 'merged_into_base',
+      sidecarScanFrameId: savedTagView?.scan_frame_id ?? null,
+      markers: resultSensorMarkers.map(marker => ({ node: marker.node, status: marker.status, source: marker.source, position: marker.positionScanM, tagId: marker.tagId ?? null })),
+      absent,
+    });
+  }, [durableViewport, resultSensorMarkers, scanFrameAnchors, savedTagView, scanDurability.durableId, excludedScanTags, tagAnchorsOwned, tagOwner.frame, viewerRegistration]);
   /* Distances between the devices recalculated from the scan: only from a registration that applies to the scan on screen. */
   const distanceRefinement = useMemo(
     () => computeScanDistanceRefinement(durableViewport ? localizationGeometry : null, viewerRegistration),
@@ -2105,7 +2207,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }}
         relockBaseStatus={savedTagView?.scan_frame_id === scanDurability.durableId && savedTagView !== null ? 'ready'
           : scanStoragePhase === 'saved'
-            ? savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` ? savedTagWrite.status : 'loading'
+            ? savedTagWrite?.key === `${objectId}/${scanSessionId}/${scanDurability.durableId}` ? savedTagWrite.status
+              /* No tag anchors were ever delivered for this saved scan (e.g. a recovered checkpoint without valid tag evidence): nothing will write a sidecar, so say so instead of loading forever. */
+              : tagAnchorsDelivered ? 'loading' : 'error'
             : savedTagLoad?.key === `${objectId}/${scanSessionId}` ? savedTagLoad.status : 'loading'}
         onTagRegistrationResult={onTagRegistrationResult}
         onTagAnchors={(anchors, excluded) => {

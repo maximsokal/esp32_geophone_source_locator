@@ -45,9 +45,17 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
   private verifiedOffset: Float32Array | null = null;
   private fallbackSpace: T | null = null;
 
-  dispose(): void {
+  /** Anchors created up to this ticket belong to a session that has ended: the browser releases them with it. */
+  private sessionEndedUpTo = 0;
+
+  /**
+   * `sessionEnded`: the XR session is over. XRAnchor.delete() on an anchor of an ended session crashes the Chrome renderer natively (issue #45:
+   * the page died inside this call right after `XR_END_EVENT`, a try/catch cannot stop that), so the anchor is only forgotten, never deleted.
+   */
+  dispose(options: { sessionEnded?: boolean } = {}): void {
     ++this.ticket;
-    if(this.anchor!==null)this.delete(this.anchor);
+    if(options.sessionEnded===true)this.sessionEndedUpTo=this.ticket;
+    if(this.anchor!==null&&options.sessionEnded!==true)this.delete(this.anchor);
     this.anchor=null;
     this.attempted=false;
     this.anchorFromScan=null;
@@ -97,7 +105,7 @@ export class XrAnchorFrame<T extends AnchorReferenceSpace> {
       const ticket=this.ticket;
       try{
         void frame.createAnchor(cameraPose,reference).then(anchor=>{
-          if(ticket!==this.ticket)this.delete(anchor);
+          if(ticket!==this.ticket){if(ticket>=this.sessionEndedUpTo)this.delete(anchor);}
           else this.anchor=anchor;
         },()=>{if(ticket===this.ticket)clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'create-failed'});});
       }catch{clientDiagnostics.info('XR_ANCHOR_FRAME',{state:'create-failed'});}

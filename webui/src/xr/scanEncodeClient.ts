@@ -1,3 +1,4 @@
+import { instrumentWorker } from './workerTelemetry';
 import ScanEncodeWorker from './scanEncodeWorker?worker&inline';
 import {
   encodeScanArtifactWithIdentityAndMetrics,
@@ -171,6 +172,7 @@ export class ScanEncodeClient {
         const pending: PendingScanEncode = { requestId, generation, token, worker, copies: copies!, resolve, reject };
         this.pending = pending;
         worker.addEventListener('message', this.handleMessage);
+        instrumentWorker('scan-encode', worker);
         worker.addEventListener('error', this.handleError);
         worker.addEventListener('messageerror', this.handleMessageError);
         const copyBytes = scanArtifactSnapshotArrayBytes(copies!);

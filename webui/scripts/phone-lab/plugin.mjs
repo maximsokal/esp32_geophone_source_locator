@@ -174,6 +174,38 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
     return send(400, { ok: false, error: 'ESP_ERR_INVALID_ARG' });
   }
 
+  /*
+   * The page heartbeat is periodic, so after a renderer loss it names an operation that finished seconds earlier (issue #45: it said
+   * xr_checkpoint_write while the Finish drain had already been delivered). Every delivered client-log record updates this table at once.
+   */
+  const operationState = new Map();
+  const TRACKED = /^(OP_(START|COMPLETE|FAILED|CANCELLED)|XR_FINISH_|XR_FINAL_|XR_END_|XR_CLEANUP|XR_RESULT_HANDOFF_|XR_TAG_FINALIZATION_|SCAN_CHECKPOINT_|XR_SESSION_ENDED|WEBUI_BOOT)/;
+  function trackOperations(body) {
+    let touched = false;
+    for (const line of body.split(/\r?\n/)) {
+      const head = /^(\S+)\s+\w+\|(\d+)\|([A-Z0-9_]+)/.exec(line.trim());
+      if (head === null || !TRACKED.test(head[3])) continue;
+      const brace = line.indexOf(' | {');
+      let data = null;
+      if (brace >= 0) { try { data = JSON.parse(line.slice(brace + 3)); } catch { data = null; } }
+      const page = data?.pageInstanceId ?? 'unknown';
+      const entry = operationState.get(page) ?? { pageInstanceId: page, active: {}, lastOperation: null, lastCritical: null };
+      const event = head[3];
+      if (event.startsWith('OP_')) {
+        const opId = data?.opId ?? 'unknown';
+        const state = event.slice(3);
+        if (state === 'START') entry.active[opId] = head[1]; else delete entry.active[opId];
+        entry.lastOperation = { opId, state, durationMs: data?.durationMs ?? null, at: head[1], clientMs: Number(head[2]) };
+      } else {
+        entry.lastCritical = { event, at: head[1], clientMs: Number(head[2]), transactionId: data?.transactionId ?? null };
+      }
+      entry.updatedAt = new Date().toISOString();
+      operationState.set(page, entry);
+      touched = true;
+    }
+    if (touched) writeFileSync(file('last-operation.json'), JSON.stringify(Object.fromEntries(operationState), null, 2));
+  }
+
   async function handleApi(req, res, url, send) {
     const method = req.method ?? 'GET';
     const path = url.pathname;
@@ -181,6 +213,7 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
       const body = (await readBody(req, MAX_JSON_BYTES)).toString('utf8');
       appendFileSync(file('client-log.txt'), body.split('\n').filter(Boolean).map((line) => `${stamp()} ${line}`).join('\n') + '\n');
       counts.clientLog += 1;
+      trackOperations(body);
       res.writeHead(204); return res.end();
     }
     const state = await ensureStatus();
@@ -256,7 +289,7 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
           const prev = heartbeats.get(event.data.previousSessionId) ?? null;
           appendFileSync(file('events.jsonl'), `${JSON.stringify({
             runId, receivedAt: stamp(), type: 'BOOT_CORRELATION', session: event.session,
-            data: { previousSessionId: event.data.previousSessionId, previousHeartbeat: prev },
+            data: { previousSessionId: event.data.previousSessionId, previousHeartbeat: prev, previousPageOperations: event.data.previousPageInstanceId ? operationState.get(event.data.previousPageInstanceId) ?? null : null },
           })}\n`);
         }
         if (event.type === 'JS_ERROR' || event.type === 'JS_REJECTION' || event.type === 'CONSOLE_ERROR') appendFileSync(file('browser-errors.log'), `${event.receivedAt} ${event.type} ${JSON.stringify(event.data)}\n`);
