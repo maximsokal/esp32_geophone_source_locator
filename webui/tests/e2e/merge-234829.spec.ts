@@ -4,11 +4,13 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/device';
 import { openSavedSessionScan } from './fixtures/saved-scan';
+import { openSection } from './helpers/layout';
 import { installContinueServer, readCheckpoint } from './fixtures/continue-scan';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { createScanIdentity } from '../../src/xr/scanIdentity';
 import { decodeTagPositions, encodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { tsdfGeometryFingerprint } from '../../src/xr/tsdfMeshCache';
+import { fineOccupancyVoxelSizeMeters } from '../../src/xr/occupancyScales';
 import { shareNear } from '../support/meshMetrics';
 
 /* Issue #45, run 2026-12-05_212551, through the browser: the REAL scan A, the REAL continuation B and the seed the five tags gave are put where the phone had
@@ -77,7 +79,7 @@ function bInA(b: ReturnType<typeof decodeScanArtifact>): Float32Array {
   return out;
 }
 
-test('MESH-MERGE-234829-03: save A, Continue-merge the real B, read the saved scan back and reload: A and B TSDF both persist (the mesh itself is covered by MESH-MERGE-234829-02)', async ({ page, api }) => {
+test('MESH-MERGE-234829-03: save A, Continue-merge the real B, read the saved scan back and reload: A and B TSDF both persist (the delivered mesh is 03b)', async ({ page, api }) => {
   test.setTimeout(180_000);
   const b = decodeScanArtifact(bytesOf('b.bin'));
   const { server, a, savedTags, logs } = await setup(page, api, bytesOf('b.bin'));
@@ -128,4 +130,96 @@ test('MESH-MERGE-234829-03: save A, Continue-merge the real B, read the saved sc
   expect(afterReload.tsdfPointCount).toBe(readBack.tsdfPointCount);
   expect(Array.from(afterReload.tsdfPositions)).toEqual(Array.from(readBack.tsdfPositions));
   expect(await readCheckpoint(page, KEY)).toBeNull();
+});
+
+/* MESH-MERGE-234829-03b: the mesh the production reconstruction worker (method surface-nets, the default of the physical run) really delivers.
+   The page's Worker is wrapped so the worker's own 'result' messages are recorded; nothing is re-decoded or rebuilt in Node. */
+type Captured = { triangles: number[]; triangleCount: number; method: string | null };
+const installWorkerCapture = (page: Page) => page.addInitScript(() => {
+  const w = window as unknown as { __meshResults: Captured[]; Worker: typeof Worker };
+  w.__meshResults = [];
+  const Original = w.Worker;
+  w.Worker = class extends Original {
+    constructor(...args: ConstructorParameters<typeof Worker>) {
+      super(...args);
+      this.addEventListener('message', (event: MessageEvent) => {
+        const data = event.data as { type?: string; result?: { trianglePositions?: Float32Array; triangleCount?: number; reconstructionMethod?: string } };
+        if (data?.type === 'result' && data.result?.trianglePositions instanceof Float32Array) {
+          w.__meshResults.push({ triangles: Array.from(data.result.trianglePositions), triangleCount: data.result.triangleCount ?? -1, method: data.result.reconstructionMethod ?? null });
+        }
+      });
+    }
+  };
+});
+const capturedMeshes = (page: Page) => page.evaluate(() => (window as unknown as { __meshResults: Captured[] }).__meshResults);
+
+test('MESH-MERGE-234829-03b: the delivered Surface Nets mesh of the saved A+B covers both unique regions before and after reload, cold and warm', async ({ page, api }) => {
+  test.setTimeout(240_000);
+  await installWorkerCapture(page);
+  const b = decodeScanArtifact(bytesOf('b.bin'));
+  const { server, a, logs } = await setup(page, api, bytesOf('b.bin'));
+  const text = () => logs.join(String.fromCharCode(10));
+  await page.reload();
+  await expect(page.locator('.device-dot')).toHaveClass(/online/);
+  await openSavedSessionScan(page, 'en');
+  await expect.poll(() => server.saveCalls, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  const merged = decodeScanArtifact(server.serverScanBytes);
+  const fingerprintOf = (scan: typeof merged) => tsdfGeometryFingerprint({ ...scan, occupancyFineVoxelSizeMeters: fineOccupancyVoxelSizeMeters(scan) });
+  const bTsdf = bInA(b), aTsdf = a.tsdfPositions.slice(0, a.tsdfPointCount * 3);
+  const keepB: number[] = [], keepA: number[] = [];
+  for (let i = 0; i < bTsdf.length; i += 3) if (shareNear(bTsdf.slice(i, i + 3), aTsdf, 0.15) === 0) keepB.push(bTsdf[i], bTsdf[i + 1], bTsdf[i + 2]);
+  for (let i = 0; i < aTsdf.length; i += 3) if (shareNear(aTsdf.slice(i, i + 3), bTsdf, 0.15) === 0) keepA.push(aTsdf[i], aTsdf[i + 1], aTsdf[i + 2]);
+  const uniqueA = new Float32Array(keepA), uniqueB = new Float32Array(keepB);
+  const sampled = (triangles: number[]) => {
+    const out: number[] = [];
+    for (let o = 0; o + 8 < triangles.length; o += 9) {
+      for (const [u, v, w] of [[1 / 3, 1 / 3, 1 / 3], [1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [.6, .2, .2], [.2, .6, .2], [.2, .2, .6]]) {
+        for (let k = 0; k < 3; k += 1) out.push(u * triangles[o + k] + v * triangles[o + 3 + k] + w * triangles[o + 6 + k]);
+      }
+    }
+    return new Float32Array(out);
+  };
+  const judge = (mesh: Captured, label: string) => {
+    expect(mesh.method, label).toBe('surface-nets');
+    expect(mesh.triangleCount, label).toBe(mesh.triangles.length / 9);
+    expect(mesh.triangles.every(Number.isFinite), label).toBe(true);
+    const samples = sampled(mesh.triangles);
+    expect(shareNear(uniqueB, samples, 0.06), `${label}: B region`).toBeGreaterThanOrEqual(0.8);
+    expect(shareNear(uniqueA, samples, 0.06), `${label}: A region`).toBeGreaterThanOrEqual(0.9);
+    return mesh.triangleCount;
+  };
+
+  const fingerprint = fingerprintOf(merged);
+  expect(fingerprint).not.toBe(fingerprintOf(a));
+  const countOf = (name: string) => text().split(name).length - 1;
+
+  // BEFORE the reload: the session that just merged and saved shows the merged scan, so the worker has delivered its mesh for it
+  await expect.poll(async () => (await capturedMeshes(page)).length, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  const before = (await capturedMeshes(page)).at(-1)!;
+  const beforeTriangles = judge(before, 'before reload');
+  await expect.poll(() => countOf('SCAN_TSDF_CACHE_MISS'), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  expect(text()).toContain(fingerprint);
+
+  // AFTER a reload the cache is cold: the worker runs again for exactly this scan fingerprint and delivers the same mesh
+  const misses = countOf('SCAN_TSDF_CACHE_MISS');
+  await page.reload();
+  await expect(page.locator('.device-dot')).toHaveClass(/online/);
+  await openSavedSessionScan(page, 'en');
+  await expect.poll(async () => (await capturedMeshes(page)).length, { timeout: 90_000 }).toBeGreaterThanOrEqual(1);
+  const cold = (await capturedMeshes(page))[0];
+  const coldTriangles = judge(cold, 'cold after reload');
+  expect(coldTriangles).toBe(beforeTriangles);
+  expect(cold.triangles).toEqual(before.triangles);
+  await expect.poll(() => countOf('SCAN_TSDF_CACHE_MISS'), { timeout: 15_000 }).toBeGreaterThan(misses);
+  expect(text()).not.toContain('SCAN_TSDF_FAILED');
+  expect(text()).toContain('tsdf_reconstruct');
+
+  // WARM: opening the same scan again in the same page is served from the cache (a hit for the same fingerprint, no second worker result)
+  const delivered = (await capturedMeshes(page)).length, hits = countOf('SCAN_TSDF_CACHE_HIT');
+  await openSection(page, 'home', 'en');
+  await openSavedSessionScan(page, 'en');
+  await expect.poll(() => countOf('SCAN_TSDF_CACHE_HIT'), { timeout: 30_000 }).toBeGreaterThan(hits);
+  expect((await capturedMeshes(page)).length).toBe(delivered);
+  expect(text()).toContain(`"triangles":${coldTriangles}`);
+  console.log('BROWSER_SURFACE_NETS', JSON.stringify({ fingerprint, beforeTriangles, coldTriangles, uniqueA: uniqueA.length / 3, uniqueB: uniqueB.length / 3 }));
 });

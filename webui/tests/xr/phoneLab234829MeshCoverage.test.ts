@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildTsdfRequestArgs } from '../../src/components/ScanPointCloudViewport';
 import { buildDirectionalTsdfMesh } from '../../src/xr/directionalTsdf';
+import { deepInFreeAir } from '../../src/xr/finalSurfaceNets';
+import { fineOccupancyVoxelSizeMeters } from '../../src/xr/occupancyScales';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
 import { sampleMesh, shareNear, topologyMetrics, unsupportedShare } from '../support/meshMetrics';
@@ -68,13 +70,17 @@ describe('MESH-MERGE-234829-02: the reconstruction of the merged scan covers bot
     expect(meshAB.triangleCount).toBeGreaterThan(meshA.triangleCount * 1.5);
   });
 
-  it('draws nothing unmeasured: the mesh stays near measured evidence of A or B, and near no certified FREE cell', () => {
+  it('draws nothing unmeasured, and no face centre of the mesh lies in certified free air', () => {
     const measured = new Float32Array([...A.positions.slice(0, A.pointCount * 3), ...bInA(), ...A.tsdfPositions.slice(0, A.tsdfPointCount * 3)]);
     expect(unsupportedShare(meshAB.trianglePositions, measured, 0.12)).toBeLessThan(0.15);
-    const free = merged.freeAirPositions;
-    const samples = sampleMesh(meshAB.trianglePositions, 'light');
-    // free-air cells are 0.18 m cells keyed by their centre: a surface sample deep inside one (closer than 4 cm to the centre) would be carved air
-    expect(shareNear(samples, free, 0.04)).toBeLessThan(0.02);
+    /* Actual guarantee: the centroid of every triangle is tested with the production predicate deepInFreeAir (its fine FREE cell and the six neighbours all
+       certified free). It says nothing about triangle interiors, edges or corners, and a surface graze of a single FREE cell is not counted. */
+    const soup = meshAB.trianglePositions, inFreeAir = deepInFreeAir(merged.freeAirPositions, fineOccupancyVoxelSizeMeters(merged));
+    let centresInFreeAir = 0;
+    for (let o = 0; o + 8 < soup.length; o += 9) {
+      if (inFreeAir([0, 1, 2].map((k) => (soup[o + k] + soup[o + 3 + k] + soup[o + 6 + k]) / 3))) centresInFreeAir += 1;
+    }
+    expect(centresInFreeAir).toBe(0);
   });
 
   it('is a valid mesh: no non-manifold edges, no degenerate triangles, no stale A-only result', () => {
