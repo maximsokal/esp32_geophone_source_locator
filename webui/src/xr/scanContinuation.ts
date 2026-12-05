@@ -15,7 +15,7 @@ import {
   nearestContinuationPoint,
   type ContinuationSpatialPoint,
 } from './continuationSpatialIndex';
-import { checkContinuationPlanes, type PlaneCheck } from './continuationPlaneCheck';
+import { checkContinuationPlanes, checkSeedPoseConsistency, type PlaneCheck, type SeedPoseConsistency } from './continuationPlaneCheck';
 import { analyzeSurfaceComponents } from './surfaceComponents';
 import { computeOperationalSurfaceEnvelope } from './surfaceOperationalEnvelope';
 import { STRUCTURAL_MIN_CONFIDENCE } from './structuralSurfacePreprocess';
@@ -40,9 +40,13 @@ export interface ScanContinuationDiagnostics {
     translationSeparationMeters: number;
     yawSeparationRadians: number;
   } | null;
-  rejectionReason?: 'ambiguous_overlap' | 'insufficient_conditioning' | 'merged_budget_exceeded' | 'seed_overlap_disagreement';
+  rejectionReason?: 'ambiguous_overlap' | 'insufficient_conditioning' | 'merged_budget_exceeded' | 'seed_overlap_disagreement' | 'seed_pose_contradicted';
   /** Which acceptance thresholds the overlap missed, when that is why it was refused. */
   failedGates?: ReadonlyArray<'inliers' | 'overlap' | 'rms'>;
+  /** Seeded registration refused only by the sampled RMS: how the saved planes judge the tags' pose against its neighbouring poses. */
+  poseConsistency?: SeedPoseConsistency;
+  /** Set when the sampled RMS gate was not the deciding evidence (see poseConsistency). */
+  rmsGate?: 'passed_by_seed_consistency';
   /** Seeded registration the whole-scan sample refused: what the second attempt, sampled near the seed, found. `accepted`: these diagnostics are its own. */
   nearbyAttempt?: { accepted: boolean; inliers: number; overlapRatio: number; rmsMeters: number; rejectionReason: string | null; planes: PlaneCheck };
   /** Seeded registration only: how the overlap, left alone, would have moved the tag alignment (it may refine it, never replace it). */
@@ -1765,10 +1769,36 @@ export function registerAndMergeScanContinuation(
   if (diagnostics.inliers < (seeded ? SEEDED_MIN_INLIERS : REGISTRATION_MIN_INLIERS)) failedGates.push('inliers');
   if (diagnostics.overlapRatio < (seeded ? SEEDED_MIN_OVERLAP : REGISTRATION_MIN_OVERLAP)) failedGates.push('overlap');
   if (diagnostics.rmsMeters > (seeded ? SEEDED_MAX_RMS_METERS : REGISTRATION_MAX_RMS_METERS)) failedGates.push('rms');
+  /* The sampled point-to-point RMS of voxelised clouds is a noisy statistic (900 samples, 4 cm voxels, a heavy tail) and barely moves with a slide of the
+     pose (10 cm along one wall changes it by under 1 %). The saved planes judge whether the tags' pose is the best pose in its neighbourhood: when it is
+     the only gate missed (RMS) they can rescue it, and when they positively contradict it (a neighbouring pose fits clearly better) they refuse a merge
+     that every other gate would have passed. Not computable (too few pairs, a direction unobserved) is no evidence either way. */
+  if (seeded && diagnostics.rejectionReason === undefined && (failedGates.length === 0 || (failedGates.length === 1 && failedGates[0] === 'rms')) &&
+      base.normals !== undefined && extension.normals !== undefined) {
+    const poseConsistency = checkSeedPoseConsistency(
+      { positions: base.positions, normals: base.normals }, { positions: extension.positions, normals: extension.normals }, registration.transform,
+    );
+    diagnostics.poseConsistency = poseConsistency;
+    if (poseConsistency.reason === 'neighbour_pose_fits_better') {
+      diagnostics.rejectionReason = 'seed_pose_contradicted';
+      return {
+        ok: false,
+        reason: 'The saved surfaces fit clearly better at a neighbouring position than at the position given by the tags (a moved tag, repeating surfaces or a drifted scan). Nothing was merged; old saved scan was kept.',
+        diagnostics: { ...diagnostics, failedGates },
+      };
+    }
+    if (failedGates.length === 1 && poseConsistency.consistent) { failedGates.length = 0; diagnostics.rmsGate = 'passed_by_seed_consistency'; }
+  }
   if (failedGates.length > 0) {
+    const rmsOnly = failedGates.length === 1 && failedGates[0] === 'rms';
+    const consistency = diagnostics.poseConsistency;
+    const why = !rmsOnly ? 'Scan more overlap'
+      : consistency?.reason === 'neighbour_pose_fits_better' ? 'The saved surfaces fit better at a neighbouring position than at the position given by the tags (a moved tag, repeating surfaces or a drifted scan)'
+      : consistency?.reason === 'residual_too_large' ? 'The surfaces of the two scans do not coincide at the position given by the tags; scan the shared surfaces again'
+      : 'The surfaces of the two scans match too loosely; scan the shared surfaces again';
     return {
       ok: false,
-      reason: `Continuation alignment rejected: ${diagnostics.inliers} matches, ${Math.round(diagnostics.overlapRatio * 100)}% overlap, ${(diagnostics.rmsMeters * 100).toFixed(1)} cm RMS. Scan more overlap; old saved scan was kept.`,
+      reason: `Continuation alignment rejected: ${diagnostics.inliers} matches, ${Math.round(diagnostics.overlapRatio * 100)}% overlap, ${(diagnostics.rmsMeters * 100).toFixed(1)} cm RMS. ${why}; old saved scan was kept.`,
       diagnostics: { ...diagnostics, failedGates },
     };
   }

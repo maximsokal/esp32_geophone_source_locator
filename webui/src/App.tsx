@@ -78,6 +78,7 @@ import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, 
 import { checkpointMergeAdmission, readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { reportRefusedCheckpoint } from './xr/scanCheckpointRefusal';
+import { forgetContinuationRejection, rememberContinuationRejection, rememberedContinuationRejection } from './xr/continuationRejectionMemory';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
 import {
@@ -537,6 +538,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     continuationIncoming.current = null;
     if (outcome.state === 'cancelled') clientDiagnostics.warn('SCAN_CONTINUATION_CANCELLED', { objectId, code: outcome.code });
     else if (outcome.state === 'error') clientDiagnostics.warn('SCAN_CONTINUATION_FAILED', { objectId, code: outcome.code, reason: outcome.params?.reason ?? null });
+    if (incoming !== null && durableCheckpointKey !== null) {
+      /* A deterministic refusal of these exact inputs is remembered, so the draft is not merged again by the checkpoint recovery (run 212551). */
+      if (outcome.state === 'rejected' && (outcome.code === 'registration_rejected' || outcome.code === 'transform_shift')) {
+        rememberContinuationRejection(durableCheckpointKey, { baseId: incoming.baseScanId, seed: incoming.seed, pointCount: incoming.snapshot.pointCount, acceptedFrames: incoming.snapshot.sampledDepthFrames },
+          outcome.code, String(outcome.params?.reason ?? outcome.params?.detail ?? outcome.code));
+      } else if (outcome.state === 'success') forgetContinuationRejection(durableCheckpointKey);
+    }
     if (incoming !== null) {
       /* Phone Lab only (no hook in the production bundle): B and what the registration knew, whatever the outcome; bounded to the cloud and a small JSON. */
       capturePhoneLabBytes(outcome.state === 'success' ? 'continuation_b_merged' : 'continuation_b_rejected', () => encodeScanArtifact(incoming.snapshot));
@@ -550,7 +558,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     }
     void clientDiagnostics.flush();
     return true;
-  }, [objectId]);
+  }, [objectId, durableCheckpointKey]);
   const settleContinuationRef = useRef(settleContinuation);
   settleContinuationRef.current = settleContinuation;
   const cancelContinuation = useCallback((reason: string, notify = false): void => {
@@ -1672,6 +1680,15 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }
         const admission = checkpointMergeAdmission(checkpoint);
         if (!admission.admitted) { refuseCheckpoint(checkpoint, admission, snapshot.pointCount); return; }
+        /* The same draft, saved scan and seed were already refused by this registration algorithm: merging again can only repeat the refusal (run 212551).
+           The draft stays in the store untouched; it is tried again when the algorithm, the saved scan, the seed or the draft changes. */
+        const alreadyRefused = rememberedContinuationRejection(durableCheckpointKey, { baseId: checkpoint.baseId, seed: checkpoint.relockTransform, pointCount: snapshot.pointCount, acceptedFrames: snapshot.sampledDepthFrames });
+        if (alreadyRefused !== null) {
+          recoveredCheckpointRef.current = durableCheckpointKey;
+          clientDiagnostics.info('SCAN_CHECKPOINT_RECOVERY_SKIPPED', { key: durableCheckpointKey, reason: 'same_inputs_already_rejected', code: alreadyRefused.code,
+            refusedAtMs: alreadyRefused.atMs, version: alreadyRefused.version, stablePoints: snapshot.pointCount, draftKept: true });
+          return;
+        }
         if (!handleScanIntent('continue')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
         clientDiagnostics.info('SCAN_CHECKPOINT_MERGE_ADMISSION', { key: durableCheckpointKey, decision: 'admitted', generation: checkpoint.generation, baseId: checkpoint.baseId, stablePoints: snapshot.pointCount });

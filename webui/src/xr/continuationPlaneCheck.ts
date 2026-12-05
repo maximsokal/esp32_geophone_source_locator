@@ -111,3 +111,105 @@ export function checkContinuationPlanes(
   const confirmed = Object.values(result).every((direction) => direction.p75Meters !== null && direction.p75Meters <= PLANE_CHECK_MAX_P75_METERS);
   return { confirmed, ...result };
 }
+
+/*
+ * Seed pose consistency (issue #45, run 2026-12-05_212551). The saved planes cannot vouch for an absolute residual: on real phone data even two
+ * independent halves of one cloud, at the identity pose, leave 13-31 mm of plane P75 (voxel quantisation plus depth noise), and the seeded merges
+ * that physically succeeded sit at 36-65 mm. What the geometry CAN tell is whether the tags' pose is the best pose in its neighbourhood: the median
+ * plane residual is measured at the seed and at a ring of poses around it. On the four real pairs available (three merged runs and 212551) the seed
+ * was within 1.5 % of the ring's best, while a pose misplaced by 10 cm (or 8 cm in height, or 8 degrees) had 7-42 % to gain from the ring.
+ */
+export const SEED_RING_TRANSLATION_METERS = 0.06;
+export const SEED_RING_HEIGHT_METERS = 0.04;
+export const SEED_RING_YAW_RADIANS = 0.07;
+/** The seed may be this much worse than the best ring pose (relative to its own median) and still count as the best pose in its neighbourhood. */
+export const SEED_RING_MAX_GAIN = 0.04;
+/** A median plane residual above this is a gross mismatch whatever the neighbourhood looks like (real merges: 20-30 mm). */
+export const SEED_MAX_MEDIAN_METERS = 0.04;
+export const SEED_CONSISTENCY_MIN_PAIRS = 200;
+
+export interface SeedPoseConsistency {
+  consistent: boolean;
+  pairs: number;
+  seedMedianMeters: number | null;
+  ringBestMedianMeters: number | null;
+  /** (seed - ringBest) / seed: how much of its own residual the best neighbouring pose would save; negative when the seed is the best */
+  ringGain: number | null;
+  ringBestOffset: string | null;
+  reason: 'consistent' | 'too_few_pairs' | 'direction_unobserved' | 'residual_too_large' | 'neighbour_pose_fits_better';
+}
+
+export function checkSeedPoseConsistency(
+  base: Surface,
+  extension: Surface,
+  seed: { yaw: number; tx: number; ty: number; tz: number },
+): SeedPoseConsistency {
+  const cellOf = (x: number, y: number, z: number): number => ((x + 65536) * 131072 + (y + 65536)) * 131072 + (z + 65536);
+  const grid = new Map<number, number[]>();
+  const savedCount = Math.min(base.positions.length, base.normals.length) / 3;
+  for (let index = 0; index < savedCount; index += 1) {
+    const key = cellOf(Math.floor(base.positions[index * 3] / NEIGHBOUR_METERS), Math.floor(base.positions[index * 3 + 1] / NEIGHBOUR_METERS),
+      Math.floor(base.positions[index * 3 + 2] / NEIGHBOUR_METERS));
+    const bucket = grid.get(key);
+    if (bucket === undefined) grid.set(key, [index]);
+    else bucket.push(index);
+  }
+  const count = Math.min(extension.positions.length, extension.normals.length) / 3;
+  const median = (t: { yaw: number; tx: number; ty: number; tz: number }): { pairs: number; median: number | null } => {
+    const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+    const residuals: number[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const x = extension.positions[index * 3], y = extension.positions[index * 3 + 1];
+      const px = c * x - s * y + t.tx, py = s * x + c * y + t.ty, pz = extension.positions[index * 3 + 2] + t.tz;
+      const nx = c * extension.normals[index * 3] - s * extension.normals[index * 3 + 1];
+      const ny = s * extension.normals[index * 3] + c * extension.normals[index * 3 + 1];
+      const nz = extension.normals[index * 3 + 2];
+      const gx = Math.floor(px / NEIGHBOUR_METERS), gy = Math.floor(py / NEIGHBOUR_METERS), gz = Math.floor(pz / NEIGHBOUR_METERS);
+      let best = NEIGHBOUR_METERS * NEIGHBOUR_METERS;
+      let found = -1;
+      for (let dx = -1; dx <= 1; dx += 1) for (let dy = -1; dy <= 1; dy += 1) for (let dz = -1; dz <= 1; dz += 1) {
+        const bucket = grid.get(cellOf(gx + dx, gy + dy, gz + dz));
+        if (bucket === undefined) continue;
+        for (const other of bucket) {
+          const o = other * 3;
+          if (!(Math.abs(nx * base.normals[o] + ny * base.normals[o + 1] + nz * base.normals[o + 2]) >= NORMAL_COSINE)) continue;
+          const distance = (px - base.positions[o]) ** 2 + (py - base.positions[o + 1]) ** 2 + (pz - base.positions[o + 2]) ** 2;
+          if (distance < best) { best = distance; found = other; }
+        }
+      }
+      if (found < 0) continue;
+      const o = found * 3;
+      const length = Math.hypot(base.normals[o], base.normals[o + 1], base.normals[o + 2]);
+      residuals.push(Math.abs((px - base.positions[o]) * base.normals[o] + (py - base.positions[o + 1]) * base.normals[o + 1] + (pz - base.positions[o + 2]) * base.normals[o + 2]) / length);
+    }
+    if (residuals.length === 0) return { pairs: 0, median: null };
+    residuals.sort((a, b) => a - b);
+    return { pairs: residuals.length, median: residuals[Math.floor(residuals.length / 2)] };
+  };
+  const here = median(seed);
+  const none = (reason: SeedPoseConsistency['reason']): SeedPoseConsistency => ({
+    consistent: false, pairs: here.pairs, seedMedianMeters: here.median, ringBestMedianMeters: null, ringGain: null, ringBestOffset: null, reason,
+  });
+  if (here.median === null || here.pairs < SEED_CONSISTENCY_MIN_PAIRS) return none('too_few_pairs');
+  /* One surface cannot vouch for a slide along itself: the height, and both horizontal directions of the walls, must each be observed. */
+  const directions = checkContinuationPlanes(base, extension, seed);
+  if ([directions.horizontal, directions.wallA, directions.wallB].some(direction => direction.pairs < PLANE_CHECK_MIN_PAIRS)) return none('direction_unobserved');
+  if (here.median > SEED_MAX_MEDIAN_METERS) return none('residual_too_large');
+  const ring: Array<[string, { yaw: number; tx: number; ty: number; tz: number }]> = [
+    ['x+', { ...seed, tx: seed.tx + SEED_RING_TRANSLATION_METERS }], ['x-', { ...seed, tx: seed.tx - SEED_RING_TRANSLATION_METERS }],
+    ['y+', { ...seed, ty: seed.ty + SEED_RING_TRANSLATION_METERS }], ['y-', { ...seed, ty: seed.ty - SEED_RING_TRANSLATION_METERS }],
+    ['z+', { ...seed, tz: seed.tz + SEED_RING_HEIGHT_METERS }], ['z-', { ...seed, tz: seed.tz - SEED_RING_HEIGHT_METERS }],
+    ['yaw+', { ...seed, yaw: seed.yaw + SEED_RING_YAW_RADIANS }], ['yaw-', { ...seed, yaw: seed.yaw - SEED_RING_YAW_RADIANS }],
+  ];
+  let bestMedian = here.median, bestOffset = 'seed';
+  for (const [name, pose] of ring) {
+    const result = median(pose);
+    if (result.median !== null && result.pairs >= SEED_CONSISTENCY_MIN_PAIRS && result.median < bestMedian) { bestMedian = result.median; bestOffset = name; }
+  }
+  /* a median of exactly zero (clouds that coincide) cannot be improved on */
+  const gain = here.median > 0 ? (here.median - bestMedian) / here.median : 0;
+  return {
+    consistent: gain <= SEED_RING_MAX_GAIN, pairs: here.pairs, seedMedianMeters: here.median, ringBestMedianMeters: bestMedian, ringGain: gain,
+    ringBestOffset: bestOffset, reason: gain <= SEED_RING_MAX_GAIN ? 'consistent' : 'neighbour_pose_fits_better',
+  };
+}
