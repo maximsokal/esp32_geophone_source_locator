@@ -75,8 +75,9 @@ import {
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
 import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
-import { checkpointMergeAdmission, readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, shelveDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
+import { checkpointMergeAdmission, readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
+import { reportRefusedCheckpoint } from './xr/scanCheckpointRefusal';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
 import {
@@ -1604,12 +1605,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const refuseCheckpoint = (checkpoint: { scanId: string; generation: number; savedAtMs: number; intent: string; baseId: string | null },
     admission: { reason: string; quarantineReason: string | null; epoch: number | null }, stablePoints: number) => {
     recoveredCheckpointRef.current = durableCheckpointKey;
-    clientDiagnostics.warn('SCAN_CHECKPOINT_MERGE_ADMISSION', { key: durableCheckpointKey, decision: 'refused', reason: admission.reason, quarantineReason: admission.quarantineReason,
-      epoch: admission.epoch, generation: checkpoint.generation, intent: checkpoint.intent, baseId: checkpoint.baseId, stablePoints });
-    // Keep the data, but out of the automatically recovered state: a reload must not re-evaluate it forever.
-    void shelveDurableScanCheckpointIfMatch(durableCheckpointKey!, { scanId: checkpoint.scanId, generation: checkpoint.generation, savedAtMs: checkpoint.savedAtMs }, admission.reason)
-      .then(shelved => clientDiagnostics.info('SCAN_CHECKPOINT_SHELVED', { key: durableCheckpointKey, shelved, reason: admission.reason }))
-      .catch(error => clientDiagnostics.warn('SCAN_CHECKPOINT_SHELVE_FAILED', { key: durableCheckpointKey, error: error instanceof Error ? error.message : String(error) }));
+    reportRefusedCheckpoint(durableCheckpointKey!, checkpoint, admission, stablePoints);
   };
   useEffect(() => {
     if (durableCheckpointKey === null || xrSessionActive || scanDurabilityRef.current.captureActive ||

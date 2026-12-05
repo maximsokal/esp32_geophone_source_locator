@@ -6,10 +6,10 @@ import {
   removeDurableScanCheckpointIfMatch,
   saveDurableScanCheckpoint,
   checkpointMergeAdmission,
-  shelveDurableScanCheckpointIfMatch,
   validateFreshTagEvidence,
   type DurableFreshTagEvidence,
 } from '../../src/xr/scanCheckpointStore';
+import { shelveDurableScanCheckpointIfMatch } from '../../src/xr/scanCheckpointRefusal';
 import { makeValidScanSnapshot } from './support/validScanSnapshot';
 
 function installMemoryIndexedDb(): void {

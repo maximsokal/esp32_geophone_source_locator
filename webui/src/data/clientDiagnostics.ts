@@ -29,7 +29,6 @@ const MAX_QUEUED_ENTRIES = MAX_BATCH_ENTRIES * 10;
 let installed = false;
 let queue: ClientLogEntry[] = [];
 let flushTimer: number | null = null;
-let heartbeatTimer: number | null = null;
 let flushing = false;
 let deliveredBatches = 0;
 let failedBatches = 0;
@@ -46,8 +45,10 @@ const activeOperations = new Map<string, number>();
 let nextOpSeq = 1;
 let lastOperation: { opId: string; op: string; state: string; atMs: number; durationMs?: number } | null = null;
 
+const nowMs = (): number => Math.round(performance.now());
+
 function opEvent(opId: string, state: string, durationMs?: number, details?: unknown): void {
-  const atMs = Math.round(performance.now());
+  const atMs = nowMs();
   const op = opId.split('#')[0];
   lastOperation = { opId, op, state, atMs, durationMs };
   if (typeof window !== 'undefined') window.dispatchEvent?.(new CustomEvent('geolocator:operation', { detail: { opId, op, state, durationMs, lastOperation, activeOps: [...activeOperations.keys()] } }));
@@ -88,10 +89,6 @@ function trimQueue(from: 'oldest' | 'newest'): void {
   }
 }
 
-function buildId(): string {
-  return document.querySelector<HTMLMetaElement>('meta[name="geolocator-webui-build"]')?.content ?? 'unknown';
-}
-
 function retryBackoffMs(): number {
   if (consecutiveFailures <= 0) return 0;
   return Math.min(MAX_RETRY_BACKOFF_MS, 5000 * (2 ** Math.min(consecutiveFailures - 1, 4)));
@@ -100,7 +97,7 @@ function retryBackoffMs(): number {
 function enqueue(level: ClientLogLevel, message: string, details?: unknown): void {
   const suffix = details === undefined ? '' : ` | ${safeString(details)}`;
   const record = nextRecord++;
-  const timeMs = Math.round(performance.now());
+  const timeMs = nowMs();
   for (const line of linesOf(message, sanitize(`${message}${suffix}`), record)) queue.push({ level, timeMs, message: line, record });
   trimQueue('oldest');
   /* Lifecycle boundaries that precede a possible renderer loss are delivered at once, not at the next periodic flush (issue #45). */
@@ -139,7 +136,7 @@ function takeBatch(): { entries: ClientLogEntry[]; body: string; dropNotice: num
   /* a log with holes says so: how many whole records were dropped since the last notice that was delivered */
   const dropNotice = droppedRecords;
   if (dropNotice > reportedDroppedRecords) {
-    add(`WARN|${Math.round(performance.now())}|CLIENT_LOG_DROPPED | {"messages":${dropNotice - reportedDroppedRecords},"total":${dropNotice}}\n`);
+    add(`WARN|${nowMs()}|CLIENT_LOG_DROPPED | {"messages":${dropNotice - reportedDroppedRecords},"total":${dropNotice}}\n`);
   }
   for (const entry of queue) {
     if (!add(`${entry.level}|${entry.timeMs}|${entry.message}\n`)) break;
@@ -221,11 +218,10 @@ async function flush(): Promise<void> {
  * ever arrived). A crumb is written to localStorage SYNCHRONOUSLY before the next step runs, and the queue is pushed with a beacon at once.
  * The next page that boots reports the crumbs of the page that vanished, so the last crumb names the step that was running.
  */
-const CRUMB_KEY = 'geolocator.breadcrumbs';
-const CRUMB_LIMIT = 80;
-interface Crumb { p: string; t: number; w: number; n: string; d?: string }
+export const CRUMB_KEY = 'geolocator.breadcrumbs';
+export interface Crumb { p: string; t: number; w: number; n: string; d?: string }
 
-function readCrumbs(): Crumb[] {
+export function readCrumbs(): Crumb[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(CRUMB_KEY) ?? '[]') as unknown;
     return Array.isArray(parsed) ? parsed as Crumb[] : [];
@@ -233,24 +229,11 @@ function readCrumbs(): Crumb[] {
 }
 
 function crumb(name: string, details?: unknown): void {
-  const entry: Crumb = { p: pageInstanceId, t: Math.round(performance.now()), w: Date.now(), n: name,
+  const entry: Crumb = { p: pageInstanceId, t: nowMs(), w: Date.now(), n: name,
     ...(details === undefined ? {} : { d: safeString(details).slice(0, 400) }) };
-  try { localStorage.setItem(CRUMB_KEY, JSON.stringify([...readCrumbs(), entry].slice(-CRUMB_LIMIT))); } catch { /* storage full or blocked: the network log still has it */ }
+  try { localStorage.setItem(CRUMB_KEY, JSON.stringify([...readCrumbs(), entry].slice(-80))); } catch { /* storage full or blocked: the network log still has it */ }
   enqueue('INFO', name, details);
   flushWithBeacon();
-}
-
-/** Reports (once) the crumbs left by earlier pages and removes them; the current page's own crumbs stay. */
-function reportPreviousCrumbs(): void {
-  const all = readCrumbs();
-  const previous = all.filter((entry) => entry.p !== pageInstanceId);
-  if (previous.length === 0) return;
-  try { localStorage.setItem(CRUMB_KEY, JSON.stringify(all.filter((entry) => entry.p === pageInstanceId))); } catch { /* ignore */ }
-  enqueue('WARN', 'PREVIOUS_PAGE_BREADCRUMBS', {
-    previousPageInstanceId: previous[previous.length - 1].p, count: previous.length,
-    last: previous[previous.length - 1].n,
-    crumbs: previous.slice(-40).map((entry) => `${entry.w}|${entry.t}|${entry.n}${entry.d === undefined ? '' : `|${entry.d.slice(0, 160)}`}`),
-  });
 }
 
 function flushWithBeacon(): void {
@@ -262,33 +245,6 @@ function flushWithBeacon(): void {
   else restoreBatch(batch.entries);
 }
 
-async function clearOriginCachesBestEffort(): Promise<void> {
-  let cacheCount = 0;
-  try {
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      cacheCount = keys.length;
-      await Promise.all(keys.map((key) => caches.delete(key)));
-    }
-  }
-  catch (error) {
-    enqueue('WARN', 'CACHE_STORAGE_CLEAR_FAILED', error);
-  }
-
-  let workerCount = 0;
-  try {
-    if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      workerCount = registrations.length;
-      await Promise.all(registrations.map((registration) => registration.unregister()));
-    }
-  }
-  catch (error) {
-    enqueue('WARN', 'SERVICE_WORKER_CLEAR_FAILED', error);
-  }
-  enqueue('INFO', 'CACHE_CLEANUP', { cacheCount, workerCount });
-}
-
 export const clientDiagnostics = {
   info(message: string, details?: unknown): void { enqueue('INFO', message, details); },
   warn(message: string, details?: unknown): void { enqueue('WARN', message, details); },
@@ -297,7 +253,7 @@ export const clientDiagnostics = {
   crumb,
   beginOperation(op: string, details?: unknown): string {
     const opId = `${op}#${nextOpSeq++}`;
-    activeOperations.set(opId, Math.round(performance.now()));
+    activeOperations.set(opId, nowMs());
     opEvent(opId, 'START', undefined, details);
     return opId;
   },
@@ -308,7 +264,7 @@ export const clientDiagnostics = {
     if (opId === undefined) return;
     const started = activeOperations.get(opId)!;
     activeOperations.delete(opId);
-    opEvent(opId, state, Math.max(0, Math.round(performance.now()) - started), details);
+    opEvent(opId, state, Math.max(0, nowMs() - started), details);
   },
   flush,
 };
@@ -328,41 +284,14 @@ export function installClientDiagnostics(): void {
     nativeError(...args);
   };
 
-  window.addEventListener('online', () => {
-    enqueue('INFO', 'BROWSER_ONLINE');
-    nextAllowedFlushMs = 0;
-    void flush();
-  });
-
-  reportPreviousCrumbs();
   void import('./clientDiagnosticsCrash').then((m) => {
-    m.installCrashListeners(pageInstanceId, enqueue, flushWithBeacon, () => lastOperation, safeString, buildId());
-  });
-
-  /*
-   * Diagnostics are secondary to the control plane. Do not open a competing
-   * HTTPS POST during the page's initial status/assets burst. Failed delivery
-   * backs off exponentially instead of retrying every 1.5 s forever.
-   */
-  void clearOriginCachesBestEffort();
-
-  heartbeatTimer = window.setInterval(() => {
-    if (document.visibilityState !== 'visible') return;
-    enqueue('INFO', 'WEBUI_HEARTBEAT', {
-      pageInstanceId,
-      visibility: document.visibilityState,
-      deliveredBatches,
-      failedBatches,
-      queued: queue.length,
-      droppedRecords,
-      consecutiveFailures,
-      lastOperation,
+    m.reportPreviousCrumbs(pageInstanceId, enqueue);
+    void m.clearOriginCachesBestEffort(enqueue);
+    m.startHeartbeat(enqueue, HEARTBEAT_INTERVAL_MS, () => ({
+      pageInstanceId, deliveredBatches, failedBatches, queued: queue.length, droppedRecords, consecutiveFailures, lastOperation,
       activeOps: [...activeOperations.keys()],
-    });
-  }, HEARTBEAT_INTERVAL_MS);
-
-  window.addEventListener('beforeunload', () => {
-    if (heartbeatTimer !== null) window.clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }, { once: true });
+    }));
+    m.installLifecycleListeners(enqueue, () => { nextAllowedFlushMs = 0; void flush(); });
+    m.installCrashListeners(pageInstanceId, enqueue, flushWithBeacon, () => lastOperation, safeString);
+  });
 }

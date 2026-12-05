@@ -107,10 +107,10 @@ export interface DurableScanCheckpoint {
 }
 
 const DB_NAME = 'geolocator-scan-checkpoints';
-const STORE_NAME = 'checkpoints';
+export const STORE_NAME = 'checkpoints';
 const DB_VERSION = 1;
 
-function openCheckpointDb(): Promise<IDBDatabase> {
+export function openCheckpointDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
@@ -222,41 +222,6 @@ export async function removeDurableScanCheckpointIfMatch(
       };
       tx.oncomplete = () => resolve(removed);
       tx.onerror = () => reject(tx.error ?? new Error('Failed to remove matching scan checkpoint'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export const SHELVED_SUFFIX = '#shelved';
-
-/**
- * A checkpoint that must not be restored automatically (quarantined geometry) is moved aside in one transaction:
- * the data stays available for inspection, but a reload no longer finds it under the recoverable key.
- */
-export async function shelveDurableScanCheckpointIfMatch(
-  key: string,
-  expected: DurableCheckpointIdentity,
-  reason: string,
-): Promise<boolean> {
-  const db = await openCheckpointDb();
-  try {
-    return await new Promise<boolean>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const getReq = store.get(key);
-      let shelved = false;
-      getReq.onsuccess = () => {
-        const raw = getReq.result as Partial<DurableScanCheckpoint> | undefined;
-        if (raw !== undefined && raw !== null && raw.scanId === expected.scanId && raw.generation === expected.generation &&
-            raw.savedAtMs === expected.savedAtMs) {
-          store.put({ ...raw, shelved: { reason, atMs: Date.now() } }, key + SHELVED_SUFFIX);
-          store.delete(key);
-          shelved = true;
-        }
-      };
-      tx.oncomplete = () => resolve(shelved);
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to shelve scan checkpoint'));
     });
   } finally {
     db.close();

@@ -32,6 +32,8 @@ describe('breadcrumbs survive a vanished page', () => {
     const sent: string[] = [];
     const second = await boot(store, sent);
     second.installClientDiagnostics();
+    // the previous-page report is a lazily loaded boot step: wait for it, then flush
+    await vi.waitFor(() => expect(store.get('geolocator.breadcrumbs') ?? '[]').toBe('[]'));
     await second.clientDiagnostics.flush();
     const body = sent.join('\n');
     expect(body).toContain('PREVIOUS_PAGE_BREADCRUMBS');
