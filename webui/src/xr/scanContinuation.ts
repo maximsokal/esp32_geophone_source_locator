@@ -85,6 +85,30 @@ export interface ScanContinuationDiagnostics {
   };
   /** True when the bounded annotation budgets omitted lower-priority extension data. */
   annotationsTruncated?: boolean;
+  /** What the merge did with each kind of evidence (counts only; bounded). */
+  evidenceMerge?: ContinuationEvidenceMerge;
+}
+
+/** Bounded accounting of the TSDF and FREE-space evidence of one Continue merge (issue #45, run 234829). */
+export interface ContinuationEvidenceMerge {
+  tsdf: {
+    baseCount: number;
+    extensionCount: number;
+    gridPreserving: boolean;
+    /** Why the lattice contract does not hold; null when it does. Continuous surfel evidence is merged regardless. */
+    gridReason: 'non_quarter_turn_yaw' | 'non_integral_translation' | 'voxel_size_mismatch' | 'invalid_transform' | null;
+    admittedBase: number;
+    admittedExtension: number;
+    duplicateCount: number;
+    outputCount: number;
+  };
+  occupancy: {
+    baseFreeCells: number;
+    extensionFreeCells: number;
+    /** Extension FREE cells the strict lattice gate refused (all of them unless the transform preserves the grids). */
+    extensionFreeRefused: number;
+    outputFreeCells: number;
+  };
 }
 
 /**
@@ -1415,13 +1439,36 @@ export function preservesGrids(
     Math.abs(value - Math.round(value / spacing) * spacing) <= Math.max(1e-6, Math.abs(value) * 1e-6)));
 }
 
-function mergeTsdf(
+/** The first reason `preservesGrids` is false (null when it holds); diagnostics only. */
+function gridPreservationReason(
+  snapshot: ScanPointCloudSnapshot,
+  transform: RigidTransform,
+  extension: ScanPointCloudSnapshot,
+): ContinuationEvidenceMerge['tsdf']['gridReason'] {
+  if (preservesGrids(snapshot, transform, extension)) return null;
+  const { yaw, tx, ty, tz } = transform;
+  if (![yaw, tx, ty, tz].every(Number.isFinite)) return 'invalid_transform';
+  const quarterTurn = yaw / (Math.PI / 2);
+  if (Math.abs(quarterTurn - Math.round(quarterTurn)) > 1e-6) return 'non_quarter_turn_yaw';
+  const baseOcc = snapshot.occupancyFineVoxelSizeMeters ?? snapshot.occupancyVoxelSizeMeters;
+  const extOcc = extension.occupancyFineVoxelSizeMeters ?? extension.occupancyVoxelSizeMeters;
+  if (Math.abs(snapshot.voxelSizeMeters - extension.voxelSizeMeters) > 1e-6 || Math.abs(baseOcc - extOcc) > 1e-6) return 'voxel_size_mismatch';
+  return 'non_integral_translation';
+}
+
+/**
+ * TSDF samples are continuous oriented surface evidence: position, normal and the scalar certificate (confidence, residual, normal agreement, local
+ * support / coverage readiness) were measured in the extension's own neighbourhood and are invariant under a rigid transform, so every certified
+ * extension sample is carried into the base frame whatever the yaw. Only the destination-grid deduplication (one atomic sample per voxel) needs the
+ * base lattice. Discrete occupancy cells are different and keep the `preservesGrids` contract (see mergeOccupancy).
+ */
+export function mergeTsdf(
   base: ScanPointCloudSnapshot,
   extension: ScanPointCloudSnapshot,
   transform: RigidTransform,
 ): Pick<ScanPointCloudSnapshot,
   'tsdfPositions' | 'tsdfNormals' | 'tsdfConfidence' | 'tsdfResidualMeters' |
-  'tsdfNormalConfidence' | 'tsdfCoverageConfidence' | 'tsdfCoverageReady' | 'tsdfPointCount'> {
+  'tsdfNormalConfidence' | 'tsdfCoverageConfidence' | 'tsdfCoverageReady' | 'tsdfPointCount'> & { stats: ContinuationEvidenceMerge['tsdf'] } {
   /* Select one atomic sample per voxel: known normal, coverage, confidence, residual, then base. */
   const extensionPositions = transformPositions(extension.tsdfPositions, transform);
   const extensionNormals = transformNormals(extension.tsdfNormals, transform);
@@ -1487,10 +1534,12 @@ function mergeTsdf(
   for (let index = 0; index < base.tsdfPointCount; index += 1) {
     add(base, base.tsdfPositions, base.tsdfNormals, index, 0);
   }
-  if (preservesGrids(base, transform, extension)) {
-    for (let index = 0; index < extension.tsdfPointCount; index += 1) {
-      add(extension, extensionPositions, extensionNormals, index, 1);
-    }
+  for (let index = 0; index < extension.tsdfPointCount; index += 1) {
+    const offset = index * 3;
+    /* a non-finite position or normal is never certified evidence */
+    if (![extensionPositions[offset], extensionPositions[offset + 1], extensionPositions[offset + 2],
+      extensionNormals[offset], extensionNormals[offset + 1], extensionNormals[offset + 2]].every(Number.isFinite)) continue;
+    add(extension, extensionPositions, extensionNormals, index, 1);
   }
   const ordered = [...selected.values()].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const positions = new Float32Array(ordered.length * 3);
@@ -1520,6 +1569,16 @@ function mergeTsdf(
     tsdfCoverageConfidence: coverageConfidence,
     tsdfCoverageReady: coverageReady,
     tsdfPointCount: confidence.length,
+    stats: {
+      baseCount: base.tsdfPointCount,
+      extensionCount: extension.tsdfPointCount,
+      gridPreserving: preservesGrids(base, transform, extension),
+      gridReason: gridPreservationReason(base, transform, extension),
+      admittedBase: ordered.filter((e) => e.sourceRank === 0).length,
+      admittedExtension: ordered.filter((e) => e.sourceRank === 1).length,
+      duplicateCount: base.tsdfPointCount + extension.tsdfPointCount - ordered.length,
+      outputCount: ordered.length,
+    },
   };
 }
 
@@ -1887,7 +1946,7 @@ export function registerAndMergeScanContinuation(
     return { ok: false, reason: 'Continuation occupancy evidence could not be merged safely. Old saved scan was kept.', diagnostics };
   }
   reportContinuationPhase(hooks, 'tsdf');
-  const tsdf = mergeTsdf(base, extension, transform);
+  const { stats: tsdfStats, ...tsdf } = mergeTsdf(base, extension, transform);
   const fullPositions = appendFloatArrays(stable.positions, tentative.positions);
   const mergedPointCount = pointCount(stable.positions) + pointCount(tentative.positions);
 
@@ -1966,7 +2025,19 @@ export function registerAndMergeScanContinuation(
   return {
     ok: true,
     snapshot,
-    diagnostics: { ...diagnostics, annotationsTruncated: annotations.annotationsTruncated },
+    diagnostics: {
+      ...diagnostics,
+      annotationsTruncated: annotations.annotationsTruncated,
+      evidenceMerge: {
+        tsdf: tsdfStats,
+        occupancy: {
+          baseFreeCells: base.knownFreeVoxelCount,
+          extensionFreeCells: extension.knownFreeVoxelCount,
+          extensionFreeRefused: tsdfStats.gridPreserving ? 0 : extension.knownFreeVoxelCount,
+          outputFreeCells: snapshot.knownFreeVoxelCount,
+        },
+      },
+    },
     extensionToBase: { yaw: transform.yaw, tx: transform.tx, ty: transform.ty, tz: transform.tz },
   };
 }

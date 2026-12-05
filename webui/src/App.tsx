@@ -1369,6 +1369,21 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           annotationsTruncated: merged.diagnostics.annotationsTruncated ?? false,
           nearbyAttempt: merged.diagnostics.nearbyAttempt ?? null,
         });
+        const evidenceMerge = merged.diagnostics.evidenceMerge;
+        if (evidenceMerge !== undefined) {
+          const { tsdf: tsdfMerge, occupancy: occupancyMerge } = evidenceMerge;
+          clientDiagnostics.info('SCAN_TSDF_MERGE_INPUT', { baseTsdf: tsdfMerge.baseCount, extensionTsdf: tsdfMerge.extensionCount });
+          clientDiagnostics.info('SCAN_TSDF_MERGE_TRANSFORM', {
+            gridPreserving: tsdfMerge.gridPreserving, gridReason: tsdfMerge.gridReason,
+            yawDegrees: Number((merged.extensionToBase.yaw * 180 / Math.PI).toFixed(2)),
+            translation: [merged.extensionToBase.tx, merged.extensionToBase.ty, merged.extensionToBase.tz].map((value) => Number(value.toFixed(3))),
+          });
+          clientDiagnostics.info('SCAN_TSDF_MERGE_ADMISSION', { admittedBase: tsdfMerge.admittedBase, admittedExtension: tsdfMerge.admittedExtension, duplicates: tsdfMerge.duplicateCount });
+          clientDiagnostics.info('SCAN_TSDF_MERGE_OUTPUT', { outputTsdf: tsdfMerge.outputCount, scan: merged.snapshot.pointCount });
+          clientDiagnostics.info('SCAN_OCCUPANCY_MERGE_COVERAGE', { ...occupancyMerge });
+          /* a merge that kept none of B's certified surface would show the first scan alone under a success banner */
+          if (tsdfMerge.extensionCount > 0 && tsdfMerge.admittedExtension === 0) clientDiagnostics.warn('SCAN_TSDF_MERGE_EXTENSION_EXCLUDED', { extensionTsdf: tsdfMerge.extensionCount });
+        }
         clientDiagnostics.endOperation('continue_merge', 'COMPLETE', { mergedStablePoints: merged.snapshot.pointCount });
         settleContinuation(token, { state: 'success', code: 'merged', messageKey: null }, merged.diagnostics);
         void clientDiagnostics.flush();
