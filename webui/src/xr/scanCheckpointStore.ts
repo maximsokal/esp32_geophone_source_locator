@@ -75,11 +75,22 @@ export interface DurableSpatialValidity {
   autoMergeEligible: boolean;
 }
 
-/** One admission rule for every recovery path: a relockTransform never makes quarantined geometry mergeable. */
-export function checkpointMergeAdmission(checkpoint: Pick<DurableScanCheckpoint, 'spatial'>):
-  { admitted: true } | { admitted: false; reason: 'spatial_quarantine'; quarantineReason: string | null; epoch: number | null } {
+export type CheckpointAdmission = { admitted: true } |
+  { admitted: false; reason: 'spatial_quarantine' | 'spatial_unqualified'; quarantineReason: string | null; epoch: number | null };
+
+/**
+ * One admission rule for every recovery path. The absence of an independent fragment is not a certificate: a relockTransform never makes
+ * quarantined geometry mergeable, and a checkpoint that wants to merge into a base scan (continue + relock) must carry the spatial
+ * metadata that proves what was admitted. A record written before that metadata existed cannot prove it: it is kept, not merged.
+ */
+export function checkpointMergeAdmission(checkpoint: Pick<DurableScanCheckpoint, 'spatial' | 'intent' | 'relockTransform'>): CheckpointAdmission {
   const spatial = checkpoint.spatial;
-  if (spatial === undefined || spatial.autoMergeEligible) return { admitted: true };
+  if (spatial === undefined) {
+    return checkpoint.intent === 'continue' && checkpoint.relockTransform !== undefined
+      ? { admitted: false, reason: 'spatial_unqualified', quarantineReason: null, epoch: null }
+      : { admitted: true };
+  }
+  if (spatial.autoMergeEligible && spatial.state !== 'quarantined') return { admitted: true };
   return { admitted: false, reason: 'spatial_quarantine', quarantineReason: spatial.reason, epoch: spatial.epoch };
 }
 

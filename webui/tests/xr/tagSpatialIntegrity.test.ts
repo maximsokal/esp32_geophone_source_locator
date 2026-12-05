@@ -330,9 +330,12 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
     expect(evidence.evaluateSpatialShift(95100).status).toBe('suspected');
     expect(evidence.isSuspected()).toBe(true);
 
-    // 2. If remaining tags disappear beyond SUSPICION_TIMEOUT_MS, suspicion escalates rather than hanging
+    // 2. If the remaining tags disappear beyond SUSPICION_TIMEOUT_MS the timeout is reported once, and the suspicion STAYS: nothing
+    //    has proven the reference again, so the capture must not reopen on elapsed time alone.
     expect(evidence.checkSuspicionTimeout(99500)).toBe(true);
-    expect(evidence.isSuspected()).toBe(false);
+    expect(evidence.checkSuspicionTimeout(99600)).toBe(false);
+    expect(evidence.isSuspected()).toBe(true);
+    expect(evidence.evaluateSpatialShift(99700).status).toBe('suspected');
 
     // 3. Conflicting observations (2 tags match baseline, 1 remains shifted > 100mm) must NOT clear suspicion
     const evidence2 = new TagSpatialIntegrity();
@@ -450,12 +453,12 @@ describe('CONTINUE-AWAY-01: stale witness must not corrupt a fresh triangle', ()
     expect(evidence.rejectedCandidates[0]).toMatchObject({ tagIds: [2, 4, 1], reason: 'stale_witness' });
   });
 
-  it('never turns elapsed time into confirmed corruption', () => {
+  it('never turns elapsed time into confirmed corruption, and never into clearance either', () => {
     const evidence = recorded();
     // a genuinely suspected state that then goes silent for longer than the timeout
     (evidence as unknown as { suspicion: unknown }).suspicion = { startedAtMs: 37393, lastWitnessMs: new Map([[4, 37393], [1, 37393], [2, 23953.7]]), corroborations: 0 };
-    expect(evidence.evaluateSpatialShift(37393 + 5000).status).not.toBe('confirmed');
-    expect(evidence.isSuspected()).toBe(false);
+    expect(evidence.evaluateSpatialShift(37393 + 5000).status).toBe('suspected');
+    expect(evidence.isSuspected()).toBe(true);
   });
 });
 
@@ -498,15 +501,59 @@ describe('201951 original timings after the stale-witness rule', () => {
     expect(evidence.evaluateSpatialShift(99500).status).toBe('none');
   });
 
-  it('a timeout never makes later corrupted geometry acceptable: fresh synchronous witnesses suspect again after an expiry', () => {
+  it('a timeout never reopens the capture: the suspicion stays until the tags themselves clear or confirm it', () => {
     const evidence = new TagSpatialIntegrity();
     const base = [[0.18, 0, 0], [-0.09, 0.15588457, 0], [-0.09, -0.15588457, 0]] as const;
     const rot = (x: number, y: number, z: number, a: number): [number, number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
     for (let f = 1; f <= 3; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: [x, y, z], cameraPosition: [f * 0.1, 0, 0] });
     for (let f = 4; f <= 5; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: rot(x, y, z, 0.3), cameraPosition: [f * 0.1, 0, 0] });
     expect(evidence.evaluateSpatialShift(500).status).toBe('suspected');
-    expect(evidence.evaluateSpatialShift(500 + 5000).status).toBe('expired');            // time alone: expired, not confirmed
+    expect(evidence.evaluateSpatialShift(500 + 5000).status).toBe('suspected');          // time alone: neither confirmed nor cleared
+    expect(evidence.isSuspected()).toBe(true);
     for (let f = 60; f <= 61; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: rot(x, y, z, 0.3), cameraPosition: [f * 0.1, 0, 0] });
     expect(['suspected', 'confirmed']).toContain(evidence.evaluateSpatialShift(6100).status);   // the corrupted frame is still not accepted
+  });
+});
+
+/* Run 2026-12-05_181458: the MAIN tag turned green, then yellow, then the AR session lost tracking with no confirmed tag left to recover on.
+   The tag's world position was still settling during the first seconds (y 0.955 -> 0.792 m while the camera hardly moved). A baseline taken
+   from that settling stretch made the settled position look "displaced" by 18 cm, and the tag was excluded for the rest of the scan. */
+describe('settling tag position must not become a displacement baseline (run 181458)', () => {
+  const settling: ReadonlyArray<readonly [number, [number, number, number], [number, number, number]]> = [
+    [7845, [0.266, 0.806, -0.247], [0.293, 1.139, 0.039]],
+    [10600, [0.148, 0.955, -0.088], [0.172, 1.292, 0.075]],
+    [13000, [0.059, 0.893, -0.122], [0.097, 1.123, 0.062]],
+    [15100, [0.056, 0.867, -0.128], [0.117, 1.126, 0.074]],
+    [17210, [0.059, 0.792, -0.166], [0.072, 1.1, 0.166]],
+    [20155, [0.069, 0.782, -0.168], [-0.084, 1.016, 0.045]],
+    [23500, [0.07, 0.781, -0.17], [-0.08, 0.995, 0.066]],
+    [26100, [0.062, 0.788, -0.171], [0.027, 1.064, 0.05]],
+    [28300, [0.058, 0.79, -0.169], [0.083, 1.067, 0.022]],
+    [30600, [0.059, 0.792, -0.168], [0.093, 1.089, 0.086]],
+  ];
+
+  it('keeps MAIN usable after its position settles (a one-viewpoint burst is not a baseline)', () => {
+    const evidence = new TagSpatialIntegrity();
+    // The detector runs every 330 ms, so three samples of one look agree with each other although the position is still settling.
+    const burst = (startMs: number, position: [number, number, number], camera: [number, number, number]) =>
+      [0, 1, 2].map(i => evidence.observe({ tagId: 0, capturedAtMs: startMs + i * 330, positionScan: [position[0] + i * 0.002, position[1], position[2]], cameraPosition: camera }));
+    const results = [
+      ...burst(10000, [0.148, 0.955, -0.088], [0.172, 1.292, 0.075]),
+      ...burst(13000, [0.059, 0.893, -0.122], [0.097, 1.123, 0.062]),
+      ...settling.slice(4).flatMap(([capturedAtMs, positionScan, cameraPosition]) => [evidence.observe({ tagId: 0, capturedAtMs, positionScan, cameraPosition })]),
+    ];
+    expect(results.filter(d => d !== undefined)).toEqual([]);
+    expect(evidence.isDisplaced(0)).toBe(false);
+    expect(evidence.excludedTagIds()).toEqual([]);
+  });
+
+  it('still flags a tag that really moves after it had settled', () => {
+    const evidence = new TagSpatialIntegrity();
+    let t = 0;
+    for (let i = 0; i < 4; i++) evidence.observe({ tagId: 0, capturedAtMs: (t += 400), positionScan: [0.06 + i * 0.002, 0.79, -0.17], cameraPosition: [i * 0.1, 1.1, 0] });
+    let moved: unknown;
+    for (let i = 0; i < 4; i++) moved ??= evidence.observe({ tagId: 0, capturedAtMs: (t += 400), positionScan: [0.06, 0.79, 0.05 + i * 0.002], cameraPosition: [0.5 - i * 0.1, 1.1, 0.2] });
+    expect(moved).toBeDefined();
+    expect(evidence.isDisplaced(0)).toBe(true);
   });
 });

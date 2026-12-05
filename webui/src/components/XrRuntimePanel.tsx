@@ -546,15 +546,6 @@ export function XrRuntimePanel({
     }
     // Issue #45: a rotation veto on a few millimetres is only credible when the runtime itself saw the pose break.
     if (state.phase === 'running' && (!state.tracking || state.originReset || state.spatialInterruption !== null)) spatialEvidence.current?.noteDiscontinuity?.(performance.now());
-    if (state.phase === 'running' && suspicionStartedMs.current !== null &&
-        performance.now() - suspicionStartedMs.current > 4000 && !spatialRejected.current) {
-      // Issue #45: elapsed time is not evidence. End the isolation; the runtime's own tracking-loss and
-      // reference-reset signals (and fresh corroborating witnesses) are what quarantine a scan.
-      suspicionStartedMs.current = null;
-      spatialEvidence.current?.checkSuspicionTimeout?.(Number.POSITIVE_INFINITY);
-      {runtime.setSpatialSuspicion?.(false);setSuspected(false);}
-      clientDiagnostics.info('XR_SPATIAL_SUSPICION_EXPIRED', { reason: 'timeout_without_corroboration', via: 'runtime_timer' });
-    }
     setRuntimeState(state);
   };
   useEffect(()=>{if(preparedScan===undefined)runtime.attach();tagMountedRef.current=true;bleMountedRef.current=true;const unsubscribe=runtime.subscribe((state)=>receiveRuntimeState.current(runtime,state));let cancelled=false;void probeWebXrCapabilities().then((result)=>{clientDiagnostics.info('XR_CAPABILITIES',result);void clientDiagnostics.flush();if(!cancelled){setCapabilities(result);onCapabilitiesChangeRef.current?.(result);}});return()=>{cancelled=true;tagMountedRef.current=false;bleMountedRef.current=false;tagGeometryEpoch.current+=1;geometryGeneration.current=null;bleIntentRef.current+=1;teardownTagModeForUnmount();const pointer=manualPointer.current;if(pointer?.timer!=null)window.clearTimeout(pointer.timer);manualPointer.current=null;unsubscribe();if(preparedScan===undefined)void runtime.detach();};},[runtime,preparedScan]);
@@ -866,11 +857,9 @@ export function XrRuntimePanel({
           }
         }
         if(detected.detections.length===0){
-          if(spatialEvidence.current?.checkSuspicionTimeout?.(detected.capturedAtMs)){
-            suspicionStartedMs.current=null;
-            {runtime.setSpatialSuspicion?.(false);setSuspected(false);}
-            clientDiagnostics.info('XR_SPATIAL_SUSPICION_EXPIRED',{reason:'timeout_tags_out_of_view',via:'detector_silence'});
-          }
+          // The suspicion stays and the capture stays paused: with the tags out of view nothing can prove the reference again.
+          if(spatialEvidence.current?.checkSuspicionTimeout?.(detected.capturedAtMs))
+            clientDiagnostics.warn('XR_SPATIAL_SUSPICION_UNRESOLVED',{reason:'timeout_tags_out_of_view',action:'stay_paused_until_tags_verify'});
           return true;
         }
         const phase = runtime.getState().phase;
@@ -890,13 +879,9 @@ export function XrRuntimePanel({
         if ((spatialEvidence.current?.rejectedCandidates?.length ?? 0) > 0) {
           clientDiagnostics.info('XR_SPATIAL_CANDIDATE_REJECTED', { generation: request.generation, capturedAtMs: detected.capturedAtMs, candidates: spatialEvidence.current!.rejectedCandidates });
         }
-        if (evaluation?.status === 'expired') {
-          suspicionStartedMs.current = null;
-          {runtime.setSpatialSuspicion?.(false);setSuspected(false);}
-          clientDiagnostics.info('XR_SPATIAL_SUSPICION_EXPIRED', { generation: request.generation, capturedAtMs: detected.capturedAtMs, reason: 'timeout_without_corroboration', via: 'evaluation' });
-          return true;
-        }
         if (evaluation?.status === 'suspected') {
+          if (spatialEvidence.current?.checkSuspicionTimeout?.(detected.capturedAtMs))
+            clientDiagnostics.warn('XR_SPATIAL_SUSPICION_UNRESOLVED', { generation: request.generation, capturedAtMs: detected.capturedAtMs, reason: 'timeout_without_corroboration', action: 'stay_paused_until_tags_verify' });
           suspicionStartedMs.current ??= performance.now();
           {runtime.setSpatialSuspicion?.(true);setSuspected(true);}
           return true;

@@ -189,9 +189,17 @@ describe('CONTINUE-QUARANTINE: Issue #45 spatial admission of recovered checkpoi
     expect(checkpointMergeAdmission(checkpoint)).toEqual({ admitted: false, reason: 'spatial_quarantine', quarantineReason: 'spatial-veto', epoch: 4 });
   });
 
-  it('CONTINUE-QUARANTINE-02: a certified checkpoint and a legacy one without the field stay admitted', () => {
-    expect(checkpointMergeAdmission({ spatial: { state: 'valid', reason: null, epoch: 1, autoMergeEligible: true } })).toEqual({ admitted: true });
-    expect(checkpointMergeAdmission({})).toEqual({ admitted: true });
+  it('CONTINUE-QUARANTINE-02: certified records are admitted; a legacy continue+relock record cannot prove its geometry and is not auto-merged', () => {
+    const lock = { rotation: [0, 0, 0, 1], translation: [0, 0, 0] } as never;
+    expect(checkpointMergeAdmission({ intent: 'continue', relockTransform: lock, spatial: { state: 'valid', reason: null, epoch: 1, autoMergeEligible: true } })).toEqual({ admitted: true });
+    expect(checkpointMergeAdmission({ intent: 'continue', relockTransform: lock, spatial: { state: 'certified_prefix', reason: 'tracking-loss', epoch: 2, autoMergeEligible: true } })).toEqual({ admitted: true });
+    // a quarantined state is never admitted, whatever the eligibility flag says
+    expect(checkpointMergeAdmission({ intent: 'continue', relockTransform: lock, spatial: { state: 'quarantined', reason: 'spatial-veto', epoch: 3, autoMergeEligible: true } }))
+      .toMatchObject({ admitted: false, reason: 'spatial_quarantine' });
+    // legacy: no spatial metadata
+    expect(checkpointMergeAdmission({ intent: 'continue', relockTransform: lock })).toEqual({ admitted: false, reason: 'spatial_unqualified', quarantineReason: null, epoch: null });
+    expect(checkpointMergeAdmission({ intent: 'fresh' })).toEqual({ admitted: true });
+    expect(checkpointMergeAdmission({ intent: 'continue' })).toEqual({ admitted: true });
   });
 
   it('CONTINUE-QUARANTINE-03: a refused checkpoint is shelved once, not found again by the next reload', async () => {

@@ -51,7 +51,7 @@ export interface SpatialVetoEvidence {
   rotation?: RotationWitness;
 }
 
-export type SpatialShiftStatus = 'none' | 'suspected' | 'confirmed' | 'cleared' | 'expired';
+export type SpatialShiftStatus = 'none' | 'suspected' | 'confirmed' | 'cleared';
 
 export interface SpatialShiftEvaluation {
   status: SpatialShiftStatus;
@@ -116,6 +116,8 @@ interface TagTrack {
   lastMs: number;
   samples: { position: Vec3; camera?: Vec3; capturedAtMs: number }[];
   baseline: Centre | null;
+  /** The baseline was seen from two viewpoints. A one-look baseline is provisional and is replaced, not defended (run 181458). */
+  baselineSolid?: boolean;
   centre: Centre | null;
   displaced: boolean;
 }
@@ -129,6 +131,8 @@ export class TagSpatialIntegrity {
     startedAtMs: number;
     lastWitnessMs: Map<number, number>;
     corroborations: number;
+    /** The timeout elapsed once and was reported. The suspicion itself stays: elapsed time neither proves nor clears a shift. */
+    unresolvedReported?: boolean;
   } | null = null;
 
   /** Reset all witness state and baselines (e.g. after verified spatial recovery). */
@@ -169,14 +173,14 @@ export class TagSpatialIntegrity {
   }
 
   /**
-   * Returns true if an active suspicion has timed out without fresh, mutually consistent
-   * clearance (e.g. tags disappeared from view) and clears it. The caller must treat this as
-   * 'not proven', not as corruption: it ends the isolation without quarantining.
+   * True once, when an active suspicion has been open longer than SUSPICION_TIMEOUT_MS without fresh, mutually consistent clearance
+   * (e.g. the tags left the view). The suspicion is NOT cleared: with geometry still unproven, the capture stays paused until the known
+   * tags are seen together again (clearance) or confirm the shift. The caller only reports it.
    */
   checkSuspicionTimeout(atMs: number): boolean {
-    if (this.suspicion === null) return false;
+    if (this.suspicion === null || this.suspicion.unresolvedReported === true) return false;
     if (atMs - this.suspicion.startedAtMs <= SUSPICION_TIMEOUT_MS) return false;
-    this.suspicion = null;
+    this.suspicion.unresolvedReported = true;
     return true;
   }
 
@@ -209,7 +213,21 @@ export class TagSpatialIntegrity {
       position: centre, uncertainty: Math.max(POSITION_UNCERTAINTY_FLOOR_M, sampleRadiusM),
       sampleRadiusM, sampleCount: samples.length, firstCaptureMs: samples[0].capturedAtMs, lastCaptureMs: capturedAtMs,
     };
+    const multiView = (): boolean => {
+      const cameras = track.samples.flatMap(sample => sample.camera !== undefined && distance(sample.position, centre) <= AGREEMENT_M ? [sample.camera] : []);
+      return cameras.some(a => cameras.some(b => distance(a, b) >= TAG_OBSERVATION_MIN_BASELINE_METERS));
+    };
     track.baseline ??= track.centre;
+    if (track.baselineSolid !== true && track.samples.some(sample => sample.camera === undefined)) track.baselineSolid = true;
+    if (track.baselineSolid !== true) {
+      // Three 330 ms samples of one look agree with each other even while the world position is still settling (tag 0 moved 18 cm in the
+      // first 20 s of run 181458). Such a baseline can say nothing about displacement: move it to the newer agreeing look.
+      // Only a settling world moves a position within seconds; a shift that comes later than a look stays valid for is a jump.
+      if (distance(centre, track.baseline.position) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM &&
+          capturedAtMs - track.baseline.lastCaptureMs <= RELOCK_TAG_RECENCY_MS) { track.baseline = track.centre; track.displaced = false; }
+      // Without camera positions a look cannot be judged: keep the baseline (the behaviour before this rule).
+      if (multiView() || track.samples.some(sample => sample.camera === undefined)) track.baselineSolid = true;
+    }
     const baseline = track.baseline.position;
     if (track.displaced && track.samples.length >= RELOCK_MIN_OBSERVATIONS &&
         track.samples.every(sample => distance(sample.position, baseline) <= AGREEMENT_M)) track.displaced = false;
@@ -277,6 +295,8 @@ export class TagSpatialIntegrity {
         if (Math.min(...heights) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
         // Issue #45: a rotation is only credible when its witnesses were seen together. A tag last seen
         // long ago says nothing about where the scan is now, so it can neither prove nor disprove a shift.
+        // (A translation needs no such rule: three displacement vectors that agree within 5 cm and exceed 10 cm corroborate each other,
+        // and the physical 160448 replay is a real translation seen one tag after another.)
         const witnessTimes = triple.map(x => x.time);
         const staleWitness = triple.find(x => atMs - x.time > WITNESS_SYNCHRONY_MS);
         if (staleWitness !== undefined || Math.max(...witnessTimes) - Math.min(...witnessTimes) > WITNESS_SYNCHRONY_MS) {
@@ -340,11 +360,7 @@ export class TagSpatialIntegrity {
           this.suspicion = null;
           return { status: 'cleared', shift: null, evidence: null };
         }
-        if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
-          // Silence is not proof of corruption: expire the suspicion, never confirm it.
-          this.suspicion = null;
-          return { status: 'expired', shift: null, evidence: null };
-        }
+        // Silence is not proof of corruption and not proof of validity: stay suspected, never confirm.
         return { status: 'suspected', shift: null, evidence: null };
       }
       return { status: 'none', shift: null, evidence: null };
@@ -395,11 +411,7 @@ export class TagSpatialIntegrity {
       return { status: 'confirmed', shift, evidence: ev };
     }
 
-    if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
-      // Elapsed time alone is not corroboration; only fresh independent witnesses confirm.
-      this.suspicion = null;
-      return { status: 'expired', shift: null, evidence: null };
-    }
+    // Elapsed time alone is neither corroboration nor clearance: stay suspected until fresh independent witnesses decide.
 
     return { status: 'suspected', shift, evidence: ev };
   }

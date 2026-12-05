@@ -258,3 +258,52 @@ test('CONTINUE-UI-02: tracking loss, verified recovery and the end of the warnin
   await expect(page.locator('[data-spatial-state="confirmed"], [data-spatial-state="suspected"]')).toHaveCount(0);
   await expect.poll(() => logs.join('\n'), { timeout: 20_000 }).toContain('XR_SPATIAL_ADMISSION_RESUMED');
 });
+
+test('CONTINUE-RECOVER-01: Save A -> Continue -> certified B -> tracking loss -> incompatible C -> checkpoint -> page destroyed -> reopened: A+B are restored, C is not', async ({ page, context, api }) => {
+  test.setTimeout(240_000);
+  const logs: string[] = []; currentLogs = logs;
+  api.overrides.set('POST /api/client-log', async route => { logs.push(route.request().postData() ?? ''); await route.fulfill({ status: 204 }); });
+  const { server, snapA } = await startContinue(page, api);
+  let frame = await drive(page, 0, 48, 120);
+  await expect.poll(() => stablePoints(page), { timeout: 15_000 }).toBeGreaterThan(0);
+  frame = await drive(page, frame, 20, 200, i => i * 0.005);          // certified B
+  const certified = await stablePoints(page);
+  await xr(page, x => x.setTracking('lost'));
+  frame = await drive(page, frame, 12, 200, i => 0.1 + i * 0.03);
+  frame = await drive(page, frame, 40, 200, i => 1.5 + i * 0.05);      // C: far from anything verified, after the boundary (tracking stays lost)
+  await expect.poll(() => logs.join('\n'), { timeout: 20_000 }).toContain('XR_SPATIAL_ADMISSION_CLOSED');
+  expect(await stablePoints(page)).toBeLessThanOrEqual(certified + 50);       // nothing after the boundary was admitted
+  // the checkpoint in the store was written under a valid reference and holds only what was admitted before the boundary
+  const record = () => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('geolocator-scan-checkpoints', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const value = await new Promise<Record<string, unknown> | null>(resolve => { const g = db.transaction('checkpoints', 'readonly').objectStore('checkpoints').get('OBJ_0001:S000001'); g.onsuccess = () => resolve((g.result as Record<string, unknown> | undefined) ?? null); });
+    db.close();
+    return value === null ? null : { intent: value.intent, spatial: value.spatial ?? null, stablePoints: value.stablePoints as number };
+  });
+  await expect.poll(async () => (await record())?.stablePoints ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
+  const stored = (await record())!;
+  expect(stored.intent).toBe('continue');
+  expect(['valid', 'certified_prefix']).toContain((stored.spatial as { state: string }).state);
+  expect(stored.stablePoints).toBeLessThanOrEqual(certified + 50);
+  expect(server.saveCalls).toBe(0);
+  await page.close();                                                  // the page is destroyed without Finish
+
+  const page2 = await context.newPage();
+  await page2.route('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm', route => route.fulfill({ contentType: 'text/javascript', body: 'export {};' }));
+  await installJourneyXr(page2, 'alpha-blend', true, undefined, TAG_POSITIONS.map((position, id) => ({ position, size: tagSizeMmForId(id) / 1000 })), (_u, v) => 1.5 + v * 0.6);
+  await page2.goto('/');
+  await expect(page2.locator('.device-dot')).toHaveClass(/online/);
+  await openSavedSessionScan(page2, 'en');
+  await expect.poll(() => server.saveCalls, { timeout: 30_000 }).toBe(1);
+  const saved = decodeScanArtifact(server.serverScanBytes);
+  expect(saved.pointCount).toBeGreaterThan(snapA.pointCount);                                           // A + B
+  expect(countPointsInRegion(saved.positions, saved.pointCount, x => x < -2.0)).toBeGreaterThan(0);    // A is kept
+  expect(countPointsInRegion(saved.positions, saved.pointCount, x => x > 2.0)).toBe(0);                // C is not
+  expect(decodeTagPositions(server.tagsText).nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);      // every device keeps its coordinates
+  server.loadCalls = 0;
+  await page2.reload();
+  await expect(page2.locator('.device-dot')).toHaveClass(/online/);
+  await openSavedSessionScan(page2, 'en');
+  await expect.poll(() => server.loadCalls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
+  await expect(page2.getByRole('button', { name: catalog.en['xr.continue_scan'], exact: true })).toBeEnabled();
+});
