@@ -1043,7 +1043,7 @@ describe('tag-locked Continue (issue #45)',()=>{
     } finally { pose.mockRestore(); }
   });
 
-  it.each(['fresh','continue'] as const)('%s quarantines Finish and ignores a pending tag from the previous spatial epoch', async intent=>{
+  it.each(['fresh','continue'] as const)('%s: an interrupted Finish ignores a pending tag from the previous spatial epoch (Fresh quarantines, Continue keeps the certified prefix)', async intent=>{
     const ready=vi.fn();
     const anchors=vi.fn();
     const register=vi.fn();
@@ -1071,7 +1071,14 @@ describe('tag-locked Continue (issue #45)',()=>{
       await finish(renderer).props.onClick();
       await settleReact();
     });
-    expect(ready.mock.calls).toEqual([[null]]);
+    if(intent==='fresh') expect(ready.mock.calls).toEqual([[null]]);
+    else {
+      // Issue #45: Continue hands over the certified prefix (everything admitted before the interruption) with its relock transform;
+      // the obsolete-epoch tag result above still contributed nothing.
+      expect(ready.mock.calls).toHaveLength(2);
+      expect(ready.mock.lastCall?.[0]).toMatchObject({sampledDepthFrames:4});
+      expect(ready.mock.lastCall?.[1]).toMatchObject({relockTransform:expect.anything()});
+    }
     expect(anchors).not.toHaveBeenCalled();
     expect(register).not.toHaveBeenCalled();
     expect(runtime.getUnverifiedSnapshot).toHaveBeenCalledOnce();

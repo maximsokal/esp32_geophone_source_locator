@@ -51,7 +51,7 @@ export interface SpatialVetoEvidence {
   rotation?: RotationWitness;
 }
 
-export type SpatialShiftStatus = 'none' | 'suspected' | 'confirmed' | 'cleared';
+export type SpatialShiftStatus = 'none' | 'suspected' | 'confirmed' | 'cleared' | 'expired';
 
 export interface SpatialShiftEvaluation {
   status: SpatialShiftStatus;
@@ -170,8 +170,8 @@ export class TagSpatialIntegrity {
 
   /**
    * Returns true if an active suspicion has timed out without fresh, mutually consistent
-   * clearance (e.g. tags disappeared from view), and clears the suspicion so the caller
-   * can quarantine the suspect interval without indefinite suspension.
+   * clearance (e.g. tags disappeared from view) and clears it. The caller must treat this as
+   * 'not proven', not as corruption: it ends the isolation without quarantining.
    */
   checkSuspicionTimeout(atMs: number): boolean {
     if (this.suspicion === null) return false;
@@ -228,9 +228,13 @@ export class TagSpatialIntegrity {
 
   excludedTagIds(): number[] { return [...this.tags.keys()].filter(id => this.isDisplaced(id)).sort(); }
 
+  /** Candidate triples refused by the last commonShift call (bounded); for diagnostics only. */
+  rejectedCandidates: { tagIds: number[]; reason: 'stale_witness'; ageMs: number[]; skewMs: number }[] = [];
+
   commonShift(atMs: number, onVeto?: (shift: { tagId: number; displacement: Vec3 }[], evidence: SpatialVetoEvidence) => void) {
     // Old witnesses can veto a scan, never seed registration. Their last
     // locally corroborated centres must pass the same rigid triangle check.
+    this.rejectedCandidates = [];
     const candidates = [...this.tags].flatMap(([tagId, track]) => track.centre === null || track.baseline === null ||
       track.lastMs > atMs ? [] : [{ tagId, baseline: track.baseline, centre: track.centre, time: track.lastMs,
         displacement: subtract(track.centre.position, track.baseline.position) }]);
@@ -271,6 +275,17 @@ export class TagSpatialIntegrity {
         const heights = triangleHeights();
         if (translates) return report(heights);
         if (Math.min(...heights) * 1000 < RELOCK_MIN_TRIANGLE_HEIGHT_MM) continue;
+        // Issue #45: a rotation is only credible when its witnesses were seen together. A tag last seen
+        // long ago says nothing about where the scan is now, so it can neither prove nor disprove a shift.
+        const witnessTimes = triple.map(x => x.time);
+        const staleWitness = triple.find(x => atMs - x.time > WITNESS_SYNCHRONY_MS);
+        if (staleWitness !== undefined || Math.max(...witnessTimes) - Math.min(...witnessTimes) > WITNESS_SYNCHRONY_MS) {
+          if (this.rejectedCandidates.length < 8) this.rejectedCandidates.push({
+            tagIds: triple.map(x => x.tagId), reason: 'stale_witness', ageMs: triple.map(x => Math.round(atMs - x.time)),
+            skewMs: Math.round(Math.max(...witnessTimes) - Math.min(...witnessTimes)),
+          });
+          continue;
+        }
         const rotation = observableRotation(triple.map(x => x.baseline), triple.map(x => x.centre));
         if (rotation !== null) {
           // Tags that stayed within noise while the camera pose stayed continuous are jitter, not a moved scan.
@@ -326,8 +341,9 @@ export class TagSpatialIntegrity {
           return { status: 'cleared', shift: null, evidence: null };
         }
         if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
+          // Silence is not proof of corruption: expire the suspicion, never confirm it.
           this.suspicion = null;
-          return { status: 'confirmed', shift: [], evidence: null };
+          return { status: 'expired', shift: null, evidence: null };
         }
         return { status: 'suspected', shift: null, evidence: null };
       }
@@ -380,9 +396,9 @@ export class TagSpatialIntegrity {
     }
 
     if (atMs - this.suspicion.startedAtMs > SUSPICION_TIMEOUT_MS) {
+      // Elapsed time alone is not corroboration; only fresh independent witnesses confirm.
       this.suspicion = null;
-      onConfirmed?.(shift, ev);
-      return { status: 'confirmed', shift, evidence: ev };
+      return { status: 'expired', shift: null, evidence: null };
     }
 
     return { status: 'suspected', shift, evidence: ev };

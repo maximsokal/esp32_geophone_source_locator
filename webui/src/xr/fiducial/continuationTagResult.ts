@@ -21,11 +21,13 @@ export function makeTagRegistration(fusion: TagObservationFusion, geometry: Loca
 }
 
 export function resolveContinuationTags(evidence: ContinuationTagEvidence, geometry: LocalizationSessionGeometry | null,
-  transform: RelockTransform, saved: readonly SavedRelockPosition[]) {
+  transform: RelockTransform, saved: readonly SavedRelockPosition[], expectedGeneration?: number | null) {
   const fusion = continuationTagFusion(evidence.fusion,saved,transform);
   return {
     anchors:tagSensorAnchorsFromFusion(fusion),
-    registration:geometry === null || evidence.geometryGeneration === null ? null :
+    // Visual tag evidence is always kept; only the localization registration needs a matching geometry generation.
+    registration:geometry === null || evidence.geometryGeneration === null ||
+      (expectedGeneration !== undefined && expectedGeneration !== evidence.geometryGeneration) ? null :
       makeTagRegistration(fusion,geometry,evidence.geometryGeneration).artifact,
     remoteOnly:geometry?.provenance?.topology_mode === 'remote_only',
   };

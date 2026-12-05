@@ -75,7 +75,7 @@ import {
 } from './xr/scanContinuation';
 import { ContinuationBudgetExceededError, ContinuationCancelledError, ContinuationClient, ContinuationTimeoutError } from './xr/continuationClient';
 import { readContinuationDraft, removeContinuationDraft, saveContinuationDraft, type ContinuationDraft } from './xr/continuationDraft';
-import { readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
+import { checkpointMergeAdmission, readDurableScanCheckpoint, removeDurableScanCheckpointIfMatch, shelveDurableScanCheckpointIfMatch, validateFreshTagEvidence, type DurableCheckpointIdentity } from './xr/scanCheckpointStore';
 import { resolveContinuationTags } from './xr/fiducial/continuationTagResult';
 import { decodeScanArtifact } from './xr/scanArtifact';
 import { ContinuationLedger, continuationGate, type ContinuationOutcome, type RelockSummary } from './xr/continuationOutcome';
@@ -1601,6 +1601,16 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   }, [objectId, sessionId, scanSessionId, continuationDraftKey, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, reloadSessionRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode, scanStoragePhase, computeProfile, locale, onScanSaved]);
 
   const recoveredCheckpointRef = useRef<string | null>(null);
+  const refuseCheckpoint = (checkpoint: { scanId: string; generation: number; savedAtMs: number; intent: string; baseId: string | null },
+    admission: { reason: string; quarantineReason: string | null; epoch: number | null }, stablePoints: number) => {
+    recoveredCheckpointRef.current = durableCheckpointKey;
+    clientDiagnostics.warn('SCAN_CHECKPOINT_MERGE_ADMISSION', { key: durableCheckpointKey, decision: 'refused', reason: admission.reason, quarantineReason: admission.quarantineReason,
+      epoch: admission.epoch, generation: checkpoint.generation, intent: checkpoint.intent, baseId: checkpoint.baseId, stablePoints });
+    // Keep the data, but out of the automatically recovered state: a reload must not re-evaluate it forever.
+    void shelveDurableScanCheckpointIfMatch(durableCheckpointKey!, { scanId: checkpoint.scanId, generation: checkpoint.generation, savedAtMs: checkpoint.savedAtMs }, admission.reason)
+      .then(shelved => clientDiagnostics.info('SCAN_CHECKPOINT_SHELVED', { key: durableCheckpointKey, shelved, reason: admission.reason }))
+      .catch(error => clientDiagnostics.warn('SCAN_CHECKPOINT_SHELVE_FAILED', { key: durableCheckpointKey, error: error instanceof Error ? error.message : String(error) }));
+  };
   useEffect(() => {
     if (durableCheckpointKey === null || xrSessionActive || scanDurabilityRef.current.captureActive ||
         (scanStoragePhase !== 'none' && scanStoragePhase !== 'loaded' && scanStoragePhase !== 'saved') ||
@@ -1611,6 +1621,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       const { checkpoint, snapshot } = recovered;
       if (checkpoint.intent === 'fresh') {
         if (scanStoragePhase !== 'none' || checkpoint.baseId !== null) return;
+        const freshAdmission = checkpointMergeAdmission(checkpoint);
+        if (!freshAdmission.admitted) { refuseCheckpoint(checkpoint, freshAdmission, snapshot.pointCount); return; }
         if (!handleScanIntent('fresh')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
         const recoveryIds = {
@@ -1662,15 +1674,23 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             continuationActive.current) {
           return;
         }
+        const admission = checkpointMergeAdmission(checkpoint);
+        if (!admission.admitted) { refuseCheckpoint(checkpoint, admission, snapshot.pointCount); return; }
         if (!handleScanIntent('continue')) return;
         recoveredCheckpointRef.current = durableCheckpointKey;
-        const evidenceUsable = checkpoint.tagEvidence !== undefined &&
-          checkpoint.tagEvidence.geometryGeneration === geometryGenerationRef.current;
+        clientDiagnostics.info('SCAN_CHECKPOINT_MERGE_ADMISSION', { key: durableCheckpointKey, decision: 'admitted', generation: checkpoint.generation, baseId: checkpoint.baseId, stablePoints: snapshot.pointCount });
+        // Issue #45: the tags were seen by the camera; that evidence does not depend on BLE localization geometry.
+        // Only the localization registration needs a matching generation (enforced in resolveContinuationTags).
+        const evidenceUsable = checkpoint.tagEvidence !== undefined;
+        const registrationGenerationMatches = checkpoint.tagEvidence !== undefined &&
+          checkpoint.tagEvidence.geometryGeneration !== null && checkpoint.tagEvidence.geometryGeneration === geometryGenerationRef.current;
         clientDiagnostics.info(evidenceUsable ? 'SCAN_CHECKPOINT_RECOVERY_ACCEPTED' : 'SCAN_CHECKPOINT_RECOVERY_REJECTED', {
           key: durableCheckpointKey, scope: 'continue_tag_evidence', generation: checkpoint.generation, baseId: checkpoint.baseId,
           tagEvidencePresent: checkpoint.tagEvidence !== undefined,
           tagIds: checkpoint.tagEvidence === undefined ? [] : Object.keys(checkpoint.tagEvidence.fusion.byTagId).map(Number),
-          reason: checkpoint.tagEvidence === undefined ? 'absent' : evidenceUsable ? null : 'geometry_generation_mismatch', geometryKept: true,
+          reason: checkpoint.tagEvidence === undefined ? 'absent' : null, geometryKept: true,
+          localizationRegistration: registrationGenerationMatches ? 'available' : 'unavailable_generation_mismatch',
+          expectedGeometryGeneration: geometryGenerationRef.current, observedGeometryGeneration: checkpoint.tagEvidence?.geometryGeneration ?? null,
         });
         setTagOwner({ baseId: checkpoint.baseId, frame: 'pending' });
         setLiveTagAnchors([]);
@@ -1684,7 +1704,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           ...(checkpoint.tagCorrespondences !== undefined ? { tagCorrespondences: checkpoint.tagCorrespondences } : {}),
           ...(checkpoint.tagEvidence !== undefined ? { tagEvidence: checkpoint.tagEvidence } : {}),
           ...(evidenceUsable ? { resolveTags: (transform: NonNullable<ScanFinishMeta['relockTransform']>, saved: Parameters<NonNullable<ScanFinishMeta['resolveTags']>>[1]) =>
-            resolveContinuationTags(checkpoint.tagEvidence!, localizationGeometry, transform, saved) } : {}),
+            resolveContinuationTags(checkpoint.tagEvidence!, localizationGeometry, transform, saved, geometryGenerationRef.current) } : {}),
         }, undefined, {
           key: durableCheckpointKey,
           scanId: checkpoint.scanId,

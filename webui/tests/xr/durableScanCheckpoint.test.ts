@@ -5,6 +5,8 @@ import {
   removeDurableScanCheckpoint,
   removeDurableScanCheckpointIfMatch,
   saveDurableScanCheckpoint,
+  checkpointMergeAdmission,
+  shelveDurableScanCheckpointIfMatch,
   validateFreshTagEvidence,
   type DurableFreshTagEvidence,
 } from '../../src/xr/scanCheckpointStore';
@@ -169,5 +171,39 @@ describe('P0.3 — durable scan checkpoint store', () => {
       expect(checked.ok).toBe(false);
       if (!checked.ok) expect(checked.reason).toBe(reason);
     });
+  });
+});
+
+describe('CONTINUE-QUARANTINE: Issue #45 spatial admission of recovered checkpoints', () => {
+  beforeEach(() => { installMemoryIndexedDb(); });
+
+  it('CONTINUE-QUARANTINE-01: quarantine state survives the store and refuses auto-merge even with a relockTransform', async () => {
+    const snap = makeValidScanSnapshot();
+    const lock = { rotation: [0, 0, 0, 1], translation: [0, 0, 0] } as never;
+    await saveDurableScanCheckpoint('OBJ_0001:staging', {
+      scanId: 'a', generation: 3, intent: 'continue', baseId: 'a', acceptedFrames: snap.integratedFrames, stablePoints: snap.pointCount, savedAtMs: 1,
+      relockTransform: lock, spatial: { state: 'quarantined', reason: 'spatial-veto', epoch: 4, autoMergeEligible: false },
+    }, snap);
+    const { checkpoint } = (await readDurableScanCheckpoint('OBJ_0001:staging'))!;
+    expect(checkpoint.relockTransform).toBeDefined();
+    expect(checkpointMergeAdmission(checkpoint)).toEqual({ admitted: false, reason: 'spatial_quarantine', quarantineReason: 'spatial-veto', epoch: 4 });
+  });
+
+  it('CONTINUE-QUARANTINE-02: a certified checkpoint and a legacy one without the field stay admitted', () => {
+    expect(checkpointMergeAdmission({ spatial: { state: 'valid', reason: null, epoch: 1, autoMergeEligible: true } })).toEqual({ admitted: true });
+    expect(checkpointMergeAdmission({})).toEqual({ admitted: true });
+  });
+
+  it('CONTINUE-QUARANTINE-03: a refused checkpoint is shelved once, not found again by the next reload', async () => {
+    const snap = makeValidScanSnapshot();
+    await saveDurableScanCheckpoint('OBJ_0001:S000001', { scanId: 'a', generation: 3, intent: 'continue', baseId: 'a',
+      acceptedFrames: snap.integratedFrames, stablePoints: snap.pointCount, savedAtMs: 7,
+      spatial: { state: 'quarantined', reason: 'independent_fragment', epoch: 2, autoMergeEligible: false } }, snap);
+    expect(await shelveDurableScanCheckpointIfMatch('OBJ_0001:S000001', { scanId: 'other', generation: 3, savedAtMs: 7 }, 'x')).toBe(false);
+    expect(await shelveDurableScanCheckpointIfMatch('OBJ_0001:S000001', { scanId: 'a', generation: 3, savedAtMs: 7 }, 'spatial_quarantine')).toBe(true);
+    expect(await readDurableScanCheckpoint('OBJ_0001:S000001')).toBeNull();                      // reload finds nothing to retry
+    const kept = await readDurableScanCheckpoint('OBJ_0001:S000001#shelved');                    // the data is still there
+    expect(kept?.snapshot.pointCount).toBe(snap.pointCount);
+    expect((kept?.checkpoint as unknown as { shelved: { reason: string } }).shelved.reason).toBe('spatial_quarantine');
   });
 });

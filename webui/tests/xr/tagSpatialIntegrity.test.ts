@@ -197,14 +197,15 @@ it('reproduces the exact 201951 spatial-veto on logged G4/G3/G1 witnesses', () =
   evidence.observe({ tagId: 1, capturedAtMs: 94433.5, positionScan: [-0.507, 0.8110, -0.5073] });
   evidence.observe({ tagId: 1, capturedAtMs: 94774.0, positionScan: [-0.506, 0.8110, -0.5073] });
 
+  // Issue #45: witnesses 2.8 s apart are not a simultaneous view of the scan, so they prove nothing.
   const reports: unknown[] = [];
-  const shift = evidence.commonShift(94774.0, (_shift, report) => reports.push(report));
-  expect(shift?.map(({ tagId }) => tagId)).toEqual([4, 3, 1]);
-  expect(reports).toEqual([expect.objectContaining({ kind: 'rotation' })]);
+  expect(evidence.commonShift(94774.0, (_shift, report) => reports.push(report))).toBeNull();
+  expect(reports).toEqual([]);
+  expect(evidence.rejectedCandidates).toEqual([expect.objectContaining({ reason: 'stale_witness' })]);
 });
 
 describe('P0.1 — suspicion, corroboration, and recovery without unjustified veto', () => {
-  it('SPATIAL-ROTATION-01: 201951 asynchronous stale witnesses trigger suspicion only and clear when consistent evidence arrives', () => {
+  it('SPATIAL-ROTATION-01 (synchronous variant): synchronous witnesses trigger suspicion only and clear when consistent evidence arrives', () => {
     const evidence = new TagSpatialIntegrity();
     for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
       evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189 + offset, 0.794968, -0.400253] });
@@ -214,8 +215,8 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
       evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
     }
     for (const [t, g4, g3] of [
-      [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
-      [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+      [93900.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+      [94400.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
     ] as const) {
       evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
       evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
@@ -301,7 +302,7 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
     }
   });
 
-  it('SPATIAL-ROTATION-05: rejects single-witness clearance, handles disappeared tags via timeout, and rejects conflicting observations', () => {
+  it('SPATIAL-ROTATION-05 (synchronous variant): rejects single-witness clearance, expires a silent suspicion without confirming it, and rejects conflicting observations', () => {
     // 1. Single-witness clearance must NOT clear suspicion (only G1 returns to baseline while G4/G3 have not updated)
     const evidence = new TagSpatialIntegrity();
     for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
@@ -312,8 +313,8 @@ describe('P0.1 — suspicion, corroboration, and recovery without unjustified ve
       evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
     }
     for (const [t, g4, g3] of [
-      [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
-      [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+      [93900.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+      [94400.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
     ] as const) {
       evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
       evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
@@ -420,4 +421,92 @@ describe('rotation veto with gaps between tag looks', () => {
   };
   it('does not veto 18 mm when the runtime saw no tracking break', () => { expect(run(false)).toBeNull(); });
   it('vetoes the same 18 mm once the runtime reported a tracking break', () => { expect(run(true)?.map(({ tagId }) => tagId)).toEqual([0, 1, 2]); });
+});
+
+/* Issue #45, run 2026-12-05_152829: aggregated witnesses copied verbatim from XR_SPATIAL_SHIFT_SUSPECTED. */
+describe('CONTINUE-AWAY-01: stale witness must not corrupt a fresh triangle', () => {
+  const witness = (lastMs: number, baseline: Record<string, unknown>, centre: Record<string, unknown>) =>
+    ({ lastMs, samples: [], baseline, centre, displaced: false });
+  const recorded = () => {
+    const evidence = new TagSpatialIntegrity();
+    const tags = (evidence as unknown as { tags: Map<number, unknown> }).tags;
+    tags.set(2, witness(23953.7,
+      { position: [-0.7389975637358032, 0.8239523883065937, 0.009372009356349423], uncertainty: 0.003, sampleRadiusM: 0.0020884550551943716, sampleCount: 3, firstCaptureMs: 18707.9, lastCaptureMs: 19763 },
+      { position: [-0.7409427245869324, 0.8173879076169491, -0.004639409572455795], uncertainty: 0.014112106523284852, sampleRadiusM: 0.014112106523284852, sampleCount: 2, firstCaptureMs: 19763, lastCaptureMs: 23953.7 }));
+    tags.set(4, witness(37393,
+      { position: [-0.7190515919562296, 0.8209166290929191, 0.30758608913500346], uncertainty: 0.004778630202600395, sampleRadiusM: 0.004778630202600395, sampleCount: 3, firstCaptureMs: 21516.3, lastCaptureMs: 22198.1 },
+      { position: [-0.7209371265542552, 0.7864259777535172, 0.29476873254343394], uncertainty: 0.005112399296598443, sampleRadiusM: 0.005112399296598443, sampleCount: 2, firstCaptureMs: 37061.8, lastCaptureMs: 37393 }));
+    tags.set(1, witness(37393,
+      { position: [-0.775123688262294, 0.8144302333654657, 0.20118958730538491], uncertainty: 0.005257117652981014, sampleRadiusM: 0.005257117652981014, sampleCount: 3, firstCaptureMs: 25376.6, lastCaptureMs: 35611.3 },
+      { position: [-0.7797021658544119, 0.8042447999875049, 0.19639535026321217], uncertainty: 0.003, sampleRadiusM: 0.0028889943520455865, sampleCount: 2, firstCaptureMs: 36692, lastCaptureMs: 37393 }));
+    return evidence;
+  };
+
+  it('does not suspect a shift from a 13.4 s old witness and records why', () => {
+    const evidence = recorded();
+    const result = evidence.evaluateSpatialShift(37393);
+    expect(result.status).toBe('none');
+    expect(evidence.isSuspected()).toBe(false);
+    expect(evidence.rejectedCandidates[0]).toMatchObject({ tagIds: [2, 4, 1], reason: 'stale_witness' });
+  });
+
+  it('never turns elapsed time into confirmed corruption', () => {
+    const evidence = recorded();
+    // a genuinely suspected state that then goes silent for longer than the timeout
+    (evidence as unknown as { suspicion: unknown }).suspicion = { startedAtMs: 37393, lastWitnessMs: new Map([[4, 37393], [1, 37393], [2, 23953.7]]), corroborations: 0 };
+    expect(evidence.evaluateSpatialShift(37393 + 5000).status).not.toBe('confirmed');
+    expect(evidence.isSuspected()).toBe(false);
+  });
+});
+
+/* Issue #45: the ORIGINAL 201951 timings, kept verbatim. Witnesses 2.8 s apart were once enough for a rotation hypothesis;
+   they are not simultaneous evidence, so the correct outcome is no hypothesis at all (and certainly no veto). */
+describe('201951 original timings after the stale-witness rule', () => {
+  const original = () => {
+    const evidence = new TagSpatialIntegrity();
+    for (const [offset, t] of [[0, 24572.7], [0.001, 24950], [-0.001, 25363.1]] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [-0.545189 + offset, 0.794968, -0.400253] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [-0.491413 + offset, 0.797394, -0.355094] });
+    }
+    for (const [offset, t] of [[0, 33115.3], [0.001, 35500], [-0.001, 38214.2]] as const) {
+      evidence.observe({ tagId: 1, capturedAtMs: t, positionScan: [-0.494293 + offset, 0.803722, -0.504025] });
+    }
+    for (const [t, g4, g3] of [
+      [90578.3, [-0.533, 0.8058, -0.4063], [-0.476, 0.8074, -0.3599]],
+      [91964.3, [-0.532, 0.8058, -0.4063], [-0.475, 0.8074, -0.3599]],
+    ] as const) {
+      evidence.observe({ tagId: 4, capturedAtMs: t, positionScan: [...g4] });
+      evidence.observe({ tagId: 3, capturedAtMs: t, positionScan: [...g3] });
+    }
+    evidence.observe({ tagId: 1, capturedAtMs: 94433.5, positionScan: [-0.507, 0.8110, -0.5073] });
+    evidence.observe({ tagId: 1, capturedAtMs: 94774.0, positionScan: [-0.506, 0.8110, -0.5073] });
+    return evidence;
+  };
+
+  it('SPATIAL-ROTATION-01-original: no hypothesis, no suspicion, a recorded stale-witness refusal', () => {
+    const evidence = original();
+    expect(evidence.evaluateSpatialShift(94774.0).status).toBe('none');
+    expect(evidence.isSuspected()).toBe(false);
+    expect(evidence.rejectedCandidates).toEqual([expect.objectContaining({ reason: 'stale_witness', skewMs: expect.any(Number) })]);
+    expect(evidence.rejectedCandidates[0].skewMs).toBeGreaterThan(1000);
+  });
+
+  it('SPATIAL-ROTATION-05-original: silence afterwards still cannot produce a confirmed veto', () => {
+    const evidence = original();
+    expect(evidence.evaluateSpatialShift(94774.0).status).toBe('none');
+    expect(evidence.checkSuspicionTimeout(99500)).toBe(false);
+    expect(evidence.evaluateSpatialShift(99500).status).toBe('none');
+  });
+
+  it('a timeout never makes later corrupted geometry acceptable: fresh synchronous witnesses suspect again after an expiry', () => {
+    const evidence = new TagSpatialIntegrity();
+    const base = [[0.18, 0, 0], [-0.09, 0.15588457, 0], [-0.09, -0.15588457, 0]] as const;
+    const rot = (x: number, y: number, z: number, a: number): [number, number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+    for (let f = 1; f <= 3; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: [x, y, z], cameraPosition: [f * 0.1, 0, 0] });
+    for (let f = 4; f <= 5; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: rot(x, y, z, 0.3), cameraPosition: [f * 0.1, 0, 0] });
+    expect(evidence.evaluateSpatialShift(500).status).toBe('suspected');
+    expect(evidence.evaluateSpatialShift(500 + 5000).status).toBe('expired');            // time alone: expired, not confirmed
+    for (let f = 60; f <= 61; f += 1) for (const [id, [x, y, z]] of base.entries()) evidence.observe({ tagId: id, capturedAtMs: f * 100, positionScan: rot(x, y, z, 0.3), cameraPosition: [f * 0.1, 0, 0] });
+    expect(['suspected', 'confirmed']).toContain(evidence.evaluateSpatialShift(6100).status);   // the corrupted frame is still not accepted
+  });
 });

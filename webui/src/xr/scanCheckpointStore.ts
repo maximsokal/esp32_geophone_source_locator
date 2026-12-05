@@ -65,6 +65,24 @@ export function validateFreshTagEvidence(
   return { ok: true, evidence: { ...(value as DurableFreshTagEvidence), anchors } };
 }
 
+export interface DurableSpatialValidity {
+  /** certified_prefix: admission closed at an interruption; everything stored was admitted before it. */
+  state: 'valid' | 'certified_prefix' | 'quarantined';
+  /** Runtime interruption reason when interrupted or quarantined, else null. */
+  reason: string | null;
+  epoch: number | null;
+  /** Quarantined geometry may be shown but never merged into a base scan automatically. */
+  autoMergeEligible: boolean;
+}
+
+/** One admission rule for every recovery path: a relockTransform never makes quarantined geometry mergeable. */
+export function checkpointMergeAdmission(checkpoint: Pick<DurableScanCheckpoint, 'spatial'>):
+  { admitted: true } | { admitted: false; reason: 'spatial_quarantine'; quarantineReason: string | null; epoch: number | null } {
+  const spatial = checkpoint.spatial;
+  if (spatial === undefined || spatial.autoMergeEligible) return { admitted: true };
+  return { admitted: false, reason: 'spatial_quarantine', quarantineReason: spatial.reason, epoch: spatial.epoch };
+}
+
 export interface DurableScanCheckpoint {
   schema: 1;
   scanId: string;
@@ -79,6 +97,8 @@ export interface DurableScanCheckpoint {
   firstDepthLock?: DurableCheckpointMeta['firstDepthLock'];
   tagCorrespondences?: DurableCheckpointMeta['tagCorrespondences'];
   tagEvidence?: DurableCheckpointMeta['tagEvidence'];
+  /** Issue #45: whether the geometry was admitted under a valid spatial reference when this record was written. */
+  spatial?: DurableSpatialValidity;
   /** Fresh intent: the tag anchors of the same capture generation (periodic writer or the Finish transaction). */
   freshTags?: DurableFreshTagEvidence;
   /** Written by the Finish transaction before XR teardown: the geometry is the accepted final snapshot. */
@@ -202,6 +222,41 @@ export async function removeDurableScanCheckpointIfMatch(
       };
       tx.oncomplete = () => resolve(removed);
       tx.onerror = () => reject(tx.error ?? new Error('Failed to remove matching scan checkpoint'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export const SHELVED_SUFFIX = '#shelved';
+
+/**
+ * A checkpoint that must not be restored automatically (quarantined geometry) is moved aside in one transaction:
+ * the data stays available for inspection, but a reload no longer finds it under the recoverable key.
+ */
+export async function shelveDurableScanCheckpointIfMatch(
+  key: string,
+  expected: DurableCheckpointIdentity,
+  reason: string,
+): Promise<boolean> {
+  const db = await openCheckpointDb();
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const getReq = store.get(key);
+      let shelved = false;
+      getReq.onsuccess = () => {
+        const raw = getReq.result as Partial<DurableScanCheckpoint> | undefined;
+        if (raw !== undefined && raw !== null && raw.scanId === expected.scanId && raw.generation === expected.generation &&
+            raw.savedAtMs === expected.savedAtMs) {
+          store.put({ ...raw, shelved: { reason, atMs: Date.now() } }, key + SHELVED_SUFFIX);
+          store.delete(key);
+          shelved = true;
+        }
+      };
+      tx.oncomplete = () => resolve(shelved);
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to shelve scan checkpoint'));
     });
   } finally {
     db.close();

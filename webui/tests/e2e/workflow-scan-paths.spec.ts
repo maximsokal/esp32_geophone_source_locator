@@ -196,7 +196,7 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   const originalUploads = [...device.uploads];
   expect(originalUploads.map(upload => upload.kind)).toContain('occupancy');
   const setOffset = (offset: number) => page.evaluate(m =>
-    (window as unknown as { __journeyXr: { setTrackingOffset: (m: number) => void } }).__journeyXr.setTrackingOffset(m), offset);
+    (window as unknown as { __journeyXr: { setPoseDrift: (m: number) => void } }).__journeyXr.setPoseDrift(m), offset);
   async function rejectShiftedPass(expectedFragments: number) {
     await expect(page.locator('.xr-finish-button')).toBeEnabled();
     await driveFrames(page, 0, 28);
@@ -204,11 +204,17 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
     await driveFrames(page, 28, 1);
     await expect.poll(async () => (await journeyXrState(page)).active).toBe(true);
     await setOffset(0.44);
-    await driveFrames(page, 29, 16);
+    // Three known tags in view would let the runtime re-align automatically (see the recovery tests); this test is
+    // about a shift nobody can verify, so the tags leave the view right after the jump.
+    await driveFrames(page, 29, 6);
+    await page.evaluate(() => (window as unknown as { __journeyXr: { setTagsVisible: (v: boolean) => void } }).__journeyXr.setTagsVisible(false));
+    await driveFrames(page, 35, 10);
     await expect(page.getByRole('alert').filter({ hasText: t['xr.capture.spatial_shift'] })).toBeVisible();
     await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
     await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: false });
-    await expect(page.getByText(t['xr.capture.fragment_saved'], { exact: true })).toHaveCount(expectedFragments);
+    // the fragment is debug evidence for the log folder; the operator is offered no fragment list or download
+    await expect(page.getByText(t['xr.capture.fragment_saved'], { exact: true })).toHaveCount(0);
+    void expectedFragments;
   }
   await page.getByRole('button', { name: t['xr.scan_again'], exact: true }).click();
   await rejectShiftedPass(1);
@@ -221,10 +227,13 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   await page.reload();
   await page.locator('[data-command="SCAN_START"]').click();
   await rejectShiftedPass(2);
-  expect(emptyDevice.uploads).toEqual([]);
+  // Issue #45: with no saved scan to protect, what was scanned before the jump is the operator's result and is kept
+  // ("Stop and save what was scanned"); the data after the jump is not part of it.
+  await expect.poll(() => emptyDevice.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(1);
+  const keptPrefix = decodeScanArtifact(emptyDevice.uploads.find(upload => upload.kind === 'scan')!.bytes);
+  expect(keptPrefix.pointCount).toBeGreaterThan(0);
   expect(emptyDevice.tagDeletes).toBe(0);
-  expect(emptyDevice.commands).not.toContain('SCAN_COMPLETE');
-  await expect(page.locator('.scan-viewport canvas')).toHaveCount(0);
+  await expect.poll(() => emptyDevice.commands).toContain('SCAN_COMPLETE');
 });
 
 /* Issue #45: an interrupted scan's unverified fragment is debug evidence. The operator gets no fragment buttons; the bytes go to the Phone Lab log folder. */
