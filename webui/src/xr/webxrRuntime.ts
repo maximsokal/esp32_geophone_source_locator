@@ -612,6 +612,8 @@ export class WebXrRuntime{
   getManualControlPoints():readonly ManualControlPoint[]{return this.manualPoints.snapshot();}
   getOperatorEdges():readonly OperatorEdge[]{return this.operatorEdges.snapshot();}
   projectProjectPointToNormalized(point:ProjectPoint):NormalizedProjection|null{return this.hasLatestProjection?projectProjectPointToScreen(point,this.latestProjectionMatrix,this.latestWorldFromView):null;}
+  /** The viewer position of the latest rendered frame (WebXR local-floor metres), unlike the throttled state pose; null before the first frame. */
+  getViewPositionXr():readonly[number,number,number]|null{return this.hasLatestProjection?[this.latestWorldFromView[12],this.latestWorldFromView[13],this.latestWorldFromView[14]]:null;}
   getViewRollRadians():number{return this.hasLatestProjection?this.rollTracker.getRollRadians():0;}
 
   addSuggestedManualPoint(position:ProjectPoint):{point:ManualControlPoint;created:boolean;snapped:boolean}|null{

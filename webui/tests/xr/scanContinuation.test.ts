@@ -602,6 +602,7 @@ describe('saved 3D scan continuation', () => {
     expect(result.ok, result.ok ? JSON.stringify({ diagnostics: result.diagnostics, transform: result.extensionToBase }) : result.reason).toBe(false);
     if (!result.ok) {
       expect(result.diagnostics?.rejectionReason).toBe('ambiguous_overlap');
+      expect(result.refusal).toBe('ambiguous_transform');
       expect(result.reason).toContain('more overlap');
       expect(result.reason).toContain('distinctive geometry');
     }
@@ -675,6 +676,7 @@ describe('saved 3D scan continuation', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.diagnostics?.rejectionReason).toBe('seed_overlap_disagreement');
+        expect(result.refusal).toBe('tag_geometry_contradiction');
         expect(result.diagnostics?.seedAgreement?.refinedInliers).toBeGreaterThan((result.diagnostics?.seedAgreement?.seedInliers ?? 0) * 1.15);
         expect(result.reason).toContain('different alignment than the tags');
       }
@@ -685,7 +687,7 @@ describe('saved 3D scan continuation', () => {
       for (let index = 0; index < 144; index += 1) { strip[index * 3] = index * 0.02; strip[index * 3 + 1] = 0.4; strip[index * 3 + 2] = 0.02 * Math.sin(index * 0.4); }
       const result = registerAndMergeScanContinuation(snapshot(strip), snapshot(strip), undefined, { yaw: 0, tx: 0, ty: 0, tz: 0 });
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.diagnostics?.rejectionReason).toBe('insufficient_conditioning');
+      if (!result.ok) { expect(result.diagnostics?.rejectionReason).toBe('insufficient_conditioning'); expect(result.refusal).toBe('overlap_too_small'); }
     });
 
     it('an RMS of 8 cm is not proof of a tag-fixed alignment: the same noisy pair that the unseeded limit (11 cm) would let through is refused when the tags fix the pose', () => {
@@ -701,6 +703,7 @@ describe('saved 3D scan continuation', () => {
         expect(result.diagnostics!.inliers, 'enough matches: the RMS is what refuses it').toBeGreaterThanOrEqual(30);
         expect(result.reason).toContain('alignment rejected');
         expect(result.diagnostics!.failedGates, 'the record names the threshold that refused it').toEqual(['rms']);
+        expect(['residual_too_high', 'incompatible_surfaces']).toContain(result.refusal);
       }
     });
 
@@ -730,6 +733,7 @@ describe('saved 3D scan continuation', () => {
     expect(result.ok, result.ok ? JSON.stringify({ diagnostics: result.diagnostics, transform: result.extensionToBase }) : result.reason).toBe(false);
     if (!result.ok) {
       expect(result.diagnostics?.rejectionReason).toBe('insufficient_conditioning');
+      expect(result.refusal).toBe('overlap_too_small');
       expect(result.diagnostics?.conditioning?.horizontalMinorVarianceMeters2).toBeLessThan(0.0025);
     }
   });
@@ -1606,6 +1610,7 @@ describe('saved 3D scan continuation', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.diagnostics?.rejectionReason).toBe('merged_budget_exceeded');
+      expect(result.refusal, 'its own refusal cause').toBe('merged_too_large');
       expect(result.reason).toContain('merged artifact estimate');
       expect(result.diagnostics?.mergedBudgetEstimate?.estimatedBytes).toBeGreaterThan(MAX_SCAN_ARTIFACT_BYTES);
       expect(result.diagnostics?.mergedBudgetEstimate?.families.tsdfPositions).toBeGreaterThan(0);

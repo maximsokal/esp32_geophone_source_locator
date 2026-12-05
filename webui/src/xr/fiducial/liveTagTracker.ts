@@ -30,6 +30,12 @@ export interface LiveTagState {
   corners2d: Quad2;
   /** Smoothed tag square in the WebXR local-floor frame, order BL, BR, TR, TL. Null until a pose was accepted. */
   cornersWorld: Quad3 | null;
+  /**
+   * Whether `cornersWorld` may be drawn as a position in the world. False while the newest pose contradicts the anchor (outliers not yet agreeing
+   * with each other) and after the viewer's own tracking was lost: the square would then be projected through a world that has moved. A fresh
+   * 2D recognition is shown regardless; trust returns with a pose that agrees with the anchor or that re-anchors it.
+   */
+  worldTrusted: boolean;
   distanceM: number | null;
   lastReprojectionError: number | null;
 }
@@ -54,10 +60,12 @@ export interface LiveTagTrackerOptions {
   /** A new pose farther than this from the anchored square is an outlier until it repeats `reanchorAfter` times. */
   jumpM?: number;
   reanchorAfter?: number;
+  /** A viewer pose step between two consecutive frames beyond this (metres) is a re-basing of the world, not hand motion. */
+  viewerJumpM?: number;
 }
 
 const DEFAULTS: Required<LiveTagTrackerOptions> = {
-  staleMs: 1500, maxReprojectionErrorNorm: 0.02, minDistanceM: 0.08, maxDistanceM: 4, smoothing: 0.4, jumpM: 0.1, reanchorAfter: 3,
+  staleMs: 1500, maxReprojectionErrorNorm: 0.02, minDistanceM: 0.08, maxDistanceM: 4, smoothing: 0.4, jumpM: 0.1, reanchorAfter: 3, viewerJumpM: 0.15,
 };
 
 /** World corners of a tag square (centre + rotation) in tag-plane order BL, BR, TR, TL. R is row-major, columns = tag x/y axes. */
@@ -80,9 +88,14 @@ const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[
 export class LiveTagTracker {
   private readonly options: Required<LiveTagTrackerOptions>;
   private readonly tags = new Map<number, LiveTagState>();
-  private readonly pendingJump = new Map<number, number>();
+  /** Centres of consecutive poses that disagreed with the anchor. A re-anchor needs them to agree with each other, not merely to be many. */
+  private readonly pendingJump = new Map<number, Vec3[]>();
   private confirmed = new Set<number>();
   private excluded: ReadonlySet<number> = new Set();
+  private viewerTracking = true;
+  private viewerPosition: Vec3 | null = null;
+  /** Frames in which the viewer pose jumped (diagnostic). */
+  viewerJumps = 0;
   outliersRejected = 0;
 
   constructor(options: LiveTagTrackerOptions = {}) {
@@ -90,7 +103,7 @@ export class LiveTagTracker {
   }
 
   reset(): void {
-    this.tags.clear(); this.pendingJump.clear(); this.confirmed = new Set(); this.excluded = new Set(); this.outliersRejected = 0;
+    this.tags.clear(); this.pendingJump.clear(); this.confirmed = new Set(); this.excluded = new Set(); this.outliersRejected = 0; this.viewerTracking = true; this.viewerPosition = null; this.viewerJumps = 0;
   }
 
   /** Replace live eligibility without waiting for another sighting. */
@@ -100,6 +113,25 @@ export class LiveTagTracker {
     for (const state of this.tags.values()) {
       this.updateStatus(state);
     }
+  }
+
+  /** The viewer's own pose tracking. When it is lost the world the squares were anchored in cannot be assumed to be still there. */
+  setViewerTracking(tracking: boolean): void {
+    if (this.viewerTracking && !tracking) for (const state of this.tags.values()) state.worldTrusted = false;
+    this.viewerTracking = tracking;
+  }
+
+  /**
+   * The viewer pose of this frame. A hand cannot move the phone this far between two frames, so a larger step is the tracking re-basing the world
+   * (drift correction, relocalisation): every square anchored before it would be projected through a world that is no longer there, and flies away
+   * until the detector has seen the tag again. They are withdrawn at once; trust returns with poses measured in the new world.
+   */
+  setViewerPosition(position: Vec3 | null): void {
+    if (position !== null && this.viewerPosition !== null && distance(position, this.viewerPosition) > this.options.viewerJumpM) {
+      for (const state of this.tags.values()) state.worldTrusted = false;
+      this.viewerJumps += 1;
+    }
+    this.viewerPosition = position;
   }
 
   isSpatiallyExcluded(tagId: number): boolean { return this.excluded.has(tagId); }
@@ -119,7 +151,7 @@ export class LiveTagTracker {
     if (state === undefined) {
       state = {
         tagId, node: tagNodeForId(tagId), status: 'DETECTED_2D', statusBeforeLost: 'DETECTED_2D', spatiallyExcluded: false, lastSeenMs: capturedAtMs, detectionCount: 0, poseCount: 0,
-        corners2d: corners, cornersWorld: null, distanceM: null, lastReprojectionError: null,
+        corners2d: corners, cornersWorld: null, worldTrusted: false, distanceM: null, lastReprojectionError: null,
       };
       this.tags.set(tagId, state);
     }
@@ -142,16 +174,21 @@ export class LiveTagTracker {
   private anchor(state: LiveTagState, next: Quad3): void {
     const previous = state.cornersWorld;
     if (previous === null) {
-      state.cornersWorld = next; state.poseCount += 1; this.pendingJump.delete(state.tagId); return;
+      state.cornersWorld = next; state.worldTrusted = true; state.poseCount += 1; this.pendingJump.delete(state.tagId); return;
     }
-    if (distance(centre(previous), centre(next)) > this.options.jumpM) {
-      const repeats = (this.pendingJump.get(state.tagId) ?? 0) + 1;
-      if (repeats >= this.options.reanchorAfter) { state.cornersWorld = next; state.poseCount += 1; this.pendingJump.delete(state.tagId); return; }
-      this.pendingJump.set(state.tagId, repeats);
+    const nextCentre = centre(next);
+    if (distance(centre(previous), nextCentre) > this.options.jumpM) {
+      /* Poses that disagree with the anchor AND with each other (a world that keeps drifting) never re-anchor: only a cluster does. */
+      const agreeing = (this.pendingJump.get(state.tagId) ?? []).filter((c) => distance(c, nextCentre) <= this.options.jumpM);
+      agreeing.push(nextCentre);
+      state.worldTrusted = false;
       this.outliersRejected += 1;
+      if (agreeing.length >= this.options.reanchorAfter) { state.cornersWorld = next; state.worldTrusted = true; state.poseCount += 1; this.pendingJump.delete(state.tagId); return; }
+      this.pendingJump.set(state.tagId, agreeing);
       return;
     }
     this.pendingJump.delete(state.tagId);
+    state.worldTrusted = true;
     const w = this.options.smoothing;
     state.cornersWorld = previous.map((corner, index) => [0, 1, 2].map((axis) => corner[axis] * (1 - w) + next[index][axis] * w)) as unknown as Quad3;
     state.poseCount += 1;
@@ -162,7 +199,7 @@ export class LiveTagTracker {
     const lost: number[] = [];
     const max2dStaleMs = Math.min(this.options.staleMs, 500);
     for (const state of this.tags.values()) {
-      const limit = state.cornersWorld === null ? max2dStaleMs : this.options.staleMs;
+      const limit = state.cornersWorld === null || !state.worldTrusted ? max2dStaleMs : this.options.staleMs;
       if (state.status !== 'LOST' && nowMs - state.lastSeenMs > limit) { state.status = 'LOST'; lost.push(state.tagId); }
     }
     return lost;
@@ -192,14 +229,17 @@ export function liveTagOverlayQuads(states: readonly LiveTagState[], project: Pr
   const quads: OverlayQuad[] = [];
   for (const state of states) {
     let points: [number, number][] | null = null;
-    if (state.cornersWorld !== null) {
+    let fresh2d = false;
+    if (state.cornersWorld !== null && state.worldTrusted) {
       const projected = state.cornersWorld.map((corner) => project(xrToProject(corner)));
       if (projected.every((p) => p !== null)) points = projected.map((p) => [p!.u, p!.v] as [number, number]);
     } else if (state.status !== 'LOST') {
+      /* No trusted world position (none yet, contradicted, or the viewer lost tracking): the recognition of this moment, as recognised, never a stale 3D square. */
       points = state.corners2d.map(([u, v]) => [u, v] as [number, number]);
+      fresh2d = true;
     }
     if (points === null) continue;
-    const style: OverlayStyle = state.status === 'LOST' ? 'lost' : state.spatiallyExcluded ? 'provisional' : state.status === 'CONFIRMED_3D' ? 'confirmed'
+    const style: OverlayStyle = state.status === 'LOST' ? 'lost' : state.spatiallyExcluded || fresh2d ? 'provisional' : state.status === 'CONFIRMED_3D' ? 'confirmed'
       : state.cornersWorld !== null ? 'anchored' : 'provisional';
     quads.push({ tagId: state.tagId, node: state.node, style, points });
   }

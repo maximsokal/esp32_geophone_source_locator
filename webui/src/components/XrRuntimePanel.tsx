@@ -1081,6 +1081,7 @@ export function XrRuntimePanel({
     result: NonNullable<ReturnType<typeof previewContinuationRegistration>['result']>;
     lock: HeldRelock; points: number; keyframes: number;
   } | null>(null);
+  const lastPreviewGates = useRef<string | null>(null);
   const previewSessionActive = running && continuing && !checkingFinish && !runtimeState.originReset && !runtimeState.spatialInterruption;
   const previewEnabled = previewSessionActive && heldRelock;
   useEffect(() => {
@@ -1181,6 +1182,17 @@ export function XrRuntimePanel({
         clientDiagnostics.info('XR_CONTINUATION_PREVIEW',{pressure,maxPoints,cold,baseSamplingMs,snapshotRequestMs,snapshotDeliveryMs,
           preparationMs,descriptorMs,correspondenceMs,workMs,resultDeliveryMs:Math.max(0,performance.timeOrigin+lastChecked-finishedAt),
           elapsedMs:lastChecked-started,ready:result?.ready ?? false});
+        /* A change of the preview's state is explained once, with the gates that are missed (at most one record per 4 s preview, only on a change). */
+        if (result !== null) {
+          const blockers = result.blockers ?? [];
+          const gates = blockers.map(blocker => blocker.gate).join('+');
+          if (gates !== lastPreviewGates.current) {
+            clientDiagnostics.info('XR_CONTINUATION_PREVIEW_STATE',{ready:result.ready,previousReady:lastPreviewGates.current === null ? null : lastPreviewGates.current === '',
+              blockers:blockers.map(({gate,value,limit}) => ({gate,value:Math.round(value*1e4)/1e4,limit:Math.round(limit*1e4)/1e4})),
+              inliers:result.inliers,overlapPercent:Math.round(result.overlapRatio*100),rmsMm:Math.round(result.rmsMeters*1000),keyframes:sampledAt.keyframeCount});
+            lastPreviewGates.current = gates;
+          }
+        }
         setCloudPreview(result === null ? null : { result, lock, points:sampledAt.pointCount, keyframes:sampledAt.keyframeCount });
       } catch { skipped('sample_or_worker_error'); }
       finally { lease?.release(); pending = false; }

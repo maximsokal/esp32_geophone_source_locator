@@ -309,6 +309,8 @@ test('CONTINUE-RECOVER-01: Save A -> Continue -> certified B -> tracking loss ->
   const pointsOfB = (() => { let n = 0; for (let i = 0; i < saved.pointCount; i += 1) { const x = saved.positions[i * 3]!, y = saved.positions[i * 3 + 1]!; if (y > 1.9 && x > -2.0 && x < 2.0) n += 1; } return n; })();
   expect(pointsOfB).toBeGreaterThan(0);
   // all five devices keep their exact saved coordinates, and the tag file belongs to the artifact that was written with it
+  /* The tag file is written after the scan file (two requests): wait for the pair to be complete instead of sampling between them. */
+  await expect.poll(() => decodeTagPositions(server.tagsText).scan_frame_id, { timeout: 10_000 }).toBe(server.serverFrameId);
   const restoredTags = decodeTagPositions(server.tagsText);
   expect(restoredTags.nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);
   for (const node of restoredTags.nodes) {

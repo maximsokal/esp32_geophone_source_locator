@@ -1356,13 +1356,14 @@ describe('tag-locked Continue (issue #45)',()=>{
       expect(finish(renderer).props.disabled).toBe(false);
       const reply = (ready:boolean) => act(async()=>{
         previewWorker.onmessage?.({data:{type:'result',workMs:4,preparationMs:1,descriptorMs:0,correspondenceMs:3,
-          snapshotDeliveryMs:1,finishedAt:performance.timeOrigin+now,result:{ready,inliers:100,overlapRatio:0.15,rmsMeters:ready?0.055:0.086}}});
+          snapshotDeliveryMs:1,finishedAt:performance.timeOrigin+now,result:{ready,inliers:100,overlapRatio:0.15,rmsMeters:ready?0.055:0.086,blockers:ready?[]:[{gate:'rms',value:0.086,limit:0.07}]}}});
         await settleReact();
       });
       await reply(false);
       expect(renderer.root.findByProps({'data-merge-preview':'weak'})).toBeDefined();
       expect(finish(renderer).props['data-finish']).toBe('check-merge');
       expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW',expect.objectContaining({pressure,workMs:4}));
+      expect(diagnostics).toHaveBeenCalledWith('XR_CONTINUATION_PREVIEW_STATE',expect.objectContaining({ready:false,previousReady:null,blockers:[expect.objectContaining({gate:'rms'})]}));
       if (pressure==='high') {
         await tick();
         expect(previewWorkers).toHaveLength(1);

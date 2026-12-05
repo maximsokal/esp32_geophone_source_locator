@@ -110,6 +110,8 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
     let lastRoll = 0;
     let lastRevolutions = 0;
     let lastTracking = true;
+    let lastTrustKey = '|0';
+    let lastTrustLogMs = Number.NEGATIVE_INFINITY;
     const sampleRotation = (now: number, rollDeg: number, visibleTagIds: readonly number[]): void => {
       /* Diagnostics must never break the HUD: a runtime without a readable state simply produces no sample. */
       const state = runtime.getState?.();
@@ -136,6 +138,16 @@ export function LiveTagOverlay({ runtime, tracker, active, evidence, suggestedTa
       raf = requestAnimationFrame(frame);
       if (now - lastDraw < 33) return;
       lastDraw = now;
+      const viewer = runtime.getState?.();
+      tracker.setViewerTracking(viewer?.tracking ?? true);
+      tracker.setViewerPosition(runtime.getViewPositionXr?.() ?? null);
+      /* Bounded HUD diagnostics (issue #45): one line per change of which tags are drawn from the world, at most one per second; never per frame. */
+      const untrusted = tracker.states().filter((state) => state.cornersWorld !== null && !state.worldTrusted).map((state) => state.tagId);
+      const trustKey = `${untrusted.join(',')}|${tracker.viewerJumps}`;
+      if (trustKey !== lastTrustKey && now - lastTrustLogMs >= 1000) {
+        lastTrustKey = trustKey; lastTrustLogMs = now;
+        clientDiagnostics.info('XR_HUD_WORLD_TRUST', { worldUntrustedTagIds: untrusted, outliersRejected: tracker.outliersRejected, viewerJumps: tracker.viewerJumps, tracking: viewer?.tracking ?? null });
+      }
       const next = liveTagOverlayQuads(tracker.states(), (point) => runtime.projectProjectPointToNormalized(point));
       const nextRollDeg = ((runtime.getViewRollRadians?.() ?? 0) * 180) / Math.PI;
       sampleRotation(now, nextRollDeg, next.map((q) => q.tagId));

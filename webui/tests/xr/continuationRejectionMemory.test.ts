@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CONTINUATION_REGISTRATION_VERSION, continuationInputsFingerprint, forgetContinuationRejection, rememberContinuationRejection, rememberedContinuationRejection,
+  CONTINUATION_REGISTRATION_VERSION, type ContinuationInputs, continuationInputsFingerprint, forgetContinuationRejection, rememberContinuationRejection, rememberedContinuationRejection,
 } from '../../src/xr/continuationRejectionMemory';
 
 /* DRAFT-RETRY (issue #45, run 212551): the recovery of a refused Continue draft must not merge identical inputs again. */
@@ -36,6 +36,20 @@ describe('DRAFT-RETRY-02: anything that can change the answer allows a new attem
   ])('retries with %s', (_name, changed) => {
     rememberContinuationRejection(KEY, inputs, 'registration_rejected', 'x');
     expect(rememberedContinuationRejection(KEY, changed)).toBeNull();
+  });
+
+  it('retries with a different cloud, tag correspondences or depth lock even when pointCount, acceptedFrames and seed are identical', () => {
+    const cloud = (shift: number) => Float32Array.from({ length: 3 * 2003 }, (_, i) => Math.sin(i * 0.37) + (i === 1500 ? shift : 0));
+    const withContent = (content: ContinuationInputs['content']): ContinuationInputs => ({ ...inputs, content });
+    const base = { positions: cloud(0), normals: cloud(0), tentativePositions: cloud(0), tagCorrespondences: [{ tagId: 1, base: [0, 0, 0], extension: [0.1, 0, 0] }] };
+    rememberContinuationRejection(KEY, withContent(base) as typeof inputs, 'registration_rejected', 'x');
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, positions: cloud(0) }))).not.toBeNull();   // equal content, new arrays
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, positions: cloud(0.02) }))).toBeNull();
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, normals: cloud(0.02) }))).toBeNull();
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, tentativePositions: cloud(0.02) }))).toBeNull();
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, tagCorrespondences: [{ tagId: 1, base: [0, 0, 0], extension: [0.1, 0.01, 0] }] }))).toBeNull();
+    expect(rememberedContinuationRejection(KEY, withContent({ ...base, firstDepthLock: { rms: 0.01 } }))).toBeNull();
+    expect(rememberedContinuationRejection(KEY, inputs)).toBeNull();   // no content at all is not the refused draft either
   });
 
   it('retries after the registration algorithm changed (an old record with another version is ignored)', () => {

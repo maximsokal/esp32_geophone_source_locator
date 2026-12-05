@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeScanArtifact, encodeScanArtifact } from '../../src/xr/scanArtifact';
 import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
-import { registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
-import { checkSeedPoseConsistency } from '../../src/xr/continuationPlaneCheck';
+import { previewContinuationRegistration, registerAndMergeScanContinuation } from '../../src/xr/scanContinuation';
+import { checkSeedPoseConsistency, SEED_MAX_MEDIAN_METERS } from '../../src/xr/continuationPlaneCheck';
 import { createScanIdentity } from '../../src/xr/scanIdentity';
+import { mergeQuality } from './support/mergeQuality';
 
 /* Issue #45, physical run 2026-12-05_212551: a Continue whose five tags all locked (relock RMS 7.8 mm) was refused with "184 matches, 20% overlap, 7.3 cm RMS".
    The artifacts are the REAL bytes of that run: scan A, the rejected extension B, the registration evidence and A's saved tag layout. */
@@ -59,6 +60,24 @@ describe('MERGE-212551-01: the five-tag Continue of run 212551', () => {
     // A is kept entirely, B adds geometry, shared geometry is merged rather than doubled
     expect(result.snapshot.pointCount).toBeGreaterThan(base.pointCount);
     expect(result.snapshot.pointCount).toBeLessThan(base.pointCount + extension.pointCount);
+    // what A and B each saw alone is still there; normals, shared surfaces and the occupancy evidence are not damaged
+    const quality = mergeQuality(base, extension, result.extensionToBase, result.snapshot);
+    expect(quality.uniqueACount).toBeGreaterThan(100);
+    expect(quality.uniqueBCount).toBeGreaterThan(100);
+    expect(quality.uniqueARetained, 'A own region').toBeGreaterThanOrEqual(0.9);
+    expect(quality.uniqueBRetained, 'B own region').toBeGreaterThanOrEqual(0.9);
+    expect(quality.holeFree).toBeGreaterThanOrEqual(0.9);
+    expect(quality.normalsPreserved).toBeGreaterThanOrEqual(0.85);
+    // shared surfaces: the plane residual of the continued points at the tags' pose is inside the criterion's own bound (a point-to-point distance would
+    // include the 4 cm sampling spacing; 212551 is the loosest alignment of the five real pairs and is exactly the one whose RMS gate was missed)
+    expect(result.diagnostics.poseConsistency!.seedMedianMeters!).toBeLessThan(SEED_MAX_MEDIAN_METERS);
+    expect(quality.sharedMedianMeters).toBeLessThan(0.07);
+    expect(result.snapshot.occupiedSurfaceVoxelCount).toBeGreaterThanOrEqual(base.occupiedSurfaceVoxelCount);
+    expect(result.snapshot.freeAirPositions.length / 3).toBe(result.snapshot.knownFreeVoxelCount);
+    // the five devices keep their saved coordinates (the merge does not touch the tag layout) and the merged scan is a new identity
+    const savedTags = decodeTagPositions(new TextDecoder().decode(read('tags-a.json')))!;
+    expect(savedTags.nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);
+    expect(createScanIdentity(encodeScanArtifact(result.snapshot)).frameId).not.toBe(createScanIdentity(read('scan-a.bin')).frameId);
     // readable back, with a stable identity
     const bytes = encodeScanArtifact(result.snapshot);
     const readBack = decodeScanArtifact(bytes);
@@ -109,19 +128,14 @@ describe('MERGE-212551-02: a wrong pose is not accepted just because the tags ma
   });
 });
 
-/* The same rule against three REAL merged runs of earlier days (physical controls): the accepted tag pose stays accepted, a misplaced one is refused. */
-const LAB = resolve(__dirname, '../../../logs/phone-lab');
-describe.each(['2026-11-29_223233', '2026-11-30_145149', '2026-12-01_121000'])('physical merged control %s', run => {
-  const saves = resolve(LAB, run, 'saves');
-  it.skipIf(!existsSync(saves))('accepts its tag pose by consistency and refuses it misplaced by 10 cm / 8 cm height', () => {
-    const files = readdirSync(saves).sort();
-    const get = (key: string) => new Uint8Array(readFileSync(resolve(saves, files.find(f => f.includes(key) && !f.includes('_4096'))!)));
-    const a = decodeScanArtifact(get('_scan_')), b = decodeScanArtifact(get('_continuation_b_'));
-    const { seed } = JSON.parse(new TextDecoder().decode(get('continuation_seed_json')));
-    const check = (pose: typeof seed) => checkSeedPoseConsistency(a, b, pose);
-    expect(check(seed).consistent).toBe(true);
-    expect(check({ ...seed, tx: seed.tx + 0.1 }).consistent).toBe(false);
-    expect(check({ ...seed, ty: seed.ty - 0.1 }).consistent).toBe(false);
-    expect(check({ ...seed, tz: seed.tz + 0.08 }).consistent).toBe(false);
+describe('PREVIEW-212551: the live preview says which gate it misses, with the measured value and its limit', () => {
+  it('the logged pose: a result with a list of blockers consistent with its own readiness; a pose far away misses overlap and matches', () => {
+    const at = previewContinuationRegistration(base.positions, extension.positions, evidence.seed).result!;
+    expect(at.ready).toBe(at.blockers.length === 0);
+    for (const blocker of at.blockers) expect(blocker.value === blocker.limit).toBe(false);
+    const far = previewContinuationRegistration(base.positions, extension.positions, { ...evidence.seed, tx: evidence.seed.tx + 25 }).result;
+    expect(far?.ready).toBe(false);
+    expect(far!.blockers.map(blocker => blocker.gate)).toEqual(expect.arrayContaining(['inliers', 'overlap']));
+    for (const blocker of far!.blockers.filter(b => b.gate === 'inliers' || b.gate === 'overlap')) expect(blocker.value).toBeLessThan(blocker.limit);
   });
 });

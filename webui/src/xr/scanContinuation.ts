@@ -100,7 +100,12 @@ export interface RigidTransform {
 
 export type ScanContinuationResult =
   | { ok: true; snapshot: ScanPointCloudSnapshot; diagnostics: ScanContinuationDiagnostics; extensionToBase: RigidTransform }
-  | { ok: false; reason: string; diagnostics: ScanContinuationDiagnostics | null };
+  | { ok: false; reason: string; diagnostics: ScanContinuationDiagnostics | null; refusal?: ContinuationRefusal };
+
+/** Why a merge was refused, as one separate, user-visible cause (issue #45). Each has its own EN+UK text `scan.continuation.refusal.<code>`. */
+export type ContinuationRefusal =
+  | 'overlap_too_small' | 'too_few_matches' | 'residual_too_high' | 'ambiguous_transform'
+  | 'incompatible_surfaces' | 'tag_geometry_contradiction' | 'merged_too_large';
 
 export type ScanContinuationPhase = 'registration' | 'stable' | 'occupancy' | 'tsdf';
 
@@ -820,6 +825,9 @@ function seededOverlapAccepted(diagnostics: ScanContinuationDiagnostics): boolea
     diagnostics.overlapRatio >= SEEDED_MIN_OVERLAP && diagnostics.rmsMeters <= SEEDED_MAX_RMS_METERS;
 }
 
+/** A gate the live preview misses: its measured value and its limit. */
+export interface PreviewBlocker { gate: 'inliers' | 'overlap' | 'rms' | 'horizontal_baseline' | 'horizontal_spread' | 'condition_ratio'; value: number; limit: number }
+
 export function previewContinuationRegistration(base: Float32Array, extension: Float32Array, seed: RigidTransform) {
   const started = performance.now();
   const basePoints = sampleRegistrationVoxels(base);
@@ -835,11 +843,16 @@ export function previewContinuationRegistration(base: Float32Array, extension: F
   const { matches, overlapRatio, rmsMeters } = scoreTransform(extensionPoints, hash, seed, denominator, undefined, undefined);
   const conditioning = horizontalConditioning(matches);
   const inliers = matches.length;
-  const ready = inliers >= SEEDED_MIN_INLIERS && overlapRatio >= SEEDED_MIN_OVERLAP && rmsMeters <= SEEDED_MAX_RMS_METERS &&
-    conditioning.horizontalBaselineMeters >= SEEDED_MIN_HORIZONTAL_BASELINE_METERS &&
-    conditioning.horizontalMinorVarianceMeters2 >= SEEDED_MIN_HORIZONTAL_MINOR_VARIANCE_METERS2 &&
-    conditioning.horizontalConditionRatio >= SEEDED_MIN_HORIZONTAL_CONDITION_RATIO;
-  return { result: { ready, inliers, overlapRatio, rmsMeters }, preparationMs, descriptorMs, correspondenceMs: performance.now() - prepared };
+  /* Why the preview is not ready, one entry per gate that is missed, with the measured value and the limit: the HUD and the log explain a flip from ready. */
+  const blockers: PreviewBlocker[] = [];
+  if (inliers < SEEDED_MIN_INLIERS) blockers.push({ gate: 'inliers', value: inliers, limit: SEEDED_MIN_INLIERS });
+  if (overlapRatio < SEEDED_MIN_OVERLAP) blockers.push({ gate: 'overlap', value: overlapRatio, limit: SEEDED_MIN_OVERLAP });
+  if (rmsMeters > SEEDED_MAX_RMS_METERS) blockers.push({ gate: 'rms', value: rmsMeters, limit: SEEDED_MAX_RMS_METERS });
+  if (conditioning.horizontalBaselineMeters < SEEDED_MIN_HORIZONTAL_BASELINE_METERS) blockers.push({ gate: 'horizontal_baseline', value: conditioning.horizontalBaselineMeters, limit: SEEDED_MIN_HORIZONTAL_BASELINE_METERS });
+  if (conditioning.horizontalMinorVarianceMeters2 < SEEDED_MIN_HORIZONTAL_MINOR_VARIANCE_METERS2) blockers.push({ gate: 'horizontal_spread', value: conditioning.horizontalMinorVarianceMeters2, limit: SEEDED_MIN_HORIZONTAL_MINOR_VARIANCE_METERS2 });
+  if (conditioning.horizontalConditionRatio < SEEDED_MIN_HORIZONTAL_CONDITION_RATIO) blockers.push({ gate: 'condition_ratio', value: conditioning.horizontalConditionRatio, limit: SEEDED_MIN_HORIZONTAL_CONDITION_RATIO });
+  const ready = blockers.length === 0;
+  return { result: { ready, inliers, overlapRatio, rmsMeters, blockers }, preparationMs, descriptorMs, correspondenceMs: performance.now() - prepared };
 }
 
 /**
@@ -1741,28 +1754,28 @@ export function registerAndMergeScanContinuation(
   const seeded = seed !== undefined && seed !== null;
   const registration = seeded ? registerSeeded(base, extension, seed, tagCorrespondences) : registerExtension(base, extension);
   if (registration === null) {
-    return { ok: false, reason: 'Could not align the continuation. Start by scanning an overlapping part of the saved scene.', diagnostics: null };
+    return { ok: false, reason: 'Could not align the continuation. Start by scanning an overlapping part of the saved scene.', diagnostics: null, refusal: 'too_few_matches' };
   }
   const diagnostics = registration.diagnostics;
   if (diagnostics.rejectionReason === 'ambiguous_overlap') {
     return {
       ok: false,
       reason: 'Continuation alignment is ambiguous. Scan more overlap and add distinctive geometry before continuing; old saved scan was kept.',
-      diagnostics,
+      diagnostics, refusal: 'ambiguous_transform',
     };
   }
   if (diagnostics.rejectionReason === 'insufficient_conditioning') {
     return {
       ok: false,
       reason: 'Continuation overlap has too little horizontal spread to establish a stable alignment. Scan more overlap with distinctive geometry; old saved scan was kept.',
-      diagnostics,
+      diagnostics, refusal: 'overlap_too_small',
     };
   }
   if (diagnostics.rejectionReason === 'seed_overlap_disagreement') {
     return {
       ok: false,
       reason: 'The overlap of the two scans points to a different alignment than the tags do (parallel or repeating surfaces, a moved tag, or a changed scene). Nothing was merged; old saved scan was kept.',
-      diagnostics,
+      diagnostics, refusal: 'tag_geometry_contradiction',
     };
   }
   const failedGates: Array<'inliers' | 'overlap' | 'rms'> = [];
@@ -1784,7 +1797,7 @@ export function registerAndMergeScanContinuation(
       return {
         ok: false,
         reason: 'The saved surfaces fit clearly better at a neighbouring position than at the position given by the tags (a moved tag, repeating surfaces or a drifted scan). Nothing was merged; old saved scan was kept.',
-        diagnostics: { ...diagnostics, failedGates },
+        diagnostics: { ...diagnostics, failedGates }, refusal: 'tag_geometry_contradiction',
       };
     }
     if (failedGates.length === 1 && poseConsistency.consistent) { failedGates.length = 0; diagnostics.rmsGate = 'passed_by_seed_consistency'; }
@@ -1794,12 +1807,16 @@ export function registerAndMergeScanContinuation(
     const consistency = diagnostics.poseConsistency;
     const why = !rmsOnly ? 'Scan more overlap'
       : consistency?.reason === 'neighbour_pose_fits_better' ? 'The saved surfaces fit better at a neighbouring position than at the position given by the tags (a moved tag, repeating surfaces or a drifted scan)'
+      : consistency?.reason === 'ambiguous_repetition' ? 'The surfaces repeat (parallel or evenly spaced), so the position given by the tags is not the only one that fits; scan distinctive geometry'
       : consistency?.reason === 'residual_too_large' ? 'The surfaces of the two scans do not coincide at the position given by the tags; scan the shared surfaces again'
       : 'The surfaces of the two scans match too loosely; scan the shared surfaces again';
     return {
       ok: false,
       reason: `Continuation alignment rejected: ${diagnostics.inliers} matches, ${Math.round(diagnostics.overlapRatio * 100)}% overlap, ${(diagnostics.rmsMeters * 100).toFixed(1)} cm RMS. ${why}; old saved scan was kept.`,
       diagnostics: { ...diagnostics, failedGates },
+      refusal: failedGates.includes('overlap') ? 'overlap_too_small' : failedGates.includes('inliers') ? 'too_few_matches'
+        : consistency?.reason === 'ambiguous_repetition' ? 'ambiguous_transform'
+        : consistency?.reason === 'residual_too_large' ? 'incompatible_surfaces' : 'residual_too_high',
     };
   }
 
@@ -1823,7 +1840,7 @@ export function registerAndMergeScanContinuation(
     return {
       ok: false,
       reason: `Cannot safely continue: conservative merged artifact estimate ${budgetEstimate.estimatedBytes} bytes exceeds the ${budgetEstimate.limitBytes}-byte limit (arrays ${budgetEstimate.arrayBytes} bytes; header reserve ${budgetEstimate.headerReserveBytes} bytes). Old saved scan was kept.`,
-      diagnostics,
+      diagnostics, refusal: 'merged_too_large',
     };
   }
 

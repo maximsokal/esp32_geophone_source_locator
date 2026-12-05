@@ -541,7 +541,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     if (incoming !== null && durableCheckpointKey !== null) {
       /* A deterministic refusal of these exact inputs is remembered, so the draft is not merged again by the checkpoint recovery (run 212551). */
       if (outcome.state === 'rejected' && (outcome.code === 'registration_rejected' || outcome.code === 'transform_shift')) {
-        rememberContinuationRejection(durableCheckpointKey, { baseId: incoming.baseScanId, seed: incoming.seed, pointCount: incoming.snapshot.pointCount, acceptedFrames: incoming.snapshot.sampledDepthFrames },
+        rememberContinuationRejection(durableCheckpointKey, { baseId: incoming.baseScanId, seed: incoming.seed, pointCount: incoming.snapshot.pointCount, acceptedFrames: incoming.snapshot.sampledDepthFrames,
+            content: { positions: incoming.snapshot.positions, normals: incoming.snapshot.normals, tentativePositions: incoming.snapshot.tentativePositions,
+              tagCorrespondences: incoming.tagCorrespondences, firstDepthLock: incoming.firstDepthLock } },
           outcome.code, String(outcome.params?.reason ?? outcome.params?.detail ?? outcome.code));
       } else if (outcome.state === 'success') forgetContinuationRejection(durableCheckpointKey);
     }
@@ -1282,7 +1284,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             }
           }
           setScanStoragePhase(previousPhase);
-          setScanStorageError(TranslatedError.fromKey('scan.error.continue_not_saved', { reason: merged.reason }));
+          /* The cause is shown as its own, localised sentence; the English `reason` stays in the log. */
+          const shownReason = merged.refusal === undefined ? merged.reason : translate(localeRef.current, `scan.continuation.refusal.${merged.refusal}`);
+          setScanStorageError(TranslatedError.fromKey('scan.error.continue_not_saved', { reason: shownReason }));
           clientDiagnostics.warn('SCAN_CONTINUATION_REJECTED', {
             objectId,
             /* what decided it comes first: should a record ever lose its tail, these stay */
@@ -1293,9 +1297,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             nearbyAttempt: merged.diagnostics?.nearbyAttempt ?? null,
             reason: merged.reason,
             diagnostics: merged.diagnostics === null ? null : { ...merged.diagnostics, nearbyAttempt: undefined },
+            refusal: merged.refusal ?? null,
           });
 
-          settleContinuation(token, { state: 'rejected', code: 'registration_rejected', messageKey: 'scan.error.continue_not_saved', params: { reason: merged.reason } }, merged.diagnostics);
+          settleContinuation(token, { state: 'rejected', code: 'registration_rejected', messageKey: 'scan.error.continue_not_saved', params: { reason: shownReason } }, merged.diagnostics);
           scanIntent.current = 'fresh';
           /* Keep the durable base and its registration available for another Continue attempt. */
           rejectedContinuation.current = true;
@@ -1682,7 +1687,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         if (!admission.admitted) { refuseCheckpoint(checkpoint, admission, snapshot.pointCount); return; }
         /* The same draft, saved scan and seed were already refused by this registration algorithm: merging again can only repeat the refusal (run 212551).
            The draft stays in the store untouched; it is tried again when the algorithm, the saved scan, the seed or the draft changes. */
-        const alreadyRefused = rememberedContinuationRejection(durableCheckpointKey, { baseId: checkpoint.baseId, seed: checkpoint.relockTransform, pointCount: snapshot.pointCount, acceptedFrames: snapshot.sampledDepthFrames });
+        const alreadyRefused = rememberedContinuationRejection(durableCheckpointKey, { baseId: checkpoint.baseId, seed: checkpoint.relockTransform, pointCount: snapshot.pointCount, acceptedFrames: snapshot.sampledDepthFrames,
+          content: { positions: snapshot.positions, normals: snapshot.normals, tentativePositions: snapshot.tentativePositions,
+            tagCorrespondences: checkpoint.tagCorrespondences, firstDepthLock: checkpoint.firstDepthLock } });
         if (alreadyRefused !== null) {
           recoveredCheckpointRef.current = durableCheckpointKey;
           clientDiagnostics.info('SCAN_CHECKPOINT_RECOVERY_SKIPPED', { key: durableCheckpointKey, reason: 'same_inputs_already_rejected', code: alreadyRefused.code,
@@ -1749,6 +1756,18 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     }
     try {
       const snapshot = decodeScanArtifact(record.draft.bytes);
+      /* A refusal of exactly these inputs by an unchanged algorithm is deterministic: running it again can only repeat it (run 212551).
+         The draft, the saved scan and the seed stay untouched; the user is told why nothing happens. */
+      const refused = durableCheckpointKey === null ? null : rememberedContinuationRejection(durableCheckpointKey, {
+        baseId: record.draft.baseId, seed: record.draft.meta.relockTransform, pointCount: snapshot.pointCount, acceptedFrames: snapshot.sampledDepthFrames,
+        content: { positions: snapshot.positions, normals: snapshot.normals, tentativePositions: snapshot.tentativePositions,
+          tagCorrespondences: record.draft.meta.tagCorrespondences, firstDepthLock: record.draft.meta.firstDepthLock } });
+      if (refused !== null) {
+        clientDiagnostics.info('SCAN_CONTINUATION_RETRY_SKIPPED', { key: durableCheckpointKey, reason: 'same_inputs_already_rejected', code: refused.code,
+          refusedAtMs: refused.atMs, version: refused.version, stablePoints: snapshot.pointCount, draftKept: true });
+        setScanStorageError(TranslatedError.fromKey('scan.continuation.retry_same_inputs', { reason: refused.reason }));
+        return;
+      }
       if (!handleScanIntent('continue')) return;
       setTagOwner({baseId:record.draft.baseId,frame:'pending'});
       setLiveTagAnchors([]);
