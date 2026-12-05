@@ -20,6 +20,10 @@ export const CAMERA_PATH_MAX_SPEED_MPS = 4;
 /** Samples further apart than this say nothing about speed (tags go out of view between looks): the runtime's own tracking record decides there. */
 export const CAMERA_PATH_MAX_STEP_MS = 1500;
 const CAMERA_PATH_MAX_ENTRIES = 600;
+/** A baseline that agreed with every later reading for this long is established even when seen from one place. */
+const BASELINE_HELD_MS = 3000;
+/** How long a provisional baseline may be left before it is replaced. */
+const BASELINE_GRACE_MS = 1000;
 const distance = (a: TagObservationVector3, b: TagObservationVector3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 type Vec3 = TagObservationVector3;
 const subtract = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -116,8 +120,9 @@ interface TagTrack {
   lastMs: number;
   samples: { position: Vec3; camera?: Vec3; capturedAtMs: number }[];
   baseline: Centre | null;
-  /** The baseline was seen from two viewpoints. A one-look baseline is provisional and is replaced, not defended (run 181458). */
-  baselineSolid?: boolean;
+  /** Run 181458: a baseline seen from one short look is provisional and is replaced, not defended. These record what it has been seen from. */
+  departedSinceMs?: number;
+  baselineSupport?: { position: Vec3; camera?: Vec3; capturedAtMs: number }[];
   centre: Centre | null;
   displaced: boolean;
 }
@@ -203,6 +208,7 @@ export class TagSpatialIntegrity {
     this.tags.set(tagId, track);
     // Moving the baseline requires full initial support. A displacement needs two
     // distinct captures of each of three independently tracked tags.
+    const newestSample = track.samples[track.samples.length - 1];
     const samples = track.baseline === null ? track.samples : track.samples.slice(-2);
     if (samples.length < (track.baseline === null ? RELOCK_MIN_OBSERVATIONS : 2) ||
         !samples.every((a) => samples.every((b) => distance(a.position, b.position) <= AGREEMENT_M))) return;
@@ -213,20 +219,37 @@ export class TagSpatialIntegrity {
       position: centre, uncertainty: Math.max(POSITION_UNCERTAINTY_FLOOR_M, sampleRadiusM),
       sampleRadiusM, sampleCount: samples.length, firstCaptureMs: samples[0].capturedAtMs, lastCaptureMs: capturedAtMs,
     };
-    const multiView = (): boolean => {
-      const cameras = track.samples.flatMap(sample => sample.camera !== undefined && distance(sample.position, centre) <= AGREEMENT_M ? [sample.camera] : []);
-      return cameras.some(a => cameras.some(b => distance(a, b) >= TAG_OBSERVATION_MIN_BASELINE_METERS));
+    // A baseline defends itself only after it agreed with every later reading for a few seconds. Until then it is provisional:
+    // three 330 ms samples of one short look agree with each other whatever the world is doing.
+    const fresh = (sample: typeof newestSample) => ({ position: sample.position, camera: sample.camera, capturedAtMs: sample.capturedAtMs });
+    if (track.baseline === null || track.baseline === track.centre) {
+      track.baseline = track.centre;
+      track.baselineSupport = samples.map(fresh);
+    } else if (distance(newestSample.position, track.baseline.position) <= AGREEMENT_M) {
+      track.baselineSupport = [...(track.baselineSupport ?? []), fresh(newestSample)].slice(-48);
+    }
+    const established = (): boolean => {
+      const support = track.baselineSupport ?? [];
+      // No camera positions: a look cannot be judged. That is not evidence of independent viewpoints either, so the baseline is defended
+      // exactly as before this rule existed.
+      if (support.some(entry => entry.camera === undefined)) return true;
+      return support[support.length - 1].capturedAtMs - support[0].capturedAtMs >= BASELINE_HELD_MS;
     };
-    track.baseline ??= track.centre;
-    if (track.baselineSolid !== true && track.samples.some(sample => sample.camera === undefined)) track.baselineSolid = true;
-    if (track.baselineSolid !== true) {
-      // Three 330 ms samples of one look agree with each other even while the world position is still settling (tag 0 moved 18 cm in the
-      // first 20 s of run 181458). Such a baseline can say nothing about displacement: move it to the newer agreeing look.
-      // Only a settling world moves a position within seconds; a shift that comes later than a look stays valid for is a jump.
-      if (distance(centre, track.baseline.position) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM &&
-          capturedAtMs - track.baseline.lastCaptureMs <= RELOCK_TAG_RECENCY_MS) { track.baseline = track.centre; track.displaced = false; }
-      // Without camera positions a look cannot be judged: keep the baseline (the behaviour before this rule).
-      if (multiView() || track.samples.some(sample => sample.camera === undefined)) track.baselineSolid = true;
+    // Other tags leaving their baselines at the same time is a tracking shift, not this tag settling: the baseline is then defended.
+    const sharedShift = [...this.tags.entries()].some(([id, other]) => id !== tagId && other.baseline !== null && other.centre !== null &&
+      distance(other.centre.position, other.baseline.position) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM &&
+      capturedAtMs - other.centre.lastCaptureMs <= RELOCK_TAG_RECENCY_MS);
+    const departed = distance(centre, track.baseline.position) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM;
+    if (!departed) track.departedSinceMs = undefined;
+    else if (!established() && !sharedShift && capturedAtMs - track.baseline.lastCaptureMs <= RELOCK_TAG_RECENCY_MS) {
+      track.departedSinceMs ??= capturedAtMs;
+      // A provisional baseline is not defended at once: the tag may still be settling (tag 0 moved 18 cm in the first 20 s of run 181458).
+      // Only a departure that persists past the grace period moves the baseline to the newer agreeing look. An established baseline, or a
+      // departure shared by other tags, is never moved. Limit: a sensor carried away right after one short first look cannot be told
+      // from settling by tag data alone.
+      if (capturedAtMs - track.departedSinceMs < BASELINE_GRACE_MS) return;
+      track.baseline = track.centre; track.displaced = false; track.departedSinceMs = undefined;
+      track.baselineSupport = samples.map(fresh);
     }
     const baseline = track.baseline.position;
     if (track.displaced && track.samples.length >= RELOCK_MIN_OBSERVATIONS &&
@@ -261,7 +284,10 @@ export class TagSpatialIntegrity {
         const triple = [candidates[i], candidates[j], candidates[k]];
         const [a, b, c] = triple;
         const result = triple.map(({ tagId, displacement }) => ({ tagId, displacement }));
-        const translates = triple.every(({ displacement }) => Math.hypot(...displacement) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM) &&
+        // One tracking jump happens once: every witness must have its baseline reading before any witness's new reading. Three agreeing
+        // displacements that were each completed at a different time (A moved at 1-2 s, B at 20-21 s) are separate events, not one jump.
+        const oneEvent = Math.max(...triple.map(x => x.baseline.lastCaptureMs)) <= Math.min(...triple.map(x => x.centre.lastCaptureMs));
+        const translates = oneEvent && triple.every(({ displacement }) => Math.hypot(...displacement) * 1000 > RELOCK_ADOPT_MAX_SHIFT_MM) &&
           triple.every(x => triple.every(y => distance(x.displacement, y.displacement) <= AGREEMENT_M));
         // A single moved sensor is not evidence of a common rotation. Judge
         // movement against the two position estimates, not the relock RMS.

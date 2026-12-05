@@ -32,6 +32,29 @@ describe('capture spatial integrity', () => {
     expect(integrity.commonShift(physicalShift.capturedAtMs,(_,evidence)=>{reported=evidence;})).toEqual(physicalShift.shift);
     expect(reported).toEqual(physicalShift.evidence);
   });
+  it('TRANSLATION-EVENT-01: three consistent displacements completed in different time intervals are not one jump', () => {
+    const integrity = new TagSpatialIntegrity();
+    const { tags } = integrity as unknown as { tags: Map<number, unknown> };
+    const reading = (position: [number, number, number], at: number) => ({ position, uncertainty: 0.005, sampleRadiusM: 0.002, sampleCount: 2, firstCaptureMs: at - 300, lastCaptureMs: at });
+    // every tag moved the same 30 cm, but tag 0 at 1-2 s, tag 1 at 6-7 s, tag 2 at 11-12 s; the latest reading is fresh for all
+    [[0, 1000, 2000], [1, 6000, 7000], [2, 11000, 12000]].forEach(([tagId, from, to]) => {
+      const [x, y, z] = anchors[tagId];
+      tags.set(tagId, { baseline: reading([x, y, z], from), centre: reading([x, y + 0.3, z], to), lastMs: to, samples: [], displaced: false });
+    });
+    expect(integrity.commonShift(12500)).toBeNull();
+  });
+
+  it('TRANSLATION-EVENT-02: the same three displacements within one event interval are still a jump', () => {
+    const integrity = new TagSpatialIntegrity();
+    const { tags } = integrity as unknown as { tags: Map<number, unknown> };
+    const reading = (position: [number, number, number], at: number) => ({ position, uncertainty: 0.005, sampleRadiusM: 0.002, sampleCount: 2, firstCaptureMs: at - 300, lastCaptureMs: at });
+    [[0, 1000, 5000], [1, 1500, 5500], [2, 2000, 6000]].forEach(([tagId, from, to]) => {
+      const [x, y, z] = anchors[tagId];
+      tags.set(tagId, { baseline: reading([x, y, z], from), centre: reading([x, y + 0.3, z], to), lastMs: to, samples: [], displaced: false });
+    });
+    expect(integrity.commonShift(6200)).toHaveLength(3);
+  });
+
   it('keeps the original baseline through two 22 cm tracking steps', () => {
     const { frame } = scan();
     expect(frame(0.22)).toBeNull();
@@ -550,7 +573,7 @@ describe('settling tag position must not become a displacement baseline (run 181
   it('still flags a tag that really moves after it had settled', () => {
     const evidence = new TagSpatialIntegrity();
     let t = 0;
-    for (let i = 0; i < 4; i++) evidence.observe({ tagId: 0, capturedAtMs: (t += 400), positionScan: [0.06 + i * 0.002, 0.79, -0.17], cameraPosition: [i * 0.1, 1.1, 0] });
+    for (let i = 0; i < 12; i++) evidence.observe({ tagId: 0, capturedAtMs: (t += 400), positionScan: [0.06 + (i % 4) * 0.002, 0.79, -0.17], cameraPosition: [(i % 4) * 0.1, 1.1, 0] });
     let moved: unknown;
     for (let i = 0; i < 4; i++) moved ??= evidence.observe({ tagId: 0, capturedAtMs: (t += 400), positionScan: [0.06, 0.79, 0.05 + i * 0.002], cameraPosition: [0.5 - i * 0.1, 1.1, 0.2] });
     expect(moved).toBeDefined();

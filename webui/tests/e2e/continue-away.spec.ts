@@ -264,26 +264,32 @@ test('CONTINUE-RECOVER-01: Save A -> Continue -> certified B -> tracking loss ->
   const logs: string[] = []; currentLogs = logs;
   api.overrides.set('POST /api/client-log', async route => { logs.push(route.request().postData() ?? ''); await route.fulfill({ status: 204 }); });
   const { server, snapA } = await startContinue(page, api);
+  const initialTags = decodeTagPositions(server.tagsText);
   let frame = await drive(page, 0, 48, 120);
   await expect.poll(() => stablePoints(page), { timeout: 15_000 }).toBeGreaterThan(0);
   frame = await drive(page, frame, 20, 200, i => i * 0.005);          // certified B
   const certified = await stablePoints(page);
+  const record = () => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('geolocator-scan-checkpoints', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const value = await new Promise<Record<string, unknown> | null>(resolve => { const g = db.transaction('checkpoints', 'readonly').objectStore('checkpoints').get('OBJ_0001:S000001'); g.onsuccess = () => resolve((g.result as Record<string, unknown> | undefined) ?? null); });
+    db.close();
+    return value === null ? null : { intent: value.intent as string, spatial: (value.spatial ?? null) as { state: string; reason: string | null } | null, stablePoints: value.stablePoints as number, savedAtMs: value.savedAtMs as number };
+  });
+  // the safe checkpoint written under a valid reference, before any violation
+  await expect.poll(async () => (await record())?.spatial?.state, { timeout: 30_000 }).toBe('valid');
+  const safe = (await record())!;
+  expect(safe.stablePoints).toBeGreaterThan(0);
   await xr(page, x => x.setTracking('lost'));
   frame = await drive(page, frame, 12, 200, i => 0.1 + i * 0.03);
   frame = await drive(page, frame, 40, 200, i => 1.5 + i * 0.05);      // C: far from anything verified, after the boundary (tracking stays lost)
   await expect.poll(() => logs.join('\n'), { timeout: 20_000 }).toContain('XR_SPATIAL_ADMISSION_CLOSED');
   expect(await stablePoints(page)).toBeLessThanOrEqual(certified + 50);       // nothing after the boundary was admitted
-  // the checkpoint in the store was written under a valid reference and holds only what was admitted before the boundary
-  const record = () => page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('geolocator-scan-checkpoints', 1); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-    const value = await new Promise<Record<string, unknown> | null>(resolve => { const g = db.transaction('checkpoints', 'readonly').objectStore('checkpoints').get('OBJ_0001:S000001'); g.onsuccess = () => resolve((g.result as Record<string, unknown> | undefined) ?? null); });
-    db.close();
-    return value === null ? null : { intent: value.intent, spatial: value.spatial ?? null, stablePoints: value.stablePoints as number };
-  });
-  await expect.poll(async () => (await record())?.stablePoints ?? 0, { timeout: 30_000 }).toBeGreaterThan(0);
+  // a NEW checkpoint was written after the boundary (state certified_prefix, newer than the safe one) and holds only what was admitted before it
+  await expect.poll(async () => (await record())?.spatial?.state, { timeout: 30_000 }).toBe('certified_prefix');
   const stored = (await record())!;
   expect(stored.intent).toBe('continue');
-  expect(['valid', 'certified_prefix']).toContain((stored.spatial as { state: string }).state);
+  expect(stored.spatial!.reason).toBe('tracking-loss');
+  expect(safe.spatial!.state).toBe('valid');                              // the earlier record was the safe one; this one replaced it after the boundary (the fixture clock is frozen, so state is the proof)
   expect(stored.stablePoints).toBeLessThanOrEqual(certified + 50);
   expect(server.saveCalls).toBe(0);
   await page.close();                                                  // the page is destroyed without Finish
@@ -299,11 +305,71 @@ test('CONTINUE-RECOVER-01: Save A -> Continue -> certified B -> tracking loss ->
   expect(saved.pointCount).toBeGreaterThan(snapA.pointCount);                                           // A + B
   expect(countPointsInRegion(saved.positions, saved.pointCount, x => x < -2.0)).toBeGreaterThan(0);    // A is kept
   expect(countPointsInRegion(saved.positions, saved.pointCount, x => x > 2.0)).toBe(0);                // C is not
-  expect(decodeTagPositions(server.tagsText).nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);      // every device keeps its coordinates
+  // B's own region (the certified extension: beyond A's depth, still before the incompatible C) is in the restored scan
+  const pointsOfB = (() => { let n = 0; for (let i = 0; i < saved.pointCount; i += 1) { const x = saved.positions[i * 3]!, y = saved.positions[i * 3 + 1]!; if (y > 1.9 && x > -2.0 && x < 2.0) n += 1; } return n; })();
+  expect(pointsOfB).toBeGreaterThan(0);
+  // all five devices keep their exact saved coordinates, and the tag file belongs to the artifact that was written with it
+  const restoredTags = decodeTagPositions(server.tagsText);
+  expect(restoredTags.nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);
+  for (const node of restoredTags.nodes) {
+    const before = initialTags.nodes.find(n => n.tag_id === node.tag_id)!;
+    expect([node.x_mm, node.y_mm, node.z_mm].map((v, i) => Math.abs(v - [before.x_mm, before.y_mm, before.z_mm][i]!)).every(d => d <= 1), `tag ${node.tag_id}`).toBe(true);
+  }
+  expect(restoredTags.scan_frame_id).toBe(server.serverFrameId);
+  expect(server.serverFrameId).not.toBe(server.frameIdA);
   server.loadCalls = 0;
   await page2.reload();
   await expect(page2.locator('.device-dot')).toHaveClass(/online/);
   await openSavedSessionScan(page2, 'en');
   await expect.poll(() => server.loadCalls, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
   await expect(page2.getByRole('button', { name: catalog.en['xr.continue_scan'], exact: true })).toBeEnabled();
+});
+
+/* The five tags' world positions rotated 15 degrees about the camera axis (shifts computed around the tag centroid): a rotation shows no common
+   translation, so it is only "suspected" until fresh witnesses corroborate it. Deterministic: exactly two tampered detections are delivered. */
+
+test('CONTINUE-UNRESOLVED-01: suspected -> detector silence -> timeout -> no accumulation -> verified recovery -> new geometry -> Finish', async ({ page, api }) => {
+  test.setTimeout(240_000);
+  const logs: string[] = []; currentLogs = logs;
+  api.overrides.set('POST /api/client-log', async route => { logs.push(route.request().postData() ?? ''); await route.fulfill({ status: 204 }); });
+  const text = () => logs.join('\n');
+  const { server, snapA } = await startContinue(page, api);
+  let frame = await drive(page, 0, 48, 120);                                   // valid Continue: locked, geometry growing
+  await expect.poll(() => stablePoints(page), { timeout: 15_000 }).toBeGreaterThan(0);
+  frame = await drive(page, frame, 12, 200, i => i * 0.004);
+  const certified = await stablePoints(page);
+
+  await xr(page, x => x.setTagTamper([0, 1, 2, 3, 4], [[-0.02607, -0.01396, 0], [-0.02593, -0.13507, 0], [0.03222, 0.08323, 0], [0.08945, -0.05142, 0], [-0.06967, 0.11721, 0]]));
+  frame = await drive(page, frame, 2, 300);                                     // exactly two tampered detections
+  await expect.poll(text, { timeout: 15_000 }).toContain('XR_SPATIAL_SHIFT_SUSPECTED');
+  expect(text()).not.toContain('XR_COMMON_SPATIAL_SHIFT');
+  await expect(page.locator('[data-spatial-state="suspected"]')).toBeVisible();
+
+  await xr(page, x => x.setTagsVisible(false));                                 // detector silence: no tag in any result
+  frame = await drive(page, frame, 24, 250, i => 0.1 + i * 0.05);               // 6 s of XR time, camera walking away
+  await expect.poll(text, { timeout: 15_000 }).toContain('XR_SPATIAL_SUSPICION_UNRESOLVED');
+  await expect(page.locator('[data-spatial-state="suspected"]')).toBeVisible(); // the timeout neither clears nor confirms
+  expect(text()).not.toContain('XR_SPATIAL_SHIFT_CLEARED');
+  // accumulation attempt: nothing is admitted while the reference is unverified
+  const frozen = await stablePoints(page);
+  expect(frozen).toBeLessThanOrEqual(certified + 50);
+  frame = await drive(page, frame, 12, 250, i => 1.4 + i * 0.1);
+  expect(await stablePoints(page)).toBe(frozen);
+
+  // verified recovery: the real tag positions are back and the camera returns to them
+  await xr(page, x => { x.setTagTamper(null, [0, 0, 0]); x.setTagsVisible(true); x.setCameraBias(0); });
+  frame = await drive(page, frame, 24, 250);
+  await expect.poll(text, { timeout: 15_000 }).toContain('XR_SPATIAL_SHIFT_CLEARED');
+  await expect(page.locator('[data-spatial-state="suspected"]')).toHaveCount(0);
+  frame = await drive(page, frame, 40, 200, i => i * 0.004);                    // new geometry after the verified recovery
+  await expect.poll(() => stablePoints(page), { timeout: 15_000 }).toBeGreaterThan(frozen);
+
+  await page.locator('.xr-finish-button').click();
+  await expect.poll(() => server.saveCalls, { timeout: 30_000 }).toBe(1);
+  const merged = decodeScanArtifact(server.serverScanBytes);
+  expect(merged.pointCount).toBeGreaterThan(snapA.pointCount);
+  expect(countPointsInRegion(merged.positions, merged.pointCount, x => x < -2.0)).toBeGreaterThan(0);   // A is kept
+  expect(countPointsInRegion(merged.positions, merged.pointCount, x => x > 2.0)).toBe(0);               // nothing from the unverified window
+  expect(decodeTagPositions(server.tagsText).nodes.map(n => n.tag_id)).toEqual([0, 1, 2, 3, 4]);
+  void frame;
 });

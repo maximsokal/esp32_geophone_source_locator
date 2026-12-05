@@ -291,3 +291,82 @@ test('TRACKING-RECOVERY-02: Continue A -> accumulate B -> tracking loss & refere
   expect(countB).toBeGreaterThan(0);
   expect(countC, `pointCount=${merged.pointCount} y=[${minY.toFixed(3)}, ${maxY.toFixed(3)}]`).toBeGreaterThan(0);
 });
+
+test('RECOVERY-SPARSE-04: reference reset with only two tags back -> sparse recovery -> worker fusion continues -> new geometry saved with old and new', async ({ page, api }) => {
+  test.setTimeout(90_000);
+  const clientLogs: string[] = [];
+  let savedScanBytes: Uint8Array | null = null;
+  const positions = [[0.08, 0.12, -1.5], [-0.38, 0.18, -1.55], [0.42, -0.15, -1.45]] as const;
+  await page.route('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm',
+    (route) => route.fulfill({ contentType: 'text/javascript', body: 'export {};' }));
+  await installJourneyXr(page, 'alpha-blend', true, undefined, positions.map((position, id) => ({ position, size: tagSizeMmForId(id) / 1000 })));
+  api.expectedHttpErrors.add('/api/control');
+  api.overrides.set('POST /api/client-log', async (route) => {
+    const body = route.request().postData() ?? '';
+    if (body.length > 0) clientLogs.push(body);
+    await route.fulfill({ status: 204 });
+  });
+  api.overrides.set('GET /api/localization/runs', (route) => route.fulfill({
+    json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
+  }));
+  api.overrides.set('POST /api/control', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.has('scan')) {
+      const action = query.get('scan');
+      const kind = query.get('kind') ?? 'scan';
+      if (action === 'info' || action === 'load') {
+        if (action === 'load') api.expectedHttpErrors.add('/api/control');
+        await route.fulfill({ status: action === 'load' ? 404 : 200, json: { ok: false, error: 'ESP_ERR_NOT_FOUND' } });
+        return;
+      }
+      if (action === 'save') {
+        const body = route.request().postDataBuffer();
+        if (kind === 'scan' && body !== null && body.length > 0) savedScanBytes = new Uint8Array(body);
+        await route.fulfill({ json: { ok: true, action: kind, bytes: body?.length ?? 0 } });
+        return;
+      }
+      await route.fulfill({ json: { ok: true, action, kind } });
+      return;
+    }
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const workflow = api.status.workflow!;
+    if (body.action === 'workflow_command' && body.generation === workflow.generation && body.command === 'SCAN_START' && workflow.step === 'SCAN_CHOICE') {
+      workflow.step = 'SCANNING';
+      workflow.allowed_actions = ['BACK'];
+      workflow.generation += 1;
+      await route.fulfill({ json: { ok: true, workflow } });
+      return;
+    }
+    await route.fulfill({ json: { ok: true } });
+  });
+  type Bridge = { frame(n: number): void; setDepthMeters(m: number): void; resetReference(): void; setTrackingOffset(m: number): void; setTracking(s: string): void; setTagsVisible(v: number[]): void };
+  const bridge = <T,>(fn: (b: Bridge, arg: T) => void, arg: T) => page.evaluate(([source, value]) => (new Function('b', 'a', `(${source})(b, a)`))((window as unknown as { __journeyXr: Bridge }).__journeyXr, value), [fn.toString(), arg] as const);
+  let idx = 0;
+  const frames = async (count: number) => { for (let i = 0; i < count; i += 1) { await bridge((b, n) => b.frame(n), idx++); await page.waitForTimeout(50); } };
+
+  await page.goto('/');
+  await page.locator('[data-command="SCAN_START"]').click();
+  await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
+  await expect(page.locator('.xr-finish-button')).toBeEnabled();
+  await frames(48);   // three tags in view: confirmed, geometry A at 1.5 m
+
+  await bridge(b => { b.resetReference(); b.setTrackingOffset(0.35); b.setTracking('tracked'); b.setDepthMeters(2.2); b.setTagsVisible([0, 1]); }, 0);
+  await frames(48);   // only tags 0 and 1 return: the three-tag fit cannot run
+  await expect(page.getByText(catalog.en['xr.capture.recovered'], { exact: true }), clientLogs.join('\n').match(/XR_SPATIAL_RECOVERY_WAITING.{0,200}/g)?.join(' ## ')).toBeVisible();
+  await frames(96);   // worker fusion continues after the recovery: geometry B at 2.2 m
+
+  await page.locator('.xr-finish-button').click();
+  await expect.poll(() => savedScanBytes !== null, { timeout: 15_000 }).toBe(true);
+  const decoded = decodeScanArtifact(savedScanBytes!);
+  let near = 0, far = 0;
+  for (let i = 0; i < decoded.pointCount; i += 1) {
+    const y = decoded.positions[i * 3 + 1]!;
+    if (y >= 1.4 && y <= 1.6) near += 1;
+    if (y >= 2.1 && y <= 2.3) far += 1;
+  }
+  expect(near).toBeGreaterThan(20);
+  expect(far).toBeGreaterThan(20);
+  const fits = clientLogs.join('\n').match(/XR_SPATIAL_RECOVERY_FIT.{0,300}/g) ?? [];
+  expect(fits.some(line => line.includes('two-tags+orientation')), fits.join(' ## ')).toBe(true);
+  expect(fits.some(line => line.includes('"tag-fit"'))).toBe(false);
+});

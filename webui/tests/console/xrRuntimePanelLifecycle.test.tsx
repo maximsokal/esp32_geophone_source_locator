@@ -1007,9 +1007,11 @@ describe('tag-locked Continue (issue #45)',()=>{
       const alternative=[0,1,2].map(tagId=>({tagId,x:tagId,z:0}));
       if (alreadyOpen) await observeGroup(runtime,worker,alternative,10,6,0,true);
       await observeGroup(runtime,worker,[{tagId:3,x:3,z:0}],100,4,0,true);
-      await observeGroup(runtime,worker,[{tagId:3,x:3,z:0.12}],500,4,0,true);
+      // the reference position was held for several seconds, so it is established and a later departure is a real move
+      await observeGroup(runtime,worker,[{tagId:3,x:3,z:0}],4000,1,0,true);
+      await observeGroup(runtime,worker,[{tagId:3,x:3,z:0.12}],5000,4,0,true);
       expect(runtime.depthGateCalls).toEqual(alreadyOpen?[true,false,true]:[true]);
-      await observeGroup(runtime,worker,alternative,1000,6,0,true);
+      await observeGroup(runtime,worker,alternative,6000,6,0,true);
       expect(runtime.depthGateCalls).toEqual(alreadyOpen?[true,false,true]:[true,false]);
       await act(async()=>{await finish(renderer).props.onClick();await settleReact();});
       expect(ready.mock.lastCall?.[1]).toMatchObject(alreadyOpen
@@ -1100,8 +1102,9 @@ describe('tag-locked Continue (issue #45)',()=>{
     expect(g2().status).toBe('CONFIRMED_3D');
     const notices=()=>renderer.root.findAllByProps({className:'xr-overlay-hint xr-tag-notice'}).map(textOf);
     expect(notices().some(line=>line.includes('G2'))).toBe(true);
-    await observeGroup(runtime,worker,[TAGS[2]],1000,2,0.12,true);
-    await observeGroup(runtime,worker,[TAGS[0]],1200,1,0,true);
+    await observeGroup(runtime,worker,TAGS,4000,1,0,true);
+    await observeGroup(runtime,worker,[TAGS[2]],5000,2,0.12,true);
+    await observeGroup(runtime,worker,[TAGS[0]],5200,1,0,true);
     const liveStatus=g2().status;
     expect(notices().some(line=>line.includes('G2'))).toBe(false);
     expect(renderer.root.findByType(LiveTagOverlay).props.evidence[2]).toBeUndefined();
@@ -1136,7 +1139,8 @@ describe('tag-locked Continue (issue #45)',()=>{
     await startGeometry(runtime);
     const worker = panelHarness.workers[0];
     await observeGroup(runtime, worker, [...TAGS,{tagId:3,x:2,z:-1}], 100, 6, 0, true);
-    await observeGroup(runtime, worker, [TAGS[1]], 1000, 4, 0.12, true);
+    await observeGroup(runtime, worker, [...TAGS,{tagId:3,x:2,z:-1}], 4000, 1, 0, true);
+    await observeGroup(runtime, worker, [TAGS[1]], 5000, 4, 0.12, true);
     await act(async () => { finish(renderer).props.onClick(); await settleReact(); });
     expect(registration.mock.lastCall?.[0]?.bindings.map((binding: { tag_id: number }) => binding.tag_id)).toEqual([0, 2, 3]);
     expect(anchors.mock.lastCall?.[1]).toEqual([1]);

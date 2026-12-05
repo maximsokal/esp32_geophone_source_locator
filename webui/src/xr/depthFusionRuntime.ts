@@ -259,7 +259,8 @@ export class RuntimeFusion {
 
   /** Non-destructive snapshot for periodic durable checkpoints in both inline and worker modes. */
   async checkpointSnapshot(depthFrames: number, sampledFrames: number): Promise<ScanPointCloudSnapshot | null> {
-    if (this.spatialSealed) return null;
+    // A sealed epoch is still snapshotted: intake is closed, so the cloud holds exactly the certified prefix (what was admitted before the
+    // boundary). Refusing it left up to one checkpoint interval of valid geometry undurable when the page died during the interruption (issue #45).
     if (this.mode === 'inline') return this.inlineSnapshot(depthFrames, sampledFrames);
     const client = this.client;
     const generation = client.currentGeneration;
@@ -268,7 +269,7 @@ export class RuntimeFusion {
         depthFrameCount: depthFrames,
         sampledDepthFrames: sampledFrames,
       });
-      if (this.spatialSealed || this.client !== client || client.currentGeneration !== generation) return null;
+      if (this.client !== client || client.currentGeneration !== generation) return null;
       return snapshot;
     } catch {
       return null;

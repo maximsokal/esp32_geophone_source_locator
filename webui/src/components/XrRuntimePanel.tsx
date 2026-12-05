@@ -7,7 +7,7 @@ import { encodeScanArtifact } from '../xr/scanArtifact';
 import { readDurableScanCheckpoint, removeDurableScanCheckpoint, saveDurableScanCheckpoint, type DurableFreshTagEvidence, type DurableSpatialValidity } from '../xr/scanCheckpointStore';
 import { readUnverifiedSpatialFragments, saveUnverifiedSpatialFragment, spatialFragmentBlob,
   type StoredSpatialFragment, type UnverifiedSpatialFragment } from '../xr/continuationDraft';
-import { evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
+import { evaluateSparseRecovery, evaluateSpatialRelocalization, spatialBaseFromFusion, type SpatialBaseTag, type SpatialFit } from '../xr/fiducial/spatialRelocalization';
 import { rigidInverse } from '../xr/projectionMath';
 import { spatialOffsetsAgree } from '../xr/xrAnchorFrame';
 import { findSpatialFragmentPair, mergeSpatialFragments } from '../xr/spatialFragmentMerge';
@@ -58,6 +58,7 @@ import type { RelockSummary } from '../xr/continuationOutcome';
 import { assessRelockBase, consistentRelockTagIds, evaluateRelock, frozenRelockCorrespondences, INITIAL_RELOCK_STATE, relockStillHolds, relockTransformDelta, withinRelockBounds, RELOCK_ADOPT_MAX_SHIFT_MM, RELOCK_ADOPT_MAX_TURN_RAD, RELOCK_MIN_TAGS, RELOCK_MAX_RMS_MM, suggestRelockTag, type SavedRelockPosition, type HeldRelock, type RelockBaseTag, type RelockCorrespondence, type RelockState, type RelockTransform } from '../xr/fiducial/continuationRelocalization';
 import { RelockObservations } from '../xr/fiducial/relockObservations';
 import { assessFreshRelock, freshRelockAnchors } from '../xr/fiducial/freshRelockEvidence';
+import { excludedTagIdSet, spatialRecoveryBase, spatialTagEvidence, type SpatialEvidenceSources } from '../xr/fiducial/tagSpatialEvidence';
 import { spatiallyAllowedFusion, TagSpatialIntegrity } from '../xr/fiducial/tagSpatialIntegrity';
 import type { TagPositionsArtifact } from '../xr/fiducial/tagPositionsArtifact';
 import { buildReferenceMeshOverlay, buildReferenceOverlay, type ReferenceCoverageEvidence } from '../xr/fiducial/referenceOverlay';
@@ -248,22 +249,11 @@ export function XrRuntimePanel({
   const lastTagSeenMs = useRef<number | null>(null);
   const tagsOutOfViewRef = useRef(false);
   const [captureRejected,setCaptureRejected] = useState<'xr.capture.spatial_shift' | 'xr.capture.tag_timeout' | 'xr.capture.fragment_encode_failed' | null>(null);
-  const excludedTagIds = (...fusions: (TagObservationFusion | null)[]) => new Set([
-    ...spatialEvidence.current?.excludedTagIds() ?? [],
-    ...corroboratedFreshJumps.current,
-    ...preLockExclusions.current,
-    ...fusions.flatMap(fusion => fusion === null ? [] : frameJumpTagIds(fusion)),
-  ]);
+  const spatialSources = (): SpatialEvidenceSources => ({ integrity: spatialEvidence.current, corroboratedFreshJumps: corroboratedFreshJumps.current,
+    preLockExclusions: preLockExclusions.current, fresh: freshEvidence.current });
+  const excludedTagIds = (...fusions: (TagObservationFusion | null)[]) => excludedTagIdSet(spatialSources(), ...fusions);
   const allowedFusion = (fusion: TagObservationFusion, excluded: ReadonlySet<number> = excludedTagIds(fusion)) => spatiallyAllowedFusion(fusion, excluded);
-  const spatialTags = (diverse: TagObservationFusion, relock: TagObservationFusion | null) => {
-    const fresh = freshEvidence.current;
-    const temporal = fresh?.fuse() ?? null;
-    if (fresh !== null && temporal !== null) {
-      for (const id of fresh.corroboratedJumpIds(temporal)) corroboratedFreshJumps.current.add(id);
-    }
-    const excluded = excludedTagIds(diverse, relock);
-    return { fusion: allowedFusion(diverse, excluded), excluded, temporal };
-  };
+  const spatialTags = (diverse: TagObservationFusion, relock: TagObservationFusion | null) => spatialTagEvidence(spatialSources(), diverse, relock);
   const freshKey = useRef('');
   const [freshReadiness, setFreshReadiness] = useState(() => assessFreshRelock([]));
   const relockBaseCountRef = useRef(0);
@@ -420,6 +410,7 @@ export function XrRuntimePanel({
   type FragmentEntry={key:string;value:StoredSpatialFragment;status:'saving'|'saved'|'in-tab'};
   const [fragments,setFragments]=useState<FragmentEntry[]>([]);
   const [fragmentMerge,setFragmentMerge]=useState<{key:string;state:'checking'|'incompatible'|'combined'}|null>(null);
+  const sparseReasonLogged=useRef('');
   const recoveryEvidence=useRef<{epoch:number;base:SpatialBaseTag[];observations:RelockObservations;proposed:SpatialFit|null;pending:boolean}|null>(null);
   useEffect(()=>{
     if (typeof indexedDB === 'undefined') return;
@@ -444,25 +435,7 @@ export function XrRuntimePanel({
       throw error;
     }
   }
-  const recoveryBase=():SpatialBaseTag[]=>{
-    const diverse=fuseTagObservations(tagObservationsRef.current.getObservations(),SCAN_TAG_FUSION);
-    const held=relockHeld.current;
-    const evidence=spatialTags(diverse,held?.fusion??null);
-    if(held!==null)return spatialBaseFromFusion(allowedFusion(held.fusion,evidence.excluded))
-      .filter(tag=>held.usedTagIds.includes(tag.tagId));
-    if(evidence.temporal===null)return spatialBaseFromFusion(evidence.fusion);
-    const temporal=allowedFusion(evidence.temporal,evidence.excluded);
-    const anchors=freshRelockAnchors(evidence.fusion,temporal);
-    return assessFreshRelock(anchors).tags.map(tag=>{
-      const id=tag.tagId as keyof TagObservationFusion['byTagId'];
-      const tagEvidence=evidence.fusion.byTagId[id];
-      const anchor=anchors.find(value=>value.tagId===tag.tagId)!;
-      const recent=temporal.byTagId[id];
-      const consistent=recent!==undefined&&Math.hypot(...recent.positionScan.map((value,i)=>value-anchor.positionScan[i]))*1000<=RELOCK_MAX_RMS_MM;
-      return {...tag,rotationScan:tagEvidence?.rotationScan??(consistent?recent?.rotationScan:undefined),
-        inlierCount:anchor.observationCount,independentViewCount:anchor.independentViewCount};
-    });
-  };
+  const recoveryBase=():SpatialBaseTag[]=>spatialRecoveryBase(spatialSources(),fuseTagObservations(tagObservationsRef.current.getObservations(),SCAN_TAG_FUSION),relockHeld.current);
   async function resumeCapture(epoch:number,fit:SpatialFit|null,base:SpatialBaseTag[]):Promise<boolean>{
     const owner=captureOwner.current;
     if(owner?.runtime!==runtime)return false;
@@ -813,7 +786,15 @@ export function XrRuntimePanel({
         if(recovery!==null){
           if(!newRecoveryEvidence||recovery.pending)return true;
           const fusion=recovery.observations.fuse(detected.capturedAtMs);
-          const {fit}=evaluateSpatialRelocalization(recovery.base,fusion);
+          const full=evaluateSpatialRelocalization(recovery.base,fusion);
+          // Fewer than three reliable tags: only a qualified sparse method may propose a fit (never when the three-tag fit is ambiguous).
+          const sparse=full.fit===null&&!full.ambiguous?evaluateSparseRecovery(recovery.base,fusion,runtime.getRecoveryAnchorOffset()):null;
+          const fit=full.fit??sparse?.fit??null;
+          if(sparse!==null&&sparse.fit===null&&sparseReasonLogged.current!==sparse.reason){
+            sparseReasonLogged.current=sparse.reason;
+            clientDiagnostics.info('XR_SPATIAL_RECOVERY_WAITING',{epoch:recovery.epoch,reliableTags:Object.keys(fusion.byTagId).length,reason:sparse.reason});
+          }
+          const method=full.fit!==null?'tag-fit':sparse?.method??null;
           const previous=recovery.proposed;
           recovery.proposed=fit;
           if(fit===null||previous===null||!spatialOffsetsAgree(previous.scanFromObserved,fit.scanFromObserved))return true;
@@ -821,10 +802,10 @@ export function XrRuntimePanel({
           const rawFromScan=rigidInverse(fit.scanFromObserved);
           const nativeAgrees=anchor!==null&&rawFromScan!==null&&spatialOffsetsAgree(anchor,rawFromScan);
           const diverse=fit.support.filter(id=>(fusion.byTagId[id as keyof typeof fusion.byTagId]?.independentViewCount??0)>=2).length>=3;
-          if(!nativeAgrees&&!diverse)return true;
+          if(method==='tag-fit'&&!nativeAgrees&&!diverse)return true;
           recovery.pending=true;
           clientDiagnostics.info('XR_SPATIAL_RECOVERY_FIT',{epoch:recovery.epoch,mode:fit.mode,rmsMm:fit.rmsMm,
-            yawRmsMm:fit.yawRmsMm,rigidRmsMm:fit.rigidRmsMm,support:fit.support,nativeAgrees});
+            yawRmsMm:fit.yawRmsMm,rigidRmsMm:fit.rigidRmsMm,support:fit.support,nativeAgrees,method});
           capturePhoneLabBytes('spatial_recovery_json', () => new TextEncoder().encode(JSON.stringify({
             schema:1,generation:request.generation,epoch:recovery.epoch,scanId:baseScanFrameIdRef.current,
             rawFromScanAnchor:anchor===null?null:Array.from(anchor),base:recovery.base,
