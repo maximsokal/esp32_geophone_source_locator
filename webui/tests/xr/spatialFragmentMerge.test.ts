@@ -104,7 +104,7 @@ it('preservesGrids accepts only quarter-turn yaw and integral voxel shifts acros
   expect(preservesGrids(snapshot, { yaw: 0, tx: 0, ty: 0, tz: 0 }, { ...snapshot, voxelSizeMeters: 0.08 })).toBe(false);
 });
 
-it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds uncertified off-grid extension FREE/TSDF through encode/decode', () => {
+it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds off-grid extension FREE but carries its certified TSDF through encode/decode', () => {
   const bytes = Uint8Array.from(readFileSync(new URL('./fixtures/phone-lab-230028-base.bin', import.meta.url)));
   const base = decodeScanArtifact(bytes);
   const offGridSeed = { yaw: Math.PI / 12, tx: 0.06, ty: 0, tz: 0 };
@@ -139,7 +139,7 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
   expect(roundTripped.knownFreeVoxelCount).toBeGreaterThan(0);
   expect(roundTripped.knownFreeVoxelCount).toBeLessThanOrEqual(base.knownFreeVoxelCount);
   expect(roundTripped.tsdfPointCount).toBeGreaterThan(0);
-  expect(roundTripped.tsdfPointCount).toBeLessThanOrEqual(base.tsdfPointCount);
+  expect(roundTripped.tsdfPointCount).toBeLessThanOrEqual(base.tsdfPointCount + 1);
 
   const keyOf = (arr: Float32Array, i: number) => `${arr[i].toFixed(3)},${arr[i + 1].toFixed(3)},${arr[i + 2].toFixed(3)}`;
   const cellOf = (x: number, y: number, z: number, voxel: number) =>
@@ -160,7 +160,8 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
   const actualFreeKeys = new Set(Array.from({ length: roundTripped.freeAirPositions.length / 3 }, (_, k) => keyOf(roundTripped.freeAirPositions, k * 3)));
   expect(actualFreeKeys).toEqual(expectedFreeKeys);
 
-  // Exact TSDF set and metadata preservation (no extension TSDF transferred, no base TSDF dropped).
+  // TSDF: continuous certified surface evidence is rigid-invariant, so the off-grid transform does not withhold it (issue #45, run 234829): the base set is
+  // preserved exactly and the one certified extension sample appears once, at its independently mapped position, with its own metadata. FREE stays strict (above).
   const baseTsdfCells = new Set<string>();
   const baseTsdfByPos = new Map<string, { conf: number; res: number; nConf: number; cConf: number; ready: number }>();
   for (let k = 0; k < base.tsdfPointCount; k += 1) {
@@ -172,12 +173,25 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
       ready: base.tsdfCoverageReady[k],
     });
   }
-  expect(roundTripped.tsdfPointCount).toBe(baseTsdfCells.size);
+  const mappedCell = cellOf(mappedExtOnly.x, mappedExtOnly.y, mappedExtOnly.z, base.voxelSizeMeters);
+  expect(baseTsdfCells.has(mappedCell)).toBe(false);
+  expect(roundTripped.tsdfPointCount).toBe(baseTsdfCells.size + 1);
   const actualTsdfCells = new Set<string>();
+  let extensionSamples = 0;
   for (let k = 0; k < roundTripped.tsdfPointCount; k += 1) {
     const i = k * 3;
     const cell = cellOf(roundTripped.tsdfPositions[i], roundTripped.tsdfPositions[i + 1], roundTripped.tsdfPositions[i + 2], base.voxelSizeMeters);
     actualTsdfCells.add(cell);
+    if (new Vector3().fromArray(roundTripped.tsdfPositions, i).distanceTo(mappedExtOnly) < 1e-3) {
+      extensionSamples += 1;
+      expect(roundTripped.tsdfConfidence[k]).toBeCloseTo(0.99, 5);
+      expect(roundTripped.tsdfResidualMeters[k]).toBeCloseTo(0.001, 5);
+      expect(roundTripped.tsdfNormalConfidence[k]).toBeCloseTo(0.99, 5);
+      expect(roundTripped.tsdfCoverageConfidence[k]).toBeCloseTo(0.99, 5);
+      expect(roundTripped.tsdfCoverageReady[k]).toBe(1);
+      expect(roundTripped.tsdfNormals[i + 2]).toBeCloseTo(1, 5);   // a vertical normal stays vertical under a yaw
+      continue;
+    }
     const expected = baseTsdfByPos.get(keyOf(roundTripped.tsdfPositions, i));
     expect(expected).toBeDefined();
     expect(roundTripped.tsdfConfidence[k]).toBeCloseTo(expected!.conf, 5);
@@ -185,7 +199,7 @@ it('registerAndMergeScanContinuation preserves base FREE/TSDF and withholds unce
     expect(roundTripped.tsdfNormalConfidence[k]).toBeCloseTo(expected!.nConf, 5);
     expect(roundTripped.tsdfCoverageConfidence[k]).toBeCloseTo(expected!.cConf, 5);
     expect(roundTripped.tsdfCoverageReady[k]).toBe(expected!.ready);
-    expect(new Vector3().fromArray(roundTripped.tsdfPositions, i).distanceTo(mappedExtOnly)).toBeGreaterThan(1.0);
   }
-  expect(actualTsdfCells).toEqual(baseTsdfCells);
+  expect(extensionSamples).toBe(1);
+  expect(actualTsdfCells).toEqual(new Set([...baseTsdfCells, mappedCell]));
 });
