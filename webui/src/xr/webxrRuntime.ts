@@ -1359,7 +1359,7 @@ export class WebXrRuntime{
       /* only a new surface is built: without a newly accepted depth frame the points are the ones already meshed */
       if(this.sampledDepthFrames!==this.liveMeshInputFrame&&this.liveMeshClient.acceptsAt(meshIntervalMs)&&this.pointCloud.requestLiveMeshInput(LIVE_MESH_MAX_POINTS))this.liveMeshInputFrame=this.sampledDepthFrames;
       this.liveMeshClient.request(()=>{const input=this.pointCloud.takeLiveMeshInput();if(isLiveMeshDelta(input)&&isUnchangedDelta(input)){this.liveMeshStats.recordCacheHit();return null;}return input;},meshIntervalMs);
-      if(this.liveMeshRenderer===null&&this.gl!==null)this.liveMeshRenderer=new LiveMeshRenderer(this.gl);
+      if(this.liveMeshRenderer===null&&this.gl!==null)this.liveMeshRenderer=new LiveMeshRenderer(this.gl,{wire:true});
       const renderer=this.liveMeshRenderer;
       if(renderer===null)return;
       const blocks=this.liveMeshPendingBlocks;

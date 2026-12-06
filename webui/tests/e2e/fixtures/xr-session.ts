@@ -25,6 +25,8 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
     let tagsVisible = true;
     let xBias = 0;
     let tagTamper = null;
+    let tamperedPosted = 0;
+    let tamperedDelivered = 0;
     let heldDetectorResult = null;
     const tags = ${JSON.stringify(tags ?? null)};
     const taggedViews = new Map();
@@ -64,9 +66,14 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
             return [(1 + vx / depth) / 2, (1 - vy / depth) / 2];
           }),
         }));
-        const deliver = () => this.dispatchEvent(new MessageEvent('message', { data: {
-          type: 'result', requestId: message.requestId, epoch: message.epoch, detections, pass: 'full',
-        } }));
+        const tampered = tagTamper !== null;
+        if (tampered) tamperedPosted++;
+        const deliver = () => {
+          this.dispatchEvent(new MessageEvent('message', { data: {
+            type: 'result', requestId: message.requestId, epoch: message.epoch, detections, pass: 'full',
+          } }));
+          if (tampered) tamperedDelivered++;
+        };
         if (holdDetector) heldDetectorResult = deliver;
         else queueMicrotask(deliver);
       };
@@ -110,7 +117,9 @@ export async function installJourneyXr(page: Page, blendMode: 'opaque' | 'alpha-
         setTracking: (state) => { tracking = state; },
         setCameraBias: (meters) => { xBias = meters; },
         setTagsVisible: (visible) => { tagsVisible = visible; },
-        setTagTamper: (ids, by) => { tagTamper = ids === null ? null : { ids, by }; },
+        setTagTamper: (ids, by) => { tagTamper = ids === null ? null : { ids, by }; if (ids !== null) { tamperedPosted = 0; tamperedDelivered = 0; } },
+        /** Detector results that were built while a tamper was active: requested of the detector, and handed to the app. */
+        tamperedDetections: () => ({ posted: tamperedPosted, delivered: tamperedDelivered }),
         resetReference: () => reference.dispatchEvent(new Event('reset')),
         frame: (index) => {
           if (tags !== null && session?.active !== true) return;

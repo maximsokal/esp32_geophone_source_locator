@@ -329,6 +329,26 @@ describe('LIVE-MESH-RENDERER: one slot per block, only what changed is written, 
     expect(gl.bufferDataCalls, 'the buffer is allocated once').toBe(1);
   });
 
+  it('the vertices and edges are drawn from the used part of every slot only: removed blocks and the spare rest of a slot never produce a point', () => {
+    const gl = new RecordingGl(); const renderer = new LiveMeshRenderer(gl.proxy);
+    const p = new Pipeline();
+    const ranges = () => (renderer as unknown as { ranges: Array<[number, number]> }).ranges;
+    const coveredVertices = () => ranges().reduce((n, [, count]) => n + count, 0);
+    apply(renderer, p.step([...A, ...B]).result);
+    expect(coveredVertices(), 'exactly the vertices of the triangles held').toBe(renderer.triangleCount * 3);
+    const floats = gl.floats();
+    for (const [first, count] of ranges()) for (let v = first; v < first + count; v += 1) {
+      expect(floats[v * 3] !== 0 || floats[v * 3 + 1] !== 0 || floats[v * 3 + 2] !== 0, `vertex ${v} of a used range is a real vertex`).toBe(true);
+    }
+    apply(renderer, p.step(A).result);                                              // B's blocks are removed: their slots are zeroed
+    expect(coveredVertices()).toBe(renderer.triangleCount * 3);
+    const drawn = new Set<number>(); for (const [first, count] of ranges()) for (let v = first; v < first + count; v += 1) drawn.add(v);
+    const after = gl.floats();
+    for (let v = 0; v < after.length / 3; v += 1) if (!drawn.has(v)) expect([after[v * 3], after[v * 3 + 1], after[v * 3 + 2]], `undrawn vertex ${v} is the empty rest of a slot`).toEqual([0, 0, 0]);
+    renderer.clear();
+    expect(ranges()).toEqual([]);
+  });
+
   it('a removed block disappears from the buffer (zeroed, so it draws nothing) and the others stay; a resync clears everything', () => {
     const gl = new RecordingGl(); const renderer = new LiveMeshRenderer(gl.proxy);
     const p = new Pipeline();

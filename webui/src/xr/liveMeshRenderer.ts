@@ -24,7 +24,18 @@ export const LIVE_MESH_STYLE: LiveMeshStyle = { color: [0.30, 0.78, 1.0], alpha:
 /** The mesh of the saved scan drawn over a Continue: warm amber, fainter, so it reads as "already there" next to the blue one being built. */
 export const REFERENCE_MESH_STYLE: LiveMeshStyle = { color: [1.0, 0.72, 0.28], alpha: 0.08 };
 
-export interface LiveMeshRendererOptions { style?: LiveMeshStyle }
+/** The blue mesh drawn as a wireframe: the fill is all but gone, the triangle edges and the vertices carry the picture. */
+export const LIVE_MESH_WIRE_STYLE: LiveMeshStyle = { color: [0.30, 0.78, 1.0], alpha: 0.035 };
+/** Light-blue 1 px edges and ~3 px round vertices of the wireframe. Both stay within MESH_OVERLAY_OPACITY_BUDGET. */
+export const LIVE_MESH_EDGE_COLOR: readonly [number, number, number] = [0.62, 0.88, 1.0];
+export const LIVE_MESH_EDGE_ALPHA = 0.24;
+export const LIVE_MESH_VERTEX_PIXELS = 3;
+
+export interface LiveMeshRendererOptions {
+  style?: LiveMeshStyle;
+  /** Edges and vertices over a near-transparent fill. WebGL2 only (one reusable index buffer and a VAO of its own); elsewhere the plain fill is drawn. */
+  wire?: boolean;
+}
 
 /** One block's slot in the arena: floats [offset, offset + capacity) are its triangles (`used` of them), the rest of the slot is zero (degenerate, draws nothing). */
 interface BlockSlot { version: number; offset: number; capacity: number; used: number }
@@ -34,28 +45,34 @@ const FLOATS_PER_TRIANGLE = 9;
 
 export interface BlockUploadReport { uploadedBytes: number; uploads: number; compacted: boolean; blocks: number }
 
-function createProgram(gl: GlContext, style: LiveMeshStyle): WebGLProgram {
+type ProgramKind = 'fill' | 'edge' | 'point';
+
+function createProgram(gl: GlContext, style: LiveMeshStyle, kind: ProgramKind = 'fill'): WebGLProgram {
   const webGl2 = isWebGl2(gl);
   const premultiplied = `vec4(${[...style.color.map((v) => v * style.alpha), style.alpha].map((v) => v.toFixed(5)).join(', ')})`;
+  const pointSize = kind === 'point' ? ` gl_PointSize = ${LIVE_MESH_VERTEX_PIXELS.toFixed(1)};` : '';
+  const round = kind === 'point' ? ' vec2 d = gl_PointCoord - vec2(0.5); if (dot(d, d) > 0.25) discard;' : '';
   const vertexSource = webGl2
     ? `#version 300 es
       precision highp float; in vec3 a_position; uniform mat4 u_view_projection;
       invariant gl_Position;
-      void main() { gl_Position = u_view_projection * vec4(a_position, 1.0); }`
+      void main() { gl_Position = u_view_projection * vec4(a_position, 1.0);${pointSize} }`
     : `precision highp float; attribute vec3 a_position; uniform mat4 u_view_projection;
       invariant gl_Position;
-      void main() { gl_Position = u_view_projection * vec4(a_position, 1.0); }`;
+      void main() { gl_Position = u_view_projection * vec4(a_position, 1.0);${pointSize} }`;
   const fragmentSource = webGl2
     ? `#version 300 es
       precision mediump float; out vec4 out_color;
-      void main() { out_color = ${premultiplied}; }`
+      void main() {${round} out_color = ${premultiplied}; }`
     : `precision mediump float;
-      void main() { gl_FragColor = ${premultiplied}; }`;
+      void main() {${round} gl_FragColor = ${premultiplied}; }`;
   const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
   const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram();
   if (program === null) { gl.deleteShader(vertex); gl.deleteShader(fragment); throw new Error('Unable to allocate live-mesh WebGL program.'); }
-  gl.attachShader(program, vertex); gl.attachShader(program, fragment); gl.linkProgram(program);
+  gl.attachShader(program, vertex); gl.attachShader(program, fragment);
+  gl.bindAttribLocation(program, 0, 'a_position');
+  gl.linkProgram(program);
   gl.deleteShader(vertex); gl.deleteShader(fragment);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     const log = gl.getProgramInfoLog(program) ?? 'unknown link error';
@@ -90,9 +107,14 @@ export class LiveMeshRenderer {
   readonly lastTiming = { stateMs: 0, drawMs: 0 };
 
   readonly style: LiveMeshStyle;
+  /** Wireframe resources (WebGL2 only): programs for the edges and the vertices, a VAO of this renderer's own, and one static index buffer of edge pairs. */
+  private wire: { edgeProgram: WebGLProgram; pointProgram: WebGLProgram; edgeMatrix: WebGLUniformLocation; pointMatrix: WebGLUniformLocation; vao: WebGLVertexArrayObject; indices: WebGLBuffer } | null = null;
+  /** The drawn parts of the buffer as [first vertex, vertex count]: the used part of every slot, never the empty rest of one. */
+  private ranges: Array<[number, number]> = [];
 
   constructor(private readonly gl: GlContext, options: LiveMeshRendererOptions = {}) {
-    this.style = options.style ?? LIVE_MESH_STYLE;
+    const wired = options.wire === true && isWebGl2(gl);
+    this.style = options.style ?? (wired ? LIVE_MESH_WIRE_STYLE : LIVE_MESH_STYLE);
     this.program = createProgram(gl, this.style);
     const buffer = gl.createBuffer();
     const matrix = gl.getUniformLocation(this.program, 'u_view_projection');
@@ -104,6 +126,48 @@ export class LiveMeshRenderer {
     }
     this.buffer = buffer;
     this.matrixLocation = matrix;
+    if (wired) this.wire = this.createWire(gl as WebGL2RenderingContext);
+  }
+
+  private createWire(gl: WebGL2RenderingContext): LiveMeshRenderer['wire'] {
+    const edgeProgram = createProgram(gl, { color: LIVE_MESH_EDGE_COLOR, alpha: LIVE_MESH_EDGE_ALPHA }, 'edge');
+    const pointProgram = createProgram(gl, { color: LIVE_MESH_EDGE_COLOR, alpha: LIVE_MESH_EDGE_ALPHA }, 'point');
+    const edgeMatrix = gl.getUniformLocation(edgeProgram, 'u_view_projection');
+    const pointMatrix = gl.getUniformLocation(pointProgram, 'u_view_projection');
+    const vao = gl.createVertexArray();
+    const indices = gl.createBuffer();
+    if (edgeMatrix === null || pointMatrix === null || vao === null || indices === null) {
+      gl.deleteProgram(edgeProgram); gl.deleteProgram(pointProgram);
+      if (vao !== null) gl.deleteVertexArray(vao);
+      if (indices !== null) gl.deleteBuffer(indices);
+      return null;   // the plain fill is drawn
+    }
+    /* Edge pairs of triangle k over vertices 3k..3k+2, whatever the arena holds there: nothing is prepared when geometry changes. */
+    const pairs = new Uint32Array(ARENA_TRIANGLES * 6);
+    for (let k = 0; k < ARENA_TRIANGLES; k += 1) { const b = k * 3; pairs.set([b, b + 1, b + 1, b + 2, b + 2, b], k * 6); }
+    const tracker = WebGlStateTracker.of(gl);
+    const previousVao = tracker.vertexArray; const previousArray = tracker.arrayBuffer;
+    try {
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pairs, gl.STATIC_DRAW);
+    } finally { gl.bindVertexArray(previousVao); gl.bindBuffer(gl.ARRAY_BUFFER, previousArray); }
+    return { edgeProgram, pointProgram, edgeMatrix, pointMatrix, vao, indices };
+  }
+
+  /** The used part of every slot (the legacy whole-buffer mode: all of it), merged where slots touch. Computed when the geometry changes, never per frame. */
+  private refreshRanges(): void {
+    if (this.arena === null) { this.ranges = this.vertexCount > 0 ? [[0, this.vertexCount]] : []; return; }
+    const used = [...this.slots.values()].filter((slot) => slot.used > 0).map((slot): [number, number] => [slot.offset / 3, (slot.offset + slot.used) / 3]).sort((a, b) => a[0] - b[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [from, to] of used) {
+      const last = merged[merged.length - 1];
+      if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], to); else merged.push([from, to]);
+    }
+    this.ranges = merged.map(([from, to]) => [from, to - from]);
   }
 
   get triangleCount(): number { return this.arena === null ? this.vertexCount / 3 : this.liveTriangles; }
@@ -172,6 +236,7 @@ export class LiveMeshRenderer {
       dirty.push([slot.offset, slot.offset + slot.capacity]); report.blocks += 1;
     }
     this.vertexCount = this.arenaUsed / 3;
+    this.refreshRanges();
     try {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
       if (!this.arenaAllocated) { gl.bufferData(gl.ARRAY_BUFFER, arena.byteLength, gl.DYNAMIC_DRAW); this.arenaAllocated = true; report.uploadedBytes += 0; }
@@ -200,6 +265,7 @@ export class LiveMeshRenderer {
   update(trianglesXr: Float32Array, triangleCount: number): void {
     this.arena = null; this.arenaAllocated = false; this.slots.clear(); this.freeSlots = []; this.arenaUsed = 0; this.liveTriangles = 0;
     this.vertexCount = triangleCount * 3;
+    this.refreshRanges();
     const gl = this.gl;
     const previous = WebGlStateTracker.of(gl).arrayBuffer;
     try {
@@ -211,6 +277,7 @@ export class LiveMeshRenderer {
   clear(): void {
     this.vertexCount = 0; this.liveTriangles = 0; this.arenaUsed = 0; this.slots.clear(); this.freeSlots = [];
     if (this.arena !== null) this.arena.fill(0);
+    this.ranges = [];
   }
 
   render(layer: CoverageRenderLayer, views: readonly CoverageRenderView[]): void {
@@ -227,17 +294,28 @@ export class LiveMeshRenderer {
       gl.colorMask(true, true, true, true);
       gl.disable(gl.STENCIL_TEST);
       gl.disable(gl.CULL_FACE);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      gl.enableVertexAttribArray(this.positionLocation);
-      gl.vertexAttribPointer(this.positionLocation, 3, gl.FLOAT, false, 0, 0);
+      const wire = this.wire;
+      if (wire !== null) (gl as WebGL2RenderingContext).bindVertexArray(wire.vao);
+      else {
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+        gl.enableVertexAttribArray(this.positionLocation);
+        gl.vertexAttribPointer(this.positionLocation, 3, gl.FLOAT, false, 0, 0);
+      }
       drawStarted = performance.now();
       for (const view of views) {
         const viewport = layer.getViewport(view);
         gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
         if (!rigidInverse(view.transform.matrix, this.viewMatrix)) continue;
         if (!multiplyMat4(view.projectionMatrix, this.viewMatrix, this.viewProjection)) continue;
+        if (wire !== null) gl.useProgram(this.program);
         gl.uniformMatrix4fv(this.matrixLocation, false, this.viewProjection);
         gl.drawArrays(gl.TRIANGLES, 0, this.vertexCount);
+        if (wire === null) continue;
+        const gl2 = gl as WebGL2RenderingContext;
+        gl.useProgram(wire.edgeProgram); gl.uniformMatrix4fv(wire.edgeMatrix, false, this.viewProjection);
+        for (const [first, count] of this.ranges) gl2.drawElements(gl.LINES, (count / 3) * 6, gl.UNSIGNED_INT, (first / 3) * 6 * 4);
+        gl.useProgram(wire.pointProgram); gl.uniformMatrix4fv(wire.pointMatrix, false, this.viewProjection);
+        for (const [first, count] of this.ranges) gl.drawArrays(gl.POINTS, first, count);
       }
       drawEnded = performance.now();
     } finally {
@@ -250,6 +328,12 @@ export class LiveMeshRenderer {
   dispose(): void {
     this.gl.deleteBuffer(this.buffer);
     this.gl.deleteProgram(this.program);
+    if (this.wire !== null) {
+      const gl2 = this.gl as WebGL2RenderingContext;
+      gl2.deleteProgram(this.wire.edgeProgram); gl2.deleteProgram(this.wire.pointProgram); gl2.deleteVertexArray(this.wire.vao); gl2.deleteBuffer(this.wire.indices);
+      this.wire = null;
+    }
+    this.ranges = [];
     this.vertexCount = 0; this.arena = null; this.slots.clear();
   }
 }

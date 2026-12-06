@@ -21,7 +21,7 @@ test.afterEach(async ({}, info) => {
 });
 
 type Xr = { frame(n: number): void; setTagsVisible(v: boolean | number[]): void; setCameraBias(m: number): void;
-  setTagTamper(ids: number[] | null, by: [number, number, number] | [number, number, number][]): void; resetReference(): void; holdDetector(): void; releaseDetector(): void; setTracking(s: string): void };
+  setTagTamper(ids: number[] | null, by: [number, number, number] | [number, number, number][]): void; resetReference(): void; tamperedDetections(): { posted: number; delivered: number }; holdDetector(): void; releaseDetector(): void; setTracking(s: string): void };
 const xr = <T>(page: Page, fn: (x: Xr) => T) => page.evaluate(`(${fn.toString()})(window.__journeyXr)`) as Promise<T>;
 
 async function drive(page: Page, from: number, count: number, wallMs: number, bias?: (i: number) => number) {
@@ -32,6 +32,18 @@ async function drive(page: Page, from: number, count: number, wallMs: number, bi
     await page.waitForTimeout(wallMs);
   }
   return from + count;
+}
+
+/** The detector is sampled on the adaptive tag cadence (330-1000 ms), so N XR frames do not mean N detections. Drives one frame at a time until exactly `count` detector results built under the tamper were delivered to the app. */
+async function driveUntilTampered(page: Page, from: number, count: number, wallMs: number, maxFrames = 16) {
+  let frame = from;
+  for (let i = 0; i < maxFrames; i += 1) {
+    if ((await xr(page, x => x.tamperedDetections())).delivered >= count) break;
+    frame = await drive(page, frame, 1, wallMs);
+  }
+  const { delivered } = await xr(page, x => x.tamperedDetections());
+  expect(delivered, 'tampered detections delivered').toBe(count);
+  return frame;
 }
 
 const stablePoints = async (page: Page) => Number(((await page.getByText(catalog.en['xr.detail.stable_points'], { exact: true }).locator('..').locator('dd').textContent()) ?? '').replace(/\D/g, ''));
@@ -342,7 +354,7 @@ test('CONTINUE-UNRESOLVED-01: suspected -> detector silence -> timeout -> no acc
   const certified = await stablePoints(page);
 
   await xr(page, x => x.setTagTamper([0, 1, 2, 3, 4], [[-0.02607, -0.01396, 0], [-0.02593, -0.13507, 0], [0.03222, 0.08323, 0], [0.08945, -0.05142, 0], [-0.06967, 0.11721, 0]]));
-  frame = await drive(page, frame, 2, 300);                                     // exactly two tampered detections
+  frame = await driveUntilTampered(page, frame, 2, 300);                        // exactly two tampered detections handed to the app
   await expect.poll(text, { timeout: 15_000 }).toContain('XR_SPATIAL_SHIFT_SUSPECTED');
   expect(text()).not.toContain('XR_COMMON_SPATIAL_SHIFT');
   await expect(page.locator('[data-spatial-state="suspected"]')).toBeVisible();

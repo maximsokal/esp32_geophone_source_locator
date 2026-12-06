@@ -7,7 +7,7 @@ import { XrPerformanceProfiler } from '../src/xr/xrPerformanceProfiler';
  * premultiplied alpha, cleared to (0,0,0,0), so that what is read back is exactly what the AR compositor would put over the camera. Orthographic view:
  * x, y in [-1, 1], depth z in [0, 1] (smaller is nearer). Triangles are flat arrays of 9 numbers each. Only used by tests/e2e/live-mesh-pixels.spec.ts.
  */
-interface MeshSpec { triangles: number[]; style: 'live' | 'reference' }
+interface MeshSpec { triangles: number[]; style: 'live' | 'reference' | 'wire' }
 interface Spec {
   meshes: MeshSpec[];
   probes: Array<[number, number]>;
@@ -75,7 +75,7 @@ function run(spec: Spec): { pixels: number[][]; triangles: number[]; before: Rec
     before = snapshotState();
   }
   const renderers = spec.meshes.map((mesh) => {
-    const renderer = new LiveMeshRenderer(gl, { style: mesh.style === 'reference' ? REFERENCE_MESH_STYLE : LIVE_MESH_STYLE });
+    const renderer = new LiveMeshRenderer(gl, mesh.style === 'wire' ? { wire: true } : { style: mesh.style === 'reference' ? REFERENCE_MESH_STYLE : LIVE_MESH_STYLE });
     renderer.update(Float32Array.from(mesh.triangles), mesh.triangles.length / 9);
     return renderer;
   });
@@ -194,10 +194,10 @@ function trackedState(spec: { frames: number }): { queriesAfterFirstFrame: numbe
 }
 
 /** Wall-clock cost of drawing one mesh per frame, GPU (SwiftShader: software) finished before the clock stops. Relative numbers only. */
-function bench(spec: { triangles: number[]; frames: number }): { triangles: number; msPerFrame: number; p95: number } {
+function bench(spec: { triangles: number[]; frames: number; wire?: boolean }): { triangles: number; msPerFrame: number; p95: number } {
   canvas.width = 256; canvas.height = 256;
   const big = { framebuffer: null, getViewport: () => ({ x: 0, y: 0, width: 256, height: 256 }) };
-  const renderer = new LiveMeshRenderer(gl);
+  const renderer = new LiveMeshRenderer(gl, spec.wire === true ? { wire: true } : {});
   renderer.update(Float32Array.from(spec.triangles), spec.triangles.length / 9);
   const samples: number[] = [];
   for (let frame = 0; frame < spec.frames + 3; frame += 1) {

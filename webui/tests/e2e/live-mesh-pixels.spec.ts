@@ -60,6 +60,25 @@ test.describe('live mesh on a transparent XR-like framebuffer', () => {
     });
   }
 
+  test('wireframe: a 1 px light-blue edge, a round light-blue vertex, an almost transparent fill, nothing outside, nothing over the budget', async ({ page }) => {
+    const triangle = [-0.8, -0.8, 0.5, 0.8, -0.8, 0.5, 0, 0.8, 0.5];
+    const result = await draw(page, { meshes: [{ triangles: triangle, style: 'wire' }], probes: [[6, 6], [32, 6], [32, 24], [60, 60], [32, 12]] });
+    const [vertex, edge, fill, outside, nearEdge] = result.pixels;
+    near(vertex, [38, 54, 61, 61], 'vertex');
+    near(edge, [38, 54, 61, 61], 'edge');
+    near(fill, [3, 7, 9, 9], 'fill');
+    expect(outside).toEqual([0, 0, 0, 0]);
+    expect(nearEdge[3], 'an edge is 1 px: six rows above it only the fill is left').toBeLessThanOrEqual(10);
+    for (const pixel of result.pixels) expect(pixel[3] / 255).toBeLessThanOrEqual(BUDGET);
+    expect(result.glError).toBe(0);
+  });
+
+  test('wireframe: WebGL state is left exactly as found', async ({ page }) => {
+    const guarded = await draw(page, { meshes: [{ triangles: layers(3), style: 'wire' }], probes: [[32, 32]], preState: true });
+    expect(guarded.after).toEqual(guarded.before);
+    expect(guarded.glError).toBe(0);
+  });
+
   test('outside the triangles the framebuffer stays fully transparent, so the camera is untouched there', async ({ page }) => {
     const result = await draw(page, { meshes: [{ triangles: quad(-0.5, -0.5, 0.5, 0.5, 0.3), style: 'live' }], probes: [[32, 32], [3, 3], [60, 32]] });
     near(result.pixels[0], PIXEL.live, 'inside');
@@ -123,6 +142,9 @@ test.describe('live mesh on a transparent XR-like framebuffer', () => {
     await call(page, 'bench', { triangles: folded(100), frames: 30 });               /* warm up */
     const cost = await call<{ triangles: number; msPerFrame: number; p95: number }>(page, 'bench', { triangles: folded(100), frames: 30 });
     expect(cost.triangles).toBe(20_000);
-    await info.attach('live-mesh-render-cost', { contentType: 'application/json', body: JSON.stringify(cost) });
+    await call(page, 'bench', { triangles: folded(100), frames: 30, wire: true });
+    const wire = await call<{ triangles: number; msPerFrame: number; p95: number }>(page, 'bench', { triangles: folded(100), frames: 30, wire: true });
+    await info.attach('live-mesh-render-cost', { contentType: 'application/json', body: JSON.stringify({ fill: cost, wire }) });
+    console.log('RENDER_COST', JSON.stringify({ fill: cost, wire }));
   });
 });

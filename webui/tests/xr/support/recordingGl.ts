@@ -1,7 +1,7 @@
 /* A WebGL context that remembers what the application sent to it: the contents of every buffer (bufferData / bufferSubData), the bytes uploaded, and the
    draw calls. Everything else answers with a harmless default, so the production renderers run unchanged on it. Triangle coordinates are read from the
    mirrored buffer, i.e. from what the GPU would hold, not from what the renderer says it has. */
-export interface RecordedDraw { first: number; count: number; bufferId: number }
+export interface RecordedDraw { first: number; count: number; bufferId: number; mode?: number; indexed?: boolean }
 
 export class RecordingGl {
   readonly buffers = new Map<number, Uint8Array>();
@@ -50,7 +50,8 @@ export class RecordingGl {
         this.buffers.get(this.bound!)!.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset);
       },
       deleteBuffer: (buffer: object) => { this.buffers.delete(idOf(buffer)); },
-      drawArrays: (_mode: number, first: number, count: number) => { this.draws.push({ first, count, bufferId: this.bound ?? -1 }); },
+      drawArrays: (mode: number, first: number, count: number) => { this.draws.push({ first, count, bufferId: this.bound ?? -1, mode }); },
+      drawElements: (mode: number, count: number, _type: number, offset: number) => { this.draws.push({ first: offset, count, bufferId: this.bound ?? -1, mode, indexed: true }); },
     };
   }
 
