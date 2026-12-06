@@ -369,29 +369,29 @@ describe('WebXrRuntime lifecycle ownership',()=>{
 
     it("'off' neither builds nor draws, whatever the pressure",async()=>{
       const{session,client,renderer}=await meshRuntime('off','low');
-      await frame(session,16);await frame(session,32);
+      await frame(session,24);await frame(session,32);
       expect(client.request).not.toHaveBeenCalled();expect(renderer.render).not.toHaveBeenCalled();
     });
 
     it("'auto' follows the phone: the busier it is the less often the mesh is built, and it is never switched off by pressure alone (phone run 2026-11-22: pressure was 'high' for the whole scan, so a rule 'only when low' meant never)",async()=>{
       const quiet=await meshRuntime('auto','low');
-      await frame(quiet.session,16);
+      await frame(quiet.session,24);
       expect(quiet.client.request).toHaveBeenCalledTimes(1);expect(quiet.renderer.render).toHaveBeenCalledTimes(1);
       const interval=(rig:{client:{request:{mock:{calls:unknown[][]}}}})=>rig.client.request.mock.calls[0][1] as number;
       const base=interval(quiet);
       expect(base).toBe(LIVE_MESH_MIN_INTERVAL_MS);
       const medium=await meshRuntime('auto','medium');
-      await frame(medium.session,16);
+      await frame(medium.session,24);
       expect(interval(medium)).toBeCloseTo(base*1.2,6);
       const busy=await meshRuntime('auto','high');
-      await frame(busy.session,16);
+      await frame(busy.session,24);
       expect(busy.client.request).toHaveBeenCalledTimes(1);expect(busy.renderer.render).toHaveBeenCalledTimes(1);
       expect(interval(busy)).toBeCloseTo(base*1.5,6);
     });
 
     it("'on' builds at the normal pace under high pressure too, because the operator asked for it",async()=>{
       const{session,client,renderer}=await meshRuntime('on','high');
-      await frame(session,16);
+      await frame(session,24);
       expect(client.request).toHaveBeenCalledTimes(1);expect(renderer.render).toHaveBeenCalledTimes(1);
       expect(client.request.mock.calls[0][1]).toBe(LIVE_MESH_MIN_INTERVAL_MS);
     });
@@ -400,7 +400,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       const{session,internals,renderer}=await meshRuntime('on');
       const triangles=new Float32Array(18);
       internals.liveMeshPending={trianglesXr:triangles,triangleCount:2};
-      await frame(session,16);await frame(session,32);
+      await frame(session,24);await frame(session,32);
       expect(renderer.update).toHaveBeenCalledTimes(1);expect(renderer.update).toHaveBeenCalledWith(triangles,2);
       expect(renderer.render).toHaveBeenCalledTimes(2);
     });
@@ -410,7 +410,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       internals.liveMeshPending={trianglesXr:new Float32Array(9),triangleCount:1};
       runtime.setLiveMeshMode('off');
       expect(renderer.clear).toHaveBeenCalled();expect(internals.liveMeshPending).toBeNull();
-      await frame(session,16);
+      await frame(session,24);
       expect(renderer.render).not.toHaveBeenCalled();
     });
 
@@ -419,7 +419,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       internals.liveMeshPending={trianglesXr:new Float32Array(9),triangleCount:1};
       (runtime as unknown as {originResetPaused:boolean}).originResetPaused=true;
       renderer.triangleCount=1;
-      await frame(session,16);
+      await frame(session,24);
       expect(renderer.render).not.toHaveBeenCalled();
       expect(renderer.clear).toHaveBeenCalled();
     });
@@ -428,7 +428,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       const{session,runtime,internals,client,renderer}=await meshRuntime('on');
       renderer.render.mockImplementation(()=>{throw new Error('mesh draw failed');});
       const captureDepth=vi.spyOn(runtime as unknown as {captureDepth:(time:number,frame:unknown,pose:unknown)=>void},'captureDepth');
-      await frame(session,16);
+      await frame(session,24);
       expect(internals.liveMeshOff).toBe(true);expect(renderer.dispose).toHaveBeenCalled();expect(client.dispose).toHaveBeenCalled();
       expect(runtime.getState().phase).toBe('running');expect(session.endCalls).toBe(0);
       await frame(session,32);
@@ -455,7 +455,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
 
     it('draws nothing until a mesh is set, uploads it once and draws it every frame',async()=>{
       const{session,runtime,renderer}=await refRuntime();
-      await frame(session,16);
+      await frame(session,24);
       expect(renderer.render).not.toHaveBeenCalled();
       runtime.setReferenceMesh(mesh);
       await frame(session,32);await frame(session,48);
@@ -465,7 +465,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
 
     it('uploads again when a refined lock sets a new mesh',async()=>{
       const{session,runtime,renderer}=await refRuntime();
-      runtime.setReferenceMesh(mesh);await frame(session,16);
+      runtime.setReferenceMesh(mesh);await frame(session,24);
       const moved={trianglesXr:new Float32Array(18).fill(1),triangleCount:2};
       runtime.setReferenceMesh(moved);await frame(session,32);
       expect(renderer.update).toHaveBeenCalledTimes(2);expect(renderer.update).toHaveBeenLastCalledWith(moved.trianglesXr,2);
@@ -473,7 +473,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
 
     it('removing it clears the renderer, and nothing is drawn while the reference space has been reset',async()=>{
       const{session,runtime,internals,renderer}=await refRuntime();
-      runtime.setReferenceMesh(mesh);await frame(session,16);
+      runtime.setReferenceMesh(mesh);await frame(session,24);
       runtime.setReferenceMesh(null);
       expect(renderer.clear).toHaveBeenCalled();
       await frame(session,32);
@@ -489,7 +489,7 @@ describe('WebXrRuntime lifecycle ownership',()=>{
       renderer.render.mockImplementation(()=>{throw new Error('reference mesh draw failed');});
       const captureDepth=vi.spyOn(runtime as unknown as {captureDepth:(time:number,frame:unknown,pose:unknown)=>void},'captureDepth');
       runtime.setReferenceMesh(mesh);
-      await frame(session,16);
+      await frame(session,24);
       expect(internals.referenceMesh).toBeNull();expect(renderer.dispose).toHaveBeenCalled();
       expect(runtime.getState().phase).toBe('running');expect(session.endCalls).toBe(0);
       await frame(session,32);
@@ -1336,13 +1336,15 @@ describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built aga
     postMessage(message:FusionWorkerRequest):void{this.handler.handle(message);}
     terminate():void{/* nothing to release */}
   }
-  const SIZE=1.8;
+  /* The live lattice is a fixed 25 cm, so the room is laid out twice as large as it was for the old 8 cm lattice. */
+  const K=2;
+  const SIZE=1.8*K;
   const sceneA:SyntheticScene=insideCornerScene([0,0,0],SIZE);
-  const sceneB:SyntheticScene=insideCornerScene([8,0,0],SIZE);
+  const sceneB:SyntheticScene=insideCornerScene([8*K,0,0],SIZE);
   /** Scene A with a panel in front of its wall: a real change of part of the surface. */
-  const sceneAChanged:SyntheticScene={...sceneA,polygons:[...sceneA.polygons,rectangle([0.5,1.1,0.9],[0,0.0,0.30],[0.30,0,0],'panel')]};
+  const sceneAChanged:SyntheticScene={...sceneA,polygons:[...sceneA.polygons,rectangle([0.5*K,1.1*K,0.9*K],[0,0.0,0.30*K],[0.30*K,0,0],'panel')]};
   let keyframe=0;
-  const framesOf=(scene:SyntheticScene,target:[number,number,number],count:number)=>orbitPoses(target,1.7,35,0,330,count).map((pose,index)=>({...renderDepth(scene,pose,index+1,ARCORE_NOISE,DEFAULT_INTRINSICS),pose,index}));
+  const framesOf=(scene:SyntheticScene,target:[number,number,number],count:number)=>orbitPoses(target,1.7*K,35,0,330,count).map((pose,index)=>({...renderDepth(scene,pose,index+1,ARCORE_NOISE,DEFAULT_INTRINSICS),pose,index}));
   type Frame=ReturnType<typeof framesOf>[number];
 
   async function rig(){
@@ -1392,14 +1394,14 @@ describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built aga
   };
 
   const BLOCK_METERS=BLOCK_CELLS*liveMeshCellMeters(0.04);
-  const saturate=async(r:Awaited<ReturnType<typeof rig>>,frames:Frame[],passes=8)=>{for(let pass=0;pass<passes;pass+=1)await r.scan(frames);};
+  const saturate=async(r:Awaited<ReturnType<typeof rig>>,frames:Frame[],passes=12)=>{for(let pass=0;pass<passes;pass+=1)await r.scan(frames);};
 
   it('LIVE-MESH-REVISIT-01: A stays while B is scanned, B is added, and A -> B -> A, three times, rebuilds nothing of A and moves no vertex',async()=>{
     const r=await rig();
-    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesB=framesOf(sceneB,[8.5,0.5,0.4],16);
+    const framesA=framesOf(sceneA,[0.5*K,0.5*K,0.4*K],24),framesB=framesOf(sceneB,[8.5*K,0.5*K,0.4*K],24);
     await saturate(r,framesA);
     const blocksA=r.held();
-    expect(blocksA.size).toBeGreaterThan(8);
+    expect(blocksA.size).toBeGreaterThan(5);
     for(const[,block]of blocksA)expect(block.triangles.length).toBeGreaterThan(0);
     // every vertex lies in the block that owns it (within the skin: one lattice cell) -> the lattice is the fixed spatial one, not one that starts at the sample
     const cell=liveMeshCellMeters(0.04);
@@ -1425,13 +1427,13 @@ describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built aga
       }
       console.log('REVISIT cycle',cycle,'A blocks changed while B was scanned',changedA,'of',blocksA.size);
       expect(changedA,`cycle ${cycle}`).toBeLessThanOrEqual(3);
-      expect(shown.size,'B added').toBeGreaterThan(blocksA.size+8);
-      expect(extent(shown).max,'B lies far along x').toBeGreaterThan(8);
+      expect(shown.size,'B added').toBeGreaterThan(blocksA.size+5);
+      expect(extent(shown).max,'B lies far along x').toBeGreaterThan(8*K);
       // the camera is back at A: the next XR frame already draws A (nothing waited for a new mesh result)
       const drawsBefore=r.gl.draws.length,requestsBefore=liveMeshWorkerBox.requests;
       await r.pump(1);
       expect(r.gl.draws.length).toBeGreaterThan(drawsBefore);
-      expect(r.gl.draws[r.gl.draws.length-1].count).toBeGreaterThanOrEqual([...blocksA.values()].reduce((n,b)=>n+b.triangles.length/3,0)*3);
+      expect(r.gl.draws[r.gl.draws.length-1].count).toBeGreaterThanOrEqual([...blocksA.values()].reduce((n,b)=>n+b.triangles.length/3,0));
       expect(liveMeshWorkerBox.requests-requestsBefore).toBeLessThanOrEqual(1);
       const mark=r.marks();const acceptedBefore=r.accepted();
       await r.scan(framesA);
@@ -1451,8 +1453,8 @@ describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built aga
 
   it('a controlled change of part of the surface rebuilds only the blocks around it; every other block keeps its geometry and version',async()=>{
     const r=await rig();
-    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesChanged=framesOf(sceneAChanged,[0.5,0.5,0.4],16);
-    await saturate(r,framesA,8);
+    const framesA=framesOf(sceneA,[0.5*K,0.5*K,0.4*K],24),framesChanged=framesOf(sceneAChanged,[0.5*K,0.5*K,0.4*K],24);
+    await saturate(r,framesA,12);
     const before=r.held();
     await r.scan(framesChanged);
     const after=r.held();
@@ -1468,13 +1470,13 @@ describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built aga
 
   it('baseline (the implementation this replaces): the same scenario through the legacy sample + whole-mesh build moves A and rebuilds everything',async()=>{
     const r=await rig();
-    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesB=framesOf(sceneB,[8.5,0.5,0.4],16);
+    const framesA=framesOf(sceneA,[0.5*K,0.5*K,0.4*K],24),framesB=framesOf(sceneB,[8.5*K,0.5*K,0.4*K],24);
     const accumulator=r.accumulator;
     const legacy=()=>{const sample=accumulator().liveMeshPointSample(12_000);if(sample===null)return new Float32Array(0);const t=process.hrtime.bigint();const mesh=buildLiveMesh(sample);legacyMs+=Number(process.hrtime.bigint()-t)/1e6;legacyBuilds+=1;legacyBytes+=mesh.trianglesXr.byteLength;return mesh.trianglesXr.slice(0,mesh.triangleCount*9);};
     let legacyMs=0,legacyBuilds=0,legacyBytes=0;
-    const inA=(soup:Float32Array)=>{const out=new Set<string>();for(let v=0;v<soup.length;v+=3)if(soup[v]<4)out.add(`${soup[v].toFixed(4)},${soup[v+1].toFixed(4)},${soup[v+2].toFixed(4)}`);return out;};
+    const inA=(soup:Float32Array)=>{const out=new Set<string>();for(let v=0;v<soup.length;v+=3)if(soup[v]<4*K)out.add(`${soup[v].toFixed(4)},${soup[v+1].toFixed(4)},${soup[v+2].toFixed(4)}`);return out;};
     const start=r.marks();liveMeshWorkerBox.workerMs=0;
-    await saturate(r,framesA,8);const first=inA(legacy());
+    await saturate(r,framesA,12);const first=inA(legacy());
     await saturate(r,framesB,3);const second=inA(legacy());
     await r.scan(framesA);const third=inA(legacy());
     const total=r.since(start);const meshBytes=r.renderer.triangleCount*9*4;

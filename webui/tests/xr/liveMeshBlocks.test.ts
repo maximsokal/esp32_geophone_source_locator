@@ -13,6 +13,8 @@ import { RecordingGl } from './support/recordingGl';
    production drives it: the ledger (fusion side) produces deltas, the store (mesh worker) turns them into triangles, the renderer keeps one slot per block. */
 const CELL = liveMeshCellMeters(0.04);                      // 0.08 m: the lattice the live mesh uses for a 4 cm scan
 const BLOCK_METERS = BLOCK_CELLS * CELL;
+/** Scenes were laid out for the 8 cm lattice; features cut into them (holes, bumps) scale with the cell so they stay the same number of cells wide. */
+const S = CELL / 0.08;
 type Emit = (x: number, y: number, z: number) => void;
 type Points = Array<[number, number, number]>;
 
@@ -52,7 +54,7 @@ const B = sheet(4, 0, 1.4, 1.4);
 
 describe('LIVE-MESH-BLOCKS: the lattice is fixed in space and a block changes only when its surface does', () => {
   it('an incremental build equals a build from scratch of the same points, block by block (A, then B, then a bump on A)', () => {
-    const bump = A.filter(([x, y]) => Math.hypot(x - 0.7, y - 0.7) > 0.25);                    // a hole cut into A
+    const bump = A.filter(([x, y]) => Math.hypot(x - 0.7, y - 0.7) > 0.25 * S);                    // a hole cut into A
     const incremental = new Pipeline();
     for (const cloud of [A, [...A, ...B], [...bump, ...B], [...A, ...B]]) {
       incremental.step(cloud);
@@ -144,7 +146,7 @@ describe('LIVE-MESH-BLOCKS: the lattice is fixed in space and a block changes on
     const before = blocksOf(p.store);
     // a hole of 0.15 m in the middle of block (2, 2): its cells stay more than two cells away from every neighbour
     const cx = 2.5 * BLOCK_METERS, cy = 2.5 * BLOCK_METERS;
-    const changed = wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.15);
+    const changed = wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.15 * S);
     const { delta, result } = p.step(changed);
     const dirtyKeys = new Set<number>();
     for (let i = 0; i < delta.blockMeta.length; i += 6) dirtyKeys.add(blockKey(delta.blockMeta[i], delta.blockMeta[i + 1], delta.blockMeta[i + 2]));
@@ -163,7 +165,7 @@ describe('LIVE-MESH-BLOCKS: the lattice is fixed in space and a block changes on
     // the hole is there in the coordinates: no triangle vertex is left in the middle of it
     for (const block of after.values()) for (let v = 0; v < block.triangles.length; v += 3) {
       const x = block.triangles[v], y = -block.triangles[v + 2];
-      if (Math.abs(block.triangles[v + 1] - 0.5) < CELL) expect(Math.hypot(x - cx, y - cy) > 0.05, 'vertex inside the hole').toBe(true);
+      if (Math.abs(block.triangles[v + 1] - 0.5) < CELL) expect(Math.hypot(x - cx, y - cy) > 0.05 * S, 'vertex inside the hole').toBe(true);
     }
   });
 
@@ -172,7 +174,7 @@ describe('LIVE-MESH-BLOCKS: the lattice is fixed in space and a block changes on
     const p = new Pipeline(); p.step(wide);
     const edgeX = 3 * BLOCK_METERS;                                               // the boundary between blocks 2 and 3 in x
     const cy = 2.5 * BLOCK_METERS;
-    const { result } = p.step(wide.filter(([x, y]) => Math.hypot(x - edgeX, y - cy) > 0.15));
+    const { result } = p.step(wide.filter(([x, y]) => Math.hypot(x - edgeX, y - cy) > 0.15 * S));
     const plane = Math.floor(0.5 / BLOCK_METERS);
     expect(metaKeys(result!)).toEqual(new Set([blockKey(2, 2, plane), blockKey(3, 2, plane)]));
     expect(result!.counters.rebuiltBlocks).toBe(2);
@@ -186,7 +188,7 @@ describe('LIVE-MESH-BLOCKS: the lattice is fixed in space and a block changes on
     let cloud = base;
     for (let round = 0; round < 12; round += 1) {
       const ex = Math.round(random() * 3) * BLOCK_METERS, ey = Math.round(random() * 3) * BLOCK_METERS;     // on a block boundary
-      const radius = 0.05 + random() * 0.25;
+      const radius = (0.05 + random() * 0.25) * S;
       cloud = round % 3 === 2 ? [...cloud, ...sheet(ex - 0.1, ey - 0.1, 0.2, 0.2, 0.5 + (random() < 0.5 ? 0 : CELL), 0.03)] : cloud.filter(([x, y]) => Math.hypot(x - ex, y - ey) > radius);
       p.step(cloud);
       const scratch = new Pipeline(); scratch.step(cloud, true);
@@ -307,7 +309,7 @@ describe('LIVE-MESH-RENDERER: one slot per block, only what changed is written, 
     const keptBefore = new Map([...renderer.blocks()].map(([k, b]) => [k, { version: b.version, triangles: b.triangles.slice() }]));
     const floatsBefore = gl.floats().slice();
     const cx = 2.5 * BLOCK_METERS, cy = 2.5 * BLOCK_METERS;
-    const result = p.step(wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.3)).result!;
+    const result = p.step(wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.3 * S)).result!;
     const bytesBefore = gl.uploadedBytes;
     const report = apply(renderer, result)!;
     const sent = metaKeys(result);
@@ -416,7 +418,7 @@ describe('LIVE-LEDGER: measurement flicker is absorbed, a real change is not', (
   it('a real change (the surface moves: cells leave and new ones appear in the same block) dirties exactly its block; a repeat dirties nothing', () => {
     const { ledger } = prime();
     const cx = 1.5 * BLOCK_METERS, cy = 1.5 * BLOCK_METERS;
-    const moved = wide.map(([x, y, z]): [number, number, number] => (Math.hypot(x - cx, y - cy) <= 0.25 ? [x, y, z + 0.12] : [x, y, z]));   // a bump of 12 cm
+    const moved = wide.map(([x, y, z]): [number, number, number] => (Math.hypot(x - cx, y - cy) <= 0.25 * S ? [x, y, z + 0.12 * S] : [x, y, z]));   // a bump of 12 cm
     let dirty = 0;
     for (let update = 0; update < 3; update += 1) dirty += ledger.update(feeder(twice(moved)), CELL, false)!.blockMeta.length / 6;   // the old cells leave after the miss limit
     expect(dirty).toBe(1);
@@ -426,7 +428,7 @@ describe('LIVE-LEDGER: measurement flicker is absorbed, a real change is not', (
   it('cells that just stop being reported (evicted while the camera looks elsewhere) stay for a long while, and go in the end', () => {
     const { ledger } = prime();
     const cx = 1.5 * BLOCK_METERS, cy = 1.5 * BLOCK_METERS;
-    const holed = wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.2);
+    const holed = wide.filter(([x, y]) => Math.hypot(x - cx, y - cy) > 0.2 * S);
     for (let update = 0; update < 10; update += 1) expect(isUnchangedDelta(ledger.update(feeder(twice(holed)), CELL, false)!)).toBe(true);
     let dirty = 0;
     for (let update = 0; update < LIVE_MESH_STALE_LIMIT; update += 1) dirty += ledger.update(feeder(twice(holed)), CELL, false)!.blockMeta.length / 6;
@@ -437,7 +439,7 @@ describe('LIVE-LEDGER: measurement flicker is absorbed, a real change is not', (
     const { ledger } = prime();
     const lone = [...wide, [-2 * CELL, 0.4, 0.5] as [number, number, number]];
     expect(isUnchangedDelta(ledger.update(feeder(twice(wide).concat([lone[lone.length - 1]])), CELL, false)!)).toBe(true);
-    const gap = wide.filter(([x]) => x > 0.2);
+    const gap = wide.filter(([x]) => x > 0.2 * S);
     ledger.update(feeder(twice(gap)), CELL, false);
     const back = ledger.update(feeder(twice(wide)), CELL, false)!;
     expect(isUnchangedDelta(back)).toBe(true);

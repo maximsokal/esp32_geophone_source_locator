@@ -47,10 +47,10 @@ const decodeLattice = (key: number): [number, number, number] => {
 export const blockKey = (bx: number, by: number, bz: number): number => latticeKey(bx, by, bz);
 const blockOfCell = (i: number): number => Math.floor(i / BLOCK_CELLS);
 
-/** The lattice spacing of the live mesh for a scan voxel size, `scale` times coarser after budget coarsening. */
-export function liveMeshCellMeters(voxelSizeMeters: number, scale = 1): number {
-  const base = Math.min(LIVE_MESH_MAX_CELL_METERS, Math.max(LIVE_MESH_MIN_CELL_METERS, Math.abs(voxelSizeMeters) * LIVE_MESH_CELL_VOXELS || LIVE_MESH_MIN_CELL_METERS));
-  return base * scale;
+/** The fixed lattice spacing of the live mesh for the whole XR session: 25 cm, whatever the scan voxel size (the saved scan and its reconstruction keep their own). `scale` is the budget coarsening. */
+export const LIVE_MESH_CELL_METERS = 0.25;
+export function liveMeshCellMeters(_voxelSizeMeters?: number, scale = 1): number {
+  return LIVE_MESH_CELL_METERS * scale;
 }
 
 /**
