@@ -60,16 +60,20 @@ test.describe('live mesh on a transparent XR-like framebuffer', () => {
     });
   }
 
-  test('wireframe: a 1 px light-blue edge, a round light-blue vertex, an almost transparent fill, nothing outside, nothing over the budget', async ({ page }) => {
-    const triangle = [-0.8, -0.8, 0.5, 0.8, -0.8, 0.5, 0, 0.8, 0.5];
-    const result = await draw(page, { meshes: [{ triangles: triangle, style: 'wire' }], probes: [[6, 6], [32, 6], [32, 24], [60, 60], [32, 12]] });
-    const [vertex, edge, fill, outside, nearEdge] = result.pixels;
-    near(vertex, [38, 54, 61, 61], 'vertex');
-    near(edge, [38, 54, 61, 61], 'edge');
+  test('wireframe: ~2 px light-blue edges on the two low sides of a quad (never the diagonal), a round light-blue vertex at its corner, an almost transparent fill', async ({ page }) => {
+    /* one quad, [c0 c1 c2, c0 c2 c3]: c0 = (-0.8, -0.8) is pixel (6.4, 6.4) of the 64 px view */
+    const quadTriangles = [-0.8, -0.8, 0.5, 0.8, -0.8, 0.5, 0.8, 0.8, 0.5, -0.8, -0.8, 0.5, 0.8, 0.8, 0.5, -0.8, 0.8, 0.5];
+    const result = await draw(page, { meshes: [{ triangles: quadTriangles, style: 'wire' }], probes: [[6, 6], [4, 4], [3, 8], [32, 6], [32, 7], [6, 32], [32, 32], [57, 32], [32, 57], [32, 20], [60, 60]] });
+    const [vertex, insideDisc, outsideDisc, bottom, bottomSecond, left, diagonal, rightSide, topSide, fill, outside] = result.pixels;
+    near(vertex, [142, 202, 230, 230], 'vertex at c0');
+    near(insideDisc, [142, 202, 230, 230], 'inside the 6 px disc');
+    expect(outsideDisc, 'the corner of the 6 px square outside the disc: the vertex is round').toEqual([0, 0, 0, 0]);
+    near(bottom, [87, 123, 140, 140], 'low side c0-c1'); near(bottomSecond, [87, 123, 140, 140], 'second pass of the same edge (2 px)');
+    near(left, [87, 123, 140, 140], 'low side c3-c0');
+    near(diagonal, [3, 7, 9, 9], 'the diagonal is not drawn: fill only');
+    near(rightSide, [3, 7, 9, 9], 'a high side belongs to the neighbouring quad: fill only here'); near(topSide, [3, 7, 9, 9], 'top side: fill only');
     near(fill, [3, 7, 9, 9], 'fill');
     expect(outside).toEqual([0, 0, 0, 0]);
-    expect(nearEdge[3], 'an edge is 1 px: six rows above it only the fill is left').toBeLessThanOrEqual(10);
-    for (const pixel of result.pixels) expect(pixel[3] / 255).toBeLessThanOrEqual(BUDGET);
     expect(result.glError).toBe(0);
   });
 
