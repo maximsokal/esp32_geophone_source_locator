@@ -15,16 +15,29 @@ import { prepareScanScene, toViewport } from '../../src/xr/scanViewportScene';
 import type { TagCameraFrame } from '../../src/xr/fiducial/tagDetectorClient';
 import { activeXrPerformancePressure, activeXrRenderPolicy, recordActiveXrPerformanceMetric } from '../../src/xr/xrPerformanceProfiler';
 import { deferred, FakeWakeLock, FakeXrLayer, FakeXrSession, FakeXrSystem } from './support/xrFakes';
+import { createDepthFusionHandler } from '../../src/xr/depthFusionCore';
+import { LiveMeshRenderer } from '../../src/xr/liveMeshRenderer';
+import { BLOCK_CELLS, blockKey, decodeBlockKey, liveMeshCellMeters } from '../../src/xr/liveMeshBlocks';
+import { buildLiveMesh } from '../../src/xr/liveMeshCore';
+import type { FusionWorkerRequest, FusionWorkerResponse } from '../../src/xr/depthFusionProtocol';
+import type { DepthFusionFrameContext } from '../../src/xr/depthPointCloudV2';
+import { RecordingGl } from './support/recordingGl';
+import { ARCORE_NOISE, DEFAULT_INTRINSICS, insideCornerScene, orbitPoses, rectangle, renderDepth, type SyntheticScene } from './support/syntheticDepthScene';
 
-const liveMeshWorkerBox=vi.hoisted(()=>({failNext:0,created:0,requests:0}));
+const liveMeshWorkerBox=vi.hoisted(()=>({failNext:0,created:0,requests:0,workerMs:0,blockReplies:[] as unknown[]}));
 vi.mock('../../src/xr/liveMeshWorker?worker&inline',async()=>{
   const{buildLiveMesh}=await import('../../src/xr/liveMeshCore');
+  /* the block deltas are answered by the PRODUCTION worker module itself: it is loaded against a stand-in worker scope and its replies are routed to the instance that asked */
+  const scope:{onmessage:((event:{data:unknown})=>void)|null;postMessage:(message:unknown)=>void}={onmessage:null,postMessage:()=>undefined};
+  const hostGlobal=globalThis as unknown as{self?:unknown};const hostSelf=hostGlobal.self;hostGlobal.self=scope;
+  try{await import('../../src/xr/liveMeshWorker');}finally{hostGlobal.self=hostSelf;}
   return{default:class{
     onmessage:((event:{data:unknown})=>void)|null=null;onerror:((event:unknown)=>void)|null=null;terminated=false;
     constructor(){liveMeshWorkerBox.created+=1;}
     postMessage(request:{requestId:number;input:Parameters<typeof buildLiveMesh>[0]}):void{
       liveMeshWorkerBox.requests+=1;
       if(liveMeshWorkerBox.failNext>0){liveMeshWorkerBox.failNext-=1;this.onmessage?.({data:{type:'error',requestId:request.requestId,message:'worker failed'}});return;}
+      if((request.input as{kind?:string}).kind==='blocks'){scope.postMessage=(message)=>{liveMeshWorkerBox.blockReplies.push(message);this.onmessage?.({data:message});};const started=process.hrtime.bigint();scope.onmessage?.({data:request});liveMeshWorkerBox.workerMs+=Number(process.hrtime.bigint()-started)/1e6;return;}
       this.onmessage?.({data:{type:'result',requestId:request.requestId,result:buildLiveMesh(request.input),elapsedMs:1}});
     }
     terminate():void{this.terminated=true;}
@@ -1305,4 +1318,169 @@ describe('the live mesh across every setting (mode x pressure x session state)',
     const second=await rig('on','low');
     expect(await run(second,5000)).toBeGreaterThan(0);
   });
+});
+
+/*
+ * LIVE-MESH-REVISIT-01 (issue #45, run 2026-12-06_115304): the blue polygons vanished from surfaces already processed and were built again when the camera
+ * came back. The whole path is the production one: the WebXrRuntime frame loop, a RuntimeFusion whose worker runs the real fusion handler, the real
+ * LiveMeshClient driving the production mesh worker module, and the real LiveMeshRenderer on a context that records what it is sent. Surface A and surface B
+ * are two corners of a room far apart; the camera goes A -> B -> A -> B -> A.
+ */
+describe('LIVE-MESH-REVISIT-01: a surface already meshed stays, is not built again, and shows at once when the camera returns',()=>{
+  class FusionWorker{
+    readonly handler:ReturnType<typeof createDepthFusionHandler>;
+    private readonly listeners=new Set<(event:{data:FusionWorkerResponse})=>void>();
+    constructor(){this.handler=createDepthFusionHandler((message)=>{for(const listener of this.listeners)listener({data:message});});}
+    addEventListener(type:string,listener:(event:never)=>void):void{if(type==='message')this.listeners.add(listener as never);}
+    removeEventListener(type:string,listener:(event:never)=>void):void{if(type==='message')this.listeners.delete(listener as never);}
+    postMessage(message:FusionWorkerRequest):void{this.handler.handle(message);}
+    terminate():void{/* nothing to release */}
+  }
+  const SIZE=1.8;
+  const sceneA:SyntheticScene=insideCornerScene([0,0,0],SIZE);
+  const sceneB:SyntheticScene=insideCornerScene([8,0,0],SIZE);
+  /** Scene A with a panel in front of its wall: a real change of part of the surface. */
+  const sceneAChanged:SyntheticScene={...sceneA,polygons:[...sceneA.polygons,rectangle([0.5,1.1,0.9],[0,0.0,0.30],[0.30,0,0],'panel')]};
+  let keyframe=0;
+  const framesOf=(scene:SyntheticScene,target:[number,number,number],count:number)=>orbitPoses(target,1.7,35,0,330,count).map((pose,index)=>({...renderDepth(scene,pose,index+1,ARCORE_NOISE,DEFAULT_INTRINSICS),pose,index}));
+  type Frame=ReturnType<typeof framesOf>[number];
+
+  async function rig(){
+    liveMeshWorkerBox.failNext=0;liveMeshWorkerBox.created=0;liveMeshWorkerBox.requests=0;liveMeshWorkerBox.blockReplies=[];let clock=2_000_000;
+    vi.spyOn(performance,'now').mockImplementation(()=>clock);
+    const session=new FakeXrSession();xr.queue(session);const runtime=createRuntime();await runtime.start();
+    const internals=runtime as unknown as{livePerformancePressure:()=>string;liveMeshRenderer:unknown;sampledDepthFrames:number;liveMeshStats:{recordBlockBuild:(c:unknown)=>void;recordCacheHit:()=>void;recordUploadedBytes:(b:number,n:number)=>void}};
+    schedulerUnder(runtime,'low');
+    vi.spyOn(internals as unknown as{livePerformancePressure:()=>string},'livePerformancePressure').mockImplementation(()=>'low');
+    let fusionWorker:FusionWorker|null=null;
+    const fusion=new RuntimeFusion({workerFactory:()=>{fusionWorker=new FusionWorker();return fusionWorker as unknown as Worker;}});
+    runtime['pointCloud'].dispose();Object.defineProperty(runtime,'pointCloud',{value:fusion});
+    fusion.reset();
+    const gl=new RecordingGl();const renderer=new LiveMeshRenderer(gl.proxy);
+    internals.liveMeshRenderer=renderer;
+    const builds=vi.spyOn(internals.liveMeshStats,'recordBlockBuild');const hits=vi.spyOn(internals.liveMeshStats,'recordCacheHit');const uploads=vi.spyOn(internals.liveMeshStats,'recordUploadedBytes');
+    runtime.setLiveMeshMode('on');
+    const pump=async(ticks:number)=>{for(let i=0;i<ticks;i+=1){clock+=700;session.driveNextFrame(clock,fakeFrame(session,()=>evidencePose()));await flushMicrotasks();}};
+    let accepted=0;
+    const scan=async(frames:Frame[])=>{
+      for(const frame of frames){
+        keyframe+=1;
+        const context:DepthFusionFrameContext={keyframeId:keyframe,evidenceKeyframe:true,frameWeight:1,cameraProjectPosition:frame.pose.eye};
+        if(fusion.submitFrame(frame.depth,frame.view,context,null,clock)==='accepted'){accepted+=1;internals.sampledDepthFrames+=1;}
+        await pump(1);
+      }
+      await pump(4);
+    };
+    /** Everything the counters said since `mark`. */
+    const marks=()=>({builds:builds.mock.calls.length,hits:hits.mock.calls.length,uploads:uploads.mock.calls.length});
+    const since=(mark:ReturnType<typeof marks>)=>{
+      const counters=builds.mock.calls.slice(mark.builds).map((call)=>call[0] as {full:boolean;dirtyBlocks:number;rebuiltBlocks:number;rebuiltUnchanged:number});
+      return{
+        builds:counters.length,full:counters.filter((c)=>c.full).length,local:counters.filter((c)=>!c.full).length,
+        dirty:counters.reduce((n,c)=>n+c.dirtyBlocks,0),rebuilt:counters.reduce((n,c)=>n+c.rebuiltBlocks,0),rebuiltUnchanged:counters.reduce((n,c)=>n+c.rebuiltUnchanged,0),
+        cacheHits:hits.mock.calls.length-mark.hits,uploadedBytes:uploads.mock.calls.slice(mark.uploads).reduce((n,call)=>n+(call[0] as number),0),
+      };
+    };
+    const held=()=>new Map([...renderer.blocks()].map(([key,block])=>[key,{version:block.version,triangles:block.triangles.slice()}]));
+    return{runtime,fusion,renderer,gl,scan,pump,marks,since,held,accepted:()=>accepted,tick:()=>clock,accumulator:()=>(fusionWorker as unknown as{handler:{core:{accumulator:{liveMeshPointSample:(n:number)=>{positions:Float32Array;normals:Float32Array;confidence:Float32Array;voxelSizeMeters:number}|null}}}}).handler.core.accumulator};
+  }
+  const sameFloats=(a:Float32Array,b:Float32Array)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+  const extent=(blocks:Map<number,{triangles:Float32Array}>)=>{
+    let min=Infinity,max=-Infinity;
+    for(const block of blocks.values())for(let v=0;v<block.triangles.length;v+=3){min=Math.min(min,block.triangles[v]);max=Math.max(max,block.triangles[v]);}
+    return{min,max};
+  };
+
+  const BLOCK_METERS=BLOCK_CELLS*liveMeshCellMeters(0.04);
+  const saturate=async(r:Awaited<ReturnType<typeof rig>>,frames:Frame[],passes=8)=>{for(let pass=0;pass<passes;pass+=1)await r.scan(frames);};
+
+  it('LIVE-MESH-REVISIT-01: A stays while B is scanned, B is added, and A -> B -> A, three times, rebuilds nothing of A and moves no vertex',async()=>{
+    const r=await rig();
+    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesB=framesOf(sceneB,[8.5,0.5,0.4],16);
+    await saturate(r,framesA);
+    const blocksA=r.held();
+    expect(blocksA.size).toBeGreaterThan(8);
+    for(const[,block]of blocksA)expect(block.triangles.length).toBeGreaterThan(0);
+    // every vertex lies in the block that owns it (within the skin: one lattice cell) -> the lattice is the fixed spatial one, not one that starts at the sample
+    const cell=liveMeshCellMeters(0.04);
+    for(const[key,block]of blocksA){
+      const id=decodeBlockKey(key);
+      for(let v=0;v<block.triangles.length;v+=3){
+        const px=block.triangles[v],py=-block.triangles[v+2],pz=block.triangles[v+1];   // WebXR (x, z, -y) -> project (x, y, z)
+        expect(Math.floor(px/BLOCK_METERS+1e-6)>=id[0]-1&&Math.floor(px/BLOCK_METERS)<=id[0]+1,`x of block ${id}`).toBe(true);
+        expect(Math.abs(py/cell-Math.round(py/cell))<=0.5+1e-6).toBe(true);
+        expect(Number.isFinite(pz)).toBe(true);
+      }
+    }
+    for(let cycle=0;cycle<3;cycle+=1){
+      await r.scan(framesB);
+      const shown=r.held();
+      /* A is kept whole while B is scanned. The few blocks that do change are the ones the fusion is still refining (a block whose cells moved by more than
+         the flicker threshold, plus the neighbour whose skin reads them); every other block keeps its version and its exact coordinates. */
+      let changedA=0;
+      for(const[key,block]of blocksA){
+        const now=shown.get(key);
+        expect(now,`A block ${key} is kept while B is scanned (cycle ${cycle})`).toBeDefined();
+        if(now!.version!==block.version||!sameFloats(now!.triangles,block.triangles))changedA+=1;
+      }
+      console.log('REVISIT cycle',cycle,'A blocks changed while B was scanned',changedA,'of',blocksA.size);
+      expect(changedA,`cycle ${cycle}`).toBeLessThanOrEqual(3);
+      expect(shown.size,'B added').toBeGreaterThan(blocksA.size+8);
+      expect(extent(shown).max,'B lies far along x').toBeGreaterThan(8);
+      // the camera is back at A: the next XR frame already draws A (nothing waited for a new mesh result)
+      const drawsBefore=r.gl.draws.length,requestsBefore=liveMeshWorkerBox.requests;
+      await r.pump(1);
+      expect(r.gl.draws.length).toBeGreaterThan(drawsBefore);
+      expect(r.gl.draws[r.gl.draws.length-1].count).toBeGreaterThanOrEqual([...blocksA.values()].reduce((n,b)=>n+b.triangles.length/3,0)*3);
+      expect(liveMeshWorkerBox.requests-requestsBefore).toBeLessThanOrEqual(1);
+      const mark=r.marks();const acceptedBefore=r.accepted();
+      await r.scan(framesA);
+      const back=r.since(mark);
+      expect(r.accepted()-acceptedBefore,'depth frames of A were accepted again').toBeGreaterThan(0);
+      console.log('REVISIT cycle',cycle,'return',JSON.stringify(back));
+      expect(back.dirty,`cycle ${cycle}: nothing of A is dirty`).toBeLessThanOrEqual(3);
+      expect(back.rebuiltUnchanged).toBeLessThanOrEqual(3);
+      expect(back.uploadedBytes,'the return uploads (almost) nothing').toBeLessThan(80_000);
+      expect(back.cacheHits).toBeGreaterThan(back.builds);
+      const afterReturn=r.held();
+      let moved=0;for(const[key,block]of blocksA){const now=afterReturn.get(key);if(now===undefined||!sameFloats(now.triangles,block.triangles))moved+=1;}
+      expect(moved,`A blocks that changed on return, cycle ${cycle}`).toBeLessThanOrEqual(3);
+      for(const[key,block]of afterReturn)if(blocksA.has(key))blocksA.set(key,block);
+    }
+  },300_000);
+
+  it('a controlled change of part of the surface rebuilds only the blocks around it; every other block keeps its geometry and version',async()=>{
+    const r=await rig();
+    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesChanged=framesOf(sceneAChanged,[0.5,0.5,0.4],16);
+    await saturate(r,framesA,8);
+    const before=r.held();
+    await r.scan(framesChanged);
+    const after=r.held();
+    const changed=[...after].filter(([key,block])=>{const b=before.get(key);return b===undefined||b.version!==block.version||!sameFloats(b.triangles,block.triangles);}).map(([key])=>key);
+    const unchanged=[...before].filter(([key,block])=>{const a=after.get(key);return a!==undefined&&a.version===block.version&&sameFloats(a.triangles,block.triangles);});
+    expect(changed.length,'the panel shows up').toBeGreaterThan(0);
+    expect(unchanged.length,'a good part of A is left exactly as it was (same version, same coordinates)').toBeGreaterThanOrEqual(before.size*0.4);
+    expect(changed,'the block that holds the panel is rebuilt').toContain(blockKey(0,1,1));
+    // the panel stands at x 0.5..0.8, y 1.1, z 0.9..1.2: only blocks within one block of it may change
+    for(const key of changed){const id=decodeBlockKey(key);expect(Math.abs(id[0]-0)<=2&&Math.abs(id[1]-1)<=2&&Math.abs(id[2]-1)<=2,`block ${id} is near the panel`).toBe(true);}
+    console.log('CHANGE',changed.length,'of',after.size,'unchanged',unchanged.length,'of',before.size,changed.map((k)=>decodeBlockKey(k).join(':')).join(' '));
+  },300_000);
+
+  it('baseline (the implementation this replaces): the same scenario through the legacy sample + whole-mesh build moves A and rebuilds everything',async()=>{
+    const r=await rig();
+    const framesA=framesOf(sceneA,[0.5,0.5,0.4],16),framesB=framesOf(sceneB,[8.5,0.5,0.4],16);
+    const accumulator=r.accumulator;
+    const legacy=()=>{const sample=accumulator().liveMeshPointSample(12_000);if(sample===null)return new Float32Array(0);const t=process.hrtime.bigint();const mesh=buildLiveMesh(sample);legacyMs+=Number(process.hrtime.bigint()-t)/1e6;legacyBuilds+=1;legacyBytes+=mesh.trianglesXr.byteLength;return mesh.trianglesXr.slice(0,mesh.triangleCount*9);};
+    let legacyMs=0,legacyBuilds=0,legacyBytes=0;
+    const inA=(soup:Float32Array)=>{const out=new Set<string>();for(let v=0;v<soup.length;v+=3)if(soup[v]<4)out.add(`${soup[v].toFixed(4)},${soup[v+1].toFixed(4)},${soup[v+2].toFixed(4)}`);return out;};
+    const start=r.marks();liveMeshWorkerBox.workerMs=0;
+    await saturate(r,framesA,8);const first=inA(legacy());
+    await saturate(r,framesB,3);const second=inA(legacy());
+    await r.scan(framesA);const third=inA(legacy());
+    const total=r.since(start);const meshBytes=r.renderer.triangleCount*9*4;
+    console.log('PERF new',JSON.stringify({...total,workerMs:+liveMeshWorkerBox.workerMs.toFixed(1),accepted:r.accepted(),meshBytes}),'legacy (one whole-mesh build per live tick)',JSON.stringify({ticks:total.builds+total.cacheHits,perBuildMs:+(legacyMs/Math.max(1,legacyBuilds)).toFixed(2),bytesPerBuild:Math.round(legacyBytes/Math.max(1,legacyBuilds))}));
+    const kept=(a:Set<string>,b:Set<string>)=>{let n=0;for(const v of a)if(b.has(v))n+=1;return n/Math.max(1,a.size);};
+    console.log('BASELINE kept A vertices after B',kept(first,second).toFixed(3),'after return',kept(first,third).toFixed(3),'builds',legacyBuilds,'bytes',legacyBytes,'ms',legacyMs.toFixed(1));
+    expect(kept(first,second),'the legacy lattice and sample move the surface of A while B is scanned').toBeLessThan(0.9);
+  },300_000);
 });

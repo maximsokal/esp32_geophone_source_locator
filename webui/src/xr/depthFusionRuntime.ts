@@ -1,3 +1,4 @@
+import { LIVE_MESH_COARSEN_STEP, LIVE_MESH_MAX_COARSEN_STEPS, type LiveMeshDelta } from './liveMeshBlocks';
 import type { WebXrDepthDataFormat } from './cpuDepthSampler';
 import { prepareCpuDepthSampler } from './cpuDepthSampler';
 import type {
@@ -47,8 +48,13 @@ export class RuntimeFusion {
   private readonly options: RuntimeFusionOptions;
   private coverage: LiveCoverageSnapshot | null = null;
   private coverageFetching = false;
-  private liveMeshInput: { positions: Float32Array; normals: Float32Array; confidence: Float32Array; voxelSizeMeters: number } | null = null;
+  private liveMeshInput: LiveMeshDelta | null = null;
   private liveMeshFetching = false;
+  /** The live-mesh hand-over is a delta against what the mesh worker holds: after anything that may have lost one, the next delta starts again. */
+  private liveMeshResync = true;
+  private liveMeshSyncEpoch = 0;
+  private liveMeshCellScale = 1;
+  private liveMeshCoarsenings = 0;
   private guideMirror: StructuralGuideSnapshot | null = null;
   private guideFetching: Promise<StructuralGuideSnapshot | null> | null = null;
   private guideFetchedAt = Number.NEGATIVE_INFINITY;
@@ -96,6 +102,7 @@ export class RuntimeFusion {
     ++this.spatialViewEpoch;
     this.coverage = null; this.coverageFetching = false;
     this.liveMeshInput = null; this.liveMeshFetching = false;
+    this.liveMeshCellScale = 1; this.liveMeshCoarsenings = 0; this.invalidateLiveMesh();
     this.guideMirror = null; this.guideFetching = null; this.guideFetchedAt = Number.NEGATIVE_INFINITY;
     this.governor.reset();
     this.report.reset();
@@ -107,7 +114,7 @@ export class RuntimeFusion {
   sealSpatialEpoch(): void {
     this.client.sealIntake();
     ++this.spatialViewEpoch;
-    this.liveMeshInput = null;
+    this.liveMeshInput = null; this.invalidateLiveMesh();
     this.coverage = null;
     this.guideMirror = null;
     this.coverageFetching = false;
@@ -208,13 +215,28 @@ export class RuntimeFusion {
     const generation = client.currentGeneration;
     const epoch=this.spatialViewEpoch;
     const owns = () => client === this.client && generation === client.currentGeneration && epoch===this.spatialViewEpoch;
-    client.request<RuntimeFusion['liveMeshInput']>('liveMesh', { maxPoints }).then((input) => {
-      if (!this.spatialSealed && owns()) this.liveMeshInput = input;
+    const syncEpoch = this.liveMeshSyncEpoch;
+    const resync = this.liveMeshResync;
+    client.request<LiveMeshDelta | null>('liveMesh', { maxPoints, resync, cellScale: this.liveMeshCellScale, canCoarsen: this.liveMeshCoarsenings < LIVE_MESH_MAX_COARSEN_STEPS }).then((input) => {
+      if (!this.spatialSealed && owns() && syncEpoch === this.liveMeshSyncEpoch) {
+        this.liveMeshInput = input;
+        if (resync && input !== null) this.liveMeshResync = false;
+      }
     }, () => undefined).finally(() => { if (owns()) this.liveMeshFetching = false; });
     return true;
   }
 
-  takeLiveMeshInput(): RuntimeFusion['liveMeshInput'] { const value = this.liveMeshInput; this.liveMeshInput = null; return value; }
+  takeLiveMeshInput(): LiveMeshDelta | null { const value = this.liveMeshInput; this.liveMeshInput = null; return value; }
+
+  /** The mesh worker's cache and the fusion side's record of it no longer agree (a cleared mesh, a dropped or failed build): hand everything over again. */
+  invalidateLiveMesh(): void { this.liveMeshResync = true; this.liveMeshSyncEpoch += 1; this.liveMeshInput = null; }
+
+  /** The live mesh exceeded its triangle budget: a cell 1.3 times coarser, at most four times, and the cache starts again (the lattice is otherwise fixed). */
+  coarsenLiveMesh(): boolean {
+    if (this.liveMeshCoarsenings >= LIVE_MESH_MAX_COARSEN_STEPS) return false;
+    this.liveMeshCoarsenings += 1; this.liveMeshCellScale *= LIVE_MESH_COARSEN_STEP; this.invalidateLiveMesh();
+    return true;
+  }
 
   requestStructuralWorkerSnapshot(): Promise<StructuralGuideSnapshot> { return this.client.request<StructuralGuideSnapshot>('structural'); }
   requestContinuationSample(maxPoints: number): Promise<Float32Array> {

@@ -3,6 +3,7 @@ import {
   estimateSurfaceProbeComplexity,
   featureAwareCellQuota,
 } from './surfaceFeatureDensity';
+import { LiveMeshLedger, liveMeshCellMeters, type LiveMeshDelta } from './liveMeshBlocks';
 import { metricFeatureProbeRadius } from './metricFeatureProbe';
 import {
   classifyDepthNeighbourhood,
@@ -611,6 +612,7 @@ export class DepthPointCloudAccumulator {
   private discardedSampleCount = 0;
   private replacementCount = 0;
   private rebalanceEvictionCount = 0;
+  private liveMeshFingerprint = -1;
   private coverageRejectedCount = 0;
   private residualRejectedSamples = 0;
   private staleTentativePruned = 0;
@@ -623,6 +625,7 @@ export class DepthPointCloudAccumulator {
   private liveCoverageConfidence = new Float32Array(0);
   private readonly liveCoverageQualityScratch: LiveCoverageQualityScratch[] = [];
   private readonly liveCoverageRankedScratch: RankedCoveragePoint[] = [];
+  private readonly liveMeshLedger = new LiveMeshLedger();
 
   constructor(
     voxelSizeMeters = DEFAULT_VOXEL_SIZE_METERS,
@@ -635,6 +638,7 @@ export class DepthPointCloudAccumulator {
   }
 
   reset(): void {
+    this.liveMeshLedger.clear(); this.liveMeshFingerprint = -1;
     this.coverageCells.clear(); this.voxelIndex.clear(); this.representatives.clear();
     this.representativeCount = 0; this.promotedRepresentativeCount = 0;
     this.adaptiveQuota = MAX_POINTS_PER_COVERAGE_CELL;
@@ -958,7 +962,7 @@ export class DepthPointCloudAccumulator {
    * The live surface for the translucent AR mesh: the representatives whose orientation was measured, in the PROJECT frame (the frame the surfel
    * triangulation works in), at most `maxPoints`, evenly thinned. Fresh arrays: the caller transfers them to a worker. Null while nothing usable exists.
    */
-  liveMeshInput(maxPoints: number): { positions: Float32Array; normals: Float32Array; confidence: Float32Array; voxelSizeMeters: number } | null {
+  liveMeshPointSample(maxPoints: number): { positions: Float32Array; normals: Float32Array; confidence: Float32Array; voxelSizeMeters: number } | null {
     const limit = clamp(Number.isFinite(maxPoints) ? Math.floor(maxPoints) : 0, 0, LIVE_GUIDE_POINT_BUDGET);
     if (limit < 16) return null;
     let eligible = 0;
@@ -984,6 +988,22 @@ export class DepthPointCloudAccumulator {
       }
     }
     return { positions: positions.subarray(0, taken * 3), normals: normals.subarray(0, taken * 3), confidence: confidence.subarray(0, taken), voxelSizeMeters: this.voxelSizeMeters };
+  }
+
+  /**
+   * The live mesh as blocks (liveMeshBlocks.ts): what changed since the last delta, in a lattice fixed at the project origin. Every representative whose
+   * orientation was measured takes part; nothing is thinned by position in a list, so a place contributes the same whatever else was measured. `resync`
+   * starts the hand-over again (a new scan, a cleared mesh, a lost delta); `cellScale` is the budget coarsening. Null while there is no surface yet.
+   */
+  liveMeshInput(_maxPoints: number, resync = false, cellScale = 1, canCoarsen = true): LiveMeshDelta | null {
+    const cellMeters = liveMeshCellMeters(this.voxelSizeMeters, cellScale);
+    /* The representatives change only through these (insert, replace, evict); when none did since the last hand-over there is nothing to compare. */
+    const fingerprint = this.representatives.size * 1_000_003 + this.replacementCount * 31 + this.rebalanceEvictionCount;
+    if (fingerprint === this.liveMeshFingerprint) { const held = this.liveMeshLedger.unchanged(cellMeters, resync, canCoarsen); if (held !== null) return held; }
+    this.liveMeshFingerprint = fingerprint;
+    return this.liveMeshLedger.update((emit) => {
+      for (const cell of this.coverageCells.values()) for (const point of cell.representatives.values()) if (point.normalKnown) emit(point.x, point.y, point.z);
+    }, cellMeters, resync, canCoarsen);
   }
 
   private ensureLiveCoverageCapacity(pointCount: number): void {

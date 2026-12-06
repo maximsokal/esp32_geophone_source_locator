@@ -93,7 +93,7 @@ export class DepthFusionCore {
     let payload: unknown = null;
     switch (request.kind) {
       case 'coverage': payload = this.accumulator.liveCoverageSnapshot(params.budget); break;
-      case 'liveMesh': payload = this.accumulator.liveMeshInput(params.maxPoints ?? 0); break;
+      case 'liveMesh': payload = this.accumulator.liveMeshInput(params.maxPoints ?? 0, params.resync ?? false, params.cellScale ?? 1, params.canCoarsen ?? true); break;
       case 'structural': payload = this.accumulator.structuralWorkerSnapshot(); break;
       case 'structuralGuide': payload = this.accumulator.structuralGuideSnapshot(); break;
       case 'snapshot': payload = this.accumulator.snapshot(params.depthFrameCount ?? 0, params.sampledDepthFrames ?? 0); break;

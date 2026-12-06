@@ -187,7 +187,8 @@ describe('RuntimeFusion', () => {
     fusion.requestLiveMeshInput(4000);
     await Promise.resolve(); await Promise.resolve();
     const input = fusion.takeLiveMeshInput();
-    expect(input === null || input.positions.length >= 16 * 3).toBe(true);
+    /* the production hand-over is a delta of spatial blocks: the first one starts the mesh worker's cache from nothing */
+    expect(input === null || (input.kind === 'blocks' && input.resync && input.cells.length >= 16)).toBe(true);
     expect(fusion.takeLiveMeshInput()).toBeNull();
   });
 

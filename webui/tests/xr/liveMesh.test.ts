@@ -245,20 +245,20 @@ describe('the live surface handed to the mesh', () => {
   }
 
   it('is null while nothing with a measured orientation exists', () => {
-    expect(new DepthPointCloudAccumulator().liveMeshInput(4000)).toBeNull();
-    expect(accumulatorWith(10, 5, false).liveMeshInput(4000)).toBeNull();
+    expect(new DepthPointCloudAccumulator().liveMeshPointSample(4000)).toBeNull();
+    expect(accumulatorWith(10, 5, false).liveMeshPointSample(4000)).toBeNull();
   });
 
   it('leaves out the points whose orientation was never measured, even among measured ones', () => {
     const accumulator = accumulatorWith(20, 40, (cell) => cell % 2 === 0);                        /* odd cells: orientation unknown, marked by z = 0.9 */
-    const live = accumulator.liveMeshInput(4000)!;
+    const live = accumulator.liveMeshPointSample(4000)!;
     expect(live.positions.length / 3).toBe(400);
     for (let i = 0; i < live.positions.length / 3; i += 1) expect(live.positions[i * 3 + 2]).toBeCloseTo(0.5, 6);
   });
 
   it('returns aligned project-frame arrays with the measured normals, thinned evenly to the budget', () => {
     const accumulator = accumulatorWith(40, 200);                                                /* 8,000 points */
-    const live = accumulator.liveMeshInput(1000)!;
+    const live = accumulator.liveMeshPointSample(1000)!;
     expect(live.positions.length / 3).toBe(1000);
     expect(live.normals.length / 3).toBe(1000);
     expect(live.confidence.length).toBe(1000);

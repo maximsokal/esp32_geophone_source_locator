@@ -1,3 +1,5 @@
+import { LIVE_MESH_MAX_TRIANGLES } from './liveMeshCore';
+import { blockKey, type LiveMeshBlockResult } from './liveMeshBlocks';
 import { captureWebGlDrawState, restoreWebGlDrawState } from './webGlStateGuard';
 import { WebGlStateTracker } from './webGlStateTracker';
 import {
@@ -23,6 +25,14 @@ export const LIVE_MESH_STYLE: LiveMeshStyle = { color: [0.30, 0.78, 1.0], alpha:
 export const REFERENCE_MESH_STYLE: LiveMeshStyle = { color: [1.0, 0.72, 0.28], alpha: 0.08 };
 
 export interface LiveMeshRendererOptions { style?: LiveMeshStyle }
+
+/** One block's slot in the arena: floats [offset, offset + capacity) are its triangles (`used` of them), the rest of the slot is zero (degenerate, draws nothing). */
+interface BlockSlot { version: number; offset: number; capacity: number; used: number }
+/** The arena holds the budget plus room for blocks that grew into a new slot; when it is full the blocks are packed again. */
+const ARENA_TRIANGLES = Math.ceil(LIVE_MESH_MAX_TRIANGLES * 1.5);
+const FLOATS_PER_TRIANGLE = 9;
+
+export interface BlockUploadReport { uploadedBytes: number; uploads: number; compacted: boolean; blocks: number }
 
 function createProgram(gl: GlContext, style: LiveMeshStyle): WebGLProgram {
   const webGl2 = isWebGl2(gl);
@@ -69,6 +79,13 @@ export class LiveMeshRenderer {
   private readonly viewMatrix = new Float32Array(16);
   private readonly viewProjection = new Float32Array(16);
   private vertexCount = 0;
+  /** Block mode: one GPU buffer with a slot per block (applyBlocks); `arena` is the CPU copy of what the GPU holds. */
+  private arena: Float32Array | null = null;
+  private arenaAllocated = false;
+  private arenaUsed = 0;
+  private readonly slots = new Map<number, BlockSlot>();
+  private freeSlots: Array<{ offset: number; capacity: number }> = [];
+  private liveTriangles = 0;
   /** CPU time of the last render(): saving, setting and restoring state, and apart from it handing over the draw calls. */
   readonly lastTiming = { stateMs: 0, drawMs: 0 };
 
@@ -89,9 +106,99 @@ export class LiveMeshRenderer {
     this.matrixLocation = matrix;
   }
 
-  get triangleCount(): number { return this.vertexCount / 3; }
+  get triangleCount(): number { return this.arena === null ? this.vertexCount / 3 : this.liveTriangles; }
+  get blockCount(): number { return this.slots.size; }
+
+  /** The triangles and version of every block held, in the WebXR frame (views into the arena: read them, do not keep them). */
+  blocks(): ReadonlyMap<number, { version: number; triangles: Float32Array }> {
+    const out = new Map<number, { version: number; triangles: Float32Array }>();
+    if (this.arena === null) return out;
+    for (const [key, slot] of this.slots) out.set(key, { version: slot.version, triangles: this.arena.subarray(slot.offset, slot.offset + slot.used) });
+    return out;
+  }
+
+  /**
+   * Applies the blocks that changed and leaves every other block exactly where it is: no block is removed or rewritten unless it is named. A block is
+   * written into its own slot when it still fits (a block that did not change costs nothing), otherwise into a new one, and only the slots touched are
+   * uploaded. The previous mesh keeps being drawn from the same buffer while this happens.
+   */
+  applyBlocks(result: LiveMeshBlockResult): BlockUploadReport {
+    const gl = this.gl;
+    const report: BlockUploadReport = { uploadedBytes: 0, uploads: 0, compacted: false, blocks: 0 };
+    if (this.arena === null) this.arena = new Float32Array(ARENA_TRIANGLES * FLOATS_PER_TRIANGLE);
+    const arena = this.arena;
+    const dirty: Array<[number, number]> = [];
+    const previous = WebGlStateTracker.of(gl).arrayBuffer;
+    let rewriteAll = false;
+    const usedBefore = this.arenaUsed;
+    if (result.reset) {
+      this.slots.clear(); this.freeSlots = []; arena.fill(0, 0, this.arenaUsed); this.arenaUsed = 0; this.liveTriangles = 0; this.vertexCount = 0;
+      rewriteAll = true;
+    }
+    const zero = (offset: number, capacity: number): void => { arena.fill(0, offset, offset + capacity); dirty.push([offset, offset + capacity]); };
+    for (let i = 0; i < result.removed.length; i += 3) {
+      const key = blockKey(result.removed[i], result.removed[i + 1], result.removed[i + 2]);
+      const slot = this.slots.get(key);
+      if (slot === undefined) continue;
+      zero(slot.offset, slot.capacity); this.freeSlots.push({ offset: slot.offset, capacity: slot.capacity });
+      this.liveTriangles -= slot.used / FLOATS_PER_TRIANGLE; this.slots.delete(key);
+    }
+    for (let i = 0; i < result.updatedMeta.length; i += 6) {
+      const key = blockKey(result.updatedMeta[i], result.updatedMeta[i + 1], result.updatedMeta[i + 2]);
+      const version = result.updatedMeta[i + 3];
+      const floats = result.updatedMeta[i + 5];
+      const source = result.triangles.subarray(result.updatedMeta[i + 4], result.updatedMeta[i + 4] + floats);
+      let slot = this.slots.get(key);
+      if (slot !== undefined && floats > slot.capacity) {
+        zero(slot.offset, slot.capacity); this.freeSlots.push({ offset: slot.offset, capacity: slot.capacity });
+        this.liveTriangles -= slot.used / FLOATS_PER_TRIANGLE; this.slots.delete(key); slot = undefined;
+      }
+      if (slot === undefined) {
+        const spare = Math.ceil(floats * 1.25 / FLOATS_PER_TRIANGLE) * FLOATS_PER_TRIANGLE;
+        const reuse = this.freeSlots.findIndex((free) => free.capacity >= floats && free.capacity <= spare * 2);
+        let offset: number; let capacity: number;
+        if (reuse >= 0) { ({ offset, capacity } = this.freeSlots.splice(reuse, 1)[0]); }
+        else {
+          offset = this.arenaUsed; capacity = spare;
+          if (offset + capacity > arena.length) { this.compact(); report.compacted = true; rewriteAll = true; offset = this.arenaUsed; if (offset + capacity > arena.length) continue; }
+          this.arenaUsed = offset + capacity;
+        }
+        slot = { version, offset, capacity, used: 0 };
+        this.slots.set(key, slot);
+      } else this.liveTriangles -= slot.used / FLOATS_PER_TRIANGLE;
+      arena.set(source, slot.offset);
+      if (floats < slot.capacity) arena.fill(0, slot.offset + floats, slot.offset + slot.capacity);
+      slot.used = floats; slot.version = version; this.liveTriangles += floats / FLOATS_PER_TRIANGLE;
+      dirty.push([slot.offset, slot.offset + slot.capacity]); report.blocks += 1;
+    }
+    this.vertexCount = this.arenaUsed / 3;
+    try {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+      if (!this.arenaAllocated) { gl.bufferData(gl.ARRAY_BUFFER, arena.byteLength, gl.DYNAMIC_DRAW); this.arenaAllocated = true; report.uploadedBytes += 0; }
+      const ranges = rewriteAll ? [[0, Math.max(usedBefore, this.arenaUsed)] as [number, number]] : coalesce(dirty.filter(([a, b]) => b > a));
+      for (const [from, to] of ranges) {
+        gl.bufferSubData(gl.ARRAY_BUFFER, from * 4, arena.subarray(from, to));
+        report.uploadedBytes += (to - from) * 4; report.uploads += 1;
+      }
+    } finally { gl.bindBuffer(gl.ARRAY_BUFFER, previous); }
+    return report;
+  }
+
+  /** Packs the blocks one after the other (only when the arena is full): every slot moves, so everything is uploaded again. */
+  private compact(): void {
+    const arena = this.arena!;
+    const entries = [...this.slots.entries()].map(([key, slot]) => ({ key, slot, data: arena.slice(slot.offset, slot.offset + slot.used) }));
+    arena.fill(0, 0, this.arenaUsed);
+    let offset = 0;
+    for (const { slot, data } of entries) {
+      const capacity = Math.ceil(data.length * 1.25 / FLOATS_PER_TRIANGLE) * FLOATS_PER_TRIANGLE;
+      arena.set(data, offset); slot.offset = offset; slot.capacity = Math.max(capacity, data.length); offset += slot.capacity;
+    }
+    this.arenaUsed = offset; this.freeSlots = [];
+  }
 
   update(trianglesXr: Float32Array, triangleCount: number): void {
+    this.arena = null; this.arenaAllocated = false; this.slots.clear(); this.freeSlots = []; this.arenaUsed = 0; this.liveTriangles = 0;
     this.vertexCount = triangleCount * 3;
     const gl = this.gl;
     const previous = WebGlStateTracker.of(gl).arrayBuffer;
@@ -101,7 +208,10 @@ export class LiveMeshRenderer {
     } finally { gl.bindBuffer(gl.ARRAY_BUFFER, previous); }
   }
 
-  clear(): void { this.vertexCount = 0; }
+  clear(): void {
+    this.vertexCount = 0; this.liveTriangles = 0; this.arenaUsed = 0; this.slots.clear(); this.freeSlots = [];
+    if (this.arena !== null) this.arena.fill(0);
+  }
 
   render(layer: CoverageRenderLayer, views: readonly CoverageRenderView[]): void {
     /* Drawn in EVERY XR frame, whatever the pressure: the framebuffer is cleared each frame, so a skipped frame would show no mesh and flicker. */
@@ -140,6 +250,17 @@ export class LiveMeshRenderer {
   dispose(): void {
     this.gl.deleteBuffer(this.buffer);
     this.gl.deleteProgram(this.program);
-    this.vertexCount = 0;
+    this.vertexCount = 0; this.arena = null; this.slots.clear();
   }
+}
+
+/** Sorted ranges merged where they touch or overlap. */
+function coalesce(ranges: Array<[number, number]>): Array<[number, number]> {
+  const sorted = ranges.slice().sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [];
+  for (const [from, to] of sorted) {
+    const last = out[out.length - 1];
+    if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], to); else out.push([from, to]);
+  }
+  return out;
 }

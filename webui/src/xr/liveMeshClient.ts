@@ -1,6 +1,6 @@
 import LiveMeshWorker from './liveMeshWorker?worker&inline';
-import type { LiveMeshInput, LiveMeshResult } from './liveMeshCore';
-import type { LiveMeshRequest, LiveMeshResponse } from './liveMeshWorker';
+import { isLiveMeshDelta } from './liveMeshBlocks';
+import type { LiveMeshRequest, LiveMeshRequestInput, LiveMeshResponse, LiveMeshAnyResult } from './liveMeshWorker';
 
 export interface LiveMeshWorkerLike {
   postMessage(message: LiveMeshRequest, transfer?: Transferable[]): void;
@@ -17,8 +17,10 @@ export interface LiveMeshClientOptions {
   createWorker?: () => LiveMeshWorkerLike;
   now?: () => number;
   minIntervalMs?: number;
-  onResult: (result: LiveMeshResult, elapsedMs: number) => void;
+  onResult: (result: LiveMeshAnyResult, elapsedMs: number) => void;
   onDisabled?: (reason: string) => void;
+  /** Every failed build: a delta that was lost leaves the worker's blocks behind the fusion side's record, so the caller hands everything over again. */
+  onFailed?: (reason: string) => void;
 }
 
 /**
@@ -52,7 +54,7 @@ export class LiveMeshClient {
   }
 
   /** Returns true when the request was accepted. `build` is only called then, so the caller does not gather points for nothing. */
-  request(build: () => LiveMeshInput | null, minIntervalMs: number = this.minIntervalMs): boolean {
+  request(build: () => LiveMeshRequestInput | null, minIntervalMs: number = this.minIntervalMs): boolean {
     if (this.disposed || this.disabled || this.inFlight !== null) return false;
     const time = this.now();
     if (time - this.lastAcceptedMs < minIntervalMs) return false;
@@ -67,7 +69,8 @@ export class LiveMeshClient {
       }
       const requestId = this.nextId++;
       this.inFlight = requestId;
-      this.worker.postMessage({ type: 'mesh', requestId, input }, [input.positions.buffer, input.normals.buffer, input.confidence.buffer]);
+      const transfer = isLiveMeshDelta(input) ? [input.blockMeta.buffer, input.cells.buffer, input.removed.buffer] : [input.positions.buffer, input.normals.buffer, input.confidence.buffer];
+      this.worker.postMessage({ type: 'mesh', requestId, input }, transfer);
       return true;
     } catch (error) {
       this.inFlight = null;
@@ -87,6 +90,7 @@ export class LiveMeshClient {
   private fail(reason: string): void {
     this.inFlight = null;
     this.failures += 1;
+    this.options.onFailed?.(reason);
     if (this.failures >= LIVE_MESH_MAX_CONSECUTIVE_FAILURES) {
       this.disabled = true;
       this.options.onDisabled?.(reason);

@@ -40,7 +40,7 @@ export interface FusionRequestMessage {
   id: number;
   kind: FusionRequestKind;
   /** coverage: pointBudget; liveMesh: maxPoints; snapshot: depthFrameCount and sampledDepthFrames. */
-  params?: { budget?: number; maxPoints?: number; depthFrameCount?: number; sampledDepthFrames?: number };
+  params?: { budget?: number; maxPoints?: number; resync?: boolean; cellScale?: number; canCoarsen?: boolean; depthFrameCount?: number; sampledDepthFrames?: number };
 }
 
 export interface FusionResetMessage { type: 'reset'; generation: number }

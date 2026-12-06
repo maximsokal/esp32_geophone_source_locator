@@ -33,7 +33,8 @@ import { EMPTY_STRUCTURAL_GUIDE, RuntimeFusion } from './depthFusionRuntime';
 import type { FusionRecoveryReport } from './depthFusionClient';
 import type { WebXrDepthDataFormat } from './cpuDepthSampler';
 import { LiveMeshStats } from './liveMeshStats';
-import { LIVE_MESH_MAX_POINTS } from './liveMeshCore';
+import { isLiveMeshBlockResult, isLiveMeshDelta, isUnchangedDelta, mergeBlockResults, type LiveMeshBlockResult } from './liveMeshBlocks';
+import { LIVE_MESH_MAX_POINTS, LIVE_MESH_MAX_TRIANGLES } from './liveMeshCore';
 import { LIVE_MESH_MIN_INTERVAL_MS } from './liveMeshClient';
 import { AdaptiveCadence, COVERAGE_CADENCE, LIVE_MESH_CADENCE, TAG_CADENCE, type CadenceLoad } from './adaptiveCadence';
 import { liveComputeScheduler } from './liveComputeScheduler';
@@ -398,7 +399,7 @@ export class WebXrRuntime{
   private sessionEndListener:(()=>void)|null=null;private sessionVisibilityListener:(()=>void)|null=null;
   private readonly sessionEndRequests=new WeakMap<object,Promise<void>>();
   private rafHandle:number|null=null;
-  private layer:XrWebGlLayerLike|null=null;private coverageRenderer:LiveCoveragePointRenderer|null=null;private referenceRenderer:LiveCoveragePointRenderer|null=null;private referenceOverlay:ReferenceOverlay|null=null;private referenceOverlayDirty=false;private liveMeshMode:LiveMeshMode='auto';private liveMeshRenderer:LiveMeshRenderer|null=null;private liveMeshClient:LiveMeshClient|null=null;private liveMeshPending:{trianglesXr:Float32Array;triangleCount:number}|null=null;private liveMeshOff=false;private liveMeshLoggedActive=false;private liveMeshModeLogged=false;private readonly liveMeshStats=new LiveMeshStats((entry)=>clientDiagnostics.info(entry.event,entry.fields));private referenceMesh:ReferenceMeshOverlay|null=null;private referenceMeshDirty=false;private referenceMeshRenderer:LiveMeshRenderer|null=null;
+  private layer:XrWebGlLayerLike|null=null;private coverageRenderer:LiveCoveragePointRenderer|null=null;private referenceRenderer:LiveCoveragePointRenderer|null=null;private referenceOverlay:ReferenceOverlay|null=null;private referenceOverlayDirty=false;private liveMeshMode:LiveMeshMode='auto';private liveMeshRenderer:LiveMeshRenderer|null=null;private liveMeshClient:LiveMeshClient|null=null;private liveMeshPending:{trianglesXr:Float32Array;triangleCount:number}|null=null;private liveMeshPendingBlocks:LiveMeshBlockResult|null=null;private liveMeshOff=false;private liveMeshLoggedActive=false;private liveMeshModeLogged=false;private readonly liveMeshStats=new LiveMeshStats((entry)=>clientDiagnostics.info(entry.event,entry.fields));private referenceMesh:ReferenceMeshOverlay|null=null;private referenceMeshDirty=false;private referenceMeshRenderer:LiveMeshRenderer|null=null;
   private cameraBinding:XrWebGlBindingLike|null=null;private cameraCapture:RawCameraGuidanceCapture|null=null;
   private tagCameraCapture:RawCameraGuidanceCapture|null=null;private tagCaptureEnabled=false;private tagGeometryLogged=false;private tagCaptureWidth=0;private tagCaptureHeight=0;private lastTagCaptureMs=Number.NEGATIVE_INFINITY;
   private tagFrameListeners=new Set<TagFrameListener>();
@@ -1329,30 +1330,40 @@ export class WebXrRuntime{
   private livePerformancePressure():'low'|'medium'|'high'{return activeXrPerformancePressure();}
   private stopLiveMesh():void{
     this.liveMeshStats.flush(performance.now(),{mode:this.liveMeshMode});
-    this.liveMeshPending=null;this.liveMeshRenderer?.clear();this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;
+    this.liveMeshPending=null;this.liveMeshPendingBlocks=null;this.liveMeshRenderer?.clear();this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;this.pointCloud.invalidateLiveMesh();
   }
   private disposeLiveMesh():void{
     this.liveMeshStats.flush(performance.now(),{mode:this.liveMeshMode});
     try{this.liveMeshClient?.dispose();}catch{/* already gone */}this.liveMeshClient=null;
-    try{this.liveMeshRenderer?.dispose();}catch{/* already unusable */}this.liveMeshRenderer=null;this.liveMeshPending=null;this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;
+    try{this.liveMeshRenderer?.dispose();}catch{/* already unusable */}this.liveMeshRenderer=null;this.liveMeshPending=null;this.liveMeshPendingBlocks=null;this.liveMeshLoggedActive=false;this.liveMeshInputFrame=-1;this.pointCloud.invalidateLiveMesh();
+  }
+  /** A block result of the mesh worker: kept until the next frame applies it (two that arrive between frames are joined). A build over the triangle budget is dropped and the cell made coarser. */
+  private acceptLiveMeshBlocks(result:LiveMeshBlockResult,elapsedMs:number):void{
+    if(result.totalTriangles>LIVE_MESH_MAX_TRIANGLES&&this.pointCloud.coarsenLiveMesh()){clientDiagnostics.info('XR_LIVE_MESH_COARSENED',{triangles:result.totalTriangles});return;}
+    this.liveMeshPendingBlocks=this.liveMeshPendingBlocks===null?result:mergeBlockResults(this.liveMeshPendingBlocks,result);
+    this.liveMeshStats.recordBuild(elapsedMs,result.totalTriangles,result.acceptedCells);this.liveMeshStats.recordBlockBuild(result.counters);
+    if(!this.liveMeshLoggedActive){this.liveMeshLoggedActive=true;clientDiagnostics.info('XR_LIVE_MESH_ACTIVE',{triangles:result.totalTriangles,points:result.acceptedCells,buildMs:Math.round(elapsedMs),mode:this.liveMeshMode});}
   }
   private tickLiveMesh(layer:XrWebGlLayerLike,views:readonly CoverageRenderView[]):void{
     /* a cleared mesh is built again from the surface there is, even if the phone has not moved since */
-    if(!this.liveMeshWanted()){if(this.liveMeshRenderer!==null&&this.liveMeshRenderer.triangleCount>0){this.liveMeshRenderer.clear();this.liveMeshInputFrame=-1;}return;}
+    if(!this.liveMeshWanted()){if(this.liveMeshRenderer!==null&&this.liveMeshRenderer.triangleCount>0){this.liveMeshRenderer.clear();this.liveMeshPendingBlocks=null;this.liveMeshInputFrame=-1;this.pointCloud.invalidateLiveMesh();}return;}
     try{
       if(this.liveMeshClient===null){
         this.liveMeshClient=new LiveMeshClient({
-          onResult:(result,elapsedMs)=>{if(this.spatialInterruption!==null)return;this.meshCadence.recordCost(elapsedMs);this.liveMeshPending={trianglesXr:result.trianglesXr,triangleCount:result.triangleCount};this.liveMeshStats.recordBuild(elapsedMs,result.triangleCount,result.acceptedPointCount);if(!this.liveMeshLoggedActive){this.liveMeshLoggedActive=true;clientDiagnostics.info('XR_LIVE_MESH_ACTIVE',{triangles:result.triangleCount,points:result.acceptedPointCount,buildMs:Math.round(elapsedMs),mode:this.liveMeshMode});}},
+          onResult:(result,elapsedMs)=>{if(this.spatialInterruption!==null){this.pointCloud.invalidateLiveMesh();return;}this.meshCadence.recordCost(elapsedMs);if(isLiveMeshBlockResult(result)){this.acceptLiveMeshBlocks(result,elapsedMs);return;}this.liveMeshPending={trianglesXr:result.trianglesXr,triangleCount:result.triangleCount};this.liveMeshStats.recordBuild(elapsedMs,result.triangleCount,result.acceptedPointCount);if(!this.liveMeshLoggedActive){this.liveMeshLoggedActive=true;clientDiagnostics.info('XR_LIVE_MESH_ACTIVE',{triangles:result.triangleCount,points:result.acceptedPointCount,buildMs:Math.round(elapsedMs),mode:this.liveMeshMode});}},
           onDisabled:(reason)=>{this.liveMeshOff=true;this.stopLiveMesh();clientDiagnostics.warn('XR_LIVE_MESH_DISABLED',{reason});},
+          onFailed:()=>{this.pointCloud.invalidateLiveMesh();},
         });
       }
       const meshIntervalMs=this.liveMeshIntervalMs();
       /* only a new surface is built: without a newly accepted depth frame the points are the ones already meshed */
       if(this.sampledDepthFrames!==this.liveMeshInputFrame&&this.liveMeshClient.acceptsAt(meshIntervalMs)&&this.pointCloud.requestLiveMeshInput(LIVE_MESH_MAX_POINTS))this.liveMeshInputFrame=this.sampledDepthFrames;
-      this.liveMeshClient.request(()=>this.pointCloud.takeLiveMeshInput(),meshIntervalMs);
+      this.liveMeshClient.request(()=>{const input=this.pointCloud.takeLiveMeshInput();if(isLiveMeshDelta(input)&&isUnchangedDelta(input)){this.liveMeshStats.recordCacheHit();return null;}return input;},meshIntervalMs);
       if(this.liveMeshRenderer===null&&this.gl!==null)this.liveMeshRenderer=new LiveMeshRenderer(this.gl);
       const renderer=this.liveMeshRenderer;
       if(renderer===null)return;
+      const blocks=this.liveMeshPendingBlocks;
+      if(blocks!==null){this.liveMeshPendingBlocks=null;const uploadStarted=performance.now();const report=renderer.applyBlocks(blocks);this.liveMeshStats.recordUpload(performance.now()-uploadStarted);this.liveMeshStats.recordUploadedBytes(report.uploadedBytes,renderer.blockCount);}
       const pending=this.liveMeshPending;
       if(pending!==null){this.liveMeshPending=null;const uploadStarted=performance.now();renderer.update(pending.trianglesXr,pending.triangleCount);this.liveMeshStats.recordUpload(performance.now()-uploadStarted);}
       const renderStarted=performance.now();
