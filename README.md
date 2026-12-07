@@ -353,8 +353,9 @@ For repeatable local verification, use the tasks in `.vscode/tasks.json`:
 * `ESP: Production pipeline HIL (COM4 + COM6)` builds the production image,
   prompts for the HTTPS base URL and an existing object ID, then runs the live
   acquisition/recorder/API gate with explicit COM4 flash and COM6 logging.
-* `ESP: Flash production (COM4)` and `ESP: Monitor logs (COM6)` remain separate
-  tasks for production firmware, each with its matching live-port preflight.
+* `ESP32-S3: Flash production` builds the production firmware and prompts for
+  the programming port (default `COM8`). It checks the selected port before
+  flashing. `ESP: Monitor logs (COM6)` captures the passive UART output.
 * `ESP-IDF: Monitor + Save Logs` lets you choose a COM port and keeps one UTF-8
   capture file in `logs/esp32/` while waiting through startup port errors and
   USB reconnects. `RUNNING` appears after UART data arrives. Stop the active
@@ -389,10 +390,10 @@ the explicit command with `-ConfirmTftRendering -ConfirmKeypadResponsive
 -ConfirmPowerButtonResponsive` to record those three manual attestations as
 `PASS`.
 
-Use the board programming port for flashing:
+From PowerShell in the project root, supply the board's programming port.
 
 ```powershell
-idf.py -p COM4 flash
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\run_idf.ps1 -Action flash -ProjectPath . -BuildDir build -Port COM8
 ```
 
 In the current bench setup an external USB-to-TTL adapter can be used as a passive UART monitor while the device runs from the 2x18650 power system. The external adapter must not power the ESP32 board.

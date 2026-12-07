@@ -91,10 +91,12 @@ function ConvertTo-ManualPort {
 }
 
 function Show-PortPicker {
+    param([string]$Title = "ESP-IDF SERIAL MONITOR")
+
     while ($true) {
         $inventory = @(Get-PortInventory)
         Write-Host ""
-        Write-Host "ESP-IDF SERIAL MONITOR"
+        Write-Host $Title
         if ($inventory.Count -eq 0) {
             Write-Host "No COM ports detected."
         } else {
@@ -129,14 +131,15 @@ function Open-UniqueMonitorLog {
     param(
         [Parameter(Mandatory = $true)][string]$LogDirectory,
         [Parameter(Mandatory = $true)][string]$Port,
-        [datetime]$StartedAt = (Get-Date)
+        [datetime]$StartedAt = (Get-Date),
+        [ValidatePattern('^[a-z0-9]+$')][string]$Prefix = "esp32"
     )
 
     $null = New-Item -ItemType Directory -Path $LogDirectory -Force
     $stamp = $StartedAt.ToString("yyyy-MM-dd_HH-mm-ss", [Globalization.CultureInfo]::InvariantCulture)
     for ($suffix = 0; $suffix -lt 1000; $suffix++) {
         $extra = if ($suffix -eq 0) { "" } else { "_{0:D2}" -f $suffix }
-        $path = Join-Path $LogDirectory ("esp32_{0}_{1}{2}.log" -f $Port, $stamp, $extra)
+        $path = Join-Path $LogDirectory ("{0}_{1}_{2}{3}.log" -f $Prefix, $Port, $stamp, $extra)
         try {
             $stream = [IO.FileStream]::new(
                 $path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite

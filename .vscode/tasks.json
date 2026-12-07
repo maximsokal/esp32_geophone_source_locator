@@ -562,8 +562,8 @@
             "detail": "Confirm the programming port COM4 and passive log port COM6 before a combined HIL task."
         },
         {
-            "label": "ESP: Flash production (COM4)",
-            "type": "shell",
+            "label": "ESP32-S3: Flash production",
+            "type": "process",
             "command": "powershell",
             "args": [
                 "-NoLogo",
@@ -579,23 +579,19 @@
                 "-BuildDir",
                 "build",
                 "-Port",
-                "COM4"
+                "${input:esp32FlashPort}"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOrder": "sequence",
-            "dependsOn": [
-                "ESP: Check COM4",
-                "Build: ESP production"
-            ],
+            "dependsOn": "Build: ESP production",
             "presentation": {
                 "reveal": "always",
                 "panel": "dedicated",
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Explicit hardware write: flash the ESP32 production image through COM4."
+            "detail": "Build and flash the ESP32-S3 production image through the selected COM port."
         },
         {
             "label": "ESP: Flash Unity app (COM4)",
@@ -1220,6 +1216,34 @@
             "detail": "View recent journalctl logs on PocketBeagle 2 A0."
         },
         {
+            "label": "PB2: Monitor + Save Logs",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/tools/monitor_pb2_logs.ps1"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "isBackground": false,
+            "runOptions": {
+                "instanceLimit": 1
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true,
+                "clear": false
+            },
+            "problemMatcher": [],
+            "detail": "Use the external PocketBeagle 2 P1 USB-UART adapter at 9600 baud. Log in from Windows Credential Manager and save the live Debian journal in logs/pb2/. Ctrl+C stops."
+        },
+        {
             "label": "PB2: Debug",
             "type": "shell",
             "command": "powershell",
@@ -1709,6 +1733,12 @@
         }
     ],
     "inputs": [
+        {
+            "id": "esp32FlashPort",
+            "type": "promptString",
+            "description": "ESP32-S3 programming port",
+            "default": "COM8"
+        },
         {
             "id": "pipelineBaseUrl",
             "type": "promptString",
