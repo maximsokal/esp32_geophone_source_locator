@@ -233,8 +233,9 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             assert "atomic_cas(&s_disconnect_retry_request, 1, 0)" in body
             body = body.replace("atomic_cas(&s_disconnect_retry_request, 1, 0)", "atomic_get(&s_disconnect_retry_request) == 1")
         if mutation == "normal-disconnect-releases" and name == "event_work_handler":
-            assert "event.value == NRF_CS_CYCLE_RELEASE_REASON" in body
-            body = body.replace("event.value == NRF_CS_CYCLE_RELEASE_REASON", "event.value != 0U")
+            condition = "incoming_disconnect - 1 == NRF_CS_CYCLE_RELEASE_REASON"
+            assert condition in body
+            body = body.replace(condition, "incoming_disconnect - 1 != 0")
         if mutation == "cancel-not-submitted" and name == "nrf_cs_pair_runtime_zephyr_cancel":
             body = body.replace("(void)submit_cs_work(&s_event_work);", "(void)s_event_work;")
         if mutation == "missing-cancel" and name == "runtime_take_cancel":
@@ -338,7 +339,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "lost-disconnect-no-worker": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
                     "lost-incoming-no-mailbox": "Assertion failed: nrf_cs_pair_runtime_zephyr_is_progress_required()",
                     "lost-incoming-no-release": "s_release_notifications==(i%3U==0U?1U:0U)",
-                    "lost-incoming-not-cleared": "!nrf_cs_pair_runtime_zephyr_is_busy() &&",
+                    "lost-incoming-not-cleared": "Assertion failed: !nrf_cs_pair_runtime_zephyr_is_progress_required()",
                     "lost-incoming-new-owner": "s_incoming_conn==NULL && premature.refs==1",
                     "forget-advertising-stop": "result==faults[fault] && s_advertising",
                     "scan-after-stop-error": "result==faults[fault] && s_advertising",

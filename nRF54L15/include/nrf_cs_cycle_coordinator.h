@@ -57,7 +57,7 @@ typedef enum {
     /* The cycle ran but some initiating node's records could not be read back. */
     NRF_CS_COORD_PARTIAL = 1,
     NRF_CS_COORD_ERR_ARGUMENT = -1,
-    /* A node did not take the plan; nothing was started. */
+    /* A node could not take the plan or still serves a previous cycle. Nothing new was started. */
     NRF_CS_COORD_ERR_PLAN = -2,
     /* No node could be started. */
     NRF_CS_COORD_ERR_GO = -3,
@@ -90,6 +90,7 @@ typedef struct {
     uint32_t window_ms;
     uint32_t run_ms;
     /* Bit i = scheduler->nodes[i]. */
+    /* PLAN and GO are write acknowledgements. Collected records confirm that a node ran the cycle. */
     uint8_t plan_mask;
     uint8_t go_mask;
     uint8_t collected_mask;

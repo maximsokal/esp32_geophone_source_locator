@@ -762,15 +762,38 @@ static void test_late_release_before_first_own_attempt_does_not_credit_future_du
         assert(sim->rt.window==1U && sim->rt.attempts==0U && !sim->rt.attempt_active);
         const uint64_t slot_ready=sim->rt.attempt_ready_ms;
         assert(slot_ready==g_now-offsets[offset]+NRF_CS_CYCLE_GO_SKEW_MS);
-        for(unsigned guard=0U;guard<3U;++guard){
+        for(unsigned guard=0U;guard<4U;++guard){
             nrf_cs_cycle_runtime_t control=sim->rt;
             const uint64_t before=g_now;
             if(guard==0U)control.attempts=1U;
             else if(guard==1U)control.attempt_active=true;
-            else g_now=control.window_deadline_ms;
+            else if (guard == 2U) g_now = control.window_deadline_ms;
+            else {
+                g_now = control.window_deadline_ms - control.pair_timeout_ms + 1U;
+                nrf_cs_cycle_runtime_tick(&control);
+                assert(control.window_exhausted && control.attempts == 0U);
+            }
             nrf_cs_cycle_runtime_peer_released(&control);
-            assert((control.released_mask & 1U)==0U && control.attempt_ready_ms==slot_ready);
+            assert(control.released_mask==0U && control.attempt_ready_ms==slot_ready);
             g_now=before;
+        }
+        {
+            nrf_cs_cycle_runtime_t started = sim->rt;
+            nrf_cs_step_t active;
+            const uint64_t before = g_now;
+            g_now = slot_ready;
+            nrf_cs_cycle_runtime_tick(&started);
+            assert(nrf_cs_cycle_runtime_take_start(&started, &active));
+            nrf_cs_cycle_runtime_peer_released(&started);
+            nrf_cs_cycle_runtime_tick(&started);
+            assert(started.window == 1U && started.attempt_active && started.record_count == 0U);
+            const nrf_cs_measurement_t good = {
+                .outcome = NRF_CS_OUTCOME_SUCCESS, .distance_mm = 4131, .confidence = 900U,
+            };
+            assert(nrf_cs_cycle_runtime_step_done(&started, &active, &good) == 0);
+            assert(started.record_count == 1U && started.records[0].execution == 1U);
+            assert(started.records[0].outcome == NRF_CS_OUTCOME_SUCCESS && started.records[0].distance_mm == 4131);
+            g_now = before;
         }
         nrf_cs_cycle_runtime_peer_released(&sim->rt);
         printf("late release nodes=%u offset=%u mask=%u ready=%llu slot_ready=%llu\n",(unsigned)count,

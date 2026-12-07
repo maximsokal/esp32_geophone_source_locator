@@ -56,8 +56,10 @@ static void event_work_handler(struct k_work *work)
             continue;
         }
         /* Which event arrived in which phase, and when: the stage times the time budget of one pair is built from. */
-        nrf_cs_trace_zephyr_event(runtime_event_name(event.type), event.has_step ? event.step.attempt_id : 0U,
-            event.status, (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
+        if (event.type != RUNTIME_EVENT_INCOMING_DISCONNECTED) {
+            nrf_cs_trace_zephyr_event(runtime_event_name(event.type), event.has_step ? event.step.attempt_id : 0U,
+                event.status, (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
+        }
         if (event.has_step && event.status != 0) {
             nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_PAIR_PHASE,
                 event.step.attempt_id, (uint32_t)nrf_cs_pair_adapter_phase(&s_adapter));
@@ -161,12 +163,7 @@ static void event_work_handler(struct k_work *work)
             configure_reflector_connection(event.conn);
             break;
         case RUNTIME_EVENT_INCOMING_DISCONNECTED:
-            (void)runtime_start_advertising();
-            if (event.value == NRF_CS_CYCLE_RELEASE_REASON && s_relay_released_cb != NULL) {
-                s_relay_released_cb();
-            }
-            atomic_set(&s_incoming_disconnect_pending, 0);
-            break;
+            break; /* The pending disconnect is consumed once below, even if this event was dropped. */
         case RUNTIME_EVENT_REFLECTOR_CONFIG:
             configure_reflector_procedure(event.conn, (uint8_t)event.value);
             break;

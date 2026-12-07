@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "nrf_cs_cycle_runtime.h"
+#include "nrf_upstream_protocol.h"
 
 typedef struct {
     const nrf_cs_cycle_coordinator_ops_t *ops;
@@ -286,39 +287,47 @@ static bool release_node(coord_t *coord, nrf_cs_node_id_t node)
 }
 
 /*
- * A node that has let go of its cycle answers a STATUS read with the ordinary status frame. While
- * it still serves a cycle (running, finished and waiting for collection, failed) the reply is a
- * cycle STATUS frame; both kinds share the frame magic, the message type tells them apart. A cycle
- * STATUS frame that is damaged still means the node serves a cycle. A read that fails proves
- * nothing.
- */
-static bool node_serves_no_cycle(coord_t *coord, nrf_cs_node_id_t node)
-{
-    uint8_t frame[NRF_CS_CYCLE_STATUS_LENGTH];
-    if (coord->ops->read_node(coord->ops->context, node, frame, sizeof(frame)) != 0) return false;
-    return !(frame[0] == (uint8_t)'G' && frame[1] == (uint8_t)'S' && frame[3] == NRF_CS_CYCLE_MESSAGE_STATUS);
-}
-
-/*
  * Release that is attempted even while an abort is pending. *sent is set once a release frame was
- * acknowledged on the bus; the result is true only when the node was then read back as idle: an
- * acknowledged write does not prove that the node stopped.
+ * acknowledged on the bus. Only ordinary STATUS confirms release. Before a new plan, still_active
+ * allows a retry against the cycle the node reports. Abort cleanup always targets its own cycle.
  */
-static bool release_node_unconditionally(coord_t *coord, nrf_cs_node_id_t node, bool *sent)
+static bool release_node_checked(coord_t *coord, nrf_cs_node_id_t node, bool *sent, bool *still_active)
 {
     uint8_t frame[NRF_CS_CYCLE_RESULT_REQUEST_LENGTH];
-    const nrf_cs_cycle_result_request_t release = {
+    uint8_t status_frame[NRF_CS_CYCLE_STATUS_LENGTH];
+    nrf_cs_cycle_result_request_t release = {
         .request_id = next_request_id(coord),
         .cycle_id = coord->scheduler->cycle_id,
         .page = NRF_CS_CYCLE_RESULT_RELEASE_PAGE,
     };
-    if (nrf_cs_cycle_encode_result_request(&release, frame) != 0) return false;
-    for (unsigned i = 0U; i < NRF_CS_COORD_RELEASE_TRIES; ++i) {
+    unsigned tries = NRF_CS_COORD_RELEASE_TRIES;
+    bool retargeted = false;
+    for (unsigned i = 0U; i < tries; ++i) {
+        if (nrf_cs_cycle_encode_result_request(&release, frame) != 0) return false;
         if (coord->ops->write_node(coord->ops->context, node, frame, sizeof(frame)) == 0) {
             *sent = true;
-            if (node_serves_no_cycle(coord, node)) return true;
+            if (coord->ops->read_node(coord->ops->context, node, status_frame, sizeof(status_frame)) == 0) {
+                nrf_upstream_status_t ordinary;
+                if (nrf_upstream_protocol_decode_status(status_frame, sizeof(status_frame), &ordinary) ==
+                    NRF_UPSTREAM_RESULT_OK) {
+                    return true;
+                }
+                if (still_active != NULL && status_frame[0] == (uint8_t)'G' &&
+                    status_frame[1] == (uint8_t)'S' && status_frame[3] == NRF_CS_CYCLE_MESSAGE_STATUS) {
+                    *still_active = true;
+                    nrf_cs_cycle_status_t cycle;
+                    if (!retargeted && nrf_cs_cycle_decode_status(status_frame, sizeof(status_frame), &cycle) == 0 &&
+                        cycle.state != NRF_CS_CYCLE_STATE_IDLE && cycle.cycle_id != release.cycle_id) {
+                        release.cycle_id = cycle.cycle_id;
+                        release.request_id = next_request_id(coord);
+                        retargeted = true;
+                        /* A damaged first read must not consume the only try for the actual cycle ID. */
+                        if (i + 1U == tries) ++tries;
+                    }
+                }
+            }
         }
-        if (i + 1U < NRF_CS_COORD_RELEASE_TRIES) pause_ms(coord, 20U);
+        if (i + 1U < tries) pause_ms(coord, 20U);
     }
     return false;
 }
@@ -361,13 +370,20 @@ static int coordinate_cycle(
     report->run_ms = run_ms;
 
     /* 0. A node still running a cycle nobody collected refuses a new plan: free every node first. */
+    bool cycle_still_active = false;
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
         if (should_abort(&coord)) return NRF_CS_COORD_ERR_ABORTED;
         bool sent = false;
-        const bool confirmed = release_node_unconditionally(&coord, scheduler->nodes[i], &sent);
+        bool still_active = false;
+        const bool confirmed = release_node_checked(&coord, scheduler->nodes[i], &sent, &still_active);
         if (sent) report->prerelease_sent_mask |= (uint8_t)(1U << i);
-        if (confirmed) report->prerelease_mask |= (uint8_t)(1U << i);
+        if (confirmed) {
+            report->prerelease_mask |= (uint8_t)(1U << i);
+        } else if (still_active) {
+            cycle_still_active = true;
+        }
     }
+    if (cycle_still_active) return NRF_CS_COORD_ERR_PLAN;
 
     /* 1. Plans. The nodes do nothing until GO, so a failure here leaves everything idle. */
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
@@ -431,7 +447,7 @@ int nrf_cs_cycle_coordinate(
             .ops = ops, .scheduler = scheduler, .report = report, .request_id = request_seed ^ 0x5A5A5A5AU};
         for (size_t i = 0U; i < scheduler->node_count; ++i) {
             bool sent = false;
-            const bool confirmed = release_node_unconditionally(&coord, scheduler->nodes[i], &sent);
+            const bool confirmed = release_node_checked(&coord, scheduler->nodes[i], &sent, NULL);
             if (sent) report->abort_release_sent_mask |= (uint8_t)(1U << i);
             if (confirmed) report->abort_release_mask |= (uint8_t)(1U << i);
         }

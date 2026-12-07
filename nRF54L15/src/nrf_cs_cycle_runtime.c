@@ -196,12 +196,21 @@ void nrf_cs_cycle_runtime_peer_released(nrf_cs_cycle_runtime_t *rt)
     if (rt == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING || !rt->relay) return;
     const uint64_t now = now_ms(rt);
     uint8_t first = rt->window == WINDOW_NONE ? 0U : rt->window;
-    /* No later chain execution can finish before our first attempt in this still-open window. */
+    if (rt->attempt_active) {
+        /* The old link can close after the next attempt has been scheduled. */
+        rt->release_floor_ms = now;
+        return;
+    }
     if (first > 0U && first < rt->step_count && rt->steps[first].initiator == rt->local_node &&
         rt->steps[first - 1U].reflector == rt->local_node &&
-        (rt->released_mask & bit_of((uint8_t)(first - 1U))) == 0U &&
-        rt->attempts == 0U && !rt->attempt_active && now < rt->window_deadline_ms) {
-        --first;
+        (rt->released_mask & bit_of((uint8_t)(first - 1U))) == 0U) {
+        if (now >= rt->window_deadline_ms || rt->window_exhausted ||
+            (rt->attempts != 0U && !rt->execution_done)) {
+            /* An unlabelled release here cannot advance us to a future reflector duty. */
+            rt->release_floor_ms = now;
+            return;
+        }
+        if (rt->attempts == 0U) --first;
     }
     /* The chain is linear: the execution being served is the first reflector duty not yet released, from the window
      * this node has reached on (a duty before it was passed over by time and its release was lost). */

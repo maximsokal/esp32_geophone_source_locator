@@ -202,6 +202,7 @@ static bool s_fill_queue_during_dsp;
 static void procedure_enable_complete_cb(struct bt_conn *,uint8_t,struct bt_conn_le_cs_procedure_enable_complete *);
 static bool s_worker_during_incoming_unref;
 static void event_work_handler(struct k_work *work);
+static void (*s_after_empty_event_queue)(void);
 static int s_event_queue;
 static void atomic_set(int *v,int n) { *v=n; }
 typedef int atomic_val_t;
@@ -235,7 +236,20 @@ static void bt_conn_unref(struct bt_conn *c) {
     assert(c->refs>0);--c->refs;
 }
 static int k_msgq_get(int *q,runtime_event_t *e,int wait)
-{ (void)q;(void)wait; if(s_taken==s_count)return -1;*e=s_events[s_taken++];return 0; }
+{
+    (void)q;
+    (void)wait;
+    if (s_taken == s_count) {
+        if (s_after_empty_event_queue != NULL) {
+            void (*hook)(void) = s_after_empty_event_queue;
+            s_after_empty_event_queue = NULL;
+            hook();
+        }
+        return -1;
+    }
+    *e = s_events[s_taken++];
+    return 0;
+}
 static int k_msgq_put(int *q,const runtime_event_t *e,int wait)
 { (void)q;(void)wait;
   /* Existing probe scenarios opt into queued callback delivery explicitly. */
@@ -1284,6 +1298,35 @@ static void test_worker_cannot_deliver_before_incoming_ownership_is_released(voi
     s_relay_released_cb=NULL;
 }
 
+static void disconnect_after_empty_event_queue(void)
+{
+    disconnected_cb(s_incoming_conn, NRF_CS_CYCLE_RELEASE_REASON);
+}
+
+static void test_disconnect_after_queue_drain_releases_once(void)
+{
+    start(0);
+    deliver(RUNTIME_EVENT_TRANSPORT_ERROR, &s_timeout_step);
+    cleanup_work_handler(NULL);
+    s_outgoing_conn = NULL;
+    s_count = s_taken = 0;
+    s_capture_posts = true;
+    struct bt_conn peer = {.refs = 1};
+    s_incoming_conn = &peer;
+    s_relay_released_cb = released_hint;
+    s_release_notifications = 0U;
+    const unsigned starts = s_advertising_starts;
+    s_after_empty_event_queue = disconnect_after_empty_event_queue;
+
+    event_work_handler(NULL);
+    assert(s_release_notifications == 1U && s_count == 1U && s_taken == 0U);
+    event_work_handler(NULL);
+    assert(s_release_notifications == 1U && s_advertising_starts == starts + 1U);
+    assert(peer.refs == 0 && !nrf_cs_pair_runtime_zephyr_is_busy());
+    s_capture_posts = false;
+    s_relay_released_cb = NULL;
+}
+
 static void test_failed_cancel_submit_retains_request_or_deadline_fallback(void)
 {
     for(unsigned via_timeout=0;via_timeout<2;++via_timeout){
@@ -1679,6 +1722,7 @@ int main(void)
     test_lost_disconnect_event_does_not_leave_cleanup_active();
     test_full_queue_does_not_lose_incoming_release();
     test_worker_cannot_deliver_before_incoming_ownership_is_released();
+    test_disconnect_after_queue_drain_releases_once();
     test_disconnect_already_pending_waits_for_real_callback();
     test_disconnect_failure_keeps_live_connection_owned();
     test_rejected_execute_retries_a_refused_disconnect_once();

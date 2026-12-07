@@ -785,7 +785,9 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
         assert(nrf_cs_cycle_decode_result_request(data, length, &request) == 0);
         if (request.page == NRF_CS_CYCLE_RESULT_RELEASE_PAGE) {
             if (s_cycle_drop_release_channel == (int)node->channel) { *result = ESP_ERR_INVALID_STATE; break; }
-            nrf_cs_cycle_runtime_release(&node->cycle);
+            if (node->cycle.cycle_id == 0U || node->cycle.cycle_id == request.cycle_id) {
+                nrf_cs_cycle_runtime_release(&node->cycle);
+            }
         } else if (nrf_cs_cycle_runtime_result_page(&node->cycle, request.request_id, request.page, &page) == 0) {
             assert(nrf_cs_cycle_encode_result(&page, node->cycle_reply) == 0);
             node->cycle_reply_selected = true;

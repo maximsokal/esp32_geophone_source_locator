@@ -5,6 +5,7 @@
 #include "nrf_cs_cycle_coordinator.h"
 #include "nrf_cs_cycle_replay.h"
 #include "nrf_cs_cycle_runtime.h"
+#include "nrf_upstream_protocol.h"
 
 /*
  * The coordinator talks to real nrf_cs_cycle_runtime nodes through a fake I2C bus. Time is virtual:
@@ -31,6 +32,7 @@ typedef struct {
     uint64_t complete_at_ms;
     nrf_cs_step_t pending_step;
     bool stale_cycle_id;   /* status answers carry another cycle's id */
+    unsigned corrupt_cycle_status_reads;
     unsigned fail_release_writes; /* drop this many release frames (NACK) */
     unsigned ignored_release_writes; /* acknowledge this many release frames but do nothing */
     unsigned release_writes;
@@ -183,7 +185,10 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
             ++sim->release_writes;
             if (sim->fail_release_writes > 0U) { --sim->fail_release_writes; return -1; }
             if (sim->ignored_release_writes > 0U) { --sim->ignored_release_writes; return 0; }
-            nrf_cs_cycle_runtime_release(&sim->rt);
+            /* Same cycle-ID check as the production TWIS handler. A rejected write still ACKs. */
+            if (sim->rt.cycle_id == 0U || sim->rt.cycle_id == request.cycle_id) {
+                nrf_cs_cycle_runtime_release(&sim->rt);
+            }
         } else if (nrf_cs_cycle_runtime_result_page(&sim->rt, request.request_id, request.page, &page) == 0 &&
                    page.cycle_id == request.cycle_id && !sim->never_answers_results) {
             /* One extra record at the end of the last page; every page then reports the larger total. */
@@ -238,12 +243,21 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
             g_main_complete_seen_ms = g_now;
         }
         assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
+        if (sim->corrupt_cycle_status_reads > 0U) {
+            --sim->corrupt_cycle_status_reads;
+            frame[10] ^= 0x80U; /* Change the reported cycle ID without updating its CRC. */
+        }
         return 0;
     }
-    /* The ordinary STATUS shares the frame magic with the cycle frames; only the type differs. */
-    frame[0] = (uint8_t)'G';
-    frame[1] = (uint8_t)'S';
-    frame[3] = 0x80U;
+    if (length == NRF_UPSTREAM_PROTOCOL_STATUS_LENGTH) {
+        const nrf_upstream_status_t status = {
+            .hardware_id_length = 1U, .hardware_id = {node}, .node_id = node,
+            .role = NRF_UPSTREAM_ROLE_REMOTE, .lifecycle = NRF_UPSTREAM_LIFECYCLE_READY,
+            .target_address = NRF_UPSTREAM_ADDRESS_REMOTE,
+            .flags = NRF_UPSTREAM_STATUS_FLAG_ASSIGNED | NRF_UPSTREAM_STATUS_FLAG_TARGET_REGISTERED,
+        };
+        assert(nrf_upstream_protocol_encode_status(&status, frame) == NRF_UPSTREAM_RESULT_OK);
+    }
     return 0;
 }
 
@@ -797,9 +811,10 @@ static void test_acknowledged_release_is_not_a_confirmed_release(void)
     g_nodes[2].ignored_release_writes = 100U; /* ... and now acknowledges without acting */
     (void)nrf_cs_scheduler_abort_cycle(&scheduler, NRF_CS_FAILURE_TRANSPORT);
     assert(nrf_cs_scheduler_start_cycle(&scheduler, ids, 4U) == NRF_CS_OK);
-    (void)nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 200U, &out, &report);
+    assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 200U, &out, &report) == NRF_CS_COORD_ERR_PLAN);
     assert(report.prerelease_mask == 0x0BU);
     assert(report.prerelease_sent_mask == 0x0FU);
+    assert(report.plan_mask == 0U && report.go_mask == 0U);
 }
 
 static void test_release_that_needs_a_second_try_is_confirmed(void)
@@ -825,12 +840,14 @@ static void test_cycle_after_lost_release_still_runs_on_every_node(void)
     nrf_cs_cycle_collected_t out;
     nrf_cs_cycle_report_t report;
     nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+    nrf_cs_policy_t policy = k_policy;
+    policy.require_both_directions = true;
 
     /* BACK aborts the first cycle, but node 2 never hears the release and keeps ranging. */
     setup(4U, ids);
     g_abort_after_polls = 2U;
     g_nodes[2].fail_release_writes = 100U;
-    start_scheduler(&aborted, ids, 4U, &k_policy);
+    start_scheduler(&aborted, ids, 4U, &policy);
     assert(nrf_cs_cycle_coordinate(&g_ops, &aborted, g_main, 100U, &out, &report) == NRF_CS_COORD_ERR_ABORTED);
     assert(nrf_cs_cycle_runtime_running(&g_nodes[2].rt));
 
@@ -838,10 +855,11 @@ static void test_cycle_after_lost_release_still_runs_on_every_node(void)
     g_abort_after_polls = 0U;
     g_nodes[2].fail_release_writes = 0U;
     const uint32_t old_cycle_id = aborted.cycle_id;
+    g_nodes[2].corrupt_cycle_status_reads = 1U;
     (void)nrf_cs_scheduler_abort_cycle(&aborted, NRF_CS_FAILURE_TRANSPORT);
     assert(nrf_cs_scheduler_start_cycle(&aborted, ids, 4U) == NRF_CS_OK);
     assert(aborted.cycle_id != old_cycle_id);
-    start_scheduler(&live, ids, 4U, &k_policy);
+    start_scheduler(&live, ids, 4U, &policy);
     assert(nrf_cs_cycle_coordinate(&g_ops, &aborted, g_main, 200U, &out, &report) == NRF_CS_COORD_OK);
     assert(report.plan_mask == 0x0FU && report.go_mask == 0x0FU && report.collected_mask == 0x0FU);
     assert(nrf_cs_cycle_replay(&aborted, out.nodes, out.node_count) == 0);
