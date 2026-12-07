@@ -84,7 +84,7 @@ function Show-NrfPortPicker {
         }
 
         $default = if ($inventory.Count -eq 1) { " (Enter selects $($inventory[0].Port))" } else { "" }
-        $choice = Read-Host "Select port [number, M manual, R refresh, Q cancel]$default"
+        $choice = Read-Host "Select port [list number, COM name, M manual, R refresh, Q cancel]$default"
         $resolved = Resolve-PortChoice -Choice $choice -Inventory $inventory
         switch ($resolved.Action) {
             "Select" { return $resolved.Port }
@@ -95,7 +95,7 @@ function Show-NrfPortPicker {
                 if ($manual) { return $manual }
                 Write-Host "Invalid port. Enter COM followed by a positive number."
             }
-            default { Write-Host "Invalid selection. Choose a listed number, M, R, or Q." }
+            default { Write-Host "Invalid selection. Enter a listed number or COM name, M, R, or Q." }
         }
     }
 }

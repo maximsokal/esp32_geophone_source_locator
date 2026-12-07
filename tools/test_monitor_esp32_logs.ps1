@@ -124,9 +124,14 @@ switch ($Mode) {
     # 2. Picker choice resolution.
     $one = @($inventory[0])
     Assert-Check ((Resolve-PortChoice -Choice "" -Inventory $one).Port -eq "COM3") "Enter selects the only port"
+    Assert-Check ((Resolve-PortChoice -Choice "3" -Inventory $one).Port -eq "COM3") "COM number selects the only matching port"
+    Assert-Check ((Resolve-PortChoice -Choice "4" -Inventory $one).Action -eq "Invalid") "unmatched COM number is rejected"
     Assert-Check ((Resolve-PortChoice -Choice "" -Inventory $inventory).Action -eq "Invalid") "Enter with several ports is invalid"
     Assert-Check ((Resolve-PortChoice -Choice "2" -Inventory $inventory).Port -eq "COM4") "number selects listed port"
+    Assert-Check ((Resolve-PortChoice -Choice " com4 " -Inventory $inventory).Port -eq "COM4") "listed COM name selects the port directly"
+    Assert-Check ((Resolve-PortChoice -Choice "COM99" -Inventory $inventory).Action -eq "Invalid") "non-listed COM name requires manual entry"
     Assert-Check ((Resolve-PortChoice -Choice "4" -Inventory $inventory).Action -eq "Invalid") "out-of-range number is invalid"
+    Assert-Check ((Resolve-PortChoice -Choice "99999999999999999999" -Inventory $inventory).Action -eq "Invalid") "oversized selection is rejected without throwing"
     Assert-Check ((Resolve-PortChoice -Choice "m" -Inventory $inventory).Action -eq "Manual") "M requests manual entry"
     Assert-Check ((Resolve-PortChoice -Choice "R" -Inventory $inventory).Action -eq "Refresh") "R refreshes"
     Assert-Check ((Resolve-PortChoice -Choice "q" -Inventory $inventory).Action -eq "Cancel") "Q cancels"

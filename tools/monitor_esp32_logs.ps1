@@ -74,10 +74,16 @@ function Resolve-PortChoice {
     if (-not $value -and @($Inventory).Count -eq 1) {
         return [pscustomobject]@{ Action = "Select"; Port = $Inventory[0].Port }
     }
-    if ($value -match '^\d+$') {
-        $index = [int]$value
+    if ($value -match '^COM[1-9]\d*$' -and $value -in @($Inventory.Port)) {
+        return [pscustomobject]@{ Action = "Select"; Port = $value }
+    }
+    $index = 0
+    if ($value -match '^\d+$' -and [int]::TryParse($value, [ref]$index)) {
         if ($index -ge 1 -and $index -le @($Inventory).Count) {
             return [pscustomobject]@{ Action = "Select"; Port = $Inventory[$index - 1].Port }
+        }
+        if (@($Inventory).Count -eq 1 -and $Inventory[0].Port -eq "COM$index") {
+            return [pscustomobject]@{ Action = "Select"; Port = $Inventory[0].Port }
         }
     }
     return [pscustomobject]@{ Action = "Invalid"; Port = $null }
@@ -111,7 +117,7 @@ function Show-PortPicker {
         }
 
         $default = if ($inventory.Count -eq 1) { " (Enter selects $($inventory[0].Port))" } else { "" }
-        $choice = Read-Host "Select port [number, M manual, R refresh, Q cancel]$default"
+        $choice = Read-Host "Select port [list number, COM name, M manual, R refresh, Q cancel]$default"
         $resolved = Resolve-PortChoice -Choice $choice -Inventory $inventory
         switch ($resolved.Action) {
             "Select" { return $resolved.Port }
@@ -122,7 +128,7 @@ function Show-PortPicker {
                 if ($manual) { return $manual }
                 Write-Host "Invalid port. Enter COM followed by a positive number."
             }
-            default { Write-Host "Invalid selection. Choose a listed number, M, R, or Q." }
+            default { Write-Host "Invalid selection. Enter a listed number or COM name, M, R, or Q." }
         }
     }
 }
