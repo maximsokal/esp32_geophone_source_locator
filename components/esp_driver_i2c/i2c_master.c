@@ -174,6 +174,32 @@ static void s_i2c_master_clear_stale_read(i2c_master_bus_handle_t i2c_master)
     portEXIT_CRITICAL_SAFE(&i2c_master->base->spinlock);
 }
 
+typedef struct {
+    TickType_t started_tick;
+    TickType_t budget_ticks;
+    bool launched;
+    bool expired;
+} i2c_sync_start_t;
+
+/* Keep the deadline check and first hardware START together against preemption. */
+static void s_i2c_sync_start_segment(i2c_master_bus_handle_t i2c_master, i2c_sync_start_t *start)
+{
+    i2c_hal_context_t *hal = &i2c_master->base->hal;
+    if (start->launched) {
+        i2c_hal_master_trans_start(hal);
+        return;
+    }
+
+    portENTER_CRITICAL_SAFE(&i2c_master->base->spinlock);
+    start->expired = i2c_timeout_remaining_ticks(
+        start->started_tick, start->budget_ticks, xTaskGetTickCount()) == 0U;
+    if (!start->expired) {
+        i2c_hal_master_trans_start(hal);
+        start->launched = true;
+    }
+    portEXIT_CRITICAL_SAFE(&i2c_master->base->spinlock);
+}
+
 //////////////////////////////////////I2C operation functions////////////////////////////////////////////
 /**
  * @brief This function is used to send I2C write command, which is divided in two parts.
@@ -188,7 +214,7 @@ static void s_i2c_master_clear_stale_read(i2c_master_bus_handle_t i2c_master)
  * @param[in] fifo_fill will be populated with the number of bytes written to the hardware FIFO by this function
  * @param[in] address_fill I2C device address with read or write information.
  */
-static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operation_t *i2c_operation, uint8_t *fifo_fill, uint8_t *address_fill, BaseType_t *do_yield)
+static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operation_t *i2c_operation, uint8_t *fifo_fill, uint8_t *address_fill, BaseType_t *do_yield, i2c_sync_start_t *sync_start)
 {
     i2c_master->async_break = false;
     const size_t remaining_bytes = i2c_operation->total_bytes - i2c_operation->bytes_used;
@@ -222,7 +248,7 @@ static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operatio
     }
     portENTER_CRITICAL_SAFE(&handle->spinlock);
     if (i2c_master->async_trans == false) {
-        i2c_hal_master_trans_start(hal);
+        s_i2c_sync_start_segment(i2c_master, sync_start);
     } else {
         i2c_master->async_break = true;
     }
@@ -236,7 +262,7 @@ static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operatio
         portEXIT_CRITICAL_SAFE(&handle->spinlock);
         i2c_master->cmd_idx = 0;
         if (i2c_master->async_trans == false) {
-            i2c_hal_master_trans_start(hal);
+            s_i2c_sync_start_segment(i2c_master, sync_start);
         } else {
             i2c_master->async_break = true;
         }
@@ -251,7 +277,7 @@ static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operatio
             i2c_master->trans_idx++;
             i2c_master->i2c_trans.cmd_count--;
             if (i2c_master->async_trans == false) {
-                i2c_hal_master_trans_start(hal);
+                s_i2c_sync_start_segment(i2c_master, sync_start);
             } else {
                 i2c_master->async_break = true;
             }
@@ -287,7 +313,7 @@ static bool s_i2c_write_command(i2c_master_bus_handle_t i2c_master, i2c_operatio
  * @param[in] i2c_operation Pointer to I2C trans operation structure.
  * @param[out] fifo_fill Pointer to read buffer length
  */
-static bool s_i2c_read_command(i2c_master_bus_handle_t i2c_master, i2c_operation_t *i2c_operation, uint8_t *fifo_fill, BaseType_t *do_yield)
+static bool s_i2c_read_command(i2c_master_bus_handle_t i2c_master, i2c_operation_t *i2c_operation, uint8_t *fifo_fill, BaseType_t *do_yield, i2c_sync_start_t *sync_start)
 {
     i2c_master->async_break = false;
     const size_t remaining_bytes = i2c_operation->total_bytes - i2c_operation->bytes_used;
@@ -328,7 +354,7 @@ static bool s_i2c_read_command(i2c_master_bus_handle_t i2c_master, i2c_operation
                     i2c_master->i2c_trans.cmd_count--;
                     portEXIT_CRITICAL_SAFE(&handle->spinlock);
                     if (i2c_master->async_trans == false) {
-                        i2c_hal_master_trans_start(hal);
+                        s_i2c_sync_start_segment(i2c_master, sync_start);
                     } else {
                         i2c_master->async_break = true;
                     }
@@ -387,7 +413,7 @@ static bool s_i2c_read_command(i2c_master_bus_handle_t i2c_master, i2c_operation
         i2c_ll_master_write_cmd_reg(hal->dev, hw_cmd, i2c_master->cmd_idx);
         i2c_ll_master_write_cmd_reg(hal->dev, hw_end_cmd, i2c_master->cmd_idx + 1);
         if (i2c_master->async_trans == false) {
-            i2c_hal_master_trans_start(hal);
+            s_i2c_sync_start_segment(i2c_master, sync_start);
         } else {
             i2c_master->async_break = true;
         }
@@ -411,7 +437,7 @@ static bool s_i2c_read_command(i2c_master_bus_handle_t i2c_master, i2c_operation
     atomic_store(&i2c_master->status, I2C_STATUS_READ);
     portENTER_CRITICAL_SAFE(&handle->spinlock);
     if (i2c_master->async_trans == false) {
-        i2c_hal_master_trans_start(hal);
+        s_i2c_sync_start_segment(i2c_master, sync_start);
     } else {
         i2c_master->async_break = true;
     }
@@ -542,6 +568,10 @@ static void s_i2c_start_end_command(i2c_master_bus_handle_t i2c_master, i2c_oper
 static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t ticks_to_wait)
 {
     const TickType_t started_tick = xTaskGetTickCount();
+    i2c_sync_start_t sync_start = {
+        .started_tick = started_tick,
+        .budget_ticks = ticks_to_wait,
+    };
     i2c_hal_context_t *hal = &i2c_master->base->hal;
     uint8_t fifo_fill = 0;
     uint8_t address_fill = 0;
@@ -552,10 +582,7 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
     while (i2c_master->i2c_trans.cmd_count) {
         const TickType_t remaining = i2c_timeout_remaining_ticks(
             started_tick, ticks_to_wait, xTaskGetTickCount());
-        /* LOCAL PATCH (geolocator-i2c-3): a spent budget still polls the semaphore (zero ticks).
-         * When this task was not scheduled for the whole timeout the hardware may have finished
-         * (or never been started) and the semaphore is already given; declaring a timeout then
-         * reports scheduler starvation as a bus fault. */
+        /* Poll even with zero ticks to observe progress made by hardware while preempted. */
         if (xSemaphoreTake(i2c_master->cmd_semphr, remaining) != pdTRUE) {
             // Software timeout, clear the command link and finish this transaction.
             atomic_store(&i2c_master->status, I2C_STATUS_TIMEOUT);
@@ -586,7 +613,10 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
                 .op_code = I2C_LL_CMD_STOP,
             };
             i2c_ll_master_write_cmd_reg(hal->dev, hw_stop_cmd, 0);
-            i2c_hal_master_trans_start(hal);
+            s_i2c_sync_start_segment(i2c_master, &sync_start);
+            if (sync_start.expired) {
+                goto start_timeout;
+            }
             // The master trans start would start a transaction.
             // Queue wait for the event instead of return directly.
             break;
@@ -595,14 +625,20 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
         i2c_operation_t *i2c_operation = &i2c_master->i2c_trans.ops[i2c_master->trans_idx];
 
         if (i2c_operation->hw_cmd.op_code == I2C_LL_CMD_WRITE) {
-            s_i2c_write_command(i2c_master, i2c_operation, &fifo_fill, &address_fill, NULL);
+            s_i2c_write_command(i2c_master, i2c_operation, &fifo_fill, &address_fill, NULL, &sync_start);
         } else if (i2c_operation->hw_cmd.op_code == I2C_LL_CMD_READ) {
-            s_i2c_read_command(i2c_master, i2c_operation, &fifo_fill, NULL);
+            s_i2c_read_command(i2c_master, i2c_operation, &fifo_fill, NULL, &sync_start);
         } else {
             s_i2c_start_end_command(i2c_master, i2c_operation, &address_fill, NULL);
         }
+        if (sync_start.expired) {
+            goto start_timeout;
+        }
     }
-    i2c_hal_master_trans_start(hal);
+    s_i2c_sync_start_segment(i2c_master, &sync_start);
+    if (sync_start.expired) {
+        goto start_timeout;
+    }
 
     // For blocking implementation, we must wait event interrupt to update the status.
     // Otherwise, update status to timeout.
@@ -631,6 +667,15 @@ static void s_i2c_send_commands(i2c_master_bus_handle_t i2c_master, TickType_t t
         atomic_store(&i2c_master->status, I2C_STATUS_TIMEOUT);
     }
     xSemaphoreGive(i2c_master->cmd_semphr);
+    return;
+
+start_timeout:
+    i2c_master->cmd_idx = 0;
+    i2c_master->trans_idx = 0;
+    atomic_store(&i2c_master->status, I2C_STATUS_TIMEOUT);
+    xSemaphoreGive(i2c_master->cmd_semphr);
+    ESP_LOGE(TAG, "I2C deadline expired before START (addr=0x%02X)",
+             (unsigned)i2c_master->i2c_trans.device_address);
 }
 
 static void s_i2c_send_command_async(i2c_master_bus_handle_t i2c_master, BaseType_t *do_yield)
@@ -675,9 +720,9 @@ static void s_i2c_send_command_async(i2c_master_bus_handle_t i2c_master, BaseTyp
         uint8_t fifo_fill = 0;
 
         if (i2c_operation->hw_cmd.op_code == I2C_LL_CMD_WRITE) {
-            needs_start = s_i2c_write_command(i2c_master, i2c_operation, &fifo_fill, &address_fill, do_yield);
+            needs_start = s_i2c_write_command(i2c_master, i2c_operation, &fifo_fill, &address_fill, do_yield, NULL);
         } else if (i2c_operation->hw_cmd.op_code == I2C_LL_CMD_READ) {
-            needs_start = s_i2c_read_command(i2c_master, i2c_operation, &fifo_fill, do_yield);
+            needs_start = s_i2c_read_command(i2c_master, i2c_operation, &fifo_fill, do_yield, NULL);
         } else {
             s_i2c_start_end_command(i2c_master, i2c_operation, &address_fill, do_yield);
 
