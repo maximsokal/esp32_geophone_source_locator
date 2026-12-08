@@ -676,5 +676,8 @@ void app_main(void)
     }
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    app_startup_wait_for_remote_ui();
+#endif
     app_shutdown_wait_and_run();
 }

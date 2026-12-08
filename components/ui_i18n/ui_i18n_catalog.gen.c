@@ -31,6 +31,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "ACTIVE OBJECT...", /* boot.stage_active_object */
     "NETWORK + UI...", /* boot.stage_network */
     "OBJECT STORE...", /* boot.stage_object_store */
+    "Waiting for PocketBeagle microSD", /* boot.stage_pb2_storage */
     "STARTING...", /* boot.stage_starting */
     "STORAGE...", /* boot.stage_storage */
     "SYSTEM STARTUP", /* boot.startup */
@@ -166,6 +167,9 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "%d%%", /* power.percent */
     "PocketBeagle has not confirmed shutdown. Power stays on.", /* power.shutdown_pb2_blocked */
     "Waiting for PocketBeagle to shut down", /* power.shutdown_pb2_wait */
+    "Safe to power off", /* power.shutdown_ready */
+    "Saving data", /* power.shutdown_saving */
+    "Stopping services", /* power.shutdown_services */
     "SHUTTING DOWN", /* power.shutdown_title */
     "USB", /* power.usb */
     "LOW", /* power_badge.low */
@@ -532,6 +536,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "АКТИВНИЙ ОБ’ЄКТ...", /* boot.stage_active_object */
     "МЕРЕЖА + UI...", /* boot.stage_network */
     "СХОВИЩЕ ОБ’ЄКТІВ...", /* boot.stage_object_store */
+    "Очікуємо microSD PocketBeagle", /* boot.stage_pb2_storage */
     "ЗАПУСК...", /* boot.stage_starting */
     "СХОВИЩЕ...", /* boot.stage_storage */
     "ЗАПУСК СИСТЕМИ", /* boot.startup */
@@ -667,6 +672,9 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "%d%%", /* power.percent */
     "PocketBeagle не підтвердив вимкнення. Живлення збережено.", /* power.shutdown_pb2_blocked */
     "Очікуємо вимкнення PocketBeagle", /* power.shutdown_pb2_wait */
+    "Можна вимкнути живлення", /* power.shutdown_ready */
+    "Збереження даних", /* power.shutdown_saving */
+    "Зупинка служб", /* power.shutdown_services */
     "ВИМКНЕННЯ", /* power.shutdown_title */
     "USB", /* power.usb */
     "НИЗЬК.", /* power_badge.low */

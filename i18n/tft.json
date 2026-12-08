@@ -132,6 +132,10 @@
       "uk": "АКТИВНИЙ ОБ’ЄКТ...",
       "max_len": 18
     },
+    "boot.stage_pb2_storage": {
+      "en": "Waiting for PocketBeagle microSD",
+      "uk": "Очікуємо microSD PocketBeagle"
+    },
     "boot.stage_object_store": {
       "en": "OBJECT STORE...",
       "uk": "СХОВИЩЕ ОБ’ЄКТІВ...",
@@ -875,6 +879,18 @@
     "power.shutdown_title": {
       "en": "SHUTTING DOWN",
       "uk": "ВИМКНЕННЯ"
+    },
+    "power.shutdown_saving": {
+      "en": "Saving data",
+      "uk": "Збереження даних"
+    },
+    "power.shutdown_services": {
+      "en": "Stopping services",
+      "uk": "Зупинка служб"
+    },
+    "power.shutdown_ready": {
+      "en": "Safe to power off",
+      "uk": "Можна вимкнути живлення"
     },
     "power.shutdown_pb2_wait": {
       "en": "Waiting for PocketBeagle to shut down",

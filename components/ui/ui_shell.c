@@ -14,6 +14,7 @@ static const char *ui_boot_stage_text(const char *stage)
     if (stage == NULL) return ui_tr(UI_I18N_KEY_BOOT_STAGE_STARTING);
     if (strcmp(stage, "STARTING...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_STARTING);
     if (strcmp(stage, "STORAGE...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_STORAGE);
+    if (strcmp(stage, "POCKETBEAGLE STORAGE...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_PB2_STORAGE);
     if (strcmp(stage, "ACTIVE OBJECT...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_ACTIVE_OBJECT);
     if (strcmp(stage, "OBJECT STORE...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_OBJECT_STORE);
     if (strcmp(stage, "NETWORK + UI...") == 0) return ui_tr(UI_I18N_KEY_BOOT_STAGE_NETWORK);
@@ -557,7 +558,9 @@ void ui_render_boot_locked(const char *stage)
 
     int value = 12;
     if (stage != NULL) {
-        if (strstr(stage, "STORAGE") != NULL) {
+        if (strcmp(stage, "POCKETBEAGLE STORAGE...") == 0) {
+            value = 92;
+        } else if (strstr(stage, "STORAGE") != NULL) {
             value = 35;
         } else if (strstr(stage, "RECOVERY") != NULL) {
             value = 55;

@@ -194,13 +194,20 @@ static void app_shutdown_wait_for_pb2(power_shutdown_reason_t reason)
     const uint32_t wait_ms = critical_battery ? 2000U : 30000U;
     bool blocked = false;
 #if APP_DISPLAY_ENABLED
-    ui_show_pb2_shutdown_status(false);
+    ui_show_shutdown_progress(UI_SHUTDOWN_WAITING_FOR_PB2);
 #endif
     ESP_LOGI(TAG, "Waiting for PocketBeagle safe power-off");
     for (;;) {
         pb2_shutdown_decision_t decision = {0};
         const esp_err_t err = pb2_uart_bridge_request_shutdown_via_task(wait_ms, &decision);
-        if (decision.allow_power_cut) return;
+        if (decision.allow_power_cut) {
+#if APP_DISPLAY_ENABLED
+            ui_show_shutdown_progress(UI_SHUTDOWN_CONFIRMED);
+            /* Give the TFT a refresh before disabling it, within the normal button shutdown. */
+            if (!critical_battery) vTaskDelay(pdMS_TO_TICKS(150U));
+#endif
+            return;
+        }
 
         const char *why = decision.reason != NULL ? decision.reason : esp_err_to_name(err);
         if (critical_battery) {
@@ -210,7 +217,7 @@ static void app_shutdown_wait_for_pb2(power_shutdown_reason_t reason)
         if (!blocked) {
             ESP_LOGE(TAG, "PB2 safe power-off NOT confirmed (%s); keeping power ON", why);
 #if APP_DISPLAY_ENABLED
-            ui_show_pb2_shutdown_status(true);
+            ui_show_shutdown_progress(UI_SHUTDOWN_PB2_BLOCKED);
 #endif
             blocked = true;
         }
@@ -279,6 +286,10 @@ void app_shutdown_wait_and_run(void)
 #if APP_KEYPAD_ENABLED
     keypad_stop_event_monitor();
 #endif
+#if CONFIG_PB2_REMOTE_STORAGE && APP_DISPLAY_ENABLED
+    ui_prepare_shutdown();
+    ui_show_shutdown_progress(UI_SHUTDOWN_SAVING);
+#endif
 
     /* Free CPU1 before draining HTTP; keep the final samples for the recorder. */
     seismic_acquisition_prepare_shutdown();
@@ -322,6 +333,10 @@ void app_shutdown_wait_and_run(void)
             drain_report.stop_requested ? "yes" : "no"
         );
     }
+
+#if CONFIG_PB2_REMOTE_STORAGE && APP_DISPLAY_ENABLED
+    ui_show_shutdown_progress(UI_SHUTDOWN_STOPPING_SERVICES);
+#endif
 
     /*
      * Stop command ingress while measurement, recorder, object and storage
@@ -409,13 +424,9 @@ void app_shutdown_wait_and_run(void)
 
     runtime_observability_log_snapshot("after-recorder-finalization");
 
-    /* Detach TFT callbacks before their services stop. Keep the PB2 status screen available. */
-#if APP_DISPLAY_ENABLED
-#if CONFIG_PB2_REMOTE_STORAGE
-    ui_prepare_shutdown();
-#else
+    /* Local storage finishes using TFT arbitration before the display is released. */
+#if APP_DISPLAY_ENABLED && !CONFIG_PB2_REMOTE_STORAGE
     ui_shutdown();
-#endif
 #endif
 
 #if CONFIG_PB2_REMOTE_STORAGE

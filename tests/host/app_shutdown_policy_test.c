@@ -57,8 +57,11 @@ typedef struct {
     int display_set_enabled_calls;
     int display_deinit_calls;
     int runtime_observability_stop_calls;
+    int shutdown_saving_screens;
+    int shutdown_service_screens;
     int shutdown_waiting_screens;
     int shutdown_blocked_screens;
+    int shutdown_confirmed_screens;
     bool confirm_pb2_on_second_wait;
     char last_snapshot_tag[64];
 } shutdown_test_state_t;
@@ -175,12 +178,38 @@ esp_err_t display_set_enabled(bool enabled) { (void)enabled; record_teardown_ste
 void display_deinit(void) { record_teardown_step(&g_state.display_deinit_calls); }
 void ui_shutdown(void) { record_teardown_step(&g_state.ui_shutdown_calls); }
 void ui_prepare_shutdown(void) { record_teardown_step(&g_state.ui_prepare_shutdown_calls); }
-void ui_show_pb2_shutdown_status(bool blocked)
+void ui_show_shutdown_progress(ui_shutdown_stage_t stage)
 {
     assert(g_state.ui_shutdown_calls == 0);
     assert(g_state.display_deinit_calls == 0);
-    if (blocked) g_state.shutdown_blocked_screens++;
-    else g_state.shutdown_waiting_screens++;
+    assert(g_state.power_cut_calls == 0);
+    switch (stage) {
+        case UI_SHUTDOWN_SAVING:
+            assert(g_state.ui_prepare_shutdown_calls == 1);
+            assert(g_state.recorder_stop_calls == 0);
+            g_state.shutdown_saving_screens++;
+            break;
+        case UI_SHUTDOWN_STOPPING_SERVICES:
+            assert(g_state.shutdown_saving_screens == 1);
+            g_state.shutdown_service_screens++;
+            break;
+        case UI_SHUTDOWN_WAITING_FOR_PB2:
+            assert(g_state.shutdown_service_screens == 1);
+            if (g_state.measurement_shutdown_err == ESP_OK) assert(g_state.storage_manager_shutdown_calls == 1);
+            g_state.shutdown_waiting_screens++;
+            break;
+        case UI_SHUTDOWN_PB2_BLOCKED:
+            assert(g_state.shutdown_waiting_screens == 1);
+            g_state.shutdown_blocked_screens++;
+            break;
+        case UI_SHUTDOWN_CONFIRMED:
+            assert(g_state.shutdown_waiting_screens == 1);
+            assert(g_state.pb2_request_calls > 0);
+            assert(g_state.pb2_decision.allow_power_cut ||
+                   (g_state.confirm_pb2_on_second_wait && g_state.pb2_request_calls == 2));
+            g_state.shutdown_confirmed_screens++;
+            break;
+    }
 }
 esp_err_t measurement_service_get_snapshot(measurement_service_snapshot_t *out)
 {
@@ -294,6 +323,9 @@ static void test_pb2_bridge_enabled_confirmed_cuts_power(void)
     run_shutdown_until_idle();
 
     assert(g_state.pb2_request_calls == 1);
+#if CONFIG_PB2_REMOTE_STORAGE
+    assert(g_state.shutdown_confirmed_screens == 1);
+#endif
     assert(g_state.power_cut_calls == 1);
     assert(g_state.idle_forever_calls == 1);
 }
@@ -310,6 +342,7 @@ static void test_pb2_bridge_enabled_rejected_keeps_power_on(void)
     assert(g_state.pb2_request_calls == 2);
     assert(g_state.shutdown_waiting_screens == 1);
     assert(g_state.shutdown_blocked_screens == 1);
+    assert(g_state.shutdown_confirmed_screens == 0);
     assert(g_state.idle_forever_calls == 0);
 #else
     assert(g_state.pb2_request_calls == 1);
@@ -333,6 +366,7 @@ static void test_pb2_bridge_enabled_timeout_keeps_power_on(void)
     assert(g_state.pb2_request_calls == 2);
     assert(g_state.shutdown_waiting_screens == 1);
     assert(g_state.shutdown_blocked_screens == 1);
+    assert(g_state.shutdown_confirmed_screens == 1);
     assert(g_state.power_cut_calls == 1);
 #else
     assert(g_state.pb2_request_calls == 1);
@@ -350,6 +384,7 @@ static void test_pb2_bridge_enabled_critical_battery_overrides_rejection(void)
     run_shutdown_until_idle();
 
     assert(g_state.pb2_request_calls == 1);
+    assert(g_state.shutdown_confirmed_screens == 0);
     assert(g_state.power_cut_calls == 1);
     assert(g_state.idle_forever_calls == 1);
 }

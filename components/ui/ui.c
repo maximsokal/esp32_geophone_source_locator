@@ -510,17 +510,35 @@ void ui_prepare_shutdown(void)
 }
 
 
-void ui_show_pb2_shutdown_status(bool blocked)
+void ui_show_shutdown_progress(ui_shutdown_stage_t stage)
 {
-    if (!s_context.port_ready || !lvgl_port_lock(500)) return;
+    static const struct {
+        ui_i18n_key_t label;
+        int progress;
+    } stages[] = {
+        [UI_SHUTDOWN_SAVING] = {UI_I18N_KEY_POWER_SHUTDOWN_SAVING, 10},
+        [UI_SHUTDOWN_STOPPING_SERVICES] = {UI_I18N_KEY_POWER_SHUTDOWN_SERVICES, 35},
+        [UI_SHUTDOWN_WAITING_FOR_PB2] = {UI_I18N_KEY_POWER_SHUTDOWN_PB2_WAIT, 75},
+        [UI_SHUTDOWN_PB2_BLOCKED] = {UI_I18N_KEY_POWER_SHUTDOWN_PB2_BLOCKED, 75},
+        [UI_SHUTDOWN_CONFIRMED] = {UI_I18N_KEY_POWER_SHUTDOWN_READY, 100},
+    };
+    if ((unsigned)stage >= sizeof(stages) / sizeof(stages[0]) || !s_context.port_ready || !lvgl_port_lock(500)) return;
 
     lv_obj_t *screen = ui_create_screen_base_locked(ui_tr(UI_I18N_KEY_POWER_SHUTDOWN_TITLE), "");
     if (screen != NULL) {
         lv_obj_t *card = ui_create_card_locked(screen, 14, 54, 292, 122);
         if (card != NULL) {
-            (void)ui_create_label_locked(card, 14, 18, 264,
-                ui_tr(blocked ? UI_I18N_KEY_POWER_SHUTDOWN_PB2_BLOCKED : UI_I18N_KEY_POWER_SHUTDOWN_PB2_WAIT),
-                blocked ? UI_COLOR_WARNING : UI_COLOR_TEXT);
+            const bool blocked = stage == UI_SHUTDOWN_PB2_BLOCKED;
+            lv_obj_t *label = ui_create_label_locked(card, 14, 18, 264, ui_tr(stages[stage].label),
+                                                     blocked ? UI_COLOR_WARNING : UI_COLOR_TEXT);
+            if (label != NULL) lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+            lv_obj_t *bar = lv_bar_create(card);
+            if (bar != NULL) {
+                lv_obj_set_pos(bar, 14, 86);
+                lv_obj_set_size(bar, 264, 12);
+                lv_bar_set_range(bar, 0, 100);
+                lv_bar_set_value(bar, stages[stage].progress, LV_ANIM_OFF);
+            }
         }
     }
     lvgl_port_unlock();

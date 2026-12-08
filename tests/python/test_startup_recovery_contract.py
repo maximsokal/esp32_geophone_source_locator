@@ -111,6 +111,21 @@ def test_interactive_boundary_is_local_ui_plus_keypad_not_network():
     assert "uint32_t startup_started_ms" in services
 
 
+def test_pb2_boot_screen_waits_for_restored_storage_and_allows_shutdown():
+    main = (REPO_ROOT / "main" / "main.c").read_text(encoding="utf-8")
+    wait = function_section(STARTUP, "void app_startup_wait_for_remote_ui(void)")
+    worker = function_section(STARTUP, "static void app_startup_remote_storage_task(",
+                              "void app_startup_stop_remote_storage(void)")
+    assert position(main, "app_startup_run();") < position(main, "app_startup_wait_for_remote_ui();")
+    assert position(main, "app_startup_wait_for_remote_ui();") < position(main, "app_shutdown_wait_and_run();")
+    assert position(worker, "app_startup_restore_remote_storage(&recording)") < position(
+        worker, "atomic_store(&s_remote_ui_generation, generation)")
+    assert position(wait, 'ui_boot_set_stage("POCKETBEAGLE STORAGE...")') < position(wait, "app_startup_start_interactive_ui(")
+    assert position(wait, "pb2_remote_fs_available()") < position(wait, "app_startup_start_interactive_ui(")
+    assert position(wait, "generation == pb2_uart_bridge_rpc_generation()") < position(wait, "app_startup_start_interactive_ui(")
+    assert position(wait, "power_control_is_shutdown_requested()") < position(wait, "app_startup_start_interactive_ui(")
+
+
 def test_background_recovery_status_is_visible_without_reentering_boot_ui():
     assert "APP_EVENT_STORAGE_RECOVERY_STARTED" in APP_EVENTS
     assert "APP_EVENT_STORAGE_RECOVERY_FINISHED" in APP_EVENTS
