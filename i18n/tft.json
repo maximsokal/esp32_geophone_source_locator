@@ -482,6 +482,11 @@
       "uk": "ЛІМІТ SD ПІД ЧАС РОБОТИ 20 MHz",
       "max_len": 30
     },
+    "storage.usb_space": {
+      "en": "FREE %.2f GB",
+      "uk": "ВІЛЬНО %.2f GB",
+      "max_len": 20
+    },
     "storage.not_loaded": {
       "en": "SD INFORMATION NOT LOADED",
       "uk": "ДАНІ SD НЕ ЗАВАНТАЖЕНО",

@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sdkconfig.h"
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_remote_fs.h"
+#else
 #include "esp_vfs_fat.h"
 
 #include "sd_card_internal.h"
@@ -55,6 +59,7 @@ static const char *sd_card_type_name(
 
     return "SDSC";
 }
+#endif
 
 
 esp_err_t sd_card_get_info(
@@ -65,6 +70,12 @@ esp_err_t sd_card_get_info(
         return ESP_ERR_INVALID_ARG;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    *info = (sd_card_info_t){.name = "PB2", .type = "USB microSD"};
+    const esp_err_t err = pb2_remote_fs_refresh(&info->total_bytes, &info->free_bytes);
+    info->capacity_bytes = info->total_bytes;
+    return err;
+#else
     sdmmc_card_t *card =
         sd_card_internal_card();
 
@@ -114,4 +125,5 @@ esp_err_t sd_card_get_info(
             &info->total_bytes,
             &info->free_bytes
         );
+#endif
 }

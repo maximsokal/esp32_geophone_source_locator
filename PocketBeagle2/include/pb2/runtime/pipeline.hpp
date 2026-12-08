@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -61,6 +62,13 @@ struct PipelineConfig {
     std::uint32_t pru_cmd_timeout_ms = 2000U;
 
     std::string record_base_path;
+    std::string storage_root;
+    pb2::storage::GeoseisV2Metadata record_metadata{};
+    std::uint64_t record_reserve_bytes = 64ULL * 1024ULL * 1024ULL;
+    bool durable_recording = false;
+    std::function<void(const std::vector<pb2::acquisition::SampleFrame>&)> record_preview;
+    std::atomic<std::uint64_t>* committed_frames = nullptr;
+    std::atomic<bool>* acquisition_started = nullptr;
     bool enable_chunking = false;
     bool allow_overwrite = false;
     std::uint64_t max_chunk_bytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
@@ -97,6 +105,8 @@ struct PipelineReport {
     std::uint64_t writer_queue_dropped = 0;
     std::uint64_t dropped_frames = 0;
     std::uint64_t gap_blocks = 0;
+    std::uint64_t source_gap_samples = 0;
+    bool pru_stop_failed = false;
     std::uint64_t dsp_triggers = 0;
     std::uint64_t dsp_localizations = 0;
     std::size_t dsp_window_samples = 0;
@@ -115,6 +125,7 @@ public:
     explicit RuntimePipeline(const PipelineConfig& cfg);
 
     PipelineReport run(const std::atomic<bool>& stop_requested);
+    bool run_storage_service(const std::atomic<bool>& stop_requested);
 
     /// Production UART RX handler (HELLO/PING/HEARTBEAT/GEOMETRY_UPDATE/SHUTDOWN_REQUEST).
     void handle_uart_rx_frame(pb2::transport::UartTransport& uart,
@@ -161,3 +172,6 @@ private:
 };
 
 } // namespace pb2::runtime
+
+/// Action invoked by systemd-shutdown after the writeable data mounts are closed.
+bool pb2_run_shutdown_hook();

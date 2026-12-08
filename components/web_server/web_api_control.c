@@ -741,11 +741,13 @@ static esp_err_t web_control_measurement_start(
 
     /* Preserve synchronous source-error feedback; the shared worker also
      * starts the source for TFT requests and waits for its first fresh sample. */
+#if !CONFIG_PB2_REMOTE_STORAGE
     const esp_err_t acquisition_err = seismic_acquisition_start();
     if (acquisition_err != ESP_OK) {
         if (error_class_out != NULL) *error_class_out = "acquisition_unavailable";
         return acquisition_err;
     }
+#endif
     return measurement_service_start_object_async(object_id);
 }
 

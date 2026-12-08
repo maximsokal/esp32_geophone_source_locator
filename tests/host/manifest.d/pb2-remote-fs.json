@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_remote_fs",
+      "sources": [
+        "components/pb2_remote_fs/pb2_remote_fs.c",
+        "tests/host/pb2_remote_fs_test.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/pb2_remote_fs",
+        "tests/host/stubs/seismic_recorder_start",
+        "components/pb2_remote_fs/include",
+        "components/pb2_protocol/include",
+        "components/pb2_uart_bridge/include"
+      ],
+      "defines": ["_DEFAULT_SOURCE"]
+    },
+    {
+      "name": "pb2_geoseis_large_archive",
+      "sources": [
+        "components/seismic_recorder/seismic_recorder_samples.c",
+        "tests/host/pb2_geoseis_large_archive_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder/tests/stubs",
+        "components/seismic_recorder",
+        "components/seismic_recorder/include",
+        "components/seismic_acquisition/include",
+        "components/seismic_buffer/include",
+        "components/object_store/include",
+        "components/object_format/include"
+      ],
+      "defines": ["CONFIG_PB2_REMOTE_STORAGE=1"],
+      "libraries": ["m"]
+    }
+  ]
+}

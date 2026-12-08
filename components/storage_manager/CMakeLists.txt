@@ -16,6 +16,9 @@ idf_component_register(
     PRIV_INCLUDE_DIRS
         "."
 
+    PRIV_REQUIRES
+        pb2_remote_fs
+
     REQUIRES
         freertos
         esp_timer

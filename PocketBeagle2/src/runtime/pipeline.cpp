@@ -59,11 +59,12 @@ class BoundedRecorderWorker {
 public:
     BoundedRecorderWorker(pb2::storage::GeoseisV2Writer& writer,
                           std::size_t capacity_frames,
-                          std::uint32_t stall_inject_ms)
+                          std::uint32_t stall_inject_ms,
+                          std::atomic<std::uint64_t>* committed)
         : writer_(writer),
           ring_(capacity_frames > 0U ? capacity_frames : 262144U),
           capacity_(ring_.size()),
-          stall_inject_ms_(stall_inject_ms) {}
+          stall_inject_ms_(stall_inject_ms), committed_(committed) {}
 
     ~BoundedRecorderWorker() {
         stop_and_join();
@@ -152,6 +153,7 @@ private:
                 failed_ = true;
                 break;
             }
+            if (committed_) committed_->store(writer_.frames_committed(), std::memory_order_release);
         }
     }
 
@@ -162,6 +164,7 @@ private:
     std::size_t tail_ = 0U;
     std::size_t count_ = 0U;
     std::uint32_t stall_inject_ms_ = 0U;
+    std::atomic<std::uint64_t>* committed_ = nullptr;
     bool gap_next_ = false;
     bool stop_ = false;
     bool failed_ = false;
@@ -549,6 +552,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
     /* Hardware PRU backends (PruUio, PruDevMem) must probe real Linux PRU/IEP clocks.
        Virtual/simulator backends (Mock, PruSnapshotFile, PruLiveFile) use explicit config clocks. */
     std::uint32_t validated_iep_clock_hz = cfg_.iep_clock_hz;
+    std::uint32_t validated_pru_clock_hz = cfg_.pru_clock_hz;
     if (cfg_.source_kind == PipelineSourceKind::PruUio ||
         cfg_.source_kind == PipelineSourceKind::PruDevMem) {
         const auto clk = pb2::hardware::probe_hardware_pru_iep_clocks(cfg_.clk_debug_root);
@@ -559,6 +563,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             return report;
         }
         validated_iep_clock_hz = clk.iep_clock_hz;
+        validated_pru_clock_hz = clk.pru_clock_hz;
     } else {
         const auto clk = pb2::hardware::validate_pru_iep_clocks(cfg_.pru_clock_hz, cfg_.iep_clock_hz);
         if (!clk.valid) {
@@ -580,6 +585,9 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         wcfg.enable_chunking = cfg_.enable_chunking;
         wcfg.allow_overwrite = cfg_.allow_overwrite;
         wcfg.max_chunk_bytes = cfg_.max_chunk_bytes;
+        wcfg.metadata = cfg_.record_metadata;
+        wcfg.min_free_bytes = cfg_.record_reserve_bytes;
+        wcfg.durable_recording = cfg_.durable_recording;
         if (!writer.open(wcfg)) {
             report.error_message = "Failed to open GeoseisV2Writer at " + cfg_.record_base_path;
             shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
@@ -588,7 +596,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         }
         report.recorded_file_path = writer.current_path();
         recorder = std::make_unique<BoundedRecorderWorker>(
-            writer, cfg_.max_writer_queue_frames, cfg_.writer_stall_inject_ms);
+            writer, cfg_.max_writer_queue_frames, cfg_.writer_stall_inject_ms, cfg_.committed_frames);
         recorder->start();
     }
 
@@ -641,9 +649,13 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 report.degraded = true;
             }
         }
-        push_preview(frames.data(), frames.size());
-        run_dsp_window(frames.data(), frames.size(), uart, report);
-        maybe_send_uart_summary(uart, frames.data(), frames.size());
+        if (cfg_.record_preview) {
+            cfg_.record_preview(frames);
+        } else {
+            push_preview(frames.data(), frames.size());
+            run_dsp_window(frames.data(), frames.size(), uart, report);
+            maybe_send_uart_summary(uart, frames.data(), frames.size());
+        }
         poll_serial();
         report.frames_processed += frames.size();
         return true;
@@ -660,6 +672,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
+        if (cfg_.acquisition_started) cfg_.acquisition_started->store(true);
 
         while (!stop_requested.load(std::memory_order_acquire) &&
                !remote_stop.load(std::memory_order_acquire) &&
@@ -718,17 +731,33 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         }
 
         if (is_live) {
+            if (shm.get()->version != PB2_PRU_RING_VERSION) {
+                report.error_message = "PRU firmware ABI mismatch: install the matching AD7606 firmware";
+                report.pru_stop_failed = consumer.state() == PB2_PRU_STATE_ACQUIRING ||
+                                         consumer.state() == PB2_PRU_STATE_DRAINING;
+                return report;
+            }
+            if (cfg_.record_preview &&
+                ((consumer.state() == PB2_PRU_STATE_ACQUIRING && !consumer.stop_acquisition(cfg_.pru_cmd_timeout_ms)) ||
+                 (consumer.state() == PB2_PRU_STATE_ARMED &&
+                  !consumer.send_command(PB2_PRU_CMD_RESET_FAULT, PB2_PRU_STATE_IDLE, cfg_.pru_cmd_timeout_ms)))) {
+                report.pru_stop_failed = true;
+                report.error_message = "Could not stop the previous PRU acquisition";
+                return report;
+            }
             if (!consumer.start_acquisition(cfg_.sample_rate_hz,
                                             cfg_.profile,
                                             validated_iep_clock_hz,
                                             active_session_epoch_,
-                                            cfg_.pru_cmd_timeout_ms)) {
+                                            cfg_.pru_cmd_timeout_ms,
+                                            validated_pru_clock_hz)) {
                 report.error_message = "PRU lifecycle CONFIGURE->ARM->START failed";
                 shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
                 report.shutdown_state = shutdown_fsm.state();
                 return report;
             }
         }
+        if (cfg_.acquisition_started) cfg_.acquisition_started->store(true);
 
         while (!stop_requested.load(std::memory_order_acquire) &&
                !remote_stop.load(std::memory_order_acquire)) {
@@ -756,8 +785,9 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
 
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::RequestStop);
         if (is_live) {
-            if (!consumer.stop_acquisition(cfg_.pru_cmd_timeout_ms) && report.error_message.empty()) {
-                report.error_message = "PRU STOP->DRAIN->STOPPED timed out";
+            if (!consumer.stop_acquisition(cfg_.pru_cmd_timeout_ms)) {
+                report.pru_stop_failed = true;
+                if (report.error_message.empty()) report.error_message = "PRU STOP->DRAIN->STOPPED timed out";
             }
             batch.clear();
             if (consumer.drain(0U, batch) > 0U) {
@@ -803,6 +833,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.error_message = "GeoseisV2Writer flush/fsync failed";
         }
         report.frames_written = writer.frames_written();
+        report.source_gap_samples = writer.gap_samples();
         writer.close();
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::SessionFinalized);
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::PruStopped);

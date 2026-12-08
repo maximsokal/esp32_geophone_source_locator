@@ -13,6 +13,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PB2_BUILD_TESTS "Build PocketBeagle2 unit and PTY integration tests" ON)
+option(PB2_STATIC_NODE "Build a standalone Linux node for Debian deployment" OFF)
 
 set(PB2_SHARED_PROTO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../components/pb2_protocol")
 
@@ -41,6 +42,8 @@ add_library(pb2_core STATIC
     src/hardware/pinmap_a0.cpp
     src/power/shutdown_fsm.cpp
     src/runtime/pipeline.cpp
+    src/runtime/storage_service.cpp
+    src/storage/file_service.cpp
     src/storage/geoseis_v2_writer.cpp
     src/transport/uart_transport.cpp
 )
@@ -92,6 +95,9 @@ add_executable(pb2_node
 )
 
 target_link_libraries(pb2_node PRIVATE pb2_core)
+if(PB2_STATIC_NODE)
+    target_link_options(pb2_node PRIVATE -static)
+endif()
 
 target_compile_options(pb2_node PRIVATE
     -Wall
@@ -138,6 +144,11 @@ if(PB2_BUILD_TESTS)
     target_compile_options(pb2_geoseis_v2_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME pb2_geoseis_v2_tests COMMAND pb2_geoseis_v2_tests)
 
+    add_executable(pb2_file_service_tests tests/unit/test_file_service.cpp)
+    target_link_libraries(pb2_file_service_tests PRIVATE pb2_core)
+    target_compile_options(pb2_file_service_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME pb2_file_service_tests COMMAND pb2_file_service_tests)
+
     add_executable(pb2_shared_math_tests
         tests/unit/test_shared_math.cpp
     )
@@ -151,6 +162,12 @@ if(PB2_BUILD_TESTS)
     target_link_libraries(pb2_pipeline_tests PRIVATE pb2_core)
     target_compile_options(pb2_pipeline_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME pb2_pipeline_tests COMMAND pb2_pipeline_tests)
+
+    add_executable(pb2_storage_runtime_tests tests/integration/test_storage_runtime.cpp)
+    target_link_libraries(pb2_storage_runtime_tests PRIVATE pb2_core)
+    target_compile_options(pb2_storage_runtime_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME pb2_storage_runtime_tests COMMAND pb2_storage_runtime_tests)
+    set_tests_properties(pb2_storage_runtime_tests PROPERTIES TIMEOUT 30)
 
     add_executable(pb2_dual_board_e2e_tests
         tests/integration/test_dual_board_e2e.cpp

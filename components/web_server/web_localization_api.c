@@ -6,6 +6,14 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if CONFIG_PB2_REMOTE_STORAGE
+#include <errno.h>
+#include "pb2_remote_fs.h"
+#endif
+
 #include "localization_config.h"
 #include "localization_job.h"
 #include "localization_material_presets.h"
@@ -334,7 +342,7 @@ typedef struct
     size_t capacity;
     size_t read_count;
     const char *open_path;
-    size_t file_size;
+    uint64_t file_size;
 
 } web_localization_export_chunk_t;
 
@@ -344,12 +352,20 @@ static esp_err_t web_localization_export_open_chunk(void *context)
     web_localization_export_chunk_t *chunk = context;
     esp_err_t err = storage_manager_operation_begin();
     if (err != ESP_OK) return err;
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (pb2_remote_fs_file_size(chunk->open_path, &chunk->file_size) != 0) {
+        err = errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+    }
+#else
     struct stat info;
     if (stat(chunk->open_path, &info) != 0 || (info.st_mode & S_IFMT) != S_IFREG) {
         err = ESP_ERR_NOT_FOUND;
     } else {
+        chunk->file_size = (uint64_t)info.st_size;
+    }
+#endif
+    if (err == ESP_OK) {
         chunk->file = fopen(chunk->open_path, "rb");
-        chunk->file_size = (size_t)info.st_size;
         if (chunk->file == NULL) err = ESP_ERR_NOT_FOUND;
     }
     storage_manager_operation_end();
@@ -373,11 +389,15 @@ static esp_err_t web_localization_export_read_chunk(void *context)
 static esp_err_t web_localization_export_close_chunk(void *context)
 {
     web_localization_export_chunk_t *chunk = context;
+#if !CONFIG_PB2_REMOTE_STORAGE
     esp_err_t err = storage_manager_operation_begin();
     if (err != ESP_OK) return err;
+#endif
     if (chunk->file != NULL) (void)fclose(chunk->file);
     chunk->file = NULL;
+#if !CONFIG_PB2_REMOTE_STORAGE
     storage_manager_operation_end();
+#endif
     return ESP_OK;
 }
 
@@ -506,11 +526,11 @@ static esp_err_t web_localization_export_samples_handler(
     }
 
     char length[24];
-    (void)snprintf(length, sizeof(length), "%u", (unsigned)chunk.file_size);
+    (void)snprintf(length, sizeof(length), "%" PRIu64, chunk.file_size);
     httpd_resp_set_type(request, "application/octet-stream");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     httpd_resp_set_hdr(request, "X-Samples-Bytes", length);
-    size_t sent = 0U;
+    uint64_t sent = 0U;
     while (err == ESP_OK && sent < chunk.file_size) {
         err = storage_bulk_admission_run_chunk(web_localization_export_read_chunk, &chunk);
         if (err != ESP_OK || chunk.read_count == 0U) {
@@ -523,7 +543,11 @@ static esp_err_t web_localization_export_samples_handler(
         }
         sent += chunk.read_count;
     }
+#if CONFIG_PB2_REMOTE_STORAGE
+    (void)web_localization_export_close_chunk(&chunk);
+#else
     (void)storage_bulk_admission_run_chunk(web_localization_export_close_chunk, &chunk);
+#endif
     free(chunk.buffer);
     /* A short body tells the page the download failed (it compares with X-Samples-Bytes); end the stream either way. */
     return httpd_resp_send_chunk(request, NULL, 0);

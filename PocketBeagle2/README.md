@@ -52,6 +52,7 @@ The ESP-IDF board configuration selects the USB transport and assigns ADC owners
 CONFIG_PB2_UART_BRIDGE_ENABLE=y
 CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG=y
 CONFIG_PB2_ADC_OWNER_BEAGLE=y
+CONFIG_PB2_REMOTE_STORAGE=y
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 ```
@@ -63,9 +64,19 @@ acquisition command. This uses the same Linux byte-stream interface as
 `pb2_node` retries the selected device path after late enumeration or a
 disconnect. The ESP32 repeats HELLO while waiting for the PB2 protocol peer.
 
-The ESP32 storage remains on its local SPI microSD in this profile. PB2 can
-already record Geoseis data on its microSD through `pb2_node --out`. Using
-only the PB2 card also requires moving ESP32 object and session storage.
+### PocketBeagle microSD storage profile
+
+`./PocketBeagle2/scripts/pb2.ps1 -Action deploy-storage -EspTty /dev/serial/by-id/<esp32-device>`
+installs and enables `pb2-storage.service`. It uses `/var/lib/geolocator` on
+the Linux microSD and serves files with PRU1 unavailable. Deployment installs
+the matching AD7606 PRU firmware (ABI v4) and configures its boot startup. The service
+uses `PB2_RATE` in `/etc/default/pb2-storage` as its default recording rate.
+Use `journalctl -u pb2-storage.service` for recorder and PRU diagnostics.
+The systemd shutdown hook confirms that Linux has remounted the filesystem
+read-only before informing the ESP32 that it can cut power.
+
+ESP32 storage APIs use the same PB2 directory for objects, measurements,
+3D scans, and exports. Leave the ESP32 microSD slot empty in this profile.
 
 Hardware references include the [PocketBeagle 2 A1 expansion pinout](https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/04-expansion.html) and
 [ESP32-S3 native USB documentation](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/usb-serial-jtag-console.html).

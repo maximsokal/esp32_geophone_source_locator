@@ -1,5 +1,7 @@
 #include "sdkconfig.h"
 
+#if !CONFIG_PB2_REMOTE_STORAGE
+
 /*
  * Storage paths intentionally use names longer than FAT 8.3 components
  * (for example "geolocator"). If LFN support is disabled, FatFs rejects
@@ -23,4 +25,5 @@
  */
 #ifdef CONFIG_FATFS_ALLOC_PREFER_EXTRAM
 #error "storage_manager requires CONFIG_FATFS_ALLOC_PREFER_EXTRAM=n for reliable SDSPI I/O under TLS load"
+#endif
 #endif

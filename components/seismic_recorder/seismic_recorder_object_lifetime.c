@@ -6,6 +6,9 @@
 #include "object_store.h"
 #include "seismic_recorder.h"
 #include "seismic_recorder_internal.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 
 
 static const char *TAG = "SEISMIC_LIFETIME";
@@ -19,7 +22,7 @@ static atomic_flag s_lifetime_gate = ATOMIC_FLAG_INIT;
 static object_store_lease_t s_lifetime_lease = {0};
 
 
-static esp_err_t seismic_recorder_lifetime_release(void)
+esp_err_t seismic_recorder_lifetime_release(void)
 {
     if (s_lifetime_lease.token_id == 0U) {
         atomic_flag_clear(&s_lifetime_gate);
@@ -46,6 +49,20 @@ static esp_err_t seismic_recorder_lifetime_release(void)
     return ESP_OK;
 }
 
+
+#if CONFIG_PB2_REMOTE_STORAGE
+esp_err_t seismic_recorder_lifetime_restore(const char *object_id)
+{
+    if (atomic_flag_test_and_set(&s_lifetime_gate)) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const esp_err_t err = object_store_lease_acquire(object_id, &s_lifetime_lease);
+    if (err != ESP_OK) {
+        atomic_flag_clear(&s_lifetime_gate);
+    }
+    return err;
+}
+#endif
 
 esp_err_t seismic_recorder_start(const char *object_id)
 {

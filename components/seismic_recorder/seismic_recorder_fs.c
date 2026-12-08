@@ -678,6 +678,15 @@ esp_err_t seismic_recorder_fs_create_session(
         );
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (err == ESP_OK) {
+        *format_version = SEISMIC_RECORDER_BINARY_VERSION_V2;
+        storage_manager_operation_end();
+        free(path);
+        return ESP_OK;
+    }
+#endif
+
     /* LOD is an acceleration index, never part of the authoritative session
      * commit. Failure to create it must not prevent samples.bin recording. */
     if (err == ESP_OK && channel_count == SEISMIC_CHANNEL_COUNT) {

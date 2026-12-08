@@ -8,7 +8,8 @@ extern "C" {
 #endif
 
 #define PB2_PRU_RING_MAGIC        0x50425232U /* 'PBR2' */
-#define PB2_PRU_RING_VERSION      3U
+#define PB2_PRU_RING_VERSION      4U
+#define PB2_PRU_SNAPSHOT_VERSION  3U
 #define PB2_PRU_CHANNEL_COUNT     4U
 #define PB2_PRU_BLOCK_FRAMES      16U
 #define PB2_PRU_BLOCK_CAPACITY    64U /* 64 * 16 = 1024 frames in 32 KB ICSS_SHARED */
@@ -93,6 +94,7 @@ typedef struct {
     volatile uint32_t hw_error_flags;
 
     pb2_pru_block_t blocks[PB2_PRU_BLOCK_CAPACITY];
+    uint32_t pru_clock_hz; /* v4: selected timing routine, set by Linux from the measured clock */
 } pb2_pru_shared_t;
 
 #if defined(__cplusplus)
@@ -101,6 +103,7 @@ static_assert(offsetof(pb2_pru_shared_t, state) == 8U, "state offset mismatch");
 static_assert(offsetof(pb2_pru_shared_t, cmd) == 12U, "cmd offset mismatch");
 static_assert(offsetof(pb2_pru_shared_t, write_block_idx) == 52U, "write_block_idx offset mismatch");
 static_assert(offsetof(pb2_pru_shared_t, blocks) == 104U, "blocks offset mismatch");
+static_assert(offsetof(pb2_pru_shared_t, pru_clock_hz) == 9832U, "PRU clock offset mismatch");
 static_assert(sizeof(pb2_pru_shared_t) <= 32768U, "pb2_pru_shared_t exceeds 32 KB ICSS_SHARED");
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 _Static_assert(sizeof(pb2_pru_block_t) == 152U, "pb2_pru_block_t size mismatch");
@@ -108,7 +111,8 @@ _Static_assert(offsetof(pb2_pru_shared_t, state) == 8U, "state offset mismatch")
 _Static_assert(offsetof(pb2_pru_shared_t, cmd) == 12U, "cmd offset mismatch");
 _Static_assert(offsetof(pb2_pru_shared_t, write_block_idx) == 52U, "write_block_idx offset mismatch");
 _Static_assert(offsetof(pb2_pru_shared_t, blocks) == 104U, "blocks offset mismatch");
-static_assert(sizeof(pb2_pru_shared_t) <= 32768U, "pb2_pru_shared_t exceeds 32 KB ICSS_SHARED");
+_Static_assert(offsetof(pb2_pru_shared_t, pru_clock_hz) == 9832U, "PRU clock offset mismatch");
+_Static_assert(sizeof(pb2_pru_shared_t) <= 32768U, "pb2_pru_shared_t exceeds 32 KB ICSS_SHARED");
 #else
 typedef char pb2_assert_block_size[(sizeof(pb2_pru_block_t) == 152U) ? 1 : -1];
 typedef char pb2_assert_state_off[(offsetof(pb2_pru_shared_t, state) == 8U) ? 1 : -1];
@@ -116,6 +120,7 @@ typedef char pb2_assert_cmd_off[(offsetof(pb2_pru_shared_t, cmd) == 12U) ? 1 : -
 typedef char pb2_assert_wblk_off[(offsetof(pb2_pru_shared_t, write_block_idx) == 52U) ? 1 : -1];
 typedef char pb2_assert_tframes_off[(offsetof(pb2_pru_shared_t, total_frames) == 64U) ? 1 : -1];
 typedef char pb2_assert_blocks_off[(offsetof(pb2_pru_shared_t, blocks) == 104U) ? 1 : -1];
+typedef char pb2_assert_pru_clock_off[(offsetof(pb2_pru_shared_t, pru_clock_hz) == 9832U) ? 1 : -1];
 typedef char pb2_assert_shm_size[(sizeof(pb2_pru_shared_t) <= 32768U) ? 1 : -1];
 #endif
 

@@ -45,6 +45,7 @@ OFF_DROPPED = 72
 OFF_HW_ERR = 100
 OFF_BLOCKS = 104
 BLOCK_SIZE = 152
+OFF_PRU_HZ = OFF_BLOCKS + 64 * BLOCK_SIZE
 
 
 def _make_sim_with_pru1(elf_path: Path) -> Simulator:
@@ -102,24 +103,31 @@ def _read_all_blocks(sim: Simulator) -> list[tuple[int, int, list[tuple[int, int
     return out
 
 
-@pytest.mark.parametrize("rate_hz,profile,steps,t_conv_ns", [
-    (200_000, 1, 20_000, 3450),  # 200 kHz DUAL_DOUT min tCONV (3.45 us)
-    (200_000, 1, 20_000, 3600),  # 200 kHz DUAL_DOUT nominal tCONV (3.6 us)
-    (200_000, 1, 20_000, 4200),  # 200 kHz DUAL_DOUT worst-case tCONV (4.2 us)
-    (125_000, 1, 18_000, 4200),  # 125 kHz DUAL_DOUT worst-case tCONV (4.2 us)
-    (100_000, 1, 18_000, 4200),  # 100 kHz DUAL_DOUT worst-case tCONV
-    (80_000,  0, 18_000, 4200),  # 80 kHz SINGLE_DOUT Read-After-Conversion (max safe SINGLE_DOUT)
-    (40_000,  0, 25_000, 4200),  # 40 kHz SINGLE_DOUT
-    (20_000,  0, 35_000, 4200),  # 20 kHz SINGLE_DOUT
-    (5_000,   0, 90_000, 4200),  # 5 kHz SINGLE_DOUT
-    (500,     0, 820_000, 4200), # 500 Hz SINGLE_DOUT
+@pytest.mark.parametrize("core_hz,rate_hz,profile,steps,t_conv_ns,t19_ns", [
+    (200_000_000, 200_000, 1, 20_000, 3450, 7),
+    (200_000_000, 200_000, 1, 20_000, 3600, 32),
+    (200_000_000, 200_000, 1, 20_000, 4200, 32),
+    (200_000_000, 125_000, 1, 18_000, 4200, 32),
+    (200_000_000, 100_000, 1, 18_000, 4200, 32),
+    (200_000_000, 80_000,  0, 18_000, 4200, 32),
+    (200_000_000, 40_000,  0, 25_000, 4200, 32),
+    (200_000_000, 20_000,  0, 35_000, 4200, 7),
+    (200_000_000, 5_000,   0, 90_000, 4200, 32),
+    (200_000_000, 500,     0, 820_000, 4200, 32),
+    (250_000_000, 200_000, 1, 25_000, 3450, 7),
+    (250_000_000, 200_000, 1, 25_000, 4200, 32),
+    (250_000_000, 80_000,  0, 22_000, 4200, 32),
+    (250_000_000, 500,     1, 1_030_000, 4200, 32),
 ])
-def test_pru1_elf_fsm_iep_and_pipeline(rate_hz: int, profile: int, steps: int, t_conv_ns: int) -> None:
+def test_pru1_elf_fsm_iep_and_pipeline(
+    core_hz: int, rate_hz: int, profile: int, steps: int, t_conv_ns: int, t19_ns: int,
+) -> None:
     sim = _make_sim_with_pru1(PRU_ELF)
     expected_sclk = 32 if profile == 1 else 64
     adc = Ad7606DeviceModel(
-        core_clock_hz=200_000_000,
+        core_clock_hz=core_hz,
         t_conv_ns=t_conv_ns,
+        t19_data_valid_ns=t19_ns,
         expected_sclk_edges=expected_sclk,
     )
     sim.attach_device("pru1", adc)
@@ -135,7 +143,8 @@ def test_pru1_elf_fsm_iep_and_pipeline(rate_hz: int, profile: int, steps: int, t
     sim.memory.write(SHM_ADDR + OFF_PROFILE, bytes([profile]))
     sim.memory.write(SHM_ADDR + OFF_OWNER, struct.pack("<I", 2))  # BEAGLE_OWNER
     sim.memory.write(SHM_ADDR + OFF_RATE, struct.pack("<I", rate_hz))
-    sim.memory.write(SHM_ADDR + OFF_IEP_HZ, struct.pack("<I", 200_000_000))
+    sim.memory.write(SHM_ADDR + OFF_IEP_HZ, struct.pack("<I", core_hz))
+    sim.memory.write(SHM_ADDR + OFF_PRU_HZ, struct.pack("<I", core_hz))
     sim.memory.write(SHM_ADDR + OFF_SESSION_EPOCH, struct.pack("<I", 1))
     assert _send_cmd(sim, 1, 1) == 1  # CONFIGURED
     ch_map = list(_mem_read(sim, SHM_ADDR + 48, 4))
@@ -154,8 +163,8 @@ def test_pru1_elf_fsm_iep_and_pipeline(rate_hz: int, profile: int, steps: int, t
     assert end_state == 5  # STOPPED
     assert adc.faults() == [], f"AD7606 faults: {adc.faults()}"
 
-    # Verify CONVST period matches IEP target (200 MHz / rate_hz)
-    expected_period = 200_000_000 // rate_hz
+    # The IEP and PRU clocks are equal in this fixture.
+    expected_period = core_hz // rate_hz
     assert len(adc.convst_cycles) >= 3
     for i in range(len(adc.convst_cycles) - 1):
         p = adc.convst_cycles[i + 1] - adc.convst_cycles[i]

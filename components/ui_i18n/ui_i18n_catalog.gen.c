@@ -213,6 +213,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "FREE %.2f GB   SPI %.2f MHz", /* storage.space */
     "%s  %s  %.2f GB", /* storage.summary */
     "STORAGE", /* storage.title */
+    "FREE %.2f GB", /* storage.usb_space */
     "CORE0 SERVICES/LVGL   CORE1 ACQUISITION", /* system.cores */
     "FW      %s", /* system.firmware */
     "HEAP     %lu KB internal free", /* system.heap */
@@ -710,6 +711,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "ВІЛЬНО %.2f GB   SPI %.2f MHz", /* storage.space */
     "%s  %s  %.2f GB", /* storage.summary */
     "СХОВИЩЕ", /* storage.title */
+    "ВІЛЬНО %.2f GB", /* storage.usb_space */
     "CORE0 СЕРВІСИ/LVGL   CORE1 ЗБІР ДАНИХ", /* system.cores */
     "ПЗ      %s", /* system.firmware */
     "ВНУТР. КУЧА %lu KB вільно", /* system.heap */

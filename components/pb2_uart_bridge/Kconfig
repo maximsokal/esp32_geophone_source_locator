@@ -52,4 +52,9 @@ menu "PocketBeagle 2 Data Bridge"
             must not drive CONVST/RESET/CS#/SCLK. When disabled, ESP32 keeps
             standalone ownership of AD7606.
 
+    config PB2_REMOTE_STORAGE
+        bool "Store instrument data and AD7606 recordings on PocketBeagle 2"
+        depends on PB2_BRIDGE_USB_SERIAL_JTAG && PB2_ADC_OWNER_BEAGLE && SPIRAM
+        default y
+
 endmenu

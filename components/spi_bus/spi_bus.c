@@ -3,6 +3,9 @@
 #include <stdatomic.h>
 #include <stddef.h>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "board_config.h"
 #include "spi_bus_timing_log.h"
 
@@ -19,6 +22,7 @@ static const char *TAG =
     "SPI_BUS";
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE
 static SemaphoreHandle_t s_runtime_mutex =
     NULL;
 
@@ -59,6 +63,7 @@ static esp_err_t app_spi_bus_create_runtime_mutex(void)
 
     return ESP_OK;
 }
+#endif
 
 
 static esp_err_t app_spi_bus_set_level_checked(
@@ -91,7 +96,7 @@ static esp_err_t app_spi_bus_set_level_checked(
 
 
 /*
- * Put both SPI2 devices into a deterministic deselected state
+ * Put the SPI2 devices into a deterministic deselected state
  * before the bus is initialized and before the first transfer.
  *
  * AD7606 no longer shares this bus in Stage 11B. Its GPIO and
@@ -100,9 +105,11 @@ static esp_err_t app_spi_bus_set_level_checked(
 static esp_err_t app_spi_bus_prepare_device_idle_levels(void)
 {
     const gpio_config_t output_config = {
-        .pin_bit_mask =
-            (1ULL << BOARD_TFT_CS_GPIO) |
-            (1ULL << BOARD_SD_CS_GPIO),
+        .pin_bit_mask = (1ULL << BOARD_TFT_CS_GPIO)
+#if !CONFIG_PB2_REMOTE_STORAGE
+            | (1ULL << BOARD_SD_CS_GPIO)
+#endif
+            ,
 
         /*
          * INPUT_OUTPUT, not plain OUTPUT: gpio_config() disables the input
@@ -150,6 +157,9 @@ static esp_err_t app_spi_bus_prepare_device_idle_levels(void)
         return err;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    return ESP_OK;
+#else
     err =
         app_spi_bus_set_level_checked(
             BOARD_SD_CS_GPIO,
@@ -167,6 +177,7 @@ static esp_err_t app_spi_bus_prepare_device_idle_levels(void)
     );
 
     return ESP_OK;
+#endif
 }
 
 
@@ -175,12 +186,13 @@ esp_err_t app_spi_bus_init(void)
     /* Host log stubs may compile ESP_LOG* calls out completely. */
     (void)TAG;
 
-    esp_err_t err =
-        app_spi_bus_create_runtime_mutex();
-
+    esp_err_t err;
+#if !CONFIG_PB2_REMOTE_STORAGE
+    err = app_spi_bus_create_runtime_mutex();
     if (err != ESP_OK) {
         return err;
     }
+#endif
 
     err =
         app_spi_bus_prepare_device_idle_levels();
@@ -279,6 +291,27 @@ spi_host_device_t app_spi_bus_get_host(void)
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+esp_err_t app_spi_bus_register_display_guard(
+    app_spi_bus_quiesce_callback_t quiesce,
+    app_spi_bus_resume_callback_t resume,
+    void *context
+)
+{
+    (void)quiesce;
+    (void)resume;
+    (void)context;
+    return ESP_OK;
+}
+
+void app_spi_bus_unregister_display_guard(void) {}
+
+bool app_spi_bus_sd_operation_pending(void) { return false; }
+
+esp_err_t app_spi_bus_sd_operation_begin(void) { return ESP_ERR_NOT_SUPPORTED; }
+
+void app_spi_bus_sd_operation_end(void) {}
+#else
 esp_err_t app_spi_bus_register_display_guard(
     app_spi_bus_quiesce_callback_t quiesce,
     app_spi_bus_resume_callback_t resume,
@@ -504,3 +537,4 @@ void app_spi_bus_sd_operation_end(void)
     }
     (void)resume_us;
 }
+#endif

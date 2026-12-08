@@ -120,8 +120,12 @@ typedef struct
 
     esp_err_t last_error;
     esp_err_t stop_stage_error;
+    bool remote_start_pending;
 
 } seismic_recorder_snapshot_t;
+
+/* Reconcile the authoritative PocketBeagle recorder before storage recovery. */
+esp_err_t pb2_remote_record_recover_state(bool *active);
 
 
 typedef struct

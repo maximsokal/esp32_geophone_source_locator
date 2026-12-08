@@ -5,6 +5,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -17,6 +20,10 @@
 #include "spi_bus_timing_log.h"
 #include "storage_manager_internal.h"
 #include "storage_manager_slow_op_policy.h"
+#if CONFIG_PB2_REMOTE_STORAGE
+#include <stdatomic.h>
+#include "pb2_remote_fs.h"
+#endif
 
 
 #ifndef S_ISDIR
@@ -63,14 +70,18 @@ static SemaphoreHandle_t s_operation_mutex =
     NULL;
 
 
-static bool s_ready =
-    false;
-
-static void *s_dma_reserve =
-    NULL;
+#if CONFIG_PB2_REMOTE_STORAGE
+static atomic_bool s_ready;
+#else
+static bool s_ready;
+#endif
 
 static unsigned s_operation_depth =
     0U;
+
+#if !CONFIG_PB2_REMOTE_STORAGE
+static void *s_dma_reserve =
+    NULL;
 
 static int64_t s_outer_operation_started_us =
     0;
@@ -194,6 +205,7 @@ static void storage_manager_dma_reserve_release(void)
     heap_caps_free(s_dma_reserve);
     s_dma_reserve = NULL;
 }
+#endif
 
 
 static void storage_manager_log_boot_timing(
@@ -264,6 +276,12 @@ esp_err_t storage_manager_init(void)
         return ESP_OK;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (!pb2_remote_fs_available()) {
+        xSemaphoreGiveRecursive(s_operation_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+#else
     err =
         app_spi_bus_sd_operation_begin();
 
@@ -274,6 +292,7 @@ esp_err_t storage_manager_init(void)
 
         return err;
     }
+#endif
 
     struct stat mount_info;
 
@@ -295,7 +314,9 @@ esp_err_t storage_manager_init(void)
     );
 
     if (!mount_available) {
+#if !CONFIG_PB2_REMOTE_STORAGE
         app_spi_bus_sd_operation_end();
+#endif
 
         xSemaphoreGiveRecursive(
             s_operation_mutex
@@ -340,6 +361,7 @@ esp_err_t storage_manager_init(void)
     s_ready =
         err == ESP_OK;
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     if (s_ready) {
         storage_manager_dma_reserve_acquire();
         storage_manager_log_dma_headroom(
@@ -349,6 +371,7 @@ esp_err_t storage_manager_init(void)
     }
 
     app_spi_bus_sd_operation_end();
+#endif
 
     xSemaphoreGiveRecursive(
         s_operation_mutex
@@ -394,7 +417,9 @@ esp_err_t storage_manager_shutdown(void)
     s_operation_depth =
         0U;
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     storage_manager_dma_reserve_release();
+#endif
 
     xSemaphoreGiveRecursive(
         s_operation_mutex
@@ -411,6 +436,9 @@ esp_err_t storage_manager_shutdown(void)
 
 bool storage_manager_is_ready(void)
 {
+#if CONFIG_PB2_REMOTE_STORAGE
+    return atomic_load(&s_ready) && pb2_remote_fs_available();
+#else
     if (s_operation_mutex == NULL) {
         return false;
     }
@@ -428,6 +456,7 @@ bool storage_manager_is_ready(void)
     );
 
     return ready;
+#endif
 }
 
 
@@ -437,6 +466,17 @@ esp_err_t storage_manager_operation_begin(void)
         return ESP_ERR_INVALID_STATE;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (xSemaphoreTakeRecursive(s_operation_mutex, pdMS_TO_TICKS(STORAGE_MANAGER_OPERATION_WAIT_MS)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+    if (!s_ready || !pb2_remote_fs_available()) {
+        xSemaphoreGiveRecursive(s_operation_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
+    ++s_operation_depth;
+    return ESP_OK;
+#else
     const int64_t operation_started_us =
         esp_timer_get_time();
 
@@ -608,9 +648,11 @@ esp_err_t storage_manager_operation_begin(void)
     }
 
     return ESP_OK;
+#endif
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE
 static bool storage_manager_is_web_status_cache_task(const char *name)
 {
     static const char web_status_prefix[] = "web_status_cach";
@@ -662,6 +704,7 @@ static void storage_manager_log_owner_priority_before_release(
     (void)elapsed_us;
 #endif
 }
+#endif
 
 
 void storage_manager_operation_end(void)
@@ -675,6 +718,10 @@ void storage_manager_operation_end(void)
         return;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_operation_depth--;
+    xSemaphoreGiveRecursive(s_operation_mutex);
+#else
     const bool outermost = s_operation_depth == 1U;
     s_operation_depth--;
 
@@ -746,4 +793,5 @@ void storage_manager_operation_end(void)
     xSemaphoreGiveRecursive(
         s_operation_mutex
     );
+#endif
 }

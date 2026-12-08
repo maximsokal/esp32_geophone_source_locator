@@ -1374,6 +1374,7 @@ export const i18nKeys = [
   "storage.space",
   "storage.summary",
   "storage.title",
+  "storage.usb_space",
   "system.cores",
   "system.firmware",
   "system.heap",

@@ -35,4 +35,7 @@ idf_component_register(
         freertos
         heap
         log
+
+    PRIV_REQUIRES
+        pb2_remote_fs
 )

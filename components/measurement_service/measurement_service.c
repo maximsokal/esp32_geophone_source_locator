@@ -454,6 +454,9 @@ static void measurement_service_process_start(
     );
 
     measurement_service_log_stack_hwm("before-start");
+#if CONFIG_PB2_REMOTE_STORAGE
+    err = seismic_recorder_start(object.id);
+#else
     err = seismic_acquisition_start();
     if (err == ESP_OK) {
         /* Starting the task does not guarantee that its first sample exists. */
@@ -474,6 +477,7 @@ static void measurement_service_process_start(
         }
     }
     if (err == ESP_OK) err = seismic_recorder_start(object.id);
+#endif
     measurement_service_log_stack_hwm("after-recorder-start");
     if (err != ESP_OK) {
         ESP_LOGE(
@@ -504,16 +508,16 @@ static void measurement_service_process_start(
     measurement_service_copy_recorder_snapshot(&recorder);
 
     measurement_service_lock();
-    s_snapshot.state = MEASUREMENT_SERVICE_RECORDING;
+    s_snapshot.state = recorder.remote_start_pending
+        ? MEASUREMENT_SERVICE_STARTING : MEASUREMENT_SERVICE_RECORDING;
     s_snapshot.last_error = ESP_OK;
     measurement_service_unlock();
 
-    ESP_LOGI(
-        TAG,
-        "Recording started state=RECORDING object=%s session=%s",
-        object.id,
-        recorder.session_id
-    );
+    if (recorder.remote_start_pending) {
+        ESP_LOGI(TAG, "Awaiting PB2 confirmation object=%s session=%s", object.id, recorder.session_id);
+    } else {
+        ESP_LOGI(TAG, "Recording started state=RECORDING object=%s session=%s", object.id, recorder.session_id);
+    }
 
     runtime_observability_request_snapshot("recording-active");
 }
@@ -569,6 +573,7 @@ static void measurement_service_notify_terminal_error(
  */
 static void measurement_service_enforce_record_limit(void)
 {
+#if !CONFIG_PB2_REMOTE_STORAGE
     measurement_service_lock();
     const bool recording = s_snapshot.state == MEASUREMENT_SERVICE_RECORDING;
     const uint64_t recorded_ms = s_snapshot.recording_ms;
@@ -593,8 +598,18 @@ static void measurement_service_enforce_record_limit(void)
         (unsigned long)limit_ms,
         esp_err_to_name(err)
     );
+#endif
 }
 
+
+static bool measurement_service_tracks_recorder(measurement_service_state_t state)
+{
+    return state == MEASUREMENT_SERVICE_RECORDING || state == MEASUREMENT_SERVICE_STOPPING
+#if CONFIG_PB2_REMOTE_STORAGE
+        || state == MEASUREMENT_SERVICE_STARTING
+#endif
+        ;
+}
 
 static void measurement_service_process_stop_poll(void)
 {
@@ -602,10 +617,7 @@ static void measurement_service_process_stop_poll(void)
     const measurement_service_state_t measurement_state = s_snapshot.state;
     measurement_service_unlock();
 
-    if (
-        measurement_state != MEASUREMENT_SERVICE_RECORDING &&
-        measurement_state != MEASUREMENT_SERVICE_STOPPING
-    ) {
+    if (!measurement_service_tracks_recorder(measurement_state)) {
         return;
     }
 
@@ -618,10 +630,7 @@ static void measurement_service_process_stop_poll(void)
          * error must never make START/object mutation legal over a potentially
          * still-open recorder lifetime. Keep polling from STOPPING instead. */
         measurement_service_lock();
-        if (
-            s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-            s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-        ) {
+        if (measurement_service_tracks_recorder(s_snapshot.state)) {
             s_snapshot.state = MEASUREMENT_SERVICE_STOPPING;
             s_snapshot.last_error = snapshot_err;
         }
@@ -646,10 +655,7 @@ static void measurement_service_process_stop_poll(void)
         bool became_terminal_error = false;
 
         measurement_service_lock();
-        if (
-            s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-            s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-        ) {
+        if (measurement_service_tracks_recorder(s_snapshot.state)) {
             s_snapshot.last_error = recorder_error;
             if (recorder_still_finishing) {
                 s_snapshot.state = MEASUREMENT_SERVICE_STOPPING;
@@ -676,12 +682,11 @@ static void measurement_service_process_stop_poll(void)
          * lifetime even before a measurement STOP command exists. Reflect that
          * truth immediately so UI/control cannot keep advertising RECORDING. */
         measurement_service_lock();
-        if (
-            s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-            s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-        ) {
+        if (measurement_service_tracks_recorder(s_snapshot.state)) {
             if (recorder.state == SEISMIC_RECORDER_STOPPING) {
                 s_snapshot.state = MEASUREMENT_SERVICE_STOPPING;
+            } else if (!recorder.remote_start_pending) {
+                s_snapshot.state = MEASUREMENT_SERVICE_RECORDING;
             }
             s_snapshot.last_error = ESP_OK;
         }
@@ -692,10 +697,7 @@ static void measurement_service_process_stop_poll(void)
     if (recorder.state != SEISMIC_RECORDER_IDLE) {
         bool became_terminal_error = false;
         measurement_service_lock();
-        if (
-            s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-            s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-        ) {
+        if (measurement_service_tracks_recorder(s_snapshot.state)) {
             s_snapshot.state = MEASUREMENT_SERVICE_ERROR;
             s_snapshot.last_error = ESP_ERR_INVALID_STATE;
             became_terminal_error = true;
@@ -718,10 +720,7 @@ static void measurement_service_process_stop_poll(void)
                 : ESP_ERR_INVALID_STATE;
         bool became_terminal_error = false;
         measurement_service_lock();
-        if (
-            s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-            s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-        ) {
+        if (measurement_service_tracks_recorder(s_snapshot.state)) {
             s_snapshot.state = MEASUREMENT_SERVICE_ERROR;
             s_snapshot.last_error = terminal_error;
             became_terminal_error = true;
@@ -739,10 +738,7 @@ static void measurement_service_process_stop_poll(void)
 
     bool became_review = false;
     measurement_service_lock();
-    if (
-        s_snapshot.state == MEASUREMENT_SERVICE_RECORDING ||
-        s_snapshot.state == MEASUREMENT_SERVICE_STOPPING
-    ) {
+    if (measurement_service_tracks_recorder(s_snapshot.state)) {
         s_snapshot.state = MEASUREMENT_SERVICE_REVIEW;
         s_snapshot.last_error = ESP_OK;
         became_review = true;
@@ -897,10 +893,20 @@ static void measurement_service_task(void *argument)
                 measurement_service_worker_wait_ticks(state)
             ) != pdTRUE
         ) {
-            if (
-                state == MEASUREMENT_SERVICE_RECORDING ||
-                state == MEASUREMENT_SERVICE_STOPPING
-            ) {
+#if CONFIG_PB2_REMOTE_STORAGE
+            if (state == MEASUREMENT_SERVICE_LIVE || state == MEASUREMENT_SERVICE_ERROR) {
+                seismic_recorder_snapshot_t restored;
+                if (seismic_recorder_get_snapshot(&restored) == ESP_OK && restored.running) {
+                    measurement_service_copy_recorder_snapshot(&restored);
+                    measurement_service_lock();
+                    s_snapshot.state = restored.state == SEISMIC_RECORDER_STOPPING
+                        ? MEASUREMENT_SERVICE_STOPPING : MEASUREMENT_SERVICE_RECORDING;
+                    s_snapshot.last_error = ESP_OK;
+                    measurement_service_unlock();
+                }
+            }
+#endif
+            if (measurement_service_tracks_recorder(state)) {
                 /* RAM-only recorder snapshot reconciliation. No FATFS/storage
                  * scan is added to the periodic RECORDING wakeup. */
                 measurement_service_process_stop_poll();
@@ -957,6 +963,9 @@ static bool measurement_service_command_allowed_locked(
                 s_snapshot.state == MEASUREMENT_SERVICE_ERROR;
 
         case MEASUREMENT_COMMAND_STOP:
+#if CONFIG_PB2_REMOTE_STORAGE
+            if (s_snapshot.state == MEASUREMENT_SERVICE_STARTING) return true;
+#endif
             return s_snapshot.state == MEASUREMENT_SERVICE_RECORDING;
 
         case MEASUREMENT_COMMAND_KEEP:
@@ -1525,7 +1534,12 @@ esp_err_t measurement_service_get_snapshot(
     snapshot->busy = measurement_service_gate_is_busy();
     snapshot->stopped_by_limit = s_stopped_by_limit;
     measurement_service_unlock();
+#if CONFIG_PB2_REMOTE_STORAGE
+    /* The PocketBeagle writer owns space admission and recording duration. */
+    snapshot->record_limit_ms = 0U;
+#else
     snapshot->record_limit_ms = seismic_rate_profile_record_limit_ms(seismic_acquisition_get_sample_rate());
+#endif
 
     const bool session_owner_present = snapshot->object_id[0] != '\0';
     const bool project_current_active =
@@ -1543,6 +1557,8 @@ esp_err_t measurement_service_get_snapshot(
                 "%s",
                 object.id
             );
+        }
+        if (project_current_active || strcmp(snapshot->object_id, object.id) == 0) {
             snprintf(
                 snapshot->object_name,
                 sizeof(snapshot->object_name),

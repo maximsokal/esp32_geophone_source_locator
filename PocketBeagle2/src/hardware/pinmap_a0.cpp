@@ -90,8 +90,8 @@ ClockValidationResult validate_pru_iep_clocks(
         res.reason = "Unknown PRU or IEP clock frequency (0 Hz); refusing hardware ADC acquisition";
         return res;
     }
-    if (pru_clock_hz != 200000000U) {
-        res.reason = "Unsupported PRU clock frequency (expected 200 MHz for deterministic AD7606 SCLK)";
+    if (pru_clock_hz != 200000000U && pru_clock_hz != 250000000U) {
+        res.reason = "Unsupported PRU clock frequency (AD7606 routines require exact 200 or 250 MHz)";
         return res;
     }
     if (iep_clock_hz < 100000000U || iep_clock_hz > 500000000U) {
@@ -99,7 +99,7 @@ ClockValidationResult validate_pru_iep_clocks(
         return res;
     }
     res.valid = true;
-    res.reason = "PRU (200 MHz) and IEP clocks validated";
+    res.reason = "PRU core and IEP clocks validated";
     return res;
 }
 
@@ -129,11 +129,17 @@ ClockValidationResult probe_hardware_pru_iep_clocks(
         return res;
     }
 
-    std::uint32_t pru_hz = read_clk_rate_hz(clk_debug_root + "/pruss_coreclk_mux/clk_rate");
+    std::uint32_t pru_hz = read_clk_rate_hz(clk_debug_root + "/30040000.pruss.coreclk-mux/clk_rate");
+    if (pru_hz == 0U) {
+        pru_hz = read_clk_rate_hz(clk_debug_root + "/pruss_coreclk_mux/clk_rate");
+    }
     if (pru_hz == 0U) {
         pru_hz = read_clk_rate_hz(clk_debug_root + "/pruss_core_clk/clk_rate");
     }
-    std::uint32_t iep_hz = read_clk_rate_hz(clk_debug_root + "/pruss_iepclk_mux/clk_rate");
+    std::uint32_t iep_hz = read_clk_rate_hz(clk_debug_root + "/30040000.pruss.iepclk-mux/clk_rate");
+    if (iep_hz == 0U) {
+        iep_hz = read_clk_rate_hz(clk_debug_root + "/pruss_iepclk_mux/clk_rate");
+    }
     if (iep_hz == 0U) {
         iep_hz = read_clk_rate_hz(clk_debug_root + "/pruss_iep_clk/clk_rate");
     }

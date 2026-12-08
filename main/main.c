@@ -12,6 +12,7 @@
 #include "nrf_emergency_stop_monitor.h"
 #include "nrf_topology_service.h"
 #include "pb2_uart_bridge.h"
+#include "power_control.h"
 #include "pb2_debug_bridge.h"
 #include "sdkconfig.h"
 
@@ -26,6 +27,11 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "freertos/queue.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
+#endif
 
 
 static const char *TAG =
@@ -133,6 +139,34 @@ static localization_search_volume_t s_pb2_search_volume;
 static uint64_t s_pb2_last_geom_attempt_ms = 0ULL;
 static bool s_pb2_had_valid_geom = false;
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static QueueHandle_t s_pb2_location_queue;
+static QueueHandle_t s_pb2_geometry_queue;
+static QueueHandle_t s_pb2_stats_queue;
+
+static void pb2_bridge_queue_localization(const pb2_localization_result_t *result, void *arg)
+{
+    (void)arg;
+    xQueueOverwrite(s_pb2_location_queue, result);
+}
+#endif
+
+static esp_err_t pb2_app_send_geometry(const pb2_geometry_update_t *geom)
+{
+#if CONFIG_PB2_REMOTE_STORAGE
+    return xQueueOverwrite(s_pb2_geometry_queue, geom) == pdPASS ? ESP_OK : ESP_FAIL;
+#else
+    return pb2_uart_bridge_send_geometry_update(geom);
+#endif
+}
+
+static void pb2_app_geometry_sent(void)
+{
+#if !CONFIG_PB2_REMOTE_STORAGE
+    pb2_uart_bridge_clear_reconnect_flag();
+#endif
+}
+
 #define PB2_GEOM_REPUBLISH_COOLDOWN_MS 1000ULL
 
 static float pb2_read_object_propagation_speed_mps(const char *object_id)
@@ -163,7 +197,11 @@ static void pb2_bridge_on_localization(const pb2_localization_result_t *res, voi
 {
     (void)ctx;
     pb2_uart_bridge_stats_t bstats;
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (xQueuePeek(s_pb2_stats_queue, &bstats, 0) != pdTRUE) return;
+#else
     pb2_uart_bridge_get_stats(&bstats);
+#endif
 
     pb2_adapted_loc_record_t adapted;
     if (!pb2_bridge_adapt_localization_result(
@@ -259,15 +297,31 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
                 NULL,
                 0.0f,
                 &inv);
-            if (pb2_uart_bridge_send_geometry_update(&inv) == ESP_OK) {
+            if (pb2_app_send_geometry(&inv) == ESP_OK) {
                 s_pb2_had_valid_geom = false;
                 s_pb2_sent_geom_rev = 0U;
                 s_pb2_active_geom_rev = 0U;
-                pb2_uart_bridge_clear_reconnect_flag();
+                pb2_app_geometry_sent();
             }
         }
         return;
     }
+
+#if CONFIG_PB2_REMOTE_STORAGE
+    static uint64_t last_geometry_read_ms;
+    static char last_geometry_object[SEISMIC_RECORDER_OBJECT_ID_SIZE];
+    static char last_geometry_session[SEISMIC_RECORDER_SESSION_ID_SIZE];
+    const bool same_session = strcmp(last_geometry_object, rsnap.object_id) == 0 &&
+                              strcmp(last_geometry_session, rsnap.session_id) == 0;
+    if (same_session &&
+        (now_ms - last_geometry_read_ms < PB2_GEOM_REPUBLISH_COOLDOWN_MS ||
+         (!force_send && bstats != NULL && bstats->geometry_acked))) {
+        return;
+    }
+    last_geometry_read_ms = now_ms;
+    memcpy(last_geometry_object, rsnap.object_id, sizeof(last_geometry_object));
+    memcpy(last_geometry_session, rsnap.session_id, sizeof(last_geometry_session));
+#endif
 
     object_store_geometry_t ogeom;
     seismic_recorder_localization_geometry_source_t gsrc =
@@ -283,11 +337,11 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
                 NULL,
                 0.0f,
                 &inv);
-            if (pb2_uart_bridge_send_geometry_update(&inv) == ESP_OK) {
+            if (pb2_app_send_geometry(&inv) == ESP_OK) {
                 s_pb2_had_valid_geom = false;
                 s_pb2_sent_geom_rev = 0U;
                 s_pb2_active_geom_rev = 0U;
-                pb2_uart_bridge_clear_reconnect_flag();
+                pb2_app_geometry_sent();
             }
         }
         return;
@@ -318,7 +372,8 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     pb2_geometry_update_t g;
     pb2_bridge_build_geometry_update(sess_epoch, geom_rev, wire_src, pods, speed_mps, &g);
 
-    const bool session_changed = (strcmp(s_pb2_active_sess_id, rsnap.session_id) != 0);
+    const bool session_changed = strcmp(s_pb2_active_sess_id, rsnap.session_id) != 0 ||
+                                 strcmp(s_pb2_active_obj_id, rsnap.object_id) != 0;
     const bool geom_changed = (geom_rev != s_pb2_sent_geom_rev);
     const bool acked = (bstats != NULL && bstats->geometry_acked &&
                         bstats->active_geometry_revision == geom_rev);
@@ -326,11 +381,11 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 
     if (g.valid == 0U) {
         if (s_pb2_had_valid_geom) {
-            if (pb2_uart_bridge_send_geometry_update(&g) == ESP_OK) {
+            if (pb2_app_send_geometry(&g) == ESP_OK) {
                 s_pb2_had_valid_geom = false;
                 s_pb2_sent_geom_rev = 0U;
                 s_pb2_active_geom_rev = 0U;
-                pb2_uart_bridge_clear_reconnect_flag();
+                pb2_app_geometry_sent();
             }
         }
         return;
@@ -351,14 +406,16 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     snprintf(s_pb2_active_obj_id, sizeof(s_pb2_active_obj_id), "%s", rsnap.object_id);
     snprintf(s_pb2_active_sess_id, sizeof(s_pb2_active_sess_id), "%s", rsnap.session_id);
     pb2_bridge_keep_search_volume(rsnap.object_id, rsnap.session_id, &ogeom);
+#if !CONFIG_PB2_REMOTE_STORAGE
     pb2_uart_bridge_set_epochs(0U, sess_epoch);
+#endif
     s_pb2_last_geom_attempt_ms = now_ms;
 
-    if (pb2_uart_bridge_send_geometry_update(&g) == ESP_OK) {
+    if (pb2_app_send_geometry(&g) == ESP_OK) {
         s_pb2_sent_geom_rev = geom_rev;
         s_pb2_active_geom_rev = geom_rev;
         s_pb2_had_valid_geom = true;
-        pb2_uart_bridge_clear_reconnect_flag();
+        pb2_app_geometry_sent();
     }
 }
 
@@ -366,7 +423,11 @@ static void pb2_uart_bridge_task(void *arg)
 {
     (void)arg;
     (void)pb2_uart_bridge_send_hello();
-    uint32_t hb_ticks = 0U;
+    TickType_t last_heartbeat = xTaskGetTickCount();
+#if CONFIG_PB2_REMOTE_STORAGE
+    bool geometry_pending = false;
+    pb2_geometry_update_t geometry;
+#endif
     for (;;) {
         const uint64_t now_ms = (uint64_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
         pb2_uart_bridge_tick(now_ms);
@@ -380,15 +441,52 @@ static void pb2_uart_bridge_task(void *arg)
                 pb2_uart_bridge_clear_reconnect_hello_flag();
             }
         }
+#if CONFIG_PB2_REMOTE_STORAGE
+        xQueueOverwrite(s_pb2_stats_queue, &bstats);
+        if (xQueueReceive(s_pb2_geometry_queue, &geometry, 0) == pdTRUE) geometry_pending = true;
+        if (geometry_pending && bstats.peer_connected && !power_control_is_shutdown_requested()) {
+            pb2_uart_bridge_set_epochs(0U, geometry.session_epoch);
+            if (pb2_uart_bridge_send_geometry_update(&geometry) == ESP_OK) {
+                pb2_uart_bridge_clear_reconnect_flag();
+                geometry_pending = false;
+            }
+        }
+#else
         pb2_bridge_publish_active_geometry(&bstats, now_ms);
+#endif
 
-        if (++hb_ticks >= 50U) {
-            hb_ticks = 0U;
+        const TickType_t tick = xTaskGetTickCount();
+        if (tick - last_heartbeat >= pdMS_TO_TICKS(1000U)) {
+            last_heartbeat = tick;
             (void)pb2_uart_bridge_send_heartbeat(now_ms);
         }
+#if CONFIG_PB2_REMOTE_STORAGE
+        pb2_uart_bridge_service_rpc();
+        vTaskDelay(1U);
+#else
         vTaskDelay(pdMS_TO_TICKS(20U));
+#endif
     }
 }
+
+#if CONFIG_PB2_REMOTE_STORAGE
+static void pb2_policy_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        pb2_localization_result_t location;
+        const bool has_location = xQueueReceive(s_pb2_location_queue, &location, pdMS_TO_TICKS(50U)) == pdTRUE;
+        if (power_control_is_shutdown_requested()) continue;
+        if (has_location) {
+            pb2_bridge_on_localization(&location, NULL);
+        }
+        pb2_uart_bridge_stats_t stats;
+        if (xQueuePeek(s_pb2_stats_queue, &stats, 0) == pdTRUE) {
+            pb2_bridge_publish_active_geometry(&stats, (uint64_t)xTaskGetTickCount() * portTICK_PERIOD_MS);
+        }
+    }
+}
+#endif
 #endif
 
 void app_main(void)
@@ -409,6 +507,27 @@ void app_main(void)
     /* Not the ESP-IDF "App version" line above: that one stays stale across incremental builds (CS-IDENTITY-01). */
     ESP_LOGI(TAG, "FW_IDENTITY %s", app_build_identity);
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_pb2_location_queue = xQueueCreate(1, sizeof(pb2_localization_result_t));
+    s_pb2_geometry_queue = xQueueCreate(1, sizeof(pb2_geometry_update_t));
+    s_pb2_stats_queue = xQueueCreate(1, sizeof(pb2_uart_bridge_stats_t));
+    bool usb_started = false;
+    if (s_pb2_location_queue && s_pb2_geometry_queue && s_pb2_stats_queue &&
+        pb2_uart_bridge_init() == ESP_OK) {
+        pb2_uart_bridge_set_localization_callback(pb2_bridge_queue_localization, NULL);
+        usb_started = xTaskCreate(pb2_uart_bridge_task, "pb2_usb", 4096U, NULL, 3, NULL) == pdPASS;
+        if (!usb_started) {
+            pb2_uart_bridge_set_localization_callback(NULL, NULL);
+            pb2_uart_bridge_deinit();
+        }
+    }
+    if (!usb_started) {
+        if (s_pb2_location_queue) vQueueDelete(s_pb2_location_queue);
+        if (s_pb2_geometry_queue) vQueueDelete(s_pb2_geometry_queue);
+        if (s_pb2_stats_queue) vQueueDelete(s_pb2_stats_queue);
+        ESP_LOGE(TAG, "PocketBeagle USB is unavailable");
+    }
+#endif
     app_startup_run();
 
 #if CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE
@@ -477,7 +596,12 @@ void app_main(void)
 
     app_main_report_topology_inventory(topology_err);
 
-#if CONFIG_PB2_UART_BRIDGE_ENABLE
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (usb_started && xTaskCreateWithCaps(pb2_policy_task, "pb2_policy", 4096U, NULL, 3,
+                                          NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        ESP_LOGE(TAG, "PocketBeagle localization task unavailable");
+    }
+#elif CONFIG_PB2_UART_BRIDGE_ENABLE
     if (pb2_uart_bridge_init() == ESP_OK) {
         pb2_uart_bridge_set_localization_callback(pb2_bridge_on_localization, NULL);
         if (xTaskCreate(pb2_uart_bridge_task, "pb2_uart_bridge", 4096U, NULL, 3, NULL) != pdPASS) {

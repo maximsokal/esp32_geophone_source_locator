@@ -127,6 +127,8 @@ bool UartTransport::flush_tx_nonblocking() {
             }
         } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             break;
+        } else if (n < 0 && errno == EINTR) {
+            continue;
         } else {
             return false;
         }
@@ -190,7 +192,7 @@ bool UartTransport::poll_once(int timeout_ms, const FrameCallback& on_frame) {
 
     if (pfd.revents & POLLIN) {
         std::uint8_t buf[512];
-        for (;;) {
+        for (unsigned reads = 0; reads < 16; ++reads) {
             const ssize_t n = ::read(fd_, buf, sizeof(buf));
             if (n > 0) {
                 stats_.bytes_rx += static_cast<std::uint64_t>(n);
@@ -222,6 +224,7 @@ bool UartTransport::poll_once(int timeout_ms, const FrameCallback& on_frame) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK) {
                     break;
                 }
+                if (errno == EINTR) continue;
                 return false;
             }
         }

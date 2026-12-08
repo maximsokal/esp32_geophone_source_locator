@@ -7,6 +7,7 @@ param(
         "test-board",
         "build-arm64",
         "deploy",
+        "deploy-storage",
         "run",
         "stop",
         "monitor",
@@ -36,6 +37,7 @@ param(
     [string]$Pb2Host = $(if ($env:PB2_HOST) { $env:PB2_HOST } else { "192.168.7.2" }),
     [string]$Pb2User = $(if ($env:PB2_USER) { $env:PB2_USER } else { "debian" }),
     [string]$RemoteDir = $(if ($env:PB2_REMOTE_DIR) { $env:PB2_REMOTE_DIR } else { "/home/debian/pb2_locator" }),
+    [string]$EspTty = $env:PB2_ESP_TTY,
     [string]$WslDistro = $(if ($env:PB2_WSL_DISTRO) { $env:PB2_WSL_DISTRO } else { "Ubuntu" }),
     [string]$Preset = "host-debug"
 )
@@ -74,6 +76,22 @@ function Assert-BoardReachable {
         Write-Host "[pb2] SKIPPED / UNREACHABLE: Cannot reach $Pb2User@$Pb2Host via SSH." -ForegroundColor Yellow
         Write-Host "[pb2] Set PB2_HOST / PB2_USER or connect PocketBeagle 2 A0 over USB-C (192.168.7.2)." -ForegroundColor Yellow
         exit 2
+    }
+}
+
+function Build-LocalPru {
+    $cgt = Join-Path $repoRootWin ".tools\ti-cgt-pru-2.3.3\ti-cgt-pru_2.3.3"
+    $clpru = Join-Path $cgt "bin\clpru.exe"
+    if (-not (Test-Path $clpru)) {
+        throw "TI PRU CGT not found at $clpru"
+    }
+    Push-Location $repoRootWin
+    try {
+        New-Item -ItemType Directory -Force "PocketBeagle2/pru/build" | Out-Null
+        & $clpru -v3 -O2 --endian=little -I"$cgt/include" -IPocketBeagle2/pru/include --define=PB2_PRU_HOST_ADAPTER=0 PocketBeagle2/pru/acquisition/main_pru1.c PocketBeagle2/pru/acquisition/pru1_ad7606.c PocketBeagle2/pru/acquisition/pru1_ad7606_asm.asm -z -i"$cgt/lib" "-llibc.a" PocketBeagle2/pru/linker/AM62x_PRU1.cmd -o PocketBeagle2/pru/build/pb2_pru1_ad7606.out
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally {
+        Pop-Location
     }
 }
 
@@ -180,6 +198,50 @@ done
         & scp $cfg "${Pb2User}@${Pb2Host}:$RemoteDir/config/board_a1.json"
         & ssh "$Pb2User@$Pb2Host" "chmod +x '$RemoteDir/bin/pb2_node'"
         Write-Host "[pb2] Deployed pb2_node to ${Pb2User}@${Pb2Host}:$RemoteDir"
+    }
+    "deploy-storage" {
+        if ($EspTty -notmatch '^/dev/serial/by-id/[A-Za-z0-9_.:-]+$') {
+            throw "Supply the ESP32 USB Serial/JTAG path with -EspTty /dev/serial/by-id/..."
+        }
+        if ($RemoteDir -notmatch '^/[A-Za-z0-9_./-]+$') {
+            throw "The remote deployment directory must be an absolute Linux path."
+        }
+        Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage"
+        Build-LocalPru
+        Assert-BoardReachable
+        $bin = Join-Path $pb2RootWin "build\arm64-storage\pb2_node"
+        $pruElf = Join-Path $pb2RootWin "pru\build\pb2_pru1_ad7606.out"
+        $unit = Join-Path $pb2RootWin "config\pb2-storage.service"
+        $pru = Join-Path $PSScriptRoot "deploy\pb2-start-pru.sh"
+        $target = "${Pb2User}@${Pb2Host}"
+        & ssh $target "mkdir -p '$RemoteDir/storage-install'"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & scp $bin $unit $pru $pruElf "${target}:$RemoteDir/storage-install/"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $install = @'
+set -eu
+cd '$RemoteDir/storage-install'
+sudo install -D -m 0755 pb2_node /usr/local/bin/pb2_node.new
+sudo mv -f /usr/local/bin/pb2_node.new /usr/local/bin/pb2_node
+sudo install -D -m 0644 pb2_pru1_ad7606.out /lib/firmware/pb2_pru1_ad7606_v4.out
+sed -i 's/\r$//' pb2-start-pru.sh pb2-storage.service
+sudo install -D -m 0755 pb2-start-pru.sh /usr/local/libexec/pb2-start-pru
+sudo install -D -m 0644 pb2-storage.service /etc/systemd/system/pb2-storage.service
+sudo install -d /usr/lib/systemd/system-shutdown
+sudo ln -sfn /usr/local/bin/pb2_node /usr/lib/systemd/system-shutdown/pb2-storage
+if [ -f /etc/default/pb2-storage ]; then
+    sudo sed -i '/^PB2_ESP_TTY=/d' /etc/default/pb2-storage
+fi
+printf '%s\n' 'PB2_ESP_TTY=$EspTty' | sudo tee -a /etc/default/pb2-storage >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable pb2-storage.service
+sudo systemctl restart pb2-storage.service
+sudo systemctl is-active pb2-storage.service
+'@
+        $install = $install.Replace('$RemoteDir', $RemoteDir).Replace('$EspTty', $EspTty)
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($install.Replace("`r`n", "`n")))
+        & ssh -t $target "echo '$b64' | base64 -d | bash"
+        exit $LASTEXITCODE
     }
     "run" {
         Assert-BoardReachable
@@ -291,16 +353,9 @@ echo "Compiled & staged /lib/firmware/overlays/pb2-a1-ad7606-uart2.dtbo (require
         exit 0
     }
     "test-virtual-pru" {
-        $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-        $cgt = Join-Path $repoRoot ".tools\ti-cgt-pru-2.3.3\ti-cgt-pru_2.3.3"
-        $clpru = Join-Path $cgt "bin\clpru.exe"
-        if (-not (Test-Path $clpru)) {
-            throw "TI PRU CGT not found at $clpru"
-        }
-        Push-Location $repoRoot
+        Build-LocalPru
+        Push-Location $repoRootWin
         try {
-            & $clpru -v3 -O2 --endian=little -I"$cgt/include" -IPocketBeagle2/pru/include --define=PB2_PRU_HOST_ADAPTER=0 PocketBeagle2/pru/acquisition/main_pru1.c PocketBeagle2/pru/acquisition/pru1_ad7606.c PocketBeagle2/pru/acquisition/pru1_ad7606_asm.asm -z -i"$cgt/lib" "-llibc.a" PocketBeagle2/pru/linker/AM62x_PRU1.cmd -o PocketBeagle2/pru/build/pb2_pru1_ad7606.out
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             python -m pytest tests/python/test_pru_ad7606_sim.py -v
             exit $LASTEXITCODE
         } finally {

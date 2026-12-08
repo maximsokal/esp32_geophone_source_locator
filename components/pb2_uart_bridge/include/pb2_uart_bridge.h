@@ -56,6 +56,17 @@ typedef void (*pb2_localization_rx_cb_t)(const pb2_localization_result_t *result
 esp_err_t pb2_uart_bridge_init(void);
 void pb2_uart_bridge_deinit(void);
 esp_err_t pb2_uart_bridge_poll_once(void);
+esp_err_t pb2_uart_bridge_rpc(uint8_t request_type, uint8_t response_type,
+                             const uint8_t *request, uint16_t req_len,
+                             uint8_t *response, uint16_t resp_cap,
+                             uint16_t *resp_len, uint32_t timeout_ms);
+esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t response_type,
+                                           const uint8_t *request, uint16_t req_len,
+                                           uint8_t *response, uint16_t resp_cap,
+                                           uint16_t *resp_len, uint32_t timeout_ms,
+                                           uint32_t generation);
+uint32_t pb2_uart_bridge_rpc_generation(void);
+void pb2_uart_bridge_service_rpc(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
 void pb2_uart_bridge_clear_reconnect_flag(void);

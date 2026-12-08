@@ -73,7 +73,8 @@ public:
                            AdcWiringProfile profile,
                            std::uint32_t iep_clock_hz = 200000000U,
                            std::uint32_t session_epoch = 1U,
-                           std::uint32_t timeout_ms = 1000U);
+                           std::uint32_t timeout_ms = 1000U,
+                           std::uint32_t pru_clock_hz = 200000000U);
 
     /// Send STOP and wait for DRAINING -> STOPPED.
     bool stop_acquisition(std::uint32_t timeout_ms = 1000U);

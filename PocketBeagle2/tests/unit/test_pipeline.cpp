@@ -68,7 +68,7 @@ void test_pru_file_dump_pipeline_and_signal_stop() {
     auto shm = std::make_unique<pb2_pru_shared_t>();
     std::memset(shm.get(), 0, sizeof(pb2_pru_shared_t));
     shm->magic = PB2_PRU_RING_MAGIC;
-    shm->version = PB2_PRU_RING_VERSION;
+    shm->version = PB2_PRU_SNAPSHOT_VERSION;
     shm->channel_count = PB2_PRU_CHANNEL_COUNT;
     shm->profile = PB2_PRU_PROFILE_DUAL_DOUT;
     shm->sample_rate_hz = 100000U;
@@ -93,7 +93,7 @@ void test_pru_file_dump_pipeline_and_signal_stop() {
 
     std::FILE* fp = std::fopen(pru_dump, "wb");
     P_CHECK(fp != nullptr);
-    P_CHECK(std::fwrite(shm.get(), sizeof(pb2_pru_shared_t), 1, fp) == 1);
+    P_CHECK(std::fwrite(shm.get(), offsetof(pb2_pru_shared_t, pru_clock_hz), 1, fp) == 1);
     std::fclose(fp);
 
     pb2::runtime::PipelineConfig cfg{};

@@ -1,4 +1,5 @@
 #include "pb2_protocol.h"
+#include "pb2_storage_wire.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -161,11 +162,23 @@ static void test_preview_block_and_errors(void) {
     TEST_CHECK(!pb2_msg_type_is_phase2_supported(PB2_MSG_DSP_RESULT));
 }
 
+static void test_storage_reply_correlation(void) {
+    uint8_t reply[PB2_FS_HEADER_BYTES] = {0x12, 0x34, 0x56, 0x78};
+    TEST_CHECK(pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, reply, sizeof(reply), 0x78563412U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, reply, sizeof(reply), 0x78563413U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, reply, sizeof(reply) - 1U, 0x78563412U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_RECORD_RESULT, reply, sizeof(reply), 0x78563412U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, NULL, sizeof(reply), 0x78563412U));
+    pb2_storage_put_u64(reply + 12, UINT64_C(0x123456789abcdef));
+    TEST_CHECK(pb2_storage_get_u64(reply + 12) == UINT64_C(0x123456789abcdef));
+}
+
 int main(void) {
     test_crc32c_standard_vector();
     test_cobs_roundtrip_and_errors();
     test_golden_hello_wire_vector();
     test_preview_block_and_errors();
+    test_storage_reply_correlation();
     printf("pb2_protocol_test: PASS\n");
     return 0;
 }

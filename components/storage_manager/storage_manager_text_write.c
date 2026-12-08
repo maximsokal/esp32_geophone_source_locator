@@ -7,6 +7,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 #include "esp_log.h"
 #include "esp_timer.h"
 
@@ -76,7 +79,11 @@ static esp_err_t storage_manager_write_temp_file(
         const int fsync_result =
             fsync_attempted
                 ? fsync(descriptor)
+#if CONFIG_PB2_REMOTE_STORAGE
+                : -1;
+#else
                 : 0;
+#endif
         ESP_LOGI(
             TAG,
             "IO_TIMING: temp-fsync path=%s result=%d elapsed=%lld us",
@@ -84,7 +91,7 @@ static esp_err_t storage_manager_write_temp_file(
             fsync_result,
             (long long)(esp_timer_get_time() - fsync_started_us)
         );
-        if (fsync_attempted && fsync_result != 0) {
+        if (fsync_result != 0) {
             write_ok = false;
         }
     }
@@ -196,6 +203,15 @@ esp_err_t storage_manager_atomic_write_text(
         goto done;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    /* Linux replaces the entry atomically and syncs the parent directory on
+     * the PB2. Keep the previous entry visible until the synced temp is ready. */
+    if (rename(paths->temp_path, path) != 0) {
+        ESP_LOGE(TAG, "Failed to replace file %s, errno=%d", path, errno);
+        remove(paths->temp_path);
+        err = ESP_FAIL;
+    }
+#else
     struct stat info;
 
     bool had_original =
@@ -298,6 +314,7 @@ esp_err_t storage_manager_atomic_write_text(
             }
         }
     }
+#endif
 
 done:
     storage_manager_operation_end();

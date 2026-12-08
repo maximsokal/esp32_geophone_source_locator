@@ -1,4 +1,5 @@
 #include "app_shutdown.h"
+#include "app_startup.h"
 #include "app_shutdown_drain.h"
 #include "app_stop_timeout_config.h"
 #include "app_keypad_config.h"
@@ -78,6 +79,7 @@ static void app_shutdown_stop_storage(void)
         );
     }
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     err =
         sd_card_unmount();
 
@@ -93,6 +95,7 @@ static void app_shutdown_stop_storage(void)
             "SD card unmounted"
         );
     }
+#endif
 }
 
 
@@ -190,7 +193,12 @@ static void app_shutdown_execute_power_off(power_shutdown_reason_t reason)
 #if CONFIG_PB2_UART_BRIDGE_ENABLE
     const bool critical_battery = (reason == POWER_SHUTDOWN_REASON_LOW_BATTERY);
     pb2_shutdown_decision_t decision;
-    (void)pb2_uart_bridge_request_shutdown_via_task(2000U, &decision);
+#if CONFIG_PB2_REMOTE_STORAGE
+    const uint32_t pb2_timeout_ms = critical_battery ? 2000U : 120000U;
+#else
+    const uint32_t pb2_timeout_ms = 2000U;
+#endif
+    (void)pb2_uart_bridge_request_shutdown_via_task(pb2_timeout_ms, &decision);
     allow_power_cut = decision.allow_power_cut;
     if (!allow_power_cut && critical_battery) {
         ESP_LOGE(
@@ -374,6 +382,7 @@ void app_shutdown_wait_and_run(void)
     ui_shutdown();
 #endif
 
+    app_startup_stop_remote_storage();
     storage_service_shutdown();
 
     object_service_shutdown();

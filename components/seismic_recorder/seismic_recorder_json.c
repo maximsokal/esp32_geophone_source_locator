@@ -8,6 +8,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_remote_fs.h"
+#endif
+
 #include "cJSON.h"
 #include "cjson_alloc_guard.h"
 #include "json_number.h"
@@ -215,6 +222,15 @@ static bool seismic_recorder_json_samples_consistent(
      * 2026-11-15 18:04, the calculation of a 4 kHz recording.
      */
     if (storage_manager_operation_begin() != ESP_OK) return false;
+    seismic_recorder_binary_header_t header;
+    uint64_t actual_size;
+#if CONFIG_PB2_REMOTE_STORAGE
+    const bool readable =
+        pb2_remote_fs_file_size(samples_path, &actual_size) == 0 &&
+        pb2_remote_fs_read_at(samples_path, 0, &header, sizeof(header)) == (ssize_t)sizeof(header);
+    storage_manager_operation_end();
+    if (!readable) return false;
+#else
     FILE *file = fopen(samples_path, "rb");
     if (file == NULL) {
         storage_manager_operation_end();
@@ -222,7 +238,6 @@ static bool seismic_recorder_json_samples_consistent(
     }
 
     struct stat info;
-    seismic_recorder_binary_header_t header;
     const bool readable =
         stat(samples_path, &info) == 0 &&
         info.st_size >= 0 &&
@@ -230,6 +245,8 @@ static bool seismic_recorder_json_samples_consistent(
     const int close_result = fclose(file);
     storage_manager_operation_end();
     if (!readable || close_result != 0) return false;
+    actual_size = (uint64_t)info.st_size;
+#endif
 
     const uint32_t expected_frame_size =
         format_version == SEISMIC_RECORDER_BINARY_VERSION_V1
@@ -267,7 +284,6 @@ static bool seismic_recorder_json_samples_consistent(
     if (samples_written > (UINT64_MAX - minimum_size) / record_size) return false;
 
     const uint64_t required_size = minimum_size + samples_written * record_size;
-    const uint64_t actual_size = (uint64_t)info.st_size;
     if (actual_size < required_size) return false;
     return format_version != SEISMIC_RECORDER_BINARY_VERSION_V1 ||
         (actual_size - base_size) % record_size == 0U;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -55,6 +56,7 @@ bool write_all(int fd, const std::uint8_t* buf, std::size_t len) {
     std::size_t off = 0;
     while (off < len) {
         const ssize_t n = ::write(fd, buf + off, len - off);
+        if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
             return false;
         }
@@ -78,7 +80,7 @@ GeoseisV2Writer::~GeoseisV2Writer() {
     close();
 }
 
-bool GeoseisV2Writer::check_free_space() const {
+bool GeoseisV2Writer::check_free_space(std::size_t bytes) const {
     if (cfg_.min_free_bytes == 0) {
         return true;
     }
@@ -86,11 +88,11 @@ bool GeoseisV2Writer::check_free_space() const {
     const std::string dir = (slash == std::string::npos) ? "." : cfg_.base_path.substr(0, slash);
     struct statvfs vfs {};
     if (::statvfs(dir.empty() ? "." : dir.c_str(), &vfs) != 0) {
-        return true; /* If statvfs unavailable, don't spuriously fail */
+        return !cfg_.durable_recording;
     }
     const std::uint64_t avail = static_cast<std::uint64_t>(vfs.f_bavail) *
                                 static_cast<std::uint64_t>(vfs.f_frsize);
-    return avail >= cfg_.min_free_bytes;
+    return avail >= cfg_.min_free_bytes && avail - cfg_.min_free_bytes >= bytes;
 }
 
 bool GeoseisV2Writer::open(const GeoseisWriterConfig& cfg) {
@@ -101,13 +103,17 @@ bool GeoseisV2Writer::open(const GeoseisWriterConfig& cfg) {
     cfg_ = cfg;
     chunk_index_ = 0;
     total_frames_written_ = 0;
+    committed_frames_ = 0;
     total_bytes_written_ = 0;
     gap_count_ = 0;
+    gap_samples_ = 0;
+    last_sync_ = std::chrono::steady_clock::now();
     has_expected_index_ = false;
     expected_next_index_ = 0;
     staging_.clear();
     staging_.reserve(kGeoseisV2BlockMaxFrames);
     staging_gap_before_ = false;
+    block_write_failed_ = false;
     write_latencies_us_.clear();
     latency_write_cursor_ = 0U;
 
@@ -128,7 +134,9 @@ bool GeoseisV2Writer::open_next_chunk() {
     }
 
     current_path_ = format_chunk_path(cfg_.base_path, chunk_index_, cfg_.enable_chunking);
-    const int open_flags = O_WRONLY | O_CREAT | (cfg_.allow_overwrite ? O_TRUNC : O_EXCL);
+    const int open_flags = O_WRONLY | O_CREAT | O_CLOEXEC |
+                           (cfg_.durable_recording ? O_NOFOLLOW : 0) |
+                           (cfg_.allow_overwrite ? O_TRUNC : O_EXCL);
     fd_ = ::open(current_path_.c_str(), open_flags, 0644);
     if (fd_ < 0) {
         return false;
@@ -160,6 +168,18 @@ bool GeoseisV2Writer::open_next_chunk() {
         fd_ = -1;
         return false;
     }
+    if (cfg_.durable_recording) {
+        const auto slash = current_path_.rfind('/');
+        const std::string parent = slash == std::string::npos ? "." : current_path_.substr(0, slash + 1U);
+        const int dir_fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        const bool synced = dir_fd >= 0 && ::fsync(fd_) == 0 && ::fsync(dir_fd) == 0;
+        if (dir_fd >= 0) ::close(dir_fd);
+        if (!synced) {
+            ::close(fd_);
+            fd_ = -1;
+            return false;
+        }
+    }
 
     chunk_bytes_ = sizeof(hdr);
     total_bytes_written_ += sizeof(hdr);
@@ -167,6 +187,7 @@ bool GeoseisV2Writer::open_next_chunk() {
 }
 
 bool GeoseisV2Writer::flush_staging_block() {
+    if (block_write_failed_) return false;
     if (staging_.empty()) {
         return true;
     }
@@ -175,6 +196,9 @@ bool GeoseisV2Writer::flush_staging_block() {
     }
 
     const std::size_t block_bytes = kGeoseisV2BlockHeaderBytes + staging_.size() * 8U;
+    if (cfg_.durable_recording && !check_free_space(block_bytes)) {
+        return false;
+    }
     if (cfg_.enable_chunking && cfg_.max_chunk_bytes > 0 &&
         (chunk_bytes_ + block_bytes > cfg_.max_chunk_bytes)) {
         ++chunk_index_;
@@ -202,6 +226,7 @@ bool GeoseisV2Writer::flush_staging_block() {
     const auto dt = std::chrono::duration<double, std::micro>(
         std::chrono::steady_clock::now() - t0).count();
     if (!ok) {
+        block_write_failed_ = true;
         return false;
     }
 
@@ -216,6 +241,13 @@ bool GeoseisV2Writer::flush_staging_block() {
     total_frames_written_ += staging_.size();
     staging_.clear();
     staging_gap_before_ = false;
+    if (cfg_.durable_recording &&
+        (total_frames_written_ - committed_frames_ >= cfg_.sample_rate_hz ||
+         std::chrono::steady_clock::now() - last_sync_ >= std::chrono::seconds(1))) {
+        if (::fsync(fd_) != 0) return false;
+        committed_frames_ = total_frames_written_;
+        last_sync_ = std::chrono::steady_clock::now();
+    }
     return true;
 }
 
@@ -229,6 +261,7 @@ bool GeoseisV2Writer::write_frames(const pb2::acquisition::SampleFrame* frames, 
         const bool gap = has_expected_index_ && (f.source_sample_index != expected_next_index_);
         if (gap) {
             ++gap_count_;
+            if (f.source_sample_index > expected_next_index_) gap_samples_ += f.source_sample_index - expected_next_index_;
             if (!staging_.empty() && !flush_staging_block()) {
                 return false;
             }
@@ -253,7 +286,8 @@ bool GeoseisV2Writer::flush() {
         return false;
     }
     if (fd_ >= 0) {
-        return ::fsync(fd_) == 0;
+        if (::fsync(fd_) != 0) return false;
+        committed_frames_ = total_frames_written_;
     }
     return true;
 }
@@ -287,7 +321,7 @@ WriteLatencyStats GeoseisV2Writer::compute_latency_stats() const {
 
 GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool truncate_torn_tail) {
     GeoseisRecoveryReport rep{};
-    const int fd = ::open(path.c_str(), O_RDWR);
+    const int fd = ::open(path.c_str(), O_NOFOLLOW | O_CLOEXEC | (truncate_torn_tail ? O_RDWR : O_RDONLY));
     if (fd < 0) {
         return rep;
     }
@@ -319,6 +353,7 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
     rep.sample_rate_hz = get_u32_le(hdr + 12);
 
     std::uint64_t off = kHeaderTotal;
+    std::uint64_t next_source_index = 0;
     while (off + kGeoseisV2BlockHeaderBytes <= file_size) {
         std::uint8_t bhdr[kGeoseisV2BlockHeaderBytes]{};
         if (::pread(fd, bhdr, sizeof(bhdr), static_cast<off_t>(off)) !=
@@ -334,6 +369,13 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
         if (off + block_len > file_size) {
             break;
         }
+        const std::uint64_t first_source_index = get_u32_le(bhdr) |
+            (static_cast<std::uint64_t>(get_u32_le(bhdr + 4)) << 32U);
+        if (first_source_index > UINT64_MAX - fc) break;
+        if (rep.valid_blocks != 0U && first_source_index > next_source_index) {
+            rep.gap_samples += first_source_index - next_source_index;
+        }
+        next_source_index = first_source_index + fc;
         off += block_len;
         ++rep.valid_blocks;
         rep.valid_frames += fc;

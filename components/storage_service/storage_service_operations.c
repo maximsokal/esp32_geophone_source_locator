@@ -38,8 +38,8 @@ bool storage_service_process_info(
     );
 
     /*
-     * sd_card_get_info() accesses FATFS directly, so keep it
-     * inside the same operation guard used by object storage.
+     * Keep card information inside the same operation guard used by object
+     * storage and report it only once the application layout is available.
      */
     event->result =
         storage_manager_operation_begin();

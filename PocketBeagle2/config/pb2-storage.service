@@ -1,0 +1,23 @@
+[Unit]
+Description=PocketBeagle 2 locator storage and acquisition
+Wants=sys-kernel-debug.mount
+After=local-fs.target sys-kernel-debug.mount
+
+[Service]
+Type=simple
+Environment=PB2_RATE=500
+EnvironmentFile=/etc/default/pb2-storage
+ExecStartPre=-/usr/local/libexec/pb2-start-pru
+ExecStart=/usr/local/bin/pb2_node --mode service --storage-root /var/lib/geolocator --uart ${PB2_ESP_TTY} --rate ${PB2_RATE}
+StateDirectory=geolocator
+StateDirectoryMode=0750
+RuntimeDirectory=pb2-storage
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

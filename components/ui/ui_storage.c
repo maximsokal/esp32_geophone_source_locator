@@ -107,14 +107,13 @@ void ui_render_storage_locked(void)
             UI_STORAGE_COLOR_ACCENT
         );
 
-        ui_utf8_format(
-            text,
-            sizeof(text),
-            ui_tr(UI_I18N_KEY_STORAGE_SPACE),
-            free_gb,
-            (double)context->storage_info.speed_khz /
-                1000.0
-        );
+        const bool has_spi_speed = context->storage_info.speed_khz != 0;
+        if (has_spi_speed) {
+            ui_utf8_format(text, sizeof(text), ui_tr(UI_I18N_KEY_STORAGE_SPACE),
+                           free_gb, (double)context->storage_info.speed_khz / 1000.0);
+        } else {
+            ui_utf8_format(text, sizeof(text), ui_tr(UI_I18N_KEY_STORAGE_USB_SPACE), free_gb);
+        }
 
         ui_storage_label(
             card,
@@ -125,14 +124,9 @@ void ui_render_storage_locked(void)
             UI_STORAGE_COLOR_TEXT
         );
 
-        ui_storage_label(
-            card,
-            10,
-            56,
-            280,
-            ui_tr(UI_I18N_KEY_STORAGE_RUNTIME_LIMIT),
-            UI_STORAGE_COLOR_MUTED
-        );
+        if (has_spi_speed) {
+            ui_storage_label(card, 10, 56, 280, ui_tr(UI_I18N_KEY_STORAGE_RUNTIME_LIMIT), UI_STORAGE_COLOR_MUTED);
+        }
     } else {
         ui_storage_label(
             card,
@@ -219,6 +213,9 @@ void ui_storage_service_event(
             break;
 
         case STORAGE_SERVICE_EVENT_INFO_FAILED:
+            if (context->storage_info.speed_khz == 0) {
+                context->storage_info_valid = false;
+            }
             ui_set_notice_locked(
                 ui_tr(UI_I18N_KEY_STORAGE_INFO_FAILED)
             );

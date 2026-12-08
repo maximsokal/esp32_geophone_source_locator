@@ -55,9 +55,10 @@ class Ad7606DeviceModel(DeviceModel):
         t6_guard_ns: int = 25,
         t_quiet_min_ns: int = 50,
         sclk_max_hz: int = 12_500_000,
-        sclk_low_min_ns: int = 15,
-        sclk_high_min_ns: int = 15,
-        t18_cs_setup_ns: int = 15,
+        sclk_low_min_ns: int = 32,
+        sclk_high_min_ns: int = 32,
+        t18_cs_setup_ns: int = 35,
+        t19_data_valid_ns: int = 32,
         expected_sclk_edges: int | None = None,
         stuck_busy_high: bool = False,
         stuck_busy_low: bool = False,
@@ -71,12 +72,14 @@ class Ad7606DeviceModel(DeviceModel):
         self.t_reset_min_cycles = max(1, (t_reset_min_ns * core_clock_hz) // 1_000_000_000)
         self.t7_reset_convst_cycles = max(1, (t7_reset_convst_ns * core_clock_hz) // 1_000_000_000)
         self.t2_convst_low_min_cycles = max(1, (t2_convst_low_min_ns * core_clock_hz) // 1_000_000_000)
-        self.t6_guard_cycles = max(1, (t6_guard_ns * core_clock_hz) // 1_000_000_000)
+        self.t6_guard_cycles = max(1, (t6_guard_ns * core_clock_hz + 999_999_999) // 1_000_000_000)
         self.t_quiet_min_cycles = max(1, (t_quiet_min_ns * core_clock_hz) // 1_000_000_000)
         self.sclk_min_period_cycles = max(1, core_clock_hz // sclk_max_hz)
-        self.sclk_low_min_cycles = max(1, (sclk_low_min_ns * core_clock_hz) // 1_000_000_000)
-        self.sclk_high_min_cycles = max(1, (sclk_high_min_ns * core_clock_hz) // 1_000_000_000)
-        self.t18_cs_setup_cycles = max(1, (t18_cs_setup_ns * core_clock_hz) // 1_000_000_000)
+        self.sclk_low_min_cycles = max(1, (sclk_low_min_ns * core_clock_hz + 999_999_999) // 1_000_000_000)
+        self.sclk_high_min_cycles = max(1, (sclk_high_min_ns * core_clock_hz + 999_999_999) // 1_000_000_000)
+        self.t18_cs_setup_cycles = max(1, (t18_cs_setup_ns * core_clock_hz + 999_999_999) // 1_000_000_000)
+        # Device ticks publish GPIO for the next PRU instruction.
+        self.t19_data_valid_cycles = max(1, (t19_data_valid_ns * core_clock_hz) // 1_000_000_000)
         self.expected_sclk_edges = expected_sclk_edges
         self.stuck_busy_high = stuck_busy_high
         self.stuck_busy_low = stuck_busy_low
@@ -111,6 +114,7 @@ class Ad7606DeviceModel(DeviceModel):
         self.pending_regs: list[int] = [0] * 8
         self.shift_a = 0
         self.shift_b = 0
+        self.shift_at: int | None = None
         self.sclk_edges_in_cs = 0
 
         self.convst_cycles: list[int] = []
@@ -132,6 +136,7 @@ class Ad7606DeviceModel(DeviceModel):
         self.shift_a = a
         self.shift_b = b
         self.sclk_edges_in_cs = 0
+        self.shift_at = None
 
     def tick(self, cycle: int, bus: int) -> tuple[int, int]:
         convst = (bus >> PIN_CONVST) & 1
@@ -230,6 +235,10 @@ class Ad7606DeviceModel(DeviceModel):
             self._events.append({"cycle": cycle, "kind": "cs_frame", "sclk_count": self.sclk_edges_in_cs})
 
         if cs_n == 0:
+            if self.shift_at is not None and cycle >= self.shift_at:
+                self.shift_a = (self.shift_a << 1) & ((1 << 64) - 1)
+                self.shift_b = (self.shift_b << 1) & ((1 << 64) - 1)
+                self.shift_at = None
             if sclk == 0 and self.prev_sclk == 1:
                 if self.sclk_edges_in_cs == 0 and (cycle - self.cs_fall_cycle) < self.t18_cs_setup_cycles:
                     self._faults.append(
@@ -258,9 +267,7 @@ class Ad7606DeviceModel(DeviceModel):
                 self.last_sclk_period_rise = cycle
                 self.sclk_rise_cycle = cycle
 
-                if self.sclk_edges_in_cs > 0:
-                    self.shift_a = (self.shift_a << 1) & ((1 << 64) - 1)
-                    self.shift_b = (self.shift_b << 1) & ((1 << 64) - 1)
+                self.shift_at = cycle + self.t19_data_valid_cycles
                 self.sclk_edges_in_cs += 1
 
         self.prev_convst = convst
@@ -268,8 +275,9 @@ class Ad7606DeviceModel(DeviceModel):
         self.prev_cs_n = cs_n
         self.prev_sclk = sclk
 
-        douta = (self.shift_a >> 63) & 1 if cs_n == 0 else 0
-        doutb = (self.shift_b >> 63) & 1 if cs_n == 0 else 0
+        driving = cs_n == 0 and cycle - self.cs_fall_cycle >= self.t18_cs_setup_cycles
+        douta = (self.shift_a >> 63) & 1 if driving else 0
+        doutb = (self.shift_b >> 63) & 1 if driving else 0
 
         mask = (1 << PIN_BUSY) | (1 << PIN_DOUTA) | (1 << PIN_DOUTB)
         vals = (self.busy << PIN_BUSY) | (douta << PIN_DOUTA) | (doutb << PIN_DOUTB)

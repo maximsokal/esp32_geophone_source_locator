@@ -60,6 +60,13 @@ static BaseType_t seismic_recorder_task_create(
 #include "sdkconfig.h"
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_storage_wire.h"
+#include "pb2_uart_bridge.h"
+#define PB2_RECORD_RPC_TIMEOUT_MS 1200U
+#define PB2_RECORD_POLL_MS 400U
+#endif
+
 #ifndef CONFIG_SEISMIC_RECORDER_PSRAM_CACHE_KB
 #define CONFIG_SEISMIC_RECORDER_PSRAM_CACHE_KB 1024
 #endif
@@ -90,6 +97,10 @@ static const char *TAG = "SEISMIC_RECORDER";
 static SemaphoreHandle_t s_mutex = NULL;
 static EventGroupHandle_t s_events = NULL;
 static TaskHandle_t s_task = NULL;
+
+#if CONFIG_PB2_REMOTE_STORAGE
+static SemaphoreHandle_t s_remote_record_mutex;
+#endif
 
 static FILE *s_samples_file = NULL;
 static object_store_profile_t s_profile;
@@ -397,9 +408,11 @@ static void seismic_recorder_copy_snapshot_locked(
 )
 {
     *snapshot = s_snapshot;
+#if !CONFIG_PB2_REMOTE_STORAGE
     if (s_snapshot.running) {
         snapshot->recording_ms = seismic_recorder_elapsed_ms_locked();
     }
+#endif
 }
 
 
@@ -747,11 +760,194 @@ static esp_err_t seismic_recorder_flush_one_dirty_chunk(
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+typedef struct {
+    uint32_t status;
+    pb2_record_state_t state;
+    uint32_t rate;
+    uint64_t frames;
+    uint32_t dropped;
+    char object_id[SEISMIC_RECORDER_OBJECT_ID_SIZE];
+    char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
+} pb2_record_result_t;
+
+static esp_err_t pb2_record_command(uint8_t command,
+                                   const seismic_recorder_snapshot_t *target,
+                                   pb2_record_result_t *result)
+{
+    uint8_t request[PB2_RECORD_START_BYTES + SEISMIC_RECORDER_PATH_SIZE] = {0};
+    uint16_t size = 0;
+    if (target != NULL) {
+        char path[SEISMIC_RECORDER_PATH_SIZE];
+        const esp_err_t err = seismic_recorder_fs_build_session_path(
+            target->object_id, target->session_id, path, sizeof(path));
+        if (err != ESP_OK) return err;
+        const char *wire_path = path + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U;
+        const size_t path_size = strlen(wire_path) + 1U;
+        /* Zero settings let PocketBeagle use its configured acquisition hardware. */
+        size = command == PB2_MSG_START_ACQUISITION ? PB2_RECORD_START_BYTES : 0U;
+        memcpy(request + size, wire_path, path_size);
+        size += path_size;
+    }
+
+    uint8_t reply[PB2_RECORD_RESULT_BYTES + SEISMIC_RECORDER_PATH_SIZE];
+    uint16_t reply_size = 0;
+    const esp_err_t err = pb2_uart_bridge_rpc(command, PB2_MSG_RECORD_RESULT,
+        request, size, reply, sizeof(reply), &reply_size, PB2_RECORD_RPC_TIMEOUT_MS);
+    if (err != ESP_OK) return err;
+
+    memset(result, 0, sizeof(*result));
+    result->status = pb2_storage_get_u32(reply + 4);
+    result->state = pb2_storage_get_u32(reply + 8);
+    result->rate = pb2_storage_get_u32(reply + 12);
+    result->frames = pb2_storage_get_u64(reply + 16);
+    result->dropped = pb2_storage_get_u32(reply + 24);
+    if (result->status != PB2_FS_OK || result->state == PB2_RECORD_IDLE) return ESP_OK;
+
+    const char *path = (const char *)reply + PB2_RECORD_RESULT_BYTES;
+    const size_t path_size = reply_size - PB2_RECORD_RESULT_BYTES;
+    if (path_size == 0U || memchr(path, '\0', path_size) != path + path_size - 1U ||
+        result->state > PB2_RECORD_INTERRUPTED || result->rate == 0U ||
+        sscanf(path, "/geolocator/objects/%15[^/]/sessions/%15[^/]",
+               result->object_id, result->session_id) != 2) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    char canonical[SEISMIC_RECORDER_PATH_SIZE];
+    if (seismic_recorder_fs_build_session_path(result->object_id, result->session_id,
+            canonical, sizeof(canonical)) != ESP_OK ||
+        strcmp(canonical + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U, path) != 0 ||
+        (target != NULL && (strcmp(target->object_id, result->object_id) != 0 ||
+                            strcmp(target->session_id, result->session_id) != 0))) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t pb2_record_status(uint32_t status)
+{
+    switch (status) {
+        case PB2_FS_OK: return ESP_OK;
+        case PB2_FS_NOENT: return ESP_ERR_NOT_FOUND;
+        case PB2_FS_NOSPC: return ESP_ERR_NO_MEM;
+        case PB2_FS_BUSY: return ESP_ERR_INVALID_STATE;
+        case PB2_FS_INVAL: return ESP_ERR_INVALID_ARG;
+        default: return ESP_FAIL;
+    }
+}
+
+/* The remote command mutex serializes START resolution, polling and reattachment.
+ * No recorder snapshot or storage lock is held across a USB round trip. */
+esp_err_t pb2_remote_record_recover_state(bool *active)
+{
+    if (active == NULL) return ESP_ERR_INVALID_ARG;
+    if (s_remote_record_mutex == NULL) return ESP_ERR_INVALID_STATE;
+    xSemaphoreTake(s_remote_record_mutex, portMAX_DELAY);
+    seismic_recorder_snapshot_t previous;
+    seismic_recorder_lock();
+    previous = s_snapshot;
+    const bool starting = s_starting;
+    const bool stopping = s_stop_requested;
+    seismic_recorder_unlock();
+    *active = previous.running || starting;
+    if (starting) {
+        xSemaphoreGive(s_remote_record_mutex);
+        return ESP_OK;
+    }
+
+    pb2_record_result_t result;
+    const seismic_recorder_snapshot_t *target = previous.running ? &previous : NULL;
+    esp_err_t err = pb2_record_command(stopping ? PB2_MSG_STOP_ACQUISITION : PB2_MSG_RECORD_QUERY,
+                                      target, &result);
+    if (err == ESP_OK && result.status == PB2_FS_NOENT && previous.remote_start_pending && !stopping) {
+        err = pb2_record_command(PB2_MSG_START_ACQUISITION, target, &result);
+    }
+    if (err != ESP_OK) {
+        xSemaphoreGive(s_remote_record_mutex);
+        return err;
+    }
+    err = pb2_record_status(result.status);
+    const bool running = err == ESP_OK && result.state == PB2_RECORD_ACTIVE;
+    if (!previous.running && !running) {
+        xSemaphoreGive(s_remote_record_mutex);
+        return err;
+    }
+    /* An operation in flight on PB2 or a temporary storage fault can recover. */
+    if (err != ESP_OK && result.status != PB2_FS_NOENT &&
+        (!previous.remote_start_pending || result.status == PB2_FS_BUSY)) {
+        xSemaphoreGive(s_remote_record_mutex);
+        return err;
+    }
+    if (running && !previous.running) {
+        err = seismic_recorder_lifetime_restore(result.object_id);
+        if (err != ESP_OK) {
+            *active = true;
+            xSemaphoreGive(s_remote_record_mutex);
+            return err;
+        }
+    }
+    if (!running) {
+        if (err == ESP_OK && result.state != PB2_RECORD_COMPLETED) err = ESP_FAIL;
+        const esp_err_t release_err = seismic_recorder_lifetime_release();
+        if (err == ESP_OK) err = release_err;
+    }
+
+    seismic_recorder_lock();
+    if (result.status == PB2_FS_OK && result.state != PB2_RECORD_IDLE) {
+        memcpy(s_snapshot.object_id, result.object_id, sizeof(s_snapshot.object_id));
+        memcpy(s_snapshot.session_id, result.session_id, sizeof(s_snapshot.session_id));
+        memcpy(s_snapshot.source_name, "AD7606", sizeof("AD7606"));
+        s_snapshot.channel_count = SEISMIC_CHANNEL_COUNT;
+        s_snapshot.format_version = SEISMIC_RECORDER_BINARY_VERSION_V2;
+        s_snapshot.sample_rate_hz = result.rate;
+        s_snapshot.samples_written = result.frames;
+        s_snapshot.dropped_frames = result.dropped;
+        s_snapshot.recording_ms = result.frames / result.rate * 1000U +
+                                  result.frames % result.rate * 1000U / result.rate;
+    }
+    s_snapshot.running = running;
+    s_snapshot.state = running ? (s_stop_requested ? SEISMIC_RECORDER_STOPPING : SEISMIC_RECORDER_RECORDING)
+                               : (err == ESP_OK ? SEISMIC_RECORDER_IDLE : SEISMIC_RECORDER_ERROR);
+    s_snapshot.last_error = err;
+    s_snapshot.remote_start_pending = false;
+    if (running) {
+        xEventGroupClearBits(s_events, SEISMIC_RECORDER_EVENT_STOPPED);
+    } else {
+        s_snapshot.stop_stage = err == ESP_OK ? SEISMIC_RECORDER_STOP_STAGE_COMPLETE :
+                                                SEISMIC_RECORDER_STOP_STAGE_ERROR;
+        s_snapshot.stop_stage_error = err;
+        s_stop_requested = false;
+        xEventGroupSetBits(s_events, SEISMIC_RECORDER_EVENT_STOPPED);
+    }
+    seismic_recorder_unlock();
+    *active = running;
+    xSemaphoreGive(s_remote_record_mutex);
+    return err;
+}
+#else
+esp_err_t pb2_remote_record_recover_state(bool *active)
+{
+    if (active == NULL) return ESP_ERR_INVALID_ARG;
+    *active = false;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+#endif
+
 static void seismic_recorder_task(void *argument)
 {
     (void)argument;
 
     for (;;) {
+#if CONFIG_PB2_REMOTE_STORAGE
+        seismic_recorder_lock();
+        const bool poll_remote = s_snapshot.running;
+        seismic_recorder_unlock();
+        if (poll_remote) {
+            bool active;
+            (void)pb2_remote_record_recover_state(&active);
+        }
+        vTaskDelay(pdMS_TO_TICKS(PB2_RECORD_POLL_MS));
+        continue;
+#endif
         FILE *file = NULL;
         uint64_t persisted_cursor = 0U;
         uint64_t ingest_cursor = 0U;
@@ -1110,6 +1306,7 @@ esp_err_t seismic_recorder_init(void)
         return ESP_OK;
     }
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     s_batch = heap_caps_malloc(
         sizeof(*s_batch) * SEISMIC_RECORDER_BATCH_FRAMES,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT
@@ -1167,6 +1364,7 @@ esp_err_t seismic_recorder_init(void)
         s_cache_capacity = 0U;
         return err;
     }
+#endif
 
     if (!storage_manager_is_ready()) {
         heap_caps_free(s_cache_storage);
@@ -1195,6 +1393,16 @@ esp_err_t seismic_recorder_init(void)
         s_cache_capacity = 0U;
         return ESP_ERR_NO_MEM;
     }
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_remote_record_mutex = xSemaphoreCreateMutex();
+    if (s_remote_record_mutex == NULL) {
+        vEventGroupDelete(s_events);
+        vSemaphoreDelete(s_mutex);
+        s_events = NULL;
+        s_mutex = NULL;
+        return ESP_ERR_NO_MEM;
+    }
+#endif
 
     memset(&s_profile, 0, sizeof(s_profile));
     memset(&s_snapshot, 0, sizeof(s_snapshot));
@@ -1219,6 +1427,10 @@ esp_err_t seismic_recorder_init(void)
     );
 
     if (created != pdPASS) {
+#if CONFIG_PB2_REMOTE_STORAGE
+        vSemaphoreDelete(s_remote_record_mutex);
+        s_remote_record_mutex = NULL;
+#endif
         vEventGroupDelete(s_events);
         vSemaphoreDelete(s_mutex);
         s_events = NULL;
@@ -1632,6 +1844,16 @@ esp_err_t seismic_recorder_start(
         ESP_LOGE(TAG, "START rejected: acquisition snapshot failed err=%s", esp_err_to_name(err));
         return ESP_ERR_INVALID_STATE;
     }
+#if CONFIG_PB2_REMOTE_STORAGE
+    pb2_record_result_t remote;
+    err = pb2_record_command(PB2_MSG_RECORD_QUERY, NULL, &remote);
+    if (err != ESP_OK) return err;
+    if (remote.status != PB2_FS_OK) return pb2_record_status(remote.status);
+    if (remote.state == PB2_RECORD_ACTIVE) return ESP_ERR_INVALID_STATE;
+    if (remote.rate == 0U) return ESP_ERR_INVALID_RESPONSE;
+    acquisition.sample_rate_hz = remote.rate;
+    acquisition.source_name = "AD7606";
+#else
     err = seismic_recorder_start_validate_acquisition(&acquisition);
     if (err != ESP_OK) {
         if (!acquisition.running) {
@@ -1680,6 +1902,7 @@ esp_err_t seismic_recorder_start(
             acquisition.serial_pattern != NULL ? acquisition.serial_pattern : "UNKNOWN"
         );
     }
+#endif
 
     object_store_profile_t *profile = malloc(sizeof(*profile));
     if (profile == NULL) {
@@ -1705,9 +1928,11 @@ esp_err_t seismic_recorder_start(
         return err;
     }
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     participation.diagnostic.available = true;
     participation.diagnostic.source_suspicious = acquisition.serial_suspicious;
     participation.diagnostic.source_unhealthy = !acquisition.source_healthy;
+#endif
     participation.recording_gate.available = true;
     participation.recording_gate.gate_bypassed = recording_gate.bypassed;
     participation.recording_gate.assigned_remote_count =
@@ -1814,6 +2039,45 @@ esp_err_t seismic_recorder_start(
         ? s_prepare_search_volume(object_id, session_id, &search_volume)
         : ESP_FAIL;
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    xSemaphoreTake(s_remote_record_mutex, portMAX_DELAY);
+    err = pb2_record_command(PB2_MSG_START_ACQUISITION, &initial_snapshot, &remote);
+    const bool unconfirmed = err != ESP_OK;
+    if (!unconfirmed && remote.status != PB2_FS_OK) {
+        err = pb2_record_status(remote.status);
+        xSemaphoreGive(s_remote_record_mutex);
+        if (remote.state == PB2_RECORD_IDLE &&
+            (remote.status == PB2_FS_NOSPC || remote.status == PB2_FS_BUSY ||
+             remote.status == PB2_FS_INVAL)) {
+            seismic_recorder_discard_uncommitted_session(object_id, session_id, NULL);
+        }
+        seismic_recorder_set_start_error(err);
+        free(profile);
+        return err;
+    }
+    if (!unconfirmed && remote.state != PB2_RECORD_ACTIVE) {
+        xSemaphoreGive(s_remote_record_mutex);
+        seismic_recorder_set_start_error(ESP_FAIL);
+        free(profile);
+        return ESP_FAIL;
+    }
+    seismic_recorder_lock();
+    s_snapshot = initial_snapshot;
+    s_snapshot.remote_start_pending = unconfirmed;
+    if (!unconfirmed) s_snapshot.sample_rate_hz = remote.rate;
+    s_active_search_volume = search_volume;
+    s_active_search_volume_status = search_volume_status;
+    s_starting = false;
+    s_stop_requested = false;
+    xEventGroupClearBits(s_events, SEISMIC_RECORDER_EVENT_STOPPED);
+    seismic_recorder_unlock();
+    xSemaphoreGive(s_remote_record_mutex);
+    free(profile);
+    ESP_LOGI(TAG, "PocketBeagle session %s/%s %s", object_id, session_id,
+             unconfirmed ? "awaiting START confirmation" : "recording");
+    return ESP_OK;
+#endif
+
     /* Session setup may itself use SD. Capture the scheduler baseline directly
      * before the source cursor census so the cadence evidence is scoped to the
      * same recording boundary. Missing evidence never becomes a synthetic 0. */
@@ -1919,6 +2183,13 @@ esp_err_t seismic_recorder_stop(void)
         seismic_recorder_unlock();
         return ESP_OK;
     }
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_stop_requested = true;
+    s_snapshot.state = SEISMIC_RECORDER_STOPPING;
+    s_snapshot.stop_stage = SEISMIC_RECORDER_STOP_STAGE_DRAIN;
+    seismic_recorder_unlock();
+    return ESP_OK;
+#endif
     seismic_recorder_unlock();
 
     seismic_frame_t scratch;
@@ -2023,6 +2294,9 @@ esp_err_t seismic_recorder_wait_for_stop(void)
         pdMS_TO_TICKS(APP_STOP_TIMEOUT_RECORDING_MS)
     );
     if ((stopped_bits & SEISMIC_RECORDER_EVENT_STOPPED) == 0U) {
+#if CONFIG_PB2_REMOTE_STORAGE
+        return ESP_ERR_TIMEOUT;
+#endif
         seismic_recorder_record_stop_error(
             SEISMIC_RECORDER_STOP_STAGE_DRAIN,
             ESP_ERR_TIMEOUT,

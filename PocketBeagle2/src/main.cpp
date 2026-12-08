@@ -20,16 +20,20 @@ void handle_signal(int /*sig*/) {
 }
 
 void print_usage() {
-    std::cout << "Usage: pb2_node [--mode mock|diagnostics|pru-diag|acquire|record|playback|uart-endpoint]\n"
+    std::cout << "Usage: pb2_node [--mode mock|diagnostics|pru-diag|acquire|record|playback|uart-endpoint|service]\n"
               << "                [--doctor-info] [--mock-smoke] [--frames N] [--rate HZ]\n"
               << "                [--pru-file PATH] [--pru-live-file PATH] [--pru-uio DEV]\n"
               << "                [--pru-devmem HEX_ADDR] [--out BASE_PATH]\n"
-              << "                [--uart DEV] [--baud RATE] [--no-dsp]\n";
+              << "                [--uart DEV] [--baud RATE] [--no-dsp] [--storage-root PATH]\n";
 }
 
 } // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc == 2 && std::string(argv[0]).find("/system-shutdown/") != std::string::npos) {
+        if (std::string(argv[1]) != "poweroff") return 0;
+        return pb2_run_shutdown_hook() ? 0 : 1;
+    }
     std::signal(SIGINT, handle_signal);
     std::signal(SIGTERM, handle_signal);
 
@@ -45,6 +49,7 @@ int main(int argc, char* argv[]) {
     std::uint64_t pru_devmem = PB2_AM62X_PRU_SHARED_PHYS;
     std::string out_path;
     std::string uart_dev;
+    std::string storage_root;
     std::uint32_t baud = 115200U;
     bool enable_dsp = true;
 
@@ -73,6 +78,8 @@ int main(int argc, char* argv[]) {
             out_path = argv[++i];
         } else if (arg == "--uart" && i + 1 < argc) {
             uart_dev = argv[++i];
+        } else if (arg == "--storage-root" && i + 1 < argc) {
+            storage_root = argv[++i];
         } else if (arg == "--baud" && i + 1 < argc) {
             baud = static_cast<std::uint32_t>(std::strtoull(argv[++i], nullptr, 10));
         } else if (arg == "--no-dsp") {
@@ -141,6 +148,7 @@ int main(int argc, char* argv[]) {
         pcfg.uart_device = uart_dev;
         pcfg.uart_baud = baud;
         pcfg.enable_dsp = enable_dsp;
+        pcfg.storage_root = storage_root;
 
         if (!pru_live_file.empty()) {
             pcfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
@@ -148,7 +156,7 @@ int main(int argc, char* argv[]) {
         } else if (!pru_file.empty() || mode == "playback") {
             pcfg.source_kind = pb2::runtime::PipelineSourceKind::PruSnapshotFile;
             pcfg.pru_path = pru_file;
-        } else if (mode == "acquire" || mode == "pru-diag" || explicit_devmem ||
+        } else if (mode == "service" || mode == "acquire" || mode == "pru-diag" || explicit_devmem ||
                    (mode == "record" && !out_path.empty())) {
             pcfg.source_kind = explicit_devmem
                                    ? pb2::runtime::PipelineSourceKind::PruDevMem
@@ -160,6 +168,7 @@ int main(int argc, char* argv[]) {
         }
 
         pb2::runtime::RuntimePipeline pipeline(pcfg);
+        if (mode == "service") return pipeline.run_storage_service(g_stop_requested) ? 0 : 1;
         const auto report = pipeline.run(g_stop_requested);
         if (!report.ok) {
             std::cerr << "pipeline error: " << report.error_message << "\n";

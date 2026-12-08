@@ -14,10 +14,15 @@
 #endif
 
 #ifdef ESP_PLATFORM
+#include "sdkconfig.h"
 #include "app_task_config.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#endif
+
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_remote_fs.h"
 #endif
 
 
@@ -146,6 +151,12 @@ static esp_err_t seismic_recorder_reader_file_size(
         return err;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (pb2_remote_fs_file_size(path, file_size) != 0) {
+        err = seismic_recorder_reader_errno_to_error(errno);
+    }
+    storage_manager_operation_end();
+#else
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
         err = seismic_recorder_reader_errno_to_error(errno);
@@ -172,6 +183,7 @@ static esp_err_t seismic_recorder_reader_file_size(
     if (err == ESP_OK) {
         *file_size = (uint64_t)end;
     }
+#endif
     return err;
 }
 
@@ -194,15 +206,22 @@ static esp_err_t seismic_recorder_reader_read_at(
     ) {
         return ESP_ERR_INVALID_ARG;
     }
+#if !CONFIG_PB2_REMOTE_STORAGE
     if (offset_bytes > (uint64_t)LONG_MAX) {
         return ESP_ERR_INVALID_SIZE;
     }
+#endif
 
     esp_err_t err = storage_manager_operation_begin();
     if (err != ESP_OK) {
         return err;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    const ssize_t count = pb2_remote_fs_read_at(reader->path, offset_bytes, buffer, size_bytes);
+    if (count < 0) err = seismic_recorder_reader_errno_to_error(errno);
+    else if ((size_t)count != size_bytes) err = ESP_ERR_INVALID_RESPONSE;
+#else
     FILE *file = fopen(reader->path, "rb");
     if (file == NULL) {
         err = seismic_recorder_reader_errno_to_error(errno);
@@ -221,6 +240,7 @@ static esp_err_t seismic_recorder_reader_read_at(
     if (file != NULL && fclose(file) != 0 && err == ESP_OK) {
         err = ESP_FAIL;
     }
+#endif
 
     storage_manager_operation_end();
     return err;

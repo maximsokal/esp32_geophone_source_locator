@@ -7,6 +7,15 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "sdkconfig.h"
+
+#if CONFIG_PB2_REMOTE_STORAGE
+#include <stdatomic.h>
+#include "app_task_config.h"
+#include "esp_heap_caps.h"
+#include "pb2_remote_fs.h"
+#include "pb2_uart_bridge.h"
+#endif
 
 #include "adc_service.h"
 #include "app_events.h"
@@ -49,6 +58,9 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "freertos/idf_additions.h"
+#endif
 
 #define APP_STARTUP_STACK_HWM_TARGET_BYTES 1024U
 
@@ -187,6 +199,7 @@ static void app_startup_background_recovery_complete(
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE
 static void app_startup_recorder_recovery_requested(
     const char *object_id,
     const char *session_id,
@@ -236,6 +249,95 @@ static void app_startup_recorder_recovery_requested(
      * the meantime, so close the gate once more after successful handoff. For
      * normal coalesced rescans this is simply an idempotent second defer. */
     web_server_defer_status_cache_refresh();
+}
+#endif
+
+
+#if CONFIG_PB2_REMOTE_STORAGE
+static atomic_bool s_remote_storage_running;
+static atomic_bool s_remote_storage_stop;
+static bool s_remote_vfs_registered;
+
+static void app_startup_register_remote_storage(void)
+{
+    const esp_err_t err = pb2_remote_fs_register();
+    s_remote_vfs_registered = err == ESP_OK;
+    hw_inventory_report(HW_MODULE_SD_CARD, s_remote_vfs_registered ? HW_STATE_UNKNOWN : HW_STATE_FAULT,
+                        s_remote_vfs_registered ? "waiting for PocketBeagle storage" : "USB VFS unavailable");
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "PB2 storage registration failed: %s", esp_err_to_name(err));
+    }
+}
+
+static bool app_startup_remote_storage_stopping(void)
+{
+    return atomic_load(&s_remote_storage_stop) || power_control_is_shutdown_requested();
+}
+
+static esp_err_t app_startup_restore_remote_storage(bool *recording)
+{
+    esp_err_t err = storage_manager_init();
+    if (err == ESP_OK) err = seismic_recorder_init();
+    if (err == ESP_OK) err = object_store_init();
+    if (err == ESP_OK) err = pb2_remote_record_recover_state(recording);
+    return err;
+}
+
+static void app_startup_remote_storage_task(void *context)
+{
+    (void)context;
+    bool ready = false;
+    uint32_t ready_generation = 0;
+    while (!app_startup_remote_storage_stopping()) {
+        if (ready && (!pb2_remote_fs_available() || ready_generation != pb2_uart_bridge_rpc_generation())) {
+            ready = false;
+            (void)storage_manager_shutdown();
+            object_recovery_stop_background();
+            hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_ABSENT, "PocketBeagle storage disconnected");
+            (void)storage_service_info_async();
+            app_startup_background_recovery_complete(ESP_OK, NULL);
+        }
+        const esp_err_t info_result = pb2_remote_fs_refresh(NULL, NULL);
+        if (!ready && info_result == ESP_OK && !app_startup_remote_storage_stopping()) {
+            const uint32_t generation = pb2_uart_bridge_rpc_generation();
+            bool recording = false;
+            const esp_err_t err = app_startup_restore_remote_storage(&recording);
+            if (err == ESP_OK && pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
+                ready = true;
+                ready_generation = generation;
+                hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
+                (void)storage_service_info_async();
+                runtime_observability_log_snapshot("pb2-storage-ready");
+                if (!recording && !app_startup_remote_storage_stopping()) {
+                    web_server_defer_status_cache_refresh();
+                    (void)app_events_post_best_effort(APP_EVENT_STORAGE_RECOVERY_STARTED, 0);
+                    const esp_err_t recovery = object_recovery_start_background_with_callback(
+                        app_startup_background_recovery_complete, NULL);
+                    if (recovery != ESP_OK) app_startup_background_recovery_complete(recovery, NULL);
+                } else {
+                    app_startup_background_recovery_complete(ESP_OK, NULL);
+                }
+            } else {
+                (void)storage_manager_shutdown();
+                hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_UNKNOWN, "restoring PocketBeagle storage");
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    atomic_store(&s_remote_storage_running, false);
+    vTaskDeleteWithCaps(NULL);
+}
+#endif
+
+
+void app_startup_stop_remote_storage(void)
+{
+#if CONFIG_PB2_REMOTE_STORAGE
+    atomic_store(&s_remote_storage_stop, true);
+    while (atomic_load(&s_remote_storage_running)) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+#endif
 }
 
 
@@ -352,7 +454,9 @@ static void app_startup_initialize_services(
         stage_started_ms
     );
 
-#if APP_DISPLAY_ENABLED
+#if APP_DISPLAY_ENABLED && CONFIG_PB2_REMOTE_STORAGE
+    ui_boot_set_stage("POCKETBEAGLE USB...");
+#elif APP_DISPLAY_ENABLED
     ui_boot_set_stage(
         module_policy->storage_allowed
             ? "STORAGE..."
@@ -363,6 +467,9 @@ static void app_startup_initialize_services(
     stage_started_ms =
         esp_log_timestamp();
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    (void)module_policy;
+#else
     if (module_policy->storage_allowed) {
         esp_err_t storage_err = storage_manager_init();
         if (storage_err != ESP_OK) {
@@ -440,6 +547,7 @@ static void app_startup_initialize_services(
     } else {
         ESP_LOGW(TAG, "Skipping SD-backed active-object recovery, object store, and recorder startup");
     }
+#endif
 
 #if APP_DISPLAY_ENABLED
     ui_boot_set_stage(
@@ -628,7 +736,11 @@ void app_startup_run(void)
     const uint32_t sd_started_ms =
         esp_log_timestamp();
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    app_startup_register_remote_storage();
+#else
     app_storage_boot_run_diagnostic();
+#endif
 
     app_startup_log_elapsed(
         "sd_boot_diagnostic",
@@ -637,9 +749,11 @@ void app_startup_run(void)
 
     const app_startup_module_policy_t module_policy =
         app_startup_snapshot_module_policy();
+#if !CONFIG_PB2_REMOTE_STORAGE
     if (!module_policy.storage_allowed) {
         ESP_LOGW(TAG, "Storage-dependent boot services will be skipped; UI and network startup continue");
     }
+#endif
 
     /*
      * On the healthy-card path, prepare/seed the immutable React bundle
@@ -664,9 +778,13 @@ void app_startup_run(void)
      * gate before service startup so neither interactive_ready nor
      * startup_total includes an archive-wide cache scan. Recovery completion
      * will reopen and explicitly queue the first archive-wide cache refresh. */
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (s_remote_vfs_registered) web_server_defer_status_cache_refresh();
+#else
     if (module_policy.storage_allowed) {
         web_server_defer_status_cache_refresh();
     }
+#endif
 
     app_startup_initialize_services(
         startup_started_ms,
@@ -722,6 +840,18 @@ void app_startup_run(void)
      * archive-wide SD scans from alternating TFT quiesce windows and making
      * keypad events stale.
      */
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (s_remote_vfs_registered) {
+        atomic_store(&s_remote_storage_running, true);
+        if (xTaskCreatePinnedToCoreWithCaps(app_startup_remote_storage_task, "pb2_storage",
+                APP_TASK_STACK_OBJECT_RECOVERY, NULL, APP_TASK_PRIORITY_STORAGE_SERVICE, NULL,
+                APP_TASK_CORE_SERVICES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+            atomic_store(&s_remote_storage_running, false);
+            hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_FAULT, "PocketBeagle storage task unavailable");
+            (void)web_server_enable_status_cache_refresh();
+        }
+    }
+#else
     if (module_policy.storage_allowed) {
         const esp_err_t recovery_status_err =
             app_events_post_best_effort(
@@ -765,4 +895,5 @@ void app_startup_run(void)
             );
         }
     }
+#endif
 }

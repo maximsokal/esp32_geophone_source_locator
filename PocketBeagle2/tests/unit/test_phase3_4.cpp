@@ -30,7 +30,8 @@ void test_pinmap_and_ad7606_timing() {
     /* PRU/IEP clock validation */
     CHECK(pb2::hardware::validate_pru_iep_clocks(200000000U, 200000000U).valid);
     CHECK(!pb2::hardware::validate_pru_iep_clocks(0U, 200000000U).valid);
-    CHECK(!pb2::hardware::validate_pru_iep_clocks(250000000U, 200000000U).valid);
+    CHECK(pb2::hardware::validate_pru_iep_clocks(250000000U, 250000000U).valid);
+    CHECK(!pb2::hardware::validate_pru_iep_clocks(249000000U, 200000000U).valid);
     CHECK(!pb2::hardware::validate_pru_iep_clocks(200000000U, 0U).valid);
 
     /* Single DOUT (64 SCLK @ 12.5 MHz = 5.12 us) CANNOT reach 200 kSPS */

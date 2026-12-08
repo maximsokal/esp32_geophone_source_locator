@@ -13,6 +13,9 @@
 
 
 #define SEISMIC_RECORDER_PATH_SIZE            256
+
+esp_err_t seismic_recorder_lifetime_release(void);
+esp_err_t seismic_recorder_lifetime_restore(const char *object_id);
 #define SEISMIC_RECORDER_BATCH_FRAMES         512U
 #define SEISMIC_RECORDER_WRITE_STAGING_FRAMES 256U
 #define SEISMIC_RECORDER_READ_STAGING_FRAMES  1024U

@@ -46,42 +46,39 @@ static void iep_init(void) {
 static void ad7606_hw_reset(void) {
     __R30 |= (PIN_CS_N | PIN_SCLK | PIN_CONVST);
     __R30 |= PIN_RESET;
-    __delay_cycles(20); /* 100 ns @ 200 MHz (tRESET >= 50 ns) */
+    __delay_cycles(20); /* >= 80 ns at supported core rates, tRESET >= 50 ns */
     __R30 &= ~PIN_RESET;
-    __delay_cycles(8);  /* 40 ns >= t7 (25 ns) before CONVST */
+    __delay_cycles(8);  /* >= 32 ns, t7 >= 25 ns before CONVST */
 }
 
 extern void read_dual_dout_32_asm(int16_t out_ch[PB2_PRU_CHANNEL_COUNT]);
+extern void read_dual_dout_32_250_asm(int16_t out_ch[PB2_PRU_CHANNEL_COUNT]);
 
 /* Deterministic 64-clock single-DOUT readout (V1..V4 on DOUTA) <= 12.5 MHz. */
-static void read_single_dout_64(int16_t out_ch[PB2_PRU_CHANNEL_COUNT]) {
-    uint32_t ch, bit;
-    __R30 &= ~PIN_CS_N;
-    __delay_cycles(7);
-    for (ch = 0U; ch < PB2_PRU_CHANNEL_COUNT; ++ch) {
-        uint16_t word = 0U;
-#pragma MUST_ITERATE(16, 16)
-#pragma UNROLL(16)
-        for (bit = 0U; bit < 16U; ++bit) {
-            __R30 &= ~PIN_SCLK;
-            __delay_cycles(7);
-            __R30 |= PIN_SCLK;
-            __delay_cycles(5);
-            word = (uint16_t)((word << 1U) | ((__R31 >> 6U) & 1U));
-        }
-        out_ch[ch] = (int16_t)word;
+#define DEFINE_SINGLE_DOUT(name, delay)                                             \
+    static void name(int16_t out_ch[PB2_PRU_CHANNEL_COUNT]) {                       \
+        uint32_t ch, bit;                                                           \
+        __R30 &= ~PIN_CS_N;                                                         \
+        __delay_cycles(9);                                                          \
+        for (ch = 0U; ch < PB2_PRU_CHANNEL_COUNT; ++ch) {                             \
+            uint16_t word = 0U;                                                     \
+            _Pragma("MUST_ITERATE(16, 16)") _Pragma("UNROLL(16)")                    \
+            for (bit = 0U; bit < 16U; ++bit) {                                      \
+                __R30 &= ~PIN_SCLK;                                                 \
+                __delay_cycles(delay);                                              \
+                const uint32_t sampled = (__R31 >> 6U) & 1U;                        \
+                __R30 |= PIN_SCLK;                                                  \
+                __delay_cycles(delay);                                              \
+                word = (uint16_t)((word << 1U) | sampled);                         \
+            }                                                                       \
+            out_ch[ch] = (int16_t)word;                                              \
+        }                                                                           \
+        __delay_cycles(2);                                                          \
+        __R30 |= PIN_CS_N;                                                          \
     }
-    __delay_cycles(2);
-    __R30 |= PIN_CS_N;
-}
 
-static void read_selected_profile(uint8_t profile, int16_t out_ch[PB2_PRU_CHANNEL_COUNT]) {
-    if (profile == PB2_PRU_PROFILE_DUAL_DOUT) {
-        read_dual_dout_32_asm(out_ch);
-    } else {
-        read_single_dout_64(out_ch);
-    }
-}
+DEFINE_SINGLE_DOUT(read_single_dout_64_200, 7)
+DEFINE_SINGLE_DOUT(read_single_dout_64_250, 9)
 
 typedef struct {
     volatile pb2_pru_block_t *active_blk;
@@ -158,6 +155,7 @@ static void push_sample(
 
 static uint8_t config_is_valid(volatile pb2_pru_shared_t *shm) {
     if (shm->adc_owner != PB2_PRU_OWNER_BEAGLE) return 0U;
+    if (shm->pru_clock_hz != 200000000U && shm->pru_clock_hz != 250000000U) return 0U;
     if (shm->sample_rate_hz < 500U || shm->sample_rate_hz > 200000U) return 0U;
     if (shm->profile != PB2_PRU_PROFILE_SINGLE_DOUT && shm->profile != PB2_PRU_PROFILE_DUAL_DOUT) return 0U;
     if (shm->profile == PB2_PRU_PROFILE_SINGLE_DOUT && shm->sample_rate_hz > 80000U) return 0U;
@@ -171,6 +169,10 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
     /* Timing contract: only DUAL_DOUT (32 SCLK <= 2.56 us) fits inside tCONV_min (3.45 us)
      * for Read During Conversion; SINGLE_DOUT (64 SCLK >= 5.12 us) MUST use Read After Conversion. */
     const uint8_t use_read_during_conv = (shm->profile == PB2_PRU_PROFILE_DUAL_DOUT) ? 1U : 0U;
+    const uint8_t clock_250 = shm->pru_clock_hz == 250000000U;
+    void (*const read_adc)(int16_t*) = use_read_during_conv
+        ? (clock_250 ? read_dual_dout_32_250_asm : read_dual_dout_32_asm)
+        : (clock_250 ? read_single_dout_64_250 : read_single_dout_64_200);
 
     shm->iep_clock_hz = iep_hz;
     shm->iep_period_ticks = (uint32_t)period_ticks;
@@ -242,7 +244,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
 
         /* Trigger CONVST A+B */
         __R30 &= ~PIN_CONVST;
-        __delay_cycles(6); /* t2 >= 25 ns */
+        __delay_cycles(7); /* >= 28 ns on both core clocks, t2 >= 25 ns */
         __R30 |= PIN_CONVST;
         const uint64_t convst_tick = iep_read_64();
 
@@ -260,7 +262,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
         if (use_read_during_conv) {
             int16_t ch[PB2_PRU_CHANNEL_COUNT];
             if (have_pending_pipeline) {
-                read_selected_profile(shm->profile, ch);
+                read_adc(ch);
                 /* Verify BUSY remained HIGH through CS_N rising edge */
                 if ((__R31 & PIN_BUSY) == 0U) {
                     shm->hw_error_flags |= PB2_PRU_ERR_BUSY_FELL_IN_READ;
@@ -299,7 +301,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
                 }
             }
             int16_t ch[PB2_PRU_CHANNEL_COUNT];
-            read_selected_profile(shm->profile, ch);
+            read_adc(ch);
             push_sample(shm, &acc, conv_idx, convst_tick, ch);
         }
 
@@ -318,7 +320,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
             }
         }
         int16_t ch[PB2_PRU_CHANNEL_COUNT];
-        read_selected_profile(shm->profile, ch);
+        read_adc(ch);
         push_sample(shm, &acc, prev_conv_idx, prev_conv_tick, ch);
     }
 
@@ -347,6 +349,7 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
     shm->overrun_count = 0ULL;
     shm->missed_deadlines = 0ULL;
     shm->adc_read_errors = 0U;
+    shm->pru_clock_hz = 200000000U;
     shm->max_jitter_ticks = 0U;
     shm->hw_error_flags = 0U;
 

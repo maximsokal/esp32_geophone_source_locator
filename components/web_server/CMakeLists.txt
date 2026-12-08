@@ -366,6 +366,9 @@ idf_component_register(
     PRIV_INCLUDE_DIRS
         "."
 
+    PRIV_REQUIRES
+        pb2_remote_fs
+
     REQUIRES
         app_config
         app_events

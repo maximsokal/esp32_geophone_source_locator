@@ -5,7 +5,6 @@
 #include <math.h>
 #include <string.h>
 
-
 static bool seismic_recorder_samples_add_u64(
     uint64_t left,
     uint64_t right,
@@ -425,7 +424,12 @@ esp_err_t seismic_recorder_samples_reader_open(
     }
     memset(reader, 0, sizeof(*reader));
 
-    if (file_size < sizeof(reader->header) || file_size > (uint64_t)LONG_MAX) {
+#if CONFIG_PB2_REMOTE_STORAGE
+    const uint64_t maximum_file_size = INT64_MAX;
+#else
+    const uint64_t maximum_file_size = LONG_MAX;
+#endif
+    if (file_size < sizeof(reader->header) || file_size > maximum_file_size) {
         return ESP_ERR_INVALID_RESPONSE;
     }
     esp_err_t err = read_at(

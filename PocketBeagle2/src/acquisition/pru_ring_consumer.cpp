@@ -1,5 +1,6 @@
 #include "pb2/acquisition/pru_ring_consumer.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -83,14 +84,16 @@ bool PruSharedMemory::open_file(const std::string& path, bool writable) {
     }
 
     struct stat st{};
-    if (::fstat(fd, &st) != 0 || static_cast<std::size_t>(st.st_size) < sizeof(pb2_pru_shared_t)) {
+    const std::size_t minimum = writable ? sizeof(pb2_pru_shared_t) : offsetof(pb2_pru_shared_t, pru_clock_hz);
+    if (::fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(minimum)) {
         ::close(fd);
         return false;
     }
 
     const int prot = PROT_READ | PROT_WRITE;
     const int map_flags = writable ? MAP_SHARED : MAP_PRIVATE;
-    void* mapped = ::mmap(nullptr, sizeof(pb2_pru_shared_t), prot, map_flags, fd, 0);
+    const auto size = std::min(static_cast<std::size_t>(st.st_size), sizeof(pb2_pru_shared_t));
+    void* mapped = ::mmap(nullptr, size, prot, map_flags, fd, 0);
     if (mapped == MAP_FAILED) {
         ::close(fd);
         return false;
@@ -98,7 +101,7 @@ bool PruSharedMemory::open_file(const std::string& path, bool writable) {
 
     fd_ = fd;
     map_base_ = mapped;
-    map_len_ = sizeof(pb2_pru_shared_t);
+    map_len_ = size;
     owns_mmap_ = true;
     shm_ = static_cast<pb2_pru_shared_t*>(mapped);
     return true;
@@ -257,7 +260,7 @@ bool PruRingConsumer::is_valid() const noexcept {
         return false;
     }
     return load_acquire_u32(&shm_->magic) == PB2_PRU_RING_MAGIC &&
-           shm_->version == PB2_PRU_RING_VERSION &&
+           (shm_->version == PB2_PRU_RING_VERSION || shm_->version == PB2_PRU_SNAPSHOT_VERSION) &&
            shm_->channel_count == PB2_PRU_CHANNEL_COUNT;
 }
 
@@ -299,8 +302,10 @@ bool PruRingConsumer::start_acquisition(std::uint32_t sample_rate_hz,
                                         AdcWiringProfile profile,
                                         std::uint32_t iep_clock_hz,
                                         std::uint32_t session_epoch,
-                                        std::uint32_t timeout_ms) {
-    if (!is_valid()) {
+                                        std::uint32_t timeout_ms,
+                                        std::uint32_t pru_clock_hz) {
+    if (!is_valid() || shm_->version != PB2_PRU_RING_VERSION ||
+        (pru_clock_hz != 200000000U && pru_clock_hz != 250000000U)) {
         return false;
     }
     const auto cur = state();
@@ -312,6 +317,7 @@ bool PruRingConsumer::start_acquisition(std::uint32_t sample_rate_hz,
     shm_->profile = static_cast<std::uint8_t>(profile);
     shm_->adc_owner = PB2_PRU_OWNER_BEAGLE;
     shm_->sample_rate_hz = sample_rate_hz;
+    shm_->pru_clock_hz = pru_clock_hz;
     shm_->iep_clock_hz = iep_clock_hz;
     shm_->session_epoch = session_epoch;
 
