@@ -166,8 +166,13 @@ if(PB2_BUILD_TESTS)
     add_executable(pb2_storage_runtime_tests tests/integration/test_storage_runtime.cpp)
     target_link_libraries(pb2_storage_runtime_tests PRIVATE pb2_core)
     target_compile_options(pb2_storage_runtime_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    target_link_options(pb2_storage_runtime_tests PRIVATE "-Wl,--wrap=open")
     add_test(NAME pb2_storage_runtime_tests COMMAND pb2_storage_runtime_tests)
+    add_test(NAME pb2_record_adc_contract COMMAND pb2_storage_runtime_tests adc-contract)
+    add_test(NAME pb2_record_first_block COMMAND pb2_storage_runtime_tests first-block)
+    add_test(NAME pb2_record_slow_disk COMMAND pb2_storage_runtime_tests slow-disk)
     set_tests_properties(pb2_storage_runtime_tests PROPERTIES TIMEOUT 30)
+    set_tests_properties(pb2_record_adc_contract pb2_record_first_block pb2_record_slow_disk PROPERTIES TIMEOUT 10)
 
     add_executable(pb2_dual_board_e2e_tests
         tests/integration/test_dual_board_e2e.cpp
@@ -184,4 +189,66 @@ if(PB2_BUILD_TESTS)
     target_link_libraries(pb2_dual_board_e2e_tests PRIVATE pb2_core)
     target_compile_options(pb2_dual_board_e2e_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME pb2_dual_board_e2e_tests COMMAND pb2_dual_board_e2e_tests)
+
+    set(PB2_ESP_COMPONENTS "${CMAKE_CURRENT_SOURCE_DIR}/../components")
+    add_executable(pb2_usb_storage_e2e_tests
+        tests/integration/test_usb_storage_e2e.cpp
+        tests/integration/esp_usb_stub/usb_storage_test_hal.c
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_uart_bridge.c"
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_bridge_policy.c"
+        "${PB2_ESP_COMPONENTS}/pb2_remote_fs/pb2_remote_fs.c"
+    )
+    target_include_directories(pb2_usb_storage_e2e_tests PRIVATE
+        tests/integration/esp_usb_stub
+        tests/integration/esp_pty_stub
+        ../tests/host/stubs/pb2_remote_fs
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/include"
+        "${PB2_ESP_COMPONENTS}/pb2_remote_fs/include"
+        "${PB2_ESP_COMPONENTS}/seismic_acquisition/include"
+        "${PB2_ESP_COMPONENTS}/seismic_buffer/include"
+    )
+    target_compile_definitions(pb2_usb_storage_e2e_tests PRIVATE ESP_PLATFORM=1)
+    target_link_libraries(pb2_usb_storage_e2e_tests PRIVATE pb2_core)
+    add_test(NAME pb2_usb_storage_e2e_tests COMMAND pb2_usb_storage_e2e_tests)
+    set_tests_properties(pb2_usb_storage_e2e_tests PROPERTIES TIMEOUT 15)
+
+    add_executable(pb2_usb_live_localization_tests
+        tests/integration/test_usb_live_localization.cpp
+        tests/integration/esp_usb_stub/usb_storage_test_hal.c
+        "${CMAKE_CURRENT_SOURCE_DIR}/../main/app_pb2_live_localization.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/host/stubs/object_store_profile/cJSON.c"
+        "${PB2_ESP_COMPONENTS}/localization_run_store/localization_run_store.c"
+        "${PB2_ESP_COMPONENTS}/localization_results/localization_run_record_json.c"
+        "${PB2_ESP_COMPONENTS}/object_format/object_format.c"
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_uart_bridge.c"
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_bridge_policy.c"
+        "${PB2_ESP_COMPONENTS}/pb2_remote_fs/pb2_remote_fs.c"
+    )
+    target_include_directories(pb2_usb_live_localization_tests PRIVATE
+        tests/integration/esp_usb_stub
+        tests/integration/esp_pty_stub
+        ../tests/host/stubs/pb2_remote_fs
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/include"
+        "${PB2_ESP_COMPONENTS}/pb2_remote_fs/include"
+        "${PB2_ESP_COMPONENTS}/seismic_acquisition/include"
+        "${PB2_ESP_COMPONENTS}/seismic_buffer/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../main"
+        "${PB2_ESP_COMPONENTS}/localization_run_store/include"
+        "${PB2_ESP_COMPONENTS}/localization_results/include"
+        "${PB2_ESP_COMPONENTS}/localization_calculate/include"
+        "${PB2_ESP_COMPONENTS}/localization_velocity_free/include"
+        "${PB2_ESP_COMPONENTS}/seismic_recorder/include"
+        "${PB2_ESP_COMPONENTS}/storage_manager/include"
+        "${PB2_ESP_COMPONENTS}/object_store/include"
+        "${PB2_ESP_COMPONENTS}/object_format/include"
+        "${PB2_ESP_COMPONENTS}/power_control/include"
+        "${PB2_ESP_COMPONENTS}/json_number/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/host/stubs/object_store_profile"
+    )
+    target_compile_definitions(pb2_usb_live_localization_tests PRIVATE ESP_PLATFORM=1)
+    target_compile_options(pb2_usb_live_localization_tests PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(pb2_usb_live_localization_tests PRIVATE -Wl,--gc-sections)
+    target_link_libraries(pb2_usb_live_localization_tests PRIVATE pb2_core)
+    add_test(NAME pb2_usb_live_localization_tests COMMAND pb2_usb_live_localization_tests)
+    set_tests_properties(pb2_usb_live_localization_tests PROPERTIES TIMEOUT 15)
 endif()

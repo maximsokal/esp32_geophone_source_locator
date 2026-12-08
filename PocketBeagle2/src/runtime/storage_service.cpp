@@ -36,6 +36,9 @@ constexpr auto kLatest = "/.pb2-record.latest";
 constexpr auto kShutdownToken = "/run/pb2-storage/shutdown";
 constexpr std::uint64_t kFinalizeReserve = 128ULL * 1024ULL;
 constexpr std::size_t kStateBytes = 52U;
+// The A1's module wiring grounds RANGE and OS2:OS0.
+constexpr std::uint32_t kAdcFullScaleMv = 5000U;
+constexpr std::uint32_t kAdcOversampling = 1U;
 
 struct Record {
     std::string path;
@@ -44,6 +47,7 @@ struct Record {
     std::uint32_t rate = 0;
     std::uint32_t oversampling = 0;
     std::uint32_t full_scale_mv = 0;
+    std::uint32_t epoch = 0;
     std::uint64_t frames = 0;
     std::uint32_t dropped = 0;
     std::uint64_t recording_ms = 0;
@@ -51,6 +55,26 @@ struct Record {
     bool recovered = false;
     bool pru_stop_failed = false;
 };
+
+struct RecordLookup {
+    Record record;
+    bool reserved = false;
+};
+
+Record record_error(pb2_fs_status_t status) {
+    Record error{};
+    error.status = status;
+    return error;
+}
+
+std::uint32_t normalize_oversampling(std::uint32_t value) {
+    return value == 0U ? kAdcOversampling : value;
+}
+
+bool same_start(const Record& requested, const Record& saved) {
+    return requested.rate == saved.rate && requested.full_scale_mv == saved.full_scale_mv &&
+           requested.oversampling == normalize_oversampling(saved.oversampling);
+}
 
 struct ScopedFd {
     int fd;
@@ -128,9 +152,14 @@ bool save_state(const std::string& dir, const Record& record) {
 Record read_state(const std::string& dir, const std::string& path) {
     Record record{};
     record.path = path;
-    ScopedFd fd{::open((dir + kState).c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
+    ScopedFd fd{::open((dir + kState).c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
     if (fd.fd < 0) {
         record.status = errno == ENOENT ? PB2_FS_NOENT : PB2_FS_IO;
+        return record;
+    }
+    struct stat info{};
+    if (::fstat(fd.fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        record.status = PB2_FS_IO;
         return record;
     }
     std::uint8_t data[kStateBytes + 1U];
@@ -163,7 +192,7 @@ Record read_state(const std::string& dir, const std::string& path) {
 // all unknown fields and nested objects (including frozen geometry) byte-for-byte.
 bool publish_metadata(const std::string& dir, const Record& record) {
     const auto path = dir + "/session.json";
-    ScopedFd file{::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)};
+    ScopedFd file{::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
     struct stat info{};
     if (file.fd < 0 || ::fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode) ||
         info.st_size <= 0 || info.st_size > 128 * 1024) return false;
@@ -265,24 +294,68 @@ bool recover_samples(const std::string& dir, Record& record) {
     return true;
 }
 
-Record get_record(FileService& fs, const std::string& root, const std::string& path) {
-    const auto dir = session_dir(root, path);
-    const auto reserve = fs.reserve_recording(path);
-    if (reserve != PB2_FS_OK) {
-        Record error{};
-        error.status = reserve;
-        return error;
-    }
-    Record record = read_state(dir, path);
+Record reconcile_record(const std::string& dir, Record record) {
     if (record.state == PB2_RECORD_ACTIVE) {
         record.state = PB2_RECORD_INTERRUPTED;
         record.recovered = true;
         if (!recover_samples(dir, record) || !save_state(dir, record)) record.status = PB2_FS_IO;
+    } else if (record.state == PB2_RECORD_COMPLETED && record.frames == 0U) {
+        record.state = PB2_RECORD_INTERRUPTED;
+        if (!save_state(dir, record)) record.status = PB2_FS_IO;
     }
     if (record.state != PB2_RECORD_IDLE && record.status == PB2_FS_OK &&
         !publish_metadata(dir, record)) record.status = PB2_FS_IO;
+    return record;
+}
+
+Record get_record(FileService& fs, const std::string& root, const std::string& path) {
+    const auto reserve = fs.reserve_recording(path);
+    if (reserve != PB2_FS_OK) return record_error(reserve);
+    const auto dir = session_dir(root, path);
+    const auto record = reconcile_record(dir, read_state(dir, path));
     fs.unprotect_recording();
     return record;
+}
+
+RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
+    ScopedFd fd{::open((root + kLatest).c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
+    if (fd.fd < 0) return {errno == ENOENT ? Record{} : record_error(PB2_FS_IO)};
+    struct stat info{};
+    if (::fstat(fd.fd, &info) != 0 || !S_ISREG(info.st_mode)) return {record_error(PB2_FS_IO)};
+    char marker[128U];
+    ssize_t size;
+    do {
+        size = ::read(fd.fd, marker, sizeof(marker));
+    } while (size < 0 && errno == EINTR);
+    if (size < 2 || size == static_cast<ssize_t>(sizeof(marker)) || marker[size - 1] != '\n') {
+        return {record_error(PB2_FS_IO)};
+    }
+    const std::string path(marker, static_cast<std::size_t>(size - 1));
+    if (!valid_path(path)) return {record_error(PB2_FS_IO)};
+    auto result = get_record(fs, root, path);
+    if (result.status == PB2_FS_NOENT) return {};
+    if (result.path.empty()) result.path = path;
+    return {result};
+}
+
+RecordLookup prepare_record(FileService& fs, const std::string& root, const Record& wanted) {
+    const auto reserve = fs.reserve_recording(wanted.path, kFinalizeReserve);
+    if (reserve != PB2_FS_OK) return {record_error(reserve)};
+    const auto dir = session_dir(root, wanted.path);
+    auto previous = read_state(dir, wanted.path);
+    if (previous.status != PB2_FS_NOENT) {
+        previous = reconcile_record(dir, std::move(previous));
+        if (previous.status == PB2_FS_OK && !same_start(wanted, previous)) previous.status = PB2_FS_INVAL;
+    } else if (!fs.has_recording_space(kFinalizeReserve)) {
+        previous = record_error(PB2_FS_NOSPC);
+    } else {
+        struct stat st{};
+        const int existing = ::lstat((dir + "/samples.bin").c_str(), &st);
+        if (existing != 0 && errno == ENOENT) return {wanted, true};
+        previous = record_error(existing == 0 ? PB2_FS_EXIST : PB2_FS_IO);
+    }
+    fs.unprotect_recording();
+    return {previous};
 }
 
 bool queue_record_result(UartTransport& uart, const pb2_frame_header_t& reply, std::uint32_t request,
@@ -294,6 +367,7 @@ bool queue_record_result(UartTransport& uart, const pb2_frame_header_t& reply, s
     pb2_storage_put_u32(data.data() + 12, record.rate);
     pb2_storage_put_u64(data.data() + 16, record.frames);
     pb2_storage_put_u32(data.data() + 24, record.dropped);
+    pb2_storage_put_u32(data.data() + PB2_RECORD_RESULT_EPOCH_OFFSET, record.epoch);
     if (!record.path.empty()) std::memcpy(data.data() + PB2_RECORD_RESULT_BYTES, record.path.c_str(), record.path.size() + 1U);
     auto hdr = reply;
     hdr.payload_len = static_cast<std::uint16_t>(data.size());
@@ -330,23 +404,23 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     if (lock.fd < 0 || ::flock(lock.fd, LOCK_EX | LOCK_NB) != 0) return false;
 
     Record last;
-    std::ifstream latest(cfg_.storage_root + kLatest);
-    std::string latest_path;
-    if (std::getline(latest, latest_path) && valid_path(latest_path)) {
-        last = get_record(fs, cfg_.storage_root, latest_path);
-        if (last.status == PB2_FS_NOENT) last = {};
-    }
-
     UartTransport uart;
     std::atomic<bool> source_stop{false};
-    std::atomic<bool> acquisition_started{false};
     std::atomic<std::uint64_t> committed{0};
+    std::atomic<bool> capture_finished{false};
     std::atomic<bool> old_control_stop{false};
     std::future<PipelineReport> preview_source;
     std::future<Record> recorder;
+    std::future<RecordLookup> lookup = std::async(std::launch::async, [&] {
+        return recover_latest_record(fs, cfg_.storage_root);
+    });
     std::optional<Record> pending;
+    std::optional<Record> lookup_reply;
+    std::string lookup_path;
+    bool lookup_is_latest = true;
     std::optional<pb2_frame_header_t> poweroff;
     bool record_stop_requested = false;
+    bool localization_opened = false;
     bool pru_stop_failed = false;
     std::deque<pb2_frame_header_t> waiters;
     std::mutex samples_mutex;
@@ -362,21 +436,15 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     auto retry_link = Clock::now();
     auto retry_preview = Clock::now();
     const std::uint32_t preview_rate = cfg_.sample_rate_hz;
-    const auto start_rate = [&](const std::uint8_t* payload) {
-        const auto requested = pb2_storage_get_u32(payload);
-        return requested != 0U ? requested : preview_rate;
-    };
-    const auto start_scale = [](const std::uint8_t* payload) {
-        const auto requested = pb2_storage_get_u32(payload + 8);
-        return requested != 0U ? requested : 5000U;
-    };
-    const auto same_start = [&](const std::uint8_t* payload, const Record& record) {
-        return start_rate(payload) == record.rate && pb2_storage_get_u32(payload + 4) == record.oversampling &&
-               start_scale(payload) == record.full_scale_mv;
+    std::uint32_t recording_epoch = active_boot_epoch_;
+    const auto next_recording_epoch = [&] {
+        if (++recording_epoch < 2U) recording_epoch = 2U;
+        return recording_epoch;
     };
 
     auto new_reply = [&](std::uint8_t type, std::uint16_t size) {
-        const std::uint8_t flags = type == PB2_MSG_FILE_RESPONSE ? PB2_FILE_FLAG_PEER_EPOCH : 0U;
+        const std::uint8_t flags = type == PB2_MSG_FILE_RESPONSE
+            ? PB2_FILE_FLAG_PEER_EPOCH | PB2_FILE_FLAG_RECEIPT_ONLY : 0U;
         return pb2_frame_header_t{PB2_PROTO_VERSION, type, flags, uart_seq_++,
                                   active_boot_epoch_, active_session_epoch_, size};
     };
@@ -384,18 +452,24 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         return queue_record_result(uart, new_reply(PB2_MSG_RECORD_RESULT, 0), hdr.sequence, record);
     };
     auto fail_to = [&](const pb2_frame_header_t& hdr, pb2_fs_status_t status) {
-        Record error{};
-        error.status = status;
-        reply_to(hdr, error);
+        reply_to(hdr, record_error(status));
     };
     auto defer = [&](const pb2_frame_header_t& hdr) {
         if (waiters.size() < 8U) waiters.push_back(hdr);
         else fail_to(hdr, PB2_FS_BUSY);
     };
+    const auto invalidate_localization = [&] {
+        active_geometry_ = {};
+        reset_dsp_windows();
+    };
+    const auto can_localize = [&] {
+        return pending && committed.load(std::memory_order_acquire) != 0U &&
+               !capture_finished.load() && !record_stop_requested && !poweroff;
+    };
     auto clear_link = [&] {
         waiters.clear();
         pending_preview_frames_.clear();
-        reset_dsp_windows();
+        invalidate_localization();
     };
     auto keep_samples = [&](const std::vector<acquisition::SampleFrame>& incoming) {
         std::unique_lock<std::mutex> guard(samples_mutex, std::try_to_lock);
@@ -415,9 +489,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         return source;
     };
     auto begin_recording = [&](const Record& wanted) {
-        source_stop.store(false);
-        acquisition_started.store(false);
+        source_stop.store(record_stop_requested);
         committed.store(0U);
+        capture_finished.store(false);
         cfg_.sample_rate_hz = wanted.rate;
         reset_dsp_windows();
         auto source = source_configuration();
@@ -432,7 +506,6 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             source.durable_recording = true;
             source.allow_overwrite = false;
             source.enable_chunking = false;
-            source.acquisition_started = &acquisition_started;
             source.committed_frames = &committed;
             const std::string marker = wanted.path + "\n";
             if (!atomic_write(cfg_.storage_root + kLatest, marker.data(), marker.size()) || !save_state(dir, wanted)) {
@@ -440,11 +513,19 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 result.state = PB2_RECORD_INTERRUPTED;
                 return result;
             }
+            if (source_stop.load()) {
+                result.state = PB2_RECORD_INTERRUPTED;
+                if (!save_state(dir, result) || !publish_metadata(dir, result)) result.status = PB2_FS_IO;
+                return result;
+            }
             RuntimePipeline capture(source);
             const auto started_at = Clock::now();
             const PipelineReport report = capture.run(source_stop);
+            capture_finished.store(true);
+            fs.stop_live_localization();
             if (!report.error_message.empty()) std::cerr << "pb2 capture: " << report.error_message << '\n';
-            result.state = report.error_message.empty() && source_stop.load() ? PB2_RECORD_COMPLETED : PB2_RECORD_INTERRUPTED;
+            result.state = report.error_message.empty() && source_stop.load() && report.frames_written > 0U ?
+                PB2_RECORD_COMPLETED : PB2_RECORD_INTERRUPTED;
             result.frames = report.error_message.empty() ? report.frames_written : committed.load();
             result.dropped = static_cast<std::uint32_t>(std::min<std::uint64_t>(UINT32_MAX, report.dropped_frames));
             result.gap_samples = report.source_gap_samples;
@@ -467,8 +548,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             link_boot = hdr.boot_epoch;
         }
         if (hdr.msg_type == PB2_MSG_FILE_REQUEST) {
+            const bool receipt_only = (hdr.flags & PB2_FILE_FLAG_RECEIPT_ONLY) != 0U;
+            const bool bound = (hdr.flags & PB2_FILE_FLAG_PEER_EPOCH) != 0U;
             auto status = PB2_FS_BUSY;
-            if ((hdr.flags & PB2_FILE_FLAG_PEER_EPOCH) && hdr.session_epoch != active_boot_epoch_) {
+            if ((receipt_only && !bound) || (bound && hdr.session_epoch != active_boot_epoch_)) {
                 status = PB2_FS_INVAL;
             } else if (fs_sequence && hdr.sequence == *fs_sequence) {
                 if (fs_request.size() == hdr.payload_len &&
@@ -477,6 +560,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                     return;
                 }
                 status = PB2_FS_INVAL;
+            } else if (receipt_only) {
+                status = PB2_FS_UNKNOWN_OUTCOME;
             } else if (fs_sequence && hdr.sequence - *fs_sequence > INT32_MAX) {
                 status = PB2_FS_INVAL;
             } else if (!poweroff && (!fs_reply_pending || !fs_response.empty()) &&
@@ -497,9 +582,20 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
             if (!poweroff && hdr.payload_len == 0U && link_boot != 0U && active_session_epoch_ == hdr.session_epoch) {
                 poweroff = hdr;
+                fs.stop_live_localization();
                 source_stop.store(true);
             }
             return;
+        }
+        if (hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) {
+            pb2_geometry_update_t geometry{};
+            if (pb2_decode_geometry_update(payload, hdr.payload_len, &geometry) != PB2_PROTO_OK) return;
+            if (can_localize()) {
+                const auto epoch = pending->epoch;
+                if (hdr.session_epoch != epoch || geometry.session_epoch != epoch) return;
+            } else if (geometry.valid) {
+                return;
+            }
         }
         const bool start = hdr.msg_type == PB2_MSG_START_ACQUISITION;
         const bool stop = hdr.msg_type == PB2_MSG_STOP_ACQUISITION;
@@ -519,20 +615,37 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             fail_to(hdr, PB2_FS_BUSY);
             return;
         }
+        Record wanted{};
+        if (start) {
+            wanted.path = path;
+            wanted.state = PB2_RECORD_ACTIVE;
+            wanted.rate = pb2_storage_get_u32(payload);
+            if (wanted.rate == 0U) wanted.rate = preview_rate;
+            wanted.oversampling = normalize_oversampling(pb2_storage_get_u32(payload + 4));
+            wanted.full_scale_mv = pb2_storage_get_u32(payload + 8);
+            if (wanted.full_scale_mv == 0U) wanted.full_scale_mv = kAdcFullScaleMv;
+            const auto max_rate = cfg_.profile == acquisition::AdcWiringProfile::SerialDualDout ? 200000U : 80000U;
+            if (wanted.rate < 500U || wanted.rate > max_rate ||
+                wanted.oversampling != kAdcOversampling || wanted.full_scale_mv != kAdcFullScaleMv) {
+                fail_to(hdr, PB2_FS_INVAL);
+                return;
+            }
+        }
         if (pending) {
             if (!path.empty() && path != pending->path) {
                 fail_to(hdr, PB2_FS_BUSY);
                 return;
             }
-            if (start && !same_start(payload, *pending)) {
+            if (start && !same_start(wanted, *pending)) {
                 fail_to(hdr, PB2_FS_INVAL);
                 return;
             }
             if (stop) {
+                fs.stop_live_localization();
                 record_stop_requested = true;
                 source_stop.store(true);
             }
-            if (stop || !acquisition_started.load()) defer(hdr);
+            if (!can_localize()) defer(hdr);
             else {
                 auto current = *pending;
                 current.frames = committed.load();
@@ -540,78 +653,38 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
             return;
         }
-        if (!last.path.empty() && (path.empty() || path == last.path)) {
-            /* A completed session may have been deleted over VFS and its ID
-             * reused. The terminal outcome belongs to the on-disk session. */
-            const auto current = get_record(fs, cfg_.storage_root, last.path);
-            if (current.status == PB2_FS_NOENT) {
-                last = {};
-            } else if (current.status == PB2_FS_OK) {
-                last = current;
+        const bool latest_query = path.empty();
+        if (lookup.valid() || !waiters.empty()) {
+            if (!start && lookup.valid() && ((latest_query && lookup_is_latest) ||
+                                             (!latest_query && !lookup_is_latest && path == lookup_path))) {
+                defer(hdr);
             } else {
-                reply_to(hdr, current);
-                return;
+                fail_to(hdr, PB2_FS_BUSY);
             }
-        }
-        if (path.empty() || path == last.path) {
-            if (!start || last.state != PB2_RECORD_IDLE) {
-                if (start && !same_start(payload, last)) fail_to(hdr, PB2_FS_INVAL);
-                else {
-                    auto result = last;
-                    if (result.state == PB2_RECORD_IDLE) result.rate = preview_rate;
-                    reply_to(hdr, result);
-                }
-                return;
-            }
-        }
-        if (!start) {
-            reply_to(hdr, get_record(fs, cfg_.storage_root, path));
             return;
         }
-        Record wanted{};
-        wanted.path = path;
-        wanted.state = PB2_RECORD_ACTIVE;
-        wanted.rate = start_rate(payload);
-        wanted.oversampling = pb2_storage_get_u32(payload + 4);
-        wanted.full_scale_mv = start_scale(payload);
-        if (wanted.rate == 0U || wanted.rate > 200000U ||
-            (wanted.oversampling > 64U ||
-             (wanted.oversampling != 0U && (wanted.oversampling & (wanted.oversampling - 1U)) != 0U)) ||
-            (wanted.full_scale_mv != 5000U && wanted.full_scale_mv != 10000U)) {
-            fail_to(hdr, PB2_FS_INVAL);
+        if (latest_query && last.path.empty()) {
+            auto result = last;
+            if (result.status == PB2_FS_OK) result.rate = preview_rate;
+            reply_to(hdr, result);
             return;
         }
-        const auto reserve = fs.reserve_recording(path, kFinalizeReserve);
-        if (reserve != PB2_FS_OK) {
-            fail_to(hdr, reserve);
-            return;
-        }
-        const auto dir = session_dir(cfg_.storage_root, path);
-        Record previous = read_state(dir, path);
-        if (previous.status != PB2_FS_NOENT) {
-            fs.unprotect_recording();
-            if (previous.status == PB2_FS_OK) previous = get_record(fs, cfg_.storage_root, path);
-            if (previous.status == PB2_FS_OK && !same_start(payload, previous)) previous.status = PB2_FS_INVAL;
-            reply_to(hdr, previous);
-            return;
-        }
-        if (!fs.has_recording_space(kFinalizeReserve)) {
-            fs.unprotect_recording();
-            fail_to(hdr, PB2_FS_NOSPC);
-            return;
-        }
-        struct stat st{};
-        const int existing = ::lstat((dir + "/samples.bin").c_str(), &st);
-        if (existing == 0 || errno != ENOENT) {
-            fs.unprotect_recording();
-            fail_to(hdr, existing == 0 ? PB2_FS_EXIST : PB2_FS_IO);
-            return;
-        }
-        pending = wanted;
-        record_stop_requested = false;
-        acquisition_started.store(false);
+        lookup_is_latest = latest_query;
+        lookup_path = latest_query ? last.path : path;
+        lookup_reply.reset();
         defer(hdr);
-        source_stop.store(true);
+        if (start) {
+            pending = wanted;
+            record_stop_requested = false;
+            committed.store(0U);
+            lookup = std::async(std::launch::async, [&, wanted] {
+                return prepare_record(fs, cfg_.storage_root, wanted);
+            });
+        } else {
+            lookup = std::async(std::launch::async, [&, target = lookup_path] {
+                return RecordLookup{get_record(fs, cfg_.storage_root, target)};
+            });
+        }
     };
 
     auto flush_waiters = [&](const Record& snapshot, bool terminal) {
@@ -625,8 +698,31 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
     };
 
-    while (!stop_requested.load() || pending || preview_source.valid()) {
+    while (!stop_requested.load() || pending || lookup.valid() || preview_source.valid()) {
         if (stop_requested.load()) source_stop.store(true);
+        if (lookup.valid() && lookup.wait_for(0s) == std::future_status::ready) {
+            auto result = lookup.get();
+            if (result.reserved) {
+                pending->epoch = next_recording_epoch();
+                localization_opened = false;
+                if (record_stop_requested || poweroff) fs.stop_live_localization();
+                source_stop.store(true);
+            } else {
+                if (lookup_is_latest || (!last.path.empty() && lookup_path == last.path)) {
+                    if (result.record.status == PB2_FS_OK || (lookup_is_latest && lookup_path.empty())) {
+                        last = result.record;
+                    }
+                    else if (result.record.status == PB2_FS_NOENT) last = {};
+                }
+                if (lookup_is_latest && result.record.status == PB2_FS_NOENT) result.record = {};
+                if (result.record.status == PB2_FS_OK && result.record.state == PB2_RECORD_IDLE) {
+                    result.record.rate = preview_rate;
+                }
+                lookup_reply = std::move(result.record);
+                pending.reset();
+            }
+            lookup_path.clear();
+        }
         if (preview_source.valid() && preview_source.wait_for(0s) == std::future_status::ready) {
             const auto report = preview_source.get();
             pru_stop_failed = report.pru_stop_failed;
@@ -635,32 +731,36 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 std::cerr << "pb2 preview: " << report.error_message << '\n';
             }
         }
-        if (pending && !recorder.valid() && !preview_source.valid()) {
+        if (pending && !lookup.valid() && !recorder.valid() && !preview_source.valid()) {
             if (poweroff || stop_requested.load()) {
-                last = *pending;
-                last.state = PB2_RECORD_INTERRUPTED;
-                last.status = PB2_FS_IO;
+                lookup_reply = record_error(PB2_FS_IO);
                 pending.reset();
                 fs.unprotect_recording();
             } else {
                 begin_recording(*pending);
-                if (record_stop_requested) source_stop.store(true);
             }
         }
         if (recorder.valid() && recorder.wait_for(0s) == std::future_status::ready) {
             last = recorder.get();
             pru_stop_failed = last.pru_stop_failed;
+            lookup_reply.reset();
             pending.reset();
             fs.unprotect_recording();
         }
-        if (!pending && !waiters.empty()) flush_waiters(last, true);
-        if (pending && acquisition_started.load()) {
+        if (!pending && !lookup.valid() && !waiters.empty()) {
+            flush_waiters(lookup_reply ? *lookup_reply : last, true);
+        }
+        if (can_localize()) {
+            if (!localization_opened) {
+                fs.start_live_localization();
+                localization_opened = true;
+            }
             auto current = *pending;
             current.frames = committed.load();
             flush_waiters(current, false);
         }
-        if (poweroff && !pending && !preview_source.valid()) break;
-        if (!pending && !preview_source.valid() && !stop_requested.load() && Clock::now() >= retry_preview) {
+        if (poweroff && !pending && !lookup.valid() && !preview_source.valid()) break;
+        if (!pending && !preview_source.valid() && !poweroff && !stop_requested.load() && Clock::now() >= retry_preview) {
             source_stop.store(false);
             cfg_.sample_rate_hz = preview_rate;
             reset_dsp_windows();
@@ -682,12 +782,14 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 clear_link();
                 continue;
             }
+            const bool localization_active = can_localize();
+            if (!localization_active && active_geometry_.valid) invalidate_localization();
             {
                 std::lock_guard<std::mutex> guard(samples_mutex);
                 batch.swap(samples);
             }
             if (!batch.empty()) {
-                run_dsp_window(batch.data(), batch.size(), uart, dsp_report);
+                if (localization_active) run_dsp_window(batch.data(), batch.size(), uart, dsp_report);
                 maybe_send_uart_summary(uart, batch.data(), batch.size());
                 batch.clear();
             }

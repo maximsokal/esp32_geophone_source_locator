@@ -3,16 +3,41 @@
 
 #include <chrono>
 #include <csignal>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
+#include <poll.h>
 #include <pty.h>
 #include <sys/wait.h>
 #include <sys/prctl.h>
 #include <thread>
 #include <unistd.h>
+
+namespace {
+int slow_open_notify_fd = -1;
+}
+
+extern "C" int __real_open(const char* path, int flags, ...);
+extern "C" int __wrap_open(const char* path, int flags, ...) {
+    if (slow_open_notify_fd >= 0 && (flags & O_ACCMODE) == O_RDONLY &&
+        std::strstr(path, "/sessions/S000001/.pb2-record.state") != nullptr) {
+        const char marker = '!';
+        (void)::write(slow_open_notify_fd, &marker, sizeof(marker));
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    }
+    if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE) {
+        va_list args;
+        va_start(args, flags);
+        const mode_t mode = va_arg(args, mode_t);
+        va_end(args);
+        return __real_open(path, flags, mode);
+    }
+    return __real_open(path, flags);
+}
 
 #define CHECK(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); std::abort(); \
@@ -24,6 +49,7 @@ namespace fs = std::filesystem;
 using pb2::runtime::PipelineConfig;
 constexpr auto kSessionA = "/geolocator/objects/O000001/sessions/S000001";
 constexpr auto kSessionB = "/geolocator/objects/O000001/sessions/S000002";
+constexpr auto kSessionC = "/geolocator/objects/O000001/sessions/S000003";
 constexpr auto kGeometry = "\"geometry\":[{\"label\":\"x,\\\"quoted\\\"\",\"status\":\"frozen\"}]";
 
 std::string session_dir(const std::string& root, const std::string& path) {
@@ -134,6 +160,20 @@ struct Peer {
         CHECK(wire.drain_tx(100U));
     }
 
+    std::vector<std::uint8_t> receive_record(std::uint32_t seq, std::chrono::milliseconds timeout) {
+        std::vector<std::uint8_t> result;
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (result.empty() && std::chrono::steady_clock::now() < deadline) {
+            CHECK(wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t* data) {
+                if (h.msg_type == PB2_MSG_RECORD_RESULT &&
+                    pb2_storage_reply_matches(h.msg_type, data, h.payload_len, seq)) {
+                    result.assign(data, data + h.payload_len);
+                }
+            }));
+        }
+        return result;
+    }
+
     pb2_frame_header_t header(std::uint8_t type, std::uint16_t length) {
         return {PB2_PROTO_VERSION, type, 0U, sequence++, boot, boot, length};
     }
@@ -232,14 +272,200 @@ std::uint64_t record_frames(const std::vector<std::uint8_t>& record, pb2_record_
     CHECK(pb2_storage_get_u32(record.data() + 8) == static_cast<std::uint32_t>(expected));
     return pb2_storage_get_u64(record.data() + 16);
 }
+
+void check_adc_contract(const PipelineConfig& cfg) {
+    make_session(cfg.storage_root, kSessionA);
+    Daemon node;
+    node.start(cfg);
+    Peer peer(cfg.uart_device, 71U);
+    peer.hello();
+    for (const auto& incompatible : std::array<std::array<std::uint32_t, 3>, 3>{{
+             {500U, 4U, 5000U}, {500U, 1U, 10000U}, {400U, 1U, 5000U}}}) {
+        auto start = path_request(kSessionA, true);
+        for (std::size_t field = 0; field < incompatible.size(); ++field) {
+            pb2_storage_put_u32(start.data() + field * 4U, incompatible[field]);
+        }
+        const auto reply = peer.rpc(PB2_MSG_START_ACQUISITION, start);
+        CHECK(pb2_storage_get_u32(reply.data() + 4) == PB2_FS_INVAL);
+        CHECK(!fs::exists(samples_path(cfg.storage_root, kSessionA)));
+    }
+    auto start = path_request(kSessionA, true);
+    pb2_storage_put_u32(start.data() + 4, 1U);
+    pb2_storage_put_u32(start.data() + 8, 5000U);
+    auto active = peer.rpc(PB2_MSG_START_ACQUISITION, start);
+    record_frames(active, PB2_RECORD_ACTIVE);
+    record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionA, true)), PB2_RECORD_ACTIVE);
+    CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED) > 0U);
+
+    std::ifstream raw(samples_path(cfg.storage_root, kSessionA), std::ios::binary);
+    std::array<std::uint8_t, 68U> header{};
+    raw.read(reinterpret_cast<char*>(header.data()), header.size());
+    CHECK(raw.gcount() == static_cast<std::streamsize>(header.size()));
+    float scale = 0.0F;
+    const auto stored_scale = pb2_storage_get_u32(header.data() + 24);
+    std::memcpy(&scale, &stored_scale, sizeof(scale));
+    CHECK(scale == static_cast<float>(5000000.0 / 32768.0));
+    CHECK(pb2_storage_get_u32(header.data() + 60) == 1U);
+}
+
+void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
+    make_session(cfg.storage_root, kSessionA);
+    make_session(cfg.storage_root, kSessionB);
+    make_session(cfg.storage_root, kSessionC);
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+    cfg.pru_path = base + "/shared-pru";
+    cfg.pru_cmd_timeout_ms = 250U;
+    auto initial = std::make_unique<pb2_pru_shared_t>();
+    initial->magic = PB2_PRU_RING_MAGIC;
+    initial->version = PB2_PRU_RING_VERSION;
+    initial->channel_count = PB2_PRU_CHANNEL_COUNT;
+    {
+        std::ofstream shared(cfg.pru_path, std::ios::binary);
+        shared.write(reinterpret_cast<const char*>(initial.get()), sizeof(*initial));
+        CHECK(shared.good());
+    }
+    Daemon node;
+    node.start(cfg);
+    pb2::acquisition::PruSharedMemory simulated;
+    CHECK(simulated.open_file(cfg.pru_path, true));
+    auto* shm = simulated.get();
+    std::atomic<bool> done{false};
+    std::atomic<bool> allow_block{false};
+    std::atomic<unsigned> starts{0U};
+    std::thread pru([&] {
+        std::uint32_t acknowledged = 0U;
+        bool acquiring = false;
+        bool published = false;
+        while (!done.load()) {
+            const auto command = __atomic_load_n(&shm->cmd_seq, __ATOMIC_ACQUIRE);
+            if (command != acknowledged) {
+                const auto cmd = shm->cmd;
+                std::uint32_t state = PB2_PRU_STATE_FAULT;
+                if (cmd == PB2_PRU_CMD_CONFIGURE) state = PB2_PRU_STATE_CONFIGURED;
+                if (cmd == PB2_PRU_CMD_ARM) {
+                    state = PB2_PRU_STATE_ARMED;
+                    published = false;
+                    __atomic_store_n(&shm->read_block_idx, 0U, __ATOMIC_RELAXED);
+                    __atomic_store_n(&shm->write_block_idx, 0U, __ATOMIC_RELAXED);
+                }
+                if (cmd == PB2_PRU_CMD_START) {
+                    state = PB2_PRU_STATE_ACQUIRING;
+                    acquiring = true;
+                    starts.fetch_add(1U);
+                }
+                if (cmd == PB2_PRU_CMD_STOP) {
+                    state = PB2_PRU_STATE_STOPPED;
+                    acquiring = false;
+                }
+                __atomic_store_n(&shm->state, state, __ATOMIC_RELEASE);
+                __atomic_store_n(&shm->last_cmd_ack, command, __ATOMIC_RELEASE);
+                acknowledged = command;
+            }
+            if (acquiring && !published && allow_block.load()) {
+                auto& block = shm->blocks[0];
+                block.frame_count = PB2_PRU_BLOCK_FRAMES;
+                block.channels[0][0] = 42;
+                __atomic_store_n(&shm->write_block_idx, 1U, __ATOMIC_RELEASE);
+                published = true;
+            }
+            std::this_thread::sleep_for(200us);
+        }
+    });
+    Peer peer(cfg.uart_device, 72U);
+    peer.hello();
+    const auto wait_for_starts = [&](unsigned wanted) {
+        for (unsigned attempt = 0; starts.load() < wanted && attempt < 300U; ++attempt) {
+            std::this_thread::sleep_for(2ms);
+        }
+        CHECK(starts.load() >= wanted);
+    };
+    wait_for_starts(1U);
+    auto data = path_request(kSessionA, true);
+    const auto start = peer.header(PB2_MSG_START_ACQUISITION, data.size());
+    CHECK(peer.wire.enqueue_frame(start, data.data()));
+    CHECK(peer.wire.drain_tx(100U));
+    wait_for_starts(2U);
+    CHECK(peer.receive_record(start.sequence, 50ms).empty());
+    allow_block.store(true);
+    const auto active = peer.receive_record(start.sequence, 1000ms);
+    CHECK(!active.empty());
+    CHECK(record_frames(active, PB2_RECORD_ACTIVE) == PB2_PRU_BLOCK_FRAMES);
+    CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED) ==
+          PB2_PRU_BLOCK_FRAMES);
+
+    allow_block.store(false);
+    CHECK(record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionB, true)), PB2_RECORD_INTERRUPTED) == 0U);
+    CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionB)), PB2_RECORD_INTERRUPTED) == 0U);
+    check_metadata(cfg.storage_root, kSessionB, "error", 0U);
+
+    peer.send_without_waiting_for_reply(PB2_MSG_START_ACQUISITION, path_request(kSessionC, true));
+    CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionC)), PB2_RECORD_INTERRUPTED) == 0U);
+    check_metadata(cfg.storage_root, kSessionC, "error", 0U);
+    done.store(true);
+    pru.join();
+}
+
+void check_slow_disk_rx(PipelineConfig cfg, const std::string& base) {
+    make_session(cfg.storage_root, kSessionA);
+    // Freeze preview traffic so this measures RX admission during disk I/O.
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+    cfg.pru_path = base + "/missing-pru";
+    int observed[2]{};
+    CHECK(::pipe(observed) == 0);
+    slow_open_notify_fd = observed[1];
+    Daemon node;
+    node.start(cfg);
+    slow_open_notify_fd = -1;
+    CHECK(::close(observed[1]) == 0);
+    Peer peer(cfg.uart_device, 73U);
+    peer.hello();
+    auto data = path_request(kSessionA);
+    const auto lookup = peer.header(PB2_MSG_RECORD_QUERY, data.size());
+    CHECK(peer.wire.enqueue_frame(lookup, data.data()));
+    CHECK(peer.wire.drain_tx(100U));
+    struct pollfd wait_for_open{observed[0], POLLIN, 0};
+    CHECK(::poll(&wait_for_open, 1U, 1000) == 1);
+    CHECK((wait_for_open.revents & POLLIN) != 0);
+    CHECK(::close(observed[0]) == 0);
+    CHECK(peer.wire.enqueue_frame(peer.header(PB2_MSG_PING, 0U), nullptr));
+    bool got_pong = false;
+    const auto sent = std::chrono::steady_clock::now();
+    const auto deadline = sent + 130ms;
+    while (!got_pong && std::chrono::steady_clock::now() < deadline) {
+        CHECK(peer.wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t*) {
+            if (h.msg_type == PB2_MSG_PONG) got_pong = true;
+        }));
+    }
+    CHECK(got_pong);
+    const auto pong_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - sent).count();
+    std::printf("PONG in %lld ms during a 400 ms recording lookup\n", static_cast<long long>(pong_ms));
+    const auto result = peer.receive_record(lookup.sequence, 1000ms);
+    CHECK(!result.empty());
+    CHECK(pb2_storage_get_u32(result.data() + 4) == PB2_FS_NOENT);
+}
 } // namespace
 
-int main() {
+int main(int argc, char* argv[]) {
     char temporary[] = "/tmp/pb2-storage-runtime-XXXXXX";
     CHECK(::mkdtemp(temporary) != nullptr);
     const std::string base = temporary;
     const std::string root = base + "/geolocator";
     const std::string device = base + "/esp";
+    if (argc == 2) {
+        PipelineConfig cfg{};
+        cfg.storage_root = root;
+        cfg.uart_device = device;
+        cfg.sample_rate_hz = 500U;
+        cfg.enable_dsp = false;
+        const std::string test = argv[1];
+        if (test == "adc-contract") check_adc_contract(cfg);
+        else if (test == "first-block") check_first_pru_block(cfg, base);
+        else if (test == "slow-disk") check_slow_disk_rx(cfg, base);
+        else CHECK(false);
+        fs::remove_all(base);
+        return 0;
+    }
     make_session(root, kSessionA);
     make_session(root, kSessionB);
 

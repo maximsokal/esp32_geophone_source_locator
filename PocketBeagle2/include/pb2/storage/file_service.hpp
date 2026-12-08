@@ -26,6 +26,8 @@ public:
 
     pb2_fs_status_t reserve_recording(const std::string& path, std::uint64_t finalize_allowance = 0);
     bool protect_recording(const std::string& path, std::uint64_t finalize_allowance = 0);
+    void start_live_localization() noexcept;
+    void stop_live_localization() noexcept;
     void unprotect_recording();
     bool has_recording_space(std::uint64_t bytes = 0) const;
     bool seal_and_sync();

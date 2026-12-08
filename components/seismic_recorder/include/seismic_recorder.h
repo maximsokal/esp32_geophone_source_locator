@@ -121,6 +121,7 @@ typedef struct
     esp_err_t last_error;
     esp_err_t stop_stage_error;
     bool remote_start_pending;
+    uint32_t remote_session_epoch;
 
 } seismic_recorder_snapshot_t;
 

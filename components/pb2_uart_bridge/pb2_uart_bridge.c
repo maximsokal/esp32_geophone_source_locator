@@ -113,7 +113,9 @@ static _Atomic uint32_t s_rpc_generation = 1;
 static atomic_bool s_rpc_reset_peer;
 static bool s_usb_connected;
 static uint32_t s_file_replay_epoch;
+static uint32_t s_file_receipt_epoch;
 #define PB2_FILE_REPLY_RETRY_MS 250U
+#define PB2_FILE_RECEIPT_WAIT_MS 1500U
 static SemaphoreHandle_t s_rpc_state_lock;
 enum { RPC_RECORD, RPC_FILE, RPC_COUNT };
 typedef struct {
@@ -122,6 +124,8 @@ typedef struct {
     bool pending;
     bool sent;
     bool complete;
+    bool receipt_supported;
+    bool receipt_only;
     uint8_t request_type;
     uint8_t response_type;
     uint16_t request_len;
@@ -293,6 +297,7 @@ static void rpc_on_reply(const pb2_frame_header_t *hdr, const uint8_t *payload)
         pb2_storage_reply_matches(hdr->msg_type, payload, hdr->payload_len, rpc->sequence)) {
         if (hdr->msg_type == PB2_MSG_FILE_RESPONSE && (hdr->flags & PB2_FILE_FLAG_PEER_EPOCH)) {
             s_file_replay_epoch = hdr->boot_epoch;
+            s_file_receipt_epoch = (hdr->flags & PB2_FILE_FLAG_RECEIPT_ONLY) ? hdr->boot_epoch : 0U;
         }
         memcpy(rpc->response, payload, hdr->payload_len);
         rpc->response_len = hdr->payload_len;
@@ -321,9 +326,14 @@ void pb2_uart_bridge_service_rpc(void)
             if (rpc->sent && (!replay || now - rpc->last_send < pdMS_TO_TICKS(PB2_FILE_REPLY_RETRY_MS))) {
                 continue;
             }
-            if (!rpc->sent) rpc->sequence = s_seq++;
+            if (!rpc->sent) {
+                rpc->sequence = s_seq++;
+                rpc->receipt_supported = replay && s_file_receipt_epoch == s_file_replay_epoch;
+            }
+            const uint8_t flags = (replay ? PB2_FILE_FLAG_PEER_EPOCH : 0U) |
+                                  (rpc->receipt_only ? PB2_FILE_FLAG_RECEIPT_ONLY : 0U);
             const esp_err_t sent = send_frame_with_sequence(rpc->request_type, rpc->request,
-                rpc->request_len, rpc->sequence, replay ? PB2_FILE_FLAG_PEER_EPOCH : 0U,
+                rpc->request_len, rpc->sequence, flags,
                 replay ? s_file_replay_epoch : s_session_epoch);
             if (sent == ESP_OK) {
                 rpc->sent = true;
@@ -367,14 +377,28 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
     rpc->request_len = req_len;
     rpc->generation = generation;
     rpc->sent = rpc->complete = false;
+    rpc->receipt_supported = rpc->receipt_only = false;
     rpc->pending = true;
     xSemaphoreGive(s_rpc_state_lock);
 
     const TickType_t elapsed = xTaskGetTickCount() - start;
     const bool woke = xSemaphoreTake(rpc->done, elapsed < wait ? wait - elapsed : 0) == pdTRUE;
     xSemaphoreTake(s_rpc_state_lock, portMAX_DELAY);
+    if (!woke && rpc->pending && rpc->sent && rpc->receipt_supported &&
+        generation == atomic_load(&s_rpc_generation)) {
+        /* The RPC deadline has passed. Keep the immutable request identity
+         * only to look up its outcome, even if the USB TTY reconnects. */
+        rpc->receipt_only = true;
+        rpc->last_send = xTaskGetTickCount() - pdMS_TO_TICKS(PB2_FILE_REPLY_RETRY_MS);
+        xSemaphoreGive(s_rpc_state_lock);
+        (void)xSemaphoreTake(rpc->done, pdMS_TO_TICKS(PB2_FILE_RECEIPT_WAIT_MS));
+        xSemaphoreTake(s_rpc_state_lock, portMAX_DELAY);
+    }
+
     esp_err_t result = woke ? ESP_ERR_INVALID_STATE : ESP_ERR_TIMEOUT;
-    if (rpc->complete) {
+    const bool unknown = rpc->complete && rpc->receipt_only &&
+                         pb2_storage_get_u32(rpc->response + 4) == PB2_FS_UNKNOWN_OUTCOME;
+    if (rpc->complete && !unknown) {
         result = ESP_ERR_INVALID_SIZE;
         if (rpc->response_len <= resp_cap) {
             *resp_len = rpc->response_len;
@@ -424,6 +448,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
 #if CONFIG_PB2_REMOTE_STORAGE
             s_file_replay_epoch = 0U;
+            s_file_receipt_epoch = 0U;
             rpc_disconnected();
 #endif
             /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */

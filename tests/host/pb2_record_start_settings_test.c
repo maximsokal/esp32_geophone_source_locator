@@ -38,6 +38,7 @@ esp_err_t pb2_uart_bridge_rpc(uint8_t request_type, uint8_t response_type,
     memset(response, 0, *resp_len);
     pb2_storage_put_u32(response + 8, PB2_RECORD_ACTIVE);
     pb2_storage_put_u32(response + 12, expected_rate);
+    pb2_storage_put_u32(response + PB2_RECORD_RESULT_EPOCH_OFFSET, 23U);
     memcpy(response + PB2_RECORD_RESULT_BYTES, path, sizeof(path));
     return ESP_OK;
 }

@@ -16,12 +16,16 @@ enum {
     PB2_FS_HEADER_BYTES = 20,
     PB2_FS_DATA_BYTES = PB2_PROTO_MAX_PAYLOAD - PB2_FS_HEADER_BYTES,
     PB2_RECORD_START_BYTES = 12,
-    PB2_RECORD_RESULT_BYTES = 28,
+    PB2_RECORD_RESULT_EPOCH_OFFSET = 28,
+    PB2_RECORD_RESULT_BYTES = 32,
 };
 
 /* On FILE_RESPONSE the flag advertises replay support. On FILE_REQUEST it
  * binds the operation to the target PB2 boot epoch in session_epoch. */
 #define PB2_FILE_FLAG_PEER_EPOCH 0x01U
+/* FILE_RESPONSE advertises lookup support. FILE_REQUEST with this flag
+ * retrieves a matching outcome without submitting any new operation. */
+#define PB2_FILE_FLAG_RECEIPT_ONLY 0x02U
 
 typedef enum {
     PB2_FS_INFO = 1, PB2_FS_OPEN, PB2_FS_CLOSE, PB2_FS_READ, PB2_FS_WRITE,
@@ -39,7 +43,7 @@ enum {
 typedef enum {
     PB2_FS_OK = 0, PB2_FS_IO, PB2_FS_NOENT, PB2_FS_EXIST, PB2_FS_NOTDIR,
     PB2_FS_ISDIR, PB2_FS_NOSPC, PB2_FS_BUSY, PB2_FS_INVAL, PB2_FS_BADF,
-    PB2_FS_ACCES, PB2_FS_NOTEMPTY, PB2_FS_OVERFLOW,
+    PB2_FS_ACCES, PB2_FS_NOTEMPTY, PB2_FS_OVERFLOW, PB2_FS_UNKNOWN_OUTCOME,
 } pb2_fs_status_t;
 
 typedef enum {

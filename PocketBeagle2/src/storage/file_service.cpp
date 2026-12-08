@@ -303,11 +303,22 @@ public:
         if (!dir) return wire_status(errno);
         protected_path_ = std::move(path.relative);
         finalize_allowance_ = allowance;
+        live_localization_state_.store(LiveLocalization::Awaiting);
         recording_protected_.store(true);
         return PB2_FS_OK;
     }
 
+    void start_live_localization() noexcept {
+        auto expected = LiveLocalization::Awaiting;
+        (void)live_localization_state_.compare_exchange_strong(expected, LiveLocalization::Allowed);
+    }
+
+    void stop_live_localization() noexcept {
+        live_localization_state_.store(LiveLocalization::Closed);
+    }
+
     void unprotect_recording() {
+        stop_live_localization();
         recording_protected_.store(false);
     }
 
@@ -402,6 +413,22 @@ private:
                active_localization_path(path.substr(0, path.size() - suffix.size()));
     }
 
+    static bool live_localization_path(std::string_view path) {
+        const auto basename = path.substr(path.find_last_of('/') + 1);
+        constexpr std::string_view prefix = "localization_run_individual_pb2_pru1_tdoa_";
+        const auto primary = is_temporary(path) ? basename.substr(0, basename.size() - 4) : basename;
+        return primary.substr(0, prefix.size()) == prefix && localization_run_filename(primary);
+    }
+
+    static bool is_temporary(std::string_view path) {
+        return path.size() > 4 && path.substr(path.size() - 4) == ".tmp";
+    }
+
+    bool may_store_live_localization(std::string_view path) const {
+        return live_localization_state_.load() == LiveLocalization::Allowed && recording_protected_.load() &&
+               path.substr(0, path.find_last_of('/')) == protected_path_;
+    }
+
     Reply register_handle(OpenHandle h) {
         if (handles_.size() >= max_handles || next_handle_ == 0) return Reply(PB2_FS_BUSY);
         const auto id = next_handle_++;
@@ -440,6 +467,10 @@ private:
         if (!write && (truncate || (flags & PB2_FS_OPEN_APPEND))) return Reply(PB2_FS_INVAL);
         if (handles_.size() >= max_handles || next_handle_ == 0) return Reply(PB2_FS_BUSY);
         if ((write || create) && (path.virtual_root || path.relative == ".")) return Reply(PB2_FS_ISDIR);
+        if ((write || create) && live_localization_path(path.relative) &&
+            (!is_temporary(path.relative) || !may_store_live_localization(path.relative))) {
+            return Reply(PB2_FS_BUSY);
+        }
         if ((write || create) && protected_path(path.relative) && !active_localization_sidecar(path.relative, ".tmp")) {
             return Reply(PB2_FS_BUSY);
         }
@@ -542,7 +573,10 @@ private:
         if (op == PB2_FS_RENAME) {
             const auto dest = open_parent(root_.get(), target.relative);
             if (!dest.fd || !directory_entry_allowed(dest, true, active_localization_rename)) return syscall_error();
-            const auto status = restore_backup
+            const bool live_rename = live_localization_path(target.relative) && !restore_backup;
+            if (live_rename && (path.relative != target.relative + ".tmp" ||
+                                !may_store_live_localization(target.relative))) return Reply(PB2_FS_BUSY);
+            const auto status = restore_backup || live_rename
                 ? ::renameat2(parent.fd.get(), parent.name.c_str(), dest.fd.get(), dest.name.c_str(), RENAME_NOREPLACE)
                 : ::renameat(parent.fd.get(), parent.name.c_str(), dest.fd.get(), dest.name.c_str());
             if (status != 0) {
@@ -601,6 +635,9 @@ private:
             return result < 0 ? syscall_error() : Reply(0, static_cast<std::uint64_t>(result));
         }
         if (op == PB2_FS_WRITE || op == PB2_FS_TRUNCATE) {
+            if (live_localization_path(entry.path.relative) && !may_store_live_localization(entry.path.relative)) {
+                return Reply(PB2_FS_BUSY);
+            }
             if (protected_path(entry.path.relative) && !active_localization_sidecar(entry.path.relative, ".tmp")) {
                 return Reply(PB2_FS_BUSY);
             }
@@ -679,6 +716,8 @@ private:
     std::mutex policy_mutex_;
     std::atomic<bool> recording_protected_{false};
     std::string protected_path_;
+    enum class LiveLocalization { Awaiting, Allowed, Closed };
+    std::atomic<LiveLocalization> live_localization_state_{LiveLocalization::Closed};
     std::uint64_t finalize_allowance_ = 0;
     std::mutex mailbox_mutex_;
     std::condition_variable signal_;
@@ -709,6 +748,8 @@ bool FileService::protect_recording(const std::string& path, std::uint64_t allow
     return reserve_recording(path, allowance) == PB2_FS_OK;
 }
 void FileService::unprotect_recording() { impl_->unprotect_recording(); }
+void FileService::start_live_localization() noexcept { impl_->start_live_localization(); }
+void FileService::stop_live_localization() noexcept { impl_->stop_live_localization(); }
 bool FileService::has_recording_space(std::uint64_t bytes) const { return impl_->has_recording_space(bytes); }
 bool FileService::seal_and_sync() { return impl_->seal_and_sync(); }
 

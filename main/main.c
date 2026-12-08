@@ -126,6 +126,10 @@ static void app_main_report_topology_inventory(esp_err_t topology_start_err)
 #include "seismic_recorder_search_volume.h"
 #include "seismic_recorder.h"
 #include <string.h>
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "app_pb2_live_localization.h"
+#include "esp_timer.h"
+#endif
 
 static char s_pb2_active_obj_id[SEISMIC_RECORDER_OBJECT_ID_SIZE] = {0};
 static char s_pb2_active_sess_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = {0};
@@ -140,14 +144,22 @@ static uint64_t s_pb2_last_geom_attempt_ms = 0ULL;
 static bool s_pb2_had_valid_geom = false;
 
 #if CONFIG_PB2_REMOTE_STORAGE
+typedef struct {
+    pb2_localization_result_t result;
+    uint32_t generation;
+} pb2_live_location_t;
+
 static QueueHandle_t s_pb2_location_queue;
 static QueueHandle_t s_pb2_geometry_queue;
 static QueueHandle_t s_pb2_stats_queue;
+static uint32_t s_pb2_active_session_epoch;
+static uint64_t s_pb2_active_geometry_time_ms;
 
 static void pb2_bridge_queue_localization(const pb2_localization_result_t *result, void *arg)
 {
     (void)arg;
-    xQueueOverwrite(s_pb2_location_queue, result);
+    const pb2_live_location_t entry = { *result, pb2_uart_bridge_rpc_generation() };
+    xQueueOverwrite(s_pb2_location_queue, &entry);
 }
 #endif
 
@@ -195,11 +207,15 @@ static float pb2_read_object_propagation_speed_mps(const char *object_id)
 
 static void pb2_bridge_on_localization(const pb2_localization_result_t *res, void *ctx)
 {
-    (void)ctx;
     pb2_uart_bridge_stats_t bstats;
 #if CONFIG_PB2_REMOTE_STORAGE
-    if (xQueuePeek(s_pb2_stats_queue, &bstats, 0) != pdTRUE) return;
+    const uint32_t generation = *(const uint32_t *)ctx;
+    if (generation != pb2_uart_bridge_rpc_generation() ||
+        !pb2_live_session_matches(s_pb2_active_obj_id, s_pb2_active_sess_id, res->session_epoch) ||
+        res->session_epoch != s_pb2_active_session_epoch || res->geometry_revision != s_pb2_active_geom_rev ||
+        xQueuePeek(s_pb2_stats_queue, &bstats, 0) != pdTRUE || !bstats.peer_connected || !bstats.geometry_acked) return;
 #else
+    (void)ctx;
     pb2_uart_bridge_get_stats(&bstats);
 #endif
 
@@ -225,7 +241,12 @@ static void pb2_bridge_on_localization(const pb2_localization_result_t *res, voi
     rec.kind = LOCALIZATION_RUN_KIND_INDIVIDUAL_METHOD;
     rec.channel_mask_used = 0x0FU;
     rec.dimensionality = LOCALIZATION_DIMENSIONALITY_CAPABLE_3D;
+#if CONFIG_PB2_REMOTE_STORAGE
+    rec.computed_at_ms = (uint64_t)esp_timer_get_time() / 1000U;
+    rec.geometry_computed_at_ms = s_pb2_active_geometry_time_ms;
+#else
     rec.geometry_computed_at_ms = adapted.geometry_revision;
+#endif
     rec.solved = adapted.solved;
     rec.converged = adapted.converged;
     rec.iterations = adapted.iterations;
@@ -253,7 +274,11 @@ static void pb2_bridge_on_localization(const pb2_localization_result_t *res, voi
                      res->source_x_m, res->source_y_m, res->source_z_m);
         }
     }
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (pb2_store_live_localization(&rec, res->session_epoch, generation) != ESP_OK) return;
+#else
     (void)localization_run_store_write(rec.object_id, rec.session_id, &rec);
+#endif
 
     ESP_LOGI(TAG, "PB2_LOC epoch=%lu geom_rev=%lu pos=(%.2f, %.2f, %.2f)m rms=%.1fus",
              (unsigned long)res->session_epoch,
@@ -287,11 +312,21 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 {
     const bool force_send = (bstats != NULL && bstats->reconnect_pending_geometry);
     seismic_recorder_snapshot_t rsnap;
-    if (seismic_recorder_get_snapshot(&rsnap) != ESP_OK || rsnap.session_id[0] == '\0') {
+    const bool have_snapshot = seismic_recorder_get_snapshot(&rsnap) == ESP_OK;
+#if CONFIG_PB2_REMOTE_STORAGE
+    const bool active = have_snapshot && pb2_live_session_active(&rsnap);
+#else
+    const bool active = have_snapshot && rsnap.session_id[0] != '\0';
+#endif
+    if (!active) {
         if (s_pb2_had_valid_geom) {
             pb2_geometry_update_t inv;
             pb2_bridge_build_geometry_update(
+#if CONFIG_PB2_REMOTE_STORAGE
+                s_pb2_active_session_epoch,
+#else
                 (bstats != NULL) ? bstats->session_epoch : 0U,
+#endif
                 s_pb2_active_geom_rev + 1U,
                 PB2_GEOMETRY_SRC_NONE,
                 NULL,
@@ -301,6 +336,12 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
                 s_pb2_had_valid_geom = false;
                 s_pb2_sent_geom_rev = 0U;
                 s_pb2_active_geom_rev = 0U;
+#if CONFIG_PB2_REMOTE_STORAGE
+                s_pb2_active_session_epoch = 0U;
+                s_pb2_active_obj_id[0] = '\0';
+                s_pb2_active_sess_id[0] = '\0';
+                memset(&s_pb2_search_volume, 0, sizeof(s_pb2_search_volume));
+#endif
                 pb2_app_geometry_sent();
             }
         }
@@ -309,18 +350,15 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 
 #if CONFIG_PB2_REMOTE_STORAGE
     static uint64_t last_geometry_read_ms;
-    static char last_geometry_object[SEISMIC_RECORDER_OBJECT_ID_SIZE];
-    static char last_geometry_session[SEISMIC_RECORDER_SESSION_ID_SIZE];
-    const bool same_session = strcmp(last_geometry_object, rsnap.object_id) == 0 &&
-                              strcmp(last_geometry_session, rsnap.session_id) == 0;
+    static uint32_t last_geometry_epoch;
+    const bool same_session = last_geometry_epoch == rsnap.remote_session_epoch;
     if (same_session &&
         (now_ms - last_geometry_read_ms < PB2_GEOM_REPUBLISH_COOLDOWN_MS ||
          (!force_send && bstats != NULL && bstats->geometry_acked))) {
         return;
     }
     last_geometry_read_ms = now_ms;
-    memcpy(last_geometry_object, rsnap.object_id, sizeof(last_geometry_object));
-    memcpy(last_geometry_session, rsnap.session_id, sizeof(last_geometry_session));
+    last_geometry_epoch = rsnap.remote_session_epoch;
 #endif
 
     object_store_geometry_t ogeom;
@@ -331,7 +369,11 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
         if (s_pb2_had_valid_geom) {
             pb2_geometry_update_t inv;
             pb2_bridge_build_geometry_update(
+#if CONFIG_PB2_REMOTE_STORAGE
+                rsnap.remote_session_epoch,
+#else
                 pb2_bridge_derive_session_epoch(rsnap.session_id),
+#endif
                 s_pb2_active_geom_rev + 1U,
                 PB2_GEOMETRY_SRC_NONE,
                 NULL,
@@ -360,8 +402,13 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
         }
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    const uint32_t sess_epoch = rsnap.remote_session_epoch;
+    const uint32_t raw_rev = (uint32_t)max_computed_ms ^ (bstats != NULL ? bstats->boot_epoch : 0U);
+#else
     const uint32_t sess_epoch = pb2_bridge_derive_session_epoch(rsnap.session_id);
-    const uint32_t raw_rev = (uint32_t)(max_computed_ms & 0xFFFFFFFFULL);
+    const uint32_t raw_rev = (uint32_t)max_computed_ms;
+#endif
     const uint32_t geom_rev = (raw_rev != 0U) ? raw_rev : 1U;
     const float speed_mps = pb2_read_object_propagation_speed_mps(rsnap.object_id);
     const pb2_geometry_source_t wire_src =
@@ -373,7 +420,11 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     pb2_bridge_build_geometry_update(sess_epoch, geom_rev, wire_src, pods, speed_mps, &g);
 
     const bool session_changed = strcmp(s_pb2_active_sess_id, rsnap.session_id) != 0 ||
-                                 strcmp(s_pb2_active_obj_id, rsnap.object_id) != 0;
+                                 strcmp(s_pb2_active_obj_id, rsnap.object_id) != 0
+#if CONFIG_PB2_REMOTE_STORAGE
+                                 || s_pb2_active_session_epoch != sess_epoch
+#endif
+                                 ;
     const bool geom_changed = (geom_rev != s_pb2_sent_geom_rev);
     const bool acked = (bstats != NULL && bstats->geometry_acked &&
                         bstats->active_geometry_revision == geom_rev);
@@ -406,7 +457,9 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     snprintf(s_pb2_active_obj_id, sizeof(s_pb2_active_obj_id), "%s", rsnap.object_id);
     snprintf(s_pb2_active_sess_id, sizeof(s_pb2_active_sess_id), "%s", rsnap.session_id);
     pb2_bridge_keep_search_volume(rsnap.object_id, rsnap.session_id, &ogeom);
-#if !CONFIG_PB2_REMOTE_STORAGE
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (!pb2_live_session_matches(rsnap.object_id, rsnap.session_id, sess_epoch)) return;
+#else
     pb2_uart_bridge_set_epochs(0U, sess_epoch);
 #endif
     s_pb2_last_geom_attempt_ms = now_ms;
@@ -415,6 +468,10 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
         s_pb2_sent_geom_rev = geom_rev;
         s_pb2_active_geom_rev = geom_rev;
         s_pb2_had_valid_geom = true;
+#if CONFIG_PB2_REMOTE_STORAGE
+        s_pb2_active_session_epoch = sess_epoch;
+        s_pb2_active_geometry_time_ms = max_computed_ms;
+#endif
         pb2_app_geometry_sent();
     }
 }
@@ -444,6 +501,13 @@ static void pb2_uart_bridge_task(void *arg)
 #if CONFIG_PB2_REMOTE_STORAGE
         xQueueOverwrite(s_pb2_stats_queue, &bstats);
         if (xQueueReceive(s_pb2_geometry_queue, &geometry, 0) == pdTRUE) geometry_pending = true;
+        if (geometry_pending && geometry.valid) {
+            seismic_recorder_snapshot_t snapshot;
+            if (seismic_recorder_get_snapshot(&snapshot) != ESP_OK || !pb2_live_session_active(&snapshot) ||
+                snapshot.remote_session_epoch != geometry.session_epoch) {
+                geometry_pending = false;
+            }
+        }
         if (geometry_pending && bstats.peer_connected && !power_control_is_shutdown_requested()) {
             pb2_uart_bridge_set_epochs(0U, geometry.session_epoch);
             if (pb2_uart_bridge_send_geometry_update(&geometry) == ESP_OK) {
@@ -474,11 +538,11 @@ static void pb2_policy_task(void *arg)
 {
     (void)arg;
     for (;;) {
-        pb2_localization_result_t location;
+        pb2_live_location_t location;
         const bool has_location = xQueueReceive(s_pb2_location_queue, &location, pdMS_TO_TICKS(50U)) == pdTRUE;
         if (power_control_is_shutdown_requested()) continue;
         if (has_location) {
-            pb2_bridge_on_localization(&location, NULL);
+            pb2_bridge_on_localization(&location.result, &location.generation);
         }
         pb2_uart_bridge_stats_t stats;
         if (xQueuePeek(s_pb2_stats_queue, &stats, 0) == pdTRUE) {
@@ -508,7 +572,7 @@ void app_main(void)
     ESP_LOGI(TAG, "FW_IDENTITY %s", app_build_identity);
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    s_pb2_location_queue = xQueueCreate(1, sizeof(pb2_localization_result_t));
+    s_pb2_location_queue = xQueueCreate(1, sizeof(pb2_live_location_t));
     s_pb2_geometry_queue = xQueueCreate(1, sizeof(pb2_geometry_update_t));
     s_pb2_stats_queue = xQueueCreate(1, sizeof(pb2_uart_bridge_stats_t));
     bool usb_started = false;

@@ -148,7 +148,8 @@ private:
             if (stall_inject_ms_ > 0U) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(stall_inject_ms_));
             }
-            if (!batch.empty() && !writer_.write_frames(batch.data(), batch.size())) {
+            if (!writer_.write_frames(batch.data(), batch.size()) ||
+                (committed_ && writer_.frames_committed() == 0U && !writer_.flush())) {
                 std::lock_guard<std::mutex> lk(mtx_);
                 failed_ = true;
                 break;
@@ -672,8 +673,6 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
-        if (cfg_.acquisition_started) cfg_.acquisition_started->store(true);
-
         while (!stop_requested.load(std::memory_order_acquire) &&
                !remote_stop.load(std::memory_order_acquire) &&
                (cfg_.max_frames == 0U || report.frames_processed < cfg_.max_frames)) {
@@ -757,8 +756,8 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 return report;
             }
         }
-        if (cfg_.acquisition_started) cfg_.acquisition_started->store(true);
-
+        const auto first_block_deadline = std::chrono::steady_clock::now() +
+                                          std::chrono::milliseconds(cfg_.pru_cmd_timeout_ms);
         while (!stop_requested.load(std::memory_order_acquire) &&
                !remote_stop.load(std::memory_order_acquire)) {
             batch.clear();
@@ -777,6 +776,11 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 }
                 if (consumer.state() == PB2_PRU_STATE_FAULT) {
                     report.error_message = "PRU entered FAULT state during acquisition";
+                    break;
+                }
+                if (cfg_.durable_recording && report.frames_acquired == 0U &&
+                    std::chrono::steady_clock::now() >= first_block_deadline) {
+                    report.error_message = "PRU did not deliver the first sample block";
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::microseconds(200));
@@ -835,6 +839,9 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         report.frames_written = writer.frames_written();
         report.source_gap_samples = writer.gap_samples();
         writer.close();
+        if (cfg_.durable_recording && report.frames_written == 0U && report.error_message.empty()) {
+            report.error_message = "Acquisition ended without recorded samples";
+        }
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::SessionFinalized);
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::PruStopped);
 

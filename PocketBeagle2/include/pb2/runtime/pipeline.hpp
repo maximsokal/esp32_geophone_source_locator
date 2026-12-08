@@ -68,7 +68,6 @@ struct PipelineConfig {
     bool durable_recording = false;
     std::function<void(const std::vector<pb2::acquisition::SampleFrame>&)> record_preview;
     std::atomic<std::uint64_t>* committed_frames = nullptr;
-    std::atomic<bool>* acquisition_started = nullptr;
     bool enable_chunking = false;
     bool allow_overwrite = false;
     std::uint64_t max_chunk_bytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;

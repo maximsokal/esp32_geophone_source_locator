@@ -71,6 +71,10 @@ installs and enables `pb2-storage.service`. It uses `/var/lib/geolocator` on
 the Linux microSD and serves files with PRU1 unavailable. Deployment installs
 the matching AD7606 PRU firmware (ABI v4) and configures its boot startup. The service
 uses `PB2_RATE` in `/etc/default/pb2-storage` as its default recording rate.
+Its fixed ADC profile is ±5 V with oversampling disabled (OS×1). The module
+wiring grounds RANGE and OS2–OS0. A remote START accepts these settings
+explicitly or uses them when its range and oversampling fields are zero.
+START reports active after the first ADC samples are durable on the card.
 Use `journalctl -u pb2-storage.service` for recorder and PRU diagnostics.
 The systemd shutdown hook confirms that Linux has remounted the filesystem
 read-only before informing the ESP32 that it can cut power.

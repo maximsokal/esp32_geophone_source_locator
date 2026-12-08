@@ -19,6 +19,7 @@ endif()
 idf_component_register(
     SRCS
         main.c
+        app_pb2_live_localization.c
         app_build_config_guard.c
         app_startup.c
         app_startup_module_policy.c

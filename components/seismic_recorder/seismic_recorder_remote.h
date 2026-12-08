@@ -15,6 +15,7 @@ typedef struct {
     uint32_t rate;
     uint64_t frames;
     uint32_t dropped;
+    uint32_t epoch;
     char object_id[SEISMIC_RECORDER_OBJECT_ID_SIZE];
     char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
 } pb2_record_result_t;

@@ -842,6 +842,7 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
                                   result.frames % result.rate * 1000U / result.rate;
     }
     s_snapshot.running = running;
+    s_snapshot.remote_session_epoch = running ? result.epoch : 0U;
     s_snapshot.state = running ? (s_stop_requested ? SEISMIC_RECORDER_STOPPING : SEISMIC_RECORDER_RECORDING)
                                : (err == ESP_OK ? SEISMIC_RECORDER_IDLE : SEISMIC_RECORDER_ERROR);
     s_snapshot.last_error = err;
@@ -2009,7 +2010,10 @@ esp_err_t seismic_recorder_start(
     seismic_recorder_lock();
     s_snapshot = initial_snapshot;
     s_snapshot.remote_start_pending = unconfirmed;
-    if (!unconfirmed) s_snapshot.sample_rate_hz = remote.rate;
+    if (!unconfirmed) {
+        s_snapshot.sample_rate_hz = remote.rate;
+        s_snapshot.remote_session_epoch = remote.epoch;
+    }
     s_active_search_volume = search_volume;
     s_active_search_volume_status = search_volume_status;
     s_starting = false;

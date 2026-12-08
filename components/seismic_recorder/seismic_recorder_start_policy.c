@@ -128,12 +128,14 @@ esp_err_t pb2_record_command(uint8_t command,
     result->rate = pb2_storage_get_u32(reply + 12);
     result->frames = pb2_storage_get_u64(reply + 16);
     result->dropped = pb2_storage_get_u32(reply + 24);
+    result->epoch = pb2_storage_get_u32(reply + PB2_RECORD_RESULT_EPOCH_OFFSET);
     if (result->status != PB2_FS_OK || result->state == PB2_RECORD_IDLE) return ESP_OK;
 
     const char *path = (const char *)reply + PB2_RECORD_RESULT_BYTES;
     const size_t path_size = reply_size - PB2_RECORD_RESULT_BYTES;
     if (path_size == 0U || memchr(path, '\0', path_size) != path + path_size - 1U ||
         result->state > PB2_RECORD_INTERRUPTED || result->rate == 0U ||
+        (result->state == PB2_RECORD_ACTIVE && result->epoch < 2U) ||
         sscanf(path, "/geolocator/objects/%15[^/]/sessions/%15[^/]",
                result->object_id, result->session_id) != 2) {
         return ESP_ERR_INVALID_RESPONSE;
