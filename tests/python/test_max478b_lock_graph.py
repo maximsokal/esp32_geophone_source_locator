@@ -219,13 +219,16 @@ def test_synchronous_ui_storage_call_sites_match_the_checked_graph() -> None:
 
 def test_shutdown_closes_and_drains_the_unlocked_query_gate() -> None:
     init = _function_body("components/ui/ui.c", "ui_init")
+    prepare = _function_body("components/ui/ui.c", "ui_prepare_shutdown")
     shutdown = _function_body("components/ui/ui.c", "ui_shutdown")
     gate_open = init.find("ui_storage_query_gate_open")
     runtime_publish = init.find("memory_order_release")
-    gate_close = shutdown.find("ui_storage_query_gate_close_and_wait")
+    gate_close = prepare.find("ui_storage_query_gate_close_and_wait")
+    prepare_call = shutdown.find("ui_prepare_shutdown()")
     lvgl_deinit = shutdown.find("ui_lvgl_deinit")
     assert 0 <= gate_open < runtime_publish
-    assert 0 <= gate_close < lvgl_deinit
+    assert 0 <= gate_close < prepare.find("ui_event_dispatcher_stop")
+    assert 0 <= prepare_call < lvgl_deinit
 
 
 def test_storage_service_command_gate_is_nonblocking() -> None:

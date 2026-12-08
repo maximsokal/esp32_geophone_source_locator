@@ -166,12 +166,23 @@ pb2_proto_status_t pb2_wire_encode(
     size_t out_cap,
     size_t *out_len
 ) {
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES];
+    return pb2_wire_encode_with_scratch(hdr, payload, raw, out_wire, out_cap, out_len);
+}
+
+pb2_proto_status_t pb2_wire_encode_with_scratch(
+    const pb2_frame_header_t *hdr,
+    const uint8_t *payload,
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES],
+    uint8_t *out_wire,
+    size_t out_cap,
+    size_t *out_len
+) {
     if (out_wire == NULL || out_len == NULL) {
         return PB2_PROTO_ERR_INVALID_ARG;
     }
-    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES];
     size_t raw_len = 0U;
-    const pb2_proto_status_t st = pb2_frame_encode(hdr, payload, raw, sizeof(raw), &raw_len);
+    const pb2_proto_status_t st = pb2_frame_encode(hdr, payload, raw, PB2_PROTO_MAX_FRAME_BYTES, &raw_len);
     if (st != PB2_PROTO_OK) {
         return st;
     }

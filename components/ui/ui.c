@@ -484,9 +484,9 @@ esp_err_t ui_init(void)
 }
 
 
-void ui_shutdown(void)
+void ui_prepare_shutdown(void)
 {
-    if (!s_context.port_ready) {
+    if (!s_context.port_ready || !atomic_load_explicit(&s_context.runtime_ready, memory_order_acquire)) {
         return;
     }
 
@@ -507,6 +507,31 @@ void ui_shutdown(void)
     );
 
     ui_delete_refresh_timer();
+}
+
+
+void ui_show_pb2_shutdown_status(bool blocked)
+{
+    if (!s_context.port_ready || !lvgl_port_lock(500)) return;
+
+    lv_obj_t *screen = ui_create_screen_base_locked(ui_tr(UI_I18N_KEY_POWER_SHUTDOWN_TITLE), "");
+    if (screen != NULL) {
+        lv_obj_t *card = ui_create_card_locked(screen, 14, 54, 292, 122);
+        if (card != NULL) {
+            (void)ui_create_label_locked(card, 14, 18, 264,
+                ui_tr(blocked ? UI_I18N_KEY_POWER_SHUTDOWN_PB2_BLOCKED : UI_I18N_KEY_POWER_SHUTDOWN_PB2_WAIT),
+                blocked ? UI_COLOR_WARNING : UI_COLOR_TEXT);
+        }
+    }
+    lvgl_port_unlock();
+}
+
+
+void ui_shutdown(void)
+{
+    if (!s_context.port_ready) return;
+
+    ui_prepare_shutdown();
 
     if (lvgl_port_lock(500)) {
         if (s_context.root != NULL) {

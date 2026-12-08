@@ -164,6 +164,9 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "USB %us", /* power.grace */
     "OFF", /* power.off */
     "%d%%", /* power.percent */
+    "PocketBeagle has not confirmed shutdown. Power stays on.", /* power.shutdown_pb2_blocked */
+    "Waiting for PocketBeagle to shut down", /* power.shutdown_pb2_wait */
+    "SHUTTING DOWN", /* power.shutdown_title */
     "USB", /* power.usb */
     "LOW", /* power_badge.low */
     "LEFT BACK RIGHT YAW UP/DN PITCH OK VIEW", /* scan.footer */
@@ -662,6 +665,9 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "USB %uс", /* power.grace */
     "ВИМК.", /* power.off */
     "%d%%", /* power.percent */
+    "PocketBeagle не підтвердив вимкнення. Живлення збережено.", /* power.shutdown_pb2_blocked */
+    "Очікуємо вимкнення PocketBeagle", /* power.shutdown_pb2_wait */
+    "ВИМКНЕННЯ", /* power.shutdown_title */
     "USB", /* power.usb */
     "НИЗЬК.", /* power_badge.low */
     "LEFT НАЗАД RIGHT ОБЕРТ UP/DN НАХИЛ OK ОГЛЯД", /* scan.footer */

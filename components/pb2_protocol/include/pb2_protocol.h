@@ -221,6 +221,15 @@ pb2_proto_status_t pb2_wire_encode(
     size_t *out_len
 );
 
+pb2_proto_status_t pb2_wire_encode_with_scratch(
+    const pb2_frame_header_t *hdr,
+    const uint8_t *payload,
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES],
+    uint8_t *out_wire,
+    size_t out_cap,
+    size_t *out_len
+);
+
 /* Payload codecs */
 pb2_proto_status_t pb2_encode_hello(const pb2_hello_payload_t *p, uint8_t *buf, size_t cap, uint16_t *len);
 pb2_proto_status_t pb2_decode_hello(const uint8_t *buf, size_t len, pb2_hello_payload_t *p);

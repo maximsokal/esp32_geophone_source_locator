@@ -1,4 +1,5 @@
 #include "pb2/runtime/pipeline.hpp"
+#include "pb2/transport/uart_transport.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -15,6 +16,7 @@
 
 extern "C" {
 #include "pb2_remote_fs.h"
+#include "pb2_storage_wire.h"
 #include "pb2_uart_bridge.h"
 }
 #include "usb_storage_test_hal.h"
@@ -57,6 +59,55 @@ bool wait_for(Predicate condition)
     const auto until = Clock::now() + 4s;
     while (!condition() && Clock::now() < until) std::this_thread::sleep_for(5ms);
     return condition();
+}
+
+void check_shutdown_after_late_usb(const fs::path& device)
+{
+    CHECK(pb2_uart_bridge_init() == ESP_OK);
+    // The first UI wait ends before Linux has enumerated. Keep this same shutdown pending.
+    pb2_shutdown_decision_t decision{};
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    plug(device);
+    pb2::transport::UartTransport peer;
+    CHECK(peer.open_device(device.string(), 115200U));
+    constexpr std::uint32_t peer_boot = 35U;
+    std::uint32_t seq = 1U;
+    auto send = [&](std::uint8_t type, std::uint32_t session, const std::uint8_t* data, std::uint16_t size) {
+        CHECK(peer.enqueue_frame({PB2_PROTO_VERSION, type, 0U, seq++, peer_boot, session, size}, data));
+        CHECK(peer.drain_tx(500U));
+    };
+    send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
+    pb2_frame_header_t request{};
+    CHECK(wait_for([&] {
+        pb2_uart_bridge_poll_once();
+        pb2_uart_bridge_service_pending_shutdown_request();
+        CHECK(peer.poll_once(0, [&](const pb2_frame_header_t& hdr, const std::uint8_t*) {
+            if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) request = hdr;
+        }));
+        return request.sequence != 0U;
+    }));
+
+    std::uint8_t receipt[4];
+    pb2_storage_put_u32(receipt, request.sequence);
+    send(PB2_MSG_SHUTDOWN_READY, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch + 1U, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(decision.allow_power_cut);
+    peer.close_device();
+    unplug(device);
+    pb2_uart_bridge_deinit();
 }
 }
 
@@ -141,6 +192,7 @@ int main()
     CHECK(node.get());
     unplug(device);
     pb2_uart_bridge_deinit();
+    check_shutdown_after_late_usb(device);
     fs::remove_all(base);
     return 0;
 }

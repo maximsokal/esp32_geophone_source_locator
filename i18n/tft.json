@@ -872,6 +872,18 @@
       "uk": "КРИТИЧНИЙ ЗАРЯД — ЗУПИНКА",
       "max_len": 27
     },
+    "power.shutdown_title": {
+      "en": "SHUTTING DOWN",
+      "uk": "ВИМКНЕННЯ"
+    },
+    "power.shutdown_pb2_wait": {
+      "en": "Waiting for PocketBeagle to shut down",
+      "uk": "Очікуємо вимкнення PocketBeagle"
+    },
+    "power.shutdown_pb2_blocked": {
+      "en": "PocketBeagle has not confirmed shutdown. Power stays on.",
+      "uk": "PocketBeagle не підтвердив вимкнення. Живлення збережено."
+    },
     "power.banner_grace": {
       "en": "CRITICAL - USB %us OR STOP",
       "uk": "КРИТИЧНО — USB %uс АБО СТОП",

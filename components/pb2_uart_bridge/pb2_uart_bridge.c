@@ -6,6 +6,13 @@
 
 #include "sdkconfig.h"
 
+#if defined(ESP_PLATFORM) && CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
+#include "esp_attr.h"
+#define PB2_FRAME_STORAGE EXT_RAM_BSS_ATTR
+#else
+#define PB2_FRAME_STORAGE
+#endif
+
 #if CONFIG_PB2_REMOTE_STORAGE
 #include <stdatomic.h>
 #include "esp_heap_caps.h"
@@ -91,6 +98,9 @@ static pb2_adc_owner_t s_adc_owner =
 
 static pb2_uart_bridge_stats_t s_stats = {0};
 static pb2_stream_decoder_t s_rx_dec;
+/* The bridge task serializes writes. USB/UART drivers copy the wire bytes into their TX rings. */
+static PB2_FRAME_STORAGE uint8_t s_tx_raw[PB2_PROTO_MAX_FRAME_BYTES];
+static PB2_FRAME_STORAGE uint8_t s_tx_wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
 static pb2_localization_result_t s_latest_loc = {0};
 static bool s_has_latest_loc = false;
 static pb2_localization_rx_cb_t s_loc_cb = NULL;
@@ -109,6 +119,9 @@ static bool s_shutdown_waiting = false;
 static uint32_t s_shutdown_req_seq = 0U;
 #if CONFIG_PB2_REMOTE_STORAGE
 static uint32_t s_shutdown_peer_epoch;
+static uint32_t s_shutdown_session_epoch;
+static uint64_t s_shutdown_last_send_ms;
+static bool s_shutdown_submitted;
 static _Atomic uint32_t s_rpc_generation = 1;
 static atomic_bool s_rpc_reset_peer;
 static bool s_usb_connected;
@@ -188,18 +201,15 @@ static esp_err_t send_frame_with_sequence(
 
     size_t prefix_len = 0U;
 #if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
-    uint8_t wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
     /* Let a new reader discard a partial frame before the handshake. */
     if (msg_type == PB2_MSG_HELLO) {
-        wire[0] = 0U;
+        s_tx_wire[0] = 0U;
         prefix_len = 1U;
     }
-#else
-    uint8_t wire[PB2_PROTO_MAX_COBS_BYTES];
 #endif
     size_t wire_len = 0U;
-    if (pb2_wire_encode(&hdr, payload, wire + prefix_len, sizeof(wire) - prefix_len,
-                        &wire_len) != PB2_PROTO_OK) {
+    if (pb2_wire_encode_with_scratch(&hdr, payload, s_tx_raw, s_tx_wire + prefix_len,
+                                     sizeof(s_tx_wire) - prefix_len, &wire_len) != PB2_PROTO_OK) {
         return ESP_FAIL;
     }
     wire_len += prefix_len;
@@ -208,7 +218,7 @@ static esp_err_t send_frame_with_sequence(
     if (!usb_serial_jtag_is_connected()) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (usb_serial_jtag_write_bytes(wire, wire_len, 0) == (int)wire_len) {
+    if (usb_serial_jtag_write_bytes(s_tx_wire, wire_len, 0) == (int)wire_len) {
         return ESP_OK;
     }
     ++s_stats.tx_drops;
@@ -220,7 +230,7 @@ static esp_err_t send_frame_with_sequence(
         return ESP_ERR_NO_MEM;
     }
 
-    if (uart_write_bytes(PB2_ESP_UART_PORT, wire, wire_len) == (int)wire_len) {
+    if (uart_write_bytes(PB2_ESP_UART_PORT, s_tx_wire, wire_len) == (int)wire_len) {
         return ESP_OK;
     }
     ++s_stats.tx_drops;
@@ -437,6 +447,62 @@ static void signal_shutdown_waiter(void) {
 #endif
 }
 
+/* Keep the preview decode frame out of the control-response stack. */
+static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *hdr, const uint8_t *payload) {
+    pb2_preview_block_t blk;
+    if (payload != NULL &&
+        pb2_decode_preview_block(payload, hdr->payload_len, &blk) == PB2_PROTO_OK) {
+        ++s_stats.preview_blocks_rx;
+        s_stats.preview_frames_rx += blk.frame_count;
+        const uint32_t dec = (blk.decimation_factor > 0U) ? blk.decimation_factor : 1U;
+        const uint32_t eff_rate_hz = (blk.source_sample_rate_hz >= dec && (blk.source_sample_rate_hz / dec) > 0U)
+            ? (blk.source_sample_rate_hz / dec)
+            : 100U;
+        s_stats.last_preview_rate_hz = eff_rate_hz;
+        for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+            s_stats.last_preview_channel_map[ch] = blk.channel_map[ch];
+        }
+
+        if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
+#ifdef ESP_PLATFORM
+            seismic_acquisition_snapshot_t acq_snap;
+            if (seismic_acquisition_get_snapshot(&acq_snap) == ESP_OK &&
+                acq_snap.input_range_v > 0.0f) {
+                const uint32_t mv = (uint32_t)(acq_snap.input_range_v * 1000.0f + 0.5f);
+                const uint8_t os = (acq_snap.oversampling_ratio > 0U) ? acq_snap.oversampling_ratio : s_adc_os_ratio;
+                (void)pb2_uart_bridge_set_adc_config(os, mv);
+            }
+#endif
+            if (s_configured_preview_rate_hz != eff_rate_hz) {
+                if (seismic_buffer_configure(SEISMIC_SOURCE_AD7606, eff_rate_hz) == ESP_OK) {
+                    s_configured_preview_rate_hz = eff_rate_hz;
+                }
+            }
+            const uint64_t dt_us = (eff_rate_hz > 0U) ? (1000000ULL / eff_rate_hz) : 10000ULL;
+            for (uint16_t f = 0U; f < blk.frame_count; ++f) {
+                const uint64_t idx = blk.first_sample_index + (uint64_t)f * dec;
+                const int64_t ts_us = (int64_t)(blk.first_timestamp_us + (uint64_t)f * dt_us);
+                float ch_uv[PB2_PROTO_CHANNEL_COUNT];
+                bool conv_ok = true;
+                for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+                    if (blk.sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
+                        const int16_t raw = (int16_t)lrintf(blk.samples_uv[f][ch]);
+                        if (!convert_raw_adc_to_uv(raw, s_adc_os_ratio, s_adc_full_scale_mv, &ch_uv[ch])) {
+                            conv_ok = false;
+                            break;
+                        }
+                    } else {
+                        ch_uv[ch] = blk.samples_uv[f][ch];
+                    }
+                }
+                if (!conv_ok || seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
+                    ++s_stats.buffer_rx_errors;
+                }
+            }
+        }
+    }
+}
+
 static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, void *user_ctx) {
     (void)user_ctx;
     if (hdr == NULL) {
@@ -450,6 +516,13 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             s_file_replay_epoch = 0U;
             s_file_receipt_epoch = 0U;
             rpc_disconnected();
+            if (s_shutdown_waiting && hdr->boot_epoch != s_shutdown_peer_epoch) {
+                s_shutdown_waiting = false;
+                s_stats.pb2_shutdown_ready = false;
+                portENTER_CRITICAL(&s_shutdown_mux);
+                s_shutdown_req_pending = true;
+                portEXIT_CRITICAL(&s_shutdown_mux);
+            }
 #endif
             /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */
             s_has_latest_loc = false;
@@ -468,6 +541,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     }
     if (hdr->msg_type == PB2_MSG_SHUTDOWN_SAFE) {
         if (s_shutdown_waiting && s_stats.pb2_shutdown_ready && hdr->boot_epoch == s_shutdown_peer_epoch &&
+            hdr->session_epoch == s_shutdown_session_epoch &&
             payload && hdr->payload_len == 4U && pb2_storage_get_u32(payload) == s_shutdown_req_seq) {
             s_shutdown_waiting = false;
             pb2_uart_bridge_notify_linux_halted(true);
@@ -558,61 +632,9 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             break;
         }
 
-        case PB2_MSG_PREVIEW_BLOCK: {
-            pb2_preview_block_t blk;
-            if (payload != NULL &&
-                pb2_decode_preview_block(payload, hdr->payload_len, &blk) == PB2_PROTO_OK) {
-                ++s_stats.preview_blocks_rx;
-                s_stats.preview_frames_rx += blk.frame_count;
-                const uint32_t dec = (blk.decimation_factor > 0U) ? blk.decimation_factor : 1U;
-                const uint32_t eff_rate_hz = (blk.source_sample_rate_hz >= dec && (blk.source_sample_rate_hz / dec) > 0U)
-                    ? (blk.source_sample_rate_hz / dec)
-                    : 100U;
-                s_stats.last_preview_rate_hz = eff_rate_hz;
-                for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                    s_stats.last_preview_channel_map[ch] = blk.channel_map[ch];
-                }
-
-                if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
-#ifdef ESP_PLATFORM
-                    seismic_acquisition_snapshot_t acq_snap;
-                    if (seismic_acquisition_get_snapshot(&acq_snap) == ESP_OK &&
-                        acq_snap.input_range_v > 0.0f) {
-                        const uint32_t mv = (uint32_t)(acq_snap.input_range_v * 1000.0f + 0.5f);
-                        const uint8_t os = (acq_snap.oversampling_ratio > 0U) ? acq_snap.oversampling_ratio : s_adc_os_ratio;
-                        (void)pb2_uart_bridge_set_adc_config(os, mv);
-                    }
-#endif
-                    if (s_configured_preview_rate_hz != eff_rate_hz) {
-                        if (seismic_buffer_configure(SEISMIC_SOURCE_AD7606, eff_rate_hz) == ESP_OK) {
-                            s_configured_preview_rate_hz = eff_rate_hz;
-                        }
-                    }
-                    const uint64_t dt_us = (eff_rate_hz > 0U) ? (1000000ULL / eff_rate_hz) : 10000ULL;
-                    for (uint16_t f = 0U; f < blk.frame_count; ++f) {
-                        const uint64_t idx = blk.first_sample_index + (uint64_t)f * dec;
-                        const int64_t ts_us = (int64_t)(blk.first_timestamp_us + (uint64_t)f * dt_us);
-                        float ch_uv[PB2_PROTO_CHANNEL_COUNT];
-                        bool conv_ok = true;
-                        for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                            if (blk.sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
-                                const int16_t raw = (int16_t)lrintf(blk.samples_uv[f][ch]);
-                                if (!convert_raw_adc_to_uv(raw, s_adc_os_ratio, s_adc_full_scale_mv, &ch_uv[ch])) {
-                                    conv_ok = false;
-                                    break;
-                                }
-                            } else {
-                                ch_uv[ch] = blk.samples_uv[f][ch];
-                            }
-                        }
-                        if (!conv_ok || seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
-                            ++s_stats.buffer_rx_errors;
-                        }
-                    }
-                }
-            }
+        case PB2_MSG_PREVIEW_BLOCK:
+            receive_preview(hdr, payload);
             break;
-        }
 
         case PB2_MSG_SHUTDOWN_READY: {
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -724,6 +746,9 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_pending_geom_retries = 0U;
     s_shutdown_req_pending = false;
     s_shutdown_waiting = false;
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_shutdown_submitted = false;
+#endif
     s_initialized = true;
 #if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
     ESP_LOGI(TAG, "Native USB data bridge ready (ADC owner=%d)", (int)s_adc_owner);
@@ -923,6 +948,8 @@ esp_err_t pb2_uart_bridge_send_shutdown_request(void) {
     s_stats.pb2_shutdown_writer_error = false;
 #if CONFIG_PB2_REMOTE_STORAGE
     s_shutdown_peer_epoch = s_stats.peer_boot_epoch;
+    s_shutdown_session_epoch = s_session_epoch;
+    s_shutdown_last_send_ms = s_now_ms;
     s_stats.pb2_linux_halted = false;
 #endif
     s_shutdown_waiting = true;
@@ -937,6 +964,16 @@ void pb2_uart_bridge_notify_linux_halted(bool halted) {
 }
 
 bool pb2_uart_bridge_service_pending_shutdown_request(void) {
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (s_shutdown_waiting && !s_stats.pb2_shutdown_ready && !s_stats.pb2_shutdown_writer_error &&
+        s_stats.peer_connected && s_stats.peer_boot_epoch == s_shutdown_peer_epoch &&
+        s_now_ms - s_shutdown_last_send_ms >= 1000U) {
+        s_shutdown_last_send_ms = s_now_ms;
+        (void)send_frame_with_sequence(PB2_MSG_SHUTDOWN_REQUEST, NULL, 0U, s_shutdown_req_seq,
+                                       0U, s_shutdown_session_epoch);
+        return true;
+    }
+#endif
     bool do_send = false;
 #ifdef ESP_PLATFORM
     portENTER_CRITICAL(&s_shutdown_mux);
@@ -989,22 +1026,26 @@ esp_err_t pb2_uart_bridge_request_shutdown_via_task(
     }
 
 #ifdef ESP_PLATFORM
+#if CONFIG_PB2_REMOTE_STORAGE
+    portENTER_CRITICAL(&s_shutdown_mux);
+    if (!s_shutdown_submitted) {
+        s_shutdown_submitted = true;
+        s_shutdown_req_pending = true;
+    }
+    portEXIT_CRITICAL(&s_shutdown_mux);
+#else
     if (s_shutdown_done_sem != NULL) {
         (void)xSemaphoreTake(s_shutdown_done_sem, 0);
     }
     portENTER_CRITICAL(&s_shutdown_mux);
     s_shutdown_req_pending = true;
     portEXIT_CRITICAL(&s_shutdown_mux);
+#endif
 
     bool timed_out = false;
     if (s_shutdown_done_sem != NULL) {
         if (xSemaphoreTake(s_shutdown_done_sem, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
             timed_out = true;
-#if CONFIG_PB2_REMOTE_STORAGE
-            portENTER_CRITICAL(&s_shutdown_mux);
-            s_shutdown_req_pending = false;
-            portEXIT_CRITICAL(&s_shutdown_mux);
-#endif
         }
     } else {
         timed_out = true;
@@ -1043,50 +1084,8 @@ bool pb2_uart_bridge_get_latest_localization(pb2_localization_result_t *out_resu
     return true;
 }
 
-esp_err_t pb2_uart_bridge_poll_once(void) {
-    if (!s_initialized) {
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    /* 1. Non-blocking RX pump */
-    uint8_t rx_buf[256];
-#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
-#if CONFIG_PB2_REMOTE_STORAGE
-    const bool connected = usb_serial_jtag_is_connected();
-    if (atomic_exchange(&s_rpc_reset_peer, false)) {
-        s_boot_epoch = derive_non_one_epoch(0x4653U);
-        s_stats.boot_epoch = s_boot_epoch;
-        pb2_uart_bridge_on_disconnect();
-    }
-    if (s_usb_connected && !connected) {
-        /* Preserve an in-flight retry and its handles while the same Linux
-         * service owns the session. A peer reboot or final timeout retires it. */
-        pb2_stream_decoder_init(&s_rx_dec);
-        pb2_uart_bridge_on_disconnect();
-    }
-    if (!s_usb_connected && connected) s_stats.reconnect_pending_hello = true;
-    s_usb_connected = connected;
-#endif
-    for (size_t drained = 0U; drained < PB2_USB_RX_BUFFER_BYTES;) {
-        const int received = usb_serial_jtag_read_bytes(rx_buf, sizeof(rx_buf), 0);
-        if (received <= 0) {
-            break;
-        }
-        drained += (size_t)received;
-        pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)received, on_rx_frame, NULL);
-    }
-#else
-    const int rx_n = uart_read_bytes(PB2_ESP_UART_PORT, rx_buf, sizeof(rx_buf), 0);
-    if (rx_n > 0) {
-        pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)rx_n, on_rx_frame, NULL);
-    }
-#endif
-
-    /* 2. Preview TX only when ESP32 owns local AD7606 */
-    if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
-        return ESP_OK;
-    }
-
+/* Reserving these frames only for local preview leaves room for nested RX callbacks. */
+static __attribute__((noinline)) esp_err_t send_local_preview(void) {
     seismic_frame_t frames[PB2_PROTO_PREVIEW_MAX_FRAMES];
     uint64_t indices[PB2_PROTO_PREVIEW_MAX_FRAMES];
     size_t count = 0U;
@@ -1156,6 +1155,53 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
         s_stats.preview_frames_tx += out_frames;
     }
     return ESP_OK;
+}
+
+esp_err_t pb2_uart_bridge_poll_once(void) {
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    /* 1. Non-blocking RX pump */
+    uint8_t rx_buf[256];
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+#if CONFIG_PB2_REMOTE_STORAGE
+    const bool connected = usb_serial_jtag_is_connected();
+    if (atomic_exchange(&s_rpc_reset_peer, false)) {
+        s_boot_epoch = derive_non_one_epoch(0x4653U);
+        s_stats.boot_epoch = s_boot_epoch;
+        pb2_uart_bridge_on_disconnect();
+    }
+    if (s_usb_connected && !connected) {
+        /* Preserve an in-flight retry and its handles while the same Linux
+         * service owns the session. A peer reboot or final timeout retires it. */
+        pb2_stream_decoder_init(&s_rx_dec);
+        pb2_uart_bridge_on_disconnect();
+    }
+    if (!s_usb_connected && connected) s_stats.reconnect_pending_hello = true;
+    s_usb_connected = connected;
+#endif
+    for (size_t drained = 0U; drained < PB2_USB_RX_BUFFER_BYTES;) {
+        const int received = usb_serial_jtag_read_bytes(rx_buf, sizeof(rx_buf), 0);
+        if (received <= 0) {
+            break;
+        }
+        drained += (size_t)received;
+        pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)received, on_rx_frame, NULL);
+    }
+#else
+    const int rx_n = uart_read_bytes(PB2_ESP_UART_PORT, rx_buf, sizeof(rx_buf), 0);
+    if (rx_n > 0) {
+        pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)rx_n, on_rx_frame, NULL);
+    }
+#endif
+
+    /* 2. Preview TX only when ESP32 owns local AD7606 */
+    if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
+        return ESP_OK;
+    }
+
+    return send_local_preview();
 }
 
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {

@@ -187,17 +187,46 @@ static void app_shutdown_drain_progress(void *context, uint32_t waited_ms)
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static void app_shutdown_wait_for_pb2(power_shutdown_reason_t reason)
+{
+    const bool critical_battery = reason == POWER_SHUTDOWN_REASON_LOW_BATTERY;
+    const uint32_t wait_ms = critical_battery ? 2000U : 30000U;
+    bool blocked = false;
+#if APP_DISPLAY_ENABLED
+    ui_show_pb2_shutdown_status(false);
+#endif
+    ESP_LOGI(TAG, "Waiting for PocketBeagle safe power-off");
+    for (;;) {
+        pb2_shutdown_decision_t decision = {0};
+        const esp_err_t err = pb2_uart_bridge_request_shutdown_via_task(wait_ms, &decision);
+        if (decision.allow_power_cut) return;
+
+        const char *why = decision.reason != NULL ? decision.reason : esp_err_to_name(err);
+        if (critical_battery) {
+            ESP_LOGE(TAG, "CRITICAL BATTERY override (%s); cutting power to protect battery", why);
+            return;
+        }
+        if (!blocked) {
+            ESP_LOGE(TAG, "PB2 safe power-off NOT confirmed (%s); keeping power ON", why);
+#if APP_DISPLAY_ENABLED
+            ui_show_pb2_shutdown_status(true);
+#endif
+            blocked = true;
+        }
+        if (err != ESP_OK) vTaskDelay(pdMS_TO_TICKS(1000U));
+    }
+}
+#endif
+
+
 static void app_shutdown_execute_power_off(power_shutdown_reason_t reason)
 {
     bool allow_power_cut = true;
-#if CONFIG_PB2_UART_BRIDGE_ENABLE
+#if CONFIG_PB2_UART_BRIDGE_ENABLE && !CONFIG_PB2_REMOTE_STORAGE
     const bool critical_battery = (reason == POWER_SHUTDOWN_REASON_LOW_BATTERY);
     pb2_shutdown_decision_t decision;
-#if CONFIG_PB2_REMOTE_STORAGE
-    const uint32_t pb2_timeout_ms = critical_battery ? 2000U : 120000U;
-#else
     const uint32_t pb2_timeout_ms = 2000U;
-#endif
     (void)pb2_uart_bridge_request_shutdown_via_task(pb2_timeout_ms, &decision);
     allow_power_cut = decision.allow_power_cut;
     if (!allow_power_cut && critical_battery) {
@@ -324,6 +353,9 @@ void app_shutdown_wait_and_run(void)
             esp_err_to_name(measurement_err)
         );
         runtime_observability_log_snapshot("measurement-shutdown-failed");
+#if CONFIG_PB2_REMOTE_STORAGE
+        app_shutdown_wait_for_pb2(shutdown_reason);
+#endif
         app_shutdown_execute_power_off(shutdown_reason);
     }
     runtime_observability_set_health_phase(
@@ -377,9 +409,13 @@ void app_shutdown_wait_and_run(void)
 
     runtime_observability_log_snapshot("after-recorder-finalization");
 
-    /* No recorder/recovery SD traffic remains after this point, so LVGL can exit when enabled. */
+    /* Detach TFT callbacks before their services stop. Keep the PB2 status screen available. */
 #if APP_DISPLAY_ENABLED
+#if CONFIG_PB2_REMOTE_STORAGE
+    ui_prepare_shutdown();
+#else
     ui_shutdown();
+#endif
 #endif
 
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -397,6 +433,12 @@ void app_shutdown_wait_and_run(void)
 
     app_shutdown_stop_storage();
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    app_shutdown_wait_for_pb2(shutdown_reason);
+#if APP_DISPLAY_ENABLED
+    ui_shutdown();
+#endif
+#endif
     app_shutdown_stop_display();
 
     runtime_observability_stop();

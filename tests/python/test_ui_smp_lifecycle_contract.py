@@ -62,13 +62,14 @@ def test_service_callbacks_use_explicit_acquire_readiness_loads():
 
 def test_ui_shutdown_drains_external_ingress_before_runtime_teardown():
     source = read("components/ui/ui.c")
+    prepare = function_body(source, "void ui_prepare_shutdown(void)")
     shutdown = function_body(source, "void ui_shutdown(void)")
 
-    stop_ingress = shutdown.index("ui_event_dispatcher_stop()")
-    unregister_services = shutdown.index("ui_unregister_service_callbacks()")
-    publish_stopped = shutdown.index("&s_context.runtime_ready", unregister_services)
-    publish_false = shutdown.index("false", publish_stopped)
-    delete_timer = shutdown.index("ui_delete_refresh_timer()")
+    stop_ingress = prepare.index("ui_event_dispatcher_stop()")
+    unregister_services = prepare.index("ui_unregister_service_callbacks()")
+    publish_stopped = prepare.index("&s_context.runtime_ready", unregister_services)
+    publish_false = prepare.index("false", publish_stopped)
+    delete_timer = prepare.index("ui_delete_refresh_timer()")
     deinit = shutdown.index("ui_lvgl_deinit()")
 
     assert (
@@ -77,8 +78,8 @@ def test_ui_shutdown_drains_external_ingress_before_runtime_teardown():
         < publish_stopped
         < publish_false
         < delete_timer
-        < deinit
     )
+    assert shutdown.index("ui_prepare_shutdown()") < deinit
 
 
 def test_ui_init_rollback_uses_the_same_callback_barrier_order():

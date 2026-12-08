@@ -49,6 +49,10 @@ esp_err_t ui_init(void);
 
 void ui_shutdown(void);
 
+/* Detach the interactive UI while keeping the display available for the shutdown status. */
+void ui_prepare_shutdown(void);
+void ui_show_pb2_shutdown_status(bool blocked);
+
 
 void ui_handle_keypad_event(
     keypad_key_t key,
