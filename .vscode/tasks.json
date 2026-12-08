@@ -681,8 +681,7 @@
                 "Bypass",
                 "-File",
                 "${workspaceFolder}/tools/monitor_esp32_logs.ps1",
-                "-BuildDir",
-                "${input:esp32MonitorBuildDir}"
+                "-RawUart"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -698,7 +697,7 @@
                 "clear": false
             },
             "problemMatcher": [],
-            "detail": "Choose a COM port; wait/retry through startup and reconnects; save UART to one UTF-8 file in logs/esp32/. Ctrl+] stops an active monitor; Ctrl+C stops while retrying. Does not build or flash."
+            "detail": "Show COM6 output at 115200 baud and save it to logs/esp32/. Stop with Ctrl+C."
         },
         {
             "label": "ESP: Monitor logs (COM6)",
@@ -1735,12 +1734,6 @@
         }
     ],
     "inputs": [
-        {
-            "id": "esp32MonitorBuildDir",
-            "type": "promptString",
-            "description": "Build directory of the firmware currently flashed on ESP32",
-            "default": "build"
-        },
         {
             "id": "esp32FlashPort",
             "type": "promptString",

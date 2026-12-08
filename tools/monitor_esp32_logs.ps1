@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$BuildDir = "build",
+    [switch]$RawUart,
     [switch]$LibraryOnly
 )
 
@@ -397,12 +398,69 @@ function Invoke-MonitorSession {
     }
 }
 
+function Watch-RawEsp32Uart {
+    param([string]$ProjectRoot)
+
+    $portName = "COM6"
+    $log = Open-UniqueMonitorLog -LogDirectory (Join-Path $ProjectRoot "logs\esp32") -Port $portName
+    $serial = $null
+    $warned = $false
+    try {
+        Write-Host "$PortName @ 115200 | $($log.Path) | Ctrl+C to stop"
+        while ($true) {
+            if ($null -eq $serial) {
+                $candidate = [IO.Ports.SerialPort]::new($portName, 115200)
+                $candidate.DtrEnable = $false
+                $candidate.RtsEnable = $false
+                $candidate.Encoding = [Text.UTF8Encoding]::new($false)
+                try {
+                    $candidate.Open()
+                } catch {
+                    $candidate.Dispose()
+                    if (-not $warned) {
+                        Write-Host "Waiting for $PortName ($($_.Exception.GetBaseException().Message))"
+                        $warned = $true
+                    }
+                    Start-Sleep -Seconds 1
+                    continue
+                }
+                $serial = $candidate
+                $warned = $false
+            }
+
+            try {
+                $chunk = $serial.ReadExisting()
+            } catch [IO.IOException], [UnauthorizedAccessException], [InvalidOperationException] {
+                $serial.Dispose()
+                $serial = $null
+                Start-Sleep -Seconds 1
+                continue
+            }
+            if ($chunk.Length -gt 0) {
+                $log.Writer.Write($chunk)
+                $log.Writer.Flush()
+                Write-Host -NoNewline $chunk
+            } else {
+                Start-Sleep -Milliseconds 25
+            }
+        }
+    } finally {
+        if ($serial) { $serial.Dispose() }
+        $log.Writer.Dispose()
+    }
+}
+
 if (-not $LibraryOnly) {
     $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
     $runnerPath = Join-Path $PSScriptRoot "run_idf.ps1"
     $utf8 = [Text.UTF8Encoding]::new($false)
     [Console]::OutputEncoding = $utf8
     [Console]::InputEncoding = $utf8
+
+    if ($RawUart) {
+        Watch-RawEsp32Uart -ProjectRoot $projectRoot
+        return
+    }
 
     while ($true) {
         $selectedPort = Show-PortPicker
