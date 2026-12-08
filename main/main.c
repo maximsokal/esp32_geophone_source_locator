@@ -12,6 +12,7 @@
 #include "nrf_emergency_stop_monitor.h"
 #include "nrf_topology_service.h"
 #include "pb2_uart_bridge.h"
+#include "pb2_debug_bridge.h"
 #include "sdkconfig.h"
 
 #if CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE
@@ -392,6 +393,12 @@ static void pb2_uart_bridge_task(void *arg)
 
 void app_main(void)
 {
+#if CONFIG_PB2_DEBUG_BRIDGE
+    const esp_err_t debug_bridge_err = pb2_debug_bridge_start();
+    if (debug_bridge_err != ESP_OK) {
+        ESP_LOGW(TAG, "PocketBeagle debug bridge unavailable: %s", esp_err_to_name(debug_bridge_err));
+    }
+#endif
     ESP_ERROR_CHECK(board_gpio_isr_service_install());
     ESP_LOGI(TAG, "ISR service owner: board_config (IRAM)");
 

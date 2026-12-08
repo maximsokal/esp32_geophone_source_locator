@@ -1,0 +1,9 @@
+config PB2_DEBUG_BRIDGE
+    bool "PocketBeagle 2 A1 debug console on ESP32-S3 native USB"
+    depends on IDF_TARGET_ESP32S3 && PB2_ADC_OWNER_BEAGLE && SPIRAM
+    depends on ESP_CONSOLE_UART_DEFAULT && ESP_CONSOLE_SECONDARY_NONE
+    default n
+    help
+        Dedicated UART1 on GPIO40 TX and GPIO39 RX for PocketBeagle 2 A1.
+        Requires the ESP32 local ADC harness to be disconnected and an
+        electrically qualified link to PB2 cape pins P2.18 and P2.35.

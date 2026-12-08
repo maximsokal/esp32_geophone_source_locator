@@ -1,8 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$Port = $env:PB2_UART_PORT,
-    [ValidateRange(1200, 3000000)][int]$Baud = 9600,
+    [ValidateRange(1200, 3000000)][int]$Baud = 115200,
     [string]$LogDirectory,
+    [switch]$LinuxRunning,
     [switch]$LibraryOnly
 )
 
@@ -11,68 +12,107 @@ $runPb2Monitor = -not $LibraryOnly
 . (Join-Path $PSScriptRoot "monitor_esp32_logs.ps1") -LibraryOnly
 
 function New-Pb2MonitorState {
-    return @{
+    @{
         Phase = "Login"
+        Stage = "No boot stage observed"
+        Generation = 0
+        Sensitive = $false
         Buffer = ""
-        Marker = "PB2_JOURNAL_" + [guid]::NewGuid().ToString("N")
+        Marker = "PB2_DIAG_" + [guid]::NewGuid().ToString("N")
     }
 }
 
 function Receive-Pb2MonitorText {
     param([hashtable]$State, [AllowEmptyString()][string]$Text)
 
+    if (-not $Text) { return }
+    $login = '(?m)^BeagleBone login:[ \t]*(?:\n)?\z'
+    $shell = '(?m)^debian@BeagleBone:[^\n]*\$[ \t]*\z'
+    $boot = '(?m)^(U-Boot SPL\b|U-Boot 20|Starting kernel\b|\[[ \t]*[0-9.]+\][ \t]+Linux version\b)[^\n]*\n'
+    $previous = $State.Buffer.Length
     $State.Buffer += $Text.Replace("`r", "")
-    $loginPattern = '(?m)^BeagleBone login:[ \t]*(?:\n)?\z'
-    if ($State.Phase -eq "Marker") {
-        $marker = [regex]::Match($State.Buffer, '(?m)^' + $State.Marker + '\n')
-        if ($marker.Success) {
-            $State.Buffer = $State.Buffer.Substring($marker.Index + $marker.Length)
-            $State.Phase = "Journal"
-            [pscustomobject]@{ Kind = "Ready"; Text = "" }
+    $observed = [regex]::Matches($State.Buffer, $boot) |
+        Where-Object { $_.Index + $_.Length -gt $previous } | Select-Object -Last 1
+    if ($observed) {
+        if ($State.Sensitive) {
+            # The matching line can be password echo. Resume after its newline.
+            $Text = $State.Buffer.Substring($observed.Index + $observed.Length)
+            $State.Sensitive = $false
+        }
+        $State.Phase = "Login"
+        $State.Generation++
+        $State.Stage = switch -Regex ($observed.Value) {
+            '^U-Boot SPL' { 'U-Boot SPL'; break }
+            '^U-Boot' { 'U-Boot'; break }
+            '^Starting kernel' { 'Kernel handoff'; break }
+            default { 'Linux kernel' }
         }
     }
-    if ($State.Phase -eq "Journal") {
-        $login = [regex]::Match($State.Buffer, $loginPattern)
-        if ($login.Success) { $State.Buffer = $State.Buffer.Substring(0, $login.Index) }
-        $end = $State.Buffer.LastIndexOf("`n")
-        if ($end -ge 0) {
-            foreach ($line in $State.Buffer.Substring(0, $end).Split([char]10)) {
-                [pscustomobject]@{ Kind = "Log"; Text = (Remove-AnsiSequences $line) }
-            }
-            $State.Buffer = $State.Buffer.Substring($end + 1)
-        }
-        if ($login.Success) {
-            $State.Buffer = ""
-            $State.Phase = "Password"
-            [pscustomobject]@{ Kind = "User"; Text = "" }
-        } elseif ($State.Buffer.Length -gt 262144) {
-            throw "PocketBeagle UART sent more than 256 KiB without a line ending."
-        }
-        return
+    if (-not $State.Sensitive -and $Text) {
+        [pscustomobject]@{ Kind = "Log"; Text = $Text }
     }
 
-    # Suppress authentication traffic, including any unexpected password echo.
     if ($State.Buffer.Length -gt 8192) { $State.Buffer = $State.Buffer.Substring($State.Buffer.Length - 8192) }
     $prompt = (Remove-AnsiSequences $State.Buffer) -replace '\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)', ''
     $event = $null
-    if ($State.Phase -eq "Shell" -and ($prompt -match '(?m)^Login incorrect\b' -or $prompt -match $loginPattern)) {
+    if ($State.Phase -in @("Shell", "Quarantine") -and $prompt -match '(?m)^Login incorrect\b') {
         $State.Phase = "Rejected"
         $event = "Rejected"
-    } elseif ($State.Phase -eq "Login" -and $prompt -match $loginPattern) {
+    } elseif ($State.Phase -in @("Login", "Monitor", "Marker") -and $prompt -match $login) {
+        $State.Stage = "Linux login"
         $State.Phase = "Password"
         $event = "User"
     } elseif ($State.Phase -eq "Password" -and $prompt -match '(?mi)^Password:[ \t]*\z') {
         $State.Phase = "Shell"
+        $State.Sensitive = $true
         $event = "Password"
-    } elseif ($State.Phase -in @("Login", "Shell") -and $prompt -match '(?m)^debian@BeagleBone:[^\n]*\$[ \t]*\z') {
+    } elseif ($State.Phase -in @("Login", "Shell", "Quarantine") -and $prompt -match $shell) {
         $State.Phase = "Marker"
+        $State.Marker = "PB2_DIAG_" + [guid]::NewGuid().ToString("N")
         $event = "Start"
+    } elseif ($State.Phase -eq "Marker") {
+        $confirmation = [regex]::Match($State.Buffer, '(?m)^' + $State.Marker + '\n')
+        if ($confirmation.Success) {
+            if ($State.Sensitive) {
+                $diagnostics = $State.Buffer.Substring($confirmation.Index + $confirmation.Length)
+                if ($diagnostics) { [pscustomobject]@{ Kind = "Log"; Text = $diagnostics } }
+                $State.Sensitive = $false
+            }
+            $State.Phase = "Monitor"
+            $State.Stage = "Linux shell confirmed"
+            $event = "Ready"
+        }
     }
+
     if ($event) {
         $State.Buffer = ""
         [pscustomobject]@{ Kind = $event; Text = "" }
     }
 }
+
+function Get-Pb2DiagnosticCommand {
+    param([string]$Marker)
+
+    $prefix = "printf '\n%s%s\n' 'PB2_DIAG_' '$($Marker.Substring(9))'"
+    $checks = @'
+        printf '\n--- console and getty ---\n'; tty; cat /proc/cmdline; tr -d '\000' </proc/device-tree/chosen/stdout-path; echo; systemctl --no-pager status "serial-getty@$(basename "$(tty)").service";
+        printf '\n--- kernel ---\n'; (dmesg --color=never || sudo -n dmesg --color=never);
+        printf '\n--- current boot ---\n'; journalctl -b --no-pager;
+        printf '\n--- previous boot ---\n'; journalctl -b -1 --no-pager;
+        printf '\n--- system services ---\n'; systemctl --no-pager --failed; systemctl list-units --all --type=service --no-legend --plain 'pb2*' 'geophone*' 'pru*' | awk '{print $1}' | xargs -r systemctl --no-pager --full status;
+        printf '\n--- PRU, AD7606 and measurement UART ---\n';
+        for r in /sys/class/remoteproc/remoteproc*; do if test -d "$r"; then printf '%s\n' "$r"; cat "$r/name" "$r/state" "$r/firmware"; fi; done;
+        ls -l /dev/ttyS* /dev/uio*; cat /sys/class/tty/ttyS*/device/of_node/compatible 2>/dev/null | tr '\000' '\n';
+        cat /proc/tty/driver/serial 2>/dev/null || sudo -n cat /proc/tty/driver/serial;
+        for d in /sys/bus/iio/devices/iio:device*/name /sys/class/uio/uio*/name; do if test -r "$d"; then printf '%s ' "$d"; cat "$d"; fi; done;
+        journalctl -b --no-pager -g 'ad7606|remoteproc|PRU|uart|ttyS|regulator|under.?voltage|I/O error|EXT4|FAT-fs|mmc' --case-sensitive=no;
+        printf '\n--- resources ---\n'; uptime; free -h; df -h; ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -n 16;
+        printf '\n--- diagnostics complete ---\n'
+'@
+    return "if [ `"`$(id -un)`" = debian ]; then $prefix; " +
+        (($checks -split '[\r\n]+' | ForEach-Object { $_.Trim() }) -join " ") + "; fi`r"
+}
+
 
 function Get-Pb2PasswordLine {
     if (-not ("Pb2MonitorCredential" -as [type])) {
@@ -156,94 +196,145 @@ public static class Pb2MonitorCredential
     return ,([Pb2MonitorCredential]::Read())
 }
 
-function Assert-Pb2Adapter {
+
+function Get-Pb2BridgePort {
     param([string]$Port)
 
+    if ($Port -notin @(Get-SerialPortNames)) { return $null }
     $device = Get-PortInventory -PortNames @($Port)
-    if ($device.VID -eq "1D6B" -and $device.PID -eq "0104") {
-        throw "$Port is the PocketBeagle's built-in USB serial port. Select the separate USB-UART adapter wired to P1.30/P1.32."
+    if ($device -and ($device.VID -ne "303A" -or $device.PID -ne "1001")) {
+        if ($device.VID) { throw "$Port is not the ESP32-S3 native USB Serial/JTAG port (303A:1001)." }
+        return $null
     }
-    if ($device.IsEspressif) { throw "$Port belongs to Espressif. Select the PocketBeagle USB-UART adapter." }
+    return $device
+}
+
+function Get-Pb2TerminalInput {
+    $key = [Console]::ReadKey($true)
+    if ($key.KeyChar -ne [char]0) { return [string]$key.KeyChar }
+    $escape = [string][char]27
+    switch ($key.Key) {
+        UpArrow { "$escape[A" }
+        DownArrow { "$escape[B" }
+        RightArrow { "$escape[C" }
+        LeftArrow { "$escape[D" }
+        Delete { "$escape[3~" }
+        Home { "$escape[H" }
+        End { "$escape[F" }
+    }
+}
+
+function Send-Pb2ConsoleAction {
+    param($Serial, [hashtable]$State, [string]$Action)
+
+    switch ($Action) {
+        "User" { $Serial.Write("debian`r") }
+        "Password" {
+            try { $passwordLine = Get-Pb2PasswordLine }
+            catch {
+                $State.Phase = "Rejected"
+                return "Linux password unavailable in Windows Credential Manager."
+            }
+            try { $Serial.Write($passwordLine, 0, $passwordLine.Length) }
+            finally { [Array]::Clear($passwordLine, 0, $passwordLine.Length) }
+        }
+        "Start" { $Serial.Write((Get-Pb2DiagnosticCommand $State.Marker)) }
+    }
 }
 
 function Invoke-Pb2MonitorSession {
-    param(
-        [string]$Port,
-        [int]$Baud,
-        [string]$LogDirectory
-    )
+    param([string]$Port, [int]$Baud, [string]$LogDirectory, [switch]$LinuxRunning)
 
     $log = Open-UniqueMonitorLog -LogDirectory $LogDirectory -Port $Port -Prefix pb2
+    $state = New-Pb2MonitorState
+    $online = $false
+    $seenPort = $false
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $canReadKeys = -not [Console]::IsInputRedirected
+    $originalCtrlC = [Console]::TreatControlCAsInput
     try {
-        Write-MonitorNote $log.Writer "PocketBeagle 2 UART: $Port at $Baud baud | File: $($log.Path) | Ctrl+C to stop." -ShowOutput
-        $failedOpens = 0
+        if ($canReadKeys) { [Console]::TreatControlCAsInput = $true }
+        Write-MonitorNote $log.Writer "PocketBeagle capture $($log.Path). Ctrl+] ends capture." -ShowOutput
         while ($true) {
-            Assert-Pb2Adapter $Port
+            if ($canReadKeys -and [Console]::KeyAvailable) {
+                $key = Get-Pb2TerminalInput
+                if ($key -eq [string][char]29) { return }
+            }
+            $device = Get-Pb2BridgePort $Port
+            if (-not $device) {
+                if (-not $seenPort) { Write-MonitorNote $log.Writer "Waiting for native ESP32 USB on $Port." -ShowOutput }
+                $seenPort = $true
+                Start-Sleep -Milliseconds 500
+                continue
+            }
             $serial = [IO.Ports.SerialPort]::new($Port, $Baud, [IO.Ports.Parity]::None, 8, [IO.Ports.StopBits]::One)
             $serial.Encoding = [Text.UTF8Encoding]::new($false)
-            $serial.WriteTimeout = 2000
-            $state = New-Pb2MonitorState
+            $serial.Handshake = [IO.Ports.Handshake]::None
+            $serial.DtrEnable = $false
+            $serial.RtsEnable = $false
+            $serial.WriteTimeout = 1000
             try {
-                try {
-                    $serial.Open()
-                } catch [IO.IOException], [UnauthorizedAccessException], [InvalidOperationException] {
-                    $failedOpens++
-                    if ($failedOpens -eq 1 -or $failedOpens % 30 -eq 0) {
-                        Write-MonitorNote $log.Writer "Waiting for $Port ($($_.Exception.Message))." -ShowOutput
-                    }
-                    Start-Sleep -Seconds 1
-                    continue
-                }
-                $failedOpens = 0
-                Write-MonitorNote $log.Writer "Connected to $Port. Waiting for the BeagleBone login prompt." -ShowOutput
-                # Interrupt a journal left running when the adapter was unplugged.
-                $serial.Write(([string][char]3) + "`r")
-                $clock = [Diagnostics.Stopwatch]::StartNew()
-                $nextPrompt = 4
+                $serial.Open()
+                Write-MonitorNote $log.Writer "Connected to $Port. Capturing PocketBeagle console." -ShowOutput
+                $clock.Restart()
+                $reportedIdle = $false
+                $pending = $null
+                if ($LinuxRunning -and -not $online) { $serial.Write("`r") }
+                $online = $true
                 while ($true) {
-                    $priorPhase = $state.Phase
-                    foreach ($event in @(Receive-Pb2MonitorText $state ($serial.ReadExisting()))) {
+                    $text = $serial.ReadExisting()
+                    if ($text) {
+                        $clock.Restart()
+                        $reportedIdle = $false
+                    }
+                    foreach ($event in @(Receive-Pb2MonitorText $state $text)) {
                         switch ($event.Kind) {
-                            "User" { $serial.Write("debian`r") }
-                            "Password" {
-                                $passwordLine = Get-Pb2PasswordLine
-                                try { $serial.Write($passwordLine, 0, $passwordLine.Length) }
-                                finally { [Array]::Clear($passwordLine, 0, $passwordLine.Length) }
+                            "Log" {
+                                $log.Writer.Write([string]$event.Text)
+                                $log.Writer.Flush()
+                                [Console]::Write([string]$event.Text)
                             }
-                            "Start" {
-                                $serial.Write("printf '\n%s\n' '$($state.Marker)'; exec journalctl --boot --lines=50 --follow --no-pager --output=short-iso`r")
+                            { $_ -in @("User", "Password", "Start") } {
+                                $pending = @{ Kind = $event.Kind; Phase = $state.Phase; Generation = $state.Generation }
                             }
-                            "Ready" { Write-MonitorNote $log.Writer "Journal capture active." -ShowOutput }
-                            "Log" { Write-MonitorOutputLine $log.Writer $event.Text -ShowOutput }
-                            "Rejected" { throw "Debian rejected the Generic Windows credential PocketBeagle2-sudo." }
+                            "Ready" { Write-MonitorNote $log.Writer "Linux shell confirmed. Collecting diagnostics." -ShowOutput }
+                            "Rejected" { Write-MonitorNote $log.Writer "Linux rejected automatic login." -ShowOutput }
                         }
                     }
-                    if ($state.Phase -ne $priorPhase) { $clock.Restart() }
-                    if ($state.Phase -eq "Login") {
-                        if ($clock.Elapsed.TotalSeconds -ge 90) {
-                            throw "No BeagleBone login on $Port at $Baud baud. Check the adapter, wiring and ttyS7 service."
-                        }
-                        if ($clock.Elapsed.TotalSeconds -ge $nextPrompt) {
-                            $serial.Write("`r")
-                            $nextPrompt += 4
-                        }
-                    } elseif ($state.Phase -ne "Journal" -and $clock.Elapsed.TotalSeconds -ge 25) {
-                        throw "PocketBeagle UART did not complete the $($state.Phase) step. Check the baud rate and Debian login."
+                    # Drain backlogged output before acting on a prompt. A newer
+                    # boot boundary or phase change can invalidate the prompt.
+                    if ($pending -and ($pending.Generation -ne $state.Generation -or $pending.Phase -ne $state.Phase)) {
+                        $pending = $null
                     }
-                    Start-Sleep -Milliseconds 80
+                    if ($pending -and $clock.ElapsedMilliseconds -ge 150 -and $serial.BytesToRead -eq 0) {
+                        $note = Send-Pb2ConsoleAction $serial $state $pending.Kind
+                        if ($note) { Write-MonitorNote $log.Writer $note -ShowOutput }
+                        $pending = $null
+                    }
+                    if (-not $reportedIdle -and $clock.Elapsed.TotalSeconds -ge 30 -and $state.Phase -ne "Monitor") {
+                        Write-MonitorNote $log.Writer "Console silent. Last confirmed stage: $($state.Stage)." -ShowOutput
+                        $reportedIdle = $true
+                    }
+                    if ($canReadKeys -and [Console]::KeyAvailable) {
+                        $key = Get-Pb2TerminalInput
+                        if ($key -eq [string][char]29) { return }
+                        if ($key -and $state.Phase -eq "Monitor") { $serial.Write($key) }
+                    }
+                    Start-Sleep -Milliseconds 15
                 }
-            } catch [IO.IOException], [UnauthorizedAccessException], [TimeoutException] {
-                Write-MonitorNote $log.Writer "UART connection lost ($($_.Exception.Message)); reconnecting to $Port." -ShowOutput
-                Start-Sleep -Seconds 1
+            } catch [IO.IOException], [UnauthorizedAccessException], [TimeoutException], [InvalidOperationException] {
+                Write-MonitorNote $log.Writer "Console transport interrupted. Last confirmed stage: $($state.Stage)." -ShowOutput
+                $state.Buffer = ""
+                if ($state.Phase -eq "Shell") { $state.Phase = "Quarantine" }
+                if ($state.Phase -notin @("Rejected", "Quarantine")) { $state.Phase = "Login" }
+                Start-Sleep -Milliseconds 500
             } finally {
-                if ($serial.IsOpen -and $state.Phase -in @("Marker", "Journal")) {
-                    try { $serial.Write([string][char]3) } catch {}
-                }
-                try { $serial.Dispose() } catch {}
+                $serial.Dispose()
             }
         }
     } finally {
-        Write-MonitorNote $log.Writer "PocketBeagle 2 capture saved: $($log.Path)" -ShowOutput
+        if ($canReadKeys) { [Console]::TreatControlCAsInput = $originalCtrlC }
+        Write-MonitorNote $log.Writer "Capture saved. Last confirmed stage: $($state.Stage). $($log.Path)" -ShowOutput
         $log.Writer.Dispose()
     }
 }
@@ -255,11 +346,10 @@ if ($runPb2Monitor) {
         if (-not $normalized) { throw "Invalid COM port: $Port" }
         $normalized
     } else {
-        Show-PortPicker -Title "POCKETBEAGLE 2 UART JOURNAL (select the external P1 adapter)"
+        Show-PortPicker -Title "POCKETBEAGLE 2 UART6 (ESP32-S3 native USB Serial/JTAG)"
     }
     if ($selectedPort) {
-        Assert-Pb2Adapter $selectedPort
         if (-not $LogDirectory) { $LogDirectory = Join-Path $PSScriptRoot "..\logs\pb2" }
-        Invoke-Pb2MonitorSession -Port $selectedPort -Baud $Baud -LogDirectory $LogDirectory
+        Invoke-Pb2MonitorSession -Port $selectedPort -Baud $Baud -LogDirectory $LogDirectory -LinuxRunning:$LinuxRunning
     }
 }

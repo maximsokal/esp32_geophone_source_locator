@@ -70,6 +70,7 @@ idf_component_register(
         seismic_acquisition
         seismic_recorder
         pb2_uart_bridge
+        pb2_debug_bridge
         localization
         localization_calculate
         localization_job

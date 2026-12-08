@@ -1,0 +1,12 @@
+/dts-v1/;
+/plugin/;
+
+#include "k3-pinctrl.h"
+
+/* Apply to the Linux DTB. The bootloader needs the matching pre-RAM pinmux. */
+&main_uart6_pins_default {
+    pinctrl-single,pins = <
+        AM62X_IOPAD(0x00d8, PIN_INPUT_PULLUP, 4) /* P2.18, V21, UART6_RXD */
+        AM62X_IOPAD(0x00dc, PIN_OUTPUT, 4)       /* P2.35, W21, UART6_TXD */
+    >;
+};
