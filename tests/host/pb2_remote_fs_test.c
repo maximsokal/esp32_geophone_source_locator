@@ -12,6 +12,7 @@
 #include "pb2_uart_bridge.h"
 
 static const uint64_t file_size = (UINT64_C(4) << 30) + 123;
+static const uint64_t repair_offset = (UINT64_C(4) << 30) + 31;
 static const char samples_path[] = "/sdcard/geolocator/samples.bin";
 static const esp_vfs_fs_ops_t *fs;
 static uint32_t generation = 1;
@@ -20,6 +21,9 @@ static bool timeout_next;
 static bool busy_next_info;
 static unsigned file_calls;
 static unsigned directory_reads;
+static bool remote_resized;
+static bool remote_repair_written;
+static bool remote_resize_synced;
 
 static unsigned char expected_byte(uint64_t offset)
 {
@@ -94,6 +98,7 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t type, uint8_t reply_type,
             break;
         case PB2_FS_OPEN:
             assert(request[1] == PB2_FS_OPEN_READ ||
+                   request[1] == PB2_FS_OPEN_WRITE ||
                    request[1] == (PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_EXCL));
             /* Exercise handle number reuse after a PB2 reboot. */
             value_handle = request[1] == PB2_FS_OPEN_READ ? 77 : 78;
@@ -118,12 +123,27 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t type, uint8_t reply_type,
             assert(handle == 77);
             break;
         case PB2_FS_WRITE:
-            assert(handle == 78 && request_size == PB2_FS_HEADER_BYTES + count && count == 11);
-            assert(memcmp(request + PB2_FS_HEADER_BYTES, "partial I/O", count) == 0);
-            value = 7;
+            assert(handle == 78 && request_size == PB2_FS_HEADER_BYTES + count);
+            if (count == 3) {
+                assert(memcmp(request + PB2_FS_HEADER_BYTES, "fix", count) == 0);
+                remote_repair_written = true;
+                value = 3;
+            } else {
+                assert(count == 11 && memcmp(request + PB2_FS_HEADER_BYTES, "partial I/O", count) == 0);
+                value = 7;
+            }
+            break;
+        case PB2_FS_SEEK:
+            assert(handle == 78 && offset == repair_offset && count == 0);
+            value = offset;
+            break;
+        case PB2_FS_TRUNCATE:
+            assert(handle == 78 && offset == repair_offset + 3);
+            remote_resized = true;
             break;
         case PB2_FS_FSYNC:
             assert(handle == 78);
+            if (remote_resized) remote_resize_synced = true;
             break;
         case PB2_FS_OPENDIR:
             value_handle = 79;
@@ -193,6 +213,13 @@ int main(void)
     const int writing = fs->open(path, O_WRONLY | O_CREAT | O_EXCL, 0660);
     assert(writing >= 0 && fs->write(writing, "partial I/O", 11) == 7);
     assert(fs->fsync(writing) == 0 && fs->close(writing) == 0);
+
+    bool is_directory = true;
+    assert(pb2_remote_fs_is_directory(samples_path, &is_directory) == 0 && !is_directory);
+    assert(pb2_remote_fs_write_at(samples_path, repair_offset, "fix", 3) == 3 && remote_repair_written);
+    assert(pb2_remote_fs_resize(samples_path, repair_offset + 3) == 0);
+    assert(remote_resized && remote_resize_synced);
+    assert(pb2_remote_fs_resize(samples_path, UINT64_MAX) == -1 && errno == EOVERFLOW);
 
     const int stale = fs->open(path, O_RDONLY, 0);
     assert(stale >= 0);

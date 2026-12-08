@@ -23,8 +23,12 @@
 #include "storage_manager.h"
 
 #ifdef ESP_PLATFORM
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#endif
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_remote_fs.h"
 #endif
 
 
@@ -375,6 +379,21 @@ static esp_err_t seismic_recorder_recovery_find_candidate(
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static esp_err_t seismic_recorder_recovery_remote_read_at(
+    void *context, uint64_t offset, void *data, size_t size)
+{
+    return pb2_remote_fs_read_at(context, offset, data, size) == (ssize_t)size
+        ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+}
+
+
+static esp_err_t seismic_recorder_recovery_remote_write_at(
+    void *context, uint64_t offset, const void *data, size_t size)
+{
+    return pb2_remote_fs_write_at(context, offset, data, size) == (ssize_t)size ? ESP_OK : ESP_FAIL;
+}
+#else
 static int seismic_recorder_recovery_file_descriptor(FILE *file)
 {
 #ifdef _WIN32
@@ -412,6 +431,7 @@ static int seismic_recorder_recovery_truncate_descriptor(
     return ftruncate(descriptor, (off_t)size_bytes);
 #endif
 }
+#endif
 
 
 static esp_err_t seismic_recorder_recovery_validate_raw(
@@ -435,6 +455,30 @@ static esp_err_t seismic_recorder_recovery_validate_raw(
         return err;
     }
 
+    uint64_t whole_frames = 0U;
+    uint64_t target_size = 0U;
+    uint16_t recovered_format_version = 0U;
+#if CONFIG_PB2_REMOTE_STORAGE
+    uint64_t size = 0U;
+    if (pb2_remote_fs_file_size(samples_path, &size) != 0) {
+        err = errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+    }
+    if (err == ESP_OK) {
+        err = seismic_recorder_samples_recover_source(seismic_recorder_recovery_remote_read_at,
+            seismic_recorder_recovery_remote_write_at, (void *)samples_path, size,
+            candidate->sample_rate_hz, candidate->channel_count, &whole_frames, &target_size,
+            &recovered_format_version);
+    }
+    /* Commit the raw file before publishing recovered metadata, including a
+     * repair that only rewrote a block header or found an already valid tail. */
+    if (err == ESP_OK && pb2_remote_fs_resize(samples_path, target_size) != 0) {
+        err = ESP_FAIL;
+    }
+    if (err == ESP_OK &&
+        (pb2_remote_fs_file_size(samples_path, &size) != 0 || size != target_size)) {
+        err = ESP_ERR_INVALID_RESPONSE;
+    }
+#else
     FILE *file = fopen(samples_path, "rb+");
     if (file == NULL) {
         const int open_errno = errno;
@@ -454,9 +498,6 @@ static esp_err_t seismic_recorder_recovery_validate_raw(
         }
     }
 
-    uint64_t whole_frames = 0U;
-    uint64_t target_size = 0U;
-    uint16_t recovered_format_version = 0U;
     if (err == ESP_OK) {
         err = seismic_recorder_samples_recover_file(
             file,
@@ -513,6 +554,7 @@ static esp_err_t seismic_recorder_recovery_validate_raw(
     if (fclose(file) != 0 && err == ESP_OK) {
         err = ESP_FAIL;
     }
+#endif
     storage_manager_operation_end();
 
     if (err == ESP_OK) {

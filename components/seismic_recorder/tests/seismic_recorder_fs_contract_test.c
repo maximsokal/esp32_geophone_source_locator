@@ -188,6 +188,7 @@ static int directory_fault_errno;
 static unsigned directory_opendir_calls;
 static unsigned directory_readdir_calls;
 static unsigned directory_closedir_calls;
+static bool claim_scan_target_on_close;
 
 static void reset_directory_fault(void)
 {
@@ -197,6 +198,7 @@ static void reset_directory_fault(void)
     directory_opendir_calls = 0U;
     directory_readdir_calls = 0U;
     directory_closedir_calls = 0U;
+    claim_scan_target_on_close = false;
 }
 
 static DIR *seismic_recorder_test_opendir(const char *path)
@@ -230,6 +232,13 @@ static struct dirent *seismic_recorder_test_readdir(DIR *directory)
 static int seismic_recorder_test_closedir(DIR *directory)
 {
     ++directory_closedir_calls;
+    if (claim_scan_target_on_close) {
+        claim_scan_target_on_close = false;
+        const char *target = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000002";
+        assert(mkdir(target, 0775) == 0);
+        FILE *existing = fopen(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000002/scan-v1.bin", "wb");
+        assert(existing != NULL && fputs("racing", existing) >= 0 && fclose(existing) == 0);
+    }
     if (
         directory_fault == SEISMIC_RECORDER_DIRECTORY_FAULT_CLOSEDIR &&
         directory_closedir_calls == directory_fault_call
@@ -3251,6 +3260,49 @@ static void test_workflow_scan_promotes_into_recording_session_or_stays_staged(v
 }
 
 
+static void test_scan_promotion_keeps_existing_and_staged_scans_after_usb_error(void)
+{
+    remove_layout();
+    make_layout();
+    write_staged_artifacts();
+    assert(make_directory(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans") == 0);
+    assert(make_directory(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000001") == 0);
+    const char *old_scan = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000001/scan-v1.bin";
+    const char *staging = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/staging";
+    FILE *existing = fopen(old_scan, "wb");
+    assert(existing != NULL && fputs("old", existing) >= 0 && fclose(existing) == 0);
+    const unsigned previous_removals = remove_tree_calls;
+    const seismic_recorder_directory_fault_t faults[] = {
+        SEISMIC_RECORDER_DIRECTORY_FAULT_READDIR,
+        SEISMIC_RECORDER_DIRECTORY_FAULT_OPENDIR,
+        SEISMIC_RECORDER_DIRECTORY_FAULT_CLOSEDIR,
+    };
+    char scan_id[SCAN_ARTIFACT_ID_SIZE];
+    for (size_t i = 0U; i < sizeof(faults) / sizeof(faults[0]); ++i) {
+        reset_directory_fault();
+        directory_fault = faults[i];
+        directory_fault_call = 1U;
+        directory_fault_errno = EIO;
+        assert(seismic_recorder_fs_promote_scan("OBJ_0001", staging, scan_id) == 0U);
+        assert(remove_tree_calls == previous_removals);
+        assert_file_contents(old_scan, "old");
+        assert_file_contents(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/staging/scan-v1.bin", "scan");
+    }
+    reset_directory_fault();
+    claim_scan_target_on_close = true;
+    assert(seismic_recorder_fs_promote_scan("OBJ_0001", staging, scan_id) == 0U);
+    assert(remove_tree_calls == previous_removals);
+    assert_file_contents(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000002/scan-v1.bin", "racing");
+    assert_file_contents(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/staging/scan-v1.bin", "scan");
+    reset_directory_fault();
+    assert(seismic_recorder_fs_promote_scan("OBJ_0001", staging, scan_id) != 0U);
+    assert(strcmp(scan_id, "SC000003") == 0);
+    assert_file_contents(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000003/scan-v1.bin", "scan");
+    assert_file_contents(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/scans/SC000002/scan-v1.bin", "racing");
+    assert_file_contents(old_scan, "old");
+    remove_layout();
+}
+
 /*
  * One sensor placement, several recordings (other sample rates, "record again"): every session of the object sees the scan,
  * tags and occupancy of its placement. They are stored once, under scans/SC000001, and a session refers to them (a copy of an
@@ -3771,6 +3823,7 @@ int main(void)
     test_session_id_increments();
     test_staged_artifacts_attach_once_to_the_created_session();
     test_workflow_scan_promotes_into_recording_session_or_stays_staged();
+    test_scan_promotion_keeps_existing_and_staged_scans_after_usb_error();
     test_every_session_of_a_placement_shares_one_scan();
     test_a_session_with_its_own_copy_is_taken_over_by_the_next_recording();
     test_a_session_without_any_earlier_scan_stays_without_one();

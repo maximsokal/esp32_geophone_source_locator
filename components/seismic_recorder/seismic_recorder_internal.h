@@ -325,6 +325,21 @@ esp_err_t seismic_recorder_samples_recover_file(
     uint16_t *format_version
 );
 
+typedef esp_err_t (*seismic_recorder_recovery_write_at_fn)(
+    void *context, uint64_t offset_bytes, const void *buffer, size_t size_bytes);
+
+esp_err_t seismic_recorder_samples_recover_source(
+    seismic_recorder_waveform_read_at_fn read_at,
+    seismic_recorder_recovery_write_at_fn write_at,
+    void *context,
+    uint64_t file_size,
+    uint32_t expected_sample_rate_hz,
+    uint16_t expected_channel_count,
+    uint64_t *frame_count,
+    uint64_t *target_size_bytes,
+    uint16_t *format_version
+);
+
 
 esp_err_t seismic_recorder_fs_create_session(
     const char *object_id,

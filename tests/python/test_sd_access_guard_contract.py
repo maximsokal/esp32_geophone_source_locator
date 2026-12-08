@@ -32,7 +32,7 @@ GUARD_HELD_BY_CALLER = {
     "components/object_store/object_store_fs_ids.c::object_store_fs_entry_is_directory",
     "components/object_store/object_store_fs_ids.c::object_store_fs_entry_is_committed",
     "components/object_store/object_store_fs_ids.c::object_store_fs_next_id",
-    "components/object_store/object_store_fs_list.c::object_store_fs_list_entry_is_directory",
+    "components/object_store/object_store_fs_list.c::object_store_fs_list_entry_type",
     "components/object_store/object_store_fs_list.c::object_store_fs_list",
     "components/object_store/object_store_fs_list.c::object_store_fs_count_delete_scope_directory",
     "components/object_store/object_store_fs_list.c::object_store_fs_get_delete_scope",

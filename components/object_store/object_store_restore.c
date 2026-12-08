@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "esp_log.h"
+#include "storage_manager.h"
 
 
 static const char *TAG =
@@ -26,7 +27,7 @@ static void object_store_log_boot_timing(
 }
 
 
-void object_store_internal_restore_active(void)
+esp_err_t object_store_internal_restore_active(void)
 {
     char active_id[
         OBJECT_STORE_ID_SIZE
@@ -50,16 +51,22 @@ void object_store_internal_restore_active(void)
         stage_started_ms =
             esp_log_timestamp();
 
-        const bool object_exists =
-            object_store_fs_object_exists(
-                active_id
-            );
+        char metadata_path[OBJECT_STORE_FS_PATH_SIZE];
+        bool object_exists = false;
+        err = object_store_fs_metadata_path(active_id, metadata_path, sizeof(metadata_path));
+        if (err == ESP_OK) {
+            err = storage_manager_path_status(metadata_path, &object_exists);
+        }
 
         object_store_log_boot_timing(
             "check_active_object_exists",
             stage_started_ms
         );
 
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Cannot check active object %s: %s", active_id, esp_err_to_name(err));
+            return err;
+        }
         if (object_exists) {
             object_store_internal_set_active_id(
                 active_id
@@ -71,7 +78,7 @@ void object_store_internal_restore_active(void)
                 active_id
             );
 
-            return;
+            return ESP_OK;
         }
 
         ESP_LOGW(
@@ -80,7 +87,7 @@ void object_store_internal_restore_active(void)
             active_id
         );
 
-        return;
+        return ESP_OK;
     }
 
     if (err == ESP_ERR_NOT_FOUND) {
@@ -89,11 +96,9 @@ void object_store_internal_restore_active(void)
             "No active object"
         );
 
-        return;
+        return ESP_OK;
     }
 
-    ESP_LOGW(
-        TAG,
-        "Active object marker is invalid"
-    );
+    ESP_LOGW(TAG, "Cannot restore active object marker: %s", esp_err_to_name(err));
+    return err == ESP_ERR_INVALID_RESPONSE ? ESP_OK : err;
 }

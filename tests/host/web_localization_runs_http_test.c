@@ -6,6 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#if CONFIG_PB2_REMOTE_STORAGE
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <unistd.h>
+#include "pb2_remote_fs.h"
+#endif
 #ifdef _WIN32
 #include <direct.h>
 #endif
@@ -38,6 +45,18 @@ static size_t s_picks_record_count;
 static localization_run_store_list_status_t s_picks_list_status;
 static esp_err_t s_calc_settings_result;
 static const char *s_calc_settings_json;
+
+#if CONFIG_PB2_REMOTE_STORAGE
+static bool s_check_large_download;
+static uint64_t s_large_download_sent;
+static uint64_t s_announced_bytes;
+static unsigned s_export_stdio_opens;
+static unsigned s_export_fd_opens;
+static unsigned s_export_fd_closes;
+static unsigned s_split_points_seen;
+static const uint64_t s_split_points[] = { (UINT64_C(2) << 30) - 1, (UINT64_C(4) << 30) - 1 };
+static const char s_marker[3] = {'P', 'B', '2'};
+#endif
 
 static void reset_fakes(void)
 {
@@ -406,6 +425,13 @@ esp_err_t httpd_resp_set_type(httpd_req_t *request, const char *type)
 esp_err_t httpd_resp_set_hdr(httpd_req_t *request, const char *field, const char *value)
 {
     if (strcmp(field, "Cache-Control") == 0) request->cache_control = value;
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (strcmp(field, "X-Samples-Bytes") == 0) {
+        char *end;
+        s_announced_bytes = strtoumax(value, &end, 10);
+        assert(*end == '\0');
+    }
+#endif
     return ESP_OK;
 }
 
@@ -442,6 +468,22 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
 {
     if (buffer == NULL && length == 0) return ESP_OK;
     assert(request != NULL && buffer != NULL && length > 0);
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (s_check_large_download) {
+        const uint64_t end = s_large_download_sent + (uint64_t)length;
+        for (size_t i = 0; i < sizeof(s_split_points) / sizeof(s_split_points[0]); ++i) {
+            for (size_t j = 0; j < sizeof(s_marker); ++j) {
+                const uint64_t offset = s_split_points[i] + j;
+                if (s_large_download_sent <= offset && offset < end) {
+                    assert(buffer[offset - s_large_download_sent] == s_marker[j]);
+                    ++s_split_points_seen;
+                }
+            }
+        }
+        s_large_download_sent = end;
+        return ESP_OK;
+    }
+#endif
     assert(request->response_length + (size_t)length <= request->response_capacity);
     memcpy(request->response_body + request->response_length, buffer, (size_t)length);
     request->response_length += (size_t)length;
@@ -613,9 +655,49 @@ esp_err_t localization_calculate_session_search_volume(
     return ESP_OK;
 }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+int pb2_remote_fs_file_size(const char *path, uint64_t *size)
+{
+    struct stat info;
+    if (stat(path, &info) != 0) return -1;
+    if (!S_ISREG(info.st_mode)) {
+        errno = EISDIR;
+        return -1;
+    }
+    *size = (uint64_t)info.st_size;
+    return 0;
+}
+
+FILE *pb2_test_export_fopen(const char *path, const char *mode)
+{
+    if (s_check_large_download) ++s_export_stdio_opens;
+    return fopen(path, mode);
+}
+
+int pb2_test_export_open(const char *path, int flags)
+{
+    if (s_check_large_download) ++s_export_fd_opens;
+    return open(path, flags);
+}
+
+int pb2_test_export_close(int fd)
+{
+    if (s_check_large_download) ++s_export_fd_closes;
+    return close(fd);
+}
+
+#define fopen(path, mode) pb2_test_export_fopen(path, mode)
+#define open(path, flags) pb2_test_export_open(path, flags)
+#define close(fd) pb2_test_export_close(fd)
+#endif
 #define static
 #include "../../components/web_server/web_localization_api.c"
 #undef static
+#if CONFIG_PB2_REMOTE_STORAGE
+#undef close
+#undef open
+#undef fopen
+#endif
 #include "../../components/web_server/web_localization_storage.c"
 
 void localization_calculate_recommendation(
@@ -1292,6 +1374,36 @@ static void test_export_streams_samples_bin_byte_for_byte(void)
     (void)remove(path);
 }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static void test_export_streams_large_samples_across_esp_stdio_boundaries(void)
+{
+    reset_fakes();
+    reset_export_fakes();
+    const char *path = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin";
+    make_directories(path);
+    const uint64_t size = (UINT64_C(4) << 30) + 17;
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0);
+    assert(ftruncate(fd, (off_t)size) == 0);
+    for (size_t i = 0; i < sizeof(s_split_points) / sizeof(s_split_points[0]); ++i) {
+        assert(pwrite(fd, s_marker, sizeof(s_marker), (off_t)s_split_points[i]) == sizeof(s_marker));
+    }
+    struct stat info;
+    assert(fstat(fd, &info) == 0 && (uint64_t)info.st_size == size && info.st_blocks * 512 < 65536);
+    assert(close(fd) == 0);
+
+    char response[4];
+    httpd_req_t request = make_request("object_id=OBJ_0001&session_id=S000001&export=samples", response, sizeof(response));
+    s_check_large_download = true;
+    assert(web_localization_runs_handler(&request) == ESP_OK);
+    s_check_large_download = false;
+    assert(remove(path) == 0);
+    assert(status_code(&request) == 200 && strcmp(request.content_type, "application/octet-stream") == 0);
+    assert(s_announced_bytes == size && s_large_download_sent == size && s_split_points_seen == 6);
+    assert(s_export_stdio_opens == 0 && s_export_fd_opens == 1 && s_export_fd_closes == 1);
+}
+#endif
+
 static char *make_run_json_for(const char *object_id, const char *session_id, const char *method, bool solved)
 {
     localization_run_record_t record;
@@ -1439,6 +1551,9 @@ int main(void)
     test_export_meta_gives_the_numbers_and_the_geometry_the_calculation_needs();
     test_export_refuses_an_unfinished_or_unknown_session();
     test_export_streams_samples_bin_byte_for_byte();
+#if CONFIG_PB2_REMOTE_STORAGE
+    test_export_streams_large_samples_across_esp_stdio_boundaries();
+#endif
     test_import_stores_the_phones_records_through_the_run_store();
     test_import_writes_nothing_when_any_record_is_malformed_or_the_session_is_wrong();
     return 0;

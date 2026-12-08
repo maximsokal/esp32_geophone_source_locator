@@ -987,8 +987,10 @@ esp_err_t seismic_recorder_samples_reader_finish(
 }
 
 
-esp_err_t seismic_recorder_samples_recover_file(
-    FILE *file,
+esp_err_t seismic_recorder_samples_recover_source(
+    seismic_recorder_waveform_read_at_fn read_at,
+    seismic_recorder_recovery_write_at_fn write_at,
+    void *context,
     uint64_t file_size,
     uint32_t expected_sample_rate_hz,
     uint16_t expected_channel_count,
@@ -998,7 +1000,7 @@ esp_err_t seismic_recorder_samples_recover_file(
 )
 {
     if (
-        file == NULL ||
+        read_at == NULL || write_at == NULL ||
         frame_count == NULL ||
         target_size_bytes == NULL ||
         format_version == NULL
@@ -1008,15 +1010,12 @@ esp_err_t seismic_recorder_samples_recover_file(
     *frame_count = 0U;
     *target_size_bytes = 0U;
     *format_version = 0U;
-    if (file_size < sizeof(seismic_recorder_binary_header_t) || file_size > (uint64_t)LONG_MAX) {
+    if (file_size < sizeof(seismic_recorder_binary_header_t)) {
         return ESP_ERR_INVALID_RESPONSE;
     }
 
     seismic_recorder_binary_header_t header;
-    if (
-        fseek(file, 0L, SEEK_SET) != 0 ||
-        fread(&header, 1U, sizeof(header), file) != sizeof(header)
-    ) {
+    if (read_at(context, 0U, &header, sizeof(header)) != ESP_OK) {
         return ESP_ERR_INVALID_RESPONSE;
     }
     if (
@@ -1033,7 +1032,7 @@ esp_err_t seismic_recorder_samples_recover_file(
             return ESP_ERR_INVALID_RESPONSE;
         }
         if (
-            fread(&metadata, 1U, sizeof(metadata), file) != sizeof(metadata) ||
+            read_at(context, cursor, &metadata, sizeof(metadata)) != ESP_OK ||
             !seismic_recorder_samples_metadata_valid(&metadata)
         ) {
             return ESP_ERR_INVALID_RESPONSE;
@@ -1075,11 +1074,7 @@ esp_err_t seismic_recorder_samples_recover_file(
         }
 
         seismic_recorder_binary_v2_block_header_t block;
-        if (
-            cursor > (uint64_t)LONG_MAX ||
-            fseek(file, (long)cursor, SEEK_SET) != 0 ||
-            fread(&block, 1U, sizeof(block), file) != sizeof(block)
-        ) {
+        if (read_at(context, cursor, &block, sizeof(block)) != ESP_OK) {
             return ESP_ERR_INVALID_RESPONSE;
         }
         if (
@@ -1124,23 +1119,15 @@ esp_err_t seismic_recorder_samples_recover_file(
         if (available < payload_bytes) {
             const uint64_t complete_frames =
                 available / SEISMIC_RECORDER_BINARY_I16_FRAME_BYTES;
-            if (
-                block.first_sample_index > UINT64_MAX -
-                    (complete_frames > 0U ? complete_frames - 1U : 0U)
-            ) {
-                return ESP_ERR_INVALID_RESPONSE;
-            }
             if (complete_frames > 0U) {
-                block.frame_count = (uint16_t)complete_frames;
-                if (
-                    cursor > (uint64_t)LONG_MAX ||
-                    fseek(file, (long)cursor, SEEK_SET) != 0 ||
-                    fwrite(&block, sizeof(block), 1U, file) != 1U ||
-                    fflush(file) != 0
-                ) {
-                    return ESP_FAIL;
-                }
                 uint64_t recovered_payload = 0U;
+                uint64_t last_timestamp = 0U;
+                if (block.first_sample_index > UINT64_MAX - (complete_frames - 1U) ||
+                    !seismic_recorder_samples_timestamp_at(block.first_timestamp_us,
+                        complete_frames - 1U, header.sample_rate_hz, &last_timestamp) ||
+                    last_timestamp > (uint64_t)INT64_MAX) {
+                    return ESP_ERR_INVALID_RESPONSE;
+                }
                 if (
                     !seismic_recorder_samples_mul_u64(
                         complete_frames,
@@ -1160,22 +1147,14 @@ esp_err_t seismic_recorder_samples_recover_file(
                 ) {
                     return ESP_ERR_INVALID_SIZE;
                 }
+                block.frame_count = (uint16_t)complete_frames;
+                if (write_at(context, cursor, &block, sizeof(block)) != ESP_OK) {
+                    return ESP_FAIL;
+                }
             }
             else {
                 *target_size_bytes = cursor;
             }
-            previous_sample_index = block.first_sample_index + complete_frames - (complete_frames > 0U ? 1U : 0U);
-            if (complete_frames > 0U) {
-                if (!seismic_recorder_samples_timestamp_at(
-                        block.first_timestamp_us,
-                        complete_frames - 1U,
-                        header.sample_rate_hz,
-                        &previous_timestamp_us
-                    ) || previous_timestamp_us > (uint64_t)INT64_MAX) {
-                    return ESP_ERR_INVALID_RESPONSE;
-                }
-            }
-            have_previous = complete_frames > 0U || have_previous;
             goto recovered_tail;
         }
 
@@ -1214,4 +1193,47 @@ recovered_tail:
     *frame_count = total_frames;
     *format_version = header.version;
     return ESP_OK;
+}
+
+
+static esp_err_t seismic_recorder_recover_stdio_read(
+    void *context, uint64_t offset, void *data, size_t size)
+{
+    FILE *file = context;
+    return offset <= LONG_MAX && fseek(file, (long)offset, SEEK_SET) == 0 &&
+        fread(data, 1, size, file) == size ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+}
+
+
+static esp_err_t seismic_recorder_recover_stdio_write(
+    void *context, uint64_t offset, const void *data, size_t size)
+{
+    FILE *file = context;
+    return offset <= LONG_MAX && fseek(file, (long)offset, SEEK_SET) == 0 &&
+        fwrite(data, 1, size, file) == size && fflush(file) == 0 ? ESP_OK : ESP_FAIL;
+}
+
+
+esp_err_t seismic_recorder_samples_recover_file(
+    FILE *file,
+    uint64_t file_size,
+    uint32_t expected_sample_rate_hz,
+    uint16_t expected_channel_count,
+    uint64_t *frame_count,
+    uint64_t *target_size_bytes,
+    uint16_t *format_version
+)
+{
+    if (file == NULL || frame_count == NULL || target_size_bytes == NULL || format_version == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (file_size > LONG_MAX) {
+        *frame_count = 0;
+        *target_size_bytes = 0;
+        *format_version = 0;
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    return seismic_recorder_samples_recover_source(seismic_recorder_recover_stdio_read,
+        seismic_recorder_recover_stdio_write, file, file_size, expected_sample_rate_hz,
+        expected_channel_count, frame_count, target_size_bytes, format_version);
 }

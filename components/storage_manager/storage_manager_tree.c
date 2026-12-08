@@ -10,6 +10,10 @@
 #include "esp_log.h"
 #ifdef ESP_PLATFORM
 #include "esp_task_wdt.h"
+#include "sdkconfig.h"
+#endif
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "pb2_remote_fs.h"
 #endif
 
 #include "freertos/FreeRTOS.h"
@@ -107,14 +111,15 @@ static esp_err_t storage_manager_remove_tree_locked(
     bool is_root
 )
 {
+    bool is_dir;
+#if CONFIG_PB2_REMOTE_STORAGE
+    const int path_result = pb2_remote_fs_is_directory(path, &is_dir);
+#else
     struct stat info;
-
-    if (
-        stat(
-            path,
-            &info
-        ) != 0
-    ) {
+    const int path_result = stat(path, &info);
+    if (path_result == 0) is_dir = S_ISDIR(info.st_mode);
+#endif
+    if (path_result != 0) {
         if (errno == ENOENT) {
             return is_root
                 ? ESP_ERR_NOT_FOUND
@@ -124,11 +129,7 @@ static esp_err_t storage_manager_remove_tree_locked(
         return ESP_FAIL;
     }
 
-    if (
-        !S_ISDIR(
-            info.st_mode
-        )
-    ) {
+    if (!is_dir) {
         if (
             remove(
                 path

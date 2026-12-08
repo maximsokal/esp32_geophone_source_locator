@@ -168,6 +168,9 @@ typedef struct
 } object_store_destructive_reservation_t;
 
 esp_err_t object_store_init(void);
+/* Reload the mounted filesystem's active marker and profile cache. Existing
+ * process-lifetime leases retain their original object IDs and tokens. */
+esp_err_t object_store_reload(void);
 esp_err_t object_store_create(object_store_summary_t *created_object);
 esp_err_t object_store_create_named(const char *initial_name, object_store_summary_t *created_object);
 esp_err_t object_store_list(object_store_summary_t *objects, size_t max_objects, size_t *object_count);

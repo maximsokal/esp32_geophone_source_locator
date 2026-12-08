@@ -347,41 +347,111 @@ static int remote_fstat(int fd, struct stat *st)
     return result;
 }
 
-int pb2_remote_fs_file_size(const char *path, uint64_t *size)
+static const char *remote_relative_path(const char *path)
 {
     const size_t mount_length = sizeof("/sdcard") - 1;
-    if (path == NULL || size == NULL || strncmp(path, "/sdcard/", mount_length + 1) != 0) {
-        return fail(EINVAL);
+    if (path == NULL || strncmp(path, "/sdcard", mount_length) != 0 ||
+        (path[mount_length] != '/' && path[mount_length] != '\0')) {
+        errno = EINVAL;
+        return NULL;
     }
+    return path + mount_length;
+}
+
+static int remote_path_info(const char *path, uint32_t *type, uint64_t *size)
+{
+    const char *relative = remote_relative_path(path);
+    if (relative == NULL) return -1;
     if (!lock_fs()) return -1;
     size_t used = 0;
-    const bool ok = append_path(path + mount_length, &used) && exchange(PB2_FS_STAT, 0, 0, 0, 0, used);
+    const bool ok = append_path(relative, &used) && exchange(PB2_FS_STAT, 0, 0, 0, 0, used);
     int result = -1;
     if (ok) {
-        if (response_handle() == PB2_FS_REGULAR) {
-            *size = response_value();
+        *type = response_handle();
+        if (*type == PB2_FS_REGULAR || *type == PB2_FS_DIRECTORY) {
+            if (size != NULL) *size = response_value();
             result = 0;
         } else {
-            fail(EISDIR);
+            fail(EIO);
         }
     }
     unlock_fs();
     return result;
 }
 
+int pb2_remote_fs_file_size(const char *path, uint64_t *size)
+{
+    if (size == NULL) return fail(EINVAL);
+    uint32_t type;
+    uint64_t bytes;
+    if (remote_path_info(path, &type, &bytes) != 0) return -1;
+    if (type != PB2_FS_REGULAR) return fail(EISDIR);
+    *size = bytes;
+    return 0;
+}
+
+int pb2_remote_fs_is_directory(const char *path, bool *is_dir)
+{
+    if (is_dir == NULL) return fail(EINVAL);
+    uint32_t type;
+    const int result = remote_path_info(path, &type, NULL);
+    if (result == 0) *is_dir = type == PB2_FS_DIRECTORY;
+    return result;
+}
+
+static ssize_t close_transfer(int fd, ssize_t count)
+{
+    const int previous_errno = errno;
+    const int closed = remote_close(fd);
+    if (count < 0) errno = previous_errno;
+    return count < 0 || closed != 0 ? -1 : count;
+}
+
 ssize_t pb2_remote_fs_read_at(const char *path, uint64_t offset, void *data, size_t size)
 {
-    const size_t mount_length = sizeof("/sdcard") - 1;
-    if (path == NULL || data == NULL || strncmp(path, "/sdcard/", mount_length + 1) != 0) {
-        return fail(EINVAL);
-    }
-    const int fd = remote_open(path + mount_length, O_RDONLY, 0);
+    if (data == NULL) return fail(EINVAL);
+    const char *relative = remote_relative_path(path);
+    if (relative == NULL) return -1;
+    const int fd = remote_open(relative, O_RDONLY, 0);
     if (fd < 0) return -1;
     const ssize_t count = transfer(fd, data, NULL, size, PB2_FS_READ_AT, offset);
-    const int read_error = errno;
-    const int closed = remote_close(fd);
-    if (count < 0) errno = read_error;
-    return count < 0 || closed != 0 ? -1 : count;
+    return close_transfer(fd, count);
+}
+
+static int seek_absolute(int fd, uint64_t offset)
+{
+    if (!lock_fs()) return -1;
+    const remote_handle_t *file = get_file(fd);
+    bool ok = file != NULL && exchange(PB2_FS_SEEK, 0, file->handle, offset, 0, 0);
+    if (ok && response_value() != offset) {
+        fail(EIO);
+        ok = false;
+    }
+    unlock_fs();
+    return ok ? 0 : -1;
+}
+
+ssize_t pb2_remote_fs_write_at(const char *path, uint64_t offset, const void *data, size_t size)
+{
+    if (data == NULL) return fail(EINVAL);
+    if (offset > INT64_MAX || size > (uint64_t)INT64_MAX - offset || size > PTRDIFF_MAX) return fail(EOVERFLOW);
+    const char *relative = remote_relative_path(path);
+    if (relative == NULL) return -1;
+    const int fd = remote_open(relative, O_WRONLY, 0);
+    if (fd < 0) return -1;
+    const ssize_t count = seek_absolute(fd, offset) == 0 ? remote_write(fd, data, size) : -1;
+    return close_transfer(fd, count);
+}
+
+int pb2_remote_fs_resize(const char *path, uint64_t size)
+{
+    if (size > INT64_MAX) return fail(EOVERFLOW);
+    const char *relative = remote_relative_path(path);
+    if (relative == NULL) return -1;
+    const int fd = remote_open(relative, O_WRONLY, 0);
+    if (fd < 0) return -1;
+    const int result = file_action(fd, PB2_FS_TRUNCATE, size) == 0 ? remote_fsync(fd) : -1;
+    return (int)close_transfer(fd, result);
 }
 
 static DIR *remote_opendir(const char *path)
@@ -511,11 +581,37 @@ int pb2_remote_fs_file_size(const char *path, uint64_t *size)
     return -1;
 }
 
+int pb2_remote_fs_is_directory(const char *path, bool *is_dir)
+{
+    (void)path;
+    (void)is_dir;
+    errno = ENOSYS;
+    return -1;
+}
+
 ssize_t pb2_remote_fs_read_at(const char *path, uint64_t offset, void *data, size_t size)
 {
     (void)path;
     (void)offset;
     (void)data;
+    (void)size;
+    errno = ENOSYS;
+    return -1;
+}
+
+ssize_t pb2_remote_fs_write_at(const char *path, uint64_t offset, const void *data, size_t size)
+{
+    (void)path;
+    (void)offset;
+    (void)data;
+    (void)size;
+    errno = ENOSYS;
+    return -1;
+}
+
+int pb2_remote_fs_resize(const char *path, uint64_t size)
+{
+    (void)path;
     (void)size;
     errno = ENOSYS;
     return -1;

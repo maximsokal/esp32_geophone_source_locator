@@ -6,15 +6,19 @@ extern "C" {
 }
 
 #include "pb2/runtime/pipeline.hpp"
+#include "pb2/storage/file_service.hpp"
 #include "pb2/transport/uart_transport.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <filesystem>
 #include <fstream>
+#include <string_view>
 #include <termios.h>
 #include <thread>
 #include <unistd.h>
@@ -52,6 +56,17 @@ struct PtyPair {
     }
 };
 
+struct Scratch {
+    Scratch() {
+        char path[] = "/tmp/pb2-dual-board-XXXXXX";
+        E2E_CHECK(::mkdtemp(path) != nullptr);
+        root = path;
+    }
+    ~Scratch() { std::filesystem::remove_all(root); }
+
+    std::filesystem::path root;
+};
+
 void send_raw_esp_frame(int fd, std::uint8_t msg_type, std::uint32_t seq,
                         std::uint32_t boot_epoch, std::uint32_t session_epoch,
                         const std::uint8_t* payload, std::uint16_t payload_len) {
@@ -68,6 +83,77 @@ void send_raw_esp_frame(int fd, std::uint8_t msg_type, std::uint32_t seq,
     size_t wire_len = 0U;
     E2E_CHECK(pb2_wire_encode(&hdr, payload, wire, sizeof(wire), &wire_len) == PB2_PROTO_OK);
     E2E_CHECK(::write(fd, wire, wire_len) == static_cast<ssize_t>(wire_len));
+}
+
+void verify_active_localization_write(const std::filesystem::path& root, const pb2_adapted_loc_record_t& adapted) {
+    const std::string session = std::string("/objects/") + adapted.object_id + "/sessions/" + adapted.session_id;
+    const auto dir = root / session.substr(1);
+    std::filesystem::create_directories(dir);
+    { std::ofstream samples(dir / "samples.bin"); samples << "active"; }
+    const auto name = std::string("localization_run_individual_") + adapted.method_name + "_1350.json";
+    { std::ofstream original(dir / name); original << "{}"; }
+
+    // Exercise production Linux file policy while the virtual PRU pipeline is
+    // still running; this reservation models recorder ownership of the files.
+    pb2::storage::FileService fs(root.string());
+    E2E_CHECK(fs.valid());
+    constexpr std::uint32_t generation = 1U;
+    fs.reset_link(generation);
+    const std::string wire_session = "/geolocator" + session;
+    E2E_CHECK(fs.reserve_recording(wire_session) == PB2_FS_OK);
+    std::uint32_t sequence = 0;
+    const auto exchange = [&](pb2_fs_op_t op, pb2_fs_status_t expected, std::string_view data = {},
+                              std::uint32_t handle = 0, std::uint8_t flags = 0) {
+        std::vector<std::uint8_t> request(PB2_FS_HEADER_BYTES);
+        request[0] = op;
+        request[1] = flags;
+        pb2_storage_put_u32(request.data() + 4, handle);
+        request.insert(request.end(), data.begin(), data.end());
+        ++sequence;
+        E2E_CHECK(fs.submit(sequence, generation, request.data(), request.size()));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        std::vector<std::uint8_t> reply;
+        while (!fs.take_response(generation, reply)) {
+            E2E_CHECK(std::chrono::steady_clock::now() < deadline);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        E2E_CHECK(reply.size() == PB2_FS_HEADER_BYTES);
+        E2E_CHECK(pb2_storage_get_u32(reply.data()) == sequence);
+        const auto status = pb2_storage_get_u32(reply.data() + 4);
+        if (status != expected) {
+            std::fprintf(stderr, "Active localization file operation %u returned %u, expected %u\n",
+                         static_cast<unsigned>(op), status, static_cast<unsigned>(expected));
+        }
+        E2E_CHECK(status == expected);
+        return reply;
+    };
+
+    const std::string final = wire_session + "/" + name;
+    const std::string temp = final + ".tmp" + '\0';
+    exchange(PB2_FS_UNLINK, PB2_FS_BUSY, wire_session + "/samples.bin" + '\0');
+    exchange(PB2_FS_UNLINK, PB2_FS_NOENT, temp);
+    const auto opened = exchange(PB2_FS_OPEN, PB2_FS_OK, temp, 0,
+                                 PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_TRUNC);
+    const auto handle = pb2_storage_get_u32(opened.data() + 8);
+    E2E_CHECK(handle != 0);
+    const char* format = "{\"method_name\":\"%s\",\"geometry_revision\":%u,\"source_m\":[%.9g,%.9g,%.9g]}";
+    char json[200];
+    const int length = std::snprintf(json, sizeof(json), format, adapted.method_name, adapted.geometry_revision,
+                                     adapted.source_x_m, adapted.source_y_m, adapted.source_z_m);
+    E2E_CHECK(length > 0 && static_cast<std::size_t>(length) < sizeof(json));
+    const auto written = exchange(PB2_FS_WRITE, PB2_FS_OK, json, handle);
+    E2E_CHECK(pb2_storage_get_u64(written.data() + 12) == static_cast<std::size_t>(length));
+    exchange(PB2_FS_FSYNC, PB2_FS_OK, {}, handle);
+    exchange(PB2_FS_CLOSE, PB2_FS_OK, {}, handle);
+    exchange(PB2_FS_RENAME, PB2_FS_OK, temp + final + '\0');
+    exchange(PB2_FS_RMDIR, PB2_FS_BUSY, wire_session + '\0');
+
+    std::ifstream persisted(dir / name);
+    std::string text;
+    E2E_CHECK(std::getline(persisted, text));
+    E2E_CHECK(text == json);
+    E2E_CHECK(!std::filesystem::exists(dir / (name + ".tmp")));
+    E2E_CHECK(std::filesystem::file_size(dir / "samples.bin") == 6);
 }
 
 } // namespace
@@ -352,8 +438,8 @@ int main() {
         g_esp_pty_fd = pty4.master;
         g_esp_tx_free_bytes = 4096U;
 
-        const std::string dump_path = "/tmp/pb2_true_e2e_shm.bin";
-        std::remove(dump_path.c_str());
+        Scratch scratch;
+        const std::string dump_path = (scratch.root / "pru-shm.bin").string();
 
         const pb2_pod_geom_input_t pods[4] = {
             {true, 1000, 500, 200, 55ULL},
@@ -503,7 +589,7 @@ int main() {
         usleep(20000);
         push_blocks.store(true, std::memory_order_release);
 
-        /* Pump ESP32 production receiver until LOCALIZATION_RESULT arrives, then request shutdown */
+        /* Pump ESP32 production receiver until LOCALIZATION_RESULT arrives. */
         pb2_localization_result_t rx_loc{};
         bool got_loc = false;
         for (int i = 0; i < 60 && !got_loc; ++i) {
@@ -513,6 +599,9 @@ int main() {
             usleep(5000);
         }
         E2E_CHECK(got_loc);
+        pb2_adapted_loc_record_t adapted{};
+        E2E_CHECK(pb2_bridge_adapt_localization_result("OBJ_E2E", "S000777", 777U, 55U, &rx_loc, &adapted));
+        verify_active_localization_write(scratch.root / "storage", adapted);
         E2E_CHECK(pb2_uart_bridge_send_shutdown_request() == ESP_OK);
 
         /* Pump ESP32 production receiver concurrently so PTY drains SHUTDOWN_READY and sends ACK */
@@ -542,9 +631,6 @@ int main() {
         E2E_CHECK(rx_loc.rms_residual_us < 25.0f);
 
         /* Verify production localization result adapter & invariance of all 4 pod coordinates */
-        pb2_adapted_loc_record_t adapted{};
-        E2E_CHECK(pb2_bridge_adapt_localization_result(
-            "OBJ_E2E", "SESS_777", 777U, 55U, &rx_loc, &adapted));
         E2E_CHECK(adapted.geometry_revision == 55U);
         E2E_CHECK(std::fabs(adapted.source_x_m - rx_loc.source_x_m) < 1e-6);
         E2E_CHECK(std::fabs(adapted.source_y_m - rx_loc.source_y_m) < 1e-6);
@@ -592,7 +678,6 @@ int main() {
         E2E_CHECK(pb2_uart_bridge_is_beagle_adc_owner()); /* Must NOT auto-grab physical ADC */
 
         pb2_uart_bridge_deinit();
-        std::remove(dump_path.c_str());
     }
 
     // 10. Targeted contract tests:

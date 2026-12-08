@@ -3,6 +3,7 @@
 
 #include "object_store_internal.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 
 #include "storage_manager.h"
@@ -12,7 +13,7 @@ static SemaphoreHandle_t s_mutex =
     NULL;
 
 
-static bool s_initialized =
+static atomic_bool s_initialized =
     false;
 
 
@@ -24,7 +25,7 @@ static char s_active_object_id[
 bool object_store_internal_is_initialized(void)
 {
     return
-        s_initialized;
+        atomic_load(&s_initialized);
 }
 
 
@@ -32,8 +33,7 @@ void object_store_internal_set_initialized(
     bool initialized
 )
 {
-    s_initialized =
-        initialized;
+    atomic_store(&s_initialized, initialized);
 }
 
 
@@ -56,7 +56,7 @@ void object_store_internal_set_mutex_handle(
 esp_err_t object_store_internal_begin_state_operation(void)
 {
     if (
-        !s_initialized ||
+        !object_store_internal_is_initialized() ||
         s_mutex == NULL
     ) {
         return ESP_ERR_INVALID_STATE;
@@ -84,7 +84,7 @@ void object_store_internal_end_state_operation(void)
 esp_err_t object_store_internal_begin_file_operation(void)
 {
     if (
-        !s_initialized ||
+        !object_store_internal_is_initialized() ||
         s_mutex == NULL
     ) {
         return ESP_ERR_INVALID_STATE;

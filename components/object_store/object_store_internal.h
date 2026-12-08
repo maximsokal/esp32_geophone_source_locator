@@ -13,7 +13,7 @@ bool object_store_internal_is_initialized(void);
 void object_store_internal_set_initialized(bool initialized);
 void *object_store_internal_mutex_handle(void);
 void object_store_internal_set_mutex_handle(void *mutex);
-void object_store_internal_restore_active(void);
+esp_err_t object_store_internal_restore_active(void);
 esp_err_t object_store_internal_begin_state_operation(void);
 void object_store_internal_end_state_operation(void);
 esp_err_t object_store_internal_begin_file_operation(void);

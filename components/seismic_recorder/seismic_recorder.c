@@ -61,9 +61,7 @@ static BaseType_t seismic_recorder_task_create(
 #endif
 
 #if CONFIG_PB2_REMOTE_STORAGE
-#include "pb2_storage_wire.h"
-#include "pb2_uart_bridge.h"
-#define PB2_RECORD_RPC_TIMEOUT_MS 1200U
+#include "seismic_recorder_remote.h"
 #define PB2_RECORD_POLL_MS 400U
 #endif
 
@@ -100,6 +98,7 @@ static TaskHandle_t s_task = NULL;
 
 #if CONFIG_PB2_REMOTE_STORAGE
 static SemaphoreHandle_t s_remote_record_mutex;
+static pb2_record_start_settings_t s_remote_start_settings;
 #endif
 
 static FILE *s_samples_file = NULL;
@@ -761,68 +760,6 @@ static esp_err_t seismic_recorder_flush_one_dirty_chunk(
 
 
 #if CONFIG_PB2_REMOTE_STORAGE
-typedef struct {
-    uint32_t status;
-    pb2_record_state_t state;
-    uint32_t rate;
-    uint64_t frames;
-    uint32_t dropped;
-    char object_id[SEISMIC_RECORDER_OBJECT_ID_SIZE];
-    char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
-} pb2_record_result_t;
-
-static esp_err_t pb2_record_command(uint8_t command,
-                                   const seismic_recorder_snapshot_t *target,
-                                   pb2_record_result_t *result)
-{
-    uint8_t request[PB2_RECORD_START_BYTES + SEISMIC_RECORDER_PATH_SIZE] = {0};
-    uint16_t size = 0;
-    if (target != NULL) {
-        char path[SEISMIC_RECORDER_PATH_SIZE];
-        const esp_err_t err = seismic_recorder_fs_build_session_path(
-            target->object_id, target->session_id, path, sizeof(path));
-        if (err != ESP_OK) return err;
-        const char *wire_path = path + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U;
-        const size_t path_size = strlen(wire_path) + 1U;
-        /* Zero settings let PocketBeagle use its configured acquisition hardware. */
-        size = command == PB2_MSG_START_ACQUISITION ? PB2_RECORD_START_BYTES : 0U;
-        memcpy(request + size, wire_path, path_size);
-        size += path_size;
-    }
-
-    uint8_t reply[PB2_RECORD_RESULT_BYTES + SEISMIC_RECORDER_PATH_SIZE];
-    uint16_t reply_size = 0;
-    const esp_err_t err = pb2_uart_bridge_rpc(command, PB2_MSG_RECORD_RESULT,
-        request, size, reply, sizeof(reply), &reply_size, PB2_RECORD_RPC_TIMEOUT_MS);
-    if (err != ESP_OK) return err;
-
-    memset(result, 0, sizeof(*result));
-    result->status = pb2_storage_get_u32(reply + 4);
-    result->state = pb2_storage_get_u32(reply + 8);
-    result->rate = pb2_storage_get_u32(reply + 12);
-    result->frames = pb2_storage_get_u64(reply + 16);
-    result->dropped = pb2_storage_get_u32(reply + 24);
-    if (result->status != PB2_FS_OK || result->state == PB2_RECORD_IDLE) return ESP_OK;
-
-    const char *path = (const char *)reply + PB2_RECORD_RESULT_BYTES;
-    const size_t path_size = reply_size - PB2_RECORD_RESULT_BYTES;
-    if (path_size == 0U || memchr(path, '\0', path_size) != path + path_size - 1U ||
-        result->state > PB2_RECORD_INTERRUPTED || result->rate == 0U ||
-        sscanf(path, "/geolocator/objects/%15[^/]/sessions/%15[^/]",
-               result->object_id, result->session_id) != 2) {
-        return ESP_ERR_INVALID_RESPONSE;
-    }
-    char canonical[SEISMIC_RECORDER_PATH_SIZE];
-    if (seismic_recorder_fs_build_session_path(result->object_id, result->session_id,
-            canonical, sizeof(canonical)) != ESP_OK ||
-        strcmp(canonical + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U, path) != 0 ||
-        (target != NULL && (strcmp(target->object_id, result->object_id) != 0 ||
-                            strcmp(target->session_id, result->session_id) != 0))) {
-        return ESP_ERR_INVALID_RESPONSE;
-    }
-    return ESP_OK;
-}
-
 static esp_err_t pb2_record_status(uint32_t status)
 {
     switch (status) {
@@ -857,9 +794,9 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
     pb2_record_result_t result;
     const seismic_recorder_snapshot_t *target = previous.running ? &previous : NULL;
     esp_err_t err = pb2_record_command(stopping ? PB2_MSG_STOP_ACQUISITION : PB2_MSG_RECORD_QUERY,
-                                      target, &result);
+                                      target, NULL, &result);
     if (err == ESP_OK && result.status == PB2_FS_NOENT && previous.remote_start_pending && !stopping) {
-        err = pb2_record_command(PB2_MSG_START_ACQUISITION, target, &result);
+        err = pb2_record_command(PB2_MSG_START_ACQUISITION, target, &s_remote_start_settings, &result);
     }
     if (err != ESP_OK) {
         xSemaphoreGive(s_remote_record_mutex);
@@ -1846,12 +1783,19 @@ esp_err_t seismic_recorder_start(
     }
 #if CONFIG_PB2_REMOTE_STORAGE
     pb2_record_result_t remote;
-    err = pb2_record_command(PB2_MSG_RECORD_QUERY, NULL, &remote);
+    err = pb2_record_command(PB2_MSG_RECORD_QUERY, NULL, NULL, &remote);
     if (err != ESP_OK) return err;
     if (remote.status != PB2_FS_OK) return pb2_record_status(remote.status);
     if (remote.state == PB2_RECORD_ACTIVE) return ESP_ERR_INVALID_STATE;
-    if (remote.rate == 0U) return ESP_ERR_INVALID_RESPONSE;
-    acquisition.sample_rate_hz = remote.rate;
+    if ((acquisition.input_range_v != 5.0f && acquisition.input_range_v != 10.0f) ||
+        acquisition.sample_rate_hz == 0U || acquisition.oversampling_ratio == 0U) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const pb2_record_start_settings_t requested_settings = {
+        .rate = acquisition.sample_rate_hz,
+        .oversampling = acquisition.oversampling_ratio,
+        .full_scale_mv = (uint32_t)(acquisition.input_range_v * 1000.0f),
+    };
     acquisition.source_name = "AD7606";
 #else
     err = seismic_recorder_start_validate_acquisition(&acquisition);
@@ -2041,7 +1985,8 @@ esp_err_t seismic_recorder_start(
 
 #if CONFIG_PB2_REMOTE_STORAGE
     xSemaphoreTake(s_remote_record_mutex, portMAX_DELAY);
-    err = pb2_record_command(PB2_MSG_START_ACQUISITION, &initial_snapshot, &remote);
+    s_remote_start_settings = requested_settings;
+    err = pb2_record_command(PB2_MSG_START_ACQUISITION, &initial_snapshot, &s_remote_start_settings, &remote);
     const bool unconfirmed = err != ESP_OK;
     if (!unconfirmed && remote.status != PB2_FS_OK) {
         err = pb2_record_status(remote.status);

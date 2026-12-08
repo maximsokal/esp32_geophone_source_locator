@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_object_store_reconnect",
+      "sources": [
+        "components/object_store/object_store.c",
+        "components/object_store/object_store_fs.c",
+        "components/object_store/object_store_state.c",
+        "components/object_store/object_store_restore.c",
+        "components/object_store/object_store_lease.c",
+        "components/object_format/object_format.c",
+        "components/object_store/tests/object_store_reconnect_test.c"
+      ],
+      "include_dirs": [
+        "components/object_store/tests/stubs",
+        "tests/host/stubs/seismic_recorder_start",
+        "components/object_store",
+        "components/object_store/include",
+        "components/object_format/include"
+      ]
+    },
+    {
+      "name": "pb2_object_store_large_delete_preview",
+      "sources": [
+        "components/object_store/tests/object_store_fs_contract_test.c"
+      ],
+      "include_dirs": [
+        "components/object_store/tests/stubs",
+        "components/object_store",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/pb2_remote_fs/include"
+      ],
+      "defines": ["CONFIG_PB2_REMOTE_STORAGE=1", "PB2_TEST_DELETE_SCOPE_LARGE=1"]
+    }
+  ]
+}

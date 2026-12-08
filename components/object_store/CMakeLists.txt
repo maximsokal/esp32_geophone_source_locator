@@ -38,4 +38,5 @@ idf_component_register(
         cjson_alloc_guard
         heap
         json_number
+        pb2_remote_fs
 )

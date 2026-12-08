@@ -19,6 +19,10 @@ enum {
     PB2_RECORD_RESULT_BYTES = 28,
 };
 
+/* On FILE_RESPONSE the flag advertises replay support. On FILE_REQUEST it
+ * binds the operation to the target PB2 boot epoch in session_epoch. */
+#define PB2_FILE_FLAG_PEER_EPOCH 0x01U
+
 typedef enum {
     PB2_FS_INFO = 1, PB2_FS_OPEN, PB2_FS_CLOSE, PB2_FS_READ, PB2_FS_WRITE,
     PB2_FS_SEEK, PB2_FS_STAT, PB2_FS_FSTAT, PB2_FS_OPENDIR, PB2_FS_READDIR,

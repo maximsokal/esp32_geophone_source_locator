@@ -353,6 +353,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     std::vector<acquisition::SampleFrame> samples;
     std::vector<acquisition::SampleFrame> batch;
     std::vector<std::uint8_t> fs_response;
+    std::vector<std::uint8_t> fs_request;
+    std::optional<std::uint32_t> fs_sequence;
+    bool fs_reply_pending = false;
     PipelineReport dsp_report;
     std::uint32_t generation = 1U;
     std::uint32_t link_boot = 0U;
@@ -373,7 +376,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     };
 
     auto new_reply = [&](std::uint8_t type, std::uint16_t size) {
-        return pb2_frame_header_t{PB2_PROTO_VERSION, type, 0U, uart_seq_++,
+        const std::uint8_t flags = type == PB2_MSG_FILE_RESPONSE ? PB2_FILE_FLAG_PEER_EPOCH : 0U;
+        return pb2_frame_header_t{PB2_PROTO_VERSION, type, flags, uart_seq_++,
                                   active_boot_epoch_, active_session_epoch_, size};
     };
     auto reply_to = [&](const pb2_frame_header_t& hdr, const Record& record) {
@@ -389,8 +393,6 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         else fail_to(hdr, PB2_FS_BUSY);
     };
     auto clear_link = [&] {
-        fs.reset_link(++generation);
-        fs_response.clear();
         waiters.clear();
         pending_preview_frames_.clear();
         reset_dsp_windows();
@@ -456,15 +458,40 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
 
     const auto on_frame = [&](const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
         if (link_boot != hdr.boot_epoch) {
+            fs.reset_link(++generation);
+            fs_sequence.reset();
+            fs_request.clear();
+            fs_response.clear();
+            fs_reply_pending = false;
             clear_link();
             link_boot = hdr.boot_epoch;
         }
         if (hdr.msg_type == PB2_MSG_FILE_REQUEST) {
-            if (!poweroff && fs_response.empty() && fs.submit(hdr.sequence, generation, payload, hdr.payload_len)) return;
-            std::uint8_t busy[PB2_FS_HEADER_BYTES]{};
-            pb2_storage_put_u32(busy, hdr.sequence);
-            pb2_storage_put_u32(busy + 4, PB2_FS_BUSY);
-            uart.enqueue_frame(new_reply(PB2_MSG_FILE_RESPONSE, sizeof(busy)), busy);
+            auto status = PB2_FS_BUSY;
+            if ((hdr.flags & PB2_FILE_FLAG_PEER_EPOCH) && hdr.session_epoch != active_boot_epoch_) {
+                status = PB2_FS_INVAL;
+            } else if (fs_sequence && hdr.sequence == *fs_sequence) {
+                if (fs_request.size() == hdr.payload_len &&
+                    std::equal(fs_request.begin(), fs_request.end(), payload)) {
+                    fs_reply_pending = true;
+                    return;
+                }
+                status = PB2_FS_INVAL;
+            } else if (fs_sequence && hdr.sequence - *fs_sequence > INT32_MAX) {
+                status = PB2_FS_INVAL;
+            } else if (!poweroff && (!fs_reply_pending || !fs_response.empty()) &&
+                       hdr.payload_len >= PB2_FS_HEADER_BYTES &&
+                       fs.submit(hdr.sequence, generation, payload, hdr.payload_len)) {
+                fs_request.assign(payload, payload + hdr.payload_len);
+                fs_sequence = hdr.sequence;
+                fs_response.clear();
+                fs_reply_pending = true;
+                return;
+            }
+            std::uint8_t reply[PB2_FS_HEADER_BYTES]{};
+            pb2_storage_put_u32(reply, hdr.sequence);
+            pb2_storage_put_u32(reply + 4, status);
+            uart.enqueue_frame(new_reply(PB2_MSG_FILE_RESPONSE, sizeof(reply)), reply);
             return;
         }
         if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
@@ -513,14 +540,23 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
             return;
         }
+        if (!last.path.empty() && (path.empty() || path == last.path)) {
+            /* A completed session may have been deleted over VFS and its ID
+             * reused. The terminal outcome belongs to the on-disk session. */
+            const auto current = get_record(fs, cfg_.storage_root, last.path);
+            if (current.status == PB2_FS_NOENT) {
+                last = {};
+            } else if (current.status == PB2_FS_OK) {
+                last = current;
+            } else {
+                reply_to(hdr, current);
+                return;
+            }
+        }
         if (path.empty() || path == last.path) {
             if (!start || last.state != PB2_RECORD_IDLE) {
                 if (start && !same_start(payload, last)) fail_to(hdr, PB2_FS_INVAL);
                 else {
-                    if (last.status == PB2_FS_IO && !last.path.empty()) {
-                        const auto refreshed = get_record(fs, cfg_.storage_root, last.path);
-                        if (refreshed.status == PB2_FS_OK) last = refreshed;
-                    }
                     auto result = last;
                     if (result.state == PB2_RECORD_IDLE) result.rate = preview_rate;
                     reply_to(hdr, result);
@@ -657,10 +693,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
             // Allow at most one bulk reply in the transmit queue. A partial frame must
             // finish before the next control/preview frame can be sent.
-            if (uart.pending_tx_frames() == 0U) {
+            if (fs_reply_pending && uart.pending_tx_frames() == 0U) {
                 if (fs_response.empty()) fs.take_response(generation, fs_response);
                 if (!fs_response.empty() && uart.enqueue_frame(new_reply(PB2_MSG_FILE_RESPONSE,
-                        static_cast<std::uint16_t>(fs_response.size())), fs_response.data())) fs_response.clear();
+                        static_cast<std::uint16_t>(fs_response.size())), fs_response.data())) fs_reply_pending = false;
             }
         } else {
             std::this_thread::sleep_for(2ms);

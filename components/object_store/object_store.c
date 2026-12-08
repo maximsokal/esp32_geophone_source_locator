@@ -14,7 +14,7 @@ static const char *TAG =
     "OBJECT_STORE";
 
 
-esp_err_t object_store_init(void)
+static esp_err_t object_store_initialize(bool require_active_restore)
 {
     if (object_store_internal_is_initialized()) {
         return ESP_OK;
@@ -38,12 +38,38 @@ esp_err_t object_store_init(void)
     object_store_profile_cache_reset();
     object_store_lease_reset_locked();
     object_store_internal_clear_active_id();
-    object_store_internal_restore_active();
+    err = object_store_internal_restore_active();
     xSemaphoreGive(mutex);
 
     storage_manager_operation_end();
+    if (require_active_restore && err != ESP_OK) {
+        object_store_internal_set_mutex_handle(NULL);
+        vSemaphoreDelete(mutex);
+        return err;
+    }
     object_store_internal_set_initialized(true);
     return ESP_OK;
+}
+
+esp_err_t object_store_init(void)
+{
+    return object_store_initialize(false);
+}
+
+esp_err_t object_store_reload(void)
+{
+    if (!object_store_internal_is_initialized()) {
+        return object_store_initialize(true);
+    }
+
+    esp_err_t err = object_store_internal_begin_file_operation();
+    if (err != ESP_OK) return err;
+
+    object_store_internal_clear_active_id();
+    object_store_profile_cache_reset();
+    err = object_store_internal_restore_active();
+    object_store_internal_end_file_operation();
+    return err;
 }
 
 

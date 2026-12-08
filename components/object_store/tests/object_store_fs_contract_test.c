@@ -17,6 +17,44 @@
 #include "object_store_internal.h"
 #include "storage_manager.h"
 
+#if PB2_TEST_DELETE_SCOPE_LARGE
+#ifdef _MSC_VER
+typedef ptrdiff_t ssize_t;
+#endif
+#include "pb2_remote_fs.h"
+#define OBJECT_STORE_TEST_LARGE_SAMPLE STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin"
+#define OBJECT_STORE_TEST_LARGE_BYTES (UINT64_C(5) * 1024U * 1024U * 1024U + 17U)
+
+static int object_store_test_stat(const char *path, struct stat *info)
+{
+    if (strcmp(path, OBJECT_STORE_TEST_LARGE_SAMPLE) == 0) {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    return stat(path, info);
+}
+
+int pb2_remote_fs_file_size(const char *path, uint64_t *size)
+{
+    if (strcmp(path, OBJECT_STORE_TEST_LARGE_SAMPLE) == 0) {
+        *size = OBJECT_STORE_TEST_LARGE_BYTES;
+        return 0;
+    }
+    struct stat info;
+    if (stat(path, &info) != 0) return -1;
+#ifdef _WIN32
+    if ((info.st_mode & _S_IFMT) == _S_IFDIR) {
+#else
+    if (S_ISDIR(info.st_mode)) {
+#endif
+        errno = EISDIR;
+        return -1;
+    }
+    *size = (uint64_t)info.st_size;
+    return 0;
+}
+#endif
+
 static unsigned remove_tree_calls;
 static char removed_path[OBJECT_STORE_FS_PATH_SIZE];
 
@@ -26,6 +64,22 @@ static esp_err_t active_save_result = ESP_OK;
 static char activation_trace[32];
 static size_t activation_trace_length;
 static bool object_store_initialized = true;
+static unsigned dir_entries_before_error;
+static bool dir_read_error;
+
+static struct dirent *object_store_test_readdir(DIR *directory)
+{
+    if (dir_read_error && dir_entries_before_error == 0U) {
+        errno = EIO;
+        return NULL;
+    }
+    struct dirent *entry = readdir(directory);
+    if (dir_read_error && entry != NULL &&
+        strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+        --dir_entries_before_error;
+    }
+    return entry;
+}
 
 static void activation_trace_push(char event)
 {
@@ -151,10 +205,18 @@ esp_err_t object_store_fs_clear_active(void)
 }
 
 #include "../object_store_fs.c"
+#define readdir object_store_test_readdir
 #include "../object_store_fs_ids.c"
 #include "../object_store_fs_objects.c"
 #include "../object_store_archive_policy.c"
+#if PB2_TEST_DELETE_SCOPE_LARGE
+#define stat(...) object_store_test_stat(__VA_ARGS__)
+#endif
 #include "../object_store_fs_list.c"
+#if PB2_TEST_DELETE_SCOPE_LARGE
+#undef stat
+#endif
+#undef readdir
 #include "../object_store_delete_fs.c"
 #include "../object_store_lease.c"
 #include "../object_store_mutations.c"
@@ -473,8 +535,68 @@ static void test_object_lifetime_leases_block_delete(void)
     remove_known_tree();
 }
 
+static void test_directory_read_error_discards_partial_results(void)
+{
+    make_base_tree();
+    bool created;
+    assert(object_store_fs_create_layout("OBJ_0001", &created) == ESP_OK);
+    assert(object_store_fs_create_layout("OBJ_0002", &created) == ESP_OK);
+    write_metadata("OBJ_0001");
+    write_metadata("OBJ_0002");
+
+    object_store_summary_t objects[2] = {0};
+    size_t count = 0U;
+    dir_read_error = true;
+    dir_entries_before_error = 1U;
+    assert(object_store_fs_list(objects, 2U, &count, NULL) == ESP_FAIL);
+    assert(count == 0U);
+    assert(objects[0].id[0] == '\0');
+
+    object_store_delete_scope_t scope;
+    dir_entries_before_error = 1U;
+    assert(object_store_fs_get_delete_scope("OBJ_0001", &scope) == ESP_FAIL);
+    assert(scope.bytes == 0U && scope.artifacts == 0U && scope.sessions == 0U);
+
+    char next_id[OBJECT_STORE_ID_SIZE] = {0};
+    dir_entries_before_error = 1U;
+    assert(object_store_fs_next_id(next_id, sizeof(next_id)) == ESP_FAIL);
+    assert(next_id[0] == '\0');
+    dir_read_error = false;
+    errno = EIO; /* A prior error must not be interpreted as readdir's normal EOF. */
+    assert(object_store_fs_list(objects, 2U, &count, NULL) == ESP_OK);
+    assert(count == 2U);
+    assert(object_store_fs_next_id(next_id, sizeof(next_id)) == ESP_OK);
+    assert(strcmp(next_id, "OBJ_0003") == 0);
+    remove_known_tree();
+}
+
+#if PB2_TEST_DELETE_SCOPE_LARGE
+static void test_delete_scope_counts_large_remote_file(void)
+{
+    make_base_tree();
+    bool created;
+    assert(object_store_fs_create_layout("OBJ_0001", &created) == ESP_OK);
+    write_metadata("OBJ_0001");
+    assert(mkdir(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001", 0775) == 0);
+    FILE *sample = fopen(OBJECT_STORE_TEST_LARGE_SAMPLE, "wb");
+    assert(sample != NULL && fclose(sample) == 0);
+    struct stat metadata;
+    assert(stat(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/object.json", &metadata) == 0);
+
+    object_store_delete_scope_t scope = {0};
+    assert(object_store_get_delete_scope("OBJ_0001", &scope) == ESP_OK);
+    assert(scope.bytes == (uint64_t)metadata.st_size + OBJECT_STORE_TEST_LARGE_BYTES);
+    assert(scope.sessions == 1U && scope.artifacts == 1U && scope.localization_runs == 0U);
+    remove_known_tree();
+}
+#endif
+
 int main(void)
 {
+#if PB2_TEST_DELETE_SCOPE_LARGE
+    test_delete_scope_counts_large_remote_file();
+#endif
+    test_directory_read_error_discards_partial_results();
     test_path_validation_and_copy();
     test_next_id_uses_only_committed_directories();
     test_exclusive_layout_reports_ownership();

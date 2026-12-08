@@ -9,6 +9,7 @@
 static const uint64_t prefix_bytes = 68;
 static const uint64_t block_bytes = 2068;
 static const uint64_t frames_per_block = 256;
+static unsigned repaired_blocks;
 
 static esp_err_t read_synthetic(void *context, uint64_t offset, void *out, size_t size)
 {
@@ -49,6 +50,18 @@ static esp_err_t read_synthetic(void *context, uint64_t offset, void *out, size_
     return ESP_OK;
 }
 
+static esp_err_t write_repaired_tail(void *context, uint64_t offset, const void *data, size_t size)
+{
+    const uint64_t tail_offset = *(const uint64_t *)context;
+    assert(offset == tail_offset && offset > (UINT64_C(4) << 30));
+    assert(size == sizeof(seismic_recorder_binary_v2_block_header_t));
+    const seismic_recorder_binary_v2_block_header_t *block = data;
+    assert(block->frame_count == 3 && block->flags == 0);
+    assert(block->first_sample_index == ((offset - prefix_bytes) / block_bytes) * frames_per_block);
+    ++repaired_blocks;
+    return ESP_OK;
+}
+
 int main(void)
 {
     const uint64_t blocks = ((UINT64_C(4) << 30) / block_bytes) + 2;
@@ -76,5 +89,14 @@ int main(void)
         assert(frame.channel_uv[0] == 84.0f && frame.channel_uv[1] == -102.0f);
         consumed = target + 1;
     }
+    uint64_t tail_offset = file_size;
+    uint64_t recovered = 0;
+    uint64_t target_bytes = 0;
+    uint16_t version = 0;
+    /* Three complete int16 frames and four bytes of the next frame survived. */
+    assert(seismic_recorder_samples_recover_source(read_synthetic, write_repaired_tail, &tail_offset,
+        tail_offset + 20 + 3 * 8 + 4, 500, 4, &recovered, &target_bytes, &version) == ESP_OK);
+    assert(repaired_blocks == 1 && version == 2 && recovered == blocks * frames_per_block + 3);
+    assert(target_bytes == tail_offset + 20 + 3 * 8);
     return 0;
 }

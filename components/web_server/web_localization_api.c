@@ -11,6 +11,8 @@
 #endif
 #if CONFIG_PB2_REMOTE_STORAGE
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include "pb2_remote_fs.h"
 #endif
 
@@ -337,7 +339,11 @@ static esp_err_t web_localization_job_status_handler(httpd_req_t *request)
 
 typedef struct
 {
+#if CONFIG_PB2_REMOTE_STORAGE
+    int fd;
+#else
     FILE *file;
+#endif
     uint8_t *buffer;
     size_t capacity;
     size_t read_count;
@@ -355,6 +361,11 @@ static esp_err_t web_localization_export_open_chunk(void *context)
 #if CONFIG_PB2_REMOTE_STORAGE
     if (pb2_remote_fs_file_size(chunk->open_path, &chunk->file_size) != 0) {
         err = errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+    } else {
+        /* The PB2 owns the 64-bit sequential cursor. ESP newlib FILE uses a
+         * narrow offset and reduces read-ahead when fstat returns EOVERFLOW. */
+        chunk->fd = open(chunk->open_path, O_RDONLY);
+        if (chunk->fd < 0) err = errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
     }
 #else
     struct stat info;
@@ -363,11 +374,11 @@ static esp_err_t web_localization_export_open_chunk(void *context)
     } else {
         chunk->file_size = (uint64_t)info.st_size;
     }
-#endif
     if (err == ESP_OK) {
         chunk->file = fopen(chunk->open_path, "rb");
         if (chunk->file == NULL) err = ESP_ERR_NOT_FOUND;
     }
+#endif
     storage_manager_operation_end();
     return err;
 }
@@ -379,8 +390,14 @@ static esp_err_t web_localization_export_read_chunk(void *context)
     chunk->read_count = 0U;
     esp_err_t err = storage_manager_operation_begin();
     if (err != ESP_OK) return err;
+#if CONFIG_PB2_REMOTE_STORAGE
+    const ssize_t count = read(chunk->fd, chunk->buffer, chunk->capacity);
+    if (count < 0) err = ESP_FAIL;
+    else chunk->read_count = (size_t)count;
+#else
     chunk->read_count = fread(chunk->buffer, 1U, chunk->capacity, chunk->file);
     if (ferror(chunk->file) != 0) err = ESP_FAIL;
+#endif
     storage_manager_operation_end();
     return err;
 }
@@ -389,13 +406,14 @@ static esp_err_t web_localization_export_read_chunk(void *context)
 static esp_err_t web_localization_export_close_chunk(void *context)
 {
     web_localization_export_chunk_t *chunk = context;
-#if !CONFIG_PB2_REMOTE_STORAGE
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (chunk->fd >= 0) (void)close(chunk->fd);
+    chunk->fd = -1;
+#else
     esp_err_t err = storage_manager_operation_begin();
     if (err != ESP_OK) return err;
-#endif
     if (chunk->file != NULL) (void)fclose(chunk->file);
     chunk->file = NULL;
-#if !CONFIG_PB2_REMOTE_STORAGE
     storage_manager_operation_end();
 #endif
     return ESP_OK;
@@ -515,6 +533,9 @@ static esp_err_t web_localization_export_samples_handler(
     if (written <= 0 || (size_t)written >= sizeof(path)) return httpd_resp_send_err(request, 400, "Path too long");
 
     web_localization_export_chunk_t chunk = {
+#if CONFIG_PB2_REMOTE_STORAGE
+        .fd = -1,
+#endif
         .buffer = malloc(WEB_LOCALIZATION_EXPORT_CHUNK_BYTES), .capacity = WEB_LOCALIZATION_EXPORT_CHUNK_BYTES,
         .open_path = path,
     };
@@ -532,6 +553,8 @@ static esp_err_t web_localization_export_samples_handler(
     httpd_resp_set_hdr(request, "X-Samples-Bytes", length);
     uint64_t sent = 0U;
     while (err == ESP_OK && sent < chunk.file_size) {
+        const uint64_t remaining = chunk.file_size - sent;
+        if (remaining < chunk.capacity) chunk.capacity = (size_t)remaining;
         err = storage_bulk_admission_run_chunk(web_localization_export_read_chunk, &chunk);
         if (err != ESP_OK || chunk.read_count == 0U) {
             if (err == ESP_OK) err = ESP_FAIL;

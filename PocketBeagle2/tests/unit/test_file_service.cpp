@@ -60,7 +60,11 @@ public:
         }
         CHECK(response.size() >= PB2_FS_HEADER_BYTES);
         CHECK(pb2_storage_get_u32(response.data()) == request_seq);
-        CHECK(pb2_storage_get_u32(response.data() + 4) == expected);
+        const auto status = pb2_storage_get_u32(response.data() + 4);
+        if (status != expected) {
+            throw std::runtime_error("opcode " + std::to_string(op) + ": expected status " +
+                                     std::to_string(expected) + ", got " + std::to_string(status));
+        }
     }
 
     std::uint32_t id() const { return pb2_storage_get_u32(response.data() + 8); }
@@ -147,23 +151,210 @@ void test_export_boundary(const Scratch& scratch) {
     c.call(PB2_FS_OPEN, PB2_FS_ACCES, 0, 0, 0, path_bytes("/geolocator/symlink"), PB2_FS_OPEN_READ);
     c.call(PB2_FS_OPEN, PB2_FS_ACCES, 0, 0, 0, path_bytes("/geolocator/hardlink"), PB2_FS_OPEN_READ);
     c.call(PB2_FS_OPEN, PB2_FS_ACCES, 0, 0, 0, path_bytes("/geolocator/.pb2-record.latest"), PB2_FS_OPEN_READ);
-    c.call(PB2_FS_RMDIR, PB2_FS_ACCES, 0, 0, 0, path_bytes("/geolocator"));
+    c.call(PB2_FS_RMDIR, PB2_FS_NOTEMPTY, 0, 0, 0, path_bytes("/geolocator"));
     CHECK(std::filesystem::file_size(system) == 9);
 
     Client reserved(root, UINT64_MAX);
     reserved.call(PB2_FS_MKDIR, PB2_FS_NOSPC, 0, 0, 0750, path_bytes("/geolocator/over-reserve"));
 }
 
+void erase_tree(Client& c, const std::string& path) {
+    const auto name = path_bytes(path.c_str());
+    c.call(PB2_FS_STAT, PB2_FS_OK, 0, 0, 0, name);
+    if (c.id() == PB2_FS_REGULAR) {
+        c.call(PB2_FS_UNLINK, PB2_FS_OK, 0, 0, 0, name);
+        return;
+    }
+    CHECK(c.id() == PB2_FS_DIRECTORY);
+    c.call(PB2_FS_OPENDIR, PB2_FS_OK, 0, 0, 0, name);
+    const auto directory = c.id();
+    for (;;) {
+        c.call(PB2_FS_READDIR, PB2_FS_OK, directory);
+        const auto child = c.payload();
+        if (child.empty()) break;
+        CHECK(child.back() == '\0');
+        erase_tree(c, path + "/" + child.c_str());
+    }
+    c.call(PB2_FS_CLOSEDIR, PB2_FS_OK, directory);
+    c.call(PB2_FS_RMDIR, PB2_FS_OK, 0, 0, 0, name);
+}
+
+void test_erase_recordings() {
+    Scratch scratch;
+    const auto root = scratch.root / "geolocator";
+    const auto outside = scratch.root / "system.txt";
+    { std::ofstream file(outside); file << "Linux"; }
+    { std::ofstream lock(root / ".pb2-record.lock"); lock << "daemon"; }
+    { std::ofstream latest(root / ".pb2-record.latest"); latest << "session"; }
+    { std::ofstream latest(root / ".pb2-record.latest.tmp"); latest << "interrupted"; }
+    const std::string object = "/objects/OBJ_0007";
+    const std::string session = object + "/sessions/S000003";
+    const auto dir = root / session.substr(1);
+    const auto make_session = [&] {
+        std::filesystem::create_directories(dir);
+        for (const auto* name : {"samples.bin", ".pb2-record.state", ".pb2-record.state.tmp", ".pb2-record.metadata"}) {
+            std::ofstream(dir / name) << "recording";
+        }
+    };
+    make_session();
+    Client c(root);
+    const auto session_wire = "/geolocator" + session;
+    c.call(PB2_FS_RMDIR, PB2_FS_NOTEMPTY, 0, 0, 0, path_bytes(session_wire.c_str()));
+    CHECK(std::filesystem::exists(dir / ".pb2-record.state"));
+    c.call(PB2_FS_UNLINK, PB2_FS_ACCES, 0, 0, 0, path_bytes((session_wire + "/.pb2-record.state").c_str()));
+    erase_tree(c, session_wire);
+    CHECK(!std::filesystem::exists(dir));
+
+    make_session();
+    erase_tree(c, "/geolocator" + object);
+    CHECK(!std::filesystem::exists(root / object.substr(1)));
+
+    make_session();
+    erase_tree(c, "/geolocator");
+    CHECK(std::filesystem::exists(root / ".pb2-record.lock"));
+    CHECK(!std::filesystem::exists(root / ".pb2-record.latest"));
+    CHECK(!std::filesystem::exists(root / ".pb2-record.latest.tmp"));
+    CHECK(std::filesystem::file_size(outside) == 5);
+    c.call(PB2_FS_STAT, PB2_FS_OK, 0, 0, 0, path_bytes("/geolocator"));
+    CHECK(c.id() == PB2_FS_DIRECTORY);
+    c.call(PB2_FS_MKDIR, PB2_FS_OK, 0, 0, 0750, path_bytes("/geolocator/objects"));
+
+    std::filesystem::create_directories(dir);
+    const auto journal = dir / ".pb2-record.state";
+    std::filesystem::create_symlink(outside, journal);
+    c.call(PB2_FS_RMDIR, PB2_FS_ACCES, 0, 0, 0, path_bytes(session_wire.c_str()));
+    CHECK(std::filesystem::is_symlink(journal));
+    CHECK(std::filesystem::file_size(outside) == 5);
+    std::filesystem::remove(journal);
+    std::filesystem::create_hard_link(outside, journal);
+    c.call(PB2_FS_RMDIR, PB2_FS_ACCES, 0, 0, 0, path_bytes(session_wire.c_str()));
+    CHECK(std::filesystem::hard_link_count(outside) == 2);
+}
+
+void test_active_record_localization() {
+    Scratch scratch;
+    const auto root = scratch.root / "geolocator";
+    const std::string session = "/geolocator/objects/OBJ_0007/sessions/S000003";
+    const auto dir = root / "objects/OBJ_0007/sessions/S000003";
+    std::filesystem::create_directories(dir);
+    { std::ofstream samples(dir / "samples.bin"); samples << "active"; }
+    { std::ofstream state(dir / ".pb2-record.state"); state << "state"; }
+    const std::string file = "localization_run_individual_tdoa_gauss_newton_123456789.json";
+    { std::ofstream old_run(dir / file); old_run << "old"; }
+    Client c(root);
+    CHECK(c.service.reserve_recording(session) == PB2_FS_OK);
+    constexpr auto write_flags = PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_TRUNC;
+    const auto final = path_bytes((session + "/" + file).c_str());
+    const auto temp = path_bytes((session + "/" + file + ".tmp").c_str());
+    c.call(PB2_FS_UNLINK, PB2_FS_NOENT, 0, 0, 0, temp);
+    c.call(PB2_FS_OPEN, PB2_FS_OK, 0, 0, 0600, temp, write_flags);
+    const auto fd = c.id();
+    c.call(PB2_FS_WRITE, PB2_FS_OK, fd, 0, 0, {'n', 'e', 'w'});
+    c.call(PB2_FS_FSYNC, PB2_FS_OK, fd);
+    c.call(PB2_FS_CLOSE, PB2_FS_OK, fd);
+
+    auto replace = temp;
+    const auto wrong_final = path_bytes((session + "/localization_run_joint_joint_fusion_1.json").c_str());
+    replace.insert(replace.end(), wrong_final.begin(), wrong_final.end());
+    c.call(PB2_FS_RENAME, PB2_FS_BUSY, 0, 0, 0, replace);
+    replace = temp;
+    replace.insert(replace.end(), final.begin(), final.end());
+    c.call(PB2_FS_RENAME, PB2_FS_OK, 0, 0, 0, replace);
+    std::ifstream run(dir / file);
+    std::string content;
+    run >> content;
+    CHECK(content == "new");
+
+    const std::string backup_file = "localization_run_joint_joint_fusion_1.json.bak";
+    { std::ofstream backup(dir / backup_file); backup << "previous"; }
+    auto recover = path_bytes((session + "/" + backup_file).c_str());
+    recover.insert(recover.end(), wrong_final.begin(), wrong_final.end());
+    c.call(PB2_FS_RENAME, PB2_FS_OK, 0, 0, 0, recover);
+    CHECK(std::filesystem::file_size(dir / "localization_run_joint_joint_fusion_1.json") == 8);
+    { std::ofstream stale_backup(dir / backup_file); stale_backup << "stale"; }
+    c.call(PB2_FS_RENAME, PB2_FS_EXIST, 0, 0, 0, recover);
+    CHECK(std::filesystem::file_size(dir / "localization_run_joint_joint_fusion_1.json") == 8);
+
+    std::filesystem::create_directory(dir / (file + ".tmp"));
+    std::filesystem::remove(dir / file);
+    c.call(PB2_FS_RENAME, PB2_FS_ACCES, 0, 0, 0, replace);
+    CHECK(std::filesystem::is_directory(dir / (file + ".tmp")));
+    CHECK(!std::filesystem::exists(dir / file));
+
+    c.call(PB2_FS_OPEN, PB2_FS_BUSY, 0, 0, 0600, final, write_flags);
+    c.call(PB2_FS_UNLINK, PB2_FS_BUSY, 0, 0, 0, final);
+    c.call(PB2_FS_OPEN, PB2_FS_BUSY, 0, 0, 0600, path_bytes((session + "/localization_run_metadata.json.tmp").c_str()), write_flags);
+    c.call(PB2_FS_OPEN, PB2_FS_BUSY, 0, 0, 0600, path_bytes((session + "/samples.bin").c_str()), write_flags);
+    c.call(PB2_FS_RMDIR, PB2_FS_BUSY, 0, 0, 0, path_bytes(session.c_str()));
+    c.call(PB2_FS_RMDIR, PB2_FS_BUSY, 0, 0, 0, path_bytes("/geolocator"));
+    CHECK(std::filesystem::file_size(dir / "samples.bin") == 6);
+    CHECK(std::filesystem::file_size(dir / ".pb2-record.state") == 5);
+}
+
+void test_storage_floors() {
+    Scratch scratch;
+    const auto root = scratch.root / "geolocator";
+    constexpr auto session = "/geolocator/objects/OBJ_0007/sessions/S000003";
+    const auto dir = root / "objects/OBJ_0007/sessions/S000003";
+    const auto outside = scratch.root / "system.txt";
+    std::filesystem::create_directories(dir);
+    { std::ofstream file(outside); file << "Linux"; }
+    { std::ofstream file(root / "export.txt"); file << "original"; }
+    { std::ofstream file(dir / ".pb2-record.state"); file << "active"; }
+    const auto name = path_bytes("/geolocator/export.txt");
+    {
+        Client linux_floor(root, UINT64_MAX);
+        CHECK(!linux_floor.service.has_recording_space(1));
+        linux_floor.call(PB2_FS_OPEN, PB2_FS_OK, 0, 0, 0, name, PB2_FS_OPEN_WRITE);
+        linux_floor.call(PB2_FS_WRITE, PB2_FS_NOSPC, linux_floor.id(), 0, 0, {'x'});
+    }
+
+    Client c(root);
+    CHECK(c.service.has_recording_space(4096));
+    CHECK(c.service.reserve_recording(session, UINT64_MAX) == PB2_FS_OK);
+    CHECK(c.service.has_recording_space(4096));
+    c.call(PB2_FS_OPEN, PB2_FS_OK, 0, 0, 0, name, PB2_FS_OPEN_WRITE);
+    const auto fd = c.id();
+    c.call(PB2_FS_WRITE, PB2_FS_NOSPC, fd, 0, 0, {'x'});
+    c.call(PB2_FS_CLOSE, PB2_FS_OK, fd);
+    CHECK(std::filesystem::file_size(root / "export.txt") == 8);
+    c.call(PB2_FS_UNLINK, PB2_FS_OK, 0, 0, 0, name);
+    c.call(PB2_FS_OPEN, PB2_FS_NOSPC, 0, 0, 0600,
+           path_bytes((std::string(session) + "/localization_run_joint_joint_fusion_1.json.tmp").c_str()),
+           PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_TRUNC);
+    c.call(PB2_FS_RMDIR, PB2_FS_BUSY, 0, 0, 0, path_bytes(session));
+
+    { std::ofstream state(dir / ".pb2-record.state.tmp"); state << "finalized"; }
+    std::filesystem::rename(dir / ".pb2-record.state.tmp", dir / ".pb2-record.state");
+    CHECK(std::filesystem::file_size(dir / ".pb2-record.state") == 9);
+    c.service.unprotect_recording();
+    erase_tree(c, session);
+    CHECK(!std::filesystem::exists(dir));
+    CHECK(std::filesystem::file_size(outside) == 5);
+}
+
 } // namespace
 
 int main() {
+    int status = 0;
+    const auto run = [&](const auto& test, const char* name) {
+        try {
+            test();
+        } catch (const std::exception& error) {
+            std::cerr << name << ": " << error.what() << '\n';
+            status = 1;
+        }
+    };
+    run(test_erase_recordings, "PB2 erase recordings");
+    run(test_active_record_localization, "PB2 active-record localization");
+    run(test_storage_floors, "PB2 storage floors");
     try {
         Scratch scratch;
         test_io_and_reconnect(scratch.root / "geolocator");
         test_export_boundary(scratch);
     } catch (const std::exception& error) {
         std::cerr << "PB2 file service test failed: " << error.what() << '\n';
-        return 1;
+        status = 1;
     }
-    return 0;
+    return status;
 }

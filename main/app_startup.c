@@ -274,11 +274,22 @@ static bool app_startup_remote_storage_stopping(void)
     return atomic_load(&s_remote_storage_stop) || power_control_is_shutdown_requested();
 }
 
+static void app_startup_remote_recovery_complete(esp_err_t result, void *context)
+{
+    const uint32_t generation = (uint32_t)(uintptr_t)context;
+    if (app_startup_remote_storage_stopping() || !pb2_remote_fs_available() ||
+        generation != pb2_uart_bridge_rpc_generation()) {
+        return;
+    }
+    if (result == ESP_OK) result = object_store_reload();
+    app_startup_background_recovery_complete(result, NULL);
+}
+
 static esp_err_t app_startup_restore_remote_storage(bool *recording)
 {
     esp_err_t err = storage_manager_init();
     if (err == ESP_OK) err = seismic_recorder_init();
-    if (err == ESP_OK) err = object_store_init();
+    if (err == ESP_OK) err = object_store_reload();
     if (err == ESP_OK) err = pb2_remote_record_recover_state(recording);
     return err;
 }
@@ -287,15 +298,18 @@ static void app_startup_remote_storage_task(void *context)
 {
     (void)context;
     bool ready = false;
+    bool storage_info_pending = false;
     uint32_t ready_generation = 0;
     while (!app_startup_remote_storage_stopping()) {
         if (ready && (!pb2_remote_fs_available() || ready_generation != pb2_uart_bridge_rpc_generation())) {
             ready = false;
+            web_server_defer_status_cache_refresh();
             (void)storage_manager_shutdown();
             object_recovery_stop_background();
+            (void)object_store_reset();
             hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_ABSENT, "PocketBeagle storage disconnected");
-            (void)storage_service_info_async();
-            app_startup_background_recovery_complete(ESP_OK, NULL);
+            storage_info_pending = true;
+            app_startup_background_recovery_complete(ESP_ERR_INVALID_STATE, NULL);
         }
         const esp_err_t info_result = pb2_remote_fs_refresh(NULL, NULL);
         if (!ready && info_result == ESP_OK && !app_startup_remote_storage_stopping()) {
@@ -306,21 +320,25 @@ static void app_startup_remote_storage_task(void *context)
                 ready = true;
                 ready_generation = generation;
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
-                (void)storage_service_info_async();
+                storage_info_pending = true;
                 runtime_observability_log_snapshot("pb2-storage-ready");
                 if (!recording && !app_startup_remote_storage_stopping()) {
                     web_server_defer_status_cache_refresh();
                     (void)app_events_post_best_effort(APP_EVENT_STORAGE_RECOVERY_STARTED, 0);
                     const esp_err_t recovery = object_recovery_start_background_with_callback(
-                        app_startup_background_recovery_complete, NULL);
+                        app_startup_remote_recovery_complete, (void *)(uintptr_t)generation);
                     if (recovery != ESP_OK) app_startup_background_recovery_complete(recovery, NULL);
                 } else {
                     app_startup_background_recovery_complete(ESP_OK, NULL);
                 }
             } else {
                 (void)storage_manager_shutdown();
+                (void)object_store_reset();
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_UNKNOWN, "restoring PocketBeagle storage");
             }
+        }
+        if (storage_info_pending) {
+            storage_info_pending = storage_service_info_async() != ESP_OK;
         }
         vTaskDelay(pdMS_TO_TICKS(500));
     }

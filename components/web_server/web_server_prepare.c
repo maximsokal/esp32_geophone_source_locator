@@ -14,6 +14,7 @@ static const char *TAG =
 void web_server_defer_status_cache_refresh(void)
 {
     web_status_cache_arbitration_set_refresh_enabled(false);
+    web_status_json_objects_invalidate();
     ESP_LOGI(TAG, "Status object/session cache refresh deferred until recovery completes");
 }
 

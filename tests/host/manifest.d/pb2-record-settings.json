@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_record_start_settings",
+      "sources": [
+        "components/seismic_recorder/seismic_recorder_start_policy.c",
+        "tests/host/pb2_record_start_settings_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder/tests/stubs",
+        "components/seismic_recorder",
+        "components/seismic_recorder/include",
+        "components/seismic_acquisition/include",
+        "components/seismic_buffer/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/storage_manager/include",
+        "components/pb2_protocol/include",
+        "components/pb2_uart_bridge/include"
+      ],
+      "defines": ["CONFIG_PB2_REMOTE_STORAGE=1"]
+    }
+  ]
+}

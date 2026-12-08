@@ -7,6 +7,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <iterator>
 #include <limits>
 #include <linux/openat2.h>
 #include <map>
@@ -109,6 +110,36 @@ bool same_or_descendant(std::string_view path, std::string_view ancestor) {
             path[ancestor.size()] == '/');
 }
 
+bool session_directory(std::string_view path) {
+    constexpr std::string_view objects = "objects/";
+    constexpr std::string_view sessions = "/sessions/";
+    constexpr std::string_view id_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+    const auto valid_id = [&](std::string_view id) {
+        return !id.empty() && id.size() <= 15 && id.find_first_not_of(id_chars) == std::string_view::npos;
+    };
+    if (path.substr(0, objects.size()) != objects) return false;
+    path.remove_prefix(objects.size());
+    const auto separator = path.find(sessions);
+    return separator != std::string_view::npos && valid_id(path.substr(0, separator)) &&
+           valid_id(path.substr(separator + sessions.size()));
+}
+
+bool localization_run_filename(std::string_view name) {
+    constexpr std::string_view individual = "localization_run_individual_";
+    constexpr std::string_view joint = "localization_run_joint_";
+    constexpr std::string_view suffix = ".json";
+    if (name.substr(0, individual.size()) == individual) name.remove_prefix(individual.size());
+    else if (name.substr(0, joint.size()) == joint) name.remove_prefix(joint.size());
+    else return false;
+    if (name.size() <= suffix.size() || name.substr(name.size() - suffix.size()) != suffix) return false;
+    name.remove_suffix(suffix.size());
+    const auto separator = name.rfind('_');
+    if (separator == 0 || separator == std::string_view::npos || separator + 1 == name.size()) return false;
+    return name.substr(0, separator).find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") ==
+               std::string_view::npos &&
+           name.substr(separator + 1).find_first_not_of("0123456789") == std::string_view::npos;
+}
+
 Descriptor safe_open(int root, const std::string& relative, int flags, mode_t mode = 0) {
     struct open_how how {};
     how.flags = static_cast<std::uint64_t>(flags | O_CLOEXEC);
@@ -136,14 +167,46 @@ std::uint32_t file_type(const struct stat& st) {
     return 0;
 }
 
-bool directory_entry_allowed(const Parent& parent, bool may_be_missing) {
+bool directory_entry_allowed(const Parent& parent, bool may_be_missing, bool regular_only = false) {
     struct stat st {};
     if (::fstatat(parent.fd.get(), parent.name.c_str(), &st, AT_SYMLINK_NOFOLLOW) < 0) {
         return may_be_missing && errno == ENOENT;
     }
-    if (file_type(st) != 0) return true;
+    const auto type = file_type(st);
+    if (type == PB2_FS_REGULAR || (!regular_only && type == PB2_FS_DIRECTORY)) return true;
     errno = EACCES;
     return false;
+}
+
+// Leave ordinary entries to VFS recursion. Scan first so a failed rmdir on a
+// nonempty directory cannot delete its recovery journal.
+template<std::size_t N>
+pb2_fs_status_t clear_private_children(Descriptor fd, const char* const (&names)[N], bool retain_lock = false) {
+    if (!fd) return wire_status(errno);
+    std::unique_ptr<DIR, int(*)(DIR*)> directory(::fdopendir(fd.get()), ::closedir);
+    if (!directory) return wire_status(errno);
+    const int dir_fd = fd.release();
+    for (;;) {
+        errno = 0;
+        const auto* entry = ::readdir(directory.get());
+        if (!entry) {
+            if (errno != 0) return wire_status(errno);
+            break;
+        }
+        const std::string_view name(entry->d_name);
+        if (name == "." || name == "..") continue;
+        if (!(retain_lock && name == ".pb2-record.lock") &&
+            std::find(std::begin(names), std::end(names), name) == std::end(names)) return PB2_FS_NOTEMPTY;
+        struct stat st {};
+        if (::fstatat(dir_fd, entry->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) return wire_status(errno);
+        if (file_type(st) != PB2_FS_REGULAR) return PB2_FS_ACCES;
+    }
+    bool removed = false;
+    for (const char* name : names) {
+        if (::unlinkat(dir_fd, name, 0) == 0) removed = true;
+        else if (errno != ENOENT) return wire_status(errno);
+    }
+    return !removed || ::fsync(dir_fd) == 0 ? PB2_FS_OK : wire_status(errno);
 }
 
 std::uint64_t multiply_saturating(std::uint64_t a, std::uint64_t b) {
@@ -323,9 +386,20 @@ private:
         return has_space(bytes, recording_protected_.load() ? finalize_allowance_ : 0);
     }
 
-    bool protected_path(const std::string& path) const {
+    bool protected_path(std::string_view path) const {
         return recording_protected_.load() &&
                (same_or_descendant(path, protected_path_) || same_or_descendant(protected_path_, path));
+    }
+
+    bool active_localization_path(std::string_view path) const {
+        const auto parent_end = path.rfind('/');
+        return parent_end != std::string_view::npos && path.substr(0, parent_end) == protected_path_ &&
+               localization_run_filename(path.substr(parent_end + 1));
+    }
+
+    bool active_localization_sidecar(std::string_view path, std::string_view suffix) const {
+        return path.size() > suffix.size() && path.substr(path.size() - suffix.size()) == suffix &&
+               active_localization_path(path.substr(0, path.size() - suffix.size()));
     }
 
     Reply register_handle(OpenHandle h) {
@@ -366,7 +440,9 @@ private:
         if (!write && (truncate || (flags & PB2_FS_OPEN_APPEND))) return Reply(PB2_FS_INVAL);
         if (handles_.size() >= max_handles || next_handle_ == 0) return Reply(PB2_FS_BUSY);
         if ((write || create) && (path.virtual_root || path.relative == ".")) return Reply(PB2_FS_ISDIR);
-        if ((write || create) && protected_path(path.relative)) return Reply(PB2_FS_BUSY);
+        if ((write || create) && protected_path(path.relative) && !active_localization_sidecar(path.relative, ".tmp")) {
+            return Reply(PB2_FS_BUSY);
+        }
         if (create && !has_export_space(1)) return Reply(PB2_FS_NOSPC);
 
         int native = O_NONBLOCK | O_NOCTTY;
@@ -438,17 +514,38 @@ private:
     }
 
     Reply mutate_path(pb2_fs_op_t op, const WirePath& path, const WirePath& target, std::uint32_t arg) {
-        if (path.virtual_root || path.relative == "." ||
+        if (path.virtual_root ||
             (op == PB2_FS_RENAME && (target.virtual_root || target.relative == "."))) return Reply(PB2_FS_ACCES);
+        bool active_localization_rename = false;
+        bool restore_backup = false;
         if (protected_path(path.relative) || (op == PB2_FS_RENAME && protected_path(target.relative))) {
-            return Reply(PB2_FS_BUSY);
+            const bool atomic_replace = op == PB2_FS_RENAME && path.relative == target.relative + ".tmp" &&
+                                        active_localization_path(target.relative);
+            restore_backup = op == PB2_FS_RENAME && path.relative == target.relative + ".bak" &&
+                             active_localization_path(target.relative);
+            const bool clean_temp = op == PB2_FS_UNLINK && active_localization_sidecar(path.relative, ".tmp");
+            active_localization_rename = atomic_replace || restore_backup;
+            if (!active_localization_rename && !clean_temp) return Reply(PB2_FS_BUSY);
+        }
+        if (path.relative == ".") {
+            if (op == PB2_FS_MKDIR) return Reply(PB2_FS_EXIST);
+            if (op != PB2_FS_RMDIR) return Reply(PB2_FS_ACCES);
+            // Keep the Linux export directory and daemon lock in place. The
+            // ESP erases its logical /geolocator tree and recreates it here.
+            static constexpr const char* crumbs[]{".pb2-record.latest", ".pb2-record.latest.tmp"};
+            return Reply(clear_private_children(safe_open(root_.get(), ".", O_RDONLY | O_DIRECTORY), crumbs, true));
         }
         const auto parent = open_parent(root_.get(), path.relative);
-        if (!parent.fd || !directory_entry_allowed(parent, op == PB2_FS_MKDIR)) return syscall_error();
+        if (!parent.fd || !directory_entry_allowed(parent, op == PB2_FS_MKDIR, active_localization_rename)) {
+            return syscall_error();
+        }
         if (op == PB2_FS_RENAME) {
             const auto dest = open_parent(root_.get(), target.relative);
-            if (!dest.fd || !directory_entry_allowed(dest, true)) return syscall_error();
-            if (::renameat(parent.fd.get(), parent.name.c_str(), dest.fd.get(), dest.name.c_str()) != 0) {
+            if (!dest.fd || !directory_entry_allowed(dest, true, active_localization_rename)) return syscall_error();
+            const auto status = restore_backup
+                ? ::renameat2(parent.fd.get(), parent.name.c_str(), dest.fd.get(), dest.name.c_str(), RENAME_NOREPLACE)
+                : ::renameat(parent.fd.get(), parent.name.c_str(), dest.fd.get(), dest.name.c_str());
+            if (status != 0) {
                 return syscall_error();
             }
             for (auto& item : handles_) {
@@ -463,6 +560,11 @@ private:
             const auto mode = static_cast<mode_t>((arg == 0 ? 0750 : arg) & 0770U);
             if (::mkdirat(parent.fd.get(), parent.name.c_str(), mode) != 0) return syscall_error();
         } else {
+            if (op == PB2_FS_RMDIR && session_directory(path.relative)) {
+                static constexpr const char* crumbs[]{".pb2-record.state", ".pb2-record.state.tmp", ".pb2-record.metadata"};
+                const auto status = clear_private_children(safe_open(root_.get(), path.relative, O_RDONLY | O_DIRECTORY), crumbs);
+                if (status != PB2_FS_OK) return Reply(status);
+            }
             const int flag = op == PB2_FS_RMDIR ? AT_REMOVEDIR : 0;
             if (::unlinkat(parent.fd.get(), parent.name.c_str(), flag) != 0) return syscall_error();
         }
@@ -499,7 +601,9 @@ private:
             return result < 0 ? syscall_error() : Reply(0, static_cast<std::uint64_t>(result));
         }
         if (op == PB2_FS_WRITE || op == PB2_FS_TRUNCATE) {
-            if (protected_path(entry.path.relative)) return Reply(PB2_FS_BUSY);
+            if (protected_path(entry.path.relative) && !active_localization_sidecar(entry.path.relative, ".tmp")) {
+                return Reply(PB2_FS_BUSY);
+            }
             if (op == PB2_FS_TRUNCATE) {
                 if (offset > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max())) return Reply(PB2_FS_OVERFLOW);
                 if (offset > static_cast<std::uint64_t>(st.st_size) && !has_export_space(1)) return Reply(PB2_FS_NOSPC);

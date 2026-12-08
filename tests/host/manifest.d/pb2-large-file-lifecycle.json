@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_large_sparse_recovery",
+      "sources": [
+        "components/object_format/object_format.c",
+        "components/object_recovery/tests/stubs/cJSON.c",
+        "components/cjson_alloc_guard/cjson_alloc_guard.c",
+        "components/seismic_recorder/tests/seismic_recorder_recovery_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder/tests/stubs",
+        "components/object_recovery/tests/stubs",
+        "tests/host/stubs/seismic_recorder_start",
+        "components/cjson_alloc_guard/include",
+        "components/seismic_recorder",
+        "components/seismic_recorder/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/storage_manager/include",
+        "components/seismic_buffer/include",
+        "components/pb2_remote_fs/include"
+      ],
+      "defines": ["_POSIX_C_SOURCE=200809L", "CONFIG_PB2_REMOTE_STORAGE=1", "PB2_TEST_LARGE_FILES=1"],
+      "libraries": ["m"]
+    },
+    {
+      "name": "pb2_large_sparse_recursive_delete",
+      "sources": [
+        "components/object_format/object_format.c",
+        "components/object_recovery/tests/stubs/cJSON.c",
+        "components/cjson_alloc_guard/cjson_alloc_guard.c",
+        "components/seismic_recorder/tests/seismic_recorder_recovery_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder/tests/stubs",
+        "components/object_recovery/tests/stubs",
+        "tests/host/stubs/seismic_recorder_start",
+        "components/cjson_alloc_guard/include",
+        "components/seismic_recorder",
+        "components/seismic_recorder/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/storage_manager/include",
+        "components/seismic_buffer/include",
+        "components/pb2_remote_fs/include"
+      ],
+      "defines": ["_POSIX_C_SOURCE=200809L", "CONFIG_PB2_REMOTE_STORAGE=1", "PB2_TEST_LARGE_FILES=2"],
+      "libraries": ["m"]
+    },
+    {
+      "name": "pb2_large_http_download",
+      "sources": [
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "components/localization_job/localization_config.c",
+        "components/localization_results/localization_run_record_json.c",
+        "components/localization_results/localization_pick_record.c",
+        "components/web_server/web_json_writer.c",
+        "tests/host/web_localization_runs_http_test.c"
+      ],
+      "include_dirs": [
+        "components/json_number/include",
+        "components/seismic_recorder/include",
+        "components/localization_calculate/include",
+        "components/localization_velocity_free/include",
+        "tests/host/stubs/web_api_control",
+        "tests/host/stubs/object_store_profile",
+        "components/localization_job/include",
+        "components/geophone_events/include",
+        "components/localization/include",
+        "components/localization_results/include",
+        "components/localization_run_store/include",
+        "components/seismic_buffer/include",
+        "components/web_server",
+        "components/storage_manager/include",
+        "components/pb2_remote_fs/include"
+      ],
+      "defines": ["_POSIX_C_SOURCE=200809L", "CONFIG_PB2_REMOTE_STORAGE=1"],
+      "libraries": ["m"]
+    }
+  ]
+}

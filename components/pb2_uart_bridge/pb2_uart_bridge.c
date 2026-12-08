@@ -112,6 +112,8 @@ static uint32_t s_shutdown_peer_epoch;
 static _Atomic uint32_t s_rpc_generation = 1;
 static atomic_bool s_rpc_reset_peer;
 static bool s_usb_connected;
+static uint32_t s_file_replay_epoch;
+#define PB2_FILE_REPLY_RETRY_MS 250U
 static SemaphoreHandle_t s_rpc_state_lock;
 enum { RPC_RECORD, RPC_FILE, RPC_COUNT };
 typedef struct {
@@ -126,6 +128,7 @@ typedef struct {
     uint16_t response_len;
     uint32_t sequence;
     uint32_t generation;
+    TickType_t last_send;
     uint8_t request[PB2_PROTO_MAX_PAYLOAD];
     uint8_t response[PB2_PROTO_MAX_PAYLOAD];
 } pb2_rpc_t;
@@ -161,23 +164,21 @@ static uint32_t derive_non_one_epoch(uint32_t seed) {
     return (val < 2U) ? 2U : val;
 }
 
-static esp_err_t send_frame_nonblocking_seq(
+static esp_err_t send_frame_with_sequence(
     uint8_t msg_type,
     const uint8_t *payload,
     uint16_t plen,
-    uint32_t *out_seq
+    uint32_t seq,
+    uint8_t flags,
+    uint32_t session_epoch
 ) {
-    const uint32_t seq = s_seq++;
-    if (out_seq != NULL) {
-        *out_seq = seq;
-    }
     const pb2_frame_header_t hdr = {
         .version = PB2_PROTO_VERSION,
         .msg_type = msg_type,
-        .flags = 0U,
+        .flags = flags,
         .sequence = seq,
         .boot_epoch = s_boot_epoch,
-        .session_epoch = s_session_epoch,
+        .session_epoch = session_epoch,
         .payload_len = plen
     };
 
@@ -221,6 +222,14 @@ static esp_err_t send_frame_nonblocking_seq(
     ++s_stats.tx_drops;
     return ESP_FAIL;
 #endif
+}
+
+static esp_err_t send_frame_nonblocking_seq(
+    uint8_t msg_type, const uint8_t *payload, uint16_t plen, uint32_t *out_seq)
+{
+    const uint32_t seq = s_seq++;
+    if (out_seq != NULL) *out_seq = seq;
+    return send_frame_with_sequence(msg_type, payload, plen, seq, 0U, s_session_epoch);
 }
 
 static esp_err_t send_frame_nonblocking(uint8_t msg_type, const uint8_t *payload, uint16_t plen) {
@@ -282,6 +291,9 @@ static void rpc_on_reply(const pb2_frame_header_t *hdr, const uint8_t *payload)
     pb2_rpc_t *rpc = &s_rpc[hdr->msg_type == PB2_MSG_FILE_RESPONSE ? RPC_FILE : RPC_RECORD];
     if (rpc->pending && rpc->sent && hdr->msg_type == rpc->response_type &&
         pb2_storage_reply_matches(hdr->msg_type, payload, hdr->payload_len, rpc->sequence)) {
+        if (hdr->msg_type == PB2_MSG_FILE_RESPONSE && (hdr->flags & PB2_FILE_FLAG_PEER_EPOCH)) {
+            s_file_replay_epoch = hdr->boot_epoch;
+        }
         memcpy(rpc->response, payload, hdr->payload_len);
         rpc->response_len = hdr->payload_len;
         rpc->pending = false;
@@ -295,6 +307,7 @@ void pb2_uart_bridge_service_rpc(void)
 {
     if (!s_initialized || xSemaphoreTake(s_rpc_state_lock, 0) != pdTRUE) return;
     const bool connected = usb_serial_jtag_is_connected();
+    const TickType_t now = xTaskGetTickCount();
     /* The control slot goes first and can finish while Linux services a file. */
     for (size_t index = 0; index < RPC_COUNT; ++index) {
         pb2_rpc_t *rpc = &s_rpc[index];
@@ -302,9 +315,20 @@ void pb2_uart_bridge_service_rpc(void)
         if (rpc->generation != atomic_load(&s_rpc_generation)) {
             rpc->pending = false;
             xSemaphoreGive(rpc->done);
-        } else if (!rpc->sent && connected) {
-            rpc->sent = send_frame_nonblocking_seq(rpc->request_type, rpc->request,
-                                                   rpc->request_len, &rpc->sequence) == ESP_OK;
+        } else if (connected && s_stats.peer_connected) {
+            const bool replay = index == RPC_FILE && s_file_replay_epoch != 0U &&
+                                s_file_replay_epoch == s_stats.peer_boot_epoch;
+            if (rpc->sent && (!replay || now - rpc->last_send < pdMS_TO_TICKS(PB2_FILE_REPLY_RETRY_MS))) {
+                continue;
+            }
+            if (!rpc->sent) rpc->sequence = s_seq++;
+            const esp_err_t sent = send_frame_with_sequence(rpc->request_type, rpc->request,
+                rpc->request_len, rpc->sequence, replay ? PB2_FILE_FLAG_PEER_EPOCH : 0U,
+                replay ? s_file_replay_epoch : s_session_epoch);
+            if (sent == ESP_OK) {
+                rpc->sent = true;
+                rpc->last_send = now;
+            }
         }
     }
     xSemaphoreGive(s_rpc_state_lock);
@@ -399,6 +423,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     if (hdr->boot_epoch != 0U) {
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
 #if CONFIG_PB2_REMOTE_STORAGE
+            s_file_replay_epoch = 0U;
             rpc_disconnected();
 #endif
             /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */
@@ -1009,10 +1034,12 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
         pb2_uart_bridge_on_disconnect();
     }
     if (s_usb_connected && !connected) {
-        rpc_disconnected();
+        /* Preserve an in-flight retry and its handles while the same Linux
+         * service owns the session. A peer reboot or final timeout retires it. */
         pb2_stream_decoder_init(&s_rx_dec);
         pb2_uart_bridge_on_disconnect();
     }
+    if (!s_usb_connected && connected) s_stats.reconnect_pending_hello = true;
     s_usb_connected = connected;
 #endif
     for (size_t drained = 0U; drained < PB2_USB_RX_BUFFER_BYTES;) {

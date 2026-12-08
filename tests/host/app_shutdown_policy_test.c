@@ -46,6 +46,7 @@ typedef struct {
     int ina_stop_calls;
     int sensor_bus_deinit_calls;
     int recorder_stop_calls;
+    int remote_storage_stop_calls;
     int ui_shutdown_calls;
     int storage_service_shutdown_calls;
     int object_service_shutdown_calls;
@@ -141,6 +142,14 @@ bool object_service_is_busy(void) { return false; }
 void object_service_shutdown(void) { record_teardown_step(&g_state.object_service_shutdown_calls); }
 bool storage_service_is_busy(void) { return false; }
 void storage_service_shutdown(void) { record_teardown_step(&g_state.storage_service_shutdown_calls); }
+#if CONFIG_PB2_REMOTE_STORAGE
+void app_startup_stop_remote_storage(void)
+{
+    assert(g_state.recorder_stop_calls == 1);
+    assert(g_state.storage_service_shutdown_calls == 0);
+    record_teardown_step(&g_state.remote_storage_stop_calls);
+}
+#endif
 esp_err_t storage_manager_shutdown(void) { record_teardown_step(&g_state.storage_manager_shutdown_calls); return ESP_OK; }
 esp_err_t sd_card_unmount(void) { record_teardown_step(&g_state.sd_unmount_calls); return ESP_OK; }
 esp_err_t display_set_enabled(bool enabled) { (void)enabled; record_teardown_step(&g_state.display_set_enabled_calls); return ESP_OK; }
@@ -210,6 +219,7 @@ static void test_failed_measurement_shutdown_skips_dependency_teardown(void)
     assert(g_state.object_service_shutdown_calls == 0);
     assert(g_state.acquisition_stop_calls == 0);
     assert(g_state.storage_manager_shutdown_calls == 0);
+    assert(g_state.remote_storage_stop_calls == 0);
     assert(g_state.sd_unmount_calls == 0);
     assert(g_state.display_set_enabled_calls == 0);
     assert(g_state.display_deinit_calls == 0);
@@ -235,7 +245,13 @@ static void test_normal_shutdown_runs_full_teardown_before_idle(void)
     assert(g_state.object_service_shutdown_calls == 1);
     assert(g_state.acquisition_stop_calls == 1);
     assert(g_state.storage_manager_shutdown_calls == 1);
+#if CONFIG_PB2_REMOTE_STORAGE
+    assert(g_state.remote_storage_stop_calls == 1);
+    assert(g_state.sd_unmount_calls == 0);
+#else
+    assert(g_state.remote_storage_stop_calls == 0);
     assert(g_state.sd_unmount_calls == 1);
+#endif
     assert(g_state.display_set_enabled_calls == 1);
     assert(g_state.display_deinit_calls == 1);
     assert(g_state.runtime_observability_stop_calls == 1);
@@ -258,7 +274,7 @@ static void test_pb2_bridge_enabled_confirmed_cuts_power(void)
 static void test_pb2_bridge_enabled_rejected_keeps_power_on(void)
 {
     reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
-    g_state.pb2_decision = pb2_bridge_eval_power_cut_safety(true, false, true, true, false);
+    g_state.pb2_decision = pb2_bridge_eval_power_cut_safety(true, true, true, false, false);
     assert(!g_state.pb2_decision.allow_power_cut);
     run_shutdown_until_idle();
 

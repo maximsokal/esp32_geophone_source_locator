@@ -1,6 +1,7 @@
 #include "object_store_internal.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/stat.h>
 
@@ -113,16 +114,14 @@ esp_err_t object_store_fs_next_id(
     unsigned max_number =
         0;
 
-    struct dirent *entry;
-
-    while (
-        (
-            entry =
-                readdir(
-                    directory
-                )
-        ) != NULL
-    ) {
+    esp_err_t result = ESP_OK;
+    for (;;) {
+        errno = 0;
+        const struct dirent *entry = readdir(directory);
+        if (entry == NULL) {
+            if (errno != 0) result = ESP_FAIL;
+            break;
+        }
         if (
             !object_format_id_is_valid(
                 entry->d_name
@@ -131,12 +130,14 @@ esp_err_t object_store_fs_next_id(
             continue;
         }
 
-        if (!object_store_fs_entry_is_directory(entry)) {
-            continue;
-        }
-
         /* Failed/uncommitted layout roots do not consume object numbers. */
-        if (!object_store_fs_entry_is_committed(entry->d_name)) {
+        errno = 0;
+        if (!object_store_fs_entry_is_directory(entry) ||
+            !object_store_fs_entry_is_committed(entry->d_name)) {
+            if (errno != 0 && errno != ENOENT && errno != ENOTDIR) {
+                result = ESP_FAIL;
+                break;
+            }
             continue;
         }
 
@@ -157,9 +158,8 @@ esp_err_t object_store_fs_next_id(
         }
     }
 
-    closedir(
-        directory
-    );
+    if (closedir(directory) != 0 && result == ESP_OK) result = ESP_FAIL;
+    if (result != ESP_OK) return result;
 
     if (max_number >= 9999) {
         return ESP_ERR_INVALID_SIZE;

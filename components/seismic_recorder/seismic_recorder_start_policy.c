@@ -74,3 +74,79 @@ esp_err_t seismic_recorder_start_validate_acquisition(
         esp_timer_get_time()
     );
 }
+
+
+#if CONFIG_PB2_REMOTE_STORAGE
+#include <string.h>
+#include "pb2_uart_bridge.h"
+#include "seismic_recorder_internal.h"
+#include "seismic_recorder_remote.h"
+#include "storage_manager.h"
+
+#define PB2_RECORD_RPC_TIMEOUT_MS 1200U
+
+esp_err_t pb2_record_command(uint8_t command,
+                            const seismic_recorder_snapshot_t *target,
+                            const pb2_record_start_settings_t *settings,
+                            pb2_record_result_t *result)
+{
+    uint8_t request[PB2_RECORD_START_BYTES + SEISMIC_RECORDER_PATH_SIZE] = {0};
+    uint16_t size = 0;
+    if (result == NULL) return ESP_ERR_INVALID_ARG;
+    if (command == PB2_MSG_START_ACQUISITION) {
+        if (target == NULL || settings == NULL || settings->rate == 0U ||
+            settings->oversampling == 0U || settings->oversampling > 64U ||
+            (settings->oversampling & (settings->oversampling - 1U)) != 0U ||
+            (settings->full_scale_mv != 5000U && settings->full_scale_mv != 10000U)) {
+            return ESP_ERR_INVALID_ARG;
+        }
+        pb2_storage_put_u32(request, settings->rate);
+        pb2_storage_put_u32(request + 4, settings->oversampling);
+        pb2_storage_put_u32(request + 8, settings->full_scale_mv);
+        size = PB2_RECORD_START_BYTES;
+    }
+    if (target != NULL) {
+        char path[SEISMIC_RECORDER_PATH_SIZE];
+        const esp_err_t err = seismic_recorder_fs_build_session_path(
+            target->object_id, target->session_id, path, sizeof(path));
+        if (err != ESP_OK) return err;
+        const char *wire_path = path + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U;
+        const size_t path_size = strlen(wire_path) + 1U;
+        memcpy(request + size, wire_path, path_size);
+        size += (uint16_t)path_size;
+    }
+
+    uint8_t reply[PB2_RECORD_RESULT_BYTES + SEISMIC_RECORDER_PATH_SIZE];
+    uint16_t reply_size = 0;
+    const esp_err_t err = pb2_uart_bridge_rpc(command, PB2_MSG_RECORD_RESULT,
+        request, size, reply, sizeof(reply), &reply_size, PB2_RECORD_RPC_TIMEOUT_MS);
+    if (err != ESP_OK) return err;
+
+    memset(result, 0, sizeof(*result));
+    result->status = pb2_storage_get_u32(reply + 4);
+    result->state = pb2_storage_get_u32(reply + 8);
+    result->rate = pb2_storage_get_u32(reply + 12);
+    result->frames = pb2_storage_get_u64(reply + 16);
+    result->dropped = pb2_storage_get_u32(reply + 24);
+    if (result->status != PB2_FS_OK || result->state == PB2_RECORD_IDLE) return ESP_OK;
+
+    const char *path = (const char *)reply + PB2_RECORD_RESULT_BYTES;
+    const size_t path_size = reply_size - PB2_RECORD_RESULT_BYTES;
+    if (path_size == 0U || memchr(path, '\0', path_size) != path + path_size - 1U ||
+        result->state > PB2_RECORD_INTERRUPTED || result->rate == 0U ||
+        sscanf(path, "/geolocator/objects/%15[^/]/sessions/%15[^/]",
+               result->object_id, result->session_id) != 2) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    char canonical[SEISMIC_RECORDER_PATH_SIZE];
+    if (seismic_recorder_fs_build_session_path(result->object_id, result->session_id,
+            canonical, sizeof(canonical)) != ESP_OK ||
+        strcmp(canonical + sizeof(STORAGE_MANAGER_MOUNT_POINT) - 1U, path) != 0 ||
+        (target != NULL && (strcmp(target->object_id, result->object_id) != 0 ||
+                            strcmp(target->session_id, result->session_id) != 0))) {
+        return ESP_ERR_INVALID_RESPONSE;
+    }
+    return ESP_OK;
+}
+
+#endif

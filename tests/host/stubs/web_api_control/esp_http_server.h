@@ -15,7 +15,11 @@ typedef struct httpd_req_t {
     const char *uri;
     const char *query;
     const char *body;
+#if CONFIG_PB2_REMOTE_STORAGE
+    size_t content_len;
+#else
     int content_len;
+#endif
     size_t body_offset;
     char *response_body;
     size_t response_capacity;

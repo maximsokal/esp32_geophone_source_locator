@@ -372,7 +372,7 @@ static bool seismic_recorder_fs_artifact_present(const char *dir, const char *na
     char path[SEISMIC_RECORDER_PATH_SIZE];
     struct stat info;
     return snprintf(path, sizeof(path), "%s/%s", dir, name) < (int)sizeof(path) && stat(path, &info) == 0 &&
-        (info.st_mode & S_IFMT) == S_IFREG;
+        S_ISREG(info.st_mode);
 }
 
 static unsigned seismic_recorder_fs_artifacts_present_mask(const char *dir)
@@ -393,14 +393,22 @@ static bool seismic_recorder_fs_next_scan_id(const char *object_id, char id[SCAN
     }
     unsigned highest = 0U;
     DIR *dir = opendir(dir_path);
-    if (dir != NULL) {
-        struct dirent *entry;
-        while ((entry = readdir(dir)) != NULL) {
+    if (dir == NULL) {
+        if (errno != ENOENT) return false;
+    } else {
+        int read_error = 0;
+        for (;;) {
+            errno = 0;
+            const struct dirent *entry = readdir(dir);
+            if (entry == NULL) {
+                read_error = errno;
+                break;
+            }
             if (!scan_artifact_id_valid(entry->d_name)) continue;
             const unsigned number = (unsigned)strtoul(entry->d_name + 2, NULL, 10);
             if (number > highest) highest = number;
         }
-        closedir(dir);
+        if (closedir(dir) != 0 || read_error != 0) return false;
     }
     return highest < 999999U && snprintf(id, SCAN_ARTIFACT_ID_SIZE, "SC%06u", highest + 1U) == (int)SCAN_ARTIFACT_ID_SIZE - 1;
 }
@@ -453,7 +461,8 @@ static unsigned seismic_recorder_fs_promote_scan(
     if (!seismic_recorder_fs_next_scan_id(object_id, scan_id) ||
         snprintf(scans_dir, sizeof(scans_dir), "%s/%s/scans", STORAGE_MANAGER_OBJECTS_PATH, object_id) >= (int)sizeof(scans_dir) ||
         scan_artifact_shared_path(STORAGE_MANAGER_OBJECTS_PATH, object_id, scan_id, NULL, target, sizeof(target)) != 0 ||
-        storage_manager_create_directory(scans_dir) != ESP_OK || storage_manager_create_directory(target) != ESP_OK) {
+        storage_manager_create_directory(scans_dir) != ESP_OK ||
+        storage_manager_create_directory_exclusive(target) != ESP_OK) {
         ESP_LOGW(TAG, "Could not create a shared scan folder; the scan stays where it is");
         return 0U;
     }

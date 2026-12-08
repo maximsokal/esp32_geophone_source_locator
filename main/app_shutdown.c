@@ -382,7 +382,9 @@ void app_shutdown_wait_and_run(void)
     ui_shutdown();
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
     app_startup_stop_remote_storage();
+#endif
     storage_service_shutdown();
 
     object_service_shutdown();
