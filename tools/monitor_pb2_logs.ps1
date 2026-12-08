@@ -16,6 +16,7 @@ function New-Pb2MonitorState {
         Phase = "Login"
         Stage = "No boot stage observed"
         Generation = 0
+        LoginAttempts = 0
         Sensitive = $false
         Buffer = ""
         Marker = "PB2_DIAG_" + [guid]::NewGuid().ToString("N")
@@ -41,6 +42,7 @@ function Receive-Pb2MonitorText {
         }
         $State.Phase = "Login"
         $State.Generation++
+        $State.LoginAttempts = 0
         $State.Stage = switch -Regex ($observed.Value) {
             '^U-Boot SPL' { 'U-Boot SPL'; break }
             '^U-Boot' { 'U-Boot'; break }
@@ -57,10 +59,13 @@ function Receive-Pb2MonitorText {
     $event = $null
     if ($State.Phase -in @("Shell", "Quarantine") -and $prompt -match '(?m)^Login incorrect\b') {
         $State.Phase = "Rejected"
-        $event = "Rejected"
-    } elseif ($State.Phase -in @("Login", "Monitor", "Marker") -and $prompt -match $login) {
+        [pscustomobject]@{ Kind = "Rejected"; Text = "" }
+    }
+    if ($State.Phase -in @("Login", "Monitor", "Marker", "Rejected", "Quarantine") -and
+        $State.LoginAttempts -lt 2 -and $prompt -match $login) {
         $State.Stage = "Linux login"
         $State.Phase = "Password"
+        $State.LoginAttempts++
         $event = "User"
     } elseif ($State.Phase -eq "Password" -and $prompt -match '(?mi)^Password:[ \t]*\z') {
         $State.Phase = "Shell"
@@ -80,6 +85,7 @@ function Receive-Pb2MonitorText {
             }
             $State.Phase = "Monitor"
             $State.Stage = "Linux shell confirmed"
+            $State.LoginAttempts = 0
             $event = "Ready"
         }
     }
@@ -95,6 +101,7 @@ function Get-Pb2DiagnosticCommand {
 
     $prefix = "printf '\n%s%s\n' 'PB2_DIAG_' '$($Marker.Substring(9))'"
     $checks = @'
+        pb2_journal_since=$(date +%s);
         printf '\n--- console and getty ---\n'; tty; cat /proc/cmdline; tr -d '\000' </proc/device-tree/chosen/stdout-path; echo; systemctl --no-pager status "serial-getty@$(basename "$(tty)").service";
         printf '\n--- kernel ---\n'; (dmesg --color=never || sudo -n dmesg --color=never);
         printf '\n--- current boot ---\n'; journalctl -b --no-pager;
@@ -107,7 +114,8 @@ function Get-Pb2DiagnosticCommand {
         for d in /sys/bus/iio/devices/iio:device*/name /sys/class/uio/uio*/name; do if test -r "$d"; then printf '%s ' "$d"; cat "$d"; fi; done;
         journalctl -b --no-pager -g 'ad7606|remoteproc|PRU|uart|ttyS|regulator|under.?voltage|I/O error|EXT4|FAT-fs|mmc' --case-sensitive=no;
         printf '\n--- resources ---\n'; uptime; free -h; df -h; ps -eo pid,comm,%cpu,%mem --sort=-%cpu | head -n 16;
-        printf '\n--- diagnostics complete ---\n'
+        printf '\n--- diagnostics complete ---\n';
+        journalctl -b --follow --no-tail --since "@$pb2_journal_since" --no-pager --output=short-iso
 '@
     return "if [ `"`$(id -un)`" = debian ]; then $prefix; " +
         (($checks -split '[\r\n]+' | ForEach-Object { $_.Trim() }) -join " ") + "; fi`r"
@@ -214,6 +222,7 @@ function Get-Pb2TerminalInput {
     if ($key.KeyChar -ne [char]0) { return [string]$key.KeyChar }
     $escape = [string][char]27
     switch ($key.Key) {
+        F12 { if ($key.Modifiers -band [ConsoleModifiers]::Control) { [ConsoleKey]::F12 } }
         UpArrow { "$escape[A" }
         DownArrow { "$escape[B" }
         RightArrow { "$escape[C" }
@@ -221,6 +230,27 @@ function Get-Pb2TerminalInput {
         Delete { "$escape[3~" }
         Home { "$escape[H" }
         End { "$escape[F" }
+    }
+}
+
+function Reset-Pb2MonitorTransport {
+    param([hashtable]$State)
+
+    $State.Buffer = ""
+    $State.Generation++
+    $State.LoginAttempts = 0
+    $State.Phase = if ($State.Sensitive) { "Quarantine" } else { "Login" }
+}
+
+function Send-Pb2TerminalInput {
+    param($Serial, [hashtable]$State, $Key)
+
+    if ($Key -is [ConsoleKey] -and $Key -eq [ConsoleKey]::F12) {
+        # An explicit operator request on a console already known to be in Linux.
+        Reset-Pb2MonitorTransport $State
+        $Serial.Write(([string][char]3) + "`r")
+    } elseif ($Key -and $State.Phase -eq "Monitor") {
+        $Serial.Write([string]$Key)
     }
 }
 
@@ -254,11 +284,11 @@ function Invoke-Pb2MonitorSession {
     $originalCtrlC = [Console]::TreatControlCAsInput
     try {
         if ($canReadKeys) { [Console]::TreatControlCAsInput = $true }
-        Write-MonitorNote $log.Writer "PocketBeagle capture $($log.Path). Ctrl+] ends capture." -ShowOutput
+        Write-MonitorNote $log.Writer "PocketBeagle capture $($log.Path). Ctrl+] ends capture. Ctrl+F12 reattaches to a known running Linux console." -ShowOutput
         while ($true) {
             if ($canReadKeys -and [Console]::KeyAvailable) {
                 $key = Get-Pb2TerminalInput
-                if ($key -eq [string][char]29) { return }
+                if ($key -is [string] -and $key -eq [string][char]29) { return }
             }
             $device = Get-Pb2BridgePort $Port
             if (-not $device) {
@@ -279,7 +309,9 @@ function Invoke-Pb2MonitorSession {
                 $clock.Restart()
                 $reportedIdle = $false
                 $pending = $null
-                if ($LinuxRunning -and -not $online) { $serial.Write("`r") }
+                if ($LinuxRunning -and -not $online) {
+                    Send-Pb2TerminalInput $serial $state ([ConsoleKey]::F12)
+                }
                 $online = $true
                 while ($true) {
                     $text = $serial.ReadExisting()
@@ -298,7 +330,9 @@ function Invoke-Pb2MonitorSession {
                                 $pending = @{ Kind = $event.Kind; Phase = $state.Phase; Generation = $state.Generation }
                             }
                             "Ready" { Write-MonitorNote $log.Writer "Linux shell confirmed. Collecting diagnostics." -ShowOutput }
-                            "Rejected" { Write-MonitorNote $log.Writer "Linux rejected automatic login." -ShowOutput }
+                            "Rejected" {
+                                Write-MonitorNote $log.Writer "Linux rejected automatic login. After updating the credential, Ctrl+F12 reattaches to the running Linux console." -ShowOutput
+                            }
                         }
                     }
                     # Drain backlogged output before acting on a prompt. A newer
@@ -317,16 +351,14 @@ function Invoke-Pb2MonitorSession {
                     }
                     if ($canReadKeys -and [Console]::KeyAvailable) {
                         $key = Get-Pb2TerminalInput
-                        if ($key -eq [string][char]29) { return }
-                        if ($key -and $state.Phase -eq "Monitor") { $serial.Write($key) }
+                        if ($key -is [string] -and $key -eq [string][char]29) { return }
+                        Send-Pb2TerminalInput $serial $state $key
                     }
                     Start-Sleep -Milliseconds 15
                 }
             } catch [IO.IOException], [UnauthorizedAccessException], [TimeoutException], [InvalidOperationException] {
                 Write-MonitorNote $log.Writer "Console transport interrupted. Last confirmed stage: $($state.Stage)." -ShowOutput
-                $state.Buffer = ""
-                if ($state.Phase -eq "Shell") { $state.Phase = "Quarantine" }
-                if ($state.Phase -notin @("Rejected", "Quarantine")) { $state.Phase = "Login" }
+                Reset-Pb2MonitorTransport $state
                 Start-Sleep -Milliseconds 500
             } finally {
                 $serial.Dispose()

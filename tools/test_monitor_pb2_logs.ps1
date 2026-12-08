@@ -30,7 +30,10 @@ Assert-Event @(Receive-Pb2MonitorText $state "tial`r`n") "Log" "tial`r`n"
 Assert-Event @(Receive-Pb2MonitorText $state "U-Boot SPL 2026.01`r`n") "Log" "U-Boot SPL 2026.01`r`n"
 Assert-Event @(Receive-Pb2MonitorText $state "BeagleBone login: ") "User"
 Assert-Event @(Receive-Pb2MonitorText $state "`r`nPassword: ") "Password"
-Assert-Event @(Receive-Pb2MonitorText $state "`r`nLogin incorrect`r`nBeagleBone login: ") "Rejected"
+$events = @(Receive-Pb2MonitorText $state "`r`nLogin incorrect`r`nBeagleBone login: ")
+if (($events.Kind -join ",") -cne "Rejected,User") { throw "A fresh prompt after rejection did not retry." }
+Assert-Event @(Receive-Pb2MonitorText $state "Password: ") "Password"
+Assert-Event @(Receive-Pb2MonitorText $state "Login incorrect`r`nBeagleBone login: ") "Rejected"
 
 $folder = Join-Path ([IO.Path]::GetTempPath()) ("pb2-monitor-test-" + [guid]::NewGuid().ToString("N"))
 $one = $two = $null
@@ -74,6 +77,10 @@ foreach ($required in @("id -un", "dmesg", "journalctl -b -1", "systemctl --no-p
     if (-not $command.Contains($required)) { throw "Missing diagnostic $required." }
 }
 if ($command.Contains($state.Marker)) { throw "Echo could include the full confirmation marker." }
+if ($command -notmatch 'diagnostics complete.*journalctl -b --follow --no-tail --since ' -or
+    $command -match '\bexec\s+journalctl') {
+    throw "The journal must follow diagnostics in the foreground without replacing the shell."
+}
 
 $state = New-Pb2MonitorState
 Assert-Event @(Receive-Pb2MonitorText $state "BeagleBone login: ") "User"
@@ -99,6 +106,25 @@ foreach ($chunk in @("U-Boot SPL 2026.01`r`n", "Starting kernel ...`r`n", "Beagl
 if ($serial.Writes.Count -ne 2 -or $serial.Writes[0] -cne "debian`r" -or
     $serial.Writes[1] -cne "test-sentinel`r" -or @($dummyPassword | Where-Object { $_ -ne 0 }).Count) {
     throw "Unexpected automatic serial write order or credential buffer was not cleared."
+}
+
+$serial.Writes.Clear()
+Reset-Pb2MonitorTransport $state
+if (@(Receive-Pb2MonitorText $state "Hit any key to stop autoboot`r`n" | Where-Object Kind -ne Log).Count) {
+    throw "Reconnect transmitted during boot."
+}
+Assert-Event @(Receive-Pb2MonitorText $state "BeagleBone login: ") "User"
+$state = New-Pb2MonitorState
+Assert-Event @(Receive-Pb2MonitorText $state "debian@BeagleBone:~`$ ") "Start"
+Assert-Event @(Receive-Pb2MonitorText $state ($state.Marker + "`r`n")) "Ready"
+Send-Pb2TerminalInput $serial $state ([string][char]3)
+if ($serial.Writes.Count -ne 1 -or $serial.Writes[0] -cne [string][char]3 -or $state.Phase -ne "Monitor") {
+    throw "Ctrl+C did not interrupt the Linux foreground command without ending capture."
+}
+Send-Pb2TerminalInput $serial $state ([ConsoleKey]::F12)
+if ($serial.Writes.Count -ne 2 -or $serial.Writes[1] -cne (([string][char]3) + "`r") -or
+    $state.Phase -ne "Login" -or $state.LoginAttempts -ne 0) {
+    throw "Explicit Linux reconnect did not reopen login detection."
 }
 
 Write-Host "PASS PB2 boot capture, login, rejection, reboot, shell proof and UTF-8 capture"

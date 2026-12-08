@@ -15,17 +15,47 @@ reference design. Verify the installed MSPM0 image, and check P2.35 with a
 high-impedance probe for voltage, clean edges and contention from reset
 through Linux. AIN5 readings then reflect the serial waveform.
 
-Do not qualify the two direct wires for independent power or reset. For a
-protected harness, the two domains need separate local 3.3 V references and
-power-off isolation in both directions. The output to P2.18 must also stay
-high impedance until the PB2 reset has released. A translator with Ioff and
-VCC isolation, such as TXU0202, provides power-off protection. Its enable
-circuit must meet the reset requirement. Its always-enabled configuration
-does not establish reset safety. Verify both directions with either board
-powered off, and check the existing UART2 and shared 5 V path for leakage
-as well. Then confirm UART idle-high and the absence of characters during
-power transitions. The approved cable pinout alone does not establish these
-conditions.
+### Minimal protected wiring
+
+Insert one TI TXU0202DCUR (VSSOP-8) in the two existing UART routes. The
+interposer also needs two 100 nF ceramic capacitors, one 100 kΩ resistor and
+one 47 kΩ resistor. P2.23 and P2.26 are local power and enable taps on the
+PB2 side of the interposer. They do not go to ESP32 GPIOs. Keep the two
+3.3 V supplies separate and use the existing common ground.
+
+| TXU0202 pin | Connection |
+| --- | --- |
+| 1 B2 | ESP32 J3.8 GPIO40 TX. Pull up to ESP32 3.3 V with 47 kΩ so the buffer sees UART idle while the GPIO is Hi-Z. |
+| 2 GND | Existing common ground. |
+| 3 VCCA | PB2 P2.23 `VDD_3V3`, with 100 nF to GND close to pin 3. |
+| 4 A2Y | PB2 P2.18 RX. This is the buffered GPIO40 signal. |
+| 5 A1 | PB2 P2.35 TX. |
+| 6 OE | PB2 P2.26 `nRESET`, with 100 kΩ to GND. This connection only senses reset. |
+| 7 VCCB | ESP32 DevKitC J1.1 `3V3`, with 100 nF to GND close to pin 7. |
+| 8 B1Y | ESP32 J3.9 GPIO39 RX. This is the buffered P2.35 signal. |
+
+The A1 schematic shows P2.26 connected to the TPS6521903 open-drain
+`nRSTOUT`, with an existing 10 kΩ pull-up to PB2 3.3 V (R159). The
+100 kΩ OE pulldown keeps OE low if that tap is disconnected. With reset
+released, the nominal divider gives 3.0 V at OE. When reset is asserted,
+both translator outputs are Hi-Z. The translator's Ioff and VCC isolation
+protect the two data paths when either local rail is off. This circuit
+requires the three supply/reset taps shown above. Direct wires with only
+the UART pins and ground cannot implement power-off and reset isolation.
+
+Before joining A2Y to P2.18, scope P2.26, OE and VCCA during cold start,
+Linux reboot and power-down, including ESP32 connected to USB with PB2 off.
+Check that OE is low throughout every observed PB2 reset interval and that
+A2Y cannot source current while PB2 is off. Check the reverse direction
+with ESP32 off. Measure the existing UART2 and shared 5 V paths separately
+for back-feed. Then join the two protected UART lines and check 3.3 V
+idle-high levels and the absence of false start bits. If a reset does not
+assert P2.26 or an off rail rises through another path, the harness has
+not passed qualification.
+
+[TI TXU0202 pinout and electrical specifications](https://www.ti.com/lit/ds/symlink/txu0202.pdf)
+· [PB2 A1 P2 schematic](https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/_images/hardware-design/cape-header-p2.png)
+· [PB2 A1 PMIC and reset pull-up](https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/_images/hardware-design/pmic.png)
 
 ## PocketBeagle SD card
 
@@ -86,9 +116,14 @@ USB-to-UART programming port.
 
 ```powershell
 .\tools\run_idf.ps1 -Action build -ProjectPath . -BuildDir .test-build/pb2-debug/esp -Sdkconfig .test-build/pb2-debug/sdkconfig
-.\tools\run_idf.ps1 -Action flash -ProjectPath . -BuildDir .test-build/pb2-debug/esp -Port COM_UART
-.\tools\monitor_pb2_logs.ps1 -Port COM_NATIVE_USB
 ```
+
+In the production app, the build initializes PB2 as ADC owner before
+application startup. Both the local seismic probe and start return before
+the AD7606 driver, and shutdown only stops a source that was running.
+GPIO39/40 remain reserved in the status LED pin mask. Keep the legacy
+local AD7606 wiring disconnected and leave external pad JTAG off these
+UART pins. The production profile does not change ROM or pad reset states.
 
 Start the Windows capture with the ESP32 bridge ready before powering the
 PocketBeagle for a complete capture from SPL. The ESP32 ROM may output its
@@ -101,8 +136,36 @@ PocketBeagle stops before login.
 
 The monitor uses the existing Windows Generic Credential
 `PocketBeagle2-sudo` for user `debian`. Automatic transmit waits for recognized
-Linux prompts. If attaching to a silent shell and Linux is already known
-to be running, use `-LinuxRunning` to request one initial Enter. Ctrl+]
-closes the monitor. Ctrl+C goes to the Linux shell once confirmed. Keep
-the ESP-IDF monitor on the programming COM and the PB2 console capture on
-the ESP32 native USB COM.
+Linux prompts. One retry is allowed after the first rejected login, on a
+fresh getty prompt. The retry budget resets after successful login, a new
+boot or USB reconnect. A reconnect starts passive. If the running Linux
+console is silent or the credential has just been corrected, Ctrl+F12
+interrupts the current foreground command, requests a fresh prompt, and
+rearms login. Use this key only after confirming that PB2 is in Linux.
+`-LinuxRunning` requests the same action once on the initial attach.
+
+After diagnostics, the foreground `journalctl --follow` starts from the
+time collection began. Overlap with the initial snapshot avoids a gap
+between the two reads. Ctrl+C reaches Linux and stops the follower while
+the monitor keeps recording the interactive shell. Ctrl+] closes the
+monitor. Keep the ESP-IDF monitor on the programming COM and the PB2
+console capture on the ESP32 native USB COM.
+
+### Programming and console ports for the bench
+
+The workspace's programming port is `COM4`. Verify it is present and
+belongs to the DevKit's USB-to-UART connector. The native USB COM is
+identified by USB VID/PID `303A:1001`. Windows can assign it a different COM
+number. This query enumerates the ports without opening them.
+
+```powershell
+Get-PnpDevice -PresentOnly -Class Ports | Select-Object FriendlyName, InstanceId
+$native = @(Get-PnpDevice -PresentOnly -Class Ports |
+    Where-Object InstanceId -Match '^USB\\VID_303A&PID_1001(?:&|\\)')
+if ($native.Count -ne 1) { throw "Identify this ESP32's native USB COM in Device Manager." }
+$pb2Com = [regex]::Match($native[0].FriendlyName, '\bCOM\d+\b').Value
+if (-not $pb2Com) { throw "The native USB interface has no COM number." }
+if ('COM4' -notin [IO.Ports.SerialPort]::GetPortNames()) { throw "The configured programming COM4 is absent." }
+.\tools\run_idf.ps1 -Action flash -ProjectPath . -BuildDir .test-build/pb2-debug/esp -Port COM4
+.\tools\monitor_pb2_logs.ps1 -Port $pb2Com
+```
