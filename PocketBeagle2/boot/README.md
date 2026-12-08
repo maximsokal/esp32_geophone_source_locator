@@ -15,6 +15,63 @@ reference design. Verify the installed MSPM0 image, and check P2.35 with a
 high-impedance probe for voltage, clean edges and contention from reset
 through Linux. AIN5 readings then reflect the serial waveform.
 
+### Direct-wire bench test
+
+Use two 1 kΩ series resistors and keep the existing common ground.
+Put a removable jumper in each signal path, in series with its resistor.
+
+| Signal path | First capture |
+| --- | --- |
+| ESP32 GPIO40 TX → 1 kΩ → PB2 P2.18 RX | Jumper open |
+| PB2 P2.35 TX → 1 kΩ → ESP32 GPIO39 RX | Jumper closed once qualified as described below |
+
+This is a supervised bench mode. `CONFIG_PB2_DEBUG_BRIDGE_DIRECT_WIRE=y`
+leaves GPIO40 floating and configures GPIO39 as RX with both pulls off
+from application startup. UART1 receives immediately. It ignores PC input
+until it sees a fresh `BeagleBone login: ` prompt from PB2. GPIO40 drives
+only when forwarding bytes, then returns to Hi-Z after TX drains. A new
+U-Boot or kernel handoff banner, or RX overrun, revokes permission.
+
+1. With both boards off, leave both signal jumpers open and keep the
+   common ground connected. Power ESP32 and start the native COM monitor. Verify
+   that GPIO39 and GPIO40 are passive with the bench build running.
+   Keep the GPIO40 → P2.18 jumper open through PB2 startup.
+2. For the first test with both boards powered and stable, close only
+   P2.35 → GPIO39 to receive. To capture PB2 from cold, ESP32 must stay
+   powered and GPIO39 must already be verified as an input without
+   bias. Close the RX-only link before powering PB2 only after confirming
+   neither that link nor the existing UART2 wiring feeds its off rail.
+   Otherwise connect RX after both rails are stable and accept that early
+   output can be missed. The carrier ties PB2 VIN to ESP32_5V. Separating
+   power for this test requires controlling that feed and accounting for
+   existing UART2 signal paths. On the shared supply, use a controlled PB2
+   reset with both rails stable and TX open to capture the boot sequence
+   after establishing the RX link.
+3. After Linux shows its getty prompt and both rails are stable, close
+   GPIO40 → P2.18. If the monitor sent a username while the jumper was open,
+   press Ctrl+F12 on the confirmed Linux console to request a fresh prompt.
+4. Open GPIO40 → P2.18 before a planned PB2 reset with both rails stable.
+   Before powering either board down, resetting ESP32 or unplugging a
+   power-carrying cable, open TX first and RX second. Leave ground connected
+   until both boards are off. If PB2 has independent power, shut it down
+   first, then turn off ESP32. On the shared supply, turn it off once both
+   jumpers are open.
+
+The firmware controls the pins after it starts. The series resistors
+limit current during contention or a power fault. For power-off isolation,
+open the jumpers. This also keeps the UART link open during ESP32 reset,
+before the application can make the pins passive.
+
+```powershell
+.\tools\run_idf.ps1 -Action build -ProjectPath . -BuildDir .test-build/pb2-debug/esp-direct -Sdkconfig .test-build/pb2-debug/sdkconfig.direct-wire
+.\tools\run_idf.ps1 -Action flash -ProjectPath . -BuildDir .test-build/pb2-debug/esp-direct -Port COM4
+.\tools\monitor_pb2_logs.ps1
+```
+
+The isolated `sdkconfig.direct-wire` is based on the A1 DevKitC v1.1
+measurement configuration. Verify the programming COM and board revision
+before flashing.
+
 ### Minimal protected wiring
 
 Insert one TI TXU0202DCUR (VSSOP-8) in the two existing UART routes. The

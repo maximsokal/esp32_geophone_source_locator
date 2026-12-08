@@ -7,3 +7,12 @@ config PB2_DEBUG_BRIDGE
         Dedicated UART1 on GPIO40 TX and GPIO39 RX for PocketBeagle 2 A1.
         Requires the ESP32 local ADC harness to be disconnected and an
         electrically qualified link to PB2 cape pins P2.18 and P2.35.
+
+config PB2_DEBUG_BRIDGE_DIRECT_WIRE
+    bool "Direct-wire bench mode (manual power sequencing)"
+    depends on PB2_DEBUG_BRIDGE
+    default n
+    help
+        Receive passively until UART1 sees a fresh PocketBeagle Linux getty
+        prompt. Drive GPIO40 only while sending. This software control does
+        not isolate signal pins from an unpowered board.
