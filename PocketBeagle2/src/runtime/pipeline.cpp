@@ -506,9 +506,7 @@ void RuntimePipeline::flush_pending_preview_block(pb2::transport::UartTransport&
 
 void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                               const pb2::acquisition::SampleFrame* frames,
-                                              std::size_t count,
-                                              std::atomic<bool>& remote_stop,
-                                              PipelineReport& report) {
+                                              std::size_t count) {
     if (!uart.is_open() || count == 0U) {
         return;
     }
@@ -537,13 +535,6 @@ void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uar
             flush_pending_preview_block(uart, decimation, false);
         }
     }
-
-    uart.poll_once(0, [&](const pb2_frame_header_t& rx_hdr, const uint8_t* rx_payload) {
-        handle_uart_rx_frame(uart, rx_hdr, rx_payload, remote_stop);
-    });
-    report.uart_tx_frames = uart.stats().frames_tx;
-    report.uart_rx_frames = uart.stats().frames_rx;
-    report.uart_tx_drops = uart.stats().tx_queue_drops;
 }
 
 PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
@@ -604,9 +595,31 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
     pb2::transport::UartTransport uart(16U);
     if (cfg_.uart_fd >= 0) {
         uart.attach_fd(cfg_.uart_fd, false);
-    } else if (!cfg_.uart_device.empty()) {
-        uart.open_device(cfg_.uart_device, cfg_.uart_baud);
     }
+    auto retry_open_at = std::chrono::steady_clock::now();
+    auto poll_serial = [&] {
+        if (!uart.is_open() && cfg_.uart_fd < 0 && !cfg_.uart_device.empty()) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= retry_open_at) {
+                retry_open_at = now + std::chrono::seconds(1);
+                uart.open_device(cfg_.uart_device, cfg_.uart_baud);
+            }
+        }
+        if (!uart.is_open()) {
+            return;
+        }
+        if (!uart.poll_once(0, [&](const pb2_frame_header_t& hdr, const uint8_t* payload) {
+                handle_uart_rx_frame(uart, hdr, payload, remote_stop);
+            })) {
+            uart.close_device();
+            pending_preview_frames_.clear();
+            pending_preview_gap_before_ = true;
+        }
+        report.uart_tx_frames = uart.stats().frames_tx;
+        report.uart_rx_frames = uart.stats().frames_rx;
+        report.uart_tx_drops = uart.stats().tx_queue_drops;
+    };
+    poll_serial();
 
     std::vector<pb2::acquisition::SampleFrame> batch;
     batch.reserve(64U);
@@ -630,7 +643,8 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         }
         push_preview(frames.data(), frames.size());
         run_dsp_window(frames.data(), frames.size(), uart, report);
-        maybe_send_uart_summary(uart, frames.data(), frames.size(), remote_stop, report);
+        maybe_send_uart_summary(uart, frames.data(), frames.size());
+        poll_serial();
         report.frames_processed += frames.size();
         return true;
     };
@@ -728,11 +742,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                     break;
                 }
             } else {
-                if (uart.is_open()) {
-                    (void)uart.poll_once(0, [&](const pb2_frame_header_t& rx_hdr, const uint8_t* rx_payload) {
-                        handle_uart_rx_frame(uart, rx_hdr, rx_payload, remote_stop);
-                    });
-                }
+                poll_serial();
                 if (!is_live) {
                     break;
                 }

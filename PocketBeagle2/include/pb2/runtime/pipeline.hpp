@@ -141,9 +141,7 @@ private:
                                      bool drain_now);
     void maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                  const pb2::acquisition::SampleFrame* frames,
-                                 std::size_t count,
-                                 std::atomic<bool>& remote_stop,
-                                 PipelineReport& report);
+                                 std::size_t count);
 
     PipelineConfig cfg_{};
     GeometryConfig active_geometry_{};

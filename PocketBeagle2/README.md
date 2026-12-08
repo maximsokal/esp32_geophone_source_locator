@@ -25,3 +25,47 @@ Independent C++17 / CMake / Ninja / CTest subproject for **BeagleBoard PocketBea
    - Build `pb2_pru1_ad7606.out` and start `30078000.pru` via `remoteproc` (which powers on `&pruss` before userspace opens `/dev/uioX`).
 6. **Smoke Run (`PB2: Run`):**
    - Run `pb2_node --doctor-info --mock-smoke`, then verify physical `uart2` loopback (`P2.02` RX / `P2.04` TX) and `AD7606` signal integrity (`VDRIVE = 3.3 V`) with sole ADC ownership (`CONFIG_PB2_ADC_OWNER_BEAGLE=y`).
+
+## ESP32-S3 data link over native USB
+
+PocketBeagle 2 A1 uses USB1 as host. The ESP32-S3 native USB Serial/JTAG
+controller is the CDC device. The binary PB2 protocol carries the existing
+preview, localization, geometry and shutdown messages through this port.
+
+| Signal | PocketBeagle 2 A1 | ESP32-S3 |
+| --- | --- | --- |
+| USB D− | P1.09 | GPIO19 |
+| USB D+ | P1.11 | GPIO20 |
+| Signal ground | P1.15 | GND |
+
+Use the existing switched supply for the assembled unit. Verify the host
+VBUS sensing and any adapter wiring before connecting the USB link. The ESP32
+DevKitC native USB connector can feed the instrument's 5 V rail through its
+onboard diode. See the [bench power notes](boot/README.md#direct-wire-installation-on-shared-power).
+The USB data link replaces the UART1 and UART2 signal connections between the
+boards. ESP32 application logs remain on UART0 for a receive-only monitor.
+PocketBeagle early boot text remains on its local hardware console.
+
+The ESP-IDF board configuration selects the USB transport and assigns ADC ownership to PocketBeagle.
+
+```ini
+CONFIG_PB2_UART_BRIDGE_ENABLE=y
+CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG=y
+CONFIG_PB2_ADC_OWNER_BEAGLE=y
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+```
+
+With the device enumerated on Linux (`303a:1001`), use its stable
+`/dev/serial/by-id/` path as the value of `pb2_node --uart` in the normal
+acquisition command. This uses the same Linux byte-stream interface as
+`/dev/ttyACM*`. The configured UART baud does not set the USB bus speed.
+`pb2_node` retries the selected device path after late enumeration or a
+disconnect. The ESP32 repeats HELLO while waiting for the PB2 protocol peer.
+
+The ESP32 storage remains on its local SPI microSD in this profile. PB2 can
+already record Geoseis data on its microSD through `pb2_node --out`. Using
+only the PB2 card also requires moving ESP32 object and session storage.
+
+Hardware references include the [PocketBeagle 2 A1 expansion pinout](https://beagleboard.github.io/antora-docs/pocketbeagle-2/A1/04-expansion.html) and
+[ESP32-S3 native USB documentation](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/usb-serial-jtag-console.html).

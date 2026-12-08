@@ -6,7 +6,11 @@
 #include "sdkconfig.h"
 
 #if defined(CONFIG_PB2_UART_BRIDGE_ENABLE) && CONFIG_PB2_UART_BRIDGE_ENABLE
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+#include "driver/usb_serial_jtag.h"
+#else
 #include "driver/uart.h"
+#endif
 #include "esp_log.h"
 #ifdef ESP_PLATFORM
 #include "ad7606_driver.h"
@@ -23,15 +27,26 @@
 #if defined(CONFIG_PB2_UART_BRIDGE_ENABLE) && CONFIG_PB2_UART_BRIDGE_ENABLE
 
 #ifdef ESP_PLATFORM
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+static const char *TAG = "PB2_BRIDGE";
+#else
 static const char *TAG = "PB2_UART";
 #endif
+#endif
 
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+#define PB2_USB_RX_BUFFER_BYTES      2048U
+#define PB2_USB_TX_BUFFER_BYTES      2048U
+_Static_assert(PB2_USB_TX_BUFFER_BYTES >= PB2_PROTO_MAX_COBS_BYTES + 1U,
+               "USB TX ring must hold the largest framed message");
+#else
 #define PB2_ESP_UART_PORT             UART_NUM_2
 #define PB2_ESP_UART_TX_PIN           7
 #if defined(CONFIG_PB2_UART_PROFILE_DEVKITC_V1_0) && CONFIG_PB2_UART_PROFILE_DEVKITC_V1_0
 #define PB2_ESP_UART_RX_PIN           38
 #else
 #define PB2_ESP_UART_RX_PIN           48
+#endif
 #endif
 #define PB2_HEARTBEAT_TIMEOUT_MS      3000ULL
 #define PB2_GEOM_ACK_TIMEOUT_MS       500ULL
@@ -129,12 +144,34 @@ static esp_err_t send_frame_nonblocking_seq(
         .payload_len = plen
     };
 
+    size_t prefix_len = 0U;
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    uint8_t wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
+    /* Let a new reader discard a partial frame before the handshake. */
+    if (msg_type == PB2_MSG_HELLO) {
+        wire[0] = 0U;
+        prefix_len = 1U;
+    }
+#else
     uint8_t wire[PB2_PROTO_MAX_COBS_BYTES];
+#endif
     size_t wire_len = 0U;
-    if (pb2_wire_encode(&hdr, payload, wire, sizeof(wire), &wire_len) != PB2_PROTO_OK) {
+    if (pb2_wire_encode(&hdr, payload, wire + prefix_len, sizeof(wire) - prefix_len,
+                        &wire_len) != PB2_PROTO_OK) {
         return ESP_FAIL;
     }
+    wire_len += prefix_len;
 
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    if (!usb_serial_jtag_is_connected()) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (usb_serial_jtag_write_bytes(wire, wire_len, 0) == (int)wire_len) {
+        return ESP_OK;
+    }
+    ++s_stats.tx_drops;
+    return ESP_ERR_NO_MEM;
+#else
     size_t tx_free = 0U;
     if (uart_get_tx_buffer_free_size(PB2_ESP_UART_PORT, &tx_free) != ESP_OK || tx_free < wire_len) {
         ++s_stats.tx_drops;
@@ -146,6 +183,7 @@ static esp_err_t send_frame_nonblocking_seq(
     }
     ++s_stats.tx_drops;
     return ESP_FAIL;
+#endif
 }
 
 static esp_err_t send_frame_nonblocking(uint8_t msg_type, const uint8_t *payload, uint16_t plen) {
@@ -345,6 +383,13 @@ esp_err_t pb2_uart_bridge_init(void) {
         return ESP_OK;
     }
 
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    usb_serial_jtag_driver_config_t cfg = {
+        .rx_buffer_size = PB2_USB_RX_BUFFER_BYTES,
+        .tx_buffer_size = PB2_USB_TX_BUFFER_BYTES,
+    };
+    esp_err_t err = usb_serial_jtag_driver_install(&cfg);
+#else
     const uart_config_t cfg = {
         .baud_rate = CONFIG_PB2_UART_BAUD_RATE,
         .data_bits = UART_DATA_8_BITS,
@@ -362,11 +407,20 @@ esp_err_t pb2_uart_bridge_init(void) {
     if (err != ESP_OK) return err;
 
     err = uart_driver_install(PB2_ESP_UART_PORT, 2048, 2048, 0, NULL, 0);
+#endif
     if (err != ESP_OK) return err;
 
 #ifdef ESP_PLATFORM
     if (s_shutdown_done_sem == NULL) {
         s_shutdown_done_sem = xSemaphoreCreateBinary();
+        if (s_shutdown_done_sem == NULL) {
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+            (void)usb_serial_jtag_driver_uninstall();
+#else
+            (void)uart_driver_delete(PB2_ESP_UART_PORT);
+#endif
+            return ESP_ERR_NO_MEM;
+        }
     }
 #endif
 
@@ -380,7 +434,9 @@ esp_err_t pb2_uart_bridge_init(void) {
     memset(&s_stats, 0, sizeof(s_stats));
     s_stats.enabled = true;
     s_stats.adc_owner = s_adc_owner;
+#if !CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
     s_stats.baud_rate = CONFIG_PB2_UART_BAUD_RATE;
+#endif
     s_stats.boot_epoch = s_boot_epoch;
     s_stats.session_epoch = s_session_epoch;
     s_has_latest_loc = false;
@@ -392,12 +448,21 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_shutdown_req_pending = false;
     s_shutdown_waiting = false;
     s_initialized = true;
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    ESP_LOGI(TAG, "Native USB data bridge ready (ADC owner=%d)", (int)s_adc_owner);
+#else
     ESP_LOGI(TAG, "UART2 bridge ready: TX=%d RX=%d baud=%d owner=%d",
              PB2_ESP_UART_TX_PIN, PB2_ESP_UART_RX_PIN, CONFIG_PB2_UART_BAUD_RATE, (int)s_adc_owner);
+#endif
     return ESP_OK;
 }
 
 void pb2_uart_bridge_deinit(void) {
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    if (s_initialized) {
+        (void)usb_serial_jtag_driver_uninstall();
+    }
+#endif
     s_initialized = false;
     s_has_latest_loc = false;
     s_configured_preview_rate_hz = 0U;
@@ -523,6 +588,12 @@ esp_err_t pb2_uart_bridge_send_hello(void) {
 
 esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms) {
     if (!s_initialized) return ESP_ERR_INVALID_STATE;
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    /* The host application can open the USB interface after ESP32 startup. */
+    if (!s_stats.peer_connected) {
+        return pb2_uart_bridge_send_hello();
+    }
+#endif
     const pb2_heartbeat_payload_t hb = {
         .uptime_ms = uptime_ms,
         .rx_frames = (uint32_t)(s_stats.preview_frames_rx + s_stats.localization_results_rx),
@@ -679,10 +750,21 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
 
     /* 1. Non-blocking RX pump */
     uint8_t rx_buf[256];
+#if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
+    for (size_t drained = 0U; drained < PB2_USB_RX_BUFFER_BYTES;) {
+        const int received = usb_serial_jtag_read_bytes(rx_buf, sizeof(rx_buf), 0);
+        if (received <= 0) {
+            break;
+        }
+        drained += (size_t)received;
+        pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)received, on_rx_frame, NULL);
+    }
+#else
     const int rx_n = uart_read_bytes(PB2_ESP_UART_PORT, rx_buf, sizeof(rx_buf), 0);
     if (rx_n > 0) {
         pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)rx_n, on_rx_frame, NULL);
     }
+#endif
 
     /* 2. Preview TX only when ESP32 owns local AD7606 */
     if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {

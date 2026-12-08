@@ -1,16 +1,27 @@
-menu "PocketBeagle 2 UART Bridge (Phase 2)"
+menu "PocketBeagle 2 Data Bridge"
 
     config PB2_UART_BRIDGE_ENABLE
-        bool "Enable PocketBeagle 2 UART bridge (disabled until physical DevKit revision verified)"
+        bool "Enable PocketBeagle 2 data bridge"
         default n
         help
-            Enable non-blocking UART preview/status bridge to PocketBeagle 2 A0.
-            Keep disabled until ESP32-S3 DevKitC board revision (v1.0 vs v1.1) and
-            electrical backfeed protection are physically verified.
+            Enable the non-blocking preview, localization and control bridge.
+            For UART2, verify the DevKit revision and electrical backfeed
+            protection before connecting the signal wires.
+
+    config PB2_BRIDGE_USB_SERIAL_JTAG
+        bool "Use native USB Serial/JTAG for PocketBeagle 2 data"
+        depends on PB2_UART_BRIDGE_ENABLE && IDF_TARGET_ESP32S3
+        depends on USJ_ENABLE_USB_SERIAL_JTAG
+        depends on ESP_CONSOLE_UART_DEFAULT && ESP_CONSOLE_SECONDARY_NONE
+        default n
+        help
+            Use the native USB CDC endpoint in place of UART2. PocketBeagle 2
+            is the USB host. Keep the ESP32 console on UART0 so console text
+            does not share the binary protocol stream.
 
     choice PB2_UART_DEVKIT_PROFILE
         prompt "ESP32-S3 DevKitC UART pin profile"
-        depends on PB2_UART_BRIDGE_ENABLE
+        depends on PB2_UART_BRIDGE_ENABLE && !PB2_BRIDGE_USB_SERIAL_JTAG
         default PB2_UART_PROFILE_DEVKITC_V1_1
 
         config PB2_UART_PROFILE_DEVKITC_V1_0
@@ -22,7 +33,7 @@ menu "PocketBeagle 2 UART Bridge (Phase 2)"
 
     config PB2_UART_BAUD_RATE
         int "UART baud rate"
-        depends on PB2_UART_BRIDGE_ENABLE
+        depends on PB2_UART_BRIDGE_ENABLE && !PB2_BRIDGE_USB_SERIAL_JTAG
         default 115200
         range 9600 921600
 
