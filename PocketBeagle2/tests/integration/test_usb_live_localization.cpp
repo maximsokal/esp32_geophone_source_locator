@@ -20,6 +20,7 @@ extern "C" {
 #include <future>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <fcntl.h>
 #include <pty.h>
@@ -41,6 +42,12 @@ constexpr pb2_pod_geom_input_t pods[4] = {
     {true, 1000, 6000, 400, 9}, {true, 5000, 5000, 2000, 9},
 };
 seismic_recorder_snapshot_t snapshot{};
+
+struct LiveResults {
+    std::mutex mutex;
+    pb2_localization_result_t latest{};
+    std::atomic<unsigned> count{0};
+};
 
 const char* vfs_path(const char* path) {
     CHECK(std::strncmp(path, "/sdcard/", 8) == 0);
@@ -207,10 +214,14 @@ int main()
     test_usb_attach(master);
     CHECK(pb2_uart_bridge_init() == ESP_OK && pb2_remote_fs_register() == ESP_OK);
     std::atomic<bool> done{false};
-    std::atomic<unsigned> starts{0}, pulses{0}, results{0}, offered{0}, acked{0};
+    std::atomic<unsigned> starts{0}, pulses{0}, offered{0}, acked{0};
+    LiveResults results;
     std::atomic<std::uint32_t> offer_epoch{0};
-    pb2_uart_bridge_set_localization_callback([](const pb2_localization_result_t*, void* user) {
-        static_cast<std::atomic<unsigned>*>(user)->fetch_add(1);
+    pb2_uart_bridge_set_localization_callback([](const pb2_localization_result_t* result, void* user) {
+        auto& received = *static_cast<LiveResults*>(user);
+        std::lock_guard<std::mutex> lock(received.mutex);
+        received.latest = *result;
+        received.count.fetch_add(1);
     }, &results);
     auto node = std::async(std::launch::async, [&] { return pb2::runtime::RuntimePipeline(cfg).run_storage_service(done); });
     std::thread pru(emulate_pru, shared.get(), std::cref(done), std::ref(starts), std::cref(pulses));
@@ -246,7 +257,7 @@ int main()
     offered = 91;
     CHECK(wait_for([&] { return acked.load() == 91U; }));
     pulses = 1;
-    CHECK(wait_for([&] { return results.load() > 0; }));
+    CHECK(wait_for([&] { return results.count.load() > 0; }));
 
     snapshot.running = true;
     snapshot.state = SEISMIC_RECORDER_RECORDING;
@@ -261,7 +272,16 @@ int main()
     run.kind = LOCALIZATION_RUN_KIND_INDIVIDUAL_METHOD;
     run.method_version = 1;
     run.dimensionality = LOCALIZATION_DIMENSIONALITY_CAPABLE_3D;
-    run.solved = true;
+    {
+        std::lock_guard<std::mutex> lock(results.mutex);
+        const auto& result = results.latest;
+        CHECK(result.session_epoch == first_epoch && result.geometry_revision == 91U && result.valid);
+        run.solved = true;
+        run.converged = true;
+        run.iterations = result.iterations;
+        run.rms_residual_us = result.rms_residual_us;
+        run.source_position = {result.source_x_m, result.source_y_m, result.source_z_m};
+    }
     run.computed_at_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
     const auto generation = pb2_uart_bridge_rpc_generation();
     const auto now_ms = run.computed_at_ms;
@@ -273,6 +293,7 @@ int main()
         localization_run_record_t persisted{};
         CHECK(localization_run_record_from_json(json.c_str(), &persisted) == ESP_OK);
         CHECK(persisted.computed_at_ms == timestamp);
+        CHECK(std::abs(persisted.source_position.x_m - run.source_position.x_m) < 1e-5);
     }
 
     const std::string path = std::string(wire_session) + "/localization_run_individual_pb2_pru1_tdoa_42.json";
@@ -287,11 +308,11 @@ int main()
     record_command(PB2_MSG_STOP_ACQUISITION, PB2_RECORD_COMPLETED);
     CHECK(wait_for([&] { return starts.load() >= 3U; }));
     std::this_thread::sleep_for(120ms);
-    const auto before = results.load();
+    const auto before = results.count.load();
     offered = 92;
     pulses = 2;
     std::this_thread::sleep_for(230ms);
-    CHECK(acked.load() != 92U && results.load() == before);
+    CHECK(acked.load() != 92U && results.count.load() == before);
     CHECK(vfs->dir->rename((late + ".tmp").c_str(), late.c_str()) == -1 && errno == EBUSY);
     CHECK(!fs::exists(session / "localization_run_individual_pb2_pru1_tdoa_43.json"));
 
