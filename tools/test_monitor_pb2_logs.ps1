@@ -127,4 +127,35 @@ if ($serial.Writes.Count -ne 2 -or $serial.Writes[1] -cne (([string][char]3) + "
     throw "Explicit Linux reconnect did not reopen login detection."
 }
 
-Write-Host "PASS PB2 boot capture, login, rejection, reboot, shell proof and UTF-8 capture"
+$serial.Writes.Clear()
+$state = New-Pb2MonitorState
+$dummyPassword = [Text.Encoding]::UTF8.GetBytes("test-sentinel`r")
+foreach ($chunk in @("BeagleBone login: ", "Password: ", "debian@BeagleBone:~`$ ")) {
+    foreach ($event in @(Receive-Pb2MonitorText $state $chunk | Where-Object Kind -ne Log)) {
+        Send-Pb2ConsoleAction $serial $state $event.Kind
+    }
+}
+if ($serial.Writes.Count -ne 3 -or $serial.Writes[2] -notmatch 'journalctl -b --follow') {
+    throw "Login did not launch the diagnostics and journal follower."
+}
+$generation = $state.Generation
+Assert-Event @(Receive-Pb2MonitorText $state ($state.Marker + "`r`n")) "Ready"
+$snapshot = "--- kernel ---`r`n[    0.000000] Linux version 6.12.57-ti-arm64-r59`r`n--- diagnostics complete ---`r`n"
+Assert-Event @(Receive-Pb2MonitorText $state $snapshot) "Log" $snapshot
+$journalLine = "2026-12-08T09:00:00+00:00 BeagleBone systemd[1]: Started example.service.`r`n"
+Assert-Event @(Receive-Pb2MonitorText $state $journalLine) "Log" $journalLine
+Send-Pb2TerminalInput $serial $state ([string][char]3)
+$null = Receive-Pb2MonitorText $state "^C`r`ndebian@BeagleBone:~`$ "
+Send-Pb2TerminalInput $serial $state "echo console-resumed`r"
+if ($state.Phase -ne "Monitor" -or $state.Generation -ne $generation -or $serial.Writes.Count -ne 5 -or
+    $serial.Writes[3] -cne [string][char]3 -or $serial.Writes[4] -cne "echo console-resumed`r") {
+    throw "dmesg stopped Ctrl+C or the following shell command from reaching Linux."
+}
+$null = Receive-Pb2MonitorText $state "`r`nU-Boot SP"
+$null = Receive-Pb2MonitorText $state "L 2026.01`r`nStarting kernel ...`r`n"
+if ($state.Phase -ne "Login" -or $state.Generation -ne ($generation + 1)) {
+    throw "Live bootloader output did not reset the confirmed console state."
+}
+Assert-Event @(Receive-Pb2MonitorText $state "BeagleBone login: ") "User"
+
+Write-Host "PASS PB2 boot capture, login, rejection, reboot, shell proof, journal control and UTF-8 capture"

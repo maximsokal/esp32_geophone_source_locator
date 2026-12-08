@@ -29,10 +29,14 @@ function Receive-Pb2MonitorText {
     if (-not $Text) { return }
     $login = '(?m)^BeagleBone login:[ \t]*(?:\n)?\z'
     $shell = '(?m)^debian@BeagleBone:[^\n]*\$[ \t]*\z'
-    $boot = '(?m)^(U-Boot SPL\b|U-Boot 20|Starting kernel\b|\[[ \t]*[0-9.]+\][ \t]+Linux version\b)[^\n]*\n'
+    $boot = 'U-Boot SPL\b|U-Boot 20|Starting kernel\b'
+    if ($State.Phase -eq "Login") {
+        # An authenticated shell can replay this line in a dmesg snapshot.
+        $boot += '|\[[ \t]*[0-9.]+\][ \t]+Linux version\b'
+    }
     $previous = $State.Buffer.Length
     $State.Buffer += $Text.Replace("`r", "")
-    $observed = [regex]::Matches($State.Buffer, $boot) |
+    $observed = [regex]::Matches($State.Buffer, "(?m)^($boot)[^\n]*\n") |
         Where-Object { $_.Index + $_.Length -gt $previous } | Select-Object -Last 1
     if ($observed) {
         if ($State.Sensitive) {
