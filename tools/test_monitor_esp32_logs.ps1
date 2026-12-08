@@ -30,7 +30,7 @@ try {
     # Fake runner stands in for run_idf.ps1: it receives the same arguments and prints monitor-like output.
     $fakeRunner = Join-Path $root "fake_run_idf.ps1"
     $runnerBody = @'
-param([string]$Action, [string]$ProjectPath, [string]$BuildDir, [string]$Port,
+param([string]$Action, [string]$ProjectPath, [string]$BuildDir, [string]$Port, [switch]$NoReset,
       [string]$Mode = "normal", [int]$Lines = 0, [string]$StateFile = "")
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $attempt = 1
@@ -85,6 +85,7 @@ switch ($Mode) {
         exit 0
     }
     "silent" {
+        Write-Output $banner
         Start-Sleep -Seconds 2
         exit 0
     }
@@ -221,6 +222,9 @@ switch ($Mode) {
     $metadataLog = [IO.File]::ReadAllText($metadataOnly.Session.LogPath, [Text.Encoding]::UTF8)
     Assert-Check (-not $metadataOnly.Session.Running) "launcher-only capture never reports UART data"
     Assert-Check ($metadataLog -match 'without receiving UART data' -and $metadataLog -notmatch 'UART log saved:') "empty capture is not presented as a saved UART log"
+
+    $custom = New-MonitorStartInfo -RunnerPath $fakeRunner -ProjectRoot $root -Port COM3 -BuildDir 'test path/esp'
+    Assert-Check ($custom.Arguments -match '"-BuildDir" "test path/esp"' -and $custom.Arguments -match '"-NoReset"') "matching build directory and passive mode reach the runner"
 
     # 10. Invalid port is rejected before any process starts.
     $rejected = $false

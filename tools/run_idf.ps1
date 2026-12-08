@@ -8,6 +8,7 @@ param(
     [string]$BuildDir,
     [string]$Sdkconfig,
     [string]$Port,
+    [switch]$NoReset,
     [string]$Target,
     [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec")]
     [string]$Profile = "default",
@@ -369,7 +370,9 @@ try {
             if (-not $?) {
                 throw "Serial port check failed."
             }
-            Invoke-Checked $pythonPath @($idfPyPath, "-B", $build, "-p", $Port, "monitor")
+            $monitorArgs = @($idfPyPath, "-B", $build, "-p", $Port, "monitor")
+            if ($NoReset) { $monitorArgs += "--no-reset" }
+            Invoke-Checked $pythonPath $monitorArgs
         }
     }
 } finally {

@@ -680,7 +680,9 @@
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                "${workspaceFolder}/tools/monitor_esp32_logs.ps1"
+                "${workspaceFolder}/tools/monitor_esp32_logs.ps1",
+                "-BuildDir",
+                "${input:esp32MonitorBuildDir}"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -1733,6 +1735,12 @@
         }
     ],
     "inputs": [
+        {
+            "id": "esp32MonitorBuildDir",
+            "type": "promptString",
+            "description": "Build directory of the firmware currently flashed on ESP32",
+            "default": "build"
+        },
         {
             "id": "esp32FlashPort",
             "type": "promptString",

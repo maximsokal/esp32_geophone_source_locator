@@ -1,5 +1,6 @@
 [CmdletBinding()]
 param(
+    [string]$BuildDir = "build",
     [switch]$LibraryOnly
 )
 
@@ -164,13 +165,14 @@ function New-MonitorStartInfo {
         [Parameter(Mandatory = $true)][string]$RunnerPath,
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][string]$Port,
+        [string]$BuildDir = "build",
         [string[]]$RunnerArguments = @()
     )
 
     $powershellPath = Join-Path $PSHOME "powershell.exe"
     $arguments = @(
         "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $RunnerPath,
-        "-Action", "monitor", "-ProjectPath", $ProjectRoot, "-BuildDir", "build", "-Port", $Port
+        "-Action", "monitor", "-ProjectPath", $ProjectRoot, "-BuildDir", $BuildDir, "-Port", $Port, "-NoReset"
     ) + $RunnerArguments
     $quoted = foreach ($argument in $arguments) {
         '"' + ([string]$argument).Replace('"', '\"') + '"'
@@ -260,6 +262,7 @@ function Invoke-MonitorSession {
         [Parameter(Mandatory = $true)][string]$Port,
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [Parameter(Mandatory = $true)][string]$RunnerPath,
+        [string]$BuildDir = "build",
         [string]$LogDirectory,
         [string[]]$RunnerArguments = @(),
         [ValidateRange(0, 300)][double]$NoDataWarningSeconds = 5,
@@ -283,9 +286,10 @@ function Invoke-MonitorSession {
         Write-MonitorNote $log.Writer "Logging: WAITING FOR UART | File: $relativeLog" -ShowOutput:$ShowOutput
         Write-MonitorNote $log.Writer "Waiting through port errors/reconnects. Ctrl+] stops the active monitor; Ctrl+C stops while retrying." -ShowOutput:$ShowOutput
 
-        $startInfo = New-MonitorStartInfo -RunnerPath $RunnerPath -ProjectRoot $ProjectRoot -Port $selectedPort -RunnerArguments $RunnerArguments
+        $startInfo = New-MonitorStartInfo -RunnerPath $RunnerPath -ProjectRoot $ProjectRoot -Port $selectedPort -BuildDir $BuildDir -RunnerArguments $RunnerArguments
         do {
             $connectionFailed = $false
+            $accessDenied = $false
             $running = $false
             $process = [Diagnostics.Process]::new()
             $process.StartInfo = $startInfo
@@ -317,7 +321,10 @@ function Invoke-MonitorSession {
                         Write-MonitorOutputLine $log.Writer $line -ShowOutput:$ShowOutput
                         if (Test-MonitorBanner $line) { $monitorBannerSeen = $true }
                         $clean = Remove-AnsiSequences $line
-                        if (-not $hasSerialData -and (Test-MonitorConnectionFailure $clean)) { $connectionFailed = $true }
+                        if (-not $hasSerialData -and (Test-MonitorConnectionFailure $clean)) {
+                            $connectionFailed = $true
+                            if ($clean -match 'PermissionError\(13|Access is denied') { $accessDenied = $true }
+                        }
                         if ($clean -match '^(?:---\s*)?Waiting for the device to reconnect') {
                             $running = $false
                             Write-MonitorNote $log.Writer "ESP-IDF Monitor: RECONNECTING | Port: $selectedPort | Capture remains open." -ShowOutput:$ShowOutput
@@ -339,7 +346,7 @@ function Invoke-MonitorSession {
                     }
                 }
 
-                if (-not $running -and -not $noDataNoticeShown -and
+                if ($monitorBannerSeen -and -not $connectionFailed -and -not $running -and -not $noDataNoticeShown -and
                     $NoDataWarningSeconds -gt 0 -and $startedClock.Elapsed.TotalSeconds -ge $NoDataWarningSeconds) {
                     $noDataNoticeShown = $true
                     Write-MonitorNote $log.Writer "WAITING: no UART data arriving; monitor remains active." -ShowOutput:$ShowOutput
@@ -354,6 +361,9 @@ function Invoke-MonitorSession {
             $process = $null
             if ($connectionFailed) {
                 # esp-idf-monitor 1.9.0 can exit 0 after its initial serial open fails.
+                if ($accessDenied) {
+                    Write-MonitorNote $log.Writer "Port $selectedPort open denied. Close any other monitor or program using it." -ShowOutput:$ShowOutput
+                }
                 Write-MonitorNote $log.Writer "Port $selectedPort unavailable; retrying in 1 second. Capture remains open. Ctrl+C to stop." -ShowOutput:$ShowOutput
                 Start-Sleep -Seconds 1
             }
@@ -400,7 +410,7 @@ if (-not $LibraryOnly) {
             Write-Host "Monitor task canceled."
             break
         }
-        $session = Invoke-MonitorSession -Port $selectedPort -ProjectRoot $projectRoot -RunnerPath $runnerPath -ShowOutput
+        $session = Invoke-MonitorSession -Port $selectedPort -ProjectRoot $projectRoot -RunnerPath $runnerPath -BuildDir $BuildDir -ShowOutput
         if ($session.Outcome -eq "Exited") {
             Write-Host "Monitor stopped. Capture file: $($session.LogPath)"
             break
