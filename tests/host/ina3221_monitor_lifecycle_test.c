@@ -97,6 +97,7 @@ static ina3221_monitor_rail_t s_rail_at_busy;
 static device_power_state_t s_power_state_after_device_error;
 static ina3221_monitor_rail_t s_rail_after_device_error;
 static bool s_sensor_bus_owned;
+static unsigned s_limits_warning_calls;
 
 esp_err_t sensor_bus_owner_try_acquire(void)
 {
@@ -120,6 +121,10 @@ bool sensor_bus_quiet_active(void)
 void ina3221_test_log(const char *tag, const char *format, ...)
 {
     (void)tag;
+    if (format != NULL && strstr(format, "action=limits_unprogrammed") != NULL) {
+        assert(!s_sensor_bus_owned);
+        ++s_limits_warning_calls;
+    }
     if (format != NULL && strstr(format, "INA3221_PAUSED") != NULL) ++s_pause_log_calls;
     if (format != NULL && strstr(format, "INA3221_RESUMED") != NULL) {
         va_list args;
@@ -194,6 +199,7 @@ static void (*s_wait_hook)(void);
 static unsigned s_wait_hook_at;
 static unsigned s_program_limits_calls;
 static bool s_program_limits_valid;
+static esp_err_t s_program_limits_result;
 static device_power_overcurrent_t s_status_overcurrent[INA3221_POLICY_CHANNEL_COUNT];
 static bool s_status_overcurrent_latched[INA3221_POLICY_CHANNEL_COUNT];
 
@@ -202,7 +208,7 @@ esp_err_t ina3221_driver_program_limits(ina3221_driver_t *driver, const ina3221_
     assert(driver != NULL && driver->ready);
     ++s_program_limits_calls;
     s_program_limits_valid = ina3221_limits_valid(limits, 0.1f);
-    return ESP_OK;
+    return s_program_limits_result;
 }
 
 const char *ina3221_policy_channel_name(size_t channel_index)
@@ -586,6 +592,8 @@ static void reset_fakes(void)
     s_wait_hook_at = 0U;
     s_program_limits_calls = 0U;
     s_program_limits_valid = false;
+    s_program_limits_result = ESP_OK;
+    s_limits_warning_calls = 0U;
     memset(s_status_overcurrent, 0, sizeof(s_status_overcurrent));
     memset(s_status_overcurrent_latched, 0, sizeof(s_status_overcurrent_latched));
     memset(s_rails, 0, sizeof(s_rails));
@@ -1096,6 +1104,20 @@ static void test_limits_are_programmed_after_open(void)
     assert_lock_balanced();
 }
 
+static void test_limit_write_failure_keeps_sampling(void)
+{
+    reset_fakes();
+    s_program_limits_result = ESP_FAIL;
+    assert(ina3221_monitor_start() == ESP_OK);
+    s_stop_on_wait = true;
+    s_worker_entry(s_worker_argument);
+    assert(s_open_calls == 1U && s_program_limits_calls == 1U);
+    assert(s_limits_warning_calls == 1U);
+    assert(s_read_calls == 1U && s_last_power_valid);
+    assert(!s_sensor_bus_owned);
+    assert_lock_balanced();
+}
+
 static void test_ad7606_overcurrent_latches_and_is_published(void)
 {
     reset_fakes();
@@ -1529,6 +1551,7 @@ int main(int argc, char **argv)
     test_fast_sampling_request_without_running_task_stores_deadline_only();
     test_fast_sampling_wakes_worker_and_uses_fast_period();
     test_limits_are_programmed_after_open();
+    test_limit_write_failure_keeps_sampling();
     test_ad7606_overcurrent_latches_and_is_published();
     test_overcurrent_clear_reaches_the_running_worker();
     test_repeated_read_failures_do_not_request_shutdown();

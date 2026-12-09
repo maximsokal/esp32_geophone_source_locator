@@ -271,6 +271,8 @@ struct test_semaphore {
 };
 static struct test_semaphore s_lock;
 static uint64_t s_ina_mutex_wait_us;
+static bool s_nrf_waits_for_ina_open;
+static bool s_ina_config_read_back;
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return &s_lock; }
 SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void) { return &s_lock; }
@@ -305,6 +307,14 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
 {
     assert(semaphore == &s_lock && semaphore->owner == s_current && semaphore->depth > 0);
     if (--semaphore->depth == 0) semaphore->owner = NULL;
+    if (semaphore->depth == 0 && s_current == &s_ina_token &&
+        s_nrf_waits_for_ina_open && s_ina_config_read_back) {
+        /* Run nRF as soon as the INA worker releases its first initialization session. */
+        s_nrf_waits_for_ina_open = false;
+        s_current = &s_main_token;
+        assert(sensor_bus_owner_try_acquire() == ESP_OK);
+        s_current = &s_ina_token;
+    }
     return pdTRUE;
 }
 
@@ -440,6 +450,8 @@ static esp_err_t s_fault_code[128];   /* what they fail with; 0 = ESP_ERR_TIMEOU
 /* INA3221 */
 static uint16_t s_ina_config = 0x7127U;
 static uint16_t s_ina_limits[6];
+static unsigned s_ina_limit_writes;
+static unsigned s_ina_limit_readbacks;
 static uint16_t s_ina_bus_raw[3];
 static uint16_t s_ina_shunt_raw[3];
 static unsigned s_ina_measurement_register_reads;
@@ -456,13 +468,19 @@ static uint16_t ina_shunt_raw_from_amps(float amps)
 
 static uint16_t ina_register(uint8_t reg)
 {
-    if (reg == 0x00U) return s_ina_config;
+    if (reg == 0x00U) {
+        s_ina_config_read_back = true;
+        return s_ina_config;
+    }
     if (reg >= 0x01U && reg <= 0x06U) {
         ++s_ina_measurement_register_reads;
         const size_t channel = (size_t)(reg - 1U) / 2U;
         return (reg & 1U) != 0U ? s_ina_shunt_raw[channel] : s_ina_bus_raw[channel];
     }
-    if (reg >= 0x07U && reg <= 0x0CU) return s_ina_limits[reg - 0x07U];
+    if (reg >= 0x07U && reg <= 0x0CU) {
+        ++s_ina_limit_readbacks;
+        return s_ina_limits[reg - 0x07U];
+    }
     if (reg == 0x0FU) return 0U;
     if (reg == 0xFEU) return 0x5449U;
     if (reg == 0xFFU) return 0x3220U;
@@ -472,7 +490,10 @@ static uint16_t ina_register(uint8_t reg)
 static void ina_write(uint8_t reg, uint16_t value)
 {
     if (reg == 0x00U) s_ina_config = value;
-    else if (reg >= 0x07U && reg <= 0x0CU) s_ina_limits[reg - 0x07U] = value;
+    else if (reg >= 0x07U && reg <= 0x0CU) {
+        ++s_ina_limit_writes;
+        s_ina_limits[reg - 0x07U] = value;
+    }
 }
 
 /* BMP280: data sheet calibration, so the production compensation runs on real numbers. */
@@ -898,6 +919,16 @@ static void phase_normal_operation_and_calibration(void)
     nrf_topology_main_barometer_init(&s_topology);
     main_barometer_request_height_reference_capture(1U);
     assert(ina3221_monitor_start() == ESP_OK);
+
+    const uint64_t ina_wait_before = s_ina_mutex_wait_us;
+    s_nrf_waits_for_ina_open = true;
+    ina_resume();
+    assert(!s_nrf_waits_for_ina_open && s_lock.owner == &s_main_token);
+    assert(s_ina_mutex_wait_us == ina_wait_before);
+    assert(s_ina_limit_writes == 6U && s_ina_limit_readbacks == 6U);
+    assert(ina_measurements() == 0U); /* nRF now owns the bus, so sampling waits for the next poll. */
+    sensor_bus_owner_release();
+
     s_topology_enabled = true;
     s_topo_next_us = NOW_US();
     {

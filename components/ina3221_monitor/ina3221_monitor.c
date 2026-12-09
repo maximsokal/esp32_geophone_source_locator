@@ -749,9 +749,14 @@ static void ina3221_monitor_worker(
                     continue;
                 }
 
+                esp_err_t limits_err = ESP_OK;
                 esp_err_t open_err = sensor_bus_owner_try_acquire();
                 if (open_err == ESP_OK) {
                     open_err = ina3221_driver_open(&driver);
+                    if (open_err == ESP_OK) {
+                        /* CRI/WAR are unwired. A failed limit write does not disable sampling. */
+                        limits_err = ina3221_driver_program_limits(&driver, &s_limits);
+                    }
                     sensor_bus_owner_release();
                 }
 
@@ -820,11 +825,6 @@ static void ina3221_monitor_worker(
                     sizeof(classifier)
                 );
 
-                /* MAX-245: CH1 hardware alert limits (CRI/WAR are not
-                 * wired, so this is observability only); the software
-                 * reaction below does not depend on it. */
-                const esp_err_t limits_err =
-                    ina3221_driver_program_limits(&driver, &s_limits);
                 if (limits_err != ESP_OK) {
                     ESP_LOGW(
                         TAG,
