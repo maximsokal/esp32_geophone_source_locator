@@ -55,10 +55,31 @@ static void test_nonfinite_ina_measurements(void)
     puts("SIGNAL_CASE INA.INVALID_NUMBERS PASS");
 }
 
+static void test_boosted_18650_rail_does_not_report_usb(void)
+{
+    const ina3221_channel_sample_t samples[3] = {
+        channel(4.816f, 0.044f, 0.440f, true),
+        channel(4.760f, -0.039f, 0.390f, true),
+        channel(4.920f, -0.005f, 0.050f, true),
+    };
+    const ina3221_power_state_t source = ina3221_policy_classify_instant(samples);
+    assert(source == INA3221_POWER_STATE_UNKNOWN);
+
+    ina3221_power_decision_t decision;
+    ina3221_policy_make_decision(samples, source, &decision);
+    assert(!decision.usb_present && !decision.charging);
+    assert(!decision.battery_percent_valid);
+
+    ina3221_policy_make_decision(samples, INA3221_POWER_STATE_USB, &decision);
+    assert(decision.state == INA3221_POWER_STATE_UNKNOWN);
+    assert(!decision.usb_present && !decision.charging);
+}
+
 int main(void)
 {
     assert(ina_policy_baseline_main() == 0);
     test_all_ina_register_words();
     test_nonfinite_ina_measurements();
+    test_boosted_18650_rail_does_not_report_usb();
     return 0;
 }

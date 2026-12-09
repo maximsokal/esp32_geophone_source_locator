@@ -633,14 +633,15 @@ static void ina3221_monitor_log_sample(
 
     ESP_LOGI(
         TAG,
-        "state=%s source=%s INA_CH1_BATTERY=absent %.3fV %+.3fA usb=%s INA_CH2_ESP32_5V=%.3fV %+.3fA INA_CH3_AD7606_5V=%.3fV %+.3fA",
+        "state=%s source=%s INA_CH1=%.3fV %+.3fA battery_soc=unavailable usb=%s INA_CH2_ESP32_5V=%.3fV %+.3fA INA_CH3_AD7606_5V=%.3fV %+.3fA",
         ina3221_power_ux_state_name(s_ux.state),
         ina3221_policy_state_name(
             decision->state
         ),
         channels[0].bus_voltage_v,
         channels[0].current_a,
-        decision->usb_present ? "yes" : "no",
+        decision->state == INA3221_POWER_STATE_UNKNOWN ? "unknown" :
+            (decision->usb_present ? "yes" : "no"),
         channels[1].bus_voltage_v,
         channels[1].current_a,
         channels[2].bus_voltage_v,
@@ -748,10 +749,11 @@ static void ina3221_monitor_worker(
                     continue;
                 }
 
-                const esp_err_t open_err =
-                    ina3221_driver_open(
-                        &driver
-                    );
+                esp_err_t open_err = sensor_bus_owner_try_acquire();
+                if (open_err == ESP_OK) {
+                    open_err = ina3221_driver_open(&driver);
+                    sensor_bus_owner_release();
+                }
 
                 if ((open_err == SENSOR_BUS_ERR_MUTEX_BUSY || open_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) &&
                     sensor_bus_quiet_active()) goto quiet_pause;
@@ -847,11 +849,12 @@ static void ina3221_monitor_worker(
             ina3221_channel_sample_t
                 channels[INA3221_POLICY_CHANNEL_COUNT] = { 0 };
 
-            read_err =
-                ina3221_driver_read_channels(
-                    &driver,
-                    channels
-                );
+            /* Leave the current nRF session alone and retry on the next poll. */
+            read_err = sensor_bus_owner_try_acquire();
+            if (read_err == ESP_OK) {
+                read_err = ina3221_driver_read_channels(&driver, channels);
+                sensor_bus_owner_release();
+            }
 
             if ((read_err == SENSOR_BUS_ERR_MUTEX_BUSY || read_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) &&
                 sensor_bus_quiet_active()) goto quiet_pause;
@@ -977,7 +980,7 @@ bus_busy:
             ina3221_monitor_apply_overcurrent(channels);
 
             ina3221_monitor_apply_power_state(
-                stable_state,
+                decision.state,
                 &decision,
                 channels[INA3221_POLICY_BATTERY_INDEX].valid
             );

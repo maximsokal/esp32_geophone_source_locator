@@ -270,6 +270,7 @@ struct test_semaphore {
     int depth;
 };
 static struct test_semaphore s_lock;
+static uint64_t s_ina_mutex_wait_us;
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return &s_lock; }
 SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void) { return &s_lock; }
@@ -284,7 +285,9 @@ static BaseType_t lock_take(SemaphoreHandle_t semaphore, TickType_t ticks_to_wai
     }
     /* The other task holds the bus and is parked, so waiting can only time out. */
     assert(ticks_to_wait != portMAX_DELAY);
-    sensor_bus_lines_delay_us((uint32_t)((uint64_t)ticks_to_wait * 1000U / configTICK_RATE_HZ) * 1000U);
+    const uint32_t wait_us = (uint32_t)((uint64_t)ticks_to_wait * 1000000U / configTICK_RATE_HZ);
+    if (s_current == &s_ina_token) s_ina_mutex_wait_us += wait_us;
+    sensor_bus_lines_delay_us(wait_us);
     return pdFALSE;
 }
 
@@ -345,6 +348,10 @@ static bool s_power_last_valid;
 static unsigned s_power_valid_calls;
 static unsigned s_power_invalid_calls;
 static int64_t s_power_last_valid_at_us;
+static device_power_state_t s_power_state;
+static device_power_source_t s_power_source;
+static bool s_battery_percent_valid;
+static bool s_usb_present;
 
 esp_err_t device_status_set_power(float voltage_v, float current_a, bool valid)
 {
@@ -370,7 +377,7 @@ esp_err_t device_status_set_power_state(
     device_power_state_t state, bool battery_full, device_low_battery_phase_t low_battery,
     uint32_t shutdown_in_s)
 {
-    (void)state;
+    s_power_state = state;
     (void)battery_full;
     (void)low_battery;
     (void)shutdown_in_s;
@@ -404,10 +411,10 @@ esp_err_t device_status_set_power_battery(
     (void)battery_current_a;
     (void)battery_percent_estimate;
     (void)battery_present;
-    (void)battery_percent_valid;
-    (void)usb_present;
+    s_battery_percent_valid = battery_percent_valid;
+    s_usb_present = usb_present;
     (void)charging;
-    (void)source;
+    s_power_source = source;
     return ESP_OK;
 }
 
@@ -1042,6 +1049,7 @@ static void phase_owner_contention(void)
     const size_t log_mark = s_log_count;
     const unsigned ina_before = ina_measurements();
     const unsigned device_errors_before = s_power_invalid_calls;
+    const uint64_t ina_mutex_wait_before = s_ina_mutex_wait_us;
 
     assert(sensor_bus_owner_acquire() == ESP_OK);
     s_topology_enabled = false;
@@ -1050,6 +1058,7 @@ static void phase_owner_contention(void)
 
     /* The held bus stopped INA3221 reads; the cause is named and rate limited. */
     assert(ina_measurements() == ina_before);
+    assert(s_ina_mutex_wait_us == ina_mutex_wait_before);
     assert(log_count_since(log_mark, "INA3221_BUS_BUSY_SKIPPED reason=owner_busy") >= 1U);
     assert(log_count_since(log_mark, "INA3221_BUS_BUSY_SKIPPED reason=owner_busy") <= 2U);
     assert(log_count_since(log_mark, "INA3221 read failed") == 0U);
@@ -1125,11 +1134,10 @@ static void phase_quiet_lease(void)
     {
         const char *end_line = log_find_since(log_mark, "I2C_BUS_QUIET end");
         assert(end_line != NULL);
-        /* The worker never asked the bus for a transfer. The only refusals the bus counted are RAM-only calls
-         * (the periodic sensor_bus_log_diag_summary() reads the recovery status under the bus lock): a polling
-         * worker would have produced one refusal per wake-up, i.e. dozens. */
+        /* Recovery diagnostics read a RAM snapshot during the lease. The monitor
+         * must never ask for a bus transfer while the lease is active. */
         const char *skipped = strstr(end_line, "skipped=");
-        assert(skipped != NULL && atoi(skipped + 8) <= 2);
+        assert(skipped != NULL && atoi(skipped + 8) == 0);
     }
     sim_run_ms(1500U);
     s_topology_enabled = true;
@@ -1287,7 +1295,23 @@ static void phase_battery_quiet_blind_window(void)
            90, (int)((s_critical_at_us - lease_end_us) / 1000));
 }
 
-/* 9. Shutdown: the worker leaves cleanly, no deadlock, the bus is released. */
+/* A boosted rail retains load telemetry while the power source is unknown. */
+static void phase_boosted_18650_power(void)
+{
+    const unsigned measurements_before = ina_measurements();
+    s_ina_bus_raw[0] = ina_bus_raw_from_volts(4.816f);
+    s_ina_shunt_raw[0] = ina_shunt_raw_from_amps(0.440f);
+
+    sim_run_ms(1500U);
+    assert(ina_measurements() > measurements_before);
+    assert(s_power_state == DEVICE_POWER_STATE_UNKNOWN);
+    assert(s_power_source == DEVICE_POWER_SOURCE_UNKNOWN);
+    assert(!s_usb_present && !s_battery_percent_valid);
+    const ina3221_monitor_rail_t sample = rail(INA3221_MONITOR_RAIL_BATTERY);
+    assert(sample.valid && sample.bus_voltage_v > 4.79f && sample.current_a > 0.42f);
+}
+
+/* Shutdown: the worker leaves cleanly and releases the bus. */
 static void phase_shutdown(void)
 {
     s_topology_enabled = false;
@@ -1313,6 +1337,7 @@ int main(void)
     phase_recalibration();
     phase_thirty_minutes();
     phase_battery_quiet_blind_window();
+    phase_boosted_18650_power();
     phase_shutdown();
     free(s_logs);
     printf("E2E baro+INA3221+bus: PASS (bmp_data_reads=%u duplicate_reads=%u ina_measurements=%u)\n",

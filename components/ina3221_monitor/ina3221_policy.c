@@ -252,6 +252,11 @@ ina3221_power_state_t ina3221_policy_classify_instant(
             &channels[0]
         );
 
+    if (battery_voltage_v > INA3221_BATTERY_MAX_PRESENT_V) {
+        /* A boosted CH1 and the ESP32 rail can both be live on battery. */
+        return INA3221_POWER_STATE_UNKNOWN;
+    }
+
     const bool battery_present =
         ina3221_policy_battery_present(
             battery_voltage_v
@@ -401,6 +406,12 @@ void ina3221_policy_make_decision(
         ina3221_policy_battery_source_voltage(
             &channels[0]
         );
+
+    if (battery_voltage_v > INA3221_BATTERY_MAX_PRESENT_V) {
+        /* Drop a cached USB or battery indication as soon as CH1 is out of range. */
+        decision->state = INA3221_POWER_STATE_UNKNOWN;
+        return;
+    }
 
     decision->battery_present =
         ina3221_policy_battery_present(

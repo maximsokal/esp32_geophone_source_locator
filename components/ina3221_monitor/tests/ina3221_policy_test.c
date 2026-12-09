@@ -234,10 +234,7 @@ static void test_power_state_policy(void)
         INA3221_POWER_STATE_USB_CHARGING
     );
 
-    /*
-     * Current bench condition: no 18650 installed, CH0 sits near 5 V from
-     * USB-side circuitry, while the ESP32 5 V rail is present.
-     */
+    /* Both rails can sit near 5 V on USB or on the 18650 boost output. */
     channels[0] =
         channel(
             5.00f,
@@ -250,8 +247,11 @@ static void test_power_state_policy(void)
         ina3221_policy_classify_instant(
             channels
         ) ==
-        INA3221_POWER_STATE_USB
+        INA3221_POWER_STATE_UNKNOWN
     );
+
+    channels[0] = channel(0.0f, 0.0f, 0.0f, true);
+    assert(ina3221_policy_classify_instant(channels) == INA3221_POWER_STATE_USB);
 
     channels[0].valid =
         false;
@@ -347,14 +347,7 @@ static void test_decision_fields(void)
         0.0001f
     );
 
-    channels[0] =
-        channel(
-            5.00f,
-            0.00f,
-            0.00f,
-            true
-        );
-
+    channels[0] = channel(0.0f, 0.0f, 0.0f, true);
     ina3221_policy_make_decision(
         channels,
         INA3221_POWER_STATE_USB,

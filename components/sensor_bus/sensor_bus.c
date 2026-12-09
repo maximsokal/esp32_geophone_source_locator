@@ -91,7 +91,8 @@ static struct {
  */
 static SemaphoreHandle_t s_lock = NULL;
 
-/* MAX-243: guarded by s_lock. */
+/* Written under both s_lock and s_owner_stats_lock. Diagnostic snapshots need
+ * only s_owner_stats_lock and do not wait for a bus transfer. */
 static sensor_bus_recovery_status_t s_recovery;
 /* A failed controller reset fences every later transfer until reset succeeds. */
 static bool s_controller_reset_required;
@@ -948,10 +949,8 @@ esp_err_t sensor_bus_get_owner_stats(sensor_bus_owner_stats_t *stats)
 /* Caller holds s_lock. */
 static void sensor_bus_record_recovery(i2c_line_result_t result, int64_t now_us)
 {
-    ++s_recovery.attempts;
     portENTER_CRITICAL(&s_owner_stats_lock);
-    s_owner_stats.recover_attempts = s_recovery.attempts;
-    portEXIT_CRITICAL(&s_owner_stats_lock);
+    s_owner_stats.recover_attempts = ++s_recovery.attempts;
     s_recovery.last_result = result;
     s_recovery.last_attempt_us = now_us;
     if (result == I2C_LINES_RECOVERED) {
@@ -963,6 +962,7 @@ static void sensor_bus_record_recovery(i2c_line_result_t result, int64_t now_us)
     } else {
         s_recovery.consecutive_failures = 0U;
     }
+    portEXIT_CRITICAL(&s_owner_stats_lock);
 }
 
 /* Caller holds s_lock and no I2C driver owns the pins. The levels are sampled
@@ -1848,12 +1848,9 @@ esp_err_t sensor_bus_get_recovery_status(sensor_bus_recovery_status_t *status)
     if (status == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    const esp_err_t lock_err = sensor_bus_lock();
-    if (lock_err != ESP_OK) {
-        return lock_err;
-    }
-    memcpy(status, &s_recovery, sizeof(*status));
-    sensor_bus_unlock();
+    portENTER_CRITICAL(&s_owner_stats_lock);
+    *status = s_recovery;
+    portEXIT_CRITICAL(&s_owner_stats_lock);
     return ESP_OK;
 }
 

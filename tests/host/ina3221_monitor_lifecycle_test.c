@@ -96,6 +96,20 @@ static device_power_state_t s_power_state_at_busy;
 static ina3221_monitor_rail_t s_rail_at_busy;
 static device_power_state_t s_power_state_after_device_error;
 static ina3221_monitor_rail_t s_rail_after_device_error;
+static bool s_sensor_bus_owned;
+
+esp_err_t sensor_bus_owner_try_acquire(void)
+{
+    assert(!s_sensor_bus_owned);
+    s_sensor_bus_owned = true;
+    return ESP_OK;
+}
+
+void sensor_bus_owner_release(void)
+{
+    assert(s_sensor_bus_owned);
+    s_sensor_bus_owned = false;
+}
 
 bool sensor_bus_quiet_active(void)
 {
