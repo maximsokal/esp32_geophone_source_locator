@@ -207,7 +207,7 @@ if(PB2_BUILD_TESTS)
         "${PB2_ESP_COMPONENTS}/seismic_acquisition/include"
         "${PB2_ESP_COMPONENTS}/seismic_buffer/include"
     )
-    target_compile_definitions(pb2_usb_storage_e2e_tests PRIVATE ESP_PLATFORM=1)
+    target_compile_definitions(pb2_usb_storage_e2e_tests PRIVATE ESP_PLATFORM=1 PB2_USB_TEST_CAPTURE_LOGS=1)
     target_link_libraries(pb2_usb_storage_e2e_tests PRIVATE pb2_core)
     add_test(NAME pb2_usb_storage_e2e_tests COMMAND pb2_usb_storage_e2e_tests)
     set_tests_properties(pb2_usb_storage_e2e_tests PROPERTIES TIMEOUT 15)

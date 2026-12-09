@@ -13,6 +13,7 @@ namespace pb2::acquisition {
 struct PruDrainStats {
     std::uint64_t blocks_read = 0;
     std::uint64_t frames_read = 0;
+    std::uint64_t total_frames = 0;
     std::uint64_t gap_blocks = 0;
     std::uint64_t jitter_warn_blocks = 0;
     std::uint64_t overrun_count = 0;

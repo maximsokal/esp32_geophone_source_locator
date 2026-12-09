@@ -60,11 +60,12 @@ public:
     BoundedRecorderWorker(pb2::storage::GeoseisV2Writer& writer,
                           std::size_t capacity_frames,
                           std::uint32_t stall_inject_ms,
-                          std::atomic<std::uint64_t>* committed)
+                          std::atomic<std::uint64_t>* committed,
+                          std::atomic<std::uint64_t>* record_bytes)
         : writer_(writer),
           ring_(capacity_frames > 0U ? capacity_frames : 262144U),
           capacity_(ring_.size()),
-          stall_inject_ms_(stall_inject_ms), committed_(committed) {}
+          stall_inject_ms_(stall_inject_ms), committed_(committed), record_bytes_(record_bytes) {}
 
     ~BoundedRecorderWorker() {
         stop_and_join();
@@ -155,6 +156,7 @@ private:
                 break;
             }
             if (committed_) committed_->store(writer_.frames_committed(), std::memory_order_release);
+            if (record_bytes_) record_bytes_->store(writer_.bytes_written(), std::memory_order_relaxed);
         }
     }
 
@@ -166,6 +168,7 @@ private:
     std::size_t count_ = 0U;
     std::uint32_t stall_inject_ms_ = 0U;
     std::atomic<std::uint64_t>* committed_ = nullptr;
+    std::atomic<std::uint64_t>* record_bytes_ = nullptr;
     bool gap_next_ = false;
     bool stop_ = false;
     bool failed_ = false;
@@ -590,14 +593,17 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         wcfg.min_free_bytes = cfg_.record_reserve_bytes;
         wcfg.durable_recording = cfg_.durable_recording;
         if (!writer.open(wcfg)) {
+            report.writer_error = true;
             report.error_message = "Failed to open GeoseisV2Writer at " + cfg_.record_base_path;
             shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
         report.recorded_file_path = writer.current_path();
+        if (cfg_.record_bytes) cfg_.record_bytes->store(writer.bytes_written(), std::memory_order_relaxed);
         recorder = std::make_unique<BoundedRecorderWorker>(
-            writer, cfg_.max_writer_queue_frames, cfg_.writer_stall_inject_ms, cfg_.committed_frames);
+            writer, cfg_.max_writer_queue_frames, cfg_.writer_stall_inject_ms,
+            cfg_.committed_frames, cfg_.record_bytes);
         recorder->start();
     }
 
@@ -641,6 +647,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         if (recorder) {
             std::uint64_t q_drop = 0U;
             if (!recorder->enqueue(frames.data(), frames.size(), report.frames_queued, q_drop)) {
+                report.writer_error = true;
                 report.error_message = "GeoseisV2Writer write_frames failed";
                 return false;
             }
@@ -716,12 +723,14 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         }
+        if (shm.get()->magic == PB2_PRU_RING_MAGIC) report.pru_abi = shm.get()->version;
         if (!consumer.is_valid()) {
             report.error_message = "Invalid PRU shared memory header (magic/version/channels)";
             shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
             report.shutdown_state = shutdown_fsm.state();
             return report;
         }
+        report.pru_state = consumer.state();
 
         if (shm.get()->session_epoch != 0U && shm.get()->session_epoch != active_session_epoch_) {
             active_session_epoch_ = shm.get()->session_epoch;
@@ -750,16 +759,42 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                                             active_session_epoch_,
                                             cfg_.pru_cmd_timeout_ms,
                                             validated_pru_clock_hz)) {
+                report.pru_state = consumer.state();
+                report.pru_error_flags = consumer.hw_error_flags();
                 report.error_message = "PRU lifecycle CONFIGURE->ARM->START failed";
                 shutdown_fsm.on_event(pb2::power::ShutdownEvent::TimeoutOrError);
                 report.shutdown_state = shutdown_fsm.state();
                 return report;
             }
         }
-        const auto first_block_deadline = std::chrono::steady_clock::now() +
+        const auto update_pru_report = [&] {
+            const auto stats = consumer.snapshot_stats();
+            report.pru_abi = shm.get()->version;
+            report.pru_state = consumer.state();
+            report.pru_rate_hz = shm.get()->sample_rate_hz;
+            report.pru_total_frames = stats.total_frames;
+            report.pru_error_flags = stats.hw_error_flags;
+            report.pru_missed_deadlines = stats.missed_deadlines;
+            report.pru_adc_dropped = stats.adc_read_errors;
+            report.pru_ring_overflow_dropped = stats.overrun_count;
+            report.dropped_frames = report.writer_queue_dropped + stats.overrun_count + stats.adc_read_errors;
+            report.gap_blocks = stats.gap_blocks;
+            report.pru_scheduled_samples = stats.total_frames + stats.missed_deadlines +
+                                           stats.adc_read_errors + stats.overrun_count;
+        };
+        auto next_progress = std::chrono::steady_clock::now();
+        const auto first_block_deadline = next_progress +
                                           std::chrono::milliseconds(cfg_.pru_cmd_timeout_ms);
         while (!stop_requested.load(std::memory_order_acquire) &&
                !remote_stop.load(std::memory_order_acquire)) {
+            if (cfg_.capture_progress) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= next_progress) {
+                    next_progress = now + std::chrono::seconds(1);
+                    update_pru_report();
+                    cfg_.capture_progress(report);
+                }
+            }
             batch.clear();
             const std::size_t got = consumer.drain(16U, batch);
             if (got > 0U) {
@@ -800,15 +835,8 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
         }
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::AcquisitionStopped);
 
-        const auto pstats = consumer.snapshot_stats();
-        report.pru_scheduled_samples =
-            shm.get()->total_frames + pstats.missed_deadlines + pstats.adc_read_errors + pstats.overrun_count;
-        report.pru_missed_deadlines = pstats.missed_deadlines;
-        report.pru_adc_dropped = pstats.adc_read_errors;
-        report.pru_ring_overflow_dropped = pstats.overrun_count;
-        report.dropped_frames = report.writer_queue_dropped + pstats.overrun_count + pstats.adc_read_errors;
-        report.gap_blocks = pstats.gap_blocks;
-        if (pstats.overrun_count > 0U || pstats.adc_read_errors > 0U || pstats.missed_deadlines > 0U) {
+        update_pru_report();
+        if (report.dropped_frames > 0U || report.pru_missed_deadlines > 0U) {
             report.degraded = true;
         }
     }
@@ -829,13 +857,16 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
 
     if (recorder) {
         recorder->stop_and_join();
-        if (recorder->failed() && report.error_message.empty()) {
-            report.error_message = "GeoseisV2Writer write_frames failed";
+        if (recorder->failed()) {
+            report.writer_error = true;
+            if (report.error_message.empty()) report.error_message = "GeoseisV2Writer write_frames failed";
         }
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::StorageFlushed);
-        if (!writer.flush() && report.error_message.empty()) {
-            report.error_message = "GeoseisV2Writer flush/fsync failed";
+        if (!writer.flush()) {
+            report.writer_error = true;
+            if (report.error_message.empty()) report.error_message = "GeoseisV2Writer flush/fsync failed";
         }
+        if (cfg_.record_bytes) cfg_.record_bytes->store(writer.bytes_written(), std::memory_order_relaxed);
         report.frames_written = writer.frames_written();
         report.source_gap_samples = writer.gap_samples();
         writer.close();

@@ -68,6 +68,8 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
 uint32_t pb2_uart_bridge_rpc_generation(void);
 void pb2_uart_bridge_service_rpc(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);
+/* Single consumer in the PB2 policy task, separate from USB polling. */
+void pb2_uart_bridge_log_diagnostics(void);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
 void pb2_uart_bridge_clear_reconnect_flag(void);
 void pb2_uart_bridge_clear_reconnect_hello_flag(void);

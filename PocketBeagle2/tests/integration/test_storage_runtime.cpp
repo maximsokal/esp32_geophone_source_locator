@@ -12,6 +12,7 @@
 #include <fstream>
 #include <poll.h>
 #include <pty.h>
+#include <string_view>
 #include <sys/wait.h>
 #include <sys/prctl.h>
 #include <thread>
@@ -117,13 +118,20 @@ struct Peer {
     }
     ~Peer() { ::close(master); }
 
-    void hello() {
+    void hello(bool diagnostics = false) {
+        std::uint8_t data[8]{};
+        std::uint16_t size = 0;
+        if (diagnostics) {
+            const pb2_hello_payload_t hello{1U, 1U, PB2_PROTO_MAX_PAYLOAD, PB2_FEATURE_STORAGE_DIAGNOSTICS};
+            CHECK(pb2_encode_hello(&hello, data, sizeof(data), &size) == PB2_PROTO_OK);
+        }
         // A fresh PTY initially has no slave until the daemon opens the symlink.
         for (unsigned attempt = 0; attempt < 100U; ++attempt) {
-            CHECK(wire.enqueue_frame(header(PB2_MSG_HELLO, 0U), nullptr));
+            CHECK(wire.enqueue_frame(header(PB2_MSG_HELLO, size), data));
             bool ack = false;
             for (unsigned j = 0; j < 3; ++j) {
-                (void)wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t*) {
+                (void)wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t* payload) {
+                    collect_diagnostics(h, payload);
                     if (h.msg_type == PB2_MSG_CAPABILITIES) ack = true;
                 });
             }
@@ -131,6 +139,25 @@ struct Peer {
             std::this_thread::sleep_for(10ms);
         }
         CHECK(false);
+    }
+
+    std::string diagnostics(std::string_view event) {
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        do {
+            for (const auto& report : diagnostic_messages) {
+                if (report.compare(0, event.size(), event) == 0) return report;
+            }
+            (void)wire.poll_once(10, [&](const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
+                collect_diagnostics(hdr, payload);
+            });
+        } while (std::chrono::steady_clock::now() < deadline);
+        return {};
+    }
+
+    void collect_diagnostics(const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
+        if (hdr.msg_type == PB2_MSG_STORAGE_STATUS && hdr.flags == PB2_STORAGE_DIAGNOSTICS_V1) {
+            diagnostic_messages.emplace_back(reinterpret_cast<const char*>(payload), hdr.payload_len);
+        }
     }
 
     std::vector<std::uint8_t> rpc(std::uint8_t type, const std::vector<std::uint8_t>& data,
@@ -145,6 +172,7 @@ struct Peer {
         std::vector<std::uint8_t> reply;
         for (unsigned attempt = 0; reply.empty() && attempt < 400U; ++attempt) {
             CHECK(wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t* payload) {
+                collect_diagnostics(h, payload);
                 if (h.msg_type == reply_type &&
                     pb2_storage_reply_matches(h.msg_type, payload, h.payload_len, hdr.sequence)) {
                     reply.assign(payload, payload + h.payload_len);
@@ -178,6 +206,7 @@ struct Peer {
         return {PB2_PROTO_VERSION, type, 0U, sequence++, boot, boot, length};
     }
     pb2::transport::UartTransport wire;
+    std::vector<std::string> diagnostic_messages;
     int master = -1;
     std::uint32_t boot;
     std::uint32_t sequence = 1U;
@@ -345,6 +374,7 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
                 if (cmd == PB2_PRU_CMD_ARM) {
                     state = PB2_PRU_STATE_ARMED;
                     published = false;
+                    __atomic_store_n(&shm->total_frames, 0U, __ATOMIC_RELAXED);
                     __atomic_store_n(&shm->read_block_idx, 0U, __ATOMIC_RELAXED);
                     __atomic_store_n(&shm->write_block_idx, 0U, __ATOMIC_RELAXED);
                 }
@@ -365,6 +395,7 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
                 auto& block = shm->blocks[0];
                 block.frame_count = PB2_PRU_BLOCK_FRAMES;
                 block.channels[0][0] = 42;
+                __atomic_store_n(&shm->total_frames, PB2_PRU_BLOCK_FRAMES, __ATOMIC_RELAXED);
                 __atomic_store_n(&shm->write_block_idx, 1U, __ATOMIC_RELEASE);
                 published = true;
             }
@@ -372,7 +403,7 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
         }
     });
     Peer peer(cfg.uart_device, 72U);
-    peer.hello();
+    peer.hello(true);
     const auto wait_for_starts = [&](unsigned wanted) {
         for (unsigned attempt = 0; starts.load() < wanted && attempt < 300U; ++attempt) {
             std::this_thread::sleep_for(2ms);
@@ -392,6 +423,9 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
     CHECK(record_frames(active, PB2_RECORD_ACTIVE) == PB2_PRU_BLOCK_FRAMES);
     CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED) ==
           PB2_PRU_BLOCK_FRAMES);
+    const auto final = peer.diagnostics("STOP ");
+    CHECK(final.find("pru=5 abi=" + std::to_string(PB2_PRU_RING_VERSION) + " ") != std::string::npos);
+    CHECK(final.find(" adc_frames=" + std::to_string(PB2_PRU_BLOCK_FRAMES) + " ") != std::string::npos);
 
     allow_block.store(false);
     CHECK(record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionB, true)), PB2_RECORD_INTERRUPTED) == 0U);
@@ -481,24 +515,33 @@ int main(int argc, char* argv[]) {
     std::uint64_t started_frames = 0;
     {
         Peer peer(device, 11U);
-        peer.hello();
+        peer.hello(true);
+        const auto diagnostic = peer.diagnostics("SUMMARY ");
+        CHECK(diagnostic.find("pru=unavailable") != std::string::npos);
+        CHECK(diagnostic.find("pb2_crc=") != std::string::npos);
+        CHECK(diagnostic.find("ram_kib=") != std::string::npos);
         const auto idle = peer.rpc(PB2_MSG_RECORD_QUERY, {});
         CHECK(record_frames(idle, PB2_RECORD_IDLE) == 0U);
         CHECK(pb2_storage_get_u32(idle.data() + 12) == cfg.sample_rate_hz);
         peer.send_without_waiting_for_reply(PB2_MSG_START_ACQUISITION, path_request(kSessionA, true));
         started_frames = record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionA, true)), PB2_RECORD_ACTIVE);
+        CHECK(peer.diagnostics("START ").find(" record=1 ") != std::string::npos);
         CHECK(::unlink(device.c_str()) == 0);
     }
     std::this_thread::sleep_for(300ms);
     std::uint64_t committed_at_power_loss = 0;
     {
         Peer peer(device, 12U);
-        peer.hello();
+        peer.hello(true);
         CHECK(record_frames(peer.rpc(PB2_MSG_RECORD_QUERY, {}), PB2_RECORD_ACTIVE) > started_frames);
         peer.send_without_waiting_for_reply(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA));
         const auto finished = peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA));
         const auto frames = record_frames(finished, PB2_RECORD_COMPLETED);
         CHECK(frames > started_frames);
+        const auto summary = peer.diagnostics("STOP ");
+        CHECK(summary.find(" written=" + std::to_string(frames) + " ") != std::string::npos);
+        CHECK(summary.find(" file_bytes=" + std::to_string(fs::file_size(samples_path(root, kSessionA))) + " ") !=
+              std::string::npos);
         CHECK(pb2::storage::recover_geoseis_v2_file(samples_path(root, kSessionA), false).valid_frames == frames);
         CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED) == frames);
         CHECK(record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionA, true)), PB2_RECORD_COMPLETED) == frames);

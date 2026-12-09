@@ -36,6 +36,7 @@
 #endif
 #endif
 
+#include <inttypes.h>
 #include <math.h>
 #include <string.h>
 #include <time.h>
@@ -125,6 +126,22 @@ static bool s_shutdown_submitted;
 static _Atomic uint32_t s_rpc_generation = 1;
 static atomic_bool s_rpc_reset_peer;
 static bool s_usb_connected;
+static uint64_t s_next_diagnostic_ms;
+static uint64_t s_prior_crc_errors;
+static uint64_t s_preview_gap_blocks;
+static _Atomic uint32_t s_rpc_timeouts;
+static portMUX_TYPE s_diagnostic_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t s_diagnostic_status[PB2_PROTO_MAX_PAYLOAD];
+static uint16_t s_diagnostic_len;
+typedef struct {
+    pb2_uart_bridge_stats_t bridge;
+    bool usb_connected;
+    uint64_t crc_errors;
+    uint64_t preview_gap_blocks;
+    uint32_t rpc_timeouts;
+    bool pending;
+} pb2_link_diagnostic_t;
+static pb2_link_diagnostic_t s_link_diagnostic;
 static uint32_t s_file_replay_epoch;
 static uint32_t s_file_receipt_epoch;
 #define PB2_FILE_REPLY_RETRY_MS 250U
@@ -373,7 +390,10 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
     pb2_rpc_t *rpc = &s_rpc[request_type == PB2_MSG_FILE_REQUEST ? RPC_FILE : RPC_RECORD];
     const TickType_t start = xTaskGetTickCount();
     const TickType_t wait = pdMS_TO_TICKS(timeout_ms);
-    if (xSemaphoreTake(rpc->caller, wait) != pdTRUE) return ESP_ERR_TIMEOUT;
+    if (xSemaphoreTake(rpc->caller, wait) != pdTRUE) {
+        atomic_fetch_add(&s_rpc_timeouts, 1U);
+        return ESP_ERR_TIMEOUT;
+    }
     (void)xSemaphoreTake(rpc->done, 0);
     xSemaphoreTake(s_rpc_state_lock, portMAX_DELAY);
     if (generation != atomic_load(&s_rpc_generation)) {
@@ -425,6 +445,7 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
     rpc->pending = false;
     xSemaphoreGive(s_rpc_state_lock);
     xSemaphoreGive(rpc->caller);
+    if (result == ESP_ERR_TIMEOUT) atomic_fetch_add(&s_rpc_timeouts, 1U);
     return result;
 }
 
@@ -454,6 +475,9 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
         pb2_decode_preview_block(payload, hdr->payload_len, &blk) == PB2_PROTO_OK) {
         ++s_stats.preview_blocks_rx;
         s_stats.preview_frames_rx += blk.frame_count;
+#if CONFIG_PB2_REMOTE_STORAGE
+        if (blk.block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ++s_preview_gap_blocks;
+#endif
         const uint32_t dec = (blk.decimation_factor > 0U) ? blk.decimation_factor : 1U;
         const uint32_t eff_rate_hz = (blk.source_sample_rate_hz >= dec && (blk.source_sample_rate_hz / dec) > 0U)
             ? (blk.source_sample_rate_hz / dec)
@@ -509,6 +533,21 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         return;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (hdr->msg_type == PB2_MSG_STORAGE_STATUS) {
+        if (!payload || hdr->flags != PB2_STORAGE_DIAGNOSTICS_V1 || hdr->payload_len == 0U ||
+            !s_stats.peer_connected || hdr->boot_epoch != s_stats.peer_boot_epoch) return;
+        for (uint16_t i = 0; i < hdr->payload_len; ++i) {
+            if (payload[i] < 0x20U || payload[i] > 0x7eU) return;
+        }
+        portENTER_CRITICAL(&s_diagnostic_mux);
+        memcpy(s_diagnostic_status, payload, hdr->payload_len);
+        s_diagnostic_len = hdr->payload_len;
+        portEXIT_CRITICAL(&s_diagnostic_mux);
+        return;
+    }
+#endif
+
     s_last_rx_ms = s_now_ms;
     if (hdr->boot_epoch != 0U) {
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
@@ -544,6 +583,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             hdr->session_epoch == s_shutdown_session_epoch &&
             payload && hdr->payload_len == 4U && pb2_storage_get_u32(payload) == s_shutdown_req_seq) {
             s_shutdown_waiting = false;
+            ESP_LOGI(TAG, "PB2_SHUTDOWN SAFE, Linux acknowledged read-only storage");
             pb2_uart_bridge_notify_linux_halted(true);
         }
         return;
@@ -640,6 +680,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 #if CONFIG_PB2_REMOTE_STORAGE
             if (!s_shutdown_waiting || hdr->boot_epoch != s_shutdown_peer_epoch || !payload ||
                 hdr->payload_len != 4U || pb2_storage_get_u32(payload) != s_shutdown_req_seq) break;
+            if (!s_stats.pb2_shutdown_ready) ESP_LOGI(TAG, "PB2_SHUTDOWN READY, awaiting Linux SAFE");
 #else
             s_shutdown_waiting = false;
 #endif
@@ -748,6 +789,14 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_shutdown_waiting = false;
 #if CONFIG_PB2_REMOTE_STORAGE
     s_shutdown_submitted = false;
+    s_next_diagnostic_ms = 0U;
+    s_prior_crc_errors = 0U;
+    s_preview_gap_blocks = 0U;
+    atomic_store(&s_rpc_timeouts, 0U);
+    portENTER_CRITICAL(&s_diagnostic_mux);
+    s_diagnostic_len = 0U;
+    s_link_diagnostic.pending = false;
+    portEXIT_CRITICAL(&s_diagnostic_mux);
 #endif
     s_initialized = true;
 #if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
@@ -845,6 +894,19 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
         ++s_stats.heartbeat_timeouts;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (s_initialized && now_ms >= s_next_diagnostic_ms) {
+        s_next_diagnostic_ms = now_ms + 5000U;
+        portENTER_CRITICAL(&s_diagnostic_mux);
+        s_link_diagnostic = (pb2_link_diagnostic_t){
+            .bridge = s_stats, .usb_connected = s_usb_connected,
+            .crc_errors = s_prior_crc_errors + s_rx_dec.crc_errors,
+            .preview_gap_blocks = s_preview_gap_blocks, .rpc_timeouts = atomic_load(&s_rpc_timeouts), .pending = true,
+        };
+        portEXIT_CRITICAL(&s_diagnostic_mux);
+    }
+#endif
+
     if (s_initialized && s_pending_geom_active &&
         now_ms >= s_pending_geom_sent_ms &&
         (now_ms - s_pending_geom_sent_ms) >= PB2_GEOM_ACK_TIMEOUT_MS) {
@@ -869,6 +931,29 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
     }
 }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+void pb2_uart_bridge_log_diagnostics(void) {
+    static uint8_t status[PB2_PROTO_MAX_PAYLOAD];
+    portENTER_CRITICAL(&s_diagnostic_mux);
+    const uint16_t length = s_diagnostic_len;
+    if (length != 0U) memcpy(status, s_diagnostic_status, length);
+    s_diagnostic_len = 0U;
+    const pb2_link_diagnostic_t link = s_link_diagnostic;
+    s_link_diagnostic.pending = false;
+    portEXIT_CRITICAL(&s_diagnostic_mux);
+
+    if (length != 0U) ESP_LOGI(TAG, "PB2_STATUS %.*s", (int)length, (const char*)status);
+    if (link.pending) {
+        ESP_LOGI(TAG, "PB2_LINK usb=%d peer=%d esp_crc=%" PRIu64 " esp_tx_drop=%" PRIu64
+                 " heartbeat_timeout=%" PRIu64 " rpc_timeout=%" PRIu32 " geom_timeout=%" PRIu64
+                 " preview_rx=%" PRIu64 " preview_gap_blocks=%" PRIu64 " preview_buffer_errors=%" PRIu64,
+                 link.usb_connected, link.bridge.peer_connected, link.crc_errors, link.bridge.tx_drops,
+                 link.bridge.heartbeat_timeouts, link.rpc_timeouts, link.bridge.geometry_ack_timeouts,
+                 link.bridge.preview_frames_rx, link.preview_gap_blocks, link.bridge.buffer_rx_errors);
+    }
+}
+#endif
+
 void pb2_uart_bridge_clear_reconnect_flag(void) {
     s_stats.reconnect_pending_geometry = false;
 }
@@ -884,6 +969,9 @@ esp_err_t pb2_uart_bridge_send_hello(void) {
         .hw_rev = 1U,
         .proto_max_payload = PB2_PROTO_MAX_PAYLOAD,
         .features_mask = 0x0FU
+#if CONFIG_PB2_REMOTE_STORAGE
+                         | PB2_FEATURE_STORAGE_DIAGNOSTICS
+#endif
     };
     uint8_t buf[32];
     uint16_t len = 0U;
@@ -1175,6 +1263,7 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
     if (s_usb_connected && !connected) {
         /* Preserve an in-flight retry and its handles while the same Linux
          * service owns the session. A peer reboot or final timeout retires it. */
+        s_prior_crc_errors += s_rx_dec.crc_errors;
         pb2_stream_decoder_init(&s_rx_dec);
         pb2_uart_bridge_on_disconnect();
     }

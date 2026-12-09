@@ -12,6 +12,10 @@ enum {
     PB2_MSG_SHUTDOWN_SAFE = 0x32,
 };
 
+/* ESP32 HELLO opt-in for printable STORAGE_STATUS summaries, version in flags. */
+#define PB2_FEATURE_STORAGE_DIAGNOSTICS 0x10U
+#define PB2_STORAGE_DIAGNOSTICS_V1 1U
+
 enum {
     PB2_FS_HEADER_BYTES = 20,
     PB2_FS_DATA_BYTES = PB2_PROTO_MAX_PAYLOAD - PB2_FS_HEADER_BYTES,

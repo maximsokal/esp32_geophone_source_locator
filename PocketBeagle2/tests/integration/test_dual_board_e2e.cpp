@@ -91,7 +91,6 @@ void verify_active_localization_write(const std::filesystem::path& root, const p
     std::filesystem::create_directories(dir);
     { std::ofstream samples(dir / "samples.bin"); samples << "active"; }
     const auto name = std::string("localization_run_individual_") + adapted.method_name + "_1350.json";
-    { std::ofstream original(dir / name); original << "{}"; }
 
     // Exercise production Linux file policy while the virtual PRU pipeline is
     // still running; this reservation models recorder ownership of the files.
@@ -132,6 +131,9 @@ void verify_active_localization_write(const std::filesystem::path& root, const p
     const std::string temp = final + ".tmp" + '\0';
     exchange(PB2_FS_UNLINK, PB2_FS_BUSY, wire_session + "/samples.bin" + '\0');
     exchange(PB2_FS_UNLINK, PB2_FS_NOENT, temp);
+    exchange(PB2_FS_OPEN, PB2_FS_BUSY, temp, 0,
+             PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_TRUNC);
+    fs.start_live_localization();
     const auto opened = exchange(PB2_FS_OPEN, PB2_FS_OK, temp, 0,
                                  PB2_FS_OPEN_WRITE | PB2_FS_OPEN_CREATE | PB2_FS_OPEN_TRUNC);
     const auto handle = pb2_storage_get_u32(opened.data() + 8);

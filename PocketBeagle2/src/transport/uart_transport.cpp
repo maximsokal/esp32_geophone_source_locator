@@ -201,6 +201,7 @@ bool UartTransport::poll_once(int timeout_ms, const FrameCallback& on_frame) {
                     const FrameCallback* cb;
                 } bridge{this, &on_frame};
 
+                const auto crc_before = decoder_.crc_errors;
                 pb2_stream_decoder_feed(
                     &decoder_,
                     buf,
@@ -211,7 +212,7 @@ bool UartTransport::poll_once(int timeout_ms, const FrameCallback& on_frame) {
                     },
                     &bridge
                 );
-                stats_.crc_errors = decoder_.crc_errors;
+                stats_.crc_errors += decoder_.crc_errors - crc_before;
                 stats_.cobs_errors = decoder_.cobs_errors;
                 stats_.header_errors = decoder_.header_errors;
                 stats_.oversized_errors = decoder_.oversized_errors;

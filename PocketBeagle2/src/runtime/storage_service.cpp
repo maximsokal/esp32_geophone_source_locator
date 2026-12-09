@@ -1,4 +1,5 @@
 #include "pb2/runtime/pipeline.hpp"
+#include "pb2/diagnostics/runtime_info.hpp"
 #include "pb2/storage/file_service.hpp"
 #include "pb2_storage_wire.h"
 
@@ -12,6 +13,7 @@
 #include <iostream>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <string_view>
 #include <spawn.h>
 #include <sys/file.h>
@@ -52,8 +54,10 @@ struct Record {
     std::uint32_t dropped = 0;
     std::uint64_t recording_ms = 0;
     std::uint64_t gap_samples = 0;
+    std::uint64_t file_bytes = 0;  // Runtime only. Recovered records may lack this value.
     bool recovered = false;
     bool pru_stop_failed = false;
+    bool writer_error = false;
 };
 
 struct RecordLookup {
@@ -291,6 +295,7 @@ bool recover_samples(const std::string& dir, Record& record) {
     if (fd.fd < 0 || ::fsync(fd.fd) != 0) return false;
     record.frames = result.valid_frames;
     record.gap_samples = result.gap_samples;
+    record.file_bytes = result.valid_bytes;
     return true;
 }
 
@@ -407,6 +412,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     UartTransport uart;
     std::atomic<bool> source_stop{false};
     std::atomic<std::uint64_t> committed{0};
+    std::atomic<std::uint64_t> record_bytes{0};
     std::atomic<bool> capture_finished{false};
     std::atomic<bool> old_control_stop{false};
     std::future<PipelineReport> preview_source;
@@ -424,6 +430,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     bool pru_stop_failed = false;
     std::deque<pb2_frame_header_t> waiters;
     std::mutex samples_mutex;
+    std::mutex capture_mutex;
+    PipelineReport capture_report;
     std::vector<acquisition::SampleFrame> samples;
     std::vector<acquisition::SampleFrame> batch;
     std::vector<std::uint8_t> fs_response;
@@ -436,6 +444,13 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     auto retry_link = Clock::now();
     auto retry_preview = Clock::now();
     const std::uint32_t preview_rate = cfg_.sample_rate_hz;
+    bool diagnostics_enabled = false;
+    const char* diagnostic_event = nullptr;
+    std::optional<PipelineReport> terminal_capture;
+    auto next_diagnostic = Clock::now();
+    diagnostics::CpuTicks cpu_ticks;
+    std::uint64_t sd_errors = 0;
+    auto recording_started = Clock::now();
     std::uint32_t recording_epoch = active_boot_epoch_;
     const auto next_recording_epoch = [&] {
         if (++recording_epoch < 2U) recording_epoch = 2U;
@@ -469,6 +484,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     auto clear_link = [&] {
         waiters.clear();
         pending_preview_frames_.clear();
+        diagnostics_enabled = false;
         invalidate_localization();
     };
     auto keep_samples = [&](const std::vector<acquisition::SampleFrame>& incoming) {
@@ -486,13 +502,21 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         source.uart_fd = -1;
         source.record_base_path.clear();
         source.record_preview = keep_samples;
+        source.capture_progress = [&](const PipelineReport& report) {
+            std::lock_guard<std::mutex> guard(capture_mutex);
+            capture_report = report;
+        };
         return source;
     };
     auto begin_recording = [&](const Record& wanted) {
         source_stop.store(record_stop_requested);
         committed.store(0U);
+        record_bytes.store(0U);
         capture_finished.store(false);
+        recording_started = Clock::now();
         cfg_.sample_rate_hz = wanted.rate;
+        dsp_report = {};
+        capture_report = {};
         reset_dsp_windows();
         auto source = source_configuration();
         recorder = std::async(std::launch::async, [&, source, wanted]() mutable {
@@ -507,6 +531,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             source.allow_overwrite = false;
             source.enable_chunking = false;
             source.committed_frames = &committed;
+            source.record_bytes = &record_bytes;
             const std::string marker = wanted.path + "\n";
             if (!atomic_write(cfg_.storage_root + kLatest, marker.data(), marker.size()) || !save_state(dir, wanted)) {
                 result.status = PB2_FS_IO;
@@ -521,6 +546,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             RuntimePipeline capture(source);
             const auto started_at = Clock::now();
             const PipelineReport report = capture.run(source_stop);
+            source.capture_progress(report);
             capture_finished.store(true);
             fs.stop_live_localization();
             if (!report.error_message.empty()) std::cerr << "pb2 capture: " << report.error_message << '\n';
@@ -529,10 +555,12 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             result.frames = report.error_message.empty() ? report.frames_written : committed.load();
             result.dropped = static_cast<std::uint32_t>(std::min<std::uint64_t>(UINT32_MAX, report.dropped_frames));
             result.gap_samples = report.source_gap_samples;
+            if (report.error_message.empty()) result.file_bytes = record_bytes.load();
             result.pru_stop_failed = report.pru_stop_failed;
             result.recording_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started_at).count();
             if ((!report.error_message.empty() && !recover_samples(dir, result)) ||
                 !save_state(dir, result) || !publish_metadata(dir, result)) result.status = PB2_FS_IO;
+            result.writer_error = report.writer_error;
             return result;
         });
     };
@@ -546,6 +574,14 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             fs_reply_pending = false;
             clear_link();
             link_boot = hdr.boot_epoch;
+        }
+        if (hdr.msg_type == PB2_MSG_HELLO) {
+            pb2_hello_payload_t hello{};
+            if (pb2_decode_hello(payload, hdr.payload_len, &hello) == PB2_PROTO_OK && hello.node_role == 1U &&
+                (hello.features_mask & PB2_FEATURE_STORAGE_DIAGNOSTICS) != 0U) {
+                if (!diagnostics_enabled) next_diagnostic = Clock::now();
+                diagnostics_enabled = true;
+            }
         }
         if (hdr.msg_type == PB2_MSG_FILE_REQUEST) {
             const bool receipt_only = (hdr.flags & PB2_FILE_FLAG_RECEIPT_ONLY) != 0U;
@@ -675,8 +711,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         defer(hdr);
         if (start) {
             pending = wanted;
+            terminal_capture.reset();
             record_stop_requested = false;
             committed.store(0U);
+            record_bytes.store(0U);
             lookup = std::async(std::launch::async, [&, wanted] {
                 return prepare_record(fs, cfg_.storage_root, wanted);
             });
@@ -698,6 +736,69 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
     };
 
+    const auto send_diagnostic = [&](Clock::time_point now) {
+        PipelineReport capture;
+        {
+            std::lock_guard<std::mutex> guard(capture_mutex);
+            capture = terminal_capture ? *terminal_capture : capture_report;
+        }
+        const auto& transport = uart.stats();
+        const auto& record = pending ? *pending : last;
+        const auto written = pending ? committed.load() : record.frames;
+        const auto bytes = pending ? record_bytes.load() : record.file_bytes;
+        const auto duration = pending ? static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - recording_started).count()) : record.recording_ms;
+        const auto dropped = pending ? capture.dropped_frames : record.dropped;
+        const auto& loc = dsp_report.last_localization;
+        std::ostringstream out;
+        out << (diagnostic_event ? diagnostic_event : "SUMMARY") << " pb2_crc=" << transport.crc_errors
+            << " pb2_rx=" << transport.frames_rx << " pb2_tx_drop=" << transport.tx_queue_drops
+            << " pru=";
+        if (capture.pru_abi == 0U) out << "unavailable";
+        else out << static_cast<unsigned>(capture.pru_state);
+        out << " abi=" << capture.pru_abi << " rate_hz=" << capture.pru_rate_hz
+            << " adc_frames=" << capture.pru_total_frames + capture.pru_ring_overflow_dropped
+            << " read_frames=" << capture.frames_acquired
+            << " pru_flags=" << capture.pru_error_flags << " adc_errors=" << capture.pru_adc_dropped
+            << " missed=" << capture.pru_missed_deadlines << " overrun=" << capture.pru_ring_overflow_dropped
+            << " writer_drop=" << capture.writer_queue_dropped << " record_epoch=" << record.epoch
+            << " record=" << (pending && (record_stop_requested || capture_finished.load()) ? "stopping" :
+                              pending && written == 0U ? "starting" : std::to_string(record.state))
+            << " written=" << written << " dropped=" << dropped << " file_bytes=";
+        if (bytes == 0U) out << "na write_Bps=na";
+        else out << bytes << " write_Bps=" << (duration ? std::to_string(bytes * 1000U / duration) : "na");
+        out << " sd_errors=" << sd_errors << " record_status=" << record.status
+            << " source_error=" << !capture.error_message.empty()
+            << " dsp=" << (!cfg_.enable_dsp ? "off" : can_localize() ? "active" : "idle")
+            << " dsp_channel_triggers=" << dsp_report.dsp_triggers << " loc_count=" << dsp_report.dsp_localizations
+            << " geom=" << (active_geometry_.valid ? active_geometry_.geometry_revision : 0U)
+            << " geom_src=" << unsigned(active_geometry_.geometry_source);
+        if (active_geometry_.valid) {
+            out << " speed_mps=" << active_geometry_.propagation_speed_mps << " map=";
+            for (const auto id : active_geometry_.channel_to_sensor) out << unsigned(id);
+            out << " sensors_m=";
+            const char* separator = "";
+            for (const auto& pos : active_geometry_.sensor_positions_m) {
+                out << separator << pos[0] << ',' << pos[1] << ',' << pos[2];
+                separator = "/";
+            }
+        }
+        if (loc.valid) {
+            out << " loc_geom=" << loc.geometry_revision << " xyz_m=" << loc.source_x_m << ','
+                << loc.source_y_m << ',' << loc.source_z_m << " rms_us=" << loc.rms_residual_us;
+        }
+        out << ' ' << diagnostics::linux_load_summary(cpu_ticks);
+        const std::string line = out.str();
+        if (line.size() > PB2_PROTO_MAX_PAYLOAD) return;
+        auto hdr = new_reply(PB2_MSG_STORAGE_STATUS, static_cast<std::uint16_t>(line.size()));
+        hdr.flags = PB2_STORAGE_DIAGNOSTICS_V1;
+        if (uart.enqueue_frame(hdr, reinterpret_cast<const std::uint8_t*>(line.data()))) {
+            diagnostic_event = nullptr;
+            terminal_capture.reset();
+            next_diagnostic = now + 5s;
+        }
+    };
+
     while (!stop_requested.load() || pending || lookup.valid() || preview_source.valid()) {
         if (stop_requested.load()) source_stop.store(true);
         if (lookup.valid() && lookup.wait_for(0s) == std::future_status::ready) {
@@ -708,6 +809,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 if (record_stop_requested || poweroff) fs.stop_live_localization();
                 source_stop.store(true);
             } else {
+                if (pending && result.record.status != PB2_FS_OK) {
+                    diagnostic_event = "ERROR";
+                    if (result.record.status == PB2_FS_IO || result.record.status == PB2_FS_NOSPC) ++sd_errors;
+                }
                 if (lookup_is_latest || (!last.path.empty() && lookup_path == last.path)) {
                     if (result.record.status == PB2_FS_OK || (lookup_is_latest && lookup_path.empty())) {
                         last = result.record;
@@ -725,6 +830,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
         if (preview_source.valid() && preview_source.wait_for(0s) == std::future_status::ready) {
             const auto report = preview_source.get();
+            capture_report = report;
             pru_stop_failed = report.pru_stop_failed;
             retry_preview = Clock::now() + 1s;
             if (!report.error_message.empty() && !pending && !poweroff) {
@@ -742,6 +848,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
         if (recorder.valid() && recorder.wait_for(0s) == std::future_status::ready) {
             last = recorder.get();
+            terminal_capture = capture_report;
+            if (last.status == PB2_FS_IO || last.writer_error) ++sd_errors;
+            diagnostic_event = last.state == PB2_RECORD_COMPLETED && last.status == PB2_FS_OK ? "STOP" : "ERROR";
             pru_stop_failed = last.pru_stop_failed;
             lookup_reply.reset();
             pending.reset();
@@ -754,6 +863,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             if (!localization_opened) {
                 fs.start_live_localization();
                 localization_opened = true;
+                diagnostic_event = "START";
             }
             auto current = *pending;
             current.frames = committed.load();
@@ -796,10 +906,17 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             // Allow at most one bulk reply in the transmit queue. A partial frame must
             // finish before the next control/preview frame can be sent.
             if (fs_reply_pending && uart.pending_tx_frames() == 0U) {
-                if (fs_response.empty()) fs.take_response(generation, fs_response);
+                if (fs_response.empty() && fs.take_response(generation, fs_response) &&
+                    fs_response.size() >= PB2_FS_HEADER_BYTES) {
+                    const auto status = pb2_storage_get_u32(fs_response.data() + 4);
+                    if (status == PB2_FS_IO || status == PB2_FS_NOSPC) ++sd_errors;
+                }
                 if (!fs_response.empty() && uart.enqueue_frame(new_reply(PB2_MSG_FILE_RESPONSE,
                         static_cast<std::uint16_t>(fs_response.size())), fs_response.data())) fs_reply_pending = false;
             }
+            const auto now = Clock::now();
+            if (diagnostics_enabled && !poweroff && uart.pending_tx_frames() == 0U &&
+                (diagnostic_event || now >= next_diagnostic)) send_diagnostic(now);
         } else {
             std::this_thread::sleep_for(2ms);
         }

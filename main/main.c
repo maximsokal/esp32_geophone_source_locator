@@ -540,6 +540,7 @@ static void pb2_policy_task(void *arg)
     for (;;) {
         pb2_live_location_t location;
         const bool has_location = xQueueReceive(s_pb2_location_queue, &location, pdMS_TO_TICKS(50U)) == pdTRUE;
+        pb2_uart_bridge_log_diagnostics();
         if (power_control_is_shutdown_requested()) continue;
         if (has_location) {
             pb2_bridge_on_localization(&location.result, &location.generation);

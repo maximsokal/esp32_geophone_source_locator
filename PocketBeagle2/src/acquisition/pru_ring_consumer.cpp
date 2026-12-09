@@ -408,6 +408,7 @@ std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFra
 PruDrainStats PruRingConsumer::snapshot_stats() const noexcept {
     PruDrainStats snap = stats_;
     if (shm_) {
+        snap.total_frames = load_relaxed_u64(&shm_->total_frames);
         snap.overrun_count = load_relaxed_u64(&shm_->overrun_count);
         snap.dropped_frames = load_relaxed_u64(&shm_->dropped_frames);
         snap.adc_read_errors = load_acquire_u32(&shm_->adc_read_errors);

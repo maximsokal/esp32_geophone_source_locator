@@ -4,7 +4,10 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -22,6 +25,21 @@ extern "C" {
 #include "usb_storage_test_hal.h"
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
+
+static std::atomic<bool> received_summary{false};
+static std::atomic<bool> received_safe{false};
+
+extern "C" void pb2_test_log_info(const char* tag, const char* format, ...)
+{
+    if (std::strcmp(tag, "PB2_BRIDGE") != 0) return;
+    char line[PB2_PROTO_MAX_PAYLOAD + 32];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (std::strstr(line, "PB2_STATUS SUMMARY pb2_crc=") && std::strstr(line, "ram_kib=")) received_summary = true;
+    if (std::strstr(line, "PB2_SHUTDOWN SAFE")) received_safe = true;
+}
 
 namespace {
 using namespace std::chrono_literals;
@@ -105,6 +123,7 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(decision.allow_power_cut);
+    CHECK(received_safe.load());
     peer.close_device();
     unplug(device);
     pb2_uart_bridge_deinit();
@@ -147,6 +166,10 @@ int main()
         }
     });
     CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
+    CHECK(wait_for([] {
+        pb2_uart_bridge_log_diagnostics();
+        return received_summary.load();
+    }));
 
     test_usb_drop(false, true);
     const auto started = Clock::now();

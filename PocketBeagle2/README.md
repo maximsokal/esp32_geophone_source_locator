@@ -79,6 +79,29 @@ Use `journalctl -u pb2-storage.service` for recorder and PRU diagnostics.
 The systemd shutdown hook confirms that Linux has remounted the filesystem
 read-only before informing the ESP32 that it can cut power.
 
+#### Recording preflight
+
+Use the existing passive COM6 monitor at 115200 baud. With diagnostic support
+on both boards, `PB2_LINK` and `PB2_STATUS SUMMARY` appear every five seconds.
+`PB2_LINK` reports ESP32-side USB/peer state, CRC errors, queue drops and
+timeouts. `PB2_STATUS` reports the Linux-side transport, PRU, recorder and DSP.
+The status packet is sent only when requested by the ESP32 HELLO feature bit.
+
+- `rate_hz` is the PRU configuration. `adc_frames` counts successful
+  four-channel conversions, including those discarded by PRU ring overflow.
+  `written` counts disk-committed frames, and `missed` counts PRU deadlines
+  separately. `write_Bps` is the mean GEOSEIS growth over the capture duration.
+  PRU state 3 is acquiring, 5 is stopped and 6 is fault. DSP trigger totals
+  count channel triggers. `loc_count` counts solved locations.
+- `sd_errors` counts observed application storage failures. With SSH
+  available, use `journalctl -u pb2-storage.service -b` and `journalctl -k -b`
+  for recorder and kernel microSD errors. `/sys/class/remoteproc` exposes the
+  Linux-side PRU state. `na` marks unavailable measurements.
+- `START` follows the first durable samples. `STOP` confirms finalization and
+  `ERROR` reports an interrupted or failed recording. `PB2_SHUTDOWN READY`
+  precedes `PB2_SHUTDOWN SAFE`, which confirms Linux observed the storage mount
+  read-only. The ESP32 power-off line follows under normal shutdown.
+
 ESP32 storage APIs use the same PB2 directory for objects, measurements,
 3D scans, and exports. Leave the ESP32 microSD slot empty in this profile.
 

@@ -48,6 +48,8 @@ struct LocalizationSummary {
     std::array<std::int32_t, 4> tdoa_us{};
 };
 
+struct PipelineReport;
+
 struct PipelineConfig {
     PipelineSourceKind source_kind = PipelineSourceKind::Mock;
     std::uint32_t sample_rate_hz = 20000U;
@@ -68,6 +70,8 @@ struct PipelineConfig {
     bool durable_recording = false;
     std::function<void(const std::vector<pb2::acquisition::SampleFrame>&)> record_preview;
     std::atomic<std::uint64_t>* committed_frames = nullptr;
+    std::atomic<std::uint64_t>* record_bytes = nullptr;
+    std::function<void(const PipelineReport&)> capture_progress;
     bool enable_chunking = false;
     bool allow_overwrite = false;
     std::uint64_t max_chunk_bytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
@@ -97,6 +101,12 @@ struct PipelineReport {
     std::uint64_t frames_acquired = 0;
     std::uint64_t frames_queued = 0;
     std::uint64_t frames_written = 0;
+    std::uint16_t pru_abi = 0;
+    pb2_pru_state_t pru_state = PB2_PRU_STATE_IDLE;
+    std::uint32_t pru_rate_hz = 0;
+    std::uint64_t pru_total_frames = 0;
+    std::uint32_t pru_error_flags = 0;
+    bool writer_error = false;
     std::uint64_t pru_scheduled_samples = 0;
     std::uint64_t pru_missed_deadlines = 0;
     std::uint64_t pru_adc_dropped = 0;
