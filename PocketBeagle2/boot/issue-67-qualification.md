@@ -79,7 +79,7 @@ Windows PowerShell 5.1, Python 3.13.7, pytest 9.0.1, repository root. Paths belo
 
 ## Slice B1. Immediate default
 
-2026-12-09. The owner selected immediate unattended startup. The earlier two-second proposal above is superseded. [One-file extlinux patch](issue-67-extlinux-immediate.patch). This patch is an offline-qualified candidate. Physical A/B and recovery boot remain `NOT_VERIFIED`.
+2026-12-09. The owner selected immediate unattended startup. The earlier two-second proposal above is superseded. [One-file extlinux patch](issue-67-extlinux-immediate.patch). This patch passed offline qualification and its first integrated cold A/B for the storage and UI milestones. Physical recovery boot and acquisition/recording qualification remain `NOT_VERIFIED`.
 
 ### Effective boot policy and rollback
 
@@ -93,11 +93,11 @@ Windows PowerShell 5.1, Python 3.13.7, pytest 9.0.1, repository root. Paths belo
 - RED on the unchanged captured configuration returned effective `(prompt=1, timeout=50, default=microSD (default))`. Pytest exit 1, one expected failure and three negative cases passed. GREEN on the applied patch, 4 passed, exit 0. Negative cases covered `timeout 0` alone, `prompt 0` before `menu title`, and a retained countdown. The Python oracle checks the relevant directive ordering and exact restoration of all other bytes. The board file has no external includes or label-level menu directives.
 - The exact `menu_default_choice` and `menu_get_choice` functions from ef03e35 were compiled with a minimal host fixture. Final `prompt 0` selected default and `prompt 1` selected the interactive test branch. This exercises the selector, while the Python configuration test checks how the board directives reach it.
 - The reverse patch reproduced the original hash. The independent FAT32 rollback test wrote and read back the candidate at `::/extlinux/extlinux.conf`, then restored and read back the original via the off-image backup. Logs are in `.test-build/issue-67/slice-b1/zero/`.
-- Intended gain is up to **5 s at the menu** if the current unattended five-second path is exercised. Physical delivery still requires separate media authorization, an A/B with the same A1, SD and firmware, and timing from a shared power edge through Linux, the verified link, valid raw ADC, processing and committed recording. Preserve each failed or incomplete attempt.
+- Intended gain is up to **5 s at the menu** if the current unattended five-second path is exercised. The first authorized physical A/B is recorded below. Qualification still requires repeatability plus the capture, processing and durable write milestones on an identified external power timebase.
 
 ### The USB enumeration-to-ACM gap
 
-Two full monotonic journals saved from actual operation with ESP32. Times are Linux seconds.
+Two full monotonic journals saved from actual operation with ESP32. The table reproduces short-monotonic display values, which can show the later ingestion time of early kernel records.
 
 | Event | Boot 6c254604… | Boot de50b70b… |
 | --- | ---: | ---: |
@@ -108,9 +108,9 @@ Two full monotonic journals saved from actual operation with ESP32. Times are Li
 | CDC ACM probe reported `ttyACM0` | 10.433704 | 10.492351 |
 | usbcore registered the driver | 10.440231 | 10.494417 |
 | `pb2-storage.service` Started | 11.249617 | 11.386888 |
-| Device log to ACM | **4.533782** | **4.351878** |
+| Displayed device log to ACM | **4.533782** | **4.351878** |
 
-The USB host already read the ESP32 identity before udev was active. About 1.915/1.872 s elapsed before udev reached active, then 2.618/2.480 s before TTY registration. The logs show no intervening reset or descriptor error for this device. They do not timestamp completion of USB configuration, individual udev work, module insertion or the CDC control transfers, so the second subinterval cannot be attributed to one operation.
+The kernel source times from journal JSON correct the early ingestion offset: USB identity at 2.655983/2.914155 s and ttyACM at 10.431727/10.493506 s, respectively. The USB identity-to-TTY gaps are **7.775744/7.579351 s**. The USB host had read the ESP32 identity about 5.159/5.098 s before udev was active, with about 2.616/2.481 s from udev activation to TTY registration. [Kernel source timestamp in journald 257.9](https://github.com/systemd/systemd/blob/v257.9/src/journal/journald-kmsg.c) The logs show no intervening reset or descriptor error for this device. They do not timestamp completion of USB configuration, individual udev work, module insertion or the CDC control transfers, so the second subinterval cannot be attributed to one operation.
 
 The target has `CONFIG_USB_ACM=m` and `cdc-acm.ko.xz`, with no CDC ACM entry in its early modules lists. Its udev rule invokes `kmod load` for a matching MODALIAS. Its coldplug command prioritizes module, block, tpmrm, net, tty and input. USB interface events use the usb subsystem, and the tty event follows driver probe. The installed kernel emits the ttyACM log after successful TTY registration; the board's separate udev local alias then matches VID/PID and interface 00. The existing stable symlink's creation time is unavailable. This establishes a late Linux module/binding path independent of the PB2 application handshake. It does not determine how much of that path was spent in the module loader, worker scheduling, or CDC probe. The ESP32 app logs use a different clock. [Kernel CDC probe](https://github.com/beagleboard/linux/blob/872aec633adb0a3bbe8de1b36e01b4e0ba30bd5f/drivers/usb/class/cdc-acm.c#L1418) · [udev driver rule](https://github.com/systemd/systemd/blob/v257.9/rules.d/80-drivers.rules) · [ESP32-S3 hardware USB console](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/usb-serial-jtag-console.html)
 
@@ -121,3 +121,19 @@ A separate later A/B can use the existing `modules-load.d` path to preload `cdc_
 On the standalone live boot `local-fs.target` was ready at 9.286 s, `sysinit.target` at 10.119 s and `basic.target` at 10.805 s. `pb2_node` executed at 11.403 s. The active unit has `DefaultDependencies=yes`. The systemd service defaults add `Requires/After=sysinit.target`, `After=basic.target` and `Conflicts/Before=shutdown.target`. The unit also needs its implicit mount dependencies for `/run/pb2-storage` and `/var/lib/geolocator`, root remount, debugfs for PRU clocks, and has a pre-start remoteproc preparation. Deleting its explicit `After=local-fs.target` would leave the basic-target gate. [systemd.service 257.9](https://github.com/systemd/systemd/blob/v257.9/man/systemd.service.xml) · [systemd.exec 257.9](https://github.com/systemd/systemd/blob/v257.9/man/systemd.exec.xml)
 
 An early unit can be evaluated separately. Retain explicit sysinit, mount/remount, debugfs and shutdown ordering while removing the general basic-target gate from that unit. The observed interval between sysinit and basic is about **0.685 s** on the live boot and **0.694–0.792 s** on the two integrated boots. This is an opportunity for parallel work, contingent on runtime verification and on the TTY/PRU being available when the application needs them. The wider local-fs-to-basic interval is about **1.518 s** on the live boot and would require proving that remaining sysinit predecessors are unnecessary for this service. Keep SSH, USB gadget, Cockpit, storage protection and the PRU ownership rules. Qualification of an early unit needs missing/late device, mount recovery, restart and durable shutdown checks. No unit change was included in B1.
+### B1 first physical cold A/B
+
+2026-12-09, same integrated PB2 A1 instrument and ESP32 ELF `956eb8e51` in both runs. The owner confirmed COM6 as the available observation path. Both captures contain an ESP32 ROM `POWERON`, distinct boot IDs, PB2 storage generation and local UI ready. Times are ESP32 log-prefix seconds in each cold run. The PB2 power edge and the exact loader interval were unavailable.
+
+| Observed stage | A, original BOOT | B, immediate default | Gain, A − B |
+| --- | ---: | ---: | ---: |
+| ESP32 local services | 3.025 s | 3.075 s | −0.050 s |
+| PB2 storage directory on ESP32 | 21.315 s | 15.655 s | **5.660 s** |
+| PB2 generation snapshot | 21.535 s | 15.905 s | **5.630 s** |
+| Interactive TFT/keypad | 21.925 s | 16.125 s | **5.800 s** |
+
+A was captured at 14:44:01 Kyiv time, B at 14:52:43. The accepted B1 patch was the only intentional configuration change between runs. Approved write on the isolated PB2 matched the expected BOOT partition and original `32489a95…` SHA, then file/directory sync and independent readback matched the B1 `cae84945…` SHA. The off-card original is retained. A completed orderly power-off. The separately connected board was shut down normally after the write before reinstalling it in the instrument.
+
+A and B report successful card information and restored storage before UI. These observations establish the first physical reduction in time to interactive device operation for this pair. They do not identify the exact duration of U-Boot or account for the entire difference as menu wait. First current-session HELLO, valid hardware ADC, DSP and durable sample commit were not timestamped by the captured firmware. Repeated acceptance, B full functional workload/shutdown and actual boot after off-board restoration remain `NOT_VERIFIED`. The candidate remains installed.
+
+Unmodified analyzer command: `python tools/analyze_boot_responsiveness.py <captured-log> --json`. The paired comparison consumed its per-boot storage observations. The legacy keypad classification is separate. Full raw logs remain local under `logs/esp32/`, with immutable prefixes and JSON in `.test-build/issue-67/slice-b1/physical-preflight/`. Original physical-run prefix SHA-256 `6106a2886f0990883025903e2a404bc1b99222169415c819ab72e4926c8e295d`. Candidate physical-run prefix SHA-256 `57572f7c7888f325d37ec087448199ead750a8c773c24d701abedcbf41d95753`.
