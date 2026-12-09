@@ -291,6 +291,8 @@ config APP_I2C_PROBE_DIAGNOSTICS_FULL_PASSES
         Print every captured transaction for this many nRF topology reconcile
         passes. Later passes print when results change or a 60 second summary
         becomes due.
+        Set to zero for compact startup with each timeout, transport fault,
+        and mux readback mismatch still eligible for detailed output.
 
 endmenu
 

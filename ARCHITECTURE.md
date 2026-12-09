@@ -31,20 +31,20 @@ app_main
        -> object service
        -> storage service
         -> Wi-Fi manager init
-        -> interactive LVGL UI + APP_EVENT subscriber
+        -> interactive LVGL UI + APP_EVENT subscriber (standalone)
         -> HTTP server
         -> Wi-Fi manager start
   -> nrf_topology_service_start (after successful app_startup_run)
+  -> wait for restored PocketBeagle storage, then start interactive UI (PB2)
   -> wait for shutdown request
   -> app_shutdown_run
 ```
 
-Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. `nrf_topology_service_start()` intentionally runs only after that interactive startup path has succeeded, so low-rate nRF discovery/reconciliation does not extend the timed boot sequence.
+Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI waits for the current restored storage generation on that profile.
 
-The shared I2C0 sensor bus (`ina3221_monitor_start`, and later the
-TCA9548A/nRF54L15 upstream topology) deliberately opens only after the
-keypad, display and SD card stack are already interactive, not as the first
-hardware brought up. A main-enclosure XIAO nRF54L15 is wired as an upstream
+The shared I2C0 sensor bus starts after Wi-Fi startup is requested. The
+INA3221 and TCA9548A/nRF54L15 tasks share it during discovery and monitoring.
+A main-enclosure XIAO nRF54L15 is wired as an upstream
 I2C target on this same bus; see `docs/i2c-boot-race-conditions.md` for the
 full boot-ordering/race-condition audit, including the still-open questions
 around that node's power/reset sequencing.

@@ -604,9 +604,8 @@ void app_main(void)
 #endif
 
     /*
-     * Topology discovery is deliberately outside app_startup_run(): the local
-     * TFT/keypad interactive boundary and startup timing are already complete.
-     * The service itself is asynchronous and optional during hardware bring-up.
+     * Start sensor discovery asynchronously. The standalone UI is already up;
+     * on PB2, discovery runs in parallel with Linux and storage bring-up.
      */
     const esp_err_t topology_err =
         nrf_topology_service_start();

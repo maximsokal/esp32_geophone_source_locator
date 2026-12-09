@@ -131,6 +131,7 @@ void sensor_bus_probe_diag_policy_begin_pass(
     state->pass_index = pass_index;
     state->pass_active = true;
     state->pass_full = pass_index > 0U && pass_index <= full_passes;
+    state->report_each_fault = full_passes == 0U;
 }
 
 bool sensor_bus_probe_diag_policy_record(
@@ -163,6 +164,12 @@ bool sensor_bus_probe_diag_policy_record(
         return false;
     }
 
+    /* Compact startup suppresses repeated normal results, including empty sockets. */
+    const bool report_fault = state->report_each_fault &&
+        (transaction->readback_mismatch ||
+         (transaction->result != SENSOR_BUS_PROBE_RESULT_OK &&
+          transaction->result != SENSOR_BUS_PROBE_RESULT_NACK));
+
     seconds = elapsed_seconds(now_us);
     fraction_us = fractional_microseconds(now_us);
     key = make_group_key(transaction);
@@ -189,7 +196,7 @@ bool sensor_bus_probe_diag_policy_record(
         if (changed != NULL) *changed = overflow_changed;
         /* shortcut: other addresses keep the untracked policy; extend the route map if the probe filter expands. */
         if (should_print != NULL) {
-            *should_print = state->pass_full || (route < SENSOR_BUS_PROBE_DIAG_OVERFLOW_ROUTES
+            *should_print = state->pass_full || report_fault || (route < SENSOR_BUS_PROBE_DIAG_OVERFLOW_ROUTES
                 ? overflow_changed : transaction->result != SENSOR_BUS_PROBE_RESULT_OK);
         }
         return true;
@@ -208,7 +215,7 @@ bool sensor_bus_probe_diag_policy_record(
         *changed = result_changed;
     }
     if (should_print != NULL) {
-        *should_print = state->pass_full || result_changed || is_new;
+        *should_print = state->pass_full || report_fault || result_changed || is_new;
     }
 
     group->counts[transaction->result] =

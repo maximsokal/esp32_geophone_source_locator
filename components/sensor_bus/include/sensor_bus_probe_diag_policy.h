@@ -76,6 +76,7 @@ typedef struct {
     uint32_t groups_dropped;
     bool pass_active;
     bool pass_full;
+    bool report_each_fault;
     bool idle_valid;
     int8_t idle_sda;
     int8_t idle_scl;

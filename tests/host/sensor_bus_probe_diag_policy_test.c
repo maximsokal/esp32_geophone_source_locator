@@ -434,6 +434,41 @@ static void test_every_probe_route_has_independent_overflow_state(void)
     assert(state.groups_dropped == 3U * SENSOR_BUS_PROBE_DIAG_OVERFLOW_ROUTES);
 }
 
+static void test_compact_pass_keeps_faults_and_state_changes(void)
+{
+    const sensor_bus_probe_result_t results[] = {
+        SENSOR_BUS_PROBE_RESULT_OK, SENSOR_BUS_PROBE_RESULT_NACK,
+        SENSOR_BUS_PROBE_RESULT_TIMEOUT, SENSOR_BUS_PROBE_RESULT_OTHER,
+        SENSOR_BUS_PROBE_RESULT_READBACK_MISMATCH, SENSOR_BUS_PROBE_RESULT_OK,
+    };
+    for (unsigned overflow = 0U; overflow < 2U; ++overflow) {
+        sensor_bus_probe_diag_policy_t state;
+        bool changed;
+        bool should_print;
+        sensor_bus_probe_diag_policy_reset(&state);
+        sensor_bus_probe_diag_policy_begin_pass(&state, 1U, 0U);
+        if (overflow != 0U) {
+            for (unsigned i = 0U; i < SENSOR_BUS_PROBE_DIAG_GROUP_LIMIT; ++i) {
+                const sensor_bus_probe_diag_transaction_t filler = make_transaction(
+                    SENSOR_BUS_PROBE_PHASE_PROBE, (uint8_t)i, -1,
+                    SENSOR_BUS_PROBE_RESULT_OK, 0, 1U);
+                assert(sensor_bus_probe_diag_policy_record(&state, &filler, i, &changed, &should_print));
+            }
+        }
+        for (size_t i = 0U; i < sizeof(results) / sizeof(results[0]); ++i) {
+            const sensor_bus_probe_diag_transaction_t transaction = make_transaction(
+                SENSOR_BUS_PROBE_PHASE_TCA_VERIFY, 0x70U, -1, results[i], 0, 5U);
+            const uint64_t time_us = 100U + 2U * i;
+            assert(sensor_bus_probe_diag_policy_record(&state, &transaction, time_us, &changed, &should_print));
+            assert(changed == (overflow == 0U || i != 0U) && should_print == changed);
+            assert(sensor_bus_probe_diag_policy_record(&state, &transaction, time_us + 1U, &changed, &should_print));
+            assert(!changed);
+            assert(should_print == (results[i] != SENSOR_BUS_PROBE_RESULT_OK &&
+                                    results[i] != SENSOR_BUS_PROBE_RESULT_NACK));
+        }
+    }
+}
+
 static void test_hex_formatting_is_bounded_to_four_bytes(void)
 {
     const uint8_t bytes[] = { 0x00U, 0x7FU, 0xA5U, 0xFFU, 0x42U };
@@ -462,6 +497,7 @@ int main(void)
     test_group_cap_overflow_is_counted_and_printed();
     test_overflow_routes_report_changes_and_recovery();
     test_every_probe_route_has_independent_overflow_state();
+    test_compact_pass_keeps_faults_and_state_changes();
     test_hex_formatting_is_bounded_to_four_bytes();
     return 0;
 }

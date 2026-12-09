@@ -483,7 +483,9 @@ static void app_startup_initialize_core(void)
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE || (!APP_DISPLAY_ENABLED && !APP_KEYPAD_ENABLED)
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms);
+#endif
 
 static void app_startup_initialize_services(
     uint32_t startup_started_ms,
@@ -764,6 +766,7 @@ static void app_startup_initialize_services(
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE || (!APP_DISPLAY_ENABLED && !APP_KEYPAD_ENABLED)
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 {
 #if APP_DISPLAY_ENABLED
@@ -777,6 +780,7 @@ static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 
     app_startup_log_elapsed("interactive_ready", startup_started_ms);
 }
+#endif
 
 
 void app_startup_run(void)
@@ -972,31 +976,83 @@ void app_startup_run(void)
 
 
 #if CONFIG_PB2_REMOTE_STORAGE
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+static bool app_startup_remote_ui_admitted(unsigned generation)
+{
+    return generation != 0U &&
+           pb2_remote_fs_available() &&
+           generation == atomic_load(&s_remote_ui_generation) &&
+           generation == pb2_uart_bridge_rpc_generation() &&
+           !app_startup_remote_storage_stopping();
+}
+#endif
+
 void app_startup_wait_for_remote_ui(void)
 {
 #if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
 #if APP_DISPLAY_ENABLED
     ui_boot_set_stage("POCKETBEAGLE STORAGE...");
+    bool display_ready = false;
+    unsigned retry_generation = 0U;
+    TickType_t last_timeout = 0U;
+    TickType_t retry_delay = 0U;
+#endif
+#if APP_KEYPAD_ENABLED
+    bool keypad_ready = false;
 #endif
     const TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
     app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
-    while (!power_control_is_shutdown_requested()) {
+    while (!app_startup_remote_storage_stopping()) {
         const unsigned generation = atomic_load(&s_remote_ui_generation);
-        if (generation != 0U && pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
-            app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
-            (void)ulTaskNotifyTake(pdTRUE, 0);
-            if (app_startup_remote_storage_stopping()) return;
-            if (generation == atomic_load(&s_remote_ui_generation) &&
-                pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
-                app_startup_start_interactive_ui(s_remote_startup_started_ms);
-                app_startup_log_success();
-                app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
-                return;
-            }
-            app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
+        if (!app_startup_remote_ui_admitted(generation)) {
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
             continue;
         }
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+#if APP_DISPLAY_ENABLED
+        if (!display_ready) {
+            if (retry_generation != generation) {
+                retry_generation = generation;
+                retry_delay = 0U;
+            }
+            if (retry_delay != 0U && (TickType_t)(xTaskGetTickCount() - last_timeout) < retry_delay) {
+                (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+                continue;
+            }
+
+            const esp_err_t result = ui_init();
+            if (result == ESP_ERR_TIMEOUT) {
+                last_timeout = xTaskGetTickCount();
+                if (retry_delay == 0U) {
+                    retry_delay = 1U;
+                    vTaskDelay(1U);
+                } else {
+                    if (retry_delay == 1U) {
+                        ESP_LOGW(TAG, "LVGL busy after startup retry; deferring UI recovery");
+                    }
+                    retry_delay = pdMS_TO_TICKS(2000);
+                }
+                continue;
+            }
+            ESP_ERROR_CHECK(result);
+            display_ready = true;
+        }
+#endif
+#if APP_KEYPAD_ENABLED
+        if (!app_startup_remote_ui_admitted(generation)) {
+            continue;
+        }
+        if (!keypad_ready) {
+            ESP_ERROR_CHECK(keypad_start_event_monitor(ui_handle_keypad_event, NULL));
+            keypad_ready = true;
+        }
+#endif
+        if (!app_startup_remote_ui_admitted(generation)) {
+            continue;
+        }
+        app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
+        app_startup_log_success();
+        app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
+        break;
     }
     app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
     (void)ulTaskNotifyTake(pdTRUE, 0);
