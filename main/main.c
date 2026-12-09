@@ -493,11 +493,15 @@ static void pb2_uart_bridge_task(void *arg)
 
         pb2_uart_bridge_stats_t bstats;
         pb2_uart_bridge_get_stats(&bstats);
+#if CONFIG_PB2_REMOTE_STORAGE
+        if (pb2_uart_bridge_service_hello()) app_startup_notify_remote_storage();
+#else
         if (bstats.reconnect_pending_hello) {
             if (pb2_uart_bridge_send_hello() == ESP_OK) {
                 pb2_uart_bridge_clear_reconnect_hello_flag();
             }
         }
+#endif
 #if CONFIG_PB2_REMOTE_STORAGE
         xQueueOverwrite(s_pb2_stats_queue, &bstats);
         if (xQueueReceive(s_pb2_geometry_queue, &geometry, 0) == pdTRUE) geometry_pending = true;
@@ -520,7 +524,7 @@ static void pb2_uart_bridge_task(void *arg)
 #endif
 
         const TickType_t tick = xTaskGetTickCount();
-        if (tick - last_heartbeat >= pdMS_TO_TICKS(1000U)) {
+        if (tick - last_heartbeat >= pdMS_TO_TICKS(PB2_HELLO_INTERVAL_MS)) {
             last_heartbeat = tick;
             (void)pb2_uart_bridge_send_heartbeat(now_ms);
         }

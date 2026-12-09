@@ -126,6 +126,24 @@ def test_pb2_boot_screen_waits_for_restored_storage_and_allows_shutdown():
     assert position(wait, "power_control_is_shutdown_requested()") < position(wait, "app_startup_start_interactive_ui(")
 
 
+def test_pb2_startup_waits_on_notifications_with_periodic_fallback():
+    worker = function_section(STARTUP, "static void app_startup_remote_storage_task(",
+                              "void app_startup_stop_remote_storage(void)")
+    wait = function_section(STARTUP, "void app_startup_wait_for_remote_ui(void)")
+    capture = position(worker, "const uint32_t generation = pb2_uart_bridge_rpc_generation()")
+    assert position(worker, "app_startup_set_remote_waiter(&s_remote_storage_waiter, xTaskGetCurrentTaskHandle())") < capture
+    assert capture < position(worker, "pb2_remote_fs_refresh(")
+    publish = position(worker, "atomic_store(&s_remote_ui_generation, generation)")
+    wake = position(worker, "app_startup_wake_remote_waiter(&s_remote_ui_waiter)")
+    assert publish < wake < position(worker, "ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500))")
+    assert position(worker, "app_startup_set_remote_waiter(&s_remote_storage_waiter, NULL)") < position(worker, "vTaskDeleteWithCaps(")
+    register_ui = position(wait, "app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task)")
+    check_ui = position(wait, "pb2_remote_fs_available()")
+    assert register_ui < check_ui < position(wait, "ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100))")
+    assert position(wait, "app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL)") < position(wait, "ulTaskNotifyTake(pdTRUE, 0)")
+    assert "xTaskNotifyStateClear" not in wait
+
+
 def test_background_recovery_status_is_visible_without_reentering_boot_ui():
     assert "APP_EVENT_STORAGE_RECOVERY_STARTED" in APP_EVENTS
     assert "APP_EVENT_STORAGE_RECOVERY_FINISHED" in APP_EVENTS

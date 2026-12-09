@@ -126,6 +126,26 @@ static bool s_shutdown_submitted;
 static _Atomic uint32_t s_rpc_generation = 1;
 static atomic_bool s_rpc_reset_peer;
 static bool s_usb_connected;
+typedef enum {
+    LINK_OPEN_IDLE,
+    LINK_OPEN_SEND_HELLO,
+    LINK_OPEN_WAIT_ACK,
+    LINK_OPEN_ACKNOWLEDGED,
+} link_open_state_t;
+
+/* The bridge task owns this state. An open announcement is not a handshake. */
+static struct {
+    link_open_state_t state;
+    uint32_t boot_epoch;
+    uint32_t previous_boot_epoch;
+    uint32_t sequence;
+    uint32_t capabilities_boot_epoch;
+    uint32_t capabilities_sequence;
+    uint32_t hello_sequence;
+    uint32_t session_epoch;
+    uint32_t generation;
+    uint64_t sent_ms;
+} s_link_open;
 static uint64_t s_next_diagnostic_ms;
 static uint64_t s_prior_crc_errors;
 static uint64_t s_preview_gap_blocks;
@@ -527,6 +547,35 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
     }
 }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static bool sequence_is_newer(uint32_t sequence, uint32_t previous)
+{
+    const uint32_t advance = sequence - previous;
+    return advance != 0U && advance <= INT32_MAX;
+}
+
+static void on_link_open(const pb2_frame_header_t *hdr)
+{
+    if (hdr->boot_epoch == 0U || hdr->session_epoch != 0U ||
+        hdr->boot_epoch == s_link_open.previous_boot_epoch) return;
+
+    // A reply to a subsequent HELLO supersedes a delayed open announcement.
+    if (hdr->boot_epoch == s_link_open.capabilities_boot_epoch &&
+        !sequence_is_newer(hdr->sequence, s_link_open.capabilities_sequence)) return;
+    if (hdr->boot_epoch == s_link_open.boot_epoch) {
+        if (!sequence_is_newer(hdr->sequence, s_link_open.sequence)) return;
+    } else {
+        s_link_open.previous_boot_epoch = s_link_open.boot_epoch;
+    }
+    s_link_open.boot_epoch = hdr->boot_epoch;
+    s_link_open.sequence = hdr->sequence;
+    s_link_open.generation = atomic_load(&s_rpc_generation);
+    s_link_open.session_epoch = s_session_epoch;
+    s_link_open.state = LINK_OPEN_SEND_HELLO;
+    s_stats.reconnect_pending_hello = true;
+}
+#endif
+
 static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, void *user_ctx) {
     (void)user_ctx;
     if (hdr == NULL) {
@@ -535,6 +584,12 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 
 #if CONFIG_PB2_REMOTE_STORAGE
     if (hdr->msg_type == PB2_MSG_STORAGE_STATUS) {
+        if (payload && hdr->flags == PB2_STORAGE_DIAGNOSTICS_V1 &&
+            hdr->payload_len == sizeof(PB2_STORAGE_LINK_OPEN) - 1U &&
+            memcmp(payload, PB2_STORAGE_LINK_OPEN, hdr->payload_len) == 0) {
+            on_link_open(hdr);
+            return;
+        }
         if (!payload || hdr->flags != PB2_STORAGE_DIAGNOSTICS_V1 || hdr->payload_len == 0U ||
             !s_stats.peer_connected || hdr->boot_epoch != s_stats.peer_boot_epoch) return;
         for (uint16_t i = 0; i < hdr->payload_len; ++i) {
@@ -554,7 +609,14 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 #if CONFIG_PB2_REMOTE_STORAGE
             s_file_replay_epoch = 0U;
             s_file_receipt_epoch = 0U;
+            const uint32_t previous_generation = atomic_load(&s_rpc_generation);
             rpc_disconnected();
+            if (s_link_open.state == LINK_OPEN_WAIT_ACK && s_link_open.boot_epoch == hdr->boot_epoch &&
+                s_link_open.session_epoch == s_session_epoch && s_link_open.generation == previous_generation) {
+                s_link_open.generation = previous_generation + 1U;
+            } else {
+                s_link_open.state = LINK_OPEN_IDLE;
+            }
             if (s_shutdown_waiting && hdr->boot_epoch != s_shutdown_peer_epoch) {
                 s_shutdown_waiting = false;
                 s_stats.pb2_shutdown_ready = false;
@@ -567,7 +629,10 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             s_has_latest_loc = false;
             s_stats.geometry_acked = false;
             s_stats.active_geometry_revision = 0U;
-            s_stats.reconnect_pending_hello = true;
+#if CONFIG_PB2_REMOTE_STORAGE
+            if (s_link_open.state != LINK_OPEN_WAIT_ACK)
+#endif
+                s_stats.reconnect_pending_hello = true;
             s_stats.reconnect_pending_geometry = true;
         }
         s_stats.peer_boot_epoch = hdr->boot_epoch;
@@ -600,11 +665,27 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 
     switch (hdr->msg_type) {
         case PB2_MSG_CAPABILITIES:
+#if CONFIG_PB2_REMOTE_STORAGE
+            if (hdr->boot_epoch != 0U && hdr->session_epoch == s_session_epoch) {
+                pb2_capabilities_payload_t capabilities;
+                if (pb2_decode_capabilities(payload, hdr->payload_len, &capabilities) == PB2_PROTO_OK &&
+                    (hdr->boot_epoch != s_link_open.capabilities_boot_epoch ||
+                     sequence_is_newer(hdr->sequence, s_link_open.capabilities_sequence))) {
+                    s_link_open.capabilities_boot_epoch = hdr->boot_epoch;
+                    s_link_open.capabilities_sequence = hdr->sequence;
+                }
+            }
+#endif
+            /* fall through */
         case PB2_MSG_HEARTBEAT:
         case PB2_MSG_PONG:
             if (!s_stats.peer_connected) {
                 s_stats.peer_connected = true;
-                s_stats.reconnect_pending_hello = true;
+#if CONFIG_PB2_REMOTE_STORAGE
+                if ((s_link_open.state != LINK_OPEN_WAIT_ACK && s_link_open.state != LINK_OPEN_ACKNOWLEDGED) ||
+                    s_link_open.boot_epoch != hdr->boot_epoch)
+#endif
+                    s_stats.reconnect_pending_hello = true;
                 s_stats.reconnect_pending_geometry = true;
             }
             break;
@@ -612,6 +693,15 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         case PB2_MSG_ACK: {
             pb2_ack_payload_t ack;
             if (payload != NULL && pb2_decode_ack(payload, hdr->payload_len, &ack) == PB2_PROTO_OK) {
+#if CONFIG_PB2_REMOTE_STORAGE
+                if (s_link_open.state == LINK_OPEN_WAIT_ACK && s_link_open.boot_epoch == hdr->boot_epoch &&
+                    s_link_open.session_epoch == hdr->session_epoch && hdr->session_epoch == s_session_epoch &&
+                    s_link_open.generation == atomic_load(&s_rpc_generation) &&
+                    ack.acked_msg_type == PB2_MSG_HELLO && ack.acked_sequence == s_link_open.hello_sequence &&
+                    ack.status_code == 0U) {
+                    s_link_open.state = LINK_OPEN_ACKNOWLEDGED;
+                }
+#endif
                 if (ack.acked_msg_type == PB2_MSG_GEOMETRY_UPDATE &&
                     s_pending_geom_active &&
                     ack.acked_sequence == s_pending_geom_seq) {
@@ -788,6 +878,8 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_shutdown_req_pending = false;
     s_shutdown_waiting = false;
 #if CONFIG_PB2_REMOTE_STORAGE
+    memset(&s_link_open, 0, sizeof(s_link_open));
+    s_usb_connected = false;
     s_shutdown_submitted = false;
     s_next_diagnostic_ms = 0U;
     s_prior_crc_errors = 0U;
@@ -876,6 +968,9 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
 }
 
 void pb2_uart_bridge_on_disconnect(void) {
+#if CONFIG_PB2_REMOTE_STORAGE
+    s_link_open.state = LINK_OPEN_IDLE;
+#endif
     s_stats.peer_connected = false;
     s_stats.geometry_acked = false;
     s_stats.active_geometry_revision = 0U;
@@ -962,7 +1057,7 @@ void pb2_uart_bridge_clear_reconnect_hello_flag(void) {
     s_stats.reconnect_pending_hello = false;
 }
 
-esp_err_t pb2_uart_bridge_send_hello(void) {
+static esp_err_t send_hello(uint32_t *sequence) {
     if (!s_initialized) return ESP_ERR_INVALID_STATE;
     const pb2_hello_payload_t hello = {
         .node_role = 1U,
@@ -976,14 +1071,47 @@ esp_err_t pb2_uart_bridge_send_hello(void) {
     uint8_t buf[32];
     uint16_t len = 0U;
     if (pb2_encode_hello(&hello, buf, sizeof(buf), &len) != PB2_PROTO_OK) return ESP_FAIL;
-    return send_frame_nonblocking(PB2_MSG_HELLO, buf, len);
+    return send_frame_nonblocking_seq(PB2_MSG_HELLO, buf, len, sequence);
 }
+
+esp_err_t pb2_uart_bridge_send_hello(void) {
+    return send_hello(NULL);
+}
+
+#if CONFIG_PB2_REMOTE_STORAGE
+bool pb2_uart_bridge_service_hello(void)
+{
+    if (s_link_open.state != LINK_OPEN_IDLE &&
+        (s_link_open.generation != atomic_load(&s_rpc_generation) ||
+         s_link_open.session_epoch != s_session_epoch ||
+         (s_link_open.state != LINK_OPEN_SEND_HELLO && s_now_ms - s_link_open.sent_ms >= PB2_HELLO_INTERVAL_MS))) {
+        s_link_open.state = LINK_OPEN_IDLE;
+    }
+    if (s_link_open.state == LINK_OPEN_ACKNOWLEDGED && s_stats.peer_connected &&
+        s_stats.peer_boot_epoch == s_link_open.boot_epoch) {
+        s_link_open.state = LINK_OPEN_IDLE;
+        return true;
+    }
+    const bool announcing = s_link_open.state == LINK_OPEN_SEND_HELLO;
+    if (s_stats.reconnect_pending_hello && send_hello(announcing ? &s_link_open.hello_sequence : NULL) == ESP_OK) {
+        s_stats.reconnect_pending_hello = false;
+        if (announcing) {
+            s_link_open.state = LINK_OPEN_WAIT_ACK;
+            s_link_open.sent_ms = s_now_ms;
+        }
+    }
+    return false;
+}
+#endif
 
 esp_err_t pb2_uart_bridge_send_heartbeat(uint64_t uptime_ms) {
     if (!s_initialized) return ESP_ERR_INVALID_STATE;
 #if CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG
     /* The host application can open the USB interface after ESP32 startup. */
     if (!s_stats.peer_connected) {
+#if CONFIG_PB2_REMOTE_STORAGE
+        if (s_link_open.state == LINK_OPEN_WAIT_ACK || s_link_open.state == LINK_OPEN_ACKNOWLEDGED) return ESP_OK;
+#endif
         return pb2_uart_bridge_send_hello();
     }
 #endif

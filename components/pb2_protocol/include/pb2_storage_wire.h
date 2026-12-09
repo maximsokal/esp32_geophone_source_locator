@@ -15,6 +15,7 @@ enum {
 /* ESP32 HELLO opt-in for printable STORAGE_STATUS summaries, version in flags. */
 #define PB2_FEATURE_STORAGE_DIAGNOSTICS 0x10U
 #define PB2_STORAGE_DIAGNOSTICS_V1 1U
+#define PB2_STORAGE_LINK_OPEN "LINK_OPEN"
 
 enum {
     PB2_FS_HEADER_BYTES = 20,

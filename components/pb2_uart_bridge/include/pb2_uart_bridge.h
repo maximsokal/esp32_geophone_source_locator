@@ -7,6 +7,8 @@
 #include "pb2_bridge_policy.h"
 #include "pb2_protocol.h"
 
+#define PB2_HELLO_INTERVAL_MS 1000U
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -67,6 +69,8 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
                                            uint32_t generation);
 uint32_t pb2_uart_bridge_rpc_generation(void);
 void pb2_uart_bridge_service_rpc(void);
+/* Bridge task only. True once per confirmed LINK_OPEN. */
+bool pb2_uart_bridge_service_hello(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);
 /* Single consumer in the PB2 policy task, separate from USB polling. */
 void pb2_uart_bridge_log_diagnostics(void);

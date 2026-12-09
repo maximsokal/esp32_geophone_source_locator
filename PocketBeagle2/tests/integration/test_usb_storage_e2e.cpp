@@ -128,15 +128,145 @@ void check_shutdown_after_late_usb(const fs::path& device)
     unplug(device);
     pb2_uart_bridge_deinit();
 }
+
+void check_link_open(const fs::path& device)
+{
+    CHECK(pb2_uart_bridge_init() == ESP_OK);
+    plug(device);
+    pb2::transport::UartTransport peer;
+    CHECK(peer.open_device(device.string(), 115200U));
+    pb2_uart_bridge_poll_once();
+    pb2_uart_bridge_clear_reconnect_hello_flag();
+    // Drive the same bridge step as pb2_usb, with no queued INFO or heartbeat.
+    std::uint64_t now = 100U;
+    auto step = [&] {
+        pb2_uart_bridge_tick(now);
+        pb2_uart_bridge_poll_once();
+        return pb2_uart_bridge_service_hello();
+    };
+    auto send = [&](const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
+        CHECK(peer.enqueue_frame(hdr, payload));
+        CHECK(peer.drain_tx(500U));
+    };
+    constexpr char announcement[] = "LINK_OPEN";
+    auto announce = [&](std::uint32_t seq, std::uint32_t boot, std::uint32_t session = 0U) {
+        send({PB2_PROTO_VERSION, PB2_MSG_STORAGE_STATUS, PB2_STORAGE_DIAGNOSTICS_V1,
+              seq, boot, session, sizeof(announcement) - 1U}, reinterpret_cast<const std::uint8_t*>(announcement));
+    };
+    auto read_hello = [&](bool expected) {
+        pb2_frame_header_t hello{};
+        CHECK(peer.poll_once(20, [&](const pb2_frame_header_t& hdr, const std::uint8_t*) {
+            CHECK(hdr.msg_type == PB2_MSG_HELLO && hello.version == 0U);
+            hello = hdr;
+        }));
+        CHECK((hello.version != 0U) == expected);
+        return hello;
+    };
+    auto send_ack = [&](std::uint32_t boot, std::uint32_t session, std::uint32_t sequence, std::uint8_t type,
+                        std::uint8_t status) {
+        const pb2_ack_payload_t ack{sequence, type, status};
+        std::uint8_t payload[16]{};
+        std::uint16_t size = 0;
+        CHECK(pb2_encode_ack(&ack, payload, sizeof(payload), &size) == PB2_PROTO_OK);
+        send({PB2_PROTO_VERSION, PB2_MSG_ACK, 0U, 20U, boot, session, size}, payload);
+    };
+    auto send_capabilities = [&](std::uint32_t boot, std::uint32_t session) {
+        const pb2_capabilities_payload_t cap{0xFFU, 115200U, 2U, 4U};
+        std::uint8_t payload[16]{};
+        std::uint16_t size = 0;
+        CHECK(pb2_encode_capabilities(&cap, payload, sizeof(payload), &size) == PB2_PROTO_OK);
+        send({PB2_PROTO_VERSION, PB2_MSG_CAPABILITIES, 0U, 19U, boot, session, size}, payload);
+    };
+
+    announce(1U, 45U, 3U); // Not a neutral announcement.
+    CHECK(!step());
+    read_hello(false);
+    announce(2U, 45U);
+    pb2_uart_bridge_poll_once();
+    pb2_uart_bridge_stats_t stats{};
+    pb2_uart_bridge_get_stats(&stats);
+    CHECK(!stats.peer_connected);
+    CHECK(stats.reconnect_pending_hello);
+
+    // Local USB write reports success, but PB2 never receives the first HELLO.
+    test_usb_drop(true, false);
+    CHECK(!step());
+    read_hello(false);
+    test_usb_drop(false, false);
+    CHECK(pb2_uart_bridge_send_heartbeat(now) == ESP_OK);
+    read_hello(false);
+    now += PB2_HELLO_INTERVAL_MS;
+    CHECK(!step());
+    CHECK(pb2_uart_bridge_send_heartbeat(now) == ESP_OK);
+    const auto fallback = read_hello(true);
+    send_capabilities(45U, fallback.session_epoch);
+    send_ack(45U, fallback.session_epoch, fallback.sequence, PB2_MSG_HELLO, 0U);
+    CHECK(!step());
+    read_hello(true); // The legacy peer-connected transition still resends once.
+
+    announce(4U, 45U); // Delivered only after a newer solicited CAPABILITIES.
+    CHECK(!step());
+    read_hello(false);
+
+    // Same Linux service reopening its TTY while USB remains enumerated.
+    announce(21U, 45U);
+    CHECK(!step());
+    const auto fresh = read_hello(true);
+    announce(21U, 45U);
+    announce(20U, 45U);
+    CHECK(!step());
+    read_hello(false);
+    send_ack(45U, fresh.session_epoch, fresh.sequence + 1U, PB2_MSG_HELLO, 0U);
+    send_ack(45U, fresh.session_epoch, fresh.sequence, PB2_MSG_PING, 0U);
+    send_ack(45U, fresh.session_epoch + 1U, fresh.sequence, PB2_MSG_HELLO, 0U);
+    send_ack(45U, fresh.session_epoch, fresh.sequence, PB2_MSG_HELLO, 1U);
+    CHECK(!step());
+    send_ack(45U, fresh.session_epoch, fresh.sequence, PB2_MSG_HELLO, 0U);
+    CHECK(step());
+    send_ack(45U, fresh.session_epoch, fresh.sequence, PB2_MSG_HELLO, 0U);
+    announce(21U, 45U);
+    CHECK(!step());
+    read_hello(false);
+
+    // The new PB2 boot changes the RPC generation only on real handshake traffic.
+    const auto generation = pb2_uart_bridge_rpc_generation();
+    announce(1U, 46U);
+    CHECK(!step());
+    CHECK(pb2_uart_bridge_rpc_generation() == generation);
+    const auto restarted = read_hello(true);
+    send_capabilities(46U, restarted.session_epoch);
+    send_ack(46U, restarted.session_epoch, restarted.sequence, PB2_MSG_HELLO, 0U);
+    CHECK(step());
+    CHECK(pb2_uart_bridge_rpc_generation() != generation);
+    announce(4U, 45U); // Delayed announcement from the retired boot.
+    CHECK(!step());
+    read_hello(false);
+
+    announce(21U, 46U);
+    CHECK(!step());
+    const auto expired = read_hello(true);
+    now += PB2_HELLO_INTERVAL_MS;
+    send_ack(46U, expired.session_epoch, expired.sequence, PB2_MSG_HELLO, 0U);
+    CHECK(!step());
+    read_hello(false);
+    peer.close_device();
+    unplug(device);
+    pb2_uart_bridge_deinit();
+}
 }
 
-int main()
+int main(int argc, char* argv[])
 {
     char temporary[] = "/tmp/pb2-usb-storage-XXXXXX";
     CHECK(::mkdtemp(temporary) != nullptr);
     const fs::path base(temporary);
     const auto root = base / "geolocator";
     const auto device = base / "esp";
+    if (argc == 2 && std::strcmp(argv[1], "link-open") == 0) {
+        check_link_open(device);
+        fs::remove_all(base);
+        return 0;
+    }
     fs::create_directory(root);
     std::ofstream(root / "before") << "committed";
 

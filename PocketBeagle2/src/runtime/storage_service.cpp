@@ -884,7 +884,14 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             const bool opened = cfg_.uart_fd >= 0 ? uart.attach_fd(cfg_.uart_fd, false) :
                                                   uart.open_device(cfg_.uart_device, cfg_.uart_baud);
             retry_link = Clock::now() + 250ms;
-            if (opened) clear_link();
+            if (opened) {
+                clear_link();
+                constexpr char announcement[] = PB2_STORAGE_LINK_OPEN;
+                auto hdr = new_reply(PB2_MSG_STORAGE_STATUS, sizeof(announcement) - 1U);
+                hdr.flags = PB2_STORAGE_DIAGNOSTICS_V1;
+                hdr.session_epoch = 0U;
+                uart.enqueue_frame(hdr, reinterpret_cast<const std::uint8_t*>(announcement));
+            }
         }
         if (uart.is_open()) {
             if (!uart.poll_once(2, on_frame)) {

@@ -127,15 +127,24 @@ struct Peer {
         }
         // A fresh PTY initially has no slave until the daemon opens the symlink.
         for (unsigned attempt = 0; attempt < 100U; ++attempt) {
-            CHECK(wire.enqueue_frame(header(PB2_MSG_HELLO, size), data));
+            const auto request = header(PB2_MSG_HELLO, size);
+            CHECK(wire.enqueue_frame(request, data));
             bool ack = false;
+            bool capabilities = false;
             for (unsigned j = 0; j < 3; ++j) {
                 (void)wire.poll_once(5, [&](const pb2_frame_header_t& h, const std::uint8_t* payload) {
                     collect_diagnostics(h, payload);
-                    if (h.msg_type == PB2_MSG_CAPABILITIES) ack = true;
+                    if (h.session_epoch != request.session_epoch) return;
+                    pb2_capabilities_payload_t cap{};
+                    if (h.msg_type == PB2_MSG_CAPABILITIES &&
+                        pb2_decode_capabilities(payload, h.payload_len, &cap) == PB2_PROTO_OK) capabilities = true;
+                    pb2_ack_payload_t response{};
+                    if (h.msg_type == PB2_MSG_ACK && pb2_decode_ack(payload, h.payload_len, &response) == PB2_PROTO_OK &&
+                        response.acked_msg_type == PB2_MSG_HELLO && response.acked_sequence == request.sequence &&
+                        response.status_code == 0U) ack = true;
                 });
+                if (ack && capabilities) return;
             }
-            if (ack) return;
             std::this_thread::sleep_for(10ms);
         }
         CHECK(false);
@@ -478,6 +487,27 @@ void check_slow_disk_rx(PipelineConfig cfg, const std::string& base) {
     CHECK(!result.empty());
     CHECK(pb2_storage_get_u32(result.data() + 4) == PB2_FS_NOENT);
 }
+void check_link_open(PipelineConfig cfg) {
+    fs::create_directory(cfg.storage_root);
+    cfg.boot_epoch = 45U;
+    Daemon node;
+    node.start(cfg);
+    Peer peer(cfg.uart_device, 13U);
+    bool announced = false;
+    const auto deadline = std::chrono::steady_clock::now() + 1500ms;
+    while (!announced && std::chrono::steady_clock::now() < deadline) {
+        (void)peer.wire.poll_once(10, [&](const pb2_frame_header_t& h, const std::uint8_t* data) {
+            if (h.msg_type != PB2_MSG_STORAGE_STATUS) return;
+            CHECK(h.flags == PB2_STORAGE_DIAGNOSTICS_V1);
+            CHECK(h.boot_epoch == cfg.boot_epoch && h.session_epoch == 0U);
+            CHECK(data != nullptr && std::string_view(reinterpret_cast<const char*>(data), h.payload_len) == "LINK_OPEN");
+            announced = true;
+        });
+    }
+    CHECK(announced);
+    peer.hello();
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -496,6 +526,7 @@ int main(int argc, char* argv[]) {
         if (test == "adc-contract") check_adc_contract(cfg);
         else if (test == "first-block") check_first_pru_block(cfg, base);
         else if (test == "slow-disk") check_slow_disk_rx(cfg, base);
+        else if (test == "link-open") check_link_open(cfg);
         else CHECK(false);
         fs::remove_all(base);
         return 0;

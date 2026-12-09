@@ -57,6 +57,7 @@
 #include "esp_log.h"
 
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #if CONFIG_PB2_REMOTE_STORAGE
 #include "freertos/idf_additions.h"
@@ -257,13 +258,42 @@ static void app_startup_recorder_recovery_requested(
 static atomic_bool s_remote_storage_running;
 static atomic_bool s_remote_storage_stop;
 static bool s_remote_vfs_registered;
+static StaticSemaphore_t s_remote_waiters_mutex_storage;
+static _Atomic(SemaphoreHandle_t) s_remote_waiters_mutex;
+static TaskHandle_t s_remote_storage_waiter;
 #if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
 static atomic_uint s_remote_ui_generation;
 static uint32_t s_remote_startup_started_ms;
+static TaskHandle_t s_remote_ui_waiter;
 #endif
+
+/* Serialize a give with unregistering the task before it can exit. */
+static void app_startup_set_remote_waiter(TaskHandle_t *slot, TaskHandle_t task)
+{
+    SemaphoreHandle_t mutex = atomic_load(&s_remote_waiters_mutex);
+    if (!mutex) return;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    *slot = task;
+    xSemaphoreGive(mutex);
+}
+
+static void app_startup_wake_remote_waiter(TaskHandle_t *slot)
+{
+    SemaphoreHandle_t mutex = atomic_load(&s_remote_waiters_mutex);
+    if (!mutex) return;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    if (*slot) xTaskNotifyGive(*slot);
+    xSemaphoreGive(mutex);
+}
+
+void app_startup_notify_remote_storage(void)
+{
+    app_startup_wake_remote_waiter(&s_remote_storage_waiter);
+}
 
 static void app_startup_register_remote_storage(void)
 {
+    atomic_store(&s_remote_waiters_mutex, xSemaphoreCreateMutexStatic(&s_remote_waiters_mutex_storage));
     const esp_err_t err = pb2_remote_fs_register();
     s_remote_vfs_registered = err == ESP_OK;
     hw_inventory_report(HW_MODULE_SD_CARD, s_remote_vfs_registered ? HW_STATE_UNKNOWN : HW_STATE_FAULT,
@@ -301,6 +331,7 @@ static esp_err_t app_startup_restore_remote_storage(bool *recording)
 static void app_startup_remote_storage_task(void *context)
 {
     (void)context;
+    app_startup_set_remote_waiter(&s_remote_storage_waiter, xTaskGetCurrentTaskHandle());
     bool ready = false;
     bool storage_info_pending = false;
     uint32_t ready_generation = 0;
@@ -318,17 +349,20 @@ static void app_startup_remote_storage_task(void *context)
             storage_info_pending = true;
             app_startup_background_recovery_complete(ESP_ERR_INVALID_STATE, NULL);
         }
+        const uint32_t generation = pb2_uart_bridge_rpc_generation();
         const esp_err_t info_result = pb2_remote_fs_refresh(NULL, NULL);
-        if (!ready && info_result == ESP_OK && !app_startup_remote_storage_stopping()) {
-            const uint32_t generation = pb2_uart_bridge_rpc_generation();
+        if (!ready && info_result == ESP_OK && !app_startup_remote_storage_stopping() &&
+            generation == pb2_uart_bridge_rpc_generation()) {
             bool recording = false;
             const esp_err_t err = app_startup_restore_remote_storage(&recording);
-            if (err == ESP_OK && pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
+            if (err == ESP_OK && !app_startup_remote_storage_stopping() &&
+                pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
                 ready = true;
                 ready_generation = generation;
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
 #if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
                 atomic_store(&s_remote_ui_generation, generation);
+                app_startup_wake_remote_waiter(&s_remote_ui_waiter);
 #endif
                 storage_info_pending = true;
                 runtime_observability_log_snapshot("pb2-storage-ready");
@@ -350,8 +384,9 @@ static void app_startup_remote_storage_task(void *context)
         if (storage_info_pending) {
             storage_info_pending = storage_service_info_async() != ESP_OK;
         }
-        vTaskDelay(pdMS_TO_TICKS(500));
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
     }
+    app_startup_set_remote_waiter(&s_remote_storage_waiter, NULL);
     atomic_store(&s_remote_storage_running, false);
     vTaskDeleteWithCaps(NULL);
 }
@@ -362,6 +397,7 @@ void app_startup_stop_remote_storage(void)
 {
 #if CONFIG_PB2_REMOTE_STORAGE
     atomic_store(&s_remote_storage_stop, true);
+    app_startup_notify_remote_storage();
     while (atomic_load(&s_remote_storage_running)) {
         vTaskDelay(pdMS_TO_TICKS(20));
     }
@@ -942,16 +978,28 @@ void app_startup_wait_for_remote_ui(void)
 #if APP_DISPLAY_ENABLED
     ui_boot_set_stage("POCKETBEAGLE STORAGE...");
 #endif
+    const TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
+    app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
     while (!power_control_is_shutdown_requested()) {
         const unsigned generation = atomic_load(&s_remote_ui_generation);
         if (generation != 0U && pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
-            app_startup_start_interactive_ui(s_remote_startup_started_ms);
-            app_startup_log_success();
-            app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
-            return;
+            app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
+            (void)ulTaskNotifyTake(pdTRUE, 0);
+            if (app_startup_remote_storage_stopping()) return;
+            if (generation == atomic_load(&s_remote_ui_generation) &&
+                pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
+                app_startup_start_interactive_ui(s_remote_startup_started_ms);
+                app_startup_log_success();
+                app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
+                return;
+            }
+            app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
+            continue;
         }
-        vTaskDelay(pdMS_TO_TICKS(100));
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
     }
+    app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
+    (void)ulTaskNotifyTake(pdTRUE, 0);
 #endif
 }
 #endif
