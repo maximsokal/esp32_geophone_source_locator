@@ -202,10 +202,25 @@ The trial keeps the same B1 and B2 settings for both builds. After a successful 
 | Scoped final CTest / Python | 5/5 PB2 tests, 23/23 startup/VFS/shutdown source checks |
 | Compatibility on WSL USB integration test | Old bridge with new storage service and new bridge with old storage service both passed. The baseline objects came from `a28d0fcf`. |
 | Oracle controls | Wrong ACK sequence, duplicate announcement and early `peer_connected` mutations were rejected in isolated builds. |
-| Cold instrument A/B | `NOT_VERIFIED` |
+| Cold instrument A/B | One matched pair captured. No end-to-end improvement in this pair. |
 
 The host numbers describe the event path in WSL. On the instrument, compare matched `POWERON` runs with the same board, supply, B1/B2 configuration and workload. Measure ESP32 storage and `interactive_ready` on the same log-prefix clock and keep PB2 kernel/journal events on their own clock. Preserve failed or interrupted runs. A first physical pair screens for a gain, and repeat pairs establish whether that gain clears the baseline variation. Actual FreeRTOS wake latency, ADC, recording durability and target shutdown remain separate physical evidence.
 
 The original installed firmware reported `e479c9d7-dirty`, ESP32 ELF `956eb8e51`, and reached storage at 16.445 s and interactive UI at 18.405 s on COM6. The matching PB2 journal shows ttyACM at 10.167 s, service `Started` at 10.395 s and `basic.target` at 10.549 s on the Linux clock. Linux reached `poweroff.target`. The media contained B1 and the early-service-only B2 profile. This is an installed-firmware reference. The controlled A and B artifacts come from the same `a28d0fcf` base and matching compiler configurations, with the event changes in B. The original `/usr/local/bin/pb2_node` SHA-256 `314f350f…` was backed up and the temporary candidate `634e294c…` independently read back. B1 and the B2 profile hashes matched before and after the authorized binary update.
 
-The ESP32 `factory` region `0x10000`–`0x80ffff` was backed up as 8 MiB (SHA-256 `f6e785b1…`, with the expected original ELF identifier). Matched control A was verified with `esptool 4.12.0 verify_flash` (ESP ELF `1a7ff5dd…`). The corresponding PB2 binary `7846df9d…` was verified by a separate SSH readback and the board was shut down. COM6 is armed for the paired cold A. The candidate artifacts are ESP ELF `b71cc0fd…` and PB2 executable `634e294c…`. [esptool 4.12.0 app-region operations](https://github.com/espressif/esptool/blob/v4.12.0/docs/en/esptool/basic-commands.rst)
+The ESP32 `factory` region `0x10000`–`0x80ffff` was backed up as 8 MiB (SHA-256 `f6e785b1…`, with the expected original ELF identifier). ESP32 control A (ELF `1a7ff5dd…`) and candidate B (ELF `b71cc0fd…`) passed `esptool 4.12.0 verify_flash`. Independent SSH readback verified PB2 control `7846df9d…` and candidate `634e294c…`. [esptool 4.12.0 app-region operations](https://github.com/espressif/esptool/blob/v4.12.0/docs/en/esptool/basic-commands.rst)
+
+Both matched boots used the assembled instrument and a full power cycle. COM6 identified the expected firmware and `POWERON` in each. The PB2 journals came from the instrument boots and used the same microSD, B1 file, base service and early-service-only B2 drop-in. The CDC ACM preload was absent. The Linux and ESP32 clocks have independent origins.
+
+| Milestone | A | B | B − A |
+| --- | ---: | ---: | ---: |
+| Linux USB identity | 2.917 s | 2.894 s | −0.024 s |
+| Linux ttyACM0 | 10.307 s | 10.668 s | +0.361 s |
+| Linux PRU remoteproc running | 10.842 s | 10.798 s | −0.044 s |
+| Linux `pb2-storage.service` started | 10.890 s | 10.809 s | −0.081 s |
+| ESP32 storage directory | 15.535 s | 15.467 s | −0.068 s |
+| ESP32 current-generation storage diagnostic | 15.745 s | 15.677 s | −0.068 s |
+| ESP32 `interactive_ready` | 16.015 s | 16.187 s | +0.172 s |
+| ESP32 storage directory to `interactive_ready` | 0.480 s | 0.720 s | +0.240 s |
+
+For each boot, COM6 recorded `PB2_SHUTDOWN SAFE` before the power cut and the PB2 journal reached `poweroff.target`. The warm ESP32 reset taken during flash recovery is outside the paired comparison. The pair gives no evidence of an end-to-end speedup. The first successful HELLO, first valid AD7606 sample, processing and durable recording times are `NOT_VERIFIED`. `Card info completed` (15.945 s in A, 16.197 s in B) describes the separate asynchronous diagnostic. B opened its interface before that diagnostic completed.
