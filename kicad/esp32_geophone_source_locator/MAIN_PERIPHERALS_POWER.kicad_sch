@@ -3342,7 +3342,7 @@
 			)
 		)
 	)
-	(label "CH1_power_sense_in"
+	(label "UPS_5V_OUT"
 		(at 176.53 24.13 180)
 		(fields_autoplaced yes)
 		(effects
@@ -3352,7 +3352,7 @@
 			(justify right bottom)
 		)
 		(uuid "28ddb26a-dffd-42f6-a384-f4320bf3c7f3")
-		(property "CH1_power_sense_in" ""
+		(property "UPS_5V_OUT" ""
 			(at 176.53 25.4 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3388,7 +3388,7 @@
 			)
 		)
 	)
-	(label "UPS_5V_OUT"
+	(label "UPS_5V_AFTER_CH1"
 		(at 176.53 92.71 270)
 		(fields_autoplaced yes)
 		(effects
@@ -3398,7 +3398,7 @@
 			(justify right bottom)
 		)
 		(uuid "400c4ecf-75a7-4dac-8d55-870ed24cc9ff")
-		(property "UPS_5V_OUT" ""
+		(property "UPS_5V_AFTER_CH1" ""
 			(at 177.8 92.71 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3413,7 +3413,7 @@
 	)
 	
 	
-	(label "CH1_power_sense_out"
+	(label "UPS_5V_AFTER_CH1"
 		(at 176.53 31.75 180)
 		(fields_autoplaced yes)
 		(effects
@@ -3423,7 +3423,7 @@
 			(justify right bottom)
 		)
 		(uuid "6a762634-78c8-471a-a45f-f7db460072fc")
-		(property "CH1_power_sense_out" ""
+		(property "UPS_5V_AFTER_CH1" ""
 			(at 176.53 33.02 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6253,7 +6253,7 @@
 	(symbol (lib_id "power:PWR_FLAG") (at 176.53 52.07 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000002") (property "Reference" "#FLG101" (at 176.53 49.53 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 48.26 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000003")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG101") (unit 1)))))
 	(symbol (lib_id "power:PWR_FLAG") (at 173.99 40.64 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000004") (property "Reference" "#FLG102" (at 173.99 38.1 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 173.99 36.83 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000005")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG102") (unit 1)))))
 	(symbol (lib_id "power:PWR_FLAG") (at 176.53 92.71 0) (unit 1) (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "a1b72600-4e68-4ed2-9aa1-000000000006") (property "Reference" "#FLG103" (at 176.53 90.16999999999999 0) (hide yes) (effects (font (size 1.27 1.27)))) (property "Value" "PWR_FLAG" (at 176.53 88.89999999999999 0) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "a1b72600-4e68-4ed2-9aa1-000000000007")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#FLG103") (unit 1)))))
-	(text "PWR_FLAG: measured supply rails after INA3221 shunts; UPS output supplies Pololu VIN." (at 15.24 181.61 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000008"))
+	(text "UPS 5 V output passes through INA3221 CH1 before Pololu VIN and the ON button." (at 15.24 181.61 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000008"))
 
 	(text "MAIN BMP280 module: ESP32 I2C GPIO9 SDA / GPIO10 SCL, 3.3V supply as shown." (at 22.86 146.05 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000004"))
 	(text "SD PROD589: VCC = ESP32_5V. DAT378 modules: SYS_5V_SW after Pololu." (at 22.86 152.4 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000005"))
@@ -6262,7 +6262,7 @@
 	(no_connect (at 194.31 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000001"))
 	(no_connect (at 196.85 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000002"))
 	(label "BUTTON_ON_5V" (at 181.61 92.71 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000003"))
-	(label "UPS_5V_OUT" (at 200.66 107.95 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000004"))
+	(label "UPS_5V_AFTER_CH1" (at 200.66 107.95 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000004"))
 	(label "BUTTON_ON_5V" (at 210.82 107.95 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000005"))
 	(label "BUTTON_ON_5V" (at 237.49 97.79 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000006"))
 	(wire (pts (xy 237.49 97.79) (xy 237.49 101.6)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000007"))
@@ -6281,7 +6281,7 @@
 
  (no_connect (at 134.62 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
  (no_connect (at 142.24 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
- (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
+ (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
 
 (no_connect (at 111.76 77.47) (uuid "a1b73200-4e68-4ed2-9aa1-000000000002"))
 
@@ -6290,7 +6290,7 @@
 (no_connect (at 82.55 41.91) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000d"))
 (no_connect (at 82.55 44.45) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000e"))
 
-(symbol (lib_id "Diploma_Custom:KS0466_Module") (at 46.99 73.66 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "91ad62d8-ff80-4e66-8eb4-2a8c19df8bd5") (property "Reference" "U306" (at 46.99 63.5 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 46.99 66.04 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 46.99 73.66 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "V" (uuid "a1b73400-4e68-4ed2-9aa1-000000000001")) (pin "G" (uuid "a1b73400-4e68-4ed2-9aa1-000000000002")) (pin "S" (uuid "a1b73400-4e68-4ed2-9aa1-000000000003")) (instances
+(symbol (lib_id "Diploma_Custom:KS0466_Module") (at 46.99 73.66 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "91ad62d8-ff80-4e66-8eb4-2a8c19df8bd5") (property "Reference" "U306" (at 46.99 63.5 0) (effects (font (size 1.02 1.02)))) (property "Value" "KS0466 AD KEY" (at 46.99 66.04 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:KS0466_3pin_candidate" (at 46.99 73.66 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "V" (uuid "ba4e45b8-ac36-4231-bcd1-0302e45e1e2c")) (pin "G" (uuid "4885de3a-bb0f-4d94-80a2-05e5b0c53af0")) (pin "S" (uuid "17031a8a-8582-4268-b4ae-a1ff80af5757")) (instances
 			(project "MAIN_PERIPHERALS_POWER"
 				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
 					(reference "U306")
@@ -6306,7 +6306,7 @@
 (wire (pts (xy 54.61 81.28) (xy 54.61 111.76)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000c"))
 (wire (pts (xy 38.1 81.28) (xy 38.1 101.6)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-00000000000d"))
 
-	(text "U21 R1/R2/R103 are onboard shunts shown logically only. CH2/CH3 polarity differs from firmware; verify physical wiring and VPU before energizing." (at 15.24 187.96 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73200-4e68-4ed2-9aa1-000000000001"))
+	(text "U21 R1/R2/R103 are onboard shunts shown logically only. CH2/CH3 polarity differs from firmware; verify physical wiring and VPU before energizing." (at 15.24 187.96 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "2159f6e9-13d4-4da1-8fd7-a50e74772245"))
 
 	(wire (pts (xy 157.48 35.56) (xy 160.02 35.56)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000005"))
 	(label "B1+" (at 160.02 35.56 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000006"))
@@ -6326,5 +6326,5 @@
 	(label "B2+" (at 101.6 161.29 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000024"))
 	(wire (pts (xy 96.52 171.45) (xy 101.6 171.45)) (stroke (width 0) (type default)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000025"))
 	(label "B2-" (at 101.6 171.45 0) (effects (font (size 1.02 1.02)) (justify left bottom)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000026"))
-	(text "U308 holder contacts B1/B2: internal series/parallel topology and CH1 insertion unverified. No raw cell net is tied to UPS_5V_OUT." (at 15.24 194.31 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000027"))
+	(text "LX-2BUPS: 1S2P, two 3000 mAh cells. Battery-to-system ground path is internal to U308." (at 15.24 194.31 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73400-4e68-4ed2-9aa1-000000000027"))
 )

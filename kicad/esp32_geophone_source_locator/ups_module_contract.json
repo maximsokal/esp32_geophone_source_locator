@@ -15,6 +15,7 @@
       "maxCurrentA": 3,
       "powerW": 15,
       "existingNet": "UPS_5V_OUT",
+      "loadNetAfterCh1": "UPS_5V_AFTER_CH1",
       "returnNet": "GND",
       "retainedPinIds": [
         "1",
@@ -54,7 +55,9 @@
       }
     ],
     "usbC": "integral 5 V input, no external harness or invented connector footprint",
-    "internalTopology": "unverified"
+    "internalTopology": "unverified",
+    "documentedHolderTopology": "1S2P",
+    "holderTopologySource": "https://manuals.plus/ae/1005006861028351"
   },
   "cells": [
     {
@@ -81,6 +84,8 @@
     "source": "https://www.rcscomponents.kiev.ua/datasheets/INR18650-30P-D06.pdf",
     "diameterMm": 18.35,
     "lengthMm": 65.15,
+    "nominalVoltageV": 3.6,
+    "nominalCapacityMah": 3000,
     "contacts": [
       {
         "name": "1",
@@ -97,8 +102,8 @@
   "status": "assembly_candidates_not_for_fabrication",
   "blocked": [
     "actual output contact position",
-    "cell polarity/orientation and internal series/parallel topology",
-    "CH1_power_sense_in/out not connected to battery in source sheet",
+    "cell polarity/orientation and battery negative to system ground on the installed module",
+    "exact placement of the CH1 shunt relative to Pololu on the installed wiring",
     "mechanical alignment and KiCad ERC/DRC"
   ],
   "archive": "MAIN_PERIPHERALS_POWER_before_ups_module.kicad_sch"

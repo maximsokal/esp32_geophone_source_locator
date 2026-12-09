@@ -282,8 +282,8 @@
     ],
     "modelPath": "3dmodels/power/INA3221_MCU3221_candidate.step",
     "schematicNets": {
-      "CH1+": "CH1_power_sense_in",
-      "CH1-": "CH1_power_sense_out",
+      "CH1+": "UPS_5V_OUT",
+      "CH1-": "UPS_5V_AFTER_CH1",
       "CH2+": "SYS_5V_SW",
       "CH2-": "ESP32_5V",
       "CH3+": "FILTER_5V_in",
