@@ -1,0 +1,6 @@
+--- a/extlinux.conf
++++ b/extlinux.conf
+@@ -3 +3,2 @@
+-timeout 50
++prompt 0
++timeout 0
