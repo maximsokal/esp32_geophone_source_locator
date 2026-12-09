@@ -1,6 +1,6 @@
 # Issue #67 — ESP32 interactive UI startup
 
-Research on `ddad07c9`, separate from the event-based discovery firmware. The tested firmware and the 1000 ms interactive LVGL lock timeout stay in place.
+Research on `ddad07c9`, separate from the event-based discovery firmware. The temporary trace used the existing 1000 ms interactive LVGL lock timeout.
 
 ## What the instrument recorded
 
@@ -27,7 +27,24 @@ In warm B, the `after-https` runtime sample reports zero CPU0 idle time across 1
 - Keep current-generation HELLO/ACK, successful microSD INFO, storage directory initialization, recorder/object state restore, and disconnect/shutdown rechecks. After the gate, `ui_init()` registers service callbacks, loads the NVS locale, creates the first screen and timer under lock, then starts the dispatcher before publishing UI readiness. `interactive_ready` follows keypad startup. These steps preserve callback lifetimes and input ordering.
 - Card info, archive recovery, web cache refresh, runtime diagnostics, and topology discovery can run independently of interactive UI. The first three are already asynchronous relative to the UI caller. The PB2 path starts topology, its safety monitor, the pod bridge and the policy task in `main()` before it waits for UI. Topology itself runs asynchronously and shares CPU0. The startup health snapshot runs synchronously on the priority-3 storage worker just after it signals UI. The existing `runtime_observability_request_snapshot()` API is available to defer this work if timing confirms contention. Keep fault diagnostics and the start order of the safety-monitor dependencies. Archive recovery may finish after UI, but keep existing recovery gates on storage actions.
 - The host reproduction compiles the unchanged `app_startup_start_interactive_ui()` with the installed ESP-IDF 5.5.4 `ESP_ERROR_CHECK` header and the candidate's generated `sdkconfig.h`. Its injected `ESP_OK` case publishes UI and returns. The injected timeout reaches the panic hook (`0x107`, `ui_init()`, exit 86) and fails the expectation that startup survives without announcing UI readiness. This is a RED for fatal error handling. The physical B2 log independently shows the actual reboot.
-- Before changing startup ordering, use one reversible ESP32 diagnostic build with the existing COM6 logging and LVGL render/flush hooks. Time generation publication, UI-task resume, `ui_init()` entry, the first lock attempt/result, and initial render/dispatcher/keypad. Capture task and elapsed time at the port's mutex acquisition/release and `lv_timer_handler()` boundaries. Record timestamps before emitting logs, outside the mutex. A single mutex-owner lookup after timeout could observe a successor. Hold PB2, B1, B2, and workload fixed. [ESP-IDF 5.5.4 mutex-owner API](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-reference/system/freertos_idf.html#xSemaphoreGetMutexHolder)
 - The follow-up TDD slice should force a transient lock timeout in the production startup path, verify no false readiness or reset, verify one initialization after release, and exercise disconnect, generation change and shutdown during recovery. Use the measured bottleneck to pick the minimal ordering change. Recheck physical timing and the current generation for any retry. The historical owner and the scheduler/render split require the target trace before claiming a root-cause fix.
+
+## Temporary ESP32 target trace
+
+An authorized diagnostic application added in-memory timestamps for the existing readiness, lock, and UI operations and printed them after `interactive_ready` or on error. No timings below use the later UART print timestamps. PB2 and the original boot configuration were fixed. The instrumentation was removed from the source tree after building. The instrument used ELF `c5875c71…` for the trace.
+
+| From → to | Cold power-on | ESP32 reset, PB2 still powered |
+| --- | ---: | ---: |
+| Storage generation publication → UI observes it | 182.342 ms | Exact trace record overwritten |
+| Storage diagnostic log → UI and keypad ready (UART clock) | 230 ms | 2530 ms |
+| UI initialization entry → LVGL lock attempt | 0.678 ms | 0.175 ms |
+| LVGL lock attempt → acquisition | 0.007 ms | 0.007 ms |
+| Home construction inside the LVGL lock | 24.471 ms | 21.896 ms |
+| Total lock hold by `ui_init()` | 37.396 ms | 24.633 ms |
+| `ui_init()` entry → UI and keypad ready | 48.697 ms | 28.235 ms |
+
+Both runs found the mutex free at the initial `ui_init()` attempt. The maximum measured `taskLVGL` handler wall time in the retained windows was 43.896 ms cold and 35.534 ms warm. On the warm run, `ui_generation_observed` followed the boot-stage update by 29 μs and entered `ui_init()` 4 μs later. About 2.5 s elapsed between the generation diagnostic and entry to `ui_init()`. The warm trace did not retain the exact generation publication record. The UART diagnostic at 3.553 s and `interactive_ready` at 6.083 s still give the interval on the same log clock. The card diagnostic completed at 3.763 s, 2.320 s before UI. CPU0 had no idle time in the 2.228 s `after-https` sample and `nrf_topology` used 1.297 s of that window (58.1%). The dominant delay in this reproduction is on the startup path to `ui_init()` under contention. It does not establish the individual cost of the topology worker, the synchronous storage diagnostics, or the PB2 boot-stage update. The historical owner at the one-second lock failure remains unobserved. [ESP-IDF 5.5.4 mutex-owner API](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-reference/system/freertos_idf.html#xSemaphoreGetMutexHolder)
+
+After the warm trace, the normal shutdown reached `PB2_SHUTDOWN SAFE`. The verified B ESP32 factory application (ELF `b71cc0fd…`, image SHA-256 `0b7c7e72…`) was restored and independently checked with `esptool 4.12.0 verify_flash`. PB2 remained on the A/B candidate with its original configuration.
 
 Raw COM6 and Linux journals are under `.test-build/issue-67/event-wake/`. The original panic capture is `.test-build/issue-67/slice-b2/B-cold-com6.log`.
