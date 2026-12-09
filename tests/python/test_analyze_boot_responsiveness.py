@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
+import subprocess
 import sys
+
+import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +17,88 @@ assert _spec is not None and _spec.loader is not None
 analyzer = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = analyzer
 _spec.loader.exec_module(analyzer)
+
+
+PB2_BOOT = (
+    "rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)\n"
+    "I (1362) PB2_BRIDGE: Native USB data bridge ready (ADC owner=2)\n"
+    "I (3022) APP: BOOT_TIMING: local_services_ready=1660 ms\n"
+    "I (4902) HW_INVENTORY: HW_MODULE id=sd_card state=unknown req=required "
+    "reason=waiting for PocketBeagle storage\n"
+    "I (20852) STORAGE_MANAGER: Storage ready: /sdcard/geolocator\n"
+    "I (21072) RUNTIME_OBSERVABILITY: MEM_RUNTIME stage=pb2-storage-ready internal_free=45575\n"
+    "I (21282) APP: BOOT_TIMING: interactive_ready=19920 ms\n"
+)
+
+
+def pb2_report(tmp_path, log):
+    path = tmp_path / "esp32.log"
+    path.write_text(log, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(ANALYZER_PATH), str(path), "--json"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode in (0, 1, 2), result.stderr
+    return json.loads(result.stdout)["pb2_storage"]
+
+
+def test_pb2_boot_reports_esp_log_clock_without_hardware_readiness_claim(tmp_path):
+    report = pb2_report(tmp_path, PB2_BOOT)
+    assert report["clock"] == "esp32_log_ms"
+    assert len(report["boots"]) == 1
+    boot, = report["boots"]
+    assert boot["reset_reason"] == "POWERON"
+    assert boot["status"] == "OBSERVED"
+    assert boot["timestamps_ms"] == {
+        "local_services": 3022, "storage_directory": 20852,
+        "remote_generation_log": 21072, "interactive_ui": 21282,
+    }
+    assert boot["intervals_ms"] == {
+        "local_services_to_directory": 17830,
+        "directory_to_generation_log": 220,
+        "directory_to_interactive_ui": 430,
+    }
+
+
+@pytest.mark.parametrize(
+    ("log", "statuses"),
+    [
+        (PB2_BOOT.partition("I (20852)")[0], ["INCOMPLETE"]),
+        (PB2_BOOT.replace("I (20852)", "I (2900)"), ["INVALID"]),
+        (PB2_BOOT.replace("stage=pb2-storage-ready", "stage=other"), ["INCOMPLETE"]),
+        (PB2_BOOT.partition("\n")[2], []),
+        (
+            PB2_BOOT.partition("I (20852)")[0]
+            + "rst:0xc (RTC_SW_CPU_RST),boot:0x8 (SPI_FAST_FLASH_BOOT)\n"
+            + PB2_BOOT[PB2_BOOT.index("I (20852)"):],
+            ["INCOMPLETE", "INCOMPLETE"],
+        ),
+    ],
+    ids=["truncated", "regressing-clock", "no-remote-generation", "no-rom-boundary", "mixed-boots"],
+)
+def test_pb2_boot_preserves_incomplete_attempts(tmp_path, log, statuses):
+    report = pb2_report(tmp_path, log)
+    assert [boot["status"] for boot in report["boots"]] == statuses
+    assert all(boot["status"] != "OBSERVED" for boot in report["boots"])
+
+
+def test_pb2_boot_allows_ui_to_log_before_diagnostic_snapshot(tmp_path):
+    lines = PB2_BOOT.splitlines()
+    lines[-2], lines[-1] = lines[-1].replace("(21282)", "(21070)"), lines[-2]
+    boot, = pb2_report(tmp_path, "\n".join(lines))["boots"]
+    assert boot["status"] == "OBSERVED"
+    assert boot["intervals_ms"]["directory_to_interactive_ui"] == 218
+
+
+def test_pb2_boot_does_not_attribute_local_sd_intervals_to_pb2(tmp_path):
+    local_sd = "\n".join(
+        line for line in PB2_BOOT.splitlines()
+        if not any(marker in line for marker in ("PB2_BRIDGE", "HW_INVENTORY", "pb2-storage-ready"))
+    )
+    remote, local = pb2_report(tmp_path, PB2_BOOT + local_sd)["boots"]
+    assert remote["status"] == "OBSERVED"
+    assert local["status"] == "INCOMPLETE"
+    assert all(value is None for value in local["intervals_ms"].values())
 
 
 def healthy_log() -> str:

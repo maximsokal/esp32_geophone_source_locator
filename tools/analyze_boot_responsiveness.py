@@ -126,6 +126,68 @@ FAILURE_LINE_RE = re.compile(
     r"Brownout detector was triggered|assert failed).*$",
     re.I | re.M,
 )
+ESP_ROM_RESET_RE = re.compile(r"^rst:0x[0-9a-f]+ \(([^)]+)\),boot:", re.I | re.M)
+PB2_TRACE_HINT_RE = re.compile(
+    r"Native USB data bridge ready|waiting for PocketBeagle storage|stage=pb2-storage-ready\b"
+)
+PB2_STORAGE_EVENT_RE = re.compile(
+    r"^(?:\x1b\[[0-9;]*m)*[IWEDV] \((?P<time>\d+)\) "
+    r"(?:(?P<local_services>APP: BOOT_TIMING: local_services_ready=\d+ ms)"
+    r"|(?P<storage_directory>STORAGE_MANAGER: Storage ready: /sdcard/geolocator\b)"
+    r"|(?P<remote_generation_log>RUNTIME_OBSERVABILITY: MEM_RUNTIME stage=pb2-storage-ready\b)"
+    r"|(?P<interactive_ui>APP: BOOT_TIMING: interactive_ready=\d+ ms))",
+    re.M,
+)
+PB2_STORAGE_INTERVALS = {
+    "local_services_to_directory": ("local_services", "storage_directory"),
+    "directory_to_generation_log": ("storage_directory", "remote_generation_log"),
+    "directory_to_interactive_ui": ("storage_directory", "interactive_ui"),
+}
+
+
+def analyze_pb2_storage(content: str) -> dict | None:
+    """Describe observations on the ESP log clock within each ROM-delimited boot."""
+    if not PB2_TRACE_HINT_RE.search(content):
+        return None
+
+    boots = []
+    fragments = ESP_ROM_RESET_RE.split(content)
+    for reset_reason, fragment in zip(fragments[1::2], fragments[2::2], strict=True):
+        remote_boot = PB2_TRACE_HINT_RE.search(fragment) is not None
+        timestamps: dict[str, int] = {}
+        last_time = 0
+        valid_order = True
+        for marker in PB2_STORAGE_EVENT_RE.finditer(fragment):
+            timestamp = int(marker["time"])
+            valid_order = valid_order and timestamp >= last_time
+            last_time = timestamp
+            timestamps.setdefault(marker.lastgroup, timestamp)
+
+        intervals = {}
+        for name, (start, end) in PB2_STORAGE_INTERVALS.items():
+            elapsed = None
+            if remote_boot and start in timestamps and end in timestamps:
+                elapsed = timestamps[end] - timestamps[start]
+            if elapsed is not None and elapsed < 0:
+                valid_order = False
+            intervals[name] = elapsed
+
+        # A normal local SD log uses the same directory and UI marker.
+        # Require the remote generation observation before reporting a complete
+        # PB2 sequence, even when the capture as a whole contains other boots.
+        if not valid_order:
+            status = "INVALID"
+        elif all(value is not None for value in intervals.values()):
+            status = "OBSERVED"
+        else:
+            status = "INCOMPLETE"
+        boots.append({
+            "reset_reason": reset_reason,
+            "status": status,
+            "timestamps_ms": timestamps,
+            "intervals_ms": intervals if valid_order else dict.fromkeys(intervals),
+        })
+    return {"clock": "esp32_log_ms", "boots": boots}
 
 
 def _unique_valid_keys(values: Iterable[int]) -> tuple[int, ...]:
@@ -392,7 +454,11 @@ def main() -> int:
         expected_web_cache_base_priority=args.expected_web_cache_base_priority,
     )
     if args.json:
-        print(json.dumps(asdict(result), indent=2, sort_keys=True))
+        report = asdict(result)
+        pb2_storage = analyze_pb2_storage(content)
+        if pb2_storage is not None:
+            report["pb2_storage"] = pb2_storage
+        print(json.dumps(report, indent=2, sort_keys=True))
     else:
         print_report(result)
 
