@@ -10,6 +10,7 @@ typedef void *i2c_bus_device_handle_t;
 typedef int i2c_port_t;
 
 #define I2C_NUM_0            0
+#define I2C_NUM_1            1
 #define I2C_MODE_MASTER      1
 #define GPIO_PULLUP_ENABLE   1
 #define NULL_I2C_MEM_ADDR    0xFFU

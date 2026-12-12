@@ -3469,7 +3469,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SCL"
+	(global_label "I2C1_SCL"
 		(shape input)
 		(at 226.06 44.45 0)
 		(fields_autoplaced yes)
@@ -3492,7 +3492,7 @@
 				(justify left)
 			)
 		)
-		(property "I2C_SCL" ""
+		(property "I2C1_SCL" ""
 			(at 226.06 48.2918 0)
 			(hide yes)
 			(show_name no)
@@ -3529,7 +3529,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SDA"
+	(global_label "I2C1_SDA"
 		(shape bidirectional)
 		(at 226.06 41.91 0)
 		(fields_autoplaced yes)
@@ -3552,7 +3552,7 @@
 				(justify left)
 			)
 		)
-		(property "I2C_SDA" ""
+		(property "I2C1_SDA" ""
 			(at 226.06 45.7518 0)
 			(hide yes)
 			(show_name no)
@@ -3805,7 +3805,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SDA"
+	(global_label "I2C1_SDA"
 		(shape bidirectional)
 		(at 142.24 139.7 90)
 		(fields_autoplaced yes)
@@ -3828,7 +3828,7 @@
 				(justify left)
 			)
 		)
-		(property "I2C_SDA" ""
+		(property "I2C1_SDA" ""
 			(at 146.0818 139.7 90)
 			(hide yes)
 			(show_name no)
@@ -3878,7 +3878,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SCL"
+	(global_label "I2C1_SCL"
 		(shape input)
 		(at 129.54 139.7 90)
 		(fields_autoplaced yes)
@@ -3901,7 +3901,7 @@
 				(justify left)
 			)
 		)
-		(property "I2C_SCL" ""
+		(property "I2C1_SCL" ""
 			(at 133.3818 139.7 90)
 			(hide yes)
 			(show_name no)

@@ -48,11 +48,13 @@ typedef struct {
     tca9548a_mux_io_t io;
     tca9548a_mux_state_t state;
     int8_t selected_channel;
+    int8_t possible_channel;
     tca9548a_mux_fault_reason_t fault_reason;
 } tca9548a_mux_t;
 
 esp_err_t tca9548a_mux_init(tca9548a_mux_t *mux, const tca9548a_mux_io_t *io);
 esp_err_t tca9548a_mux_close(tca9548a_mux_t *mux);
+esp_err_t tca9548a_mux_verify_reset(tca9548a_mux_t *mux);
 esp_err_t tca9548a_mux_select(tca9548a_mux_t *mux, uint8_t channel);
 tca9548a_mux_state_t tca9548a_mux_get_state(const tca9548a_mux_t *mux);
 tca9548a_mux_fault_reason_t tca9548a_mux_get_fault_reason(const tca9548a_mux_t *mux);

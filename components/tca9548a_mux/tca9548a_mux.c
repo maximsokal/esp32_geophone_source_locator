@@ -32,17 +32,10 @@ static tca9548a_mux_fault_reason_t tca9548a_mux_reason_for_error(esp_err_t err)
     return TCA9548A_MUX_FAULT_CLOSE_ERROR;
 }
 
-static esp_err_t tca9548a_mux_verify_closed_once(tca9548a_mux_t *mux)
+static esp_err_t tca9548a_mux_verify_closed_readback(tca9548a_mux_t *mux)
 {
-    esp_err_t err = mux->io.write_control(
-        mux->io.context, mux->io.address, TCA9548A_CLOSED_MASK,
-        TCA9548A_MUX_PHASE_CLOSE, -1);
-    if (err != ESP_OK) {
-        return err;
-    }
-
     uint8_t value = 0xFFU;
-    err = mux->io.read_control(
+    const esp_err_t err = mux->io.read_control(
         mux->io.context, mux->io.address, &value, TCA9548A_CLOSED_MASK,
         TCA9548A_MUX_PHASE_VERIFY, -1);
     if (err != ESP_OK) {
@@ -54,8 +47,24 @@ static esp_err_t tca9548a_mux_verify_closed_once(tca9548a_mux_t *mux)
 
     mux->state = TCA9548A_MUX_STATE_CLOSED;
     mux->selected_channel = -1;
+    mux->possible_channel = -1;
     mux->fault_reason = TCA9548A_MUX_FAULT_NONE;
     return ESP_OK;
+}
+
+static esp_err_t tca9548a_mux_verify_closed_once(tca9548a_mux_t *mux)
+{
+    const esp_err_t err = mux->io.write_control(
+        mux->io.context, mux->io.address, TCA9548A_CLOSED_MASK,
+        TCA9548A_MUX_PHASE_CLOSE, -1);
+    return err == ESP_OK ? tca9548a_mux_verify_closed_readback(mux) : err;
+}
+
+esp_err_t tca9548a_mux_verify_reset(tca9548a_mux_t *mux)
+{
+    if (mux == NULL || mux->io.read_control == NULL) return ESP_ERR_INVALID_ARG;
+    tca9548a_mux_set_fault(mux, TCA9548A_MUX_FAULT_BUS_STUCK);
+    return tca9548a_mux_verify_closed_readback(mux);
 }
 
 static esp_err_t tca9548a_mux_best_effort_recover_closed(tca9548a_mux_t *mux)
@@ -89,6 +98,7 @@ esp_err_t tca9548a_mux_init(tca9548a_mux_t *mux, const tca9548a_mux_io_t *io)
     }
 
     mux->io = *io;
+    mux->possible_channel = -1;
     tca9548a_mux_set_fault(mux, TCA9548A_MUX_FAULT_NONE);
     return ESP_OK;
 }
@@ -131,6 +141,7 @@ esp_err_t tca9548a_mux_select(tca9548a_mux_t *mux, uint8_t channel)
     }
 
     const uint8_t mask = (uint8_t)(1U << channel);
+    mux->possible_channel = (int8_t)channel;
     err = mux->io.write_control(
         mux->io.context, mux->io.address, mask,
         TCA9548A_MUX_PHASE_SELECT, (int)channel);

@@ -70,12 +70,21 @@
 
 static const char *TAG = "MAIN_BARO";
 
+#ifndef MAIN_BAROMETER_ON_DEMAND
+#define MAIN_BAROMETER_ON_DEMAND CONFIG_APP_SPLIT_SENSOR_I2C
+#endif
+
+#if MAIN_BAROMETER_ON_DEMAND
+enum { BMP_DEMAND_IDLE, BMP_DEMAND_SAMPLE, BMP_DEMAND_PLACEMENT, BMP_DEMAND_MASK = 3U };
+static atomic_uint s_demand;
+#else
 static atomic_bool s_polling_requested;
+#endif
 static _Atomic uint16_t s_height_reference_request_generation;
 
 static esp_err_t main_barometer_classify_error(uint8_t address, esp_err_t err)
 {
-    return err == ESP_OK ? ESP_OK : sensor_bus_classify_transfer_error(address, err);
+    return err == ESP_OK ? ESP_OK : local_sensor_bus_classify_transfer_error(address, err);
 }
 
 static esp_err_t main_barometer_read_regs(
@@ -86,7 +95,7 @@ static esp_err_t main_barometer_read_regs(
     size_t length)
 {
     return main_barometer_classify_error(
-        address, sensor_bus_read_bytes(device, reg, length, data));
+        address, local_sensor_bus_read_bytes(device, reg, length, data));
 }
 
 static esp_err_t main_barometer_write_reg(
@@ -96,7 +105,7 @@ static esp_err_t main_barometer_write_reg(
     uint8_t value)
 {
     return main_barometer_classify_error(
-        address, sensor_bus_write_bytes(device, reg, 1U, &value));
+        address, local_sensor_bus_write_bytes(device, reg, 1U, &value));
 }
 
 /* Another task owns the shared bus: says nothing about the sensor itself. */
@@ -311,7 +320,7 @@ static esp_err_t main_barometer_init_bmp280(main_barometer_t *barometer)
     char detail[2][112] = {"not probed", "not probed"};
     for (size_t i = 0U; i < 2U; ++i) {
         barometer->bmp280_state = MAIN_BMP280_PROBE;
-        const esp_err_t probe_err = sensor_bus_probe_address(addresses[i]);
+        const esp_err_t probe_err = local_sensor_bus_probe_address(addresses[i]);
         if (probe_err != ESP_OK) {
             (void)snprintf(detail[i], sizeof(detail[i]), "0x%02x NO ANSWER (%s)",
                            (unsigned)addresses[i], esp_err_to_name(probe_err));
@@ -324,7 +333,7 @@ static esp_err_t main_barometer_init_bmp280(main_barometer_t *barometer)
 
         barometer->reading.failure_stage = MAIN_BAROMETER_FAILURE_OTHER;
         i2c_bus_device_handle_t candidate = NULL;
-        esp_err_t create_err = sensor_bus_device_create(
+        esp_err_t create_err = local_sensor_bus_device_create(
             barometer->handles.bus, addresses[i], SENSOR_BUS_I2C_SPEED_HZ,
             &candidate);
         if (create_err != ESP_OK) {
@@ -360,13 +369,13 @@ static esp_err_t main_barometer_init_bmp280(main_barometer_t *barometer)
                 }
             }
             if (err == ESP_OK) {
-                err = main_barometer_arm_bmp280(barometer, candidate, addresses[i], false);
+                err = main_barometer_arm_bmp280(barometer, candidate, addresses[i], MAIN_BAROMETER_ON_DEMAND);
             }
             if (err == ESP_OK) {
                 barometer->bmp280 = candidate;
                 barometer->bmp280_pending_polls = 0U;
                 barometer->bmp280_pending_count_due_ms = 0U;
-                barometer->bmp280_forced = false;
+                barometer->bmp280_forced = MAIN_BAROMETER_ON_DEMAND;
                 barometer->reading.bmp280_address = addresses[i];
                 barometer->reading.bmp280_present = true;
                 barometer->bmp280_initialized = true;
@@ -389,7 +398,7 @@ static esp_err_t main_barometer_init_bmp280(main_barometer_t *barometer)
         if (err != ESP_ERR_NOT_FOUND) {
             last_error = err;
         }
-        const esp_err_t delete_err = sensor_bus_device_delete(&candidate);
+        const esp_err_t delete_err = local_sensor_bus_device_delete(&candidate);
         if (delete_err != ESP_OK) {
             barometer->reading.failure_stage = MAIN_BAROMETER_FAILURE_OTHER;
             barometer->bmp280 = candidate;
@@ -419,14 +428,63 @@ void main_barometer_init(main_barometer_t *barometer)
         BMP280_PRESSURE_MAX_PA);
 }
 
+#if MAIN_BAROMETER_ON_DEMAND
+static void main_barometer_change_demand(unsigned kind)
+{
+    unsigned previous = atomic_load(&s_demand);
+    do {
+        const unsigned current = previous & BMP_DEMAND_MASK;
+        if (current == kind || (kind == BMP_DEMAND_SAMPLE && current == BMP_DEMAND_PLACEMENT)) return;
+    } while (!atomic_compare_exchange_weak(&s_demand, &previous,
+                                            ((previous & ~BMP_DEMAND_MASK) + 4U) | kind));
+}
+
+static void main_barometer_finish_one_sample(unsigned token)
+{
+    if ((token & BMP_DEMAND_MASK) != BMP_DEMAND_SAMPLE) return;
+    (void)atomic_compare_exchange_strong(&s_demand, &token, (token & ~BMP_DEMAND_MASK) + 4U);
+}
+#endif
+
 void main_barometer_request_polling(void)
 {
+#if MAIN_BAROMETER_ON_DEMAND
+    main_barometer_change_demand(BMP_DEMAND_SAMPLE);
+#else
     atomic_store_explicit(&s_polling_requested, true, memory_order_release);
+#endif
+}
+
+void main_barometer_cancel_polling(void)
+{
+#if MAIN_BAROMETER_ON_DEMAND
+    main_barometer_change_demand(BMP_DEMAND_IDLE);
+#endif
+}
+
+void main_barometer_set_placement_polling(bool active)
+{
+#if MAIN_BAROMETER_ON_DEMAND
+    if (active) {
+        main_barometer_change_demand(BMP_DEMAND_PLACEMENT);
+    } else {
+        unsigned token = atomic_load(&s_demand);
+        while ((token & BMP_DEMAND_MASK) == BMP_DEMAND_PLACEMENT &&
+               !atomic_compare_exchange_weak(&s_demand, &token, (token & ~BMP_DEMAND_MASK) + 4U)) {}
+    }
+#else
+    (void)active;
+#endif
 }
 
 bool main_barometer_polling_requested(void)
 {
+#if MAIN_BAROMETER_ON_DEMAND
+    return (atomic_load(&s_demand) & BMP_DEMAND_MASK) != BMP_DEMAND_IDLE ||
+        atomic_load(&s_height_reference_request_generation) != 0U;
+#else
     return atomic_load_explicit(&s_polling_requested, memory_order_acquire);
+#endif
 }
 
 esp_err_t main_barometer_request_height_reference_capture(uint16_t generation)
@@ -436,8 +494,18 @@ esp_err_t main_barometer_request_height_reference_capture(uint16_t generation)
     }
     atomic_store_explicit(
         &s_height_reference_request_generation, generation, memory_order_release);
-    main_barometer_request_polling();
+    if (!MAIN_BAROMETER_ON_DEMAND) main_barometer_request_polling();
     return ESP_OK;
+}
+
+void main_barometer_cancel_height_reference_capture(uint16_t generation)
+{
+#if MAIN_BAROMETER_ON_DEMAND
+    uint16_t expected = generation;
+    (void)atomic_compare_exchange_strong(&s_height_reference_request_generation, &expected, 0U);
+#else
+    (void)generation;
+#endif
 }
 
 static void main_barometer_height_reference_sensor_invalid(
@@ -805,12 +873,46 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
     if (barometer == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (!atomic_load_explicit(&s_polling_requested, memory_order_acquire)) {
+#if MAIN_BAROMETER_ON_DEMAND
+    const unsigned token = atomic_load(&s_demand);
+    const uint16_t height = atomic_load(&s_height_reference_request_generation);
+    const unsigned kind = token & BMP_DEMAND_MASK;
+    uint16_t requested_generation = 0U;
+    if (token != barometer->demand_token || height != barometer->demand_height_generation) {
+        if (barometer->bmp280_conversion_pending) {
+            barometer->discard_conversion_until_ms = barometer->bmp280_conversion_deadline_ms;
+            barometer->bmp280_conversion_pending = false;
+        }
+        if (token != barometer->demand_token) {
+            barometer->demand_deadline_ms = now_ms + 5000U;
+        }
+        if (height != barometer->demand_height_generation) {
+            requested_generation = height;
+            if (height == 0U) {
+                barometer->height_reference_capture_active = false;
+                barometer->height_reference_has_sample = false;
+            }
+        }
+        barometer->next_bmp280_poll_ms = now_ms;
+        barometer->demand_token = token;
+        barometer->demand_height_generation = height;
+    }
+    if (kind == BMP_DEMAND_SAMPLE && now_ms >= barometer->demand_deadline_ms) {
+        main_barometer_finish_one_sample(token);
+    }
+    if (height == 0U && (kind == BMP_DEMAND_IDLE ||
+            (kind == BMP_DEMAND_SAMPLE && now_ms >= barometer->demand_deadline_ms))) {
+        barometer->reading.bmp280_valid = false;
         return ESP_OK;
     }
-    barometer->last_poll_ms = now_ms;
+#else
+    if (!main_barometer_polling_requested()) {
+        return ESP_OK;
+    }
     const uint16_t requested_generation = atomic_exchange_explicit(
         &s_height_reference_request_generation, 0U, memory_order_acq_rel);
+#endif
+    barometer->last_poll_ms = now_ms;
     if (requested_generation != 0U) {
         barometer->reading.height_reference_generation = requested_generation;
         barometer->reading.height_reference_state =
@@ -826,11 +928,22 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
             barometer->bmp280_retry_after_ms = now_ms + MAIN_BAROMETER_CAPTURE_RETRY_BACKOFF_MS;
         }
     }
+#if MAIN_BAROMETER_ON_DEMAND
+    if (now_ms < barometer->discard_conversion_until_ms) {
+        barometer->next_bmp280_poll_ms = barometer->discard_conversion_until_ms;
+        return ESP_ERR_NOT_FINISHED;
+    }
+#endif
     main_barometer_height_reference_hold_expire(barometer, now_ms);
     if (barometer->handles.bus == NULL) {
-        const esp_err_t bus_err = sensor_bus_get_handles(&barometer->handles);
+        const esp_err_t bus_err = local_sensor_bus_get_handles(&barometer->handles);
         if (bus_err != ESP_OK) {
             main_barometer_height_reference_sensor_invalid(barometer);
+#if MAIN_BAROMETER_ON_DEMAND
+            if (height != 0U && !barometer->height_reference_capture_active) {
+                main_barometer_cancel_height_reference_capture(height);
+            }
+#endif
             return bus_err;
         }
     }
@@ -841,6 +954,12 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
         esp_err_t bmp_err = ESP_OK;
         bool bmp_retry_deferred = false;
         bool bmp_just_initialized = false;
+#if MAIN_BAROMETER_ON_DEMAND
+        const main_barometer_reading_t previous_reading = barometer->reading;
+        const nrf_ema_filter_t previous_pressure = barometer->pressure_filter;
+        const nrf_ema_filter_t previous_altitude = barometer->altitude_filter;
+        const double previous_raw_altitude = barometer->last_raw_altitude_mm;
+#endif
         switch (barometer->bmp280_state) {
         case MAIN_BMP280_RECOVER:
             if (now_ms < barometer->bmp280_retry_after_ms) {
@@ -861,7 +980,7 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
                 break;
             }
             if (barometer->bmp280 != NULL) {
-                bmp_err = sensor_bus_device_delete(&barometer->bmp280);
+                bmp_err = local_sensor_bus_device_delete(&barometer->bmp280);
                 if (bmp_err != ESP_OK) {
                     break;
                 }
@@ -883,6 +1002,18 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
             bmp_err = ESP_ERR_INVALID_STATE;
             break;
         }
+#if MAIN_BAROMETER_ON_DEMAND
+        if (atomic_load(&s_demand) != token || atomic_load(&s_height_reference_request_generation) != height) {
+            if (bmp_err == ESP_OK && !bmp_just_initialized) {
+                barometer->reading = previous_reading;
+                barometer->pressure_filter = previous_pressure;
+                barometer->altitude_filter = previous_altitude;
+                barometer->last_raw_altitude_mm = previous_raw_altitude;
+            }
+            barometer->reading.bmp280_valid = false;
+            return ESP_ERR_NOT_FINISHED;
+        }
+#endif
         if (bmp_err == ESP_OK) {
             barometer->bmp280_fast_retry_used = false;
             barometer->bmp280_fast_retry_pending = false;
@@ -894,6 +1025,9 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
                 barometer->bmp280_config_lost_polls = 0U;
                 barometer->bmp280_pending_count_due_ms = 0U;
                 main_barometer_height_reference_update(barometer, now_ms);
+#if MAIN_BAROMETER_ON_DEMAND
+                main_barometer_finish_one_sample(token);
+#endif
             }
         } else {
             barometer->reading.bmp280_valid = false;
@@ -989,6 +1123,11 @@ esp_err_t main_barometer_poll(main_barometer_t *barometer, uint64_t now_ms)
         }
     }
 
+#if MAIN_BAROMETER_ON_DEMAND
+    if (height != 0U && !barometer->height_reference_capture_active) {
+        main_barometer_cancel_height_reference_capture(height);
+    }
+#endif
     return result;
 }
 
@@ -998,7 +1137,7 @@ uint32_t main_barometer_ms_until_poll(
     uint32_t max_ms)
 {
     if (barometer == NULL || barometer->handles.bus == NULL ||
-        !atomic_load_explicit(&s_polling_requested, memory_order_acquire)) {
+        !main_barometer_polling_requested()) {
         return max_ms;
     }
     const uint64_t until_ms = barometer->next_bmp280_poll_ms > now_ms
@@ -1012,7 +1151,7 @@ void main_barometer_close(main_barometer_t *barometer)
         return;
     }
     if (barometer->bmp280 != NULL) {
-        (void)sensor_bus_device_delete(&barometer->bmp280);
+        (void)local_sensor_bus_device_delete(&barometer->bmp280);
     }
     memset(&barometer->handles, 0, sizeof(barometer->handles));
     barometer->bmp280_initialized = false;

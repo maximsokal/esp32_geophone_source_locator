@@ -6,6 +6,18 @@ The design target is ESP32-S3 N16R8 on ESP-IDF v5.5.4. The firmware is split int
 
 > **Hardware safety rule:** the GPIO/wiring ledger in this document is part of the project architecture, not an informal note. If the prototype is disconnected for another homework or bench task, reconnect it from this ledger. Do not reassign a listed GPIO without updating both `components/board_config/include/board_config.h` and this document in the same change.
 
+## PB2 split-I²C hardware revision
+
+The rewired PocketBeagle 2 instrument uses the `pb2-split` firmware profile. The physical revision below supersedes the shared-bus and local AD7606 pin assignments in the legacy ledger.
+
+| Function | ESP32-S3 pins | Devices |
+|---|---|---|
+| I2C0, 100 kHz | GPIO9 SDA, GPIO10 SCL | MAIN, TCA9548A at `0x70`, REMOTE on ch0/ch2/ch3. ch1 is intentionally empty. |
+| I2C1, 100 kHz | GPIO41 SDA, GPIO42 SCL | INA3221 at `0x40`, enclosure BMP280 at `0x76` or `0x77`. |
+| TCA9548A RESET | GPIO47, open-drain | Active low, with external 3.3 V pull-up. |
+
+PocketBeagle 2 owns AD7606 and microSD and connects to the ESP32 via USB Serial/JTAG. GPIO39/40 remain reserved for PB2 UART diagnostics. Build with `tools/run_idf.ps1 -Action build -Profile pb2-split`. The named flash path verifies the split image against its generated configuration and build evidence before opening a port. Restore the legacy wiring before using an older shared-bus or standalone image.
+
 ## Runtime boot sequence
 
 `main/main.c` delegates boot and shutdown to the application orchestration layer.
@@ -25,7 +37,7 @@ app_main
        -> display hardware init
        -> LVGL boot UI
        -> storage_manager init
-       -> ina3221_monitor_start (I2C0; non-fatal if hardware is absent)
+       -> ina3221_monitor_start (I2C1 on pb2-split, I2C0 on legacy)
        -> object recovery
        -> object store
        -> object service
@@ -34,6 +46,7 @@ app_main
         -> interactive LVGL UI + APP_EVENT subscriber (standalone)
         -> HTTP server
         -> Wi-Fi manager start
+  -> main_barometer_worker_start (pb2-split)
   -> nrf_topology_service_start (after successful app_startup_run)
   -> wait for restored PocketBeagle storage, then start interactive UI (PB2)
   -> wait for shutdown request
@@ -42,12 +55,7 @@ app_main
 
 Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI waits for the current restored storage generation on that profile.
 
-The shared I2C0 sensor bus starts after Wi-Fi startup is requested. The
-INA3221 and TCA9548A/nRF54L15 tasks share it during discovery and monitoring.
-A main-enclosure XIAO nRF54L15 is wired as an upstream
-I2C target on this same bus; see `docs/i2c-boot-race-conditions.md` for the
-full boot-ordering/race-condition audit, including the still-open questions
-around that node's power/reset sequencing.
+On `pb2-split`, INA3221 continuously monitors I2C1 independently of topology discovery, quiet leases and recovery on I2C0. The BMP280 uses the same local bus from an independent worker, with forced conversions requested by sensor check, calibration and placement. The worker releases I2C1 during conversion. Confirmed geometry retains its accepted heights after the BMP280 returns to sleep. On legacy wiring these sensors share I2C0 with the TCA9548A and nRF54L15 nodes. See `docs/i2c-boot-race-conditions.md` for the original shared-bus investigation.
 
 AD7606 acquisition does not auto-start at boot. `seismic_acquisition_init()`
 only brings up the driver/presence detection; active sampling

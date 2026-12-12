@@ -670,6 +670,15 @@ static bool ina3221_monitor_wait_for_period_or_stop(void)
 }
 
 
+static bool ina3221_bus_quiet(void)
+{
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    return false;
+#else
+    return sensor_bus_quiet_active();
+#endif
+}
+
 static void ina3221_monitor_worker(
     void *context
 )
@@ -708,7 +717,7 @@ static void ina3221_monitor_worker(
             const uint64_t now_ms =
                 (uint64_t)(esp_timer_get_time() / INT64_C(1000));
             esp_err_t read_err = ESP_OK;
-            sensor_bus_log_diag_summary((uint32_t)now_ms);
+            local_sensor_bus_log_diag_summary((uint32_t)now_ms);
 
             if (
                 has_last_good_sample &&
@@ -726,7 +735,7 @@ static void ina3221_monitor_worker(
                 );
             }
 
-            if (sensor_bus_quiet_active()) goto quiet_pause;
+            if (ina3221_bus_quiet()) goto quiet_pause;
             if (quiet_paused) {
                 ESP_LOGI(TAG, "INA3221_RESUMED reason=i2c_quiet skipped=%lu", (unsigned long)quiet_skipped);
                 quiet_paused = false;
@@ -750,18 +759,18 @@ static void ina3221_monitor_worker(
                 }
 
                 esp_err_t limits_err = ESP_OK;
-                esp_err_t open_err = sensor_bus_owner_try_acquire();
+                esp_err_t open_err = local_sensor_bus_owner_try_acquire();
                 if (open_err == ESP_OK) {
                     open_err = ina3221_driver_open(&driver);
                     if (open_err == ESP_OK) {
                         /* CRI/WAR are unwired. A failed limit write does not disable sampling. */
                         limits_err = ina3221_driver_program_limits(&driver, &s_limits);
                     }
-                    sensor_bus_owner_release();
+                    local_sensor_bus_owner_release();
                 }
 
                 if ((open_err == SENSOR_BUS_ERR_MUTEX_BUSY || open_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) &&
-                    sensor_bus_quiet_active()) goto quiet_pause;
+                    ina3221_bus_quiet()) goto quiet_pause;
                 if (open_err == SENSOR_BUS_ERR_MUTEX_BUSY || open_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) {
                     read_err = open_err;
                     goto bus_busy;
@@ -850,14 +859,14 @@ static void ina3221_monitor_worker(
                 channels[INA3221_POLICY_CHANNEL_COUNT] = { 0 };
 
             /* Leave the current nRF session alone and retry on the next poll. */
-            read_err = sensor_bus_owner_try_acquire();
+            read_err = local_sensor_bus_owner_try_acquire();
             if (read_err == ESP_OK) {
                 read_err = ina3221_driver_read_channels(&driver, channels);
-                sensor_bus_owner_release();
+                local_sensor_bus_owner_release();
             }
 
             if ((read_err == SENSOR_BUS_ERR_MUTEX_BUSY || read_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) &&
-                sensor_bus_quiet_active()) goto quiet_pause;
+                ina3221_bus_quiet()) goto quiet_pause;
 
             if (
                 read_err == SENSOR_BUS_ERR_MUTEX_BUSY ||

@@ -106,6 +106,10 @@ typedef struct {
     bool bus_owner_held;
     bool log_node_active;
     bool reconcile_pass_active;
+#if SENSOR_BUS_HAS_TCA_RESET
+    uint8_t recovered_faulty_channels;
+    uint8_t isolated_mux_channels;
+#endif
     bool reconcile_idle_logged;
     uint32_t reconcile_pass_count;
     uint32_t timeout_error_pass;
@@ -187,7 +191,7 @@ typedef struct {
     uint8_t ranging_failed_pair_a;
     uint8_t ranging_failed_pair_b;
     nrf_topology_ranging_progress_t ranging_progress;
-#if NRF_TOPOLOGY_HAS_RANGING_SOLVER
+#if NRF_TOPOLOGY_HAS_RANGING_SOLVER && !CONFIG_APP_SPLIT_SENSOR_I2C
     nrf_topology_main_barometer_t main_barometer;
 #endif
 } nrf_topology_worker_state_t;
@@ -625,6 +629,39 @@ static void platform_log_direct_nrf_block(
 }
 
 static esp_err_t platform_mux_select(void *context, uint8_t channel);
+#if SENSOR_BUS_HAS_TCA_RESET
+static void platform_recover_latched_mux(nrf_topology_platform_t *platform, esp_err_t err)
+{
+    if (err == ESP_OK) {
+        sensor_bus_tca_reset_confirmed();
+        return;
+    }
+    if (err == SENSOR_BUS_ERR_MUTEX_BUSY || err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET ||
+        tca9548a_mux_get_state(&platform->mux) != TCA9548A_MUX_STATE_FAULT) return;
+
+    const int channel = platform->mux.possible_channel;
+    /* Preserve attribution even if the current pulse cannot close the mux. */
+    if (channel >= 0 && channel < (int)NRF_TOPOLOGY_REMOTE_COUNT) {
+        const uint8_t bit = (uint8_t)(1U << channel);
+        platform->recovered_faulty_channels |= bit;
+        platform->isolated_mux_channels |= bit;
+        if (!platform->reconcile_pass_active) service_request_topology_refresh_from_worker();
+    }
+    platform->selected_mux_channel_valid = false;
+    platform->requested_mux_channel_valid = false;
+    const esp_err_t reset_err = sensor_bus_pulse_tca_reset();
+    if (reset_err != ESP_OK) {
+        ESP_LOGD(TAG, "TCA_RESET_DEFER err=%d", (int)reset_err);
+        return;
+    }
+
+    const esp_err_t verify_err = tca9548a_mux_verify_reset(&platform->mux);
+    ESP_LOGW(TAG, "TCA_RESET_VERIFY ch=%d result=%s", channel, esp_err_to_name(verify_err));
+    if (verify_err != ESP_OK) return;
+    sensor_bus_tca_reset_confirmed();
+}
+#endif
+
 static esp_err_t platform_close_selected_mux(
     nrf_topology_platform_t *platform,
     bool preserve_requested_channel);
@@ -985,6 +1022,9 @@ static esp_err_t platform_close_selected_mux(
     }
 
     esp_err_t err = tca9548a_mux_close(&platform->mux);
+#if SENSOR_BUS_HAS_TCA_RESET
+    platform_recover_latched_mux(platform, err);
+#endif
     const bool hold_budget_exceeded = sensor_bus_owner_hold_budget_exceeded();
     platform->selected_mux_channel_valid = false;
     platform->bus_owner_held = false;
@@ -1465,6 +1505,9 @@ static esp_err_t platform_log_begin_node(void *context, uint8_t node_index)
         platform->selected_mux_channel_valid = false;
         if (platform->mux_bound) {
             err = tca9548a_mux_close(&platform->mux);
+#if SENSOR_BUS_HAS_TCA_RESET
+            platform_recover_latched_mux(platform, err);
+#endif
         }
     } else {
         err = platform_mux_select(platform, (uint8_t)(node_index - 1U));
@@ -1909,7 +1952,7 @@ static esp_err_t platform_mux_close(void *context)
         return ESP_ERR_INVALID_STATE;
     }
     esp_err_t err = platform_close_selected_mux(platform, false);
-    if (err != ESP_OK && err != SENSOR_BUS_ERR_MUTEX_BUSY &&
+    if (!SENSOR_BUS_HAS_TCA_RESET && err != ESP_OK && err != SENSOR_BUS_ERR_MUTEX_BUSY &&
         err != SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) {
         /*
          * The mux did not take the close, so a channel may still be open onto a socket that holds a line
@@ -1942,6 +1985,14 @@ static esp_err_t platform_mux_select(void *context, uint8_t channel)
     if (platform == NULL || !platform->mux_bound) {
         return ESP_ERR_INVALID_STATE;
     }
+#if SENSOR_BUS_HAS_TCA_RESET
+    /* Cached identities may still be visible. Only the topology pass can
+     * reopen a socket after the quarantine policy permits another probe. */
+    if (!platform->reconcile_pass_active && channel < NRF_TOPOLOGY_REMOTE_COUNT &&
+        (platform->isolated_mux_channels & (uint8_t)(1U << channel)) != 0U) {
+        return SENSOR_BUS_ERR_OWNER_HOLD_BUDGET;
+    }
+#endif
     platform->requested_mux_channel = channel;
     platform->requested_mux_channel_valid = true;
     if (!platform->bus_owner_held) {
@@ -1961,6 +2012,9 @@ static esp_err_t platform_mux_select(void *context, uint8_t channel)
         platform->selected_mux_channel = channel;
         platform->selected_mux_channel_valid = true;
     } else {
+#if SENSOR_BUS_HAS_TCA_RESET
+        platform_recover_latched_mux(platform, err);
+#endif
         platform->selected_mux_channel_valid = false;
         platform->requested_mux_channel_valid = false;
         if (!platform->log_node_active) {
@@ -2371,6 +2425,25 @@ static TickType_t tick_wait_until_period(TickType_t now, TickType_t last, TickTy
     return elapsed >= period ? 0U : (TickType_t)(period - elapsed);
 }
 
+#if SENSOR_BUS_HAS_TCA_RESET
+static void platform_apply_mux_faults(nrf_topology_platform_t *platform,
+                                      nrf_topology_controller_t *controller,
+                                      const uint8_t *failures_before_pass)
+{
+    const uint8_t faulty_channels = platform->recovered_faulty_channels;
+    platform->recovered_faulty_channels = 0U;
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        if ((faulty_channels & (uint8_t)(1U << channel)) == 0U) continue;
+        /* Discovery already tracks its own select/close errors. Routed read/write
+         * recovery and a failure at pre-pass close can otherwise lose the channel. */
+        if (failures_before_pass == NULL ||
+            controller->channel_select_failures[channel] <= failures_before_pass[channel]) {
+            nrf_topology_note_channel_io_fault(controller, channel, platform_now_ms(platform));
+        }
+    }
+}
+#endif
+
 static bool service_run_topology_reconcile(
     nrf_topology_platform_t *platform,
     nrf_topology_controller_t *controller,
@@ -2381,6 +2454,11 @@ static bool service_run_topology_reconcile(
         platform->reconcile_pass_count++;
     }
     sensor_bus_probe_diag_begin_pass(platform->reconcile_pass_count);
+#if SENSOR_BUS_HAS_TCA_RESET
+    platform_apply_mux_faults(platform, controller, NULL);
+    uint8_t failures_before_pass[NRF_TOPOLOGY_REMOTE_COUNT];
+    memcpy(failures_before_pass, controller->channel_select_failures, sizeof(failures_before_pass));
+#endif
     platform->reconcile_pass_active = true;
     platform->reconcile_idle_logged = false;
     platform->active_snapshot = snapshot;
@@ -2439,6 +2517,16 @@ static bool service_run_topology_reconcile(
 
     sensor_bus_probe_diag_end_pass();
     platform->reconcile_pass_active = false;
+#if SENSOR_BUS_HAS_TCA_RESET
+    platform_apply_mux_faults(platform, controller, failures_before_pass);
+    platform->isolated_mux_channels = 0U;
+    const uint64_t now_ms = platform_now_ms(platform);
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        if (nrf_topology_channel_quarantine_remaining_ms(controller, channel, now_ms) != 0U) {
+            platform->isolated_mux_channels |= (uint8_t)(1U << channel);
+        }
+    }
+#endif
 
     if (reconcile_err != ESP_OK) {
         platform->active_snapshot = NULL;
@@ -2802,12 +2890,29 @@ static nrf_geometry_result_t service_ranging_solve(
         if (!have_remote) return NRF_GEOMETRY_ERR_NO_MAIN;
     }
     if (device_status_get_snapshot(&device_status) == ESP_OK &&
-        device_status.main.height_reference.state == DEVICE_MAIN_HEIGHT_REFERENCE_VALID &&
         device_status.main.height_reference.generation != 0U) {
-        main_reference_valid = true;
         main_reference_generation = device_status.main.height_reference.generation;
         main_relative_z_mm = device_status.main.height_reference.relative_z_mm;
-        use_barometric_z = true;
+        main_reference_valid = device_status.main.height_reference.state == DEVICE_MAIN_HEIGHT_REFERENCE_VALID;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+        /* When BMP is asleep, each assigned remote must have a settled height
+         * from this generation before using a reference without a live sample. */
+        if (!main_reference_valid) {
+            unsigned settled = 0U;
+            unsigned assigned = 0U;
+            for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+                const nrf_topology_node_snapshot_t *remote = &worker->snapshot.remotes[channel];
+                if (remote->state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
+                ++assigned;
+                int32_t height_mm;
+                if (nrf_topology_service_get_placement_height_mm(remote->node_id, main_reference_generation, &height_mm)) {
+                    ++settled;
+                }
+            }
+            main_reference_valid = assigned != 0U && assigned == settled;
+        }
+#endif
+        use_barometric_z = main_reference_valid;
     }
 
     for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
@@ -3766,14 +3871,14 @@ static void service_worker(void *context)
         controllers_ready =
             nrf_topology_controller_init(&worker->controller, &runtime_topology_config) == ESP_OK &&
             nrf_sensor_transport_controller_init(&worker->sensor_controller, &runtime_sensor_config) == ESP_OK;
-#if NRF_TOPOLOGY_HAS_RANGING_SOLVER
+#if NRF_TOPOLOGY_HAS_RANGING_SOLVER && !CONFIG_APP_SPLIT_SENSOR_I2C
         nrf_topology_main_barometer_init(&worker->main_barometer);
 #endif
     }
 
     while (!stop_before_start && controllers_ready && !service_stop_requested()) {
         const TickType_t now = xTaskGetTickCount();
-#if NRF_TOPOLOGY_HAS_RANGING_SOLVER
+#if NRF_TOPOLOGY_HAS_RANGING_SOLVER && !CONFIG_APP_SPLIT_SENSOR_I2C
         /* Between bus sessions, never inside one: the barometer waits for the
          * topology work that is running, and calibration needs it every cycle. */
         nrf_topology_main_barometer_step(&worker->main_barometer, platform_now_ms(NULL));
@@ -4014,7 +4119,7 @@ static void service_worker(void *context)
                     sensor_refresh_period_ticks);
                 if (sensor_wait_ticks < wait_ticks) wait_ticks = sensor_wait_ticks;
             }
-#if NRF_TOPOLOGY_HAS_RANGING_SOLVER
+#if NRF_TOPOLOGY_HAS_RANGING_SOLVER && !CONFIG_APP_SPLIT_SENSOR_I2C
             /* Wake for the next barometer poll once polling has been requested. */
             const uint32_t baro_ms = nrf_topology_main_barometer_wait_ms(
                 &worker->main_barometer, platform_now_ms(NULL), UINT32_MAX);
@@ -4039,7 +4144,7 @@ static void service_worker(void *context)
             platform_now_ms(&worker->platform));
     }
 
-#if NRF_TOPOLOGY_HAS_RANGING_SOLVER
+#if NRF_TOPOLOGY_HAS_RANGING_SOLVER && !CONFIG_APP_SPLIT_SENSOR_I2C
     nrf_topology_main_barometer_close(&worker->main_barometer);
 #endif
     platform_close(&worker->platform);

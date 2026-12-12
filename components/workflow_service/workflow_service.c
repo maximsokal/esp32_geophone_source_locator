@@ -658,16 +658,29 @@ static esp_err_t workflow_service_calibration_start(void)
         if (topology->remotes[channel].state != NRF_TOPOLOGY_NODE_ASSIGNED ||
             topology->remotes[channel].node_id == NRF_TOPOLOGY_MAIN_NODE_ID ||
             remote_count >= WORKFLOW_MAX_REMOTE_NODES) {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+            main_barometer_cancel_height_reference_capture(generation);
+#endif
             return ESP_ERR_INVALID_STATE;
         }
         channels[remote_count] = channel;
         node_ids[remote_count] = topology->remotes[channel].node_id;
         ++remote_count;
     }
-    if (remote_count == 0U) return ESP_ERR_NOT_FOUND;
+    if (remote_count == 0U) {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+        main_barometer_cancel_height_reference_capture(generation);
+#endif
+        return ESP_ERR_NOT_FOUND;
+    }
 
     err = nrf_topology_service_request_imu_calibration(generation, channel_mask);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+        main_barometer_cancel_height_reference_capture(generation);
+#endif
+        return err;
+    }
 
     memset(&s_calibration, 0, sizeof(s_calibration));
     s_calibration.active = true;
@@ -829,6 +842,9 @@ static bool workflow_service_calibration_passed(void)
 
 static void workflow_service_calibration_finish(bool ok)
 {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    main_barometer_cancel_height_reference_capture(s_calibration.status.generation);
+#endif
     s_calibration.active = false;
     s_calibration.status.result_valid = true;
     s_calibration.status.result_ok = ok;
@@ -909,6 +925,9 @@ static void workflow_service_calibration_poll(void)
 
 static void workflow_service_calibration_cancel(void)
 {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    main_barometer_cancel_height_reference_capture(s_calibration.status.generation);
+#endif
     if (!s_calibration.active) return;
     s_calibration.active = false;
     workflow_service_copy_string(
@@ -1026,6 +1045,10 @@ static void workflow_service_ranging_start(void)
 static void workflow_service_step_changed(workflow_step_t previous, workflow_step_t next)
 {
     if (previous == next) return;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    if (previous == WORKFLOW_STEP_SENSOR_CHECK) main_barometer_cancel_polling();
+    if (next == WORKFLOW_STEP_RANGING) main_barometer_set_placement_polling(false);
+#endif
     if (next == WORKFLOW_STEP_SENSOR_CHECK) main_barometer_request_polling();
     if (previous == WORKFLOW_STEP_RANGING && next != WORKFLOW_STEP_RANGING && s_ranging.active) {
         s_ranging.orphaned = true;
@@ -1448,6 +1471,9 @@ static void workflow_service_placement_poll(bool collect_samples)
     memset(status, 0, sizeof(*status));
     const uint64_t now_ms = workflow_service_now_ms();
     const bool tracks_placement = workflow_service_tracks_placement(s_core.step);
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    main_barometer_set_placement_polling(tracks_placement);
+#endif
     device_status_snapshot_t *device = &s_poll_scratch.device;
     bool device_valid = device_status_try_get_snapshot(device) == ESP_OK;
     if (device_valid) {

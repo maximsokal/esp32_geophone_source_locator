@@ -21,6 +21,7 @@ PROFILE_KEYS = {
     "performance": "CONFIG_COMPILER_OPTIMIZATION_PERF",
 }
 PROFILE_DEFAULTS = {
+    "pb2-split": ("sdkconfig.pb2-split.defaults",),
     "emulator": ("sdkconfig.emulator.defaults",),
     "emulator-wdt": (
         "sdkconfig.emulator.defaults",
@@ -32,6 +33,16 @@ PROFILE_DEFAULTS = {
     ),
 }
 PROFILE_NAMES = tuple(PROFILE_KEYS) + tuple(PROFILE_DEFAULTS)
+PB2_SPLIT_SETTINGS = {
+    "CONFIG_APP_SPLIT_SENSOR_I2C": True,
+    "CONFIG_APP_SENSOR_I2C_SPEED_HZ": "100000",
+    "CONFIG_PB2_UART_BRIDGE_ENABLE": True,
+    "CONFIG_PB2_BRIDGE_USB_SERIAL_JTAG": True,
+    "CONFIG_PB2_ADC_OWNER_BEAGLE": True,
+    "CONFIG_PB2_REMOTE_STORAGE": True,
+    "CONFIG_ESP_CONSOLE_UART_DEFAULT": True,
+    "CONFIG_ESP_CONSOLE_SECONDARY_NONE": True,
+}
 EMULATOR_SETTINGS = {
     "CONFIG_APP_DISPLAY_ENABLED": False,
     "CONFIG_APP_KEYPAD_ENABLED": False,
@@ -168,6 +179,7 @@ def resolve_profile(
         build_dir = (root / f"build-profile-{profile}").resolve()
     else:
         expected_settings = {
+            "pb2-split": PB2_SPLIT_SETTINGS,
             "emulator-wdt": EMULATOR_WDT_SETTINGS,
             "emulator-rec": EMULATOR_REC_SETTINGS,
         }.get(profile, EMULATOR_SETTINGS)
@@ -273,11 +285,47 @@ def write_build_evidence(
         "firmware": firmware_path.name,
         "firmware_sha256": digest,
     }
+    if profile == "pb2-split":
+        evidence.update(_split_artifact_identity(build_dir, firmware_path))
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(
         json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return evidence_path
+
+
+def _split_artifact_identity(build_dir: Path, firmware: Path) -> dict[str, str]:
+    config = build_dir / "sdkconfig"
+    values = parse_config_fragments((config,))
+    if any(values.get(key) != value for key, value in PB2_SPLIT_SETTINGS.items()):
+        raise ValueError("compiled configuration does not match the PB2 split harness")
+    if values.get("CONFIG_PB2_DEBUG_BRIDGE", False):
+        raise ValueError("the split image must use the PB2 USB profile")
+    flash = json.loads((build_dir / "flasher_args.json").read_text(encoding="utf-8"))
+    offset = flash.get("app", {}).get("offset")
+    relative_app = flash.get("app", {}).get("file")
+    if relative_app != firmware.name or flash.get("flash_files", {}).get(offset) != relative_app:
+        raise ValueError("flash configuration does not reference the verified application")
+    app_entry = (build_dir / "flash_args").read_text(encoding="utf-8").splitlines()
+    if [line.split() for line in app_entry[1:] if line.split() and line.split()[0] == offset] != [[offset, relative_app]]:
+        raise ValueError("flash arguments do not reference the verified application")
+    return {
+        "hardware_revision": "pb2-split",
+        "elf_sha256": hashlib.sha256(firmware.with_suffix(".elf").read_bytes()).hexdigest(),
+        "sdkconfig_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
+    }
+
+
+def verify_split_flash(project_root: str | Path) -> None:
+    resolved = resolve_profile("pb2-split", project_root)
+    build_dir = Path(str(resolved["build_dir"]))
+    evidence = json.loads(Path(str(resolved["evidence_json"])).read_text(encoding="utf-8"))
+    firmware = _find_firmware(build_dir)
+    actual = _split_artifact_identity(build_dir, firmware)
+    actual.update(profile="pb2-split", firmware=firmware.name,
+                  firmware_sha256=hashlib.sha256(firmware.read_bytes()).hexdigest())
+    if any(evidence.get(key) != value for key, value in actual.items()):
+        raise ValueError("PB2 split build evidence is missing, out of date or belongs to another image")
 
 
 def _cli() -> int:
@@ -286,6 +334,7 @@ def _cli() -> int:
     commands.add_parser("resolve")
     commands.add_parser("prepare-cmake")
     record_parser = commands.add_parser("record-evidence")
+    commands.add_parser("verify-flash")
     for command in commands.choices.values():
         command.add_argument("--profile", choices=PROFILE_NAMES, required=True)
         command.add_argument("--project", type=Path, required=True)
@@ -304,6 +353,10 @@ def _cli() -> int:
                 print(write_profile_cmake_include(result))
             else:
                 print(json.dumps(result, sort_keys=True))
+        elif args.command == "verify-flash":
+            if args.profile != "pb2-split":
+                raise ValueError("flash verification requires the PB2 split profile")
+            verify_split_flash(args.project)
         else:
             path = write_build_evidence(
                 args.profile,

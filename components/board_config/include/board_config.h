@@ -47,6 +47,10 @@ esp_err_t board_gpio_isr_service_install(void);
 #define BOARD_SENSOR_I2C_SDA_GPIO     GPIO_NUM_9
 #define BOARD_SENSOR_I2C_SCL_GPIO     GPIO_NUM_10
 #define BOARD_INA3221_I2C_ADDRESS     0x40
+#define BOARD_LOCAL_I2C_SDA_GPIO      GPIO_NUM_41
+#define BOARD_LOCAL_I2C_SCL_GPIO      GPIO_NUM_42
+#define BOARD_TCA9548A_RESET_GPIO     GPIO_NUM_47
+#define BOARD_TCA9548A_I2C_ADDRESS    0x70
 
 // Dedicated AD7606 acquisition bus on SPI3.
 // MOSI is intentionally unused: AD7606 serial mode is read-only.

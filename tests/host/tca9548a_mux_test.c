@@ -274,8 +274,27 @@ static void test_successful_close_auto_clears_prior_mux_fault(void)
     assert_mux_state(&mux, TCA9548A_MUX_STATE_CLOSED);
 }
 
+static void test_reset_requires_closed_readback(void)
+{
+    fake_io_t io = {0};
+    tca9548a_mux_t mux = make_mux(&io);
+    assert(tca9548a_mux_select(&mux, 2U) == ESP_OK);
+    io.fail_write_call = io.write_calls + 1U;
+    io.second_fail_write_call = io.write_calls + 2U;
+    assert(tca9548a_mux_close(&mux) == ESP_FAIL && io.control == 0x04U);
+    assert(mux.possible_channel == 2);
+    const unsigned writes = io.write_calls;
+    assert(tca9548a_mux_verify_reset(&mux) == ESP_ERR_INVALID_RESPONSE);
+    assert_mux_state(&mux, TCA9548A_MUX_STATE_FAULT);
+    io.control = 0U; /* Independent GPIO event clears the disconnected switch. */
+    assert(tca9548a_mux_verify_reset(&mux) == ESP_OK);
+    assert_mux_state(&mux, TCA9548A_MUX_STATE_CLOSED);
+    assert(mux.possible_channel == -1 && io.write_calls == writes);
+}
+
 int main(void)
 {
+    test_reset_requires_closed_readback();
     test_i2c_bus_adapter_uses_control_byte_without_register_address();
     test_select_closes_then_opens_one_channel();
     test_invalid_channel_does_not_touch_bus();

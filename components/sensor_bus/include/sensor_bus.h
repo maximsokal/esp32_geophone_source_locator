@@ -9,6 +9,16 @@
 #include "i2c_line_recovery.h"
 #include "sensor_bus_errors.h"
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#ifndef CONFIG_APP_SPLIT_SENSOR_I2C
+#define CONFIG_APP_SPLIT_SENSOR_I2C 0
+#endif
+#ifndef SENSOR_BUS_HAS_TCA_RESET
+#define SENSOR_BUS_HAS_TCA_RESET CONFIG_APP_SPLIT_SENSOR_I2C
+#endif
+
 
 /*
  * Shared sensor I2C0 contract.
@@ -259,3 +269,47 @@ void sensor_bus_log_diag_summary(uint32_t now_ms);
  * handles are deleted before the I2C0 bus itself.
  */
 esp_err_t sensor_bus_deinit(void);
+
+#if SENSOR_BUS_HAS_TCA_RESET
+/* The caller owns I2C0 across the pulse and verified mux readback. */
+esp_err_t sensor_bus_pulse_tca_reset(void);
+void sensor_bus_tca_reset_confirmed(void);
+#endif
+
+/* Local INA3221/BMP280 bus. Legacy harnesses share I2C0. */
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+esp_err_t local_sensor_bus_lock_init(void);
+esp_err_t local_sensor_bus_get_handles(sensor_bus_handles_t *handles);
+esp_err_t local_sensor_bus_owner_try_acquire(void);
+void local_sensor_bus_owner_release(void);
+esp_err_t local_sensor_bus_device_create(i2c_bus_handle_t bus, uint8_t address,
+                                         uint32_t speed_hz, i2c_bus_device_handle_t *device);
+esp_err_t local_sensor_bus_device_delete(i2c_bus_device_handle_t *device);
+esp_err_t local_sensor_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address,
+                                     size_t data_len, uint8_t *data);
+esp_err_t local_sensor_bus_write_bytes(i2c_bus_device_handle_t device, uint8_t mem_address,
+                                      size_t data_len, const uint8_t *data);
+esp_err_t local_sensor_bus_probe_address(uint8_t address);
+esp_err_t local_sensor_bus_probe_address_with_context(uint8_t address, const char *source, int channel);
+esp_err_t local_sensor_bus_classify_transfer_error(uint8_t address, esp_err_t transfer_err);
+esp_err_t local_sensor_bus_classify_transfer_error_with_context(uint8_t address, esp_err_t transfer_err,
+                                                              const char *source, int channel);
+void local_sensor_bus_log_diag_summary(uint32_t now_ms);
+esp_err_t local_sensor_bus_recover(i2c_line_result_t *result);
+esp_err_t local_sensor_bus_get_owner_stats(sensor_bus_owner_stats_t *stats);
+esp_err_t local_sensor_bus_get_recovery_status(sensor_bus_recovery_status_t *status);
+esp_err_t local_sensor_bus_deinit(void);
+#else
+#define local_sensor_bus_get_handles sensor_bus_get_handles
+#define local_sensor_bus_owner_try_acquire sensor_bus_owner_try_acquire
+#define local_sensor_bus_owner_release sensor_bus_owner_release
+#define local_sensor_bus_device_create sensor_bus_device_create
+#define local_sensor_bus_device_delete sensor_bus_device_delete
+#define local_sensor_bus_read_bytes sensor_bus_read_bytes
+#define local_sensor_bus_write_bytes sensor_bus_write_bytes
+#define local_sensor_bus_probe_address sensor_bus_probe_address
+#define local_sensor_bus_probe_address_with_context sensor_bus_probe_address_with_context
+#define local_sensor_bus_classify_transfer_error sensor_bus_classify_transfer_error
+#define local_sensor_bus_classify_transfer_error_with_context sensor_bus_classify_transfer_error_with_context
+#define local_sensor_bus_log_diag_summary sensor_bus_log_diag_summary
+#endif

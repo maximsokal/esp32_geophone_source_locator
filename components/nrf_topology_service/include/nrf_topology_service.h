@@ -217,6 +217,8 @@ typedef struct {
  */
 esp_err_t nrf_topology_service_start(void);
 void nrf_topology_service_stop(void);
+esp_err_t main_barometer_worker_start(void);
+esp_err_t main_barometer_worker_stop(void);
 esp_err_t nrf_topology_service_request_refresh(void);
 esp_err_t nrf_topology_service_get_snapshot(nrf_topology_snapshot_t *snapshot);
 /* The mode (MAIN_PRESENT, REMOTE_ONLY, UNCERTAIN) of the latest snapshot; ESP_ERR_INVALID_STATE before the first one. */

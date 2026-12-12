@@ -34,6 +34,9 @@ typedef struct {
     uint8_t probe_timeout_address;
     int64_t now_us;
     bool timeout_bmp_data;
+#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
+    bool cancel_on_bmp_sample_read;
+#endif
     /* Opt-in: a BMP/BME280 outside normal mode returns the reset data (0x80000). */
     bool bmp_model_sleep;
     /* The shared bus is held by another owner: reads miss the owner lock. */
@@ -245,6 +248,12 @@ static esp_err_t fake_read(
         (s_fake.registers[address][REG_CTRL_MEAS] & 3U) == 3U)
         s_fake.registers[address][REG_STATUS] = ((s_fake.now_us / 1000 + 52) % 106) < 44 ? 8U : 0U;
     memcpy(data, &s_fake.registers[address][mem_address], data_len);
+#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
+    if (address == 0x76U && mem_address == REG_DATA && s_fake.cancel_on_bmp_sample_read) {
+        s_fake.cancel_on_bmp_sample_read = false;
+        main_barometer_cancel_polling();
+    }
+#endif
     if ((address == 0x76U || address == 0x77U) && !s_fake.bmp_no_conversion && !s_fake.bmp_normal_dead) {
         if (mem_address == REG_STATUS) s_fake.registers[address][REG_STATUS] = 0U;
         if (mem_address == REG_DATA && data[0] != 0x80U &&
@@ -2027,8 +2036,63 @@ static void test_unwitnessed_conversion_does_not_log_reset_bytes(void)
     main_barometer_close(&barometer);
 }
 
+#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
+static void test_one_sample_then_sleep(void)
+{
+    reset_fake();
+    setup_bmp280(0x76U, BMP_ID);
+    main_barometer_t barometer;
+    main_barometer_init(&barometer);
+    assert(main_barometer_poll(&barometer, 1U) == ESP_OK && s_fake.bmp_write_count == 0U);
+    main_barometer_request_polling();
+    for (uint64_t now = 10U; now <= 2000U; now += 20U) {
+        s_fake.now_us = (int64_t)now * 1000;
+        (void)main_barometer_poll(&barometer, now);
+    }
+    assert(s_fake.bmp_write_count == 4U);
+    assert(s_fake.bmp_writes[2].value == 0x54U && s_fake.bmp_writes[3].value == 0x55U);
+    assert(barometer.reading.last_sample_ms != 0U);
+    const uint32_t first_sample = barometer.reading.last_sample_ms;
+    for (uint64_t now = 2020U; now <= 4000U; now += 20U) {
+        s_fake.now_us = (int64_t)now * 1000;
+        (void)main_barometer_poll(&barometer, now);
+    }
+    assert(barometer.reading.last_sample_ms == first_sample);
+    assert(s_fake.bmp_write_count == 4U);
+    main_barometer_request_polling();
+    for (uint64_t now = 4020U; now <= 5000U; now += 20U) {
+        s_fake.now_us = (int64_t)now * 1000;
+        (void)main_barometer_poll(&barometer, now);
+    }
+    assert(s_fake.bmp_write_count == 5U && barometer.reading.last_sample_ms > first_sample);
+    const uint32_t accepted_sample = barometer.reading.last_sample_ms;
+    const uint64_t accepted_filter_ms = barometer.pressure_filter.timestamp_ms;
+    s_fake.cancel_on_bmp_sample_read = true;
+    main_barometer_request_polling();
+    for (uint64_t now = 5020U; now <= 7000U; now += 20U) {
+        s_fake.now_us = (int64_t)now * 1000;
+        (void)main_barometer_poll(&barometer, now);
+    }
+    assert(!s_fake.cancel_on_bmp_sample_read && s_fake.bmp_write_count == 6U);
+    assert(barometer.reading.last_sample_ms == accepted_sample && !barometer.reading.bmp280_valid);
+    assert(barometer.pressure_filter.timestamp_ms == accepted_filter_ms);
+    barometer.reading.height_reference_state = MAIN_BAROMETER_REFERENCE_VALID;
+    barometer.reading.height_reference_generation = 19U;
+    s_fake.now_us = 800000000;
+    assert(main_barometer_poll(&barometer, 800000U) == ESP_OK);
+    assert(s_fake.bmp_write_count == 6U && !barometer.reading.bmp280_valid);
+    assert(barometer.reading.height_reference_state == MAIN_BAROMETER_REFERENCE_VALID);
+    assert(barometer.reading.height_reference_generation == 19U);
+    main_barometer_close(&barometer);
+}
+#endif
+
 int main(void)
 {
+#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
+    test_one_sample_then_sleep();
+    return 0;
+#endif
     test_boot_polling_does_not_touch_i2c_before_preflight();
     test_invalid_filter_update_is_not_counted_as_bus_failure();
     test_reset_data_log_reports_actual_bytes_and_is_rate_limited();

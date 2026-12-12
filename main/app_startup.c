@@ -415,9 +415,14 @@ static void app_startup_initialize_core(void)
      * task, so there is no bootstrap race here even though the lock is
      * lazily created (nothing else can be racing it yet).
      */
-    ESP_ERROR_CHECK(
-        sensor_bus_lock_init()
-    );
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    const esp_err_t topology_lock_err = sensor_bus_lock_init();
+    if (topology_lock_err != ESP_OK) ESP_LOGE(TAG, "I2C0 lock: %s", esp_err_to_name(topology_lock_err));
+    const esp_err_t local_lock_err = local_sensor_bus_lock_init();
+    if (local_lock_err != ESP_OK) ESP_LOGE(TAG, "I2C1 lock: %s", esp_err_to_name(local_lock_err));
+#else
+    ESP_ERROR_CHECK(sensor_bus_lock_init());
+#endif
 
     ESP_ERROR_CHECK(
         app_events_init()

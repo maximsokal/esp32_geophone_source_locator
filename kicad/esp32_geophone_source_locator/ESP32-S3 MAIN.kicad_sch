@@ -2100,7 +2100,6 @@
 		)
 		(uuid "0cf8f247-e07c-4dbc-a91b-0707d17c1a09")
 	)
-	(no_connect (at 113.03 77.47) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000007"))
 	(wire
 		(pts
 			(xy 64.77 167.64) (xy 64.77 172.72)
@@ -2446,7 +2445,6 @@
 			)
 		)
 	)
-	(no_connect (at 113.03 80.01) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000009"))
 	(global_label "TFT_DC"
 		(shape output)
 		(at 113.03 62.23 180)
@@ -2521,7 +2519,6 @@
 	)
 	(no_connect (at 163.83 62.23) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9c5"))
 	(text "USB_D+ (onboard / optional service)" (at 166.37 62.23 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5be9f4a7-240e-474c-8adc-aa21bb53a9cf"))
-	(no_connect (at 163.83 133.35) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000a"))
 	(no_connect (at 163.83 57.15) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4b"))
 	(text "UART_LOG_RX (onboard / optional service)" (at 166.37 57.15 0) (effects (font (size 1.02 1.02)) (justify left)) (uuid "5d484b8a-b050-4516-aca5-bb61759cac4f"))
 	(no_connect (at 113.03 72.39) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000b"))
@@ -5130,8 +5127,8 @@
 
 	(global_label "PB2_UART_ESP_TX" (shape output) (at 163.83 90.17 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000d") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 90.17 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(global_label "PB2_UART_PB_TX" (shape input) (at 163.83 135.89 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000e") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 135.89 0) (hide yes) (effects (font (size 1.27 1.27)))))
-	(text "A1 BEAGLE_OWNER: GPIO2/39/40/41/42/47 ADC harness disconnected. Existing CS pull-up remains on AD7606_CS." (at 22.86 183.515 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000f"))
-	(text "Standalone: power off; remove PB2 ADC harness, restore ESP32 ADC connections and V1-V4 analog mapping." (at 22.86 187.325 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000010"))
+	(text "A1 BEAGLE_OWNER: ADC harness disconnected from ESP32. GPIO41/42 = I2C1; GPIO47 = TCA RESET. CS pull-up stays on ADC." (at 22.86 183.515 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-00000000000f"))
+	(text "Legacy standalone ADC wiring conflicts with I2C1/RESET: not compatible with this harness." (at 22.86 187.325 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000010"))
 	(text "UART2 default DevKitC v1.1 RX GPIO48; v1.0 uses GPIO38 instead. Verify board before connecting." (at 22.86 191.135 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "7a1a9400-4e68-4ed2-9aa1-000000000011"))
 
 	(sheet (at 166.37 158.75) (size 38.1 5.08) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "c9d363d6-3a82-4e64-bb4b-7a182a4ab5d6") (property "Sheetname" "PocketBeagle2_A1" (at 166.37 157.48 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "PocketBeagle2_A1.kicad_sch" (at 166.37 165.1 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "3")))))
@@ -5174,4 +5171,7 @@
  (text "Existing bench divider: interface only; internal values/source pending physical verification." (at 190.5 83.82 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000006"))
 
 	(sheet (at 166.37 180.34) (size 45.72 7.62) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "a1b73300-4e68-4ed2-9aa1-000000000010") (property "Sheetname" "XIAO_MAIN" (at 166.37 179.07 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "XIAO_MAIN.kicad_sch" (at 166.37 189.23 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "12")))))
+	(global_label "I2C1_SDA" (shape bidirectional) (at 113.03 77.47 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a7e1b31b-f5c1-4f6c-a6cc-b1c3cced0982") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 113.03 77.47 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(global_label "I2C1_SCL" (shape bidirectional) (at 113.03 80.01 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "df7cc07b-53d3-422b-9c6c-6872fcd3e715") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 113.03 80.01 0) (hide yes) (effects (font (size 1.27 1.27)))))
+	(global_label "TCA9548A_RESET" (shape output) (at 163.83 133.35 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "5e1ae1f7-c070-4c2d-81e9-cbb0c263eca7") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 133.35 0) (hide yes) (effects (font (size 1.27 1.27)))))
 )

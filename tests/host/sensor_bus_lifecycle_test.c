@@ -21,6 +21,9 @@ struct test_semaphore
 };
 
 static struct test_semaphore s_lock_token;
+static struct test_semaphore s_local_lock_token;
+static unsigned s_recursive_locks;
+static SemaphoreHandle_t s_last_lock;
 static int s_task_token;
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void)
@@ -43,19 +46,21 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
 
 SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void)
 {
+    if (CONFIG_APP_SPLIT_SENSOR_I2C && s_recursive_locks++ != 0U) return &s_local_lock_token;
     return &s_lock_token;
 }
 
 BaseType_t xSemaphoreTakeRecursive(SemaphoreHandle_t semaphore, TickType_t ticks_to_wait)
 {
-    assert(semaphore == &s_lock_token);
-    assert(ticks_to_wait == pdMS_TO_TICKS(SENSOR_BUS_MUTEX_WAIT_MS));
+    assert(semaphore == &s_lock_token || semaphore == &s_local_lock_token);
+    assert(ticks_to_wait == pdMS_TO_TICKS(SENSOR_BUS_MUTEX_WAIT_MS) || ticks_to_wait == 0U);
+    s_last_lock = semaphore;
     return pdTRUE;
 }
 
 BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t semaphore)
 {
-    assert(semaphore == &s_lock_token);
+    assert(semaphore == &s_lock_token || semaphore == &s_local_lock_token);
     return pdTRUE;
 }
 
@@ -74,6 +79,10 @@ static int s_bus_token;
 static int s_device_token;
 static int s_master_bus_token;
 static int s_master_device_token;
+static int s_local_bus_token;
+static int s_local_master_device_token;
+static unsigned s_local_bus_delete_calls;
+static bool s_fail_local_transfer;
 static int s_master_timeout_ms;
 static unsigned s_master_transaction_calls;
 static unsigned s_master_receive_calls;
@@ -98,6 +107,11 @@ static int s_bitbang_calls_at_bus_create = -1;
 
 i2c_bus_handle_t i2c_bus_create(i2c_port_t port, const i2c_config_t *config)
 {
+    if (port == I2C_NUM_1) {
+        assert(config->sda_io_num == BOARD_LOCAL_I2C_SDA_GPIO);
+        assert(config->scl_io_num == BOARD_LOCAL_I2C_SCL_GPIO);
+        return &s_local_bus_token;
+    }
     if (g_fake_lines.controller_create_calls == 0U) {
         ++s_empty_port_lookups;
     }
@@ -119,6 +133,7 @@ i2c_bus_device_handle_t i2c_bus_device_create(i2c_bus_handle_t bus, uint8_t addr
 
 i2c_master_bus_handle_t i2c_bus_get_internal_bus_handle(void *bus)
 {
+    if (bus == &s_local_bus_token) return &g_fake_local_lines;
     assert(bus == &s_bus_token);
     return &s_master_bus_token;
 }
@@ -128,6 +143,11 @@ esp_err_t i2c_master_bus_add_device(
     const i2c_device_config_t *config,
     i2c_master_dev_handle_t *device)
 {
+    if (bus == &g_fake_local_lines) {
+        assert(config->device_address == BOARD_INA3221_I2C_ADDRESS);
+        *device = &s_local_master_device_token;
+        return ESP_OK;
+    }
     assert(bus == &s_master_bus_token);
     assert(config != NULL && config->dev_addr_length == I2C_ADDR_BIT_LEN_7);
     assert(device != NULL);
@@ -143,6 +163,7 @@ esp_err_t i2c_master_bus_add_device(
 
 esp_err_t i2c_master_bus_rm_device(i2c_master_dev_handle_t device)
 {
+    if (device == &s_local_master_device_token) return ESP_OK;
     assert(device == &s_master_device_token);
     ++s_master_device_delete_calls;
     return s_master_device_delete_calls == 1U
@@ -152,8 +173,12 @@ esp_err_t i2c_master_bus_rm_device(i2c_master_dev_handle_t device)
 esp_err_t i2c_master_receive(
     i2c_master_dev_handle_t device, uint8_t *data, size_t data_len, int timeout_ms)
 {
-    (void)device;
     assert(data != NULL && data_len > 0U);
+    if (device == &s_local_master_device_token) {
+        if (s_fail_local_transfer) return ESP_ERR_TIMEOUT;
+        memset(data, 0x42, data_len);
+        return ESP_OK;
+    }
     s_master_timeout_ms = timeout_ms;
     ++s_master_transaction_calls;
     ++s_master_receive_calls;
@@ -231,6 +256,11 @@ esp_err_t i2c_bus_device_delete(i2c_bus_device_handle_t *device)
 
 esp_err_t i2c_bus_delete(i2c_bus_handle_t *bus)
 {
+    if (*bus == &s_local_bus_token) {
+        ++s_local_bus_delete_calls;
+        *bus = NULL;
+        return ESP_OK;
+    }
     ++s_bus_delete_calls;
     assert(bus != NULL && *bus == &s_bus_token);
     *bus = NULL;
@@ -464,8 +494,56 @@ static void test_controller_creation_and_adoption_failures_are_retryable(void)
     assert(sensor_bus_deinit() == ESP_OK);
 }
 
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+static void test_split_bus_lifecycle(void)
+{
+    fake_lines_reset();
+    assert(sensor_bus_lock_init() == ESP_OK);
+    assert(local_sensor_bus_lock_init() == ESP_OK);
+    sensor_bus_handles_t topology = {0}, local = {0};
+    assert(sensor_bus_get_handles(&topology) == ESP_OK);
+    assert(topology.ina3221 == NULL && s_last_lock == &s_lock_token);
+    assert(local_sensor_bus_get_handles(&local) == ESP_OK);
+    assert(local.ina3221 != NULL && s_last_lock == &s_local_lock_token);
+    assert(local.bus != topology.bus);
+
+    i2c_bus_device_handle_t main_device = NULL;
+    assert(sensor_bus_device_create(topology.bus, 0x31U, 100000U, &main_device) == ESP_OK);
+    uint8_t data = 0U;
+    assert(sensor_bus_read_bytes(local.ina3221, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_ERR_INVALID_STATE);
+    assert(local_sensor_bus_read_bytes(main_device, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_ERR_INVALID_STATE);
+
+    s_master_read_result = ESP_ERR_INVALID_STATE;
+    g_fake_lines.controller_reset_fails = true;
+    assert(sensor_bus_read_bytes(main_device, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_ERR_TIMEOUT);
+    assert(g_fake_lines.controller_reset_calls == 1 && g_fake_local_lines.controller_reset_calls == 0);
+    assert(local_sensor_bus_read_bytes(local.ina3221, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_OK && data == 0x42U);
+    assert(sensor_bus_deinit() == ESP_OK);
+    assert(sensor_bus_get_handles(&topology) == ESP_ERR_INVALID_STATE);
+    assert(local_sensor_bus_read_bytes(local.ina3221, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_OK);
+
+    assert(sensor_bus_lock_init() == ESP_OK);
+    assert(sensor_bus_get_handles(&topology) == ESP_OK);
+    assert(sensor_bus_device_create(topology.bus, 0x31U, 100000U, &main_device) == ESP_OK);
+    s_master_read_result = ESP_OK;
+    s_fail_local_transfer = true;
+    g_fake_local_lines.controller_reset_fails = true;
+    assert(local_sensor_bus_read_bytes(local.ina3221, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_ERR_TIMEOUT);
+    assert(g_fake_local_lines.controller_reset_calls == 1);
+    assert(sensor_bus_read_bytes(main_device, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_OK && data == 0xA5U);
+    assert(local_sensor_bus_deinit() == ESP_OK && s_local_bus_delete_calls == 1U);
+    assert(local_sensor_bus_get_handles(&local) == ESP_ERR_INVALID_STATE);
+    assert(sensor_bus_read_bytes(main_device, NULL_I2C_MEM_ADDR, 1U, &data) == ESP_OK);
+    assert(sensor_bus_deinit() == ESP_OK);
+}
+#endif
+
 int main(void)
 {
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    test_split_bus_lifecycle();
+    return 0;
+#endif
     sensor_bus_handles_t handles = {0};
 
     assert(sensor_bus_lock_init() == ESP_OK);

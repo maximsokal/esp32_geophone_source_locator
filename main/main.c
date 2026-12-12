@@ -607,6 +607,12 @@ void app_main(void)
      * Start sensor discovery asynchronously. The standalone UI is already up;
      * on PB2, discovery runs in parallel with Linux and storage bring-up.
      */
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    const esp_err_t barometer_err = main_barometer_worker_start();
+    if (barometer_err != ESP_OK) {
+        ESP_LOGW(TAG, "Enclosure barometer unavailable: %s", esp_err_to_name(barometer_err));
+    }
+#endif
     const esp_err_t topology_err =
         nrf_topology_service_start();
 #if CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE

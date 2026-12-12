@@ -10,8 +10,10 @@ param(
     [string]$Port,
     [switch]$NoReset,
     [string]$Target,
-    [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec")]
+    [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec", "pb2-split")]
     [string]$Profile = "default",
+    [ValidateSet("legacy", "pb2-split")]
+    [string]$HardwareRevision,
 
     [ValidateRange(1, 32)]
     [int]$Jobs = 2
@@ -173,6 +175,8 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
         ".test-build/idf-emulator-wdt"
     } elseif ($Profile -eq "emulator-rec") {
         ".test-build/idf-emulator-rec"
+    } elseif ($Profile -eq "pb2-split") {
+        ".test-build/idf-pb2-split"
     } else {
         "build-profile-$Profile"
     }
@@ -198,8 +202,8 @@ if (-not [string]::IsNullOrWhiteSpace($Sdkconfig)) {
     }
 }
 if ($Profile -ne "default") {
-    if ($Action -ne "build") {
-        throw "-Profile is supported only with -Action build."
+    if ($Action -ne "build" -and -not ($Action -eq "flash" -and $Profile -eq "pb2-split")) {
+        throw "Only the pb2-split profile may be selected when flashing."
     }
     if (-not (Test-Path -LiteralPath $profileHelperPath -PathType Leaf)) {
         throw "Required ESP-IDF profile resolver is missing: $profileHelperPath"
@@ -353,6 +357,21 @@ try {
             }
         }
         "flash" {
+            if ($Profile -eq "pb2-split") {
+                if ($HardwareRevision -and $HardwareRevision -ne "pb2-split") {
+                    throw "The pb2-split image requires the pb2-split harness."
+                }
+                Invoke-Checked $pythonPath @($profileHelperPath, "verify-flash", "--profile", "pb2-split", "--project", $project)
+            } elseif ($project -eq (Resolve-ProjectPath ".")) {
+                if ($HardwareRevision -ne "legacy") {
+                    throw "Select -Profile pb2-split for the rewired instrument. Legacy wiring requires explicit -HardwareRevision legacy."
+                }
+                $compiledConfig = Join-Path $build "config/sdkconfig.h"
+                if (-not (Test-Path -LiteralPath $compiledConfig -PathType Leaf) -or
+                    (Select-String -LiteralPath $compiledConfig -Pattern '^#define CONFIG_APP_SPLIT_SENSOR_I2C 1$' -Quiet)) {
+                    throw "A verified legacy build configuration is required for this flash path."
+                }
+            }
             if ([string]::IsNullOrWhiteSpace($Port)) {
                 throw "-Port is required for flash."
             }
@@ -360,7 +379,24 @@ try {
             if (-not $?) {
                 throw "Serial port check failed."
             }
-            Invoke-Checked $pythonPath @($idfPyPath, "-B", $build, "-p", $Port, "flash")
+            if ($Profile -eq "pb2-split") {
+                # idf.py flash can rebuild its prerequisites after verification.
+                # Write exactly the image approved by preflight, using IDF's flash arguments.
+                $flashConfig = Get-Content -LiteralPath (Join-Path $build "flasher_args.json") -Raw | ConvertFrom-Json
+                $esptool = $flashConfig.extra_esptool_args
+                $flashCommand = @("-m", "esptool", "--chip", $esptool.chip, "--port", $Port,
+                                  "--before", $esptool.before, "--after", $esptool.after)
+                if (-not $esptool.stub) { $flashCommand += "--no-stub" }
+                $flashCommand += @("write_flash", "@flash_args")
+                Push-Location -LiteralPath $build
+                try {
+                    Invoke-Checked $pythonPath $flashCommand
+                } finally {
+                    Pop-Location
+                }
+            } else {
+                Invoke-Checked $pythonPath @($idfPyPath, "-B", $build, "-p", $Port, "flash")
+            }
         }
         "monitor" {
             if ([string]::IsNullOrWhiteSpace($Port)) {

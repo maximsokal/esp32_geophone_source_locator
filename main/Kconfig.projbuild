@@ -259,6 +259,14 @@ endmenu
 
 menu "I2C bus"
 
+config APP_SPLIT_SENSOR_I2C
+    bool "Split I2C harness (GPIO41/42 local sensors, GPIO47 TCA RESET)"
+    depends on IDF_TARGET_ESP32S3 && PB2_BRIDGE_USB_SERIAL_JTAG && PB2_ADC_OWNER_BEAGLE && PB2_REMOTE_STORAGE
+    default n
+    help
+        Select only for the split harness. MAIN and TCA remain on I2C0.
+        INA3221 and the enclosure BMP280 move to I2C1. PB2 owns the AD7606.
+
 config APP_SENSOR_I2C_SPEED_HZ
     int "Shared sensor/nRF I2C bus clock (Hz)"
     range 10000 400000

@@ -53,6 +53,7 @@ typedef struct
 } fake_lines_t;
 
 extern fake_lines_t g_fake_lines;
+extern fake_lines_t g_fake_local_lines;
 
 void fake_lines_reset(void);
 void fake_sensor_bus_log(const char *tag, const char *format, ...);

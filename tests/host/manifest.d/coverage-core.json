@@ -25,6 +25,18 @@
       ]
     },
     {
+      "name": "sensor_bus_split_lifecycle",
+      "sources": [
+        "components/sensor_bus/sensor_bus.c",
+        "components/sensor_bus/sensor_bus_diag.c",
+        "components/sensor_bus/i2c_line_recovery.c",
+        "tests/host/stubs/sensor_bus/sensor_bus_lines_fake.c",
+        "tests/host/sensor_bus_lifecycle_test.c"
+      ],
+      "include_dirs": ["tests/host/stubs/sensor_bus", "components/sensor_bus/include"],
+      "defines": ["CONFIG_APP_SPLIT_SENSOR_I2C=1"]
+    },
+    {
       "name": "status_indicator_state",
       "sources": [
         "components/status_indicator/status_indicator.c",

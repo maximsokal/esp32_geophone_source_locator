@@ -147,6 +147,9 @@ static device_status_snapshot_t s_device;
 static uint16_t s_height_generation;
 static unsigned s_height_request_calls;
 static unsigned s_barometer_polling_requests;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+static unsigned s_barometer_cancel_requests;
+#endif
 static unsigned s_imu_request_calls;
 static unsigned s_cs_request_calls;
 static uint8_t s_imu_request_mask;
@@ -584,6 +587,15 @@ void main_barometer_request_polling(void)
     ++s_barometer_polling_requests;
 }
 
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+void main_barometer_cancel_polling(void)
+{
+    ++s_barometer_cancel_requests;
+}
+void main_barometer_set_placement_polling(bool enable) { (void)enable; }
+void main_barometer_cancel_height_reference_capture(uint16_t generation) { (void)generation; }
+#endif
+
 esp_err_t main_barometer_request_height_reference_capture(uint16_t generation)
 {
     return generation != 0U ? ESP_OK : ESP_ERR_INVALID_ARG;
@@ -643,6 +655,9 @@ static void reset_fakes(bool active_object, measurement_service_state_t state, s
     s_height_generation = 0U;
     s_height_request_calls = 0U;
     s_barometer_polling_requests = 0U;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    s_barometer_cancel_requests = 0U;
+#endif
     s_imu_request_calls = 0U;
     s_cs_request_calls = 0U;
     s_imu_request_mask = 0U;
@@ -1320,6 +1335,9 @@ static void test_barometer_sensor_invalid_same_generation_does_not_invalidate(vo
     assert(s_start_calls == 0U);
     assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
     s_device.main.height_reference.state = DEVICE_MAIN_HEIGHT_REFERENCE_VALID;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    s_device.main.bmp280_valid = false; /* accepted reference, no live sample during sleep */
+#endif
     assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(s_start_calls == 1U);
     workflow_service_shutdown();
@@ -1574,6 +1592,9 @@ static void test_sensor_check_requests_barometer_before_calibration(void)
 
     assert(command(WORKFLOW_COMMAND_BACK, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(s_barometer_polling_requests == 1U);
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    assert(s_barometer_cancel_requests == 1U);
+#endif
     uint32_t seq = 0U;
     assert(workflow_service_command_async(WORKFLOW_COMMAND_START_MEASUREMENT,
         false, 0U, &seq) == ESP_OK);
@@ -1588,6 +1609,9 @@ static void test_sensor_check_requests_barometer_before_calibration(void)
     assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) ==
         WORKFLOW_COMMAND_RESULT_OK);
     assert(s_barometer_polling_requests == 2U);
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    assert(s_barometer_cancel_requests == 2U);
+#endif
     assert(command(WORKFLOW_COMMAND_BACK, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(s_barometer_polling_requests == 3U);
     assert(s_height_request_calls == 0U && s_start_calls == 0U);

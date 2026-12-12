@@ -158,6 +158,13 @@ static unsigned s_nack_read_calls;
 static unsigned s_nack_byte_read_calls;
 static unsigned s_probe_calls;
 static bool s_scl_stuck;
+#if SENSOR_BUS_HAS_TCA_RESET
+static bool s_downstream_scl_held;
+static bool s_hold_after_select_verify;
+static bool s_reset_wired;
+static unsigned s_reset_pulses;
+static unsigned s_close_while_held;
+#endif
 static bool s_stop_on_status_read;
 static bool s_reconcile_stop_waiting;
 enum { STATUS_RESPONSE_FRAME_CAPACITY = 2U };
@@ -520,7 +527,7 @@ esp_err_t i2c_master_receive(
 {
     (void)timeout_ms;
     sim_device_t *target = device_of((i2c_bus_device_handle_t)device);
-    if (s_scl_stuck && target->address == TCA_ADDRESS) {
+    if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET || target->address == TCA_ADDRESS)) {
         fake_i2c_transaction_elapsed();
         return ESP_ERR_TIMEOUT;
     }
@@ -528,6 +535,11 @@ esp_err_t i2c_master_receive(
     if (target->address == TCA_ADDRESS && data_len == 1U) {
         err = i2c_bus_read_byte(
             (i2c_bus_device_handle_t)device, NULL_I2C_MEM_ADDR, data);
+#if SENSOR_BUS_HAS_TCA_RESET
+        if (err == ESP_OK && s_downstream_scl_held && s_hold_after_select_verify && *data == 0x04U) {
+            s_scl_stuck = true;
+        }
+#endif
     } else {
         err = i2c_bus_read_bytes(
             (i2c_bus_device_handle_t)device, NULL_I2C_MEM_ADDR, data_len, data);
@@ -546,7 +558,8 @@ esp_err_t i2c_master_transmit_receive(
 {
     (void)timeout_ms;
     assert(write_buffer != NULL && write_size == 1U);
-    if (s_scl_stuck && device_of((i2c_bus_device_handle_t)device)->address == TCA_ADDRESS) {
+    if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET ||
+                        device_of((i2c_bus_device_handle_t)device)->address == TCA_ADDRESS)) {
         fake_i2c_transaction_elapsed();
         return ESP_ERR_TIMEOUT;
     }
@@ -565,7 +578,10 @@ esp_err_t i2c_master_transmit(
     sim_device_t *target = device_of((i2c_bus_device_handle_t)device);
     (void)timeout_ms;
     assert(data != NULL && data_len > 0U);
-    if (s_scl_stuck && target->address == TCA_ADDRESS) {
+    if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET || target->address == TCA_ADDRESS)) {
+#if SENSOR_BUS_HAS_TCA_RESET
+        if (target->address == TCA_ADDRESS && data_len == 1U && data[0] == 0U) ++s_close_while_held;
+#endif
         fake_i2c_transaction_elapsed();
         return ESP_ERR_TIMEOUT;
     }
@@ -610,6 +626,9 @@ esp_err_t i2c_bus_write_byte(i2c_bus_device_handle_t device, uint8_t mem_address
 #endif
     wire_log(TCA_ADDRESS, true, 0U, data); /* the mux control byte: which channel a quiet-run poll opened */
     s_tca_control = data;
+#if SENSOR_BUS_HAS_TCA_RESET
+    if (s_downstream_scl_held && !s_hold_after_select_verify && data == 0x04U) s_scl_stuck = true;
+#endif
     ++s_tca_writes;
     return ESP_OK;
 }
@@ -1113,6 +1132,20 @@ void sensor_bus_lines_read(bool *sda_high, bool *scl_high)
     *sda_high = true;
     *scl_high = !s_scl_stuck;
 }
+
+#if SENSOR_BUS_HAS_TCA_RESET
+esp_err_t sensor_bus_lines_enable_tca_reset(void) { return ESP_OK; }
+
+esp_err_t sensor_bus_lines_pulse_tca_reset(void)
+{
+    ++s_reset_pulses;
+    if (s_reset_wired) {
+        s_tca_control = 0U;
+        s_scl_stuck = false;
+    }
+    return ESP_OK;
+}
+#endif
 
 esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus)
 {
@@ -6054,8 +6087,77 @@ static int run_selected_remote_only_case(const char *name)
 }
 #endif
 
+#if SENSOR_BUS_HAS_TCA_RESET
+static void arm_held_downstream(void)
+{
+    assert(s_tca_control == 0U && !s_scl_stuck);
+    s_downstream_scl_held = true;
+    request_topology_refresh_for_test();
+}
+
+static void test_hardware_reset_recovery(bool cold, bool reset_wired, bool apply_hold, bool delay_hold)
+{
+    reset_world();
+    s_tick = 500000U;
+    s_tca_present = true;
+    s_reset_wired = reset_wired;
+    s_hold_after_select_verify = delay_hold;
+    s_reset_pulses = 0U;
+    s_close_while_held = 0U;
+    s_downstream_scl_held = false;
+    if (cold) {
+        s_tca_control = 0x04U;
+        s_scl_stuck = true;
+    }
+    node_boot(&s_nodes[0], UPSTREAM_CHANNEL, 0x11U);
+    node_boot(&s_nodes[1], 0U, 0x22U);
+    node_boot(&s_nodes[2], 2U, 0x33U);
+    node_boot(&s_nodes[3], 3U, 0x44U);
+    script_waits(30U, 1000U);
+    script(EV_ACTION, 0U, capture_initial_topology);
+    if (!cold && apply_hold) script(EV_ACTION, 0U, arm_held_downstream);
+    script_waits(25U, 1000U);
+    script(EV_ACTION, 0U, capture);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+
+    fprintf(stderr, "reset cold=%u wired=%u hold=%u delayed=%u before=%u after=%u pulses=%u close_fail=%u mask=%02x ch1=%u ch2=%u\n",
+            cold, reset_wired, apply_hold, delay_hold, assigned_node_count(&s_initial_topology),
+            assigned_node_count(&s_seen), s_reset_pulses, s_close_while_held,
+            s_tca_control, s_seen.remotes[1].state, s_seen.remotes[2].state);
+    assert(assigned_node_count(&s_initial_topology) == 4U);
+    if (!cold && apply_hold && !reset_wired) {
+        assert(s_reset_pulses > 0U && s_reset_pulses <= 3U && s_close_while_held > 0U);
+        assert(s_tca_control == 0x04U && s_scl_stuck && assigned_node_count(&s_seen) == 0U);
+        return;
+    }
+    assert(!s_seen.tca_fault && !s_scl_stuck && s_tca_control == 0U);
+    assert(s_seen.remotes[1].state == NRF_TOPOLOGY_NODE_ABSENT && s_collisions == 0U);
+    assert(s_seen.main.state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[0].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[3].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen_cache[0].response_valid && s_seen_cache[3].response_valid);
+    if (!cold && apply_hold) {
+        assert(s_close_while_held > 0U && s_reset_pulses >= 2U && s_reset_pulses <= 3U);
+        assert(s_seen.quarantined_channels == (1U << 2));
+        assert(s_seen.remotes[2].state != NRF_TOPOLOGY_NODE_ASSIGNED);
+    } else {
+        assert(assigned_node_count(&s_seen) == 4U && s_reset_pulses == (cold ? 1U : 0U));
+        assert(s_seen_cache[2].response_valid);
+    }
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#if SENSOR_BUS_HAS_TCA_RESET
+    test_hardware_reset_recovery(false, true, false, false);
+    test_hardware_reset_recovery(true, true, false, false);
+    test_hardware_reset_recovery(false, false, true, false);
+    test_hardware_reset_recovery(false, true, true, false);
+    test_hardware_reset_recovery(false, true, true, true);
+    return 0;
+#endif
 #if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
     if (argc > 1) return run_selected_remote_only_case(argv[1]);
 #else

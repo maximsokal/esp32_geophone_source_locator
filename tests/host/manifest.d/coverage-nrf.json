@@ -84,6 +84,13 @@
       "libraries": ["m"]
     },
     {
+      "name": "main_barometer_on_demand",
+      "sources": ["components/main_barometer/main_barometer.c", "nRF54L15/src/nrf_baro_altitude.c", "nRF54L15/src/nrf_ema_filter.c", "tests/host/main_barometer_test.c", "tests/host/stubs/sensor_bus/sensor_bus_api_fake.c", "tests/host/stubs/sensor_bus/barometer_log_fake.c"],
+      "include_dirs": ["tests/host/stubs/sensor_bus", "components/app_config/include", "components/main_barometer/include", "components/sensor_bus/include", "nRF54L15/include"],
+      "defines": ["MAIN_BAROMETER_ON_DEMAND=1"],
+      "libraries": ["m"]
+    },
+    {
       "name": "nrf_sensor_snapshot",
       "sources": ["nRF54L15/src/nrf_node_state.c", "nRF54L15/src/nrf_sensor_snapshot.c", "tests/host/nrf_sensor_snapshot_test.c"],
       "include_dirs": ["nRF54L15/include"]
@@ -306,6 +313,57 @@
         "nRF54L15/include"
       ],
       "defines": ["NRF_TOPOLOGY_SERVICE_TEST_HARNESS", "NRF_TOPOLOGY_SERVICE_TEST_RANGING"],
+      "libraries": ["m"]
+    },
+    {
+      "name": "nrf_topology_service_hardware_reset",
+      "sources": [
+        "components/nrf_topology_service/nrf_topology_service.c",
+        "components/nrf_topology_service/nrf_link_readiness_policy.c",
+        "components/nrf_topology_service/nrf_topology.c", "components/nrf_topology_service/nrf_topology_mode.c",
+        "components/nrf_topology_service/nrf_sensor_transport.c",
+        "components/nrf_topology_service/nrf_topology_leveling_policy.c",
+        "components/nrf_topology_service/nrf_topology_bus_recovery.c",
+        "components/nrf_topology_service/nrf_topology_main_barometer.c",
+        "tests/host/stubs/main_barometer/main_barometer_fake.c",
+        "components/sensor_bus/sensor_bus.c",
+        "components/sensor_bus/sensor_bus_diag.c",
+        "components/sensor_bus/sensor_bus_probe_diag.c",
+        "components/sensor_bus/i2c_line_recovery.c",
+        "components/tca9548a_mux/tca9548a_mux.c",
+        "components/tca9548a_mux/tca9548a_mux_i2c_bus.c",
+        "components/nrf_cs_authority/nrf_cs_authority.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_read_window.c",
+        "nRF54L15/src/nrf_cs_scheduler.c",
+        "nRF54L15/src/nrf_cs_control_protocol.c",
+        "nRF54L15/src/nrf_cs_cycle_protocol.c",
+        "nRF54L15/src/nrf_cs_cycle_runtime.c",
+        "nRF54L15/src/nrf_cs_cycle_replay.c",
+        "nRF54L15/src/nrf_cs_cycle_coordinator.c",
+        "nRF54L15/src/nrf_bootstrap.c",
+        "nRF54L15/src/nrf_node_state.c",
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
+        "components/nrf_geometry_solver/nrf_geometry_triangles.c",
+        "components/nrf_geometry_solver/nrf_geometry_range_offset.c",
+        "components/nrf_topology_service/tests/nrf_topology_service_integration_test.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/nrf_topology_service",
+        "tests/host/stubs/sensor_bus",
+        "components/nrf_topology_service/include",
+        "components/nrf_topology_service",
+        "components/sensor_bus/include",
+        "components/tca9548a_mux/include",
+        "components/nrf_cs_authority/include",
+        "components/app_config/include",
+        "components/device_status/include",
+        "components/nrf_geometry_solver/include",
+        "components/main_barometer/include",
+        "tests/host/stubs/main_barometer",
+        "nRF54L15/include"
+      ],
+      "defines": ["NRF_TOPOLOGY_SERVICE_TEST_HARNESS", "NRF_TOPOLOGY_SERVICE_TEST_RANGING", "SENSOR_BUS_HAS_TCA_RESET=1"],
       "libraries": ["m"]
     },
     {

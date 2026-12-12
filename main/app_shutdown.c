@@ -387,6 +387,13 @@ void app_shutdown_wait_and_run(void)
     nrf_topology_service_stop();
 
     ina3221_monitor_stop();
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    esp_err_t local_bus_err = main_barometer_worker_stop();
+    if (local_bus_err == ESP_OK) local_bus_err = local_sensor_bus_deinit();
+    if (local_bus_err != ESP_OK) {
+        ESP_LOGW(TAG, "Local sensor I2C shutdown failed: %s", esp_err_to_name(local_bus_err));
+    }
+#endif
 
     const esp_err_t sensor_bus_err =
         sensor_bus_deinit();

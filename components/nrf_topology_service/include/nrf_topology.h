@@ -160,6 +160,7 @@ typedef struct {
 } nrf_topology_controller_t;
 
 /* Milliseconds until the channel may be selected again; 0 when it is not quarantined. */
+void nrf_topology_note_channel_io_fault(nrf_topology_controller_t *controller, uint8_t channel, uint64_t now_ms);
 uint64_t nrf_topology_channel_quarantine_remaining_ms(
     const nrf_topology_controller_t *controller,
     uint8_t channel,

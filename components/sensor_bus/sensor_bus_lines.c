@@ -8,32 +8,36 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static bool line_read(void *context, gpio_num_t pin)
-{
-    (void)context;
-    return gpio_get_level(pin) != 0;
-}
+typedef struct {
+    gpio_num_t sda;
+    gpio_num_t scl;
+} sensor_bus_pins_t;
+
+static const sensor_bus_pins_t s_topology_pins = {
+    BOARD_SENSOR_I2C_SDA_GPIO, BOARD_SENSOR_I2C_SCL_GPIO,
+};
+static const sensor_bus_pins_t s_local_pins = {
+    BOARD_LOCAL_I2C_SDA_GPIO, BOARD_LOCAL_I2C_SCL_GPIO,
+};
 
 static bool read_sda(void *context)
 {
-    return line_read(context, BOARD_SENSOR_I2C_SDA_GPIO);
+    return gpio_get_level(((const sensor_bus_pins_t *)context)->sda) != 0;
 }
 
 static bool read_scl(void *context)
 {
-    return line_read(context, BOARD_SENSOR_I2C_SCL_GPIO);
+    return gpio_get_level(((const sensor_bus_pins_t *)context)->scl) != 0;
 }
 
 static void set_sda(void *context, bool released)
 {
-    (void)context;
-    (void)gpio_set_level(BOARD_SENSOR_I2C_SDA_GPIO, released ? 1U : 0U);
+    (void)gpio_set_level(((const sensor_bus_pins_t *)context)->sda, released ? 1U : 0U);
 }
 
 static void set_scl(void *context, bool released)
 {
-    (void)context;
-    (void)gpio_set_level(BOARD_SENSOR_I2C_SCL_GPIO, released ? 1U : 0U);
+    (void)gpio_set_level(((const sensor_bus_pins_t *)context)->scl, released ? 1U : 0U);
 }
 
 static void delay_us(void *context, uint32_t us)
@@ -43,24 +47,23 @@ static void delay_us(void *context, uint32_t us)
 }
 
 
-esp_err_t sensor_bus_lines_bitbang_io(i2c_line_io_t *io)
+static esp_err_t bitbang_io(const sensor_bus_pins_t *pins, i2c_line_io_t *io)
 {
     if (io == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     /* Released level loaded before the pins become open-drain outputs, so
      * taking them never pulls a line low. */
-    esp_err_t err = gpio_set_level(BOARD_SENSOR_I2C_SDA_GPIO, 1U);
+    esp_err_t err = gpio_set_level(pins->sda, 1U);
     if (err == ESP_OK) {
-        err = gpio_set_level(BOARD_SENSOR_I2C_SCL_GPIO, 1U);
+        err = gpio_set_level(pins->scl, 1U);
     }
     if (err != ESP_OK) {
         return err;
     }
     const gpio_config_t config = {
         .pin_bit_mask =
-            (1ULL << BOARD_SENSOR_I2C_SDA_GPIO) |
-            (1ULL << BOARD_SENSOR_I2C_SCL_GPIO),
+            (1ULL << pins->sda) | (1ULL << pins->scl),
         .mode = GPIO_MODE_INPUT_OUTPUT_OD,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -76,18 +79,58 @@ esp_err_t sensor_bus_lines_bitbang_io(i2c_line_io_t *io)
         .set_sda = set_sda,
         .set_scl = set_scl,
         .delay_us = delay_us,
-        .context = NULL,
+        .context = (void *)pins,
     };
     return ESP_OK;
 }
 
+esp_err_t sensor_bus_lines_bitbang_io(i2c_line_io_t *io)
+{
+    return bitbang_io(&s_topology_pins, io);
+}
+
+esp_err_t local_sensor_bus_lines_bitbang_io(i2c_line_io_t *io)
+{
+    return bitbang_io(&s_local_pins, io);
+}
 
 void sensor_bus_lines_read(bool *sda_high, bool *scl_high)
 {
     /* The I2C driver keeps its pins input-enabled, so the GPIO input
      * register reflects the real line levels. */
-    *sda_high = gpio_get_level(BOARD_SENSOR_I2C_SDA_GPIO) != 0;
-    *scl_high = gpio_get_level(BOARD_SENSOR_I2C_SCL_GPIO) != 0;
+    *sda_high = gpio_get_level(s_topology_pins.sda) != 0;
+    *scl_high = gpio_get_level(s_topology_pins.scl) != 0;
+}
+
+void local_sensor_bus_lines_read(bool *sda_high, bool *scl_high)
+{
+    *sda_high = gpio_get_level(s_local_pins.sda) != 0;
+    *scl_high = gpio_get_level(s_local_pins.scl) != 0;
+}
+
+esp_err_t sensor_bus_lines_enable_tca_reset(void)
+{
+    /* A released latch is established before enabling the open-drain output. */
+    const esp_err_t err = gpio_set_level(BOARD_TCA9548A_RESET_GPIO, 1U);
+    if (err != ESP_OK) return err;
+    const gpio_config_t config = {
+        .pin_bit_mask = 1ULL << BOARD_TCA9548A_RESET_GPIO,
+        .mode = GPIO_MODE_INPUT_OUTPUT_OD,
+        .pull_up_en = GPIO_PULLUP_DISABLE, /* the harness has an external 3.3 V pull-up */
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    return gpio_config(&config);
+}
+
+esp_err_t sensor_bus_lines_pulse_tca_reset(void)
+{
+    esp_err_t err = gpio_set_level(BOARD_TCA9548A_RESET_GPIO, 0U);
+    if (err != ESP_OK) return err;
+    esp_rom_delay_us(10U); /* TI TCA9548A Rev H, tW(L) >= 6 ns */
+    err = gpio_set_level(BOARD_TCA9548A_RESET_GPIO, 1U);
+    esp_rom_delay_us(2U);
+    return err;
 }
 
 

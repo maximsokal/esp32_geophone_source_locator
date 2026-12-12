@@ -21,6 +21,10 @@ esp_err_t sensor_bus_lines_bitbang_io(i2c_line_io_t *io);
 
 /* Sample the line levels while the I2C driver owns the pins. */
 void sensor_bus_lines_read(bool *sda_high, bool *scl_high);
+esp_err_t local_sensor_bus_lines_bitbang_io(i2c_line_io_t *io);
+void local_sensor_bus_lines_read(bool *sda_high, bool *scl_high);
+esp_err_t sensor_bus_lines_enable_tca_reset(void);
+esp_err_t sensor_bus_lines_pulse_tca_reset(void);
 
 /* Controller-side bus clear (clocks + STOP + FSM reset) of a live bus. */
 esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus);

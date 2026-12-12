@@ -4135,7 +4135,7 @@
 	)
 	(symbol
 		(lib_id "power:+3.3V")
-		(at 99.06 38.1 90)
+		(at 88.9 38.1 90)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -4146,7 +4146,7 @@
 		(fields_autoplaced yes)
 		(uuid "3a2c0427-32c3-4f4f-a60c-4aa88a87aa42")
 		(property "Reference" "#PWR068"
-			(at 102.87 38.1 0)
+			(at 92.71 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4157,7 +4157,7 @@
 			)
 		)
 		(property "Value" "+3.3V"
-			(at 95.25 38.0999 90)
+			(at 85.09 38.0999 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4168,7 +4168,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 99.06 38.1 0)
+			(at 88.9 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4179,7 +4179,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 99.06 38.1 0)
+			(at 88.9 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4190,7 +4190,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 99.06 38.1 0)
+			(at 88.9 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4383,7 +4383,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 102.87 38.1 90)
+		(at 92.71 38.1 90)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -4394,7 +4394,7 @@
 		(fields_autoplaced yes)
 		(uuid "4750a2c0-4b3b-4a6e-9b79-2b8b09bfac4a")
 		(property "Reference" "R8"
-			(at 102.87 31.75 90)
+			(at 92.71 31.75 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4404,7 +4404,7 @@
 			)
 		)
 		(property "Value" "10 k"
-			(at 102.87 34.29 90)
+			(at 92.71 34.29 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4414,7 +4414,7 @@
 			)
 		)
 		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
-			(at 102.87 39.878 90)
+			(at 92.71 39.878 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4425,7 +4425,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 102.87 38.1 0)
+			(at 92.71 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4436,7 +4436,7 @@
 			)
 		)
 		(property "Description" "Resistor"
-			(at 102.87 38.1 0)
+			(at 92.71 38.1 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6256,4 +6256,9 @@
 	(label "TCA3_SDA" (at 157.48 152.4 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000147"))
 
 	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000007"))
+	(wire (pts (xy 96.52 38.1) (xy 101.6 38.1)) (stroke (width 0) (type default)) (uuid "8152d82d-3242-49bc-83ae-5c54bcd834eb"))
+	(wire (pts (xy 101.6 38.1) (xy 106.68 38.1)) (stroke (width 0) (type default)) (uuid "617ec2fc-017f-4b0c-80d0-d52e34cf8ec6"))
+	(wire (pts (xy 101.6 38.1) (xy 101.6 43.18)) (stroke (width 0) (type default)) (uuid "54059e53-8ec1-4128-9994-9d96f87b5181"))
+	(junction (at 101.6 38.1) (diameter 0) (color 0 0 0 0) (uuid "2899c9cc-197e-443d-af9f-57389c679b3b"))
+	(global_label "TCA9548A_RESET" (shape input) (at 101.6 43.18 270) (effects (font (size 1.27 1.27)) (justify right)) (uuid "07f35876-33f8-4046-a968-85aeddb1079b") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 101.6 43.18 0) (hide yes) (effects (font (size 1.27 1.27)))))
 )

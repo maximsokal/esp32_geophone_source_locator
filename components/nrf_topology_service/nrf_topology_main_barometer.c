@@ -167,3 +167,56 @@ void nrf_topology_main_barometer_close(nrf_topology_main_barometer_t *state)
     }
     main_barometer_close(&state->barometer);
 }
+
+#if CONFIG_APP_SPLIT_SENSOR_I2C && defined(ESP_PLATFORM)
+#include <stdatomic.h>
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+
+static nrf_topology_main_barometer_t s_worker_barometer;
+static SemaphoreHandle_t s_worker_finished;
+static atomic_bool s_worker_stop;
+
+static void main_barometer_worker(void *argument)
+{
+    (void)argument;
+    nrf_topology_main_barometer_init(&s_worker_barometer);
+    while (!atomic_load(&s_worker_stop)) {
+        const uint64_t now_ms = (uint64_t)esp_timer_get_time() / 1000U;
+        nrf_topology_main_barometer_step(&s_worker_barometer, now_ms);
+        const uint32_t wait_ms = nrf_topology_main_barometer_wait_ms(&s_worker_barometer, now_ms, 100U);
+        const TickType_t ticks = pdMS_TO_TICKS(wait_ms);
+        vTaskDelay(ticks > 0U ? ticks : 1U);
+    }
+    nrf_topology_main_barometer_close(&s_worker_barometer);
+    (void)xSemaphoreGive(s_worker_finished);
+    vTaskDelete(NULL);
+}
+
+esp_err_t main_barometer_worker_start(void)
+{
+    if (s_worker_finished != NULL) return ESP_ERR_INVALID_STATE;
+    s_worker_finished = xSemaphoreCreateBinary();
+    if (s_worker_finished == NULL) return ESP_ERR_NO_MEM;
+    atomic_store(&s_worker_stop, false);
+    if (xTaskCreatePinnedToCore(main_barometer_worker, "main_barometer", 4096U,
+                               NULL, 2U, NULL, 0) != pdPASS) {
+        vSemaphoreDelete(s_worker_finished);
+        s_worker_finished = NULL;
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}
+
+esp_err_t main_barometer_worker_stop(void)
+{
+    if (s_worker_finished == NULL) return ESP_OK;
+    atomic_store(&s_worker_stop, true);
+    if (xSemaphoreTake(s_worker_finished, pdMS_TO_TICKS(1000U)) != pdTRUE) return ESP_ERR_TIMEOUT;
+    vSemaphoreDelete(s_worker_finished);
+    s_worker_finished = NULL;
+    return ESP_OK;
+}
+#endif

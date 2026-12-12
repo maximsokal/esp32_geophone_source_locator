@@ -570,6 +570,12 @@ static void channel_select_failed(
     controller->channel_quarantined_until_ms[channel] = now_ms + quarantine_ms;
 }
 
+void nrf_topology_note_channel_io_fault(nrf_topology_controller_t *controller, uint8_t channel, uint64_t now_ms)
+{
+    if (controller == NULL || channel >= NRF_TOPOLOGY_REMOTE_COUNT) return;
+    channel_select_failed(controller, channel, now_ms);
+}
+
 /* A device answered through the channel: the only proof that the channel works. */
 static void channel_device_answered(nrf_topology_controller_t *controller, uint8_t channel)
 {

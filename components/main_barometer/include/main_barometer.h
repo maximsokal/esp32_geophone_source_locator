@@ -94,6 +94,10 @@ typedef struct {
     uint8_t bmp280_yield_polls;
     /* Normal mode stalled: start and finish forced conversions across polls. */
     bool bmp280_forced;
+    uint32_t demand_token;
+    uint16_t demand_height_generation;
+    uint64_t demand_deadline_ms;
+    uint64_t discard_conversion_until_ms;
     bool bmp280_conversion_pending;
     bool bmp280_conversion_seen;
     uint64_t bmp280_conversion_ready_ms;
@@ -126,6 +130,9 @@ void main_barometer_init(main_barometer_t *barometer);
 /* Thread-safe, idempotent request; the existing worker polls from the next
  * cycle onward. Until requested, poll performs no I2C. */
 void main_barometer_request_polling(void);
+void main_barometer_cancel_polling(void);
+void main_barometer_set_placement_polling(bool active);
+void main_barometer_cancel_height_reference_capture(uint16_t generation);
 /* True once polling was requested (the workflow's sensor check or a height-reference capture). Before that the driver
  * performs no I2C, so a status that reads "not present" says nothing about the sensor. */
 bool main_barometer_polling_requested(void);

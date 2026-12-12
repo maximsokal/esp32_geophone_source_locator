@@ -45,7 +45,7 @@ static esp_err_t ina3221_driver_read_register(
     uint8_t data[2] = { 0 };
 
     esp_err_t err =
-        sensor_bus_read_bytes(
+        local_sensor_bus_read_bytes(
             driver->device,
             register_address,
             sizeof(data),
@@ -53,7 +53,7 @@ static esp_err_t ina3221_driver_read_register(
         );
 
     const esp_err_t classified_err =
-        sensor_bus_classify_transfer_error_with_context(
+        local_sensor_bus_classify_transfer_error_with_context(
             INA3221_I2C_ADDRESS, err, s_i2c_diag_source, -1);
     if (classified_err != ESP_OK) {
         return classified_err;
@@ -85,12 +85,12 @@ static esp_err_t ina3221_driver_write_register(
         (uint8_t)(value & 0xFFu),
     };
 
-    const esp_err_t err = sensor_bus_write_bytes(
+    const esp_err_t err = local_sensor_bus_write_bytes(
             driver->device,
             register_address,
             sizeof(data),
             data);
-    return sensor_bus_classify_transfer_error_with_context(
+    return local_sensor_bus_classify_transfer_error_with_context(
         INA3221_I2C_ADDRESS, err, s_i2c_diag_source, -1);
 }
 
@@ -108,7 +108,7 @@ esp_err_t ina3221_driver_open(
     sensor_bus_handles_t handles = { 0 };
 
     esp_err_t err =
-        sensor_bus_get_handles(
+        local_sensor_bus_get_handles(
             &handles
         );
 
@@ -122,7 +122,7 @@ esp_err_t ina3221_driver_open(
     driver->device =
         handles.ina3221;
 
-    err = sensor_bus_probe_address_with_context(
+    err = local_sensor_bus_probe_address_with_context(
         INA3221_I2C_ADDRESS, s_i2c_diag_source, -1);
     if (err != ESP_OK) {
         ina3221_driver_close(driver);

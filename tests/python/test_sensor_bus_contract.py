@@ -84,21 +84,36 @@ def test_sensor_bus_transfer_api_serializes_native_i2c_access():
 
     # The public read entry points delegate to one internal implementation, so
     # the lock/transfer contract lives there; both public variants must use it.
-    read_wrapper = _function_body(source, "esp_err_t sensor_bus_read_bytes(")
+    assert "sensor_bus_read_bytes_on(&s_topology," in _function_body(source, "esp_err_t sensor_bus_read_bytes(")
+    assert "sensor_bus_read_bytes_on(&s_local," in _function_body(source, "esp_err_t local_sensor_bus_read_bytes(")
+    read_wrapper = _function_body(source, "static esp_err_t sensor_bus_read_bytes_on(")
     read_timeout_wrapper = _function_body(
-        source, "esp_err_t sensor_bus_read_bytes_with_timeout("
+        source, "static esp_err_t sensor_bus_read_bytes_with_timeout_on("
     )
     read_body = _function_body(source, "static esp_err_t sensor_bus_read_bytes_internal(")
-    write_body = _function_body(source, "esp_err_t sensor_bus_write_bytes(")
+    write_body = _function_body(source, "static esp_err_t sensor_bus_write_bytes_on(")
 
     assert "sensor_bus_read_bytes_internal(" in read_wrapper
     assert "sensor_bus_read_bytes_internal(" in read_timeout_wrapper
     for body in (read_body, write_body):
         assert "sensor_bus_lock_with_wait(" in body
-        assert "sensor_bus_unlock();" in body
+        assert "sensor_bus_unlock(state);" in body
     assert "i2c_master_transmit_receive(" in read_body
     assert "i2c_master_receive(" in read_body
     assert "i2c_master_transmit(" in write_body
+
+
+def test_split_board_profile_routes_local_clients_away_from_the_topology_bus():
+    root = Path(__file__).resolve().parents[2]
+    pinout = (root / "components/board_config/include/board_config.h").read_text(encoding="utf-8")
+    ina = (root / "components/ina3221_monitor/ina3221_driver.c").read_text(encoding="utf-8")
+    bmp = (root / "components/main_barometer/main_barometer.c").read_text(encoding="utf-8")
+    assert re.search(r"BOARD_LOCAL_I2C_SDA_GPIO\s+GPIO_NUM_41", pinout)
+    assert re.search(r"BOARD_LOCAL_I2C_SCL_GPIO\s+GPIO_NUM_42", pinout)
+    for client in (ina, bmp):
+        assert "local_sensor_bus_get_handles(" in client
+        assert "local_sensor_bus_read_bytes(" in client
+        assert "local_sensor_bus_write_bytes(" in client
 
 
 def test_raw_i2c_bus_calls_are_confined_to_sensor_bus_owner():

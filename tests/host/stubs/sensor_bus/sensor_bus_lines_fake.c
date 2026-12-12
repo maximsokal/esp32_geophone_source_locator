@@ -9,11 +9,19 @@
 #include <string.h>
 
 fake_lines_t g_fake_lines;
+fake_lines_t g_fake_local_lines;
 
 esp_err_t i2c_new_master_bus(
     const i2c_master_bus_config_t *config, i2c_master_bus_handle_t *bus)
 {
     assert(config != NULL && bus != NULL);
+    if (config->i2c_port == I2C_NUM_1) {
+        assert(config->sda_io_num == BOARD_LOCAL_I2C_SDA_GPIO);
+        assert(config->scl_io_num == BOARD_LOCAL_I2C_SCL_GPIO);
+        ++g_fake_local_lines.controller_create_calls;
+        *bus = &g_fake_local_lines;
+        return ESP_OK;
+    }
     assert(config->i2c_port == I2C_NUM_0);
     assert(config->sda_io_num == BOARD_SENSOR_I2C_SDA_GPIO);
     assert(config->scl_io_num == BOARD_SENSOR_I2C_SCL_GPIO);
@@ -118,9 +126,16 @@ void sensor_bus_lines_read(bool *sda_high, bool *scl_high)
     *scl_high = line_scl();
 }
 
+esp_err_t sensor_bus_lines_enable_tca_reset(void) { return ESP_OK; }
+esp_err_t sensor_bus_lines_pulse_tca_reset(void) { return ESP_OK; }
+
 esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus)
 {
     assert(bus != NULL);
+    if (i2c_bus_get_internal_bus_handle(bus) == &g_fake_local_lines) {
+        ++g_fake_local_lines.controller_reset_calls;
+        return g_fake_local_lines.controller_reset_fails ? ESP_FAIL : ESP_OK;
+    }
     assert(!g_fake_lines.scl_held);
     ++g_fake_lines.controller_reset_calls;
     if (g_fake_lines.controller_reset_fails) {
@@ -130,6 +145,37 @@ esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus)
         g_fake_lines.sda_hold_clocks = 0;
     }
     return ESP_OK;
+}
+
+static bool local_sda(void *context)
+{
+    (void)context;
+    return g_fake_local_lines.sda_hold_clocks == 0;
+}
+
+static bool local_scl(void *context)
+{
+    (void)context;
+    return !g_fake_local_lines.scl_held;
+}
+
+static void local_release(void *context, bool released)
+{
+    (void)context;
+    (void)released;
+}
+
+esp_err_t local_sensor_bus_lines_bitbang_io(i2c_line_io_t *io)
+{
+    ++g_fake_local_lines.bitbang_prepare_calls;
+    *io = (i2c_line_io_t){local_sda, local_scl, local_release, local_release, delay, NULL};
+    return ESP_OK;
+}
+
+void local_sensor_bus_lines_read(bool *sda, bool *scl)
+{
+    *sda = local_sda(NULL);
+    *scl = local_scl(NULL);
 }
 
 esp_err_t sensor_bus_lines_probe(i2c_bus_handle_t bus, uint8_t address)
