@@ -70,7 +70,9 @@ Run **PocketBeagle 2: Flash production** in VS Code, or run
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File PocketBeagle2/scripts/pb2.ps1 -Action deploy-storage`.
 The task updates an existing `pb2-storage.service` installation. It uses SSH as
 `debian@192.168.7.2` by default and honors `PB2_USER` and `PB2_HOST`.
-The configured SSH account needs working noninteractive SSH and sudo.
+The configured account needs working noninteractive SSH and permission to run
+`sudo`. If Debian requests a sudo password, enter it in the task terminal.
+Debian may prompt again when installation starts in a separate SSH session.
 
 When the task reports `MAINTENANCE_PENDING`, finish any recording and shut down
 the instrument normally. Confirm `PB2_SHUTDOWN SAFE` on the existing monitor.

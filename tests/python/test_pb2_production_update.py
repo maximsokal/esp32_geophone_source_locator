@@ -237,7 +237,7 @@ bash "$2" start
         assert (sysfs / "state").read_text() == "running\n"
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell task entry point")
-@pytest.mark.parametrize("scenario", ["ssh-offline", "maintenance", "transfer-error"])
+@pytest.mark.parametrize("scenario", ["ssh-offline", "sudo-denied", "maintenance", "transfer-error", "apply"])
 def test_vscode_entrypoint_stops_before_apply(scenario, tmp_path):
     import json
 
@@ -258,8 +258,18 @@ function ssh {
             if ($Scenario -eq 'ssh-offline') { $global:LASTEXITCODE = 255 }
         }
         '* preflight' {
+            if ($args -notcontains '-tt' -or $args[-1] -notmatch '\| sudo bash -s -- preflight$') {
+                throw 'Expected a sudo prompt on an SSH PTY during preflight'
+            }
             Write-Host 'fixture-preflight'
+            if ($Scenario -eq 'sudo-denied') { $global:LASTEXITCODE = 1 }
             if ($Scenario -eq 'maintenance') { $global:LASTEXITCODE = 10 }
+        }
+        '* apply *' {
+            if ($Scenario -ne 'apply' -or $args -notcontains '-tt' -or
+                $args[-1] -notmatch '\| sudo bash -s -- apply ') { throw 'Unexpected apply command' }
+            Write-Host 'fixture-apply'
+            $global:LASTEXITCODE = 12
         }
         'mktemp *' { '/tmp/pb2-prod.fixture1' }
         'rm -f *' { }
@@ -273,12 +283,13 @@ function wsl {
 function scp {
     Write-Host 'fixture-transfer'
     if ($args[-1] -ne 'fixture@fixture.invalid:/tmp/pb2-prod.fixture1/') { throw 'Wrong SCP destination' }
-    $global:LASTEXITCODE = 1
+    if ($Scenario -eq 'transfer-error') { $global:LASTEXITCODE = 1 }
+    else { $global:LASTEXITCODE = 0 }
 }
 & $Entry -Action deploy-storage
 exit $LASTEXITCODE
 ''')
-    if scenario == "transfer-error":
+    if scenario in ("transfer-error", "apply"):
         prereqs = [
             ROOT / "PocketBeagle2/build/arm64-storage/pb2_node",
             ROOT / ".tools/ti-cgt-pru-2.3.3/ti-cgt-pru_2.3.3/bin/clpru.exe",
@@ -298,9 +309,14 @@ exit $LASTEXITCODE
     elif scenario == "maintenance":
         assert result.returncode == 10 and "fixture-preflight" in output
         assert "fixture-build" not in output
-    else:
+    elif scenario == "sudo-denied":
+        assert result.returncode != 0 and "Board preflight failed" in output
+        assert "fixture-preflight" in output and "fixture-build" not in output
+    elif scenario == "transfer-error":
         assert result.returncode != 0 and "Artifact transfer failed" in output
         assert "fixture-build" in output and "fixture-transfer" in output
+    else:
+        assert result.returncode == 12 and "fixture-apply" in output
     assert "Unexpected SSH command" not in output
 
 @pytest.mark.parametrize("abi,ack,allows", [(4, True, True), (3, True, False), (4, False, False)])

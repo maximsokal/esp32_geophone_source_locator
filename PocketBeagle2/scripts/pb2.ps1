@@ -216,8 +216,10 @@ done
             $script = Join-Path $PSScriptRoot "deploy/pb2-deploy-storage.sh"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
                 [IO.File]::ReadAllText($script).Replace("`r`n", "`n")))
-            $run = "printf '%s' '$encoded' | base64 -d | sudo -n bash -s --"
-            & ssh @sshOptions -T $target "$run preflight"
+            # The script uses stdin. sudo reads its password from the SSH PTY
+            # without echoing it, so the two inputs cannot consume each other.
+            $run = "printf '%s' '$encoded' | base64 -d | sudo bash -s --"
+            & ssh @sshOptions -tt $target "$run preflight"
             $rc = $LASTEXITCODE
             if ($rc -eq 10) { exit 10 }
             if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
@@ -245,7 +247,7 @@ done
             $paths = ($files + "SHA256SUMS") | ForEach-Object { Join-Path $localStage $_ }
             & scp @sshOptions -- @paths "${target}:$remoteStage/"
             if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
-            & ssh @sshOptions -T $target "$run apply '$remoteStage'"
+            & ssh @sshOptions -tt $target "$run apply '$remoteStage'"
             exit $LASTEXITCODE
         } finally {
             $ErrorActionPreference = "Continue"
