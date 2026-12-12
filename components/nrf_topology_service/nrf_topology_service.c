@@ -827,6 +827,7 @@ static esp_err_t platform_i2c_read_windowed(
     return result == NRF_READ_WINDOW_ERR_ARGUMENT ? ESP_ERR_INVALID_ARG : (esp_err_t)result;
 }
 
+#if NRF_TOPOLOGY_HAS_LOG_COLLECTOR
 /* Time the same transfers occupy the wire: each window read plus each window request. */
 static uint32_t platform_windowed_wire_us(size_t length)
 {
@@ -843,6 +844,7 @@ static uint32_t platform_windowed_wire_us(size_t length)
     }
     return total;
 }
+#endif
 
 static esp_err_t platform_normalize_transfer_error(
     nrf_topology_platform_t *platform,
@@ -1967,7 +1969,8 @@ static esp_err_t platform_mux_close(void *context)
         return ESP_ERR_INVALID_STATE;
     }
     esp_err_t err = platform_close_selected_mux(platform, false);
-    if (!SENSOR_BUS_HAS_TCA_RESET && err != ESP_OK && err != SENSOR_BUS_ERR_MUTEX_BUSY &&
+#if !SENSOR_BUS_HAS_TCA_RESET
+    if (err != ESP_OK && err != SENSOR_BUS_ERR_MUTEX_BUSY &&
         err != SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) {
         /*
          * The mux did not take the close, so a channel may still be open onto a socket that holds a line
@@ -1987,6 +1990,7 @@ static esp_err_t platform_mux_close(void *context)
             err = retry_err;
         }
     }
+#endif
     sensor_bus_record_transfer_result_with_context(
         platform->tca_address, err, "tca9548a", -1);
     platform->selected_mux_channel_valid = false;
@@ -2642,16 +2646,23 @@ static void service_process_sensor_mask(
                 service_finish_sensor_bit(bit);
                 continue;
             }
-            const nrf_remote_sensor_cache_t previous = cache[channel];
+            nrf_remote_sensor_cache_t *updated = &cache[channel];
+            const bool previous_identity_valid = updated->identity_valid;
+            const bool previous_env_valid =
+                (updated->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U;
+            const uint64_t previous_env_receipt_ms = updated->env_receipt_uptime_ms;
+            const int32_t previous_temperature = updated->sensor.env_temperature_milli_c;
+            const uint32_t previous_pressure = updated->sensor.pressure_pa;
+            const uint32_t previous_humidity = updated->sensor.humidity_milli_percent;
+            const int32_t previous_altitude = updated->sensor.altitude_mm;
             bool request_reconcile = false;
             const esp_err_t refresh_err = nrf_sensor_transport_refresh_channel(
                 sensor_controller,
                 &io,
                 snapshot,
                 channel,
-                &cache[channel],
+                updated,
                 &request_reconcile);
-            nrf_remote_sensor_cache_t *updated = &cache[channel];
             updated->source_boot_id = boot_id;
             portENTER_CRITICAL(&s_state_lock);
             if (safety_ticket != 0U && safety_ticket == s_safety_ticket && refresh_err == ESP_OK &&
@@ -2676,15 +2687,15 @@ static void service_process_sensor_mask(
                 updated->env_receipt_uptime_ms = 0U;
             } else if (current_demand && checking && checked && io.imu_only && updated->response_valid &&
                 (updated->sensor.fault_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) == 0U &&
-                (previous.sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
-                request_ms - previous.env_receipt_uptime_ms <= NRF_SENSOR_CHECK_ENV_TTL_MS &&
-                previous.identity_valid && !request_reconcile) {
+                previous_env_valid &&
+                request_ms - previous_env_receipt_ms <= NRF_SENSOR_CHECK_ENV_TTL_MS &&
+                previous_identity_valid && !request_reconcile) {
                 updated->sensor.valid_mask |= NRF_UPSTREAM_SENSOR_VALID_ENV;
-                updated->sensor.env_temperature_milli_c = previous.sensor.env_temperature_milli_c;
-                updated->sensor.pressure_pa = previous.sensor.pressure_pa;
-                updated->sensor.humidity_milli_percent = previous.sensor.humidity_milli_percent;
-                updated->sensor.altitude_mm = previous.sensor.altitude_mm;
-                updated->env_receipt_uptime_ms = previous.env_receipt_uptime_ms;
+                updated->sensor.env_temperature_milli_c = previous_temperature;
+                updated->sensor.pressure_pa = previous_pressure;
+                updated->sensor.humidity_milli_percent = previous_humidity;
+                updated->sensor.altitude_mm = previous_altitude;
+                updated->env_receipt_uptime_ms = previous_env_receipt_ms;
             }
             if (safety_ticket == 0U && checking && request_reconcile) {
                 portENTER_CRITICAL(&s_state_lock);

@@ -17,7 +17,7 @@
 #endif
 
 #if PB2_TEST_LARGE_FILES
-#include <fcntl.h>
+#include "pb2_sparse_fixture.h"
 #include "pb2_remote_fs.h"
 #include "freertos/task.h"
 #endif
@@ -267,21 +267,22 @@ static FILE *recovery_test_fopen(const char *path, const char *mode)
 }
 
 #if PB2_TEST_LARGE_FILES
-/* Real sparse files behind the host's 64-bit POSIX API, with the same narrow
- * stat and tell failure seen through ESP-IDF newlib for an oversized file. */
+/* Real sparse files behind the host's 64-bit API. The narrow stat/tell
+ * boundary still fails like ESP-IDF newlib on oversized files. */
 static int pb2_test_stat32(const char *path, struct stat *info)
 {
-    if (stat(path, info) != 0) return -1;
-    if (info->st_size > INT32_MAX) {
+    host_file_stat_t full;
+    if (host_file_stat(path, &full) != 0) return -1;
+    if (full.st_size > INT32_MAX) {
         errno = EOVERFLOW;
         return -1;
     }
-    return 0;
+    return stat(path, info);
 }
 
 static long pb2_test_tell32(FILE *file)
 {
-    const off_t position = ftello(file);
+    const int64_t position = host_file_tell(file);
     if (position > INT32_MAX) {
         errno = EOVERFLOW;
         return -1;
@@ -291,44 +292,44 @@ static long pb2_test_tell32(FILE *file)
 
 int pb2_remote_fs_is_directory(const char *path, bool *is_dir)
 {
-    struct stat info;
-    if (stat(path, &info) != 0) return -1;
+    host_file_stat_t info;
+    if (host_file_stat(path, &info) != 0) return -1;
     *is_dir = S_ISDIR(info.st_mode);
     return 0;
 }
 
 int pb2_remote_fs_file_size(const char *path, uint64_t *size)
 {
-    struct stat info;
-    if (stat(path, &info) != 0) return -1;
+    host_file_stat_t info;
+    if (host_file_stat(path, &info) != 0) return -1;
     *size = (uint64_t)info.st_size;
     return 0;
 }
 
 ssize_t pb2_remote_fs_read_at(const char *path, uint64_t offset, void *data, size_t size)
 {
-    const int fd = open(path, O_RDONLY);
+    const int fd = host_file_open(path, O_RDONLY);
     if (fd < 0) return -1;
-    const ssize_t n = pread(fd, data, size, (off_t)offset);
-    assert(close(fd) == 0);
+    const ssize_t n = host_file_read_at(fd, data, size, (int64_t)offset);
+    assert(host_file_close(fd) == 0);
     return n;
 }
 
 ssize_t pb2_remote_fs_write_at(const char *path, uint64_t offset, const void *data, size_t size)
 {
-    const int fd = open(path, O_WRONLY);
+    const int fd = host_file_open(path, O_WRONLY);
     if (fd < 0) return -1;
-    const ssize_t n = pwrite(fd, data, size, (off_t)offset);
-    assert(close(fd) == 0);
+    const ssize_t n = host_file_write_at(fd, data, size, (int64_t)offset);
+    assert(host_file_close(fd) == 0);
     return n;
 }
 
 int pb2_remote_fs_resize(const char *path, uint64_t size)
 {
-    const int fd = open(path, O_WRONLY);
+    const int fd = host_file_open(path, O_WRONLY);
     if (fd < 0) return -1;
-    const int result = ftruncate(fd, (off_t)size) == 0 && fsync(fd) == 0 ? 0 : -1;
-    assert(close(fd) == 0);
+    const int result = host_file_resize(fd, (int64_t)size) == 0 && host_file_sync(fd) == 0 ? 0 : -1;
+    assert(host_file_close(fd) == 0);
     return result;
 }
 
@@ -948,16 +949,18 @@ static void make_large_sparse_v1(uint64_t frames)
     write_raw(0U, 0U, RAW_HEADER_VALID);
     const char *path = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin";
     const uint64_t valid_bytes = sizeof(seismic_recorder_binary_header_t) + frames * sizeof(seismic_frame_t);
-    const int fd = open(path, O_WRONLY);
+    const int fd = host_file_open(path, O_WRONLY);
     assert(fd >= 0);
-    assert(pwrite(fd, "torn", 4, (off_t)valid_bytes) == 4);
-    struct stat info;
-    assert(fstat(fd, &info) == 0 && info.st_size == (off_t)(valid_bytes + 4));
-    assert((uint64_t)info.st_blocks * 512U < 4096U * 16U);
-    assert(close(fd) == 0);
-    assert(pb2_test_stat32(path, &info) == -1 && errno == EOVERFLOW);
+    assert(host_file_mark_sparse(fd));
+    assert(host_file_write_at(fd, "torn", 4, (int64_t)valid_bytes) == 4);
+    assert(host_file_close(fd) == 0);
+    host_file_stat_t full;
+    assert(host_file_stat(path, &full) == 0 && (uint64_t)full.st_size == valid_bytes + 4);
+    assert(host_file_stayed_sparse(path, 2U));
+    struct stat narrow;
+    assert(pb2_test_stat32(path, &narrow) == -1 && errno == EOVERFLOW);
     FILE *file = fopen(path, "rb");
-    assert(file != NULL && fseeko(file, 0, SEEK_END) == 0);
+    assert(file != NULL && host_file_seek(file, 0, SEEK_END) == 0);
     assert(pb2_test_tell32(file) == -1 && errno == EOVERFLOW);
     assert(fclose(file) == 0);
 }
@@ -970,8 +973,8 @@ static void test_large_sparse_recovery(void)
     const uint64_t frames = (UINT64_C(4) << 30) / sizeof(seismic_frame_t) + 10;
     make_large_sparse_v1(frames);
     assert_recovered(frames);
-    struct stat info;
-    assert(stat(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin", &info) == 0);
+    host_file_stat_t info;
+    assert(host_file_stat(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin", &info) == 0);
     assert((uint64_t)info.st_size == sizeof(seismic_recorder_binary_header_t) + frames * sizeof(seismic_frame_t));
     reset_layout();
 }
@@ -992,8 +995,13 @@ static void test_large_sparse_recursive_delete(void)
 int main(void)
 {
 #if PB2_TEST_LARGE_FILES
-    if (PB2_TEST_LARGE_FILES == 1) test_large_sparse_recovery();
-    if (PB2_TEST_LARGE_FILES == 2) test_large_sparse_recursive_delete();
+#if PB2_TEST_LARGE_FILES == 1
+    (void)test_large_sparse_recursive_delete;
+    test_large_sparse_recovery();
+#else
+    (void)test_large_sparse_recovery;
+    test_large_sparse_recursive_delete();
+#endif
 #endif
     test_bounded_source_name_copy();
     test_partial_tail_salvage_and_idempotence();

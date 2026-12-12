@@ -6,7 +6,8 @@
 #include "esp_err.h"
 
 #ifdef _MSC_VER
-typedef long ssize_t;
+#include <BaseTsd.h>
+typedef SSIZE_T ssize_t;
 #endif
 
 typedef void *httpd_handle_t;

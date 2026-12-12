@@ -20,11 +20,14 @@
       "sources": [
         "components/seismic_acquisition/seismic_acquisition.c",
         "components/seismic_buffer/seismic_buffer.c",
-        "tests/host/seismic_shutdown_buffer_test.c"
+        "tests/host/seismic_shutdown_buffer_test.c",
+        "tests/host/stubs/seismic_acquisition_lifecycle/pb2_adc_owner_fake.c"
       ],
       "include_dirs": [
         "components/seismic_buffer/include",
         "tests/host/stubs/seismic_acquisition_lifecycle",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include",
         "components/seismic_acquisition/include",
         "components/seismic_acquisition",
         "components/seismic_buffer/tests/stubs"

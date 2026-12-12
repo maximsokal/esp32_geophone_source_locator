@@ -203,17 +203,19 @@ static void test_regular_file_and_unknown_type_fallback(void)
     assert(regular != NULL);
     assert(fclose(regular) == 0);
 
-#if defined(DT_UNKNOWN)
     struct dirent entry;
     memset(&entry, 0, sizeof(entry));
     snprintf(entry.d_name, sizeof(entry.d_name), "%s", "OBJ_0001");
+#if defined(DT_UNKNOWN)
     entry.d_type = DT_UNKNOWN;
-    assert(object_store_fs_list_entry_is_directory(&entry));
+#endif
+    bool is_directory = false;
+    assert(object_store_fs_list_entry_type(&entry, &is_directory) == ESP_OK);
+    assert(is_directory);
 
     snprintf(entry.d_name, sizeof(entry.d_name), "%s", "OBJ_9999");
-    entry.d_type = DT_UNKNOWN;
-    assert(!object_store_fs_list_entry_is_directory(&entry));
-#endif
+    assert(object_store_fs_list_entry_type(&entry, &is_directory) == ESP_OK);
+    assert(!is_directory);
 
     object_store_summary_t objects[4] = {0};
     size_t count = 0U;

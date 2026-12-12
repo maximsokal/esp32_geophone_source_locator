@@ -8,10 +8,11 @@ import re
 ROOT = Path(os.environ.get("MAX478B_SOURCE_ROOT", Path(__file__).resolve().parents[2]))
 
 
-def _function_body(relative_path: str, name: str) -> str:
-    source = (ROOT / relative_path).read_text(encoding="utf-8")
+def _function_body(relative_path: str, name: str, *, source: str | None = None) -> str:
+    if source is None:
+        source = (ROOT / relative_path).read_text(encoding="utf-8")
     signature = re.search(
-        rf"(?m)^[ \t]*(?:static\s+)?[^;\n]*\b{re.escape(name)}\s*\(",
+        rf"(?m)^[ \t]*(?:static\s+)?[\w *]+\b{re.escape(name)}\s*\([^;{{}}]*\)\s*(?=\{{)",
         source,
     )
     assert signature is not None, f"missing function {name} in {relative_path}"
@@ -29,15 +30,28 @@ def _function_body(relative_path: str, name: str) -> str:
     raise AssertionError(f"unterminated function body: {name}")
 
 
-def _source_lock_graph() -> set[tuple[str, str]]:
+def _source_lock_graph(*, pb2_remote_storage: bool) -> set[tuple[str, str]]:
     storage_begin = _function_body(
         "components/storage_manager/storage_manager.c",
         "storage_manager_operation_begin",
     )
+    pb2_branch, separator, standalone_branch = storage_begin.split("#if CONFIG_PB2_REMOTE_STORAGE", 1)[1].partition("#else")
+    assert separator, "storage operation must expose both storage profiles"
+    storage_begin = pb2_branch if pb2_remote_storage else standalone_branch
+    spi_path = "components/spi_bus/spi_bus.c"
+    spi_source = (ROOT / spi_path).read_text(encoding="utf-8")
+    spi_profile = "#if CONFIG_PB2_REMOTE_STORAGE\nesp_err_t app_spi_bus_register_display_guard("
+    assert spi_profile in spi_source, "the PB2 display guard must select the remote-storage branch"
+    spi_variants = spi_source[spi_source.index(spi_profile):]
+    pb2_spi, separator, standalone_spi = spi_variants.partition("\n#else\n")
+    assert separator, "SPI arbitration must expose both storage profiles"
     spi_begin = _function_body(
-        "components/spi_bus/spi_bus.c",
+        spi_path,
         "app_spi_bus_sd_operation_begin",
+        source=pb2_spi if pb2_remote_storage else standalone_spi,
     )
+    if pb2_remote_storage:
+        assert "return ESP_ERR_NOT_SUPPORTED;" in spi_begin
     quiesce = _function_body("components/ui/ui_lvgl.c", "ui_lvgl_quiesce_shared_spi")
     query = _function_body(
         "components/ui/ui_objects_input.c",
@@ -138,15 +152,17 @@ def _has_cycle(graph: set[tuple[str, str]]) -> bool:
 
 
 def test_storage_spi_lvgl_graph_is_acyclic() -> None:
-    graph = _source_lock_graph()
-    assert graph == {
-        ("storage", "spi"),
-        ("spi", "lvgl"),
+    shared_edges = {
         ("storage", "object_store"),
         ("web_refresh", "web_status_arbitration"),
         ("web_refresh", "storage"),
     }
-    assert not _has_cycle(graph)
+    pb2_graph = _source_lock_graph(pb2_remote_storage=True)
+    legacy_graph = _source_lock_graph(pb2_remote_storage=False)
+    assert pb2_graph == shared_edges
+    assert legacy_graph == shared_edges | {("storage", "spi"), ("spi", "lvgl")}
+    assert not _has_cycle(pb2_graph)
+    assert not _has_cycle(legacy_graph)
 
 
 def test_ui_releases_lvgl_around_delete_scope_storage_query() -> None:

@@ -22,7 +22,9 @@ struct test_semaphore
 
 static struct test_semaphore s_lock_token;
 static struct test_semaphore s_local_lock_token;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
 static unsigned s_recursive_locks;
+#endif
 static SemaphoreHandle_t s_last_lock;
 static int s_task_token;
 
@@ -46,7 +48,9 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
 
 SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void)
 {
-    if (CONFIG_APP_SPLIT_SENSOR_I2C && s_recursive_locks++ != 0U) return &s_local_lock_token;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    if (s_recursive_locks++ != 0U) return &s_local_lock_token;
+#endif
     return &s_lock_token;
 }
 
@@ -538,12 +542,8 @@ static void test_split_bus_lifecycle(void)
 }
 #endif
 
-int main(void)
+static void test_legacy_profile(void)
 {
-#if CONFIG_APP_SPLIT_SENSOR_I2C
-    test_split_bus_lifecycle();
-    return 0;
-#endif
     sensor_bus_handles_t handles = {0};
 
     assert(sensor_bus_lock_init() == ESP_OK);
@@ -604,5 +604,15 @@ int main(void)
     test_controller_is_created_once_before_wrapper_adopts_it();
     test_controller_creation_and_adoption_failures_are_retryable();
 
+}
+
+int main(void)
+{
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    (void)test_legacy_profile;
+    test_split_bus_lifecycle();
+#else
+    test_legacy_profile();
+#endif
     return 0;
 }

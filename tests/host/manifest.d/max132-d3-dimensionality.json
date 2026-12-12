@@ -83,6 +83,7 @@
     },
     {
       "name": "localization_calculate_run",
+      "timeout_seconds": 120,
       "defines": [
         "CONFIG_LOCALIZATION_ANALYSIS_PSRAM_BUDGET_KB=3072"
       ],

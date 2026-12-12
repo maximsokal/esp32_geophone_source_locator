@@ -5,7 +5,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#ifndef rmdir
+#define rmdir _rmdir
+#endif
+#else
 #include <unistd.h>
+#endif
 
 #include "esp_log.h"
 #ifdef ESP_PLATFORM
@@ -111,7 +118,7 @@ static esp_err_t storage_manager_remove_tree_locked(
     bool is_root
 )
 {
-    bool is_dir;
+    bool is_dir = false;
 #if CONFIG_PB2_REMOTE_STORAGE
     const int path_result = pb2_remote_fs_is_directory(path, &is_dir);
 #else

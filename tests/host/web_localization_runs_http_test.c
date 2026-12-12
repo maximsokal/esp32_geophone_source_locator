@@ -8,9 +8,8 @@
 #include <sys/stat.h>
 #if CONFIG_PB2_REMOTE_STORAGE
 #include <errno.h>
-#include <fcntl.h>
 #include <inttypes.h>
-#include <unistd.h>
+#include "pb2_sparse_fixture.h"
 #include "pb2_remote_fs.h"
 #endif
 #ifdef _WIN32
@@ -658,8 +657,8 @@ esp_err_t localization_calculate_session_search_volume(
 #if CONFIG_PB2_REMOTE_STORAGE
 int pb2_remote_fs_file_size(const char *path, uint64_t *size)
 {
-    struct stat info;
-    if (stat(path, &info) != 0) return -1;
+    host_file_stat_t info;
+    if (host_file_stat(path, &info) != 0) return -1;
     if (!S_ISREG(info.st_mode)) {
         errno = EISDIR;
         return -1;
@@ -677,23 +676,27 @@ FILE *pb2_test_export_fopen(const char *path, const char *mode)
 int pb2_test_export_open(const char *path, int flags)
 {
     if (s_check_large_download) ++s_export_fd_opens;
-    return open(path, flags);
+    return host_file_open(path, flags);
 }
 
 int pb2_test_export_close(int fd)
 {
     if (s_check_large_download) ++s_export_fd_closes;
-    return close(fd);
+    return host_file_close(fd);
 }
 
 #define fopen(path, mode) pb2_test_export_fopen(path, mode)
 #define open(path, flags) pb2_test_export_open(path, flags)
 #define close(fd) pb2_test_export_close(fd)
+#ifdef _WIN32
+#define read(fd, buffer, size) host_file_read(fd, buffer, size)
+#endif
 #endif
 #define static
 #include "../../components/web_server/web_localization_api.c"
 #undef static
 #if CONFIG_PB2_REMOTE_STORAGE
+#undef read
 #undef close
 #undef open
 #undef fopen
@@ -1382,15 +1385,17 @@ static void test_export_streams_large_samples_across_esp_stdio_boundaries(void)
     const char *path = STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/samples.bin";
     make_directories(path);
     const uint64_t size = (UINT64_C(4) << 30) + 17;
-    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    const int fd = host_file_open(path, O_WRONLY | O_CREAT | O_TRUNC);
     assert(fd >= 0);
-    assert(ftruncate(fd, (off_t)size) == 0);
+    assert(host_file_mark_sparse(fd));
+    assert(host_file_resize(fd, (int64_t)size) == 0);
     for (size_t i = 0; i < sizeof(s_split_points) / sizeof(s_split_points[0]); ++i) {
-        assert(pwrite(fd, s_marker, sizeof(s_marker), (off_t)s_split_points[i]) == sizeof(s_marker));
+        assert(host_file_write_at(fd, s_marker, sizeof(s_marker), (int64_t)s_split_points[i]) == sizeof(s_marker));
     }
-    struct stat info;
-    assert(fstat(fd, &info) == 0 && (uint64_t)info.st_size == size && info.st_blocks * 512 < 65536);
-    assert(close(fd) == 0);
+    assert(host_file_close(fd) == 0);
+    host_file_stat_t info;
+    assert(host_file_stat(path, &info) == 0 && (uint64_t)info.st_size == size);
+    assert(host_file_stayed_sparse(path, 4U));
 
     char response[4];
     httpd_req_t request = make_request("object_id=OBJ_0001&session_id=S000001&export=samples", response, sizeof(response));

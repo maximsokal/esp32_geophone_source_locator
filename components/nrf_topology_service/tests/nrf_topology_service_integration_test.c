@@ -100,6 +100,10 @@ typedef struct {
     unsigned sensor_refreshes;
     unsigned imu_only_refreshes;
     bool last_imu_only;
+    int32_t env_temperature_milli_c;
+    uint32_t env_pressure_pa;
+    uint32_t env_humidity_milli_percent;
+    int32_t env_altitude_mm;
     unsigned sensor_scans;
     uint32_t sensor_scan_id;
     unsigned cs_execute_writes;
@@ -136,6 +140,7 @@ static uint32_t s_tick;
 static uint64_t s_fake_subtick_us;
 static uint32_t s_fake_transaction_duration_us;
 static void (*s_vtask_delay_hook)(TickType_t ticks);
+static void (*s_sensor_request_hook)(const sim_node_t *node);
 static unsigned s_fail_recursive_lock_attempts;
 static bool s_block_remote_scan_after_main_status;
 static uint32_t s_last_notify_wait_ms;
@@ -652,7 +657,14 @@ static void fake_compose_remote_snapshot(sim_node_t *node, uint8_t data[NRF_UPST
         sensor.valid_mask = node->snapshot_result == NRF_UPSTREAM_SENSOR_RESULT_OK
             ? NRF_UPSTREAM_SENSOR_VALID_MASK
             : 0U;
-        if (node->last_imu_only) sensor.valid_mask &= (uint8_t)~NRF_UPSTREAM_SENSOR_VALID_ENV;
+        if (node->last_imu_only) {
+            sensor.valid_mask &= (uint8_t)(UINT8_MAX ^ NRF_UPSTREAM_SENSOR_VALID_ENV);
+        } else {
+            sensor.env_temperature_milli_c = node->env_temperature_milli_c;
+            sensor.pressure_pa = node->env_pressure_pa;
+            sensor.humidity_milli_percent = node->env_humidity_milli_percent;
+            sensor.altitude_mm = node->env_altitude_mm;
+        }
         sensor.sample_complete_uptime_ms = (uint64_t)esp_timer_get_time() / 1000U;
         sensor.flags = sensor.valid_mask != 0U
             ? NRF_UPSTREAM_SENSOR_FLAG_SAMPLE_AVAILABLE
@@ -706,6 +718,7 @@ static void wire_log(uint8_t address, bool is_write, uint8_t type, uint8_t value
 }
 
 /* Index of the undirected pair a<b among n nodes with ids 0..n-1, as the scheduler numbers them. */
+#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
 static unsigned sim_pair_index(unsigned a, unsigned b, unsigned n)
 {
     if (a > b) { const unsigned t = a; a = b; b = t; }
@@ -724,7 +737,6 @@ static nrf_cs_measurement_t sim_cycle_measure(const nrf_cs_step_t *step)
         m.confidence = 0U;
         return m;
     }
-#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
     m.provider_quality_flags = s_cs_provider_flags;
     if ((s_cs_fail_pair_index == (int32_t)pair || (s_cs_fail_pair_mask & (1U << pair)) != 0U) &&
         (!s_cs_fail_reverse_only || step->initiator > step->reflector)) {
@@ -737,9 +749,6 @@ static nrf_cs_measurement_t sim_cycle_measure(const nrf_cs_step_t *step)
     if (step->initiator > step->reflector &&
         (s_cs_reverse_extra_pair_index < 0 || s_cs_reverse_extra_pair_index == (int32_t)pair))
         m.distance_mm += s_cs_reverse_extra_mm;
-#else
-    m.distance_mm = (int32_t)(1000U + pair);
-#endif
     return m;
 }
 
@@ -768,6 +777,8 @@ static void sim_cycle_tick_nodes(TickType_t ticks)
         }
     }
 }
+
+#endif
 
 /* Cycle frames the ESP32 writes; true when the frame was one of them. */
 static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length, esp_err_t *result)
@@ -1043,6 +1054,7 @@ esp_err_t i2c_bus_write_bytes(i2c_bus_device_handle_t device, uint8_t mem_addres
         node->last_imu_only = request.imu_only;
         if (request.imu_only) ++node->imu_only_refreshes;
         ++node->sensor_refreshes;
+        if (s_sensor_request_hook != NULL) s_sensor_request_hook(node);
         return ESP_OK;
     }
     if (data_len == NRF_UPSTREAM_PROTOCOL_HEIGHT_REFERENCE_LENGTH) {
@@ -1453,7 +1465,6 @@ static void clear_bus_busy_injection(void)
 
 static nrf_topology_snapshot_t s_busy_window_snapshot;
 static nrf_topology_snapshot_t s_unknown_after_stale_snapshot;
-static nrf_topology_snapshot_t s_period_snapshot;
 static uint32_t s_period_start_generation;
 static unsigned s_sensor_period_start_count;
 
@@ -4874,6 +4885,7 @@ static void reset_world(void)
 #if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
     main_barometer_fake_reset();
 #endif
+    s_sensor_request_hook = NULL;
     memset(s_nodes, 0, sizeof(s_nodes));
     memset(s_devices, 0, sizeof(s_devices));
     memset(s_height_reference_requests, 0, sizeof(s_height_reference_requests));
@@ -6050,7 +6062,7 @@ static void test_mux_discovery_timeouts_escalate_and_rejoin(void)
     assert(s_collisions == 0U);
 }
 
-#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
+#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING) && !SENSOR_BUS_HAS_TCA_RESET
 /* One argument runs only the named REMOTE_ONLY case (to show a single RED/GREEN case); no argument runs everything. */
 static int run_selected_remote_only_case(const char *name)
 {
@@ -6154,21 +6166,8 @@ static void test_hardware_reset_recovery(bool cold, bool reset_wired, bool apply
 }
 #endif
 
-int main(int argc, char **argv)
+static void test_legacy_profile(void)
 {
-#if SENSOR_BUS_HAS_TCA_RESET
-    test_hardware_reset_recovery(false, true, false, false);
-    test_hardware_reset_recovery(true, true, false, false);
-    test_hardware_reset_recovery(false, false, true, false);
-    test_hardware_reset_recovery(false, true, true, false);
-    test_hardware_reset_recovery(false, true, true, true);
-    return 0;
-#endif
-#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
-    if (argc > 1) return run_selected_remote_only_case(argv[1]);
-#else
-    (void)argc; (void)argv;
-#endif
     test_api_guards_when_stopped();
     test_lifecycle_failures_mid_reconcile_and_repeated_restart();
     test_stale_log_response_reselects_status();
@@ -6263,5 +6262,29 @@ int main(int argc, char **argv)
     test_main_timeout_preserves_stale_topology_until_recovery();
     test_main_timeout_does_not_extend_stale_topology_lifetime();
     test_main_timeout_without_a_previous_topology();
+}
+
+int main(int argc, char **argv)
+{
+#if SENSOR_BUS_HAS_TCA_RESET
+    (void)argc;
+    (void)argv;
+    (void)test_legacy_profile;
+    test_hardware_reset_recovery(false, true, false, false);
+    test_hardware_reset_recovery(true, true, false, false);
+    test_hardware_reset_recovery(false, false, true, false);
+    test_hardware_reset_recovery(false, true, true, false);
+    test_hardware_reset_recovery(false, true, true, true);
+#else
+#if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
+    if (argc > 1) {
+        return run_selected_remote_only_case(argv[1]);
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
+    test_legacy_profile();
+#endif
     return 0;
 }

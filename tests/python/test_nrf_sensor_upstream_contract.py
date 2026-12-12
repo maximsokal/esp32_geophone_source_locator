@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import re
 
@@ -183,7 +184,22 @@ def test_altitude_payload_path_is_pure_and_covered_by_host_and_target_builds():
     assert "nrf_baro_pressure_to_altitude_mm(env->pressure_pa)" in runtime
     assert "env_altitude_mm(&s_runtime.core.snapshot.env)" in runtime
     assert "../src/nrf_baro_altitude.c" in cmake
-    assert manifest.count("nRF54L15/src/nrf_baro_altitude.c") == 7
+    cases = {case["name"]: case["sources"] for case in json.loads(manifest)["tests"]}
+    consumers = {
+        "nrf_bme280": "nRF54L15/src/nrf_bme280.c",
+        "main_barometer": "components/main_barometer/main_barometer.c",
+        "main_barometer_on_demand": "components/main_barometer/main_barometer.c",
+        **dict.fromkeys(
+            ("nrf_sensor_upstream_runtime_zephyr", "nrf_sensor_upstream_runtime_zephyr_main",
+             "nrf_sensor_upstream_runtime_zephyr_main_stage",
+             "nrf_sensor_upstream_runtime_zephyr_stage_success",
+             "nrf_sensor_upstream_runtime_zephyr_sensor_failed"),
+            "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c",
+        ),
+    }
+    for name, consumer in consumers.items():
+        assert consumer in cases[name], name
+        assert "nRF54L15/src/nrf_baro_altitude.c" in cases[name], name
 
 
 def test_private_i2c_topology_is_preserved_with_max51_bluetooth_enabled():

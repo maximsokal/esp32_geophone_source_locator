@@ -13,6 +13,7 @@ import pytest
 from tools.idf_profile import (
     parse_config_fragments,
     resolve_profile,
+    verify_split_flash,
     write_build_evidence,
     write_profile_cmake_include,
 )
@@ -711,6 +712,47 @@ def test_build_evidence_records_profile_and_firmware_sha(tmp_path):
     assert evidence["profile"] == "performance"
     assert evidence["firmware"] == firmware.name
     assert evidence["firmware_sha256"] == hashlib.sha256(firmware_bytes).hexdigest()
+
+
+@pytest.mark.parametrize("mutation", ["partition", "bootloader", "partition_offset", "flash_options"])
+def test_pb2_split_profile_verifies_the_entire_flash_write_set(tmp_path, mutation):
+    for source in (REPO_ROOT / "CMakeLists.txt", *REPO_ROOT.glob("sdkconfig*.defaults")):
+        copyfile(source, tmp_path / source.name)
+    profile = resolve_profile("pb2-split", tmp_path)
+    build = Path(str(profile["build_dir"]))
+    build.mkdir(parents=True)
+    copyfile(REPO_ROOT / "sdkconfig.pb2-split.defaults", build / "sdkconfig")
+    flash_files = {
+        "0x0": "bootloader/bootloader.bin",
+        "0x8000": "partition_table/partition-table.bin",
+        "0x10000": "app.bin",
+    }
+    for relative in flash_files.values():
+        payload = build / relative
+        payload.parent.mkdir(parents=True, exist_ok=True)
+        payload.write_bytes(relative.encode("utf-8"))
+    (build / "app.elf").write_bytes(b"ESP32-S3 elf")
+    (build / "flasher_args.json").write_text(json.dumps({
+        "app": {"offset": "0x10000", "file": "app.bin"},
+        "flash_files": flash_files,
+    }), encoding="utf-8")
+    argv = build / "flash_args"
+    argv.write_text("--flash_mode dio\n" + "".join(
+        f"{offset} {path}\n" for offset, path in flash_files.items()
+    ), encoding="utf-8")
+    write_build_evidence("pb2-split", tmp_path)
+    verify_split_flash(tmp_path)
+
+    if mutation == "partition":
+        (build / flash_files["0x8000"]).write_bytes(b"changed partition table")
+    elif mutation == "bootloader":
+        (build / flash_files["0x0"]).write_bytes(b"changed bootloader")
+    elif mutation == "partition_offset":
+        argv.write_text(argv.read_text(encoding="utf-8").replace("0x8000", "0xa000"), encoding="utf-8")
+    else:
+        argv.write_text(argv.read_text(encoding="utf-8").replace("dio", "qio"), encoding="utf-8")
+    with pytest.raises(ValueError):
+        verify_split_flash(tmp_path)
 
 
 def test_invoke_checked_logs_stderr_and_checks_exit_code(tmp_path):

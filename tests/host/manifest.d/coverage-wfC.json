@@ -3,6 +3,11 @@
   "tests": [
     {
       "name": "wf9_ui_preview3d",
+      "fixture_files": [
+        "tests/vectors/voxel_preview_v2.bin",
+        "tests/fixtures/source_highlight_vectors.json",
+        "tests/fixtures/candidate_volume_vectors.json"
+      ],
       "sources": [
         "components/ui/ui_preview3d.c",
         "components/ui/ui_scan_preview_policy.c",

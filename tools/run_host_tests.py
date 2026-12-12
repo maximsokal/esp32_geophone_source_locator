@@ -76,6 +76,7 @@ def load_manifest(path: Path, repo_root: Path) -> list[dict[str, Any]]:
         sources = entry.get("sources")
         include_dirs = entry.get("include_dirs", [])
         defines = entry.get("defines", [])
+        fixture_files = entry.get("fixture_files", [])
         libraries = entry.get("libraries", [])
         timeout_seconds = entry.get("timeout_seconds")
         if not isinstance(name, str) or not TEST_NAME.fullmatch(name):
@@ -95,6 +96,12 @@ def load_manifest(path: Path, repo_root: Path) -> list[dict[str, Any]]:
         ):
             raise RunnerError(f"manifest test {name} timeout_seconds must be a positive number")
 
+        if not isinstance(fixture_files, list) or not all(isinstance(item, str) for item in fixture_files):
+            raise RunnerError(f"manifest test {name} fixture_files must be an array")
+        resolved_fixtures = [resolve_repo_path(repo_root, item, f"fixture for {name}") for item in fixture_files]
+        for fixture in resolved_fixtures:
+            if not fixture.is_file():
+                raise RunnerError(f"manifest test {name} fixture does not exist: {fixture}")
         resolved_sources = [resolve_repo_path(repo_root, item, f"source for {name}") for item in sources]
         resolved_includes = [
             resolve_repo_path(repo_root, item, f"include directory for {name}") for item in include_dirs
@@ -111,6 +118,7 @@ def load_manifest(path: Path, repo_root: Path) -> list[dict[str, Any]]:
                 "name": name,
                 "sources": resolved_sources,
                 "include_dirs": resolved_includes,
+                "fixture_files": resolved_fixtures,
                 "defines": defines,
                 "libraries": libraries,
                 "timeout_seconds": timeout_seconds,
@@ -371,6 +379,10 @@ def main() -> int:
             ]
         print(f"[BUILD] {entry['name']}: {shlex.join(command)}")
         try:
+            for fixture in entry["fixture_files"]:
+                destination = entry_dir / fixture.relative_to(repo_root)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(fixture, destination)
             compile_result = run_command(command, cwd=entry_dir, environment=compiler_environment)
         except (OSError, subprocess.TimeoutExpired) as exc:
             result = {"name": entry["name"], "status": "FAIL", "phase": "compile", "error": str(exc)}

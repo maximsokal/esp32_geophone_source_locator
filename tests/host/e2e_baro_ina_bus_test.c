@@ -30,6 +30,9 @@
 #include "main_barometer.h"
 #include "nrf_topology_main_barometer.h"
 #include "sensor_bus.h"
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+#include "tca9548a_mux_i2c_bus.h"
+#endif
 #include "sensor_bus_lines.h"
 #include "sensor_bus_lines_fake.h"
 
@@ -269,17 +272,27 @@ struct test_semaphore {
     void *owner;
     int depth;
 };
-static struct test_semaphore s_lock;
+static struct test_semaphore s_lock, s_local_lock;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+static unsigned s_lock_instances;
+#endif
 static uint64_t s_ina_mutex_wait_us;
 static bool s_nrf_waits_for_ina_open;
 static bool s_ina_config_read_back;
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return &s_lock; }
-SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void) { return &s_lock; }
+SemaphoreHandle_t xSemaphoreCreateRecursiveMutex(void)
+{
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    return s_lock_instances++ == 0U ? &s_lock : &s_local_lock;
+#else
+    return &s_lock;
+#endif
+}
 
 static BaseType_t lock_take(SemaphoreHandle_t semaphore, TickType_t ticks_to_wait)
 {
-    assert(semaphore == &s_lock);
+    assert(semaphore == &s_lock || semaphore == &s_local_lock);
     if (semaphore->owner == NULL || semaphore->owner == s_current) {
         semaphore->owner = s_current;
         ++semaphore->depth;
@@ -305,7 +318,7 @@ BaseType_t xSemaphoreTakeRecursive(SemaphoreHandle_t semaphore, TickType_t ticks
 
 BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
 {
-    assert(semaphore == &s_lock && semaphore->owner == s_current && semaphore->depth > 0);
+    assert((semaphore == &s_lock || semaphore == &s_local_lock) && semaphore->owner == s_current && semaphore->depth > 0);
     if (--semaphore->depth == 0) semaphore->owner = NULL;
     if (semaphore->depth == 0 && s_current == &s_ina_token &&
         s_nrf_waits_for_ina_open && s_ina_config_read_back) {
@@ -512,17 +525,30 @@ static struct {
     unsigned data_reads;
     unsigned duplicate_reads;
     unsigned forced_writes;
+    bool forced_pending;
+    bool forced_ready;
     uint64_t ids[16384];
     size_t id_count;
 } s_bmp;
 
 static bool bmp_measuring(int64_t now_us)
 {
+    if (s_bmp.forced_pending) return now_us - s_bmp.t0_us < BMP_MEASURE_US;
     return s_bmp.running && ((now_us - s_bmp.t0_us) % BMP_CYCLE_US) < BMP_MEASURE_US;
 }
 
 static bool bmp_held_sample(int64_t now_us, uint32_t *raw_pressure, uint64_t *id)
 {
+    if (s_bmp.forced_pending && !bmp_measuring(now_us)) {
+        s_bmp.forced_pending = false;
+        s_bmp.forced_ready = true;
+        s_bmp.ctrl &= (uint8_t)(UINT8_MAX ^ 0x03U);
+    }
+    if (s_bmp.forced_ready) {
+        *raw_pressure = (uint32_t)(415148 + s_pressure_delta[s_bmp.epoch & 7U]);
+        *id = (uint64_t)s_bmp.epoch << 32;
+        return true;
+    }
     if (!s_bmp.running || now_us - s_bmp.t0_us < BMP_MEASURE_US) return false;
     const int64_t k = (now_us - s_bmp.t0_us - BMP_MEASURE_US) / BMP_CYCLE_US;
     *raw_pressure = (uint32_t)(415148 + s_pressure_delta[k & 7]);
@@ -594,6 +620,12 @@ static void bmp_write(uint8_t reg, uint8_t value)
             s_bmp.running = false;
         } else {
             ++s_bmp.forced_writes;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+            ++s_bmp.epoch;
+            s_bmp.forced_pending = true;
+            s_bmp.forced_ready = false;
+            s_bmp.t0_us = now_us;
+#endif
         }
     } else if (reg == 0xE0U && value == 0xB6U) {
         s_bmp.ctrl = 0U;
@@ -606,29 +638,43 @@ static void bmp_write(uint8_t reg, uint8_t value)
 typedef struct {
     uint8_t address;
     bool active;
+    bool local;
 } fake_master_device_t;
 
-static int s_bus_token;
-static int s_master_bus_token;
+static int s_bus_token, s_local_bus;
+static uint8_t s_tca_mask;
+static bool s_hold_ch2;
+
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+static unsigned s_reset_pulses;
+static esp_err_t release_held_tca_channel(void)
+{
+    assert(s_current == &s_main_token && s_lock.owner == &s_main_token);
+    assert(s_hold_ch2 && g_fake_lines.scl_held && s_tca_mask == 0x04U);
+    ++s_reset_pulses;
+    s_tca_mask = 0U;
+    g_fake_lines.scl_held = false;
+    return ESP_OK;
+}
+#endif
 static uint8_t s_device_tokens[128];
 static fake_master_device_t s_master_devices[16];
 
 i2c_bus_handle_t i2c_bus_create(i2c_port_t port, const i2c_config_t *config)
 {
-    (void)port;
-    (void)config;
-    return &s_bus_token;
+    assert(config != NULL && (port == I2C_NUM_0 || port == I2C_NUM_1));
+    return port == I2C_NUM_1 ? &s_local_bus : &s_bus_token;
 }
 
 i2c_master_bus_handle_t i2c_bus_get_internal_bus_handle(void *bus)
 {
-    assert(bus == &s_bus_token);
-    return &s_master_bus_token;
+    assert(bus == &s_bus_token || bus == &s_local_bus);
+    return bus == &s_local_bus ? &g_fake_local_lines : &g_fake_lines;
 }
 
 esp_err_t i2c_bus_delete(i2c_bus_handle_t *bus)
 {
-    assert(bus != NULL && *bus == &s_bus_token);
+    assert(bus != NULL && (*bus == &s_bus_token || *bus == &s_local_bus));
     *bus = NULL;
     return ESP_OK;
 }
@@ -666,11 +712,18 @@ esp_err_t i2c_bus_write_byte(i2c_bus_device_handle_t device, uint8_t mem_address
 esp_err_t i2c_master_bus_add_device(
     i2c_master_bus_handle_t bus, const i2c_device_config_t *config, i2c_master_dev_handle_t *device)
 {
-    assert(bus == &s_master_bus_token && config != NULL && device != NULL);
+    assert((bus == &g_fake_lines || bus == &g_fake_local_lines) && config != NULL && device != NULL);
+    const bool local = bus == &g_fake_local_lines;
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    assert(local == (config->device_address == INA_ADDR || config->device_address == BMP_ADDR));
+#else
+    assert(!local);
+#endif
     for (size_t i = 0U; i < sizeof(s_master_devices) / sizeof(s_master_devices[0]); ++i) {
         if (!s_master_devices[i].active) {
             s_master_devices[i].address = (uint8_t)config->device_address;
             s_master_devices[i].active = true;
+            s_master_devices[i].local = local;
             *device = &s_master_devices[i];
             return ESP_OK;
         }
@@ -691,6 +744,10 @@ static esp_err_t begin_transfer(fake_master_device_t *device, int timeout_ms)
     assert(device != NULL && device->active);
     ++s_transfers[task_index()];
     ++s_addr_transfers[device->address];
+    if (!device->local && g_fake_lines.scl_held) {
+        sensor_bus_lines_delay_us((uint32_t)timeout_ms * 1000U);
+        return ESP_ERR_TIMEOUT;
+    }
     int *fault = &s_timeout_faults[device->address];
     if (*fault != 0) {
         if (*fault > 0) --*fault;
@@ -711,6 +768,10 @@ esp_err_t i2c_master_receive(i2c_master_dev_handle_t device, uint8_t *data, size
     const esp_err_t err = begin_transfer(fake, timeout_ms);
     if (err != ESP_OK) return err;
     memset(data, 0, data_len);
+    if (fake->address == 0x70U) {
+        assert(data_len == 1U);
+        data[0] = s_tca_mask;
+    }
     return ESP_OK;
 }
 
@@ -748,6 +809,10 @@ esp_err_t i2c_master_transmit(i2c_master_dev_handle_t device, const uint8_t *dat
     } else if (fake->address == BMP_ADDR) {
         assert(data_len == 2U);
         bmp_write(data[0], data[1]);
+    } else if (fake->address == 0x70U) {
+        assert(data_len == 1U);
+        s_tca_mask = data[0];
+        if (s_hold_ch2 && s_tca_mask == 0x04U) g_fake_lines.scl_held = true;
     }
     return ESP_OK;
 }
@@ -772,7 +837,7 @@ static void ina_resume(void)
     baton_wait(&s_ina.to_main);
     s_current = &s_main_token;
     /* No task may stay owner of the bus after the worker yields, whatever happened to its transfers. */
-    assert(s_lock.owner != &s_ina_token && s_lock.depth >= 0);
+    assert(s_lock.owner != &s_ina_token && s_local_lock.owner != &s_ina_token && s_lock.depth >= 0);
 }
 
 /* REMOTE refresh traffic: one owner session on the shared bus. */
@@ -1356,7 +1421,80 @@ static void phase_shutdown(void)
     assert(s_power_alerts == 2U);                    /* only the two alerts of the battery phase */
 }
 
-int main(void)
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+static void test_split_bus_under_held_tca_channel(void)
+{
+    setup_world();
+    g_fake_lines.tca_reset = release_held_tca_channel;
+    g_fake_lines.probe_result[0x70] = ESP_OK;
+    assert(local_sensor_bus_lock_init() == ESP_OK);
+    assert(&s_lock != &s_local_lock && s_lock_instances == 2U);
+    nrf_topology_main_barometer_init(&s_topology);
+    assert(main_barometer_request_height_reference_capture(1U) == ESP_OK);
+    assert(ina3221_monitor_start() == ESP_OK);
+    ina_resume();
+    sensor_bus_handles_t handles = {0};
+    assert(sensor_bus_get_handles(&handles) == ESP_OK);
+    assert(sensor_bus_device_create(handles.bus, REMOTE_ADDR, SENSOR_BUS_I2C_SPEED_HZ, &s_remote) == ESP_OK);
+    s_topology_enabled = true;
+    s_topo_next_us = NOW_US();
+    sim_run_ms(12000U);
+    const main_barometer_reading_t bmp = baro_reading();
+    assert(bmp.bmp280_present && bmp.height_reference_state == MAIN_BAROMETER_REFERENCE_VALID);
+    assert(bmp.height_reference_generation == 1U && s_bmp.forced_writes >= 3U && s_bmp.duplicate_reads == 0U);
+    assert(s_ina_limit_writes == 6U && s_ina_limit_readbacks == 6U && ina_measurements() >= 10U);
+    const unsigned bmp_reads = s_bmp.data_reads;
+    const unsigned initial_transfers = ina_measurements();
+
+    i2c_bus_device_handle_t tca;
+    uint8_t address = 0U;
+    tca9548a_mux_t mux;
+    assert(sensor_bus_get_tca9548a(&tca, &address) == ESP_OK && address == 0x70U);
+    assert(tca9548a_mux_bind_i2c_bus(&mux, tca, address) == ESP_OK);
+    s_topology_enabled = false;
+    assert(sensor_bus_owner_acquire() == ESP_OK);
+    s_hold_ch2 = true;
+    assert(tca9548a_mux_select(&mux, 2U) != ESP_OK);
+    assert(tca9548a_mux_close(&mux) != ESP_OK);
+    assert(g_fake_lines.scl_held && s_tca_mask == 0x04U && s_reset_pulses == 0U);
+
+    /* Keep the simulated I2C0 stuck and owned while the INA task runs. */
+    const int64_t before = rail(INA3221_MONITOR_RAIL_BATTERY).sampled_at_us;
+    s_ina_bus_raw[0] = ina_bus_raw_from_volts(3.76f);
+    int64_t previous = before;
+    for (unsigned i = 0; i < 5U; ++i) {
+        sim_run_ms(1000U);
+        const ina3221_monitor_rail_t sample = rail(INA3221_MONITOR_RAIL_BATTERY);
+        assert(sample.valid && sample.age_ms <= 1200U && sample.sampled_at_us > previous);
+        assert(sample.bus_voltage_v > 3.72f && sample.bus_voltage_v < 3.80f);
+        assert(g_fake_lines.scl_held && s_tca_mask == 0x04U && s_lock.owner == &s_main_token);
+        previous = sample.sampled_at_us;
+    }
+    const unsigned held_samples = ina_measurements() - initial_transfers;
+    assert(held_samples >= 5U && s_bmp.data_reads == bmp_reads);
+    assert(sensor_bus_pulse_tca_reset() == ESP_OK && s_reset_pulses == 1U);
+    assert(tca9548a_mux_verify_reset(&mux) == ESP_OK && s_tca_mask == 0U && !g_fake_lines.scl_held);
+    sensor_bus_tca_reset_confirmed();
+    sensor_bus_owner_release();
+    const unsigned after_reset = ina_measurements();
+    sim_run_ms(2000U);
+    assert(ina_measurements() > after_reset && g_fake_local_lines.controller_reset_calls == 0U);
+    assert(baro_reading().height_reference_generation == bmp.height_reference_generation);
+    ina3221_monitor_stop();
+    assert(s_ina.finished);
+    thread_join(s_ina.thread);
+    nrf_topology_main_barometer_close(&s_topology);
+    assert(sensor_bus_device_delete(&s_remote) == ESP_OK);
+    assert(local_sensor_bus_deinit() == ESP_OK && sensor_bus_deinit() == ESP_OK);
+    printf("split qualification: forced=%u bmp_reads=%u INA_measurements_during_5s_hold=%u timestamp_delta_us=%lld reset_pulses=%u I2C1_resets=%d\n",
+           s_bmp.forced_writes, bmp_reads, held_samples, (long long)(previous - before),
+           s_reset_pulses, g_fake_local_lines.controller_reset_calls);
+    free(s_logs);
+}
+
+#endif
+
+static void test_legacy_bus(void)
 {
     setup_world();
     phase_normal_operation_and_calibration();
@@ -1373,5 +1511,15 @@ int main(void)
     free(s_logs);
     printf("E2E baro+INA3221+bus: PASS (bmp_data_reads=%u duplicate_reads=%u ina_measurements=%u)\n",
            s_bmp.data_reads, s_bmp.duplicate_reads, ina_measurements());
+}
+
+int main(void)
+{
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    (void)test_legacy_bus;
+    test_split_bus_under_held_tca_channel();
+#else
+    test_legacy_bus();
+#endif
     return 0;
 }

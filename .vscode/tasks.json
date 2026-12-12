@@ -562,6 +562,29 @@
             "detail": "Confirm the programming port COM4 and passive log port COM6 before a combined HIL task."
         },
         {
+            "label": "Build: ESP production (pb2-split)",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/tools/run_idf.ps1",
+                "-Action",
+                "build",
+                "-Profile",
+                "pb2-split"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [],
+            "detail": "Build the isolated ESP32-S3 firmware for the PocketBeagle 2 split-I2C harness.",
+            "group": "build"
+        },
+        {
             "label": "ESP32-S3: Flash production",
             "type": "process",
             "command": "powershell",
@@ -576,22 +599,24 @@
                 "flash",
                 "-ProjectPath",
                 ".",
-                "-BuildDir",
-                "build",
+                "-Profile",
+                "pb2-split",
+                "-HardwareRevision",
+                "pb2-split",
                 "-Port",
                 "${input:esp32FlashPort}"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": "Build: ESP production",
+            "dependsOn": "Build: ESP production (pb2-split)",
             "presentation": {
                 "reveal": "always",
                 "panel": "dedicated",
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Build and flash the ESP32-S3 production image through the selected COM port."
+            "detail": "Build and verify the pb2-split image before flashing the selected ESP32-S3 port."
         },
         {
             "label": "ESP: Flash Unity app (COM4)",

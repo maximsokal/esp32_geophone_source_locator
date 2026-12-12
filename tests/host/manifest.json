@@ -584,6 +584,11 @@
     },
     {
       "name": "ui_preview3d",
+      "fixture_files": [
+        "tests/vectors/voxel_preview_v2.bin",
+        "tests/fixtures/source_highlight_vectors.json",
+        "tests/fixtures/candidate_volume_vectors.json"
+      ],
       "sources": [
         "components/ui/ui_preview3d.c",
         "components/ui/ui_scan_preview_policy.c",
@@ -1367,6 +1372,7 @@
         "components/localization_calculate/tests/localization_calculate_policy_test.c"
       ],
       "include_dirs": [
+        "components/seismic_recorder/include",
         "components/json_number/include",
         "components/scan_occupancy/include",
         "tests/host/stubs/object_store_profile",
@@ -1392,6 +1398,7 @@
     },
     {
       "name": "localization_calculate_scan_methods",
+      "fixture_files": ["tests/vectors/scan_occupancy_void_scene_v2.bin"],
       "sources": [
         "components/localization_calculate/localization_calculate_policy.c",
         "components/geophone_events/geophone_event_cross_correlation.c",
@@ -1409,6 +1416,7 @@
         "components/localization_calculate/tests/localization_calculate_scan_methods_test.c"
       ],
       "include_dirs": [
+        "components/seismic_recorder/include",
         "components/json_number/include",
         "components/scan_occupancy/include",
         "tests/host/stubs/object_store_profile",
@@ -1433,6 +1441,7 @@
     },
     {
       "name": "localization_calculate_run",
+      "timeout_seconds": 120,
       "defines": [
         "CONFIG_LOCALIZATION_ANALYSIS_PSRAM_BUDGET_KB=3072"
       ],
@@ -2404,6 +2413,7 @@
     },
     {
       "name": "scan_preview",
+      "fixture_files": ["tests/vectors/voxel_preview_v2.bin"],
       "sources": [
         "components/scan_preview/scan_preview.c",
         "components/scan_preview/tests/scan_preview_test.c"

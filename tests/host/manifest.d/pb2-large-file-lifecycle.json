@@ -11,6 +11,7 @@
       ],
       "include_dirs": [
         "components/seismic_recorder/tests/stubs",
+        "tests/host",
         "components/object_recovery/tests/stubs",
         "tests/host/stubs/seismic_recorder_start",
         "components/cjson_alloc_guard/include",
@@ -35,6 +36,7 @@
       ],
       "include_dirs": [
         "components/seismic_recorder/tests/stubs",
+        "tests/host",
         "components/object_recovery/tests/stubs",
         "tests/host/stubs/seismic_recorder_start",
         "components/cjson_alloc_guard/include",
@@ -74,7 +76,8 @@
         "components/seismic_buffer/include",
         "components/web_server",
         "components/storage_manager/include",
-        "components/pb2_remote_fs/include"
+        "components/pb2_remote_fs/include",
+        "tests/host/stubs/pb2_remote_fs"
       ],
       "defines": ["_POSIX_C_SOURCE=200809L", "CONFIG_PB2_REMOTE_STORAGE=1"],
       "libraries": ["m"]

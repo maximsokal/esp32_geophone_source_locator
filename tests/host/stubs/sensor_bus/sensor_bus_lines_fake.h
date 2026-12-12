@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <esp_err.h>
 
 /* MAX-243: line model behind sensor_bus_lines.h for host tests. */
 typedef struct
@@ -14,6 +15,7 @@ typedef struct
     bool scl_held;
     bool controller_reset_clears_sda;
     bool controller_reset_fails;
+    esp_err_t (*tca_reset)(void);
 
     /* Observations. */
     int bitbang_prepare_calls;

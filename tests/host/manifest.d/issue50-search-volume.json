@@ -3,6 +3,7 @@
   "tests": [
     {
       "name": "localization_search_volume",
+      "fixture_files": ["tests/vectors/scan_occupancy_void_scene_v2.bin"],
       "sources": [
         "components/localization_calculate/localization_search_volume.c",
         "components/scan_occupancy/scan_occupancy.c",

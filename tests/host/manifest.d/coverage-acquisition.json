@@ -5,10 +5,13 @@
       "name": "seismic_acquisition_lifecycle",
       "sources": [
         "components/seismic_acquisition/seismic_acquisition.c",
-        "tests/host/seismic_acquisition_lifecycle_test.c"
+        "tests/host/seismic_acquisition_lifecycle_test.c",
+        "tests/host/stubs/seismic_acquisition_lifecycle/pb2_adc_owner_fake.c"
       ],
       "include_dirs": [
         "tests/host/stubs/seismic_acquisition_lifecycle",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include",
         "components/seismic_acquisition/include",
         "components/seismic_acquisition"
       ],

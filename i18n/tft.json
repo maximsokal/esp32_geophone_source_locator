@@ -134,7 +134,8 @@
     },
     "boot.stage_pb2_storage": {
       "en": "Waiting for PocketBeagle microSD",
-      "uk": "Очікуємо microSD PocketBeagle"
+      "uk": "Очікуємо microSD PocketBeagle",
+      "max_len": 32
     },
     "boot.stage_object_store": {
       "en": "OBJECT STORE...",
@@ -878,27 +879,33 @@
     },
     "power.shutdown_title": {
       "en": "SHUTTING DOWN",
-      "uk": "ВИМКНЕННЯ"
+      "uk": "ВИМКНЕННЯ",
+      "max_len": 13
     },
     "power.shutdown_saving": {
       "en": "Saving data",
-      "uk": "Збереження даних"
+      "uk": "Збереження даних",
+      "max_len": 16
     },
     "power.shutdown_services": {
       "en": "Stopping services",
-      "uk": "Зупинка служб"
+      "uk": "Зупинка служб",
+      "max_len": 17
     },
     "power.shutdown_ready": {
       "en": "Safe to power off",
-      "uk": "Можна вимкнути живлення"
+      "uk": "Можна вимкнути живлення",
+      "max_len": 23
     },
     "power.shutdown_pb2_wait": {
       "en": "Waiting for PocketBeagle to shut down",
-      "uk": "Очікуємо вимкнення PocketBeagle"
+      "uk": "Очікуємо вимкнення PocketBeagle",
+      "max_len": 37
     },
     "power.shutdown_pb2_blocked": {
       "en": "PocketBeagle has not confirmed shutdown. Power stays on.",
-      "uk": "PocketBeagle не підтвердив вимкнення. Живлення збережено."
+      "uk": "PocketBeagle не підтвердив вимкнення. Живлення збережено.",
+      "max_len": 57
     },
     "power.banner_grace": {
       "en": "CRITICAL - USB %us OR STOP",

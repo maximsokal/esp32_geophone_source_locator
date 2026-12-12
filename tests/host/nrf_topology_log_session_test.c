@@ -512,6 +512,103 @@ static void test_recording_uses_one_full_refresh_per_remote(void)
     run_service();
 }
 
+static uint64_t s_check_env_receipt_ms;
+static unsigned s_check_full_refreshes;
+static bool s_cancelled_env_request;
+
+static void request_env_check(void)
+{
+    nrf_log_node_summary_t summary;
+    assert(nrf_topology_service_get_nrf_log_summary(1U, &summary) == ESP_OK);
+    assert(summary.imu_refresh_supported);
+    s_check_full_refreshes = s_nodes[1].sensor_refreshes - s_nodes[1].imu_only_refreshes;
+    nrf_topology_service_set_env_demand(true, false);
+    assert(nrf_topology_service_request_sensor_refresh(0U) == ESP_OK);
+}
+
+static void assert_env_check_value(const nrf_remote_sensor_cache_t *sample)
+{
+    assert(sample->identity_valid && sample->response_valid);
+    assert((sample->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U);
+    assert(sample->sensor.env_temperature_milli_c == 23455);
+    assert(sample->sensor.pressure_pa == 101234U);
+    assert(sample->sensor.humidity_milli_percent == 53750U);
+    assert(sample->sensor.altitude_mm == 520);
+}
+
+static void request_imu_refresh_after_env_check(void)
+{
+    nrf_remote_sensor_cache_t sample;
+    assert(nrf_topology_service_get_sensor_snapshot(0U, &sample) == ESP_OK);
+    assert_env_check_value(&sample);
+    assert(s_nodes[1].sensor_refreshes - s_nodes[1].imu_only_refreshes == s_check_full_refreshes + 1U);
+    s_check_env_receipt_ms = sample.env_receipt_uptime_ms;
+    assert(s_check_env_receipt_ms != 0U);
+    assert(nrf_topology_service_request_sensor_refresh(0U) == ESP_OK);
+}
+
+static void assert_imu_refresh_preserved_env(void)
+{
+    nrf_remote_sensor_cache_t sample;
+    assert(nrf_topology_service_get_sensor_snapshot(0U, &sample) == ESP_OK);
+    assert(s_nodes[1].last_imu_only);
+    assert_env_check_value(&sample);
+    assert(sample.env_receipt_uptime_ms == s_check_env_receipt_ms);
+    assert(sample.esp_receipt_uptime_ms > sample.env_receipt_uptime_ms);
+}
+
+static void cancel_during_env_request(const sim_node_t *node)
+{
+    if (node == &s_nodes[1] && !node->last_imu_only) {
+        s_cancelled_env_request = true;
+        nrf_topology_service_set_env_demand(false, false);
+        s_sensor_request_hook = NULL;
+    }
+}
+
+static void assert_expired_env_and_begin_cancelled_check(void)
+{
+    nrf_remote_sensor_cache_t sample;
+    assert(nrf_topology_service_get_sensor_snapshot(0U, &sample) == ESP_OK);
+    assert(sample.response_valid && (sample.sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) == 0U);
+    assert(s_nodes[1].sensor_refreshes - s_nodes[1].imu_only_refreshes == s_check_full_refreshes + 1U);
+    nrf_topology_service_set_env_demand(false, false);
+    s_cancelled_env_request = false;
+    s_sensor_request_hook = cancel_during_env_request;
+    request_env_check();
+}
+
+static void assert_cancelled_env_was_not_published(void)
+{
+    nrf_remote_sensor_cache_t sample;
+    assert(s_cancelled_env_request);
+    assert(nrf_topology_service_get_sensor_snapshot(0U, &sample) == ESP_OK);
+    assert(sample.response_valid && (sample.sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) == 0U);
+    assert(sample.env_receipt_uptime_ms == 0U);
+}
+
+static void test_sensor_check_env_survives_imu_refresh_until_expiry(void)
+{
+    start_log_world(true);
+    s_logger[1].imu_refresh_supported = true;
+    s_nodes[1].env_temperature_milli_c = 23455;
+    s_nodes[1].env_pressure_pa = 101234U;
+    s_nodes[1].env_humidity_milli_percent = 53750U;
+    s_nodes[1].env_altitude_mm = 520;
+    script_waits(100U, 100U);
+    script(EV_ACTION, 0U, request_env_check);
+    script_waits(8U, 100U);
+    script(EV_ACTION, 0U, request_imu_refresh_after_env_check);
+    script_waits(8U, 100U);
+    script(EV_ACTION, 0U, assert_imu_refresh_preserved_env);
+    script_waits(65U, 100U);
+    script(EV_ACTION, 0U, assert_expired_env_and_begin_cancelled_check);
+    script_waits(8U, 100U);
+    script(EV_ACTION, 0U, assert_cancelled_env_was_not_published);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+}
+
 int main(void)
 {
     reset_world();
@@ -626,5 +723,6 @@ int main(void)
     assert(!s_corrupt_log_status);
     assert(s_rx_transport_ok >= 1U && s_rx_crc_fail == 1U);
     test_recording_uses_one_full_refresh_per_remote();
+    test_sensor_check_env_survives_imu_refresh_until_expiry();
     return 0;
 }

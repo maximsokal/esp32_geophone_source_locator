@@ -316,10 +316,11 @@ def attach_results(
 
 
 def git_value(root: Path, *args: str) -> str | None:
+    # Git status may need to refresh the index before returning the required metadata.
     try:
         result = subprocess.run(
             ["git", "-C", str(root), *args], capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=0.35, check=False,
+            encoding="utf-8", errors="replace", timeout=10.0, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

@@ -137,7 +137,7 @@ static void test_preview_block_and_errors(void) {
     TEST_CHECK(fabsf(out_blk.samples_uv[1][3] - 99.75f) < 1e-6f);
 
     /* Unknown version (including legacy v1) & oversized rejection */
-    TEST_CHECK(PB2_PROTO_VERSION == 2U);
+    _Static_assert(PB2_PROTO_VERSION == 2U, "Update the legacy rejection fixture when the wire version changes");
     pb2_frame_header_t legacy_v1 = {
         .version = 1U, .msg_type = PB2_MSG_HELLO, .flags = 0U,
         .sequence = 1U, .boot_epoch = 1U, .session_epoch = 1U, .payload_len = 0U

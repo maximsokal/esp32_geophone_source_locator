@@ -53,8 +53,14 @@ const seismic_source_driver_t *seismic_source_registry_selected(void) { return &
 
 int main(void)
 {
+    extern bool host_pb2_owns_adc;
     assert(seismic_buffer_init() == ESP_OK);
     assert(seismic_acquisition_init() == ESP_OK);
+    host_pb2_owns_adc = true;
+    assert(seismic_acquisition_start() == ESP_ERR_INVALID_STATE);
+    assert(seismic_acquisition_probe() == ESP_ERR_INVALID_STATE);
+    assert(s_starts == 0U);
+    host_pb2_owns_adc = false;
     assert(seismic_acquisition_start() == ESP_OK);
     seismic_frame_t frames[4];
     uint64_t indices[4], cursor = 0U, dropped = 0U;

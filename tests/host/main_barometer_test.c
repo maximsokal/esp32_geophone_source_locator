@@ -2087,12 +2087,8 @@ static void test_one_sample_then_sleep(void)
 }
 #endif
 
-int main(void)
+static void test_legacy_profile(void)
 {
-#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
-    test_one_sample_then_sleep();
-    return 0;
-#endif
     test_boot_polling_does_not_touch_i2c_before_preflight();
     test_invalid_filter_update_is_not_counted_as_bus_failure();
     test_reset_data_log_reports_actual_bytes_and_is_rate_limited();
@@ -2160,5 +2156,15 @@ int main(void)
     test_bus_busy_is_not_a_sensor_failure();
     test_bus_busy_does_not_kill_height_reference_capture();
     test_persistent_bus_busy_invalidates_capture_after_bound();
+}
+
+int main(void)
+{
+#if defined(MAIN_BAROMETER_ON_DEMAND) && MAIN_BAROMETER_ON_DEMAND
+    (void)test_legacy_profile;
+    test_one_sample_then_sleep();
+#else
+    test_legacy_profile();
+#endif
     return 0;
 }

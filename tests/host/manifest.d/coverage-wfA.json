@@ -24,9 +24,11 @@
         "components/localization_velocity_free/include",
         "components/localization/include",
         "components/geophone_events/include",
-        "nRF54L15/include"
+        "nRF54L15/include",
+        "components/seismic_recorder/include"
       ],
-      "defines": ["CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0"]
+      "defines": ["CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0", "_POSIX_C_SOURCE=200809L"],
+      "libraries": ["m"]
     },
     {
       "name": "workflow_json_wfa",

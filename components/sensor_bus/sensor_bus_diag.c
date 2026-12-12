@@ -310,7 +310,7 @@ bool sensor_bus_diag_format_summary_address(
     const char *err_name = error_name != NULL ? error_name : "unknown";
     const char *channel_name = address->last_channel < 0
         ? "direct" : NULL;
-    char channel_buffer[4];
+    char channel_buffer[sizeof("-128")];
     if (channel_name == NULL) {
         (void)snprintf(channel_buffer, sizeof(channel_buffer), "%d",
                        (int)address->last_channel);

@@ -97,13 +97,18 @@ def test_nrf_logger_led_policy_is_host_covered_and_zephyr_neutral():
 
     runtime = SENSOR_RUNTIME_ZEPHYR.read_text(encoding="utf-8")
     assert re.search(
+        r"static bool sensor_init_failed\(int result\)\s*\{\s*"
+        r"return result != 0 && result != NRF_REMOTE_SENSOR_INIT_PENDING;",
+        runtime,
+    )
+    assert re.search(
         r"state\.bmi160_init_failed\s*=\s*!s_runtime\.core\.imu_ready\s*"
-        r"&&\s*s_runtime\.core\.imu_init_result\s*!=\s*0",
+        r"&&\s*sensor_init_failed\(s_runtime\.core\.imu_init_result\)",
         runtime,
     )
     assert re.search(
         r"state\.bme280_init_failed\s*=\s*!s_runtime\.core\.env_ready\s*"
-        r"&&\s*s_runtime\.core\.env_init_result\s*!=\s*0",
+        r"&&\s*sensor_init_failed\(s_runtime\.core\.env_init_result\)",
         runtime,
     )
     assert "input->bmi160_init_failed = state->bmi160_init_failed;" in source

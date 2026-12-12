@@ -25,7 +25,8 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
         "Tests: All (no flash)",
         "Build: ESP Unity",
         "Build: ESP production",
-        "ESP: Flash production (COM4)",
+        "ESP32-S3: Flash production",
+        "Build: ESP production (pb2-split)",
         "ESP: Monitor logs (COM6)",
         "ESP: Unity tests (flash COM4 + logs COM6)",
         "ESP: Production pipeline HIL (COM4 + COM6)",
@@ -33,7 +34,10 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert expected <= labels
 
     for task in tasks:
-        for dependency in task.get("dependsOn", []):
+        dependencies = task.get("dependsOn", [])
+        if isinstance(dependencies, str):
+            dependencies = [dependencies]
+        for dependency in dependencies:
             assert dependency in labels
 
     all_tests = next(task for task in tasks if task["label"] == "Tests: All (no flash)")
@@ -97,12 +101,24 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
                 "tests/target/test_app" in str(arg) for arg in task["args"]
             )
 
-    production_flash = next(
-        task for task in tasks if task["label"] == "ESP: Flash production (COM4)"
-    )
-    assert "COM4" in production_flash["args"]
-    assert "ESP: Check COM4" in production_flash["dependsOn"]
-    assert "ESP: Check COM6" not in production_flash["dependsOn"]
+    build_split = next(task for task in tasks if task["label"] == "Build: ESP production (pb2-split)")
+    production_flash = next(task for task in tasks if task["label"] == "ESP32-S3: Flash production")
+    for task, action in ((build_split, "build"), (production_flash, "flash")):
+        args = task["args"]
+        assert task["command"] == "powershell"
+        assert args[args.index("-File") + 1].endswith("tools/run_idf.ps1")
+        assert args[args.index("-Action") + 1] == action
+        assert args[args.index("-Profile") + 1] == "pb2-split"
+        assert "-BuildDir" not in args
+    flash_args = production_flash["args"]
+    assert flash_args[flash_args.index("-HardwareRevision") + 1] == "pb2-split"
+    assert flash_args[flash_args.index("-Port") + 1] == "${input:esp32FlashPort}"
+    assert production_flash["dependsOn"] == build_split["label"]
+    assert production_flash["label"] not in all_tests.get("dependsOn", [])
+    wrapper = (REPO_ROOT / "tools" / "run_idf.ps1").read_text(encoding="utf-8")
+    flash_branch = wrapper[wrapper.index('        "flash" {'):]
+    assert flash_branch.index('"verify-flash", "--profile", "pb2-split"') < flash_branch.index("& $checkPortsPath")
+    assert flash_branch.index("& $checkPortsPath") < flash_branch.index('"write_flash", "@flash_args"')
 
     monitor = next(task for task in tasks if task["label"] == "ESP: Monitor logs (COM6)")
     assert "COM6" in monitor["args"]
@@ -127,3 +143,4 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert inputs["pipelineBaseUrl"]["type"] == "promptString"
     assert inputs["pipelineObjectId"]["type"] == "promptString"
     assert inputs["nrfMonitorPort"]["type"] == "promptString"
+    assert inputs["esp32FlashPort"]["type"] == "promptString"

@@ -9,6 +9,7 @@
         "components/localization_job/tests/localization_config_test.c"
       ],
       "include_dirs": [
+        "components/seismic_recorder/include",
         "tests/host/stubs/object_store_profile",
         "tests/host/stubs/workflow_service",
         "components/localization_job/include",

@@ -106,6 +106,7 @@
         "components/localization_job/tests/localization_job_state_test.c"
       ],
       "include_dirs": [
+        "components/seismic_recorder/include",
         "tests/host/stubs/object_store_profile",
         "components/localization/tests/stubs",
         "components/localization/include",

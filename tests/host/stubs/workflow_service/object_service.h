@@ -4,7 +4,7 @@
 
 #include "esp_err.h"
 
-#define OBJECT_SERVICE_OBJECT_ID_SIZE 40U
+#define OBJECT_SERVICE_OBJECT_ID_SIZE 16U /* OBJECT_FORMAT_ID_SIZE */
 
 typedef struct {
     bool active;

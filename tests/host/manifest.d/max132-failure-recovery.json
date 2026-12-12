@@ -3,6 +3,7 @@
   "tests": [
     {
       "name": "max132_failure_recovery",
+      "timeout_seconds": 180,
       "defines": [
         "CONFIG_LOCALIZATION_ANALYSIS_PSRAM_BUDGET_KB=3072",
         "malloc=max132_test_malloc",

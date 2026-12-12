@@ -1,0 +1,2 @@
+# Unity builds the same drivers and needs their application-level options.
+rsource "../../../../main/Kconfig.projbuild"

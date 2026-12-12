@@ -14,8 +14,8 @@
 #define GUARD 16
 #define CANARY 0xA5
 #define VOXEL_TEST_BUDGET 3000U
-#define SOURCE_VECTORS_PATH "../../../tests/fixtures/source_highlight_vectors.json"
-#define CANDIDATE_VOLUME_VECTORS_PATH "../../../tests/fixtures/candidate_volume_vectors.json"
+#define SOURCE_VECTORS_PATH "tests/fixtures/source_highlight_vectors.json"
+#define CANDIDATE_VOLUME_VECTORS_PATH "tests/fixtures/candidate_volume_vectors.json"
 #define SOURCE_VECTOR_ROWS 16U
 #define SOURCE_MAPPING_COLUMNS 11U
 #define SOURCE_UNCERTAINTY_COLUMNS 22U

@@ -1,0 +1,3130 @@
+{
+  "version": 1,
+  "scope": "Production software sensor signals; native simulation with finite-domain and boundary/state coverage. Physical/HIL not included.",
+  "references": {
+    "INA3221": "https://www.ti.com/lit/ds/symlink/ina3221.pdf",
+    "BMI160": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmi160-ds000.pdf",
+    "BME280": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
+    "AD7606": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD7606_7606-6_7606-4.pdf"
+  },
+  "contracts": [
+    {
+      "id": "BUS.OWNER",
+      "family": "BUS",
+      "inputs": [
+        "owner lock success/busy",
+        "hold budget exceeded",
+        "diagnostic request while owner active"
+      ],
+      "outputs": [
+        "ESP_OK/ESP_ERR_TIMEOUT/owner-budget error",
+        "counters and deferred diagnostics"
+      ],
+      "reaction": "A missed owner lock is contention. The owner releases the bus before deferred diagnostics; diagnostics cannot recursively acquire it.",
+      "sources": [
+        "components/sensor_bus/i2c_line_recovery.c",
+        "components/sensor_bus/sensor_bus.c",
+        "components/sensor_bus/sensor_bus_diag.c",
+        "components/tca9548a_mux/tca9548a_mux.c",
+        "components/tca9548a_mux/tca9548a_mux_i2c_bus.c"
+      ],
+      "tests": [
+        "sensor_bus_lifecycle",
+        "sensor_bus_concurrency",
+        "sensor_bus_diag"
+      ]
+    },
+    {
+      "id": "BUS.TRANSFER",
+      "family": "BUS",
+      "inputs": [
+        "ACK/NACK",
+        "transaction timeout",
+        "probe success/failure",
+        "absent device"
+      ],
+      "outputs": [
+        "classified ESP errors",
+        "per-address counters",
+        "bounded retry"
+      ],
+      "reaction": "Classify actual device absence using a probe; preserve other transfer errors. A shared-bus lock timeout does not establish that a sensor is absent.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_driver.c",
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_policy.c",
+        "components/main_barometer/main_barometer.c",
+        "components/sensor_bus/sensor_bus_probe_diag.c",
+        "components/sensor_bus/sensor_bus_probe_diag_policy.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_ema_filter.c"
+      ],
+      "tests": [
+        "sensor_bus_probe_diag_policy",
+        "sensor_bus_probe_diag",
+        "sensor_bus_probe_diag_disabled",
+        "ina3221_driver",
+        "main_barometer"
+      ]
+    },
+    {
+      "id": "BUS.MUX",
+      "family": "BUS",
+      "inputs": [
+        "select0..7/disable",
+        "failed mux write",
+        "restart",
+        "competing owners"
+      ],
+      "outputs": [
+        "one selected channel",
+        "cached mux state",
+        "release/cleanup"
+      ],
+      "reaction": "TCA9548A selection and data transfer share the owner lock. Failed selection cannot publish a sample from an assumed channel.",
+      "sources": [
+        "components/nrf_topology_service/nrf_node_link_status_policy.c",
+        "components/nrf_topology_service/nrf_sensor_transport.c",
+        "components/sensor_bus/i2c_line_recovery.c",
+        "components/sensor_bus/sensor_bus.c",
+        "components/sensor_bus/sensor_bus_diag.c",
+        "components/tca9548a_mux/tca9548a_mux.c",
+        "components/tca9548a_mux/tca9548a_mux_i2c_bus.c"
+      ],
+      "tests": [
+        "sensor_bus_tca_lifecycle",
+        "sensor_bus_concurrency",
+        "nrf_sensor_transport"
+      ]
+    },
+    {
+      "id": "INA.DRIVER",
+      "family": "INA",
+      "inputs": [
+        "0x40 ACK/NACK",
+        "config readback",
+        "each register read/write failure",
+        "mask/enable alert word"
+      ],
+      "outputs": [
+        "three channel snapshots",
+        "initialization result",
+        "alert bits"
+      ],
+      "reaction": "Verify configuration and limits. Any failed read invalidates the whole returned snapshot; partial channel data is not reported as a fresh complete sample.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_driver.c",
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_policy.c"
+      ],
+      "tests": [
+        "ina3221_driver"
+      ]
+    },
+    {
+      "id": "INA.WORDS",
+      "family": "INA",
+      "inputs": [
+        "all65536 bus/shunt words",
+        "low3 unused bits",
+        "resistance zero/negative/NaN/Inf"
+      ],
+      "outputs": [
+        "signed13-bit bus V (8mV/LSB)",
+        "signed13-bit shunt V (40uV/LSB)",
+        "oriented current A"
+      ],
+      "reaction": "Sign-extend both registers. CH1 keeps current sign; CH2/CH3 invert the installed shunt orientation. Reject unusable floating inputs.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_policy.c"
+      ],
+      "tests": [
+        "sensor_signal_ina_policy",
+        "ina3221_policy"
+      ]
+    },
+    {
+      "id": "INA.WORKER",
+      "family": "INA",
+      "inputs": [
+        "lock busy/hold-budget",
+        "single/repeated NACK",
+        "absent chip",
+        "stale age",
+        "stop/restart",
+        "fast request"
+      ],
+      "outputs": [
+        "valid/fresh/stale power status",
+        "re-open/backoff",
+        "task lifecycle"
+      ],
+      "reaction": "Contention preserves a fresh previous value within its stale limit. Actual device failures follow confirmation/backoff and invalidate stale data. Invalid telemetry cannot invent a new healthy state.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_low_battery.c",
+        "components/ina3221_monitor/ina3221_power_ux.c",
+        "components/ina3221_monitor/ina3221_soc.c",
+        "components/sensor_bus/sensor_bus_diag.c"
+      ],
+      "tests": [
+        "ina3221_monitor_lifecycle",
+        "e2e_baro_ina_bus"
+      ]
+    },
+    {
+      "id": "INA.POWER",
+      "family": "INA",
+      "inputs": [
+        "battery/5V channel voltage and signed current",
+        "missing/invalid channels",
+        "threshold boundaries",
+        "noisy transitions"
+      ],
+      "outputs": [
+        "unknown/battery/USB/charging",
+        "low/critical/full state",
+        "battery present/percent validity"
+      ],
+      "reaction": "Apply deadbands, hysteresis and time qualification. Nonfinite readings are unusable; a missing current sample is not a zero-current observation.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_policy.c",
+        "components/ina3221_monitor/ina3221_power_ux.c"
+      ],
+      "tests": [
+        "ina3221_policy",
+        "sensor_signal_ina_policy",
+        "ina3221_power_ux"
+      ]
+    },
+    {
+      "id": "INA.SOC",
+      "family": "INA",
+      "inputs": [
+        "voltage/current/time",
+        "configured/unknown capacity",
+        "rest",
+        "full anchor",
+        "timestamp gaps/reboot"
+      ],
+      "outputs": [
+        "quality enum",
+        "bounded0..100 estimate",
+        "integrated charge"
+      ],
+      "reaction": "Do not integrate across missing/stale/zero-time gaps. Unknown capacity stays voltage-only; full/rest anchors and output clamps retain provenance.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_soc.c"
+      ],
+      "tests": [
+        "ina3221_soc"
+      ]
+    },
+    {
+      "id": "INA.LIMITS",
+      "family": "INA",
+      "inputs": [
+        "all8192 signed threshold codes",
+        "extreme finite limits",
+        "NaN/Inf",
+        "current spikes/reverse current",
+        "clear command"
+      ],
+      "outputs": [
+        "programmed warning/critical words",
+        "warning hysteresis",
+        "confirmed latched overcurrent"
+      ],
+      "reaction": "Clamp before float-to-integer conversion. Invalid current never trips. Confirmed critical current latches software protection; hardware alert pins are unwired.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_driver.c",
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_policy.c"
+      ],
+      "tests": [
+        "ina3221_limits",
+        "sensor_signal_ina_limits",
+        "ina3221_driver"
+      ]
+    },
+    {
+      "id": "INA.SHUTDOWN",
+      "family": "INA",
+      "inputs": [
+        "critical battery dwell",
+        "USB return during countdown",
+        "grace zero",
+        "invalid telemetry",
+        "AD rail overcurrent"
+      ],
+      "outputs": [
+        "single shutdown request/cancel",
+        "safe acquisition stop",
+        "preserved critical countdown"
+      ],
+      "reaction": "Shutdown follows qualified battery evidence or confirmed rail policy; missing telemetry alone cannot request shutdown or cancel a running critical countdown.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ina3221_monitor/ina3221_driver.c",
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_low_battery.c",
+        "components/ina3221_monitor/ina3221_policy.c",
+        "components/ina3221_monitor/ina3221_power_ux.c",
+        "components/ina3221_monitor/ina3221_soc.c",
+        "components/power_control/power_control.c",
+        "components/power_control/power_output.c",
+        "components/sensor_bus/sensor_bus_diag.c"
+      ],
+      "tests": [
+        "ina3221_low_battery",
+        "ina3221_monitor_lifecycle",
+        "r4a_power_ina_ad7606_integration"
+      ]
+    },
+    {
+      "id": "INA.DIAGNOSTICS",
+      "family": "INA",
+      "inputs": [
+        "unchanged/changed states",
+        "voltage/current drift",
+        "heartbeat",
+        "uint32 wrap"
+      ],
+      "outputs": [
+        "bounded state-change log",
+        "evidence flags"
+      ],
+      "reaction": "Log on meaningful change and heartbeat, not every poll; compare with the last logged sample.",
+      "sources": [
+        "components/ina3221_monitor/ina3221_policy.c",
+        "components/ina3221_monitor/ina3221_power_ux.c"
+      ],
+      "tests": [
+        "ina3221_status_log_policy",
+        "ina3221_power_ux"
+      ]
+    },
+    {
+      "id": "AD.PINS",
+      "family": "AD",
+      "inputs": [
+        "RESET/CONVST/CS/SCLK commands",
+        "BUSY initial/rising/falling",
+        "GPIO/SPI setup failures"
+      ],
+      "outputs": [
+        "conversion-complete/SPI result",
+        "bounded timeout diagnostics",
+        "Hi-Z cleanup"
+      ],
+      "reaction": "Require the specified BUSY transition sequence. Failures return errors without publishing a sample and release every owned pin on failed init/stop.",
+      "sources": [
+        "components/ad7606_driver/ad7606_driver.c",
+        "components/ad7606_driver/ad7606_serial.c"
+      ],
+      "tests": [
+        "ad7606_driver"
+      ]
+    },
+    {
+      "id": "AD.WORDS",
+      "family": "AD",
+      "inputs": [
+        "all65536 signed words in each4 channels",
+        "big-endian bytes",
+        "range5V/10V",
+        "OS1/2/4/8 and invalid byte"
+      ],
+      "outputs": [
+        "signed raw[4]",
+        "scaled uV",
+        "timestamp assigned from acquisition index"
+      ],
+      "reaction": "Transport success is separate from sample quality. Conversion preserves sign, channel order and configured range; invalid commands do not mutate outputs.",
+      "sources": [
+        "components/ad7606_driver/ad7606_driver.c",
+        "components/ad7606_driver/ad7606_serial.c"
+      ],
+      "tests": [
+        "sensor_signal_ad7606",
+        "ad7606_driver",
+        "ad7606_serial"
+      ]
+    },
+    {
+      "id": "AD.PRESENCE",
+      "family": "AD",
+      "inputs": [
+        "BUSY pulses/count/time",
+        "missing/few pulses",
+        "stale queued ISR",
+        "stop/start",
+        "ISR registration failure"
+      ],
+      "outputs": [
+        "present/missing/health",
+        "bounded probe result",
+        "callback cleanup"
+      ],
+      "reaction": "Presence requires real conversion pulses, not a plausible SPI word. Stale callbacks from a previous session cannot establish presence.",
+      "sources": [
+        "components/ad7606_driver/ad7606_presence.c",
+        "components/ad7606_driver/ad7606_presence_policy.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c",
+        "components/seismic_acquisition/seismic_source_ad7606.c",
+        "components/seismic_acquisition/seismic_source_ad7606_inventory_policy.c"
+      ],
+      "tests": [
+        "ad7606_presence_policy",
+        "ad7606_presence_runtime",
+        "seismic_source_ad7606_inventory"
+      ]
+    },
+    {
+      "id": "AD.QUALITY",
+      "family": "AD",
+      "inputs": [
+        "zero/FFFF/clock-like/constant/varied frames",
+        "quiet stream",
+        "repeated identical stream",
+        "per-channel windows"
+      ],
+      "outputs": [
+        "transport quality",
+        "signal quality",
+        "stream diagnosis",
+        "diagnostic counts"
+      ],
+      "reaction": "A quiet or suspicious payload is observable without inventing a transport failure. Persistent stuck streams are distinguished by time-window policy.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_acquisition.c",
+        "components/ad7606_acquisition/ad7606_acquisition_timing.c",
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ad7606_driver/ad7606_serial.c"
+      ],
+      "tests": [
+        "ad7606_serial",
+        "ad7606_acquisition_runtime"
+      ]
+    },
+    {
+      "id": "AD.TIMING",
+      "family": "AD",
+      "inputs": [
+        "sample rate/OS/read mode",
+        "measured BUSY width",
+        "early/collapsed notifications",
+        "PCNT wrap",
+        "jitter/overflow"
+      ],
+      "outputs": [
+        "timing gate",
+        "sample index/timestamp",
+        "lost-period counters",
+        "jitter histogram"
+      ],
+      "reaction": "Reject unsafe or unknown measured timing at start; account collapsed periods once, saturate counters and retain early notifications. OS mismatch with safe timing remains a reported degraded condition.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_acquisition.c",
+        "components/ad7606_acquisition/ad7606_acquisition_timing.c",
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ad7606_driver/ad7606_serial.c"
+      ],
+      "tests": [
+        "ad7606_acquisition_timing",
+        "ad7606_fast_timing_accounting",
+        "ad7606_acquisition_unsafe_measured_timing",
+        "max479b_ad7606_notifications"
+      ]
+    },
+    {
+      "id": "AD.LIFECYCLE",
+      "family": "AD",
+      "inputs": [
+        "preflight busy",
+        "repeated start/stop",
+        "setup/read failure",
+        "slow/unavailable diagnostic sink",
+        "concurrent snapshot"
+      ],
+      "outputs": [
+        "resource lifecycle",
+        "fresh status",
+        "bounded stop",
+        "no failed samples in buffer"
+      ],
+      "reaction": "No leaked task/ISR/SPI ownership across retries. Read errors count without pushing stale data; diagnostic logging cannot block shutdown.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_acquisition.c",
+        "components/ad7606_acquisition/ad7606_acquisition_timing.c",
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ad7606_driver/ad7606_serial.c"
+      ],
+      "tests": [
+        "ad7606_acquisition_runtime",
+        "max479_ad7606_lifecycle"
+      ]
+    },
+    {
+      "id": "AD.RAIL",
+      "family": "AD",
+      "inputs": [
+        "INA CH3 low/unknown/recovered rail",
+        "isolated low reading",
+        "confirmed loss",
+        "overcurrent latch"
+      ],
+      "outputs": [
+        "allow/warn/block start",
+        "confirmed stop",
+        "safe pin state"
+      ],
+      "reaction": "Unverified supply is explicit. One low reading cannot stop acquisition; confirmed rail loss/overcurrent stops it and releases the ADC.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_acquisition.c",
+        "components/ad7606_acquisition/ad7606_acquisition_timing.c",
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ad7606_driver/ad7606_serial.c",
+        "components/ina3221_monitor/ina3221_driver.c",
+        "components/ina3221_monitor/ina3221_limits.c",
+        "components/ina3221_monitor/ina3221_policy.c",
+        "components/power_control/power_control.c",
+        "components/power_control/power_output.c"
+      ],
+      "tests": [
+        "ad7606_power_policy",
+        "ad7606_acquisition_runtime",
+        "r4a_power_ina_ad7606_integration"
+      ]
+    },
+    {
+      "id": "AD.RECORD",
+      "family": "AD",
+      "inputs": [
+        "eligible/ineligible topology",
+        "successful/failed acquisition start",
+        "source absent",
+        "geometry/storage state"
+      ],
+      "outputs": [
+        "recorder start result",
+        "source inventory",
+        "gate status"
+      ],
+      "reaction": "Recorder admission and start agree with sensor/source state and release resources on a failed start.",
+      "sources": [
+        "components/ad7606_acquisition/ad7606_acquisition.c",
+        "components/ad7606_acquisition/ad7606_acquisition_timing.c",
+        "components/ad7606_acquisition/ad7606_power_policy.c",
+        "components/ad7606_driver/ad7606_serial.c",
+        "components/cjson_alloc_guard/cjson_alloc_guard.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c",
+        "components/localization/localization_dimensionality_policy.c",
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
+        "components/object_store/object_store_geometry_json.c",
+        "components/recording_gate/recording_gate_policy.c",
+        "components/seismic_acquisition/seismic_source_ad7606.c",
+        "components/seismic_acquisition/seismic_source_ad7606_inventory_policy.c",
+        "components/seismic_recorder/seismic_recorder_cache.c",
+        "components/seismic_recorder/seismic_recorder_geometry_policy.c",
+        "components/seismic_recorder/seismic_recorder_json.c"
+      ],
+      "tests": [
+        "ad7606_recorder_start_integration",
+        "seismic_source_ad7606_inventory",
+        "recording_gate"
+      ]
+    },
+    {
+      "id": "AD.EVENTS",
+      "family": "AD",
+      "inputs": [
+        "quiet/noisy/impulse/echo/delayed channels",
+        "cadence gaps",
+        "absent channel",
+        "NaN/Inf",
+        "invalid windows"
+      ],
+      "outputs": [
+        "energy/STA-LTA trigger",
+        "arrival/uncertainty",
+        "SNR/quality",
+        "optional secondary pick"
+      ],
+      "reaction": "Silence or missing channels cannot invent an arrival. Nonfinite/window overflow inputs fail; seeded noise, delay and boundary cases check false triggers and output uncertainty.",
+      "sources": [
+        "components/geophone_events/geophone_event_arrival_refine.c",
+        "components/geophone_events/geophone_event_cross_correlation.c",
+        "components/geophone_events/geophone_event_energy_trigger.c",
+        "components/geophone_events/geophone_event_pick.c",
+        "components/geophone_events/geophone_event_quality.c",
+        "components/geophone_events/geophone_event_secondary_pick.c",
+        "components/geophone_events/geophone_event_sta_lta.c"
+      ],
+      "tests": [
+        "geophone_events"
+      ]
+    },
+    {
+      "id": "MAIN.DETECT",
+      "family": "MAIN",
+      "inputs": [
+        "0x77 then0x76",
+        "all256 chip IDs",
+        "NACK/reappearance",
+        "optional BME280"
+      ],
+      "outputs": [
+        "BMP/BME present/initialized",
+        "retry state"
+      ],
+      "reaction": "Accept BMP0x58/BME0x60. BME on MAIN supplies the pressure/temperature path; absence is retried without repeated full reads.",
+      "sources": [
+        "components/main_barometer/main_barometer.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_ema_filter.c"
+      ],
+      "tests": [
+        "main_barometer",
+        "sensor_signal_barometer"
+      ]
+    },
+    {
+      "id": "MAIN.BMP",
+      "family": "MAIN",
+      "inputs": [
+        "calibration words;20-bit P/T",
+        "reset sentinel",
+        "first conversion pending",
+        "silent reset",
+        "transaction error"
+      ],
+      "outputs": [
+        "integer temperature mC",
+        "pressure Pa",
+        "filtered altitude mm",
+        "valid/present"
+      ],
+      "reaction": "Use the Bosch compensation reference vector. Conversion pending is bounded and separate from bus failure; silent reset rearms the device.",
+      "sources": [
+        "components/main_barometer/main_barometer.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_ema_filter.c"
+      ],
+      "tests": [
+        "main_barometer",
+        "e2e_baro_ina_bus"
+      ]
+    },
+    {
+      "id": "MAIN.REFERENCE",
+      "family": "MAIN",
+      "inputs": [
+        "capture/clear with generation",
+        "stable/unstable pressure",
+        "missing/stale source",
+        "pending/busy polls"
+      ],
+      "outputs": [
+        "not-established/valid/rejected-unstable/sensor-invalid",
+        "generation",
+        "relative_z_mm"
+      ],
+      "reaction": "Capture uses a bounded stable window. Transient pending/contention preserves capture; persistent unavailability invalidates it after its bound. An established reference outlives sensor failures: relative Z holds its last good value for 10 minutes, then reports sensor-invalid until a fresh sample restores it. Invalid reference never supplies relative height.",
+      "sources": [
+        "components/main_barometer/main_barometer.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_ema_filter.c"
+      ],
+      "tests": [
+        "main_barometer"
+      ]
+    },
+    {
+      "id": "MAIN.BUSY",
+      "family": "MAIN",
+      "inputs": [
+        "single/persistent shared-bus busy",
+        "conversion pending",
+        "genuine device failure"
+      ],
+      "outputs": [
+        "deferred retry",
+        "bounded stale validity",
+        "preserved/invalid height capture"
+      ],
+      "reaction": "Do not classify a missed owner lock as sensor failure. This row also exercises the concurrently implemented bus-busy fix.",
+      "sources": [
+        "components/main_barometer/main_barometer.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_ema_filter.c"
+      ],
+      "tests": [
+        "main_barometer",
+        "sensor_signal_barometer"
+      ]
+    },
+    {
+      "id": "REMOTE.BUS",
+      "family": "REMOTE",
+      "inputs": [
+        "all address classes",
+        "null pointers/lengths",
+        "transfer return success/nonzero"
+      ],
+      "outputs": [
+        "OK/argument/address/transfer result"
+      ],
+      "reaction": "The portable sensor bus validates address and buffer contracts; only callback result0 is transfer success.",
+      "sources": [
+        "nRF54L15/src/nrf_sensor_bus.c"
+      ],
+      "tests": [
+        "nrf_sensor_bus"
+      ]
+    },
+    {
+      "id": "REMOTE.BMI",
+      "family": "REMOTE",
+      "inputs": [
+        "all256 IDs/PMU/config bytes",
+        "every init/read transfer failure",
+        "all65536 axis/T words"
+      ],
+      "outputs": [
+        "accel mg[3]",
+        "gyro mdps[3]",
+        "temperature mC",
+        "driver error enum",
+        "initialized flag"
+      ],
+      "reaction": "Require active PMU and exact configuration readback. Temperature0x8000 invalidates the whole sample without poisoning the next sample. Suspend after reset requests reinitialization. Fixed-point scaling uses the configured binary full scale, not a physical calibration claim.",
+      "sources": [
+        "nRF54L15/src/nrf_bmi160.c",
+        "nRF54L15/src/nrf_sensor_bus.c"
+      ],
+      "tests": [
+        "sensor_signal_bmi160",
+        "nrf_bmi160"
+      ]
+    },
+    {
+      "id": "REMOTE.BME",
+      "family": "REMOTE",
+      "inputs": [
+        "0x76/0x77 ACK",
+        "all256 ID/status/config bytes",
+        "NVM/measuring",
+        "calibration failure",
+        "skipped channel",
+        "each transfer failure"
+      ],
+      "outputs": [
+        "temperature mC",
+        "pressure Pa",
+        "RH milli-percent",
+        "driver error enum"
+      ],
+      "reaction": "Bound NVM and measurement waits; require both status bits clear before reading. Skipped P/T/H invalidates and clears the whole sample. CTRL_HUM is restored before CTRL_MEAS after reset.",
+      "sources": [
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_bme280.c",
+        "nRF54L15/src/nrf_sensor_bus.c"
+      ],
+      "tests": [
+        "sensor_signal_bme280",
+        "nrf_bme280"
+      ]
+    },
+    {
+      "id": "REMOTE.SOURCES",
+      "family": "REMOTE",
+      "inputs": [
+        "MAIN/unassigned/REMOTE role",
+        "booting/ready/unavailable",
+        "init/read errors",
+        "missing callbacks",
+        "repeated failures"
+      ],
+      "outputs": [
+        "prepare result",
+        "per-source init/readiness",
+        "fault/valid masks"
+      ],
+      "reaction": "Only a ready REMOTE samples external devices. Retry a failed source independently; clear stale failed output and reinitialize after consecutive read failures.",
+      "sources": [
+        "nRF54L15/src/nrf_node_state.c",
+        "nRF54L15/src/nrf_remote_sensor_runtime.c",
+        "nRF54L15/src/nrf_sensor_snapshot.c"
+      ],
+      "tests": [
+        "nrf_remote_sensor_runtime"
+      ]
+    },
+    {
+      "id": "REMOTE.SNAPSHOT",
+      "family": "REMOTE",
+      "inputs": [
+        "callback return codes/missing callbacks",
+        "role/lifecycle byte cross-product",
+        "sequence wrap"
+      ],
+      "outputs": [
+        "sequence",
+        "valid/fault masks",
+        "zeroed failed IMU/environment payloads",
+        "OK/partial/no-data/not-ready"
+      ],
+      "reaction": "Only result0 makes a source valid. One source failing preserves the other; failed data is cleared. MAIN/boot/unavailable states do not call hardware callbacks.",
+      "sources": [
+        "nRF54L15/src/nrf_node_state.c",
+        "nRF54L15/src/nrf_sensor_snapshot.c"
+      ],
+      "tests": [
+        "sensor_signal_snapshot",
+        "nrf_sensor_snapshot"
+      ]
+    },
+    {
+      "id": "REMOTE.SESSION",
+      "family": "REMOTE",
+      "inputs": [
+        "activation/new assignment/conflict",
+        "refresh duplicate/new request",
+        "pending work",
+        "enqueue failure",
+        "stale completion"
+      ],
+      "outputs": [
+        "accepted/idempotent/busy/not-remote",
+        "stable publication",
+        "completion IDs"
+      ],
+      "reaction": "Do not publish a stale request into the current assignment. Duplicate requests are idempotent; queue failure becomes a stable busy result.",
+      "sources": [
+        "nRF54L15/src/nrf_sensor_session.c",
+        "nRF54L15/src/nrf_upstream_protocol.c"
+      ],
+      "tests": [
+        "nrf_sensor_session",
+        "max494_nrf_sensor_session"
+      ]
+    },
+    {
+      "id": "REMOTE.FILTERS",
+      "family": "REMOTE",
+      "inputs": [
+        "sample/time",
+        "NaN/Inf/range error",
+        "repeated/backward timestamp",
+        "long gap",
+        "fault/reset/recovery"
+      ],
+      "outputs": [
+        "EMA result enum",
+        "retained/reset estimate",
+        "filtered flag"
+      ],
+      "reaction": "Invalid samples/time cannot replace an estimate. Gaps reseed; failures reset relevant filters, retaining units and timestamp provenance.",
+      "sources": [
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_blue_led.c",
+        "nRF54L15/src/nrf_ema_filter.c",
+        "nRF54L15/src/nrf_height_reference.c",
+        "nRF54L15/src/nrf_imu_calibration.c",
+        "nRF54L15/src/nrf_logger_led.c",
+        "nRF54L15/src/nrf_orientation.c",
+        "nRF54L15/src/nrf_sensor_session.c",
+        "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c",
+        "nRF54L15/src/nrf_stage_signal.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_verticality_state.c"
+      ],
+      "tests": [
+        "nrf_ema_filter",
+        "nrf_sensor_upstream_runtime_zephyr"
+      ]
+    },
+    {
+      "id": "REMOTE.ORIENTATION",
+      "family": "REMOTE",
+      "inputs": [
+        "all six signed gravity axes",
+        "thresholds/hysteresis",
+        "dynamic acceleration/gyro",
+        "invalid sample",
+        "dwell/clear/recovery"
+      ],
+      "outputs": [
+        "orientation/verticality state",
+        "reason/blink",
+        "tilt metric",
+        "acceptance"
+      ],
+      "reaction": "Distinguish moving/unavailable/outside/accepted. Motion and wrong gravity cannot count as level; stable dwell and hysteresis control reacquisition.",
+      "sources": [
+        "components/nrf_topology_service/nrf_topology_leveling_policy.c",
+        "nRF54L15/src/nrf_blue_led.c",
+        "nRF54L15/src/nrf_orientation.c",
+        "nRF54L15/src/nrf_verticality_state.c"
+      ],
+      "tests": [
+        "nrf_orientation",
+        "nrf_verticality_state",
+        "nrf_topology_leveling_policy"
+      ]
+    },
+    {
+      "id": "REMOTE.IMUCAL",
+      "family": "REMOTE",
+      "inputs": [
+        "capture/clear generation",
+        "stationary/moving window",
+        "gravity range",
+        "invalid source",
+        "reboot",
+        "four instances"
+      ],
+      "outputs": [
+        "calibration state/generation",
+        "signed gyro bias",
+        "gravity reference",
+        "corrected gyro"
+      ],
+      "reaction": "Accept only a full stationary window with valid gravity. Reject movement/invalid sensors; clear/reboot erases calibration per node.",
+      "sources": [
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_blue_led.c",
+        "nRF54L15/src/nrf_ema_filter.c",
+        "nRF54L15/src/nrf_height_reference.c",
+        "nRF54L15/src/nrf_imu_calibration.c",
+        "nRF54L15/src/nrf_logger_led.c",
+        "nRF54L15/src/nrf_orientation.c",
+        "nRF54L15/src/nrf_sensor_session.c",
+        "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c",
+        "nRF54L15/src/nrf_stage_signal.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_verticality_state.c"
+      ],
+      "tests": [
+        "nrf_imu_calibration",
+        "nrf_sensor_upstream_runtime_zephyr"
+      ]
+    },
+    {
+      "id": "REMOTE.HEIGHT",
+      "family": "REMOTE",
+      "inputs": [
+        "capture/clear/generation",
+        "valid pressure and level",
+        "source failure",
+        "instance/reboot",
+        "altitude extrema"
+      ],
+      "outputs": [
+        "reference state/generation",
+        "relative_z_mm",
+        "invalid-relative zero"
+      ],
+      "reaction": "Height belongs to its node/generation. Unstable or invalid input cannot establish a reference; relative altitude is unavailable unless the reference is valid. A barometer loss keeps the reference: relative Z holds its last good value for 10 minutes, then is sensor-invalid until a fresh sample restores it; an IMU loss still voids it.",
+      "sources": [
+        "components/device_status_pod_bridge/app_pod_status_barometer_policy.c",
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_blue_led.c",
+        "nRF54L15/src/nrf_ema_filter.c",
+        "nRF54L15/src/nrf_height_reference.c",
+        "nRF54L15/src/nrf_imu_calibration.c",
+        "nRF54L15/src/nrf_logger_led.c",
+        "nRF54L15/src/nrf_orientation.c",
+        "nRF54L15/src/nrf_sensor_session.c",
+        "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c",
+        "nRF54L15/src/nrf_stage_signal.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_verticality_state.c"
+      ],
+      "tests": [
+        "nrf_height_reference",
+        "nrf_sensor_upstream_runtime_zephyr",
+        "app_pod_status_barometer_policy"
+      ]
+    },
+    {
+      "id": "REMOTE.QUEUE",
+      "family": "REMOTE",
+      "inputs": [
+        "first transaction",
+        "assign/ready",
+        "refresh/height/IMU commands",
+        "main-role callbacks",
+        "queue saturation",
+        "startup failure"
+      ],
+      "outputs": [
+        "bounded work-queue dispatch",
+        "stage/ready diagnostics",
+        "wire publication"
+      ],
+      "reaction": "Bus callbacks enqueue work; conversions run outside the callback. MAIN never starts remote sensors; failed/saturated work has an explicit result.",
+      "sources": [
+        "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_blue_led.c",
+        "nRF54L15/src/nrf_ema_filter.c",
+        "nRF54L15/src/nrf_height_reference.c",
+        "nRF54L15/src/nrf_imu_calibration.c",
+        "nRF54L15/src/nrf_logger_led.c",
+        "nRF54L15/src/nrf_orientation.c",
+        "nRF54L15/src/nrf_sensor_session.c",
+        "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c",
+        "nRF54L15/src/nrf_stage_signal.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_verticality_state.c"
+      ],
+      "tests": [
+        "nrf_sensor_upstream_runtime_zephyr",
+        "nrf_sensor_upstream_runtime_zephyr_main",
+        "nrf_sensor_upstream_runtime_zephyr_main_stage",
+        "nrf_sensor_upstream_runtime_zephyr_stage_success",
+        "nrf_sensor_upstream_runtime_zephyr_sensor_failed",
+        "max486_489b_sensor_queue"
+      ]
+    },
+    {
+      "id": "REMOTE.TRANSPORT",
+      "family": "REMOTE",
+      "inputs": [
+        "refresh/request ID",
+        "pending/partial/not-ready/no-data/busy/error",
+        "CRC/identity conflict",
+        "timeout/reselect failure"
+      ],
+      "outputs": [
+        "cache state",
+        "mapped ESP result",
+        "timestamps",
+        "abort/retry state"
+      ],
+      "reaction": "Release the shared mux bus while waiting, then reselect before reading. Match hardware/role/node/channel/request identity; stale or foreign frames cannot refresh another node. A sticky prior assignment result cannot veto a ready current sensor result.",
+      "sources": [
+        "components/nrf_topology_service/nrf_link_readiness_policy.c",
+        "components/nrf_topology_service/nrf_node_link_status_policy.c",
+        "components/nrf_topology_service/nrf_sensor_transport.c"
+      ],
+      "tests": [
+        "nrf_sensor_transport",
+        "nrf_link_readiness_policy"
+      ]
+    },
+    {
+      "id": "REMOTE.FRAME",
+      "family": "REMOTE",
+      "inputs": [
+        "V1/V2/V3 lengths",
+        "each1088 V3 bits flipped",
+        "all byte enums/flags/masks/actions",
+        "signed values",
+        "truncated lengths"
+      ],
+      "outputs": [
+        "validated status/sensor DTO",
+        "decoded signed fields",
+        "version/CRC/type/field error"
+      ],
+      "reaction": "Reject unknown bits/enums, overlapping valid/fault masks and contradictory sample flags. Reference validity governs relative height. Format validity is separate from calibrated physical plausibility.",
+      "sources": [
+        "nRF54L15/src/nrf_upstream_protocol.c"
+      ],
+      "tests": [
+        "sensor_signal_upstream",
+        "nrf_upstream_protocol",
+        "max494_nrf_upstream_protocol"
+      ]
+    },
+    {
+      "id": "CS.MEASUREMENT",
+      "family": "CS",
+      "inputs": [
+        "PBR/RTT validity and NaN/Inf",
+        "all65536 tone counts",
+        "zero/min/max threshold",
+        "agreement/disagreement"
+      ],
+      "outputs": [
+        "confidence0..1000",
+        "zero for flagged-invalid numeric data"
+      ],
+      "reaction": "Unused estimator fields may be NaN; an estimator marked valid must be finite. Tone coverage and PBR/RTT disagreement reduce confidence. Model constants remain physically uncalibrated here.",
+      "sources": [
+        "nRF54L15/src/nrf_cs_measurement_quality.c"
+      ],
+      "tests": [
+        "sensor_signal_cs_quality",
+        "nrf_cs_measurement_quality"
+      ]
+    },
+    {
+      "id": "CS.SCHEDULER",
+      "family": "CS",
+      "inputs": [
+        "distance/confidence/outcome",
+        "attempt/membership tokens",
+        "timeout/disconnect/rejoin",
+        "forward/reverse samples",
+        "outliers"
+      ],
+      "outputs": [
+        "pair state/reason",
+        "bounded retries",
+        "median/spread/confidence",
+        "partial/reciprocal quality"
+      ],
+      "reaction": "Only matching current attempts advance a pair. Negative successful distance and out-of-range confidence are rejected; low confidence retries, abort terminates unfinished pairs.",
+      "sources": [
+        "nRF54L15/src/nrf_cs_pair_adapter.c",
+        "nRF54L15/src/nrf_cs_scheduler.c"
+      ],
+      "tests": [
+        "nrf_cs_scheduler",
+        "nrf_cs_pair_adapter",
+        "max494_nrf_cs_pair_adapter"
+      ]
+    },
+    {
+      "id": "CS.CONTROL",
+      "family": "CS",
+      "inputs": [
+        "command/result frames",
+        "prepare/start/poll/cancel",
+        "request IDs",
+        "stale/duplicate results",
+        "backend failure"
+      ],
+      "outputs": [
+        "validated control state/result",
+        "ready/complete/error",
+        "cleanup"
+      ],
+      "reaction": "Bound control phases and cleanup; wire corruption or unrelated/stale attempt IDs cannot be accepted as a new measurement.",
+      "sources": [
+        "nRF54L15/src/nrf_cs_control_protocol.c",
+        "nRF54L15/src/nrf_cs_control_runtime.c",
+        "nRF54L15/src/nrf_upstream_protocol.c"
+      ],
+      "tests": [
+        "nrf_cs_control_protocol",
+        "nrf_cs_control_runtime",
+        "max494_nrf_cs_control_runtime",
+        "max486_489b_cs_control_runtime"
+      ]
+    },
+    {
+      "id": "CS.AUTHORITY",
+      "family": "CS",
+      "inputs": [
+        "MAIN/REMOTE initiator membership",
+        "active attempt",
+        "callback event overflow",
+        "cancelled connection"
+      ],
+      "outputs": [
+        "single authority/attempt",
+        "typed failure",
+        "recovered next attempt"
+      ],
+      "reaction": "Overflow is a failure with cleanup, not silent measurement success; only one valid local initiator/attempt owns runtime state.",
+      "sources": [
+        "components/nrf_cs_authority/nrf_cs_authority.c",
+        "nRF54L15/src/nrf_cs_control_protocol.c",
+        "nRF54L15/src/nrf_cs_event_overflow.c",
+        "nRF54L15/src/nrf_cs_scheduler.c",
+        "nRF54L15/src/nrf_upstream_protocol.c"
+      ],
+      "tests": [
+        "nrf_cs_authority",
+        "nrf_cs_event_overflow"
+      ]
+    },
+    {
+      "id": "CS.WORKER",
+      "family": "CS",
+      "inputs": [
+        "HCI callback queued work",
+        "worker handoff",
+        "deadline overflow/wrap/boundary"
+      ],
+      "outputs": [
+        "nonblocking callback",
+        "bounded work",
+        "terminal timeout"
+      ],
+      "reaction": "Defer heavy ranging work from HCI context, and preserve monotonic deadline semantics.",
+      "sources": [
+        "nRF54L15/src/nrf_hci_workqueue.c"
+      ],
+      "tests": [
+        "max493b_cs_workqueue",
+        "nrf_timing_deadline"
+      ]
+    },
+    {
+      "id": "CS.CONSUMER",
+      "family": "CS",
+      "inputs": [
+        "ranging matrix/pair qualities",
+        "invalid/replaced node identity",
+        "start/progress/result"
+      ],
+      "outputs": [
+        "topology ranging snapshot",
+        "geometry provenance",
+        "JSON values/nulls"
+      ],
+      "reaction": "Ranging results retain member identity and quality; unavailable results stay explicit through the system status serializer.",
+      "sources": [
+        "components/nrf_cs_authority/nrf_cs_authority.c",
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
+        "components/nrf_topology_service/nrf_link_readiness_policy.c",
+        "components/nrf_topology_service/nrf_sensor_transport.c",
+        "components/nrf_topology_service/nrf_topology.c",
+        "components/nrf_topology_service/nrf_topology_bus_recovery.c",
+        "components/nrf_topology_service/nrf_topology_leveling_policy.c",
+        "components/nrf_topology_service/nrf_topology_service.c",
+        "components/sensor_bus/i2c_line_recovery.c",
+        "components/sensor_bus/sensor_bus.c",
+        "components/sensor_bus/sensor_bus_diag.c",
+        "components/sensor_bus/sensor_bus_probe_diag.c",
+        "components/tca9548a_mux/tca9548a_mux.c",
+        "components/tca9548a_mux/tca9548a_mux_i2c_bus.c",
+        "components/web_server/web_status_json_ranging.c",
+        "nRF54L15/src/nrf_bootstrap.c",
+        "nRF54L15/src/nrf_cs_control_protocol.c",
+        "nRF54L15/src/nrf_cs_scheduler.c",
+        "nRF54L15/src/nrf_node_state.c",
+        "nRF54L15/src/nrf_upstream_protocol.c"
+      ],
+      "tests": [
+        "nrf_topology_service_ranging_integration",
+        "web_status_json_ranging"
+      ]
+    },
+    {
+      "id": "INPUT.ADC",
+      "family": "INPUT",
+      "inputs": [
+        "channel selection",
+        "failed/nonblocking owner lock",
+        "settling/discard read",
+        "raw sample"
+      ],
+      "outputs": [
+        "one settled ADC result",
+        "timeout without ADC access"
+      ],
+      "reaction": "Switching channels performs the required settling operation. A missed owner lock cannot produce a fresh sample or touch the ADC.",
+      "sources": [
+        "components/adc_service/adc_service_read.c"
+      ],
+      "tests": [
+        "adc_service_settling"
+      ]
+    },
+    {
+      "id": "INPUT.KEYPAD",
+      "family": "INPUT",
+      "inputs": [
+        "every12-bit raw and prior key byte",
+        "calibrated resistor windows",
+        "deadbands/hysteresis",
+        "debounce",
+        "read error"
+      ],
+      "outputs": [
+        "none/left/up/down/right/OK",
+        "debounced event",
+        "timing percentiles"
+      ],
+      "reaction": "Ambiguous boundary noise is not a new key. Retain only an eligible prior key in deadband, release out-of-range values, and use one broker sample per poll.",
+      "sources": [
+        "components/keypad/keypad.c",
+        "components/keypad/keypad_button_adapter.c",
+        "components/keypad/keypad_decode.c"
+      ],
+      "tests": [
+        "sensor_signal_keypad",
+        "keypad_decode",
+        "keypad",
+        "keypad_adc_ownership",
+        "keypad_timing_stats"
+      ]
+    },
+    {
+      "id": "INPUT.BOOT",
+      "family": "INPUT",
+      "inputs": [
+        "boot prompt gate",
+        "stable release",
+        "held/bounced OK",
+        "ADC startup noise",
+        "retry/storage prompt states"
+      ],
+      "outputs": [
+        "explicit debounced action",
+        "gate/visibility state",
+        "retry/cancel"
+      ],
+      "reaction": "No stale/held/noisy analog observation may start a destructive boot action. Boot-monitor registration and normal event delivery have separate ownership.",
+      "sources": [
+        "components/adc_service/adc_service.c",
+        "components/adc_service/adc_service_channel.c",
+        "components/adc_service/adc_service_read.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c",
+        "components/keypad/keypad.c",
+        "components/keypad/keypad_button_adapter.c",
+        "components/keypad/keypad_decode.c",
+        "components/ui_i18n/ui_i18n.c",
+        "components/ui_i18n/ui_i18n_catalog.gen.c",
+        "main/app_storage_boot_policy.c",
+        "main/app_storage_boot_ui.c"
+      ],
+      "tests": [
+        "app_storage_boot_keypad_pipeline",
+        "keypad_adc_ownership"
+      ]
+    },
+    {
+      "id": "INPUT.POWER",
+      "family": "INPUT",
+      "inputs": [
+        "debounced press/release/long press",
+        "startup held button",
+        "explicit arm",
+        "firmware shutdown request"
+      ],
+      "outputs": [
+        "armed/pending/latched shutdown state"
+      ],
+      "reaction": "A held boot button cannot latch shutdown before stable release and explicit arm. Firmware requests use their explicit policy path.",
+      "sources": [
+        "components/power_control/power_button_adapter.c"
+      ],
+      "tests": [
+        "power_button_policy"
+      ]
+    },
+    {
+      "id": "SYSTEM.AGGREGATE",
+      "family": "SYSTEM",
+      "inputs": [
+        "valid/invalid flags",
+        "NaN/Inf/overflow",
+        "humidity/pressure/metric ranges",
+        "all enum bytes and negative casts",
+        "presence combinations"
+      ],
+      "outputs": [
+        "immutable-on-error snapshot",
+        "finite valid data",
+        "cleared invalid payload",
+        "typed status"
+      ],
+      "reaction": "Reject invalid valid-data before locking/mutation. Invalidated floating payloads clear to zero while validity remains false; unknown state values cannot become healthy status.",
+      "sources": [
+        "components/device_status/device_status.c",
+        "components/device_status/device_status_pods.c",
+        "components/device_status/device_status_updates.c"
+      ],
+      "tests": [
+        "sensor_signal_status",
+        "device_status_aggregation"
+      ]
+    },
+    {
+      "id": "SYSTEM.IDENTITY",
+      "family": "SYSTEM",
+      "inputs": [
+        "slot/hardware ID/role/channel changes",
+        "inactive/unassigned topology",
+        "sensor cache mismatch"
+      ],
+      "outputs": [
+        "cleared per-pod capabilities/data",
+        "state transitions",
+        "owned slot identity"
+      ],
+      "reaction": "A sample belongs to its hardware identity and assignment epoch. Reassignment cannot inherit previous sensor capabilities, reference or healthy status.",
+      "sources": [
+        "components/device_status_pod_bridge/app_pod_status_barometer_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_bridge.c",
+        "components/device_status_pod_bridge/app_pod_status_inventory_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_local_position_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_sensor_health_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_state_policy.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c"
+      ],
+      "tests": [
+        "app_pod_status_bridge_runtime",
+        "app_pod_status_state_policy",
+        "app_pod_status_inventory_policy"
+      ]
+    },
+    {
+      "id": "SYSTEM.HEALTH",
+      "family": "SYSTEM",
+      "inputs": [
+        "fresh/pending/partial/invalid/stale sensor cache",
+        "lifecycle changes",
+        "required/optional sensors"
+      ],
+      "outputs": [
+        "per-source available/fresh/stale health",
+        "pod healthy/degraded/error"
+      ],
+      "reaction": "Presence, validity and freshness are independent. Missing/old data cannot qualify a node as a healthy ready measurement source.",
+      "sources": [
+        "components/device_status_pod_bridge/app_pod_status_barometer_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_bridge.c",
+        "components/device_status_pod_bridge/app_pod_status_inventory_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_local_position_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_sensor_health_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_state_policy.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c"
+      ],
+      "tests": [
+        "app_pod_status_sensor_health",
+        "app_pod_status_bridge_runtime"
+      ]
+    },
+    {
+      "id": "SYSTEM.POSITION",
+      "family": "SYSTEM",
+      "inputs": [
+        "remote local IMU/barometer snapshot",
+        "invalid reference",
+        "localization frame/availability"
+      ],
+      "outputs": [
+        "local relative position validity",
+        "cleared obsolete coordinates"
+      ],
+      "reaction": "Sensor relative height and localization position retain their own availability/provenance; unavailable data is cleared rather than reusing stale coordinates.",
+      "sources": [
+        "components/device_status_pod_bridge/app_pod_status_barometer_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_local_position_policy.c"
+      ],
+      "tests": [
+        "app_pod_status_local_position_policy",
+        "app_pod_status_barometer_policy"
+      ]
+    },
+    {
+      "id": "SYSTEM.GATE",
+      "family": "SYSTEM",
+      "inputs": [
+        "0..N assigned nodes",
+        "per-node orientation",
+        "stale/unavailable sensor data",
+        "storage",
+        "bypass build setting"
+      ],
+      "outputs": [
+        "block reason",
+        "planar warning/3D eligibility",
+        "required/bypass behavior"
+      ],
+      "reaction": "Recording admission uses the required number of assigned level nodes and explicit storage state; unavailable evidence cannot silently qualify as level.",
+      "sources": [
+        "components/localization/localization_dimensionality_policy.c",
+        "components/nrf_topology_service/nrf_topology_leveling_policy.c",
+        "components/recording_gate/recording_gate_policy.c",
+        "components/web_server/web_status_json_recording.c"
+      ],
+      "tests": [
+        "recording_gate",
+        "recording_gate_required_policy",
+        "recording_gate_bypass_policy",
+        "web_status_recording_gate",
+        "web_status_recording_gate_storage",
+        "nrf_topology_leveling_policy"
+      ]
+    },
+    {
+      "id": "SYSTEM.UI",
+      "family": "SYSTEM",
+      "inputs": [
+        "sensor-check counts/status",
+        "unknown values",
+        "strict/default build",
+        "async sequence wrap",
+        "measured pressure Pa / temperature C / gyro deg-per-second and independent validity flags"
+      ],
+      "outputs": [
+        "available actions",
+        "warning/disabled state",
+        "consistent TFT model",
+        "bounded sensor-card strings with hPa conversion and unavailable markers"
+      ],
+      "reaction": "UI presents sensor availability and admitted actions from the model; strict and default sensor-check configurations have explicit expectations. Sensor card formatting preserves missing values as --, rounds values, normalizes negative zero, bounds strings and alternates pages at the configured interval.",
+      "sources": [
+        "components/result_view/result_view.c",
+        "components/ui/ui_workflow_model.c",
+        "components/ui_i18n/ui_utf8_format.c",
+        "components/workflow_service/workflow_core.c",
+        "components/ui/ui_workflow_sensor_values.c",
+        "components/ui/ui_workflow.c"
+      ],
+      "tests": [
+        "max449_n6_ui_sensor_check_default",
+        "max449_n6_ui_sensor_check_strict",
+        "ui_workflow_sensor_values"
+      ]
+    },
+    {
+      "id": "SYSTEM.JSON",
+      "family": "SYSTEM",
+      "inputs": [
+        "gate/ranging/sensor validity",
+        "unknown states",
+        "topology errors"
+      ],
+      "outputs": [
+        "stable JSON status",
+        "values/nulls",
+        "reason fields"
+      ],
+      "reaction": "Serialization preserves availability, per-node leveling and typed errors; native tests exercise production serializers. Physical UI/browser rendering is outside this command.",
+      "sources": [
+        "components/localization/localization_dimensionality_policy.c",
+        "components/recording_gate/recording_gate_policy.c",
+        "components/web_server/web_status_json_ranging.c",
+        "components/web_server/web_status_json_recording.c"
+      ],
+      "tests": [
+        "web_status_recording_gate",
+        "web_status_recording_gate_storage",
+        "web_status_json_ranging"
+      ]
+    },
+    {
+      "id": "SYSTEM.MEASURED",
+      "family": "SYSTEM",
+      "inputs": [
+        "current/answered sensor cache and separate IMU/ENV valid/fault masks",
+        "gyro int32 mdps, calibrated int16 bias, temperature mC, humidity milli-percent"
+      ],
+      "outputs": [
+        "temperature/humidity valid values",
+        "independent gyro_valid and nonnegative gyro_rate_dps"
+      ],
+      "reaction": "Publish only the current answered domain without its fault bit; missing/stale data clears availability. Gyro magnitude uses double intermediates and trusted calibrated bias, independent of roll/pitch/yaw. Humidity clamps at100 percent.",
+      "sources": [
+        "components/device_status_pod_bridge/app_pod_status_sensor_values_policy.c",
+        "components/device_status_pod_bridge/app_pod_status_bridge.c",
+        "components/device_status/device_status_pods.c"
+      ],
+      "tests": [
+        "app_pod_status_sensor_values_policy",
+        "sensor_signal_measured_values",
+        "app_pod_status_bridge_runtime",
+        "sensor_signal_status"
+      ]
+    }
+  ],
+  "suites": {
+    "ad7606_acquisition_runtime": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_acquisition_timing": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_acquisition_unsafe_measured_timing": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_driver": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_fast_timing_accounting": {
+      "manifest": "tests/host/manifest.d/coverage-299a.json"
+    },
+    "ad7606_power_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_presence_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_presence_runtime": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_recorder_start_integration": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ad7606_serial": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "adc_service_settling": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "app_pod_status_barometer_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "app_pod_status_bridge_runtime": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "app_pod_status_inventory_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "app_pod_status_local_position_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "app_pod_status_sensor_health": {
+      "manifest": "tests/host/manifest.d/sensor-preflight-lifecycle.json"
+    },
+    "app_pod_status_state_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "app_storage_boot_keypad_pipeline": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "device_status_aggregation": {
+      "manifest": "tests/host/manifest.d/coverage-core.json"
+    },
+    "e2e_baro_ina_bus": {
+      "manifest": "tests/host/manifest.d/e2e-baro-ina-bus.json"
+    },
+    "geophone_events": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_driver": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_limits": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_low_battery": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_monitor_lifecycle": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_power_ux": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_soc": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "ina3221_status_log_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "keypad": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "keypad_adc_ownership": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "keypad_decode": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "keypad_timing_stats": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "main_barometer": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "max449_n6_ui_sensor_check_default": {
+      "manifest": "tests/host/manifest.d/max449-measurements-workflow.json"
+    },
+    "max449_n6_ui_sensor_check_strict": {
+      "manifest": "tests/host/manifest.d/max449-measurements-workflow.json"
+    },
+    "max479_ad7606_lifecycle": {
+      "manifest": "tests/host/manifest.d/max479-smp-lifecycle.json"
+    },
+    "max479b_ad7606_notifications": {
+      "manifest": "tests/host/manifest.d/max479b-isr-notifications.json"
+    },
+    "max486_489b_cs_control_runtime": {
+      "manifest": "tests/host/manifest.d/max486-489b-nrf.json"
+    },
+    "max486_489b_sensor_queue": {
+      "manifest": "tests/host/manifest.d/max486-489b-nrf.json"
+    },
+    "max493b_cs_workqueue": {
+      "manifest": "tests/host/manifest.d/max493b-cs-workqueue.json"
+    },
+    "max494_nrf_cs_control_runtime": {
+      "manifest": "tests/host/manifest.d/max494-nrf-fsm.json"
+    },
+    "max494_nrf_cs_pair_adapter": {
+      "manifest": "tests/host/manifest.d/max494-nrf-fsm.json"
+    },
+    "max494_nrf_sensor_session": {
+      "manifest": "tests/host/manifest.d/max494-nrf-fsm.json"
+    },
+    "max494_nrf_upstream_protocol": {
+      "manifest": "tests/host/manifest.d/max494-nrf-fsm.json"
+    },
+    "nrf_bme280": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_bmi160": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_authority": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_control_protocol": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_control_runtime": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_event_overflow": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_measurement_quality": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_pair_adapter": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_cs_scheduler": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_ema_filter": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_height_reference": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_imu_calibration": {
+      "manifest": "tests/host/manifest.d/coverage-wf2.json"
+    },
+    "nrf_link_readiness_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_orientation": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_remote_sensor_runtime": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_bus": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_session": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_snapshot": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_transport": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "nrf_sensor_upstream_runtime_zephyr": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_upstream_runtime_zephyr_main": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_upstream_runtime_zephyr_main_stage": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_upstream_runtime_zephyr_sensor_failed": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_sensor_upstream_runtime_zephyr_stage_success": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_timing_deadline": {
+      "manifest": "tests/host/manifest.d/max493-nrf-timing.json"
+    },
+    "nrf_topology_leveling_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_topology_service_ranging_integration": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_upstream_protocol": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "nrf_verticality_state": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "power_button_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "r4a_power_ina_ad7606_integration": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "recording_gate": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "recording_gate_bypass_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "recording_gate_required_policy": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "seismic_source_ad7606_inventory": {
+      "manifest": "tests/host/manifest.d/coverage-ad7606-inventory.json"
+    },
+    "sensor_bus_concurrency": {
+      "manifest": "tests/host/manifest.d/coverage-tca.json"
+    },
+    "sensor_bus_diag": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "sensor_bus_lifecycle": {
+      "manifest": "tests/host/manifest.d/coverage-core.json"
+    },
+    "sensor_bus_probe_diag": {
+      "manifest": "tests/host/manifest.d/coverage-i2c-probe-diag.json"
+    },
+    "sensor_bus_probe_diag_disabled": {
+      "manifest": "tests/host/manifest.d/coverage-i2c-probe-diag.json"
+    },
+    "sensor_bus_probe_diag_policy": {
+      "manifest": "tests/host/manifest.d/coverage-i2c-probe-diag.json"
+    },
+    "sensor_bus_tca_lifecycle": {
+      "manifest": "tests/host/manifest.d/coverage-tca.json"
+    },
+    "sensor_signal_ad7606": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "AD7606.WORDS_COMMANDS"
+      ]
+    },
+    "sensor_signal_barometer": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "BAROMETER.ID"
+      ]
+    },
+    "sensor_signal_bme280": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "BME.CONFIG",
+        "BME.IDENTITY_STATUS",
+        "BME.TRANSFER_FAILURES"
+      ]
+    },
+    "sensor_signal_bmi160": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "BMI.CONFIG",
+        "BMI.IDENTITY_PMU",
+        "BMI.TRANSFER_FAILURES",
+        "BMI.WORDS"
+      ]
+    },
+    "sensor_signal_cs_quality": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "CS.VALID_NUMBERS",
+        "CS.TONES"
+      ]
+    },
+    "sensor_signal_ina_limits": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "INA.LIMIT_WORDS",
+        "INA.INVALID_ALERT"
+      ]
+    },
+    "sensor_signal_ina_policy": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "INA.WORDS",
+        "INA.INVALID_NUMBERS"
+      ]
+    },
+    "sensor_signal_keypad": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "KEYPAD.ADC_PRIOR"
+      ]
+    },
+    "sensor_signal_snapshot": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "SNAPSHOT.SOURCES",
+        "SNAPSHOT.ROLE_LIFECYCLE"
+      ]
+    },
+    "sensor_signal_status": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "STATUS.REJECT_INVALID",
+        "STATUS.INVALID_FLAGS",
+        "STATUS.ENUMS_PRESENCE"
+      ]
+    },
+    "sensor_signal_upstream": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "UPSTREAM.STATES_COMMANDS",
+        "UPSTREAM.ENUMS_MASKS",
+        "UPSTREAM.CRC_LENGTH"
+      ]
+    },
+    "web_status_json_ranging": {
+      "manifest": "tests/host/manifest.d/coverage-wfB.json"
+    },
+    "web_status_recording_gate": {
+      "manifest": "tests/host/manifest.json"
+    },
+    "web_status_recording_gate_storage": {
+      "manifest": "tests/host/manifest.d/coverage-web-status.json"
+    },
+    "app_pod_status_sensor_values_policy": {
+      "manifest": "tests/host/manifest.d/coverage-nrf.json"
+    },
+    "sensor_signal_measured_values": {
+      "manifest": "tests/host/manifest.d/coverage-sensor-signals.json",
+      "receipts": [
+        "MEASURED.MASKS",
+        "MEASURED.EXTREMES"
+      ]
+    },
+    "ui_workflow_sensor_values": {
+      "manifest": "tests/host/manifest.d/coverage-wfT.json"
+    }
+  },
+  "declarations": [
+    {
+      "path": "components/ina3221_monitor/ina3221_policy.h",
+      "type": "ina3221_channel_sample_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "bus_voltage_v",
+        "shunt_voltage_v",
+        "current_a"
+      ],
+      "contract": "INA.WORDS"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_policy.h",
+      "type": "ina3221_power_decision_t",
+      "kind": "struct",
+      "members": [
+        "state",
+        "battery_present",
+        "battery_percent_valid",
+        "battery_voltage_v",
+        "battery_current_a",
+        "battery_percent_estimate",
+        "usb_present",
+        "charging"
+      ],
+      "contract": "INA.WORDS"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_policy.h",
+      "type": "ina3221_power_state_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_POWER_STATE_UNKNOWN",
+        "INA3221_POWER_STATE_BATTERY",
+        "INA3221_POWER_STATE_USB",
+        "INA3221_POWER_STATE_USB_CHARGING"
+      ],
+      "contract": "INA.WORDS"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_limits.h",
+      "type": "ina3221_overcurrent_level_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_OVERCURRENT_NONE",
+        "INA3221_OVERCURRENT_WARNING",
+        "INA3221_OVERCURRENT_CRITICAL"
+      ],
+      "contract": "INA.LIMITS"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_limits.h",
+      "type": "ina3221_channel_limit_t",
+      "kind": "struct",
+      "members": [
+        "warning_a",
+        "critical_a",
+        "program_hardware"
+      ],
+      "contract": "INA.LIMITS"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_power_ux.h",
+      "type": "ina3221_power_ux_state_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_POWER_UX_UNKNOWN",
+        "INA3221_POWER_UX_USB_ONLY_NO_BATTERY",
+        "INA3221_POWER_UX_USB_CHARGING",
+        "INA3221_POWER_UX_USB_BATTERY_READY",
+        "INA3221_POWER_UX_BATTERY",
+        "INA3221_POWER_UX_BATTERY_LOW",
+        "INA3221_POWER_UX_BATTERY_CRITICAL"
+      ],
+      "contract": "INA.POWER"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_power_ux.h",
+      "type": "ina3221_power_ux_input_t",
+      "kind": "struct",
+      "members": [
+        "source",
+        "telemetry_valid",
+        "battery_present",
+        "battery_voltage_v"
+      ],
+      "contract": "INA.POWER"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_power_ux.h",
+      "type": "ina3221_power_evidence_t",
+      "kind": "struct",
+      "members": [
+        "observed",
+        "battery_present",
+        "usb_present",
+        "charging",
+        "soc_quality"
+      ],
+      "contract": "INA.POWER"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_soc.h",
+      "type": "ina3221_soc_quality_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_SOC_INVALID",
+        "INA3221_SOC_VOLTAGE_ONLY",
+        "INA3221_SOC_COULOMB_TRACKED",
+        "INA3221_SOC_FULL_ANCHORED"
+      ],
+      "contract": "INA.SOC"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_soc.h",
+      "type": "ina3221_soc_input_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "voltage_v",
+        "current_a",
+        "usb_present",
+        "charging"
+      ],
+      "contract": "INA.SOC"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_low_battery.h",
+      "type": "ina3221_low_battery_phase_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_LOW_BATTERY_NORMAL",
+        "INA3221_LOW_BATTERY_WARNING",
+        "INA3221_LOW_BATTERY_GRACE",
+        "INA3221_LOW_BATTERY_SHUTDOWN"
+      ],
+      "contract": "INA.SHUTDOWN"
+    },
+    {
+      "path": "components/ina3221_monitor/ina3221_low_battery.h",
+      "type": "ina3221_low_battery_action_t",
+      "kind": "enum",
+      "members": [
+        "INA3221_LOW_BATTERY_ACTION_NONE",
+        "INA3221_LOW_BATTERY_ACTION_WARN",
+        "INA3221_LOW_BATTERY_ACTION_START_GRACE",
+        "INA3221_LOW_BATTERY_ACTION_CANCELLED",
+        "INA3221_LOW_BATTERY_ACTION_REQUEST_SHUTDOWN"
+      ],
+      "contract": "INA.SHUTDOWN"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_driver.h",
+      "type": "ad7606_sample_t",
+      "kind": "struct",
+      "members": [
+        "timestamp_us",
+        "raw"
+      ],
+      "contract": "AD.WORDS"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_driver.h",
+      "type": "ad7606_serial_observation_t",
+      "kind": "struct",
+      "members": [
+        "conversion_complete",
+        "spi_transaction_ok",
+        "busy_level",
+        "pattern",
+        "rx"
+      ],
+      "contract": "AD.WORDS"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_serial.h",
+      "type": "ad7606_serial_pattern_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_SERIAL_PATTERN_UNKNOWN",
+        "AD7606_SERIAL_PATTERN_ALL_00",
+        "AD7606_SERIAL_PATTERN_ALL_FF",
+        "AD7606_SERIAL_PATTERN_ALL_WORDS_IDENTICAL",
+        "AD7606_SERIAL_PATTERN_VARIED",
+        "AD7606_SERIAL_PATTERN_DIGITAL_INTERFERENCE"
+      ],
+      "contract": "AD.QUALITY"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_serial.h",
+      "type": "ad7606_serial_quality_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_SERIAL_QUALITY_UNKNOWN",
+        "AD7606_SERIAL_QUALITY_HEALTHY",
+        "AD7606_SERIAL_QUALITY_DEGRADED",
+        "AD7606_SERIAL_QUALITY_FAULT"
+      ],
+      "contract": "AD.QUALITY"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_serial.h",
+      "type": "ad7606_signal_quality_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_SIGNAL_QUALITY_UNKNOWN",
+        "AD7606_SIGNAL_QUALITY_HEALTHY",
+        "AD7606_SIGNAL_QUALITY_DEGRADED",
+        "AD7606_SIGNAL_QUALITY_CLIPPED"
+      ],
+      "contract": "AD.QUALITY"
+    },
+    {
+      "path": "components/ad7606_driver/include/ad7606_serial.h",
+      "type": "ad7606_serial_stream_state_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_SERIAL_STREAM_UNKNOWN",
+        "AD7606_SERIAL_STREAM_NORMAL",
+        "AD7606_SERIAL_STREAM_QUIET",
+        "AD7606_SERIAL_STREAM_STUCK",
+        "AD7606_SERIAL_STREAM_SUSPICIOUS"
+      ],
+      "contract": "AD.QUALITY"
+    },
+    {
+      "path": "components/ad7606_acquisition/include/ad7606_acquisition_timing.h",
+      "type": "ad7606_read_mode_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_READ_MODE_AUTO",
+        "AD7606_READ_MODE_AFTER_CONVERSION",
+        "AD7606_READ_MODE_DURING_CONVERSION"
+      ],
+      "contract": "AD.TIMING"
+    },
+    {
+      "path": "components/ad7606_acquisition/include/ad7606_power_policy.h",
+      "type": "ad7606_power_gate_t",
+      "kind": "enum",
+      "members": [
+        "AD7606_POWER_GATE_OK",
+        "AD7606_POWER_GATE_UNVERIFIED",
+        "AD7606_POWER_GATE_RAIL_LOW",
+        "AD7606_POWER_GATE_OVERCURRENT"
+      ],
+      "contract": "AD.RAIL"
+    },
+    {
+      "path": "components/main_barometer/include/main_barometer.h",
+      "type": "main_barometer_reading_t",
+      "kind": "struct",
+      "members": [
+        "bmp280_present",
+        "bmp280_valid",
+        "bmp280_address",
+        "pressure_pa",
+        "temperature_mc",
+        "filtered_pressure_pa",
+        "filtered_altitude_mm",
+        "height_reference_state",
+        "height_reference_generation",
+        "relative_z_mm",
+        "config_lost_count",
+        "bmp280_probe_count",
+        "bmp280_bus_error_count",
+        "last_sample_ms",
+        "failure_stage"
+      ],
+      "contract": "MAIN.BMP"
+    },
+    {
+      "path": "components/main_barometer/include/main_barometer.h",
+      "type": "main_barometer_reference_state_t",
+      "kind": "enum",
+      "members": [
+        "MAIN_BAROMETER_REFERENCE_NOT_ESTABLISHED",
+        "MAIN_BAROMETER_REFERENCE_VALID",
+        "MAIN_BAROMETER_REFERENCE_REJECTED_UNSTABLE",
+        "MAIN_BAROMETER_REFERENCE_SENSOR_INVALID"
+      ],
+      "contract": "MAIN.REFERENCE"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_bus.h",
+      "type": "nrf_sensor_bus_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_SENSOR_BUS_OK",
+        "NRF_SENSOR_BUS_ERR_ARGUMENT",
+        "NRF_SENSOR_BUS_ERR_ADDRESS",
+        "NRF_SENSOR_BUS_ERR_TRANSFER",
+        "NRF_SENSOR_BUS_ERR_TIMEOUT",
+        "NRF_SENSOR_BUS_ERR_IO"
+      ],
+      "contract": "REMOTE.BUS"
+    },
+    {
+      "path": "nRF54L15/include/nrf_bmi160.h",
+      "type": "nrf_bmi160_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_BMI160_OK",
+        "NRF_BMI160_PENDING",
+        "NRF_BMI160_ERR_ARGUMENT",
+        "NRF_BMI160_ERR_BUS",
+        "NRF_BMI160_ERR_CHIP_ID",
+        "NRF_BMI160_ERR_PMU",
+        "NRF_BMI160_ERR_CONFIG",
+        "NRF_BMI160_ERR_NOT_INITIALIZED",
+        "NRF_BMI160_ERR_MEASUREMENT"
+      ],
+      "contract": "REMOTE.BMI"
+    },
+    {
+      "path": "nRF54L15/include/nrf_bme280.h",
+      "type": "nrf_bme280_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_BME280_OK",
+        "NRF_BME280_PENDING",
+        "NRF_BME280_ERR_ARGUMENT",
+        "NRF_BME280_ERR_BUS",
+        "NRF_BME280_ERR_CHIP_ID",
+        "NRF_BME280_ERR_NVM",
+        "NRF_BME280_ERR_CALIBRATION",
+        "NRF_BME280_ERR_CONFIG",
+        "NRF_BME280_ERR_NOT_INITIALIZED",
+        "NRF_BME280_ERR_MEASUREMENT"
+      ],
+      "contract": "REMOTE.BME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_remote_sensor_runtime.h",
+      "type": "nrf_remote_sensor_prepare_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_REMOTE_SENSOR_PREPARE_OK",
+        "NRF_REMOTE_SENSOR_PREPARE_SKIPPED",
+        "NRF_REMOTE_SENSOR_PREPARE_PARTIAL",
+        "NRF_REMOTE_SENSOR_PREPARE_ERR_ARGUMENT",
+        "NRF_REMOTE_SENSOR_PREPARE_ERR_NOT_READY",
+        "NRF_REMOTE_SENSOR_PREPARE_ERR_NO_DATA"
+      ],
+      "contract": "REMOTE.SOURCES"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_snapshot.h",
+      "type": "nrf_sensor_snapshot_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_SENSOR_SNAPSHOT_OK",
+        "NRF_SENSOR_SNAPSHOT_SKIPPED",
+        "NRF_SENSOR_SNAPSHOT_PARTIAL",
+        "NRF_SENSOR_SNAPSHOT_ERR_ARGUMENT",
+        "NRF_SENSOR_SNAPSHOT_ERR_NOT_READY",
+        "NRF_SENSOR_SNAPSHOT_ERR_NO_DATA"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_snapshot.h",
+      "type": "nrf_imu_sample_t",
+      "kind": "struct",
+      "members": [
+        "accel_mg",
+        "gyro_mdps",
+        "temperature_milli_c"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_snapshot.h",
+      "type": "nrf_env_sample_t",
+      "kind": "struct",
+      "members": [
+        "temperature_milli_c",
+        "pressure_pa",
+        "pressure_x100_pa",
+        "humidity_milli_percent"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_snapshot.h",
+      "type": "nrf_sensor_snapshot_t",
+      "kind": "struct",
+      "members": [
+        "sequence",
+        "valid_mask",
+        "fault_mask",
+        "imu",
+        "env"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_node_state.h",
+      "type": "nrf_node_role_t",
+      "kind": "enum",
+      "members": [
+        "NRF_NODE_ROLE_UNASSIGNED",
+        "NRF_NODE_ROLE_MAIN",
+        "NRF_NODE_ROLE_REMOTE"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_node_state.h",
+      "type": "nrf_node_lifecycle_t",
+      "kind": "enum",
+      "members": [
+        "NRF_NODE_LIFECYCLE_BOOTING",
+        "NRF_NODE_LIFECYCLE_READY",
+        "NRF_NODE_LIFECYCLE_UNAVAILABLE"
+      ],
+      "contract": "REMOTE.SNAPSHOT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_session.h",
+      "type": "nrf_sensor_session_activate_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_SENSOR_SESSION_ACTIVATE_NEW",
+        "NRF_SENSOR_SESSION_ACTIVATE_IDEMPOTENT",
+        "NRF_SENSOR_SESSION_ACTIVATE_CONFLICT",
+        "NRF_SENSOR_SESSION_ACTIVATE_INVALID"
+      ],
+      "contract": "REMOTE.SESSION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_sensor_session.h",
+      "type": "nrf_sensor_session_request_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_SENSOR_SESSION_REQUEST_ACCEPTED",
+        "NRF_SENSOR_SESSION_REQUEST_IDEMPOTENT",
+        "NRF_SENSOR_SESSION_REQUEST_BUSY",
+        "NRF_SENSOR_SESSION_REQUEST_NOT_REMOTE",
+        "NRF_SENSOR_SESSION_REQUEST_INVALID"
+      ],
+      "contract": "REMOTE.SESSION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_ema_filter.h",
+      "type": "nrf_ema_filter_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_EMA_FILTER_UPDATED",
+        "NRF_EMA_FILTER_INVALID_SAMPLE",
+        "NRF_EMA_FILTER_INVALID_TIME"
+      ],
+      "contract": "REMOTE.FILTERS"
+    },
+    {
+      "path": "nRF54L15/include/nrf_orientation.h",
+      "type": "nrf_orientation_reference_axis_t",
+      "kind": "enum",
+      "members": [
+        "NRF_ORIENTATION_AXIS_UNCONFIGURED",
+        "NRF_ORIENTATION_AXIS_POS_X",
+        "NRF_ORIENTATION_AXIS_NEG_X",
+        "NRF_ORIENTATION_AXIS_POS_Y",
+        "NRF_ORIENTATION_AXIS_NEG_Y",
+        "NRF_ORIENTATION_AXIS_POS_Z",
+        "NRF_ORIENTATION_AXIS_NEG_Z"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_orientation.h",
+      "type": "nrf_orientation_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_ORIENTATION_STATE_UNAVAILABLE",
+        "NRF_ORIENTATION_STATE_MOVING",
+        "NRF_ORIENTATION_STATE_ACCEPTED",
+        "NRF_ORIENTATION_STATE_OUTSIDE"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_orientation.h",
+      "type": "nrf_orientation_reason_t",
+      "kind": "enum",
+      "members": [
+        "NRF_ORIENTATION_REASON_NONE",
+        "NRF_ORIENTATION_REASON_UNCONFIGURED",
+        "NRF_ORIENTATION_REASON_SAMPLE_INVALID",
+        "NRF_ORIENTATION_REASON_GRAVITY_RANGE",
+        "NRF_ORIENTATION_REASON_MOTION"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_orientation.h",
+      "type": "nrf_orientation_blink_class_t",
+      "kind": "enum",
+      "members": [
+        "NRF_ORIENTATION_BLINK_NONE",
+        "NRF_ORIENTATION_BLINK_SLOW",
+        "NRF_ORIENTATION_BLINK_MEDIUM",
+        "NRF_ORIENTATION_BLINK_FAST"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_orientation.h",
+      "type": "nrf_orientation_output_t",
+      "kind": "struct",
+      "members": [
+        "sample_valid",
+        "state",
+        "reason",
+        "blink_class",
+        "tilt_sin2_ppm",
+        "gravity_sq_mg2",
+        "gyro_peak_mdps",
+        "filtered_accel_mg"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_verticality_state.h",
+      "type": "nrf_verticality_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_VERTICALITY_ACCEPTED",
+        "NRF_VERTICALITY_STABILIZING",
+        "NRF_VERTICALITY_TILTED",
+        "NRF_VERTICALITY_FAULT"
+      ],
+      "contract": "REMOTE.ORIENTATION"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_reference_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED",
+        "NRF_UPSTREAM_REFERENCE_VALID",
+        "NRF_UPSTREAM_REFERENCE_REJECTED_MOVING",
+        "NRF_UPSTREAM_REFERENCE_SENSOR_INVALID"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_height_reference_action_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE",
+        "NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR",
+        "NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_imu_calibration_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_IMU_CALIBRATION_NOT_CALIBRATED",
+        "NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED",
+        "NRF_UPSTREAM_IMU_CALIBRATION_REJECTED_MOVING",
+        "NRF_UPSTREAM_IMU_CALIBRATION_REJECTED_GRAVITY",
+        "NRF_UPSTREAM_IMU_CALIBRATION_SENSOR_INVALID"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_imu_calibrate_action_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE",
+        "NRF_UPSTREAM_IMU_CALIBRATE_CLEAR"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_message_type_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_MESSAGE_ASSIGN",
+        "NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH",
+        "NRF_UPSTREAM_MESSAGE_HEIGHT_REFERENCE",
+        "NRF_UPSTREAM_MESSAGE_IMU_CALIBRATE",
+        "NRF_UPSTREAM_MESSAGE_READ_WINDOW",
+        "NRF_UPSTREAM_MESSAGE_SENSOR_SCAN",
+        "NRF_UPSTREAM_MESSAGE_IMU_REFRESH",
+        "NRF_UPSTREAM_MESSAGE_STATUS"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_role_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_ROLE_UNASSIGNED",
+        "NRF_UPSTREAM_ROLE_MAIN",
+        "NRF_UPSTREAM_ROLE_REMOTE"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_lifecycle_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_LIFECYCLE_BOOTING",
+        "NRF_UPSTREAM_LIFECYCLE_READY",
+        "NRF_UPSTREAM_LIFECYCLE_UNAVAILABLE"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_RESULT_OK",
+        "NRF_UPSTREAM_RESULT_PENDING",
+        "NRF_UPSTREAM_RESULT_INVALID_FRAME",
+        "NRF_UPSTREAM_RESULT_BAD_CRC",
+        "NRF_UPSTREAM_RESULT_UNSUPPORTED_VERSION",
+        "NRF_UPSTREAM_RESULT_UNSUPPORTED_TYPE",
+        "NRF_UPSTREAM_RESULT_REQUEST_ID_INVALID",
+        "NRF_UPSTREAM_RESULT_HW_ID_MISMATCH",
+        "NRF_UPSTREAM_RESULT_ROLE_INVALID",
+        "NRF_UPSTREAM_RESULT_NODE_ID_INVALID",
+        "NRF_UPSTREAM_RESULT_CHANNEL_INVALID",
+        "NRF_UPSTREAM_RESULT_ROLE_CONFLICT",
+        "NRF_UPSTREAM_RESULT_REQUEST_CONFLICT",
+        "NRF_UPSTREAM_RESULT_BUSY",
+        "NRF_UPSTREAM_RESULT_READDRESS_FAILED",
+        "NRF_UPSTREAM_RESULT_INTERNAL_ERROR"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_sensor_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_UPSTREAM_SENSOR_RESULT_OK",
+        "NRF_UPSTREAM_SENSOR_RESULT_PENDING",
+        "NRF_UPSTREAM_SENSOR_RESULT_PARTIAL",
+        "NRF_UPSTREAM_SENSOR_RESULT_NOT_READY",
+        "NRF_UPSTREAM_SENSOR_RESULT_NOT_REMOTE",
+        "NRF_UPSTREAM_SENSOR_RESULT_NO_DATA",
+        "NRF_UPSTREAM_SENSOR_RESULT_BUSY",
+        "NRF_UPSTREAM_SENSOR_RESULT_INTERNAL_ERROR"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_assign_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "hardware_id_length",
+        "hardware_id",
+        "role",
+        "node_id",
+        "mux_channel"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_status_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "hardware_id_length",
+        "hardware_id",
+        "role",
+        "node_id",
+        "mux_channel",
+        "target_address",
+        "lifecycle",
+        "result",
+        "flags"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_sensor_refresh_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "imu_only"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_height_reference_t",
+      "kind": "struct",
+      "members": [
+        "action",
+        "request_id",
+        "generation"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_imu_calibrate_t",
+      "kind": "struct",
+      "members": [
+        "action",
+        "request_id",
+        "generation"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "nRF54L15/include/nrf_upstream_protocol.h",
+      "type": "nrf_upstream_sensor_snapshot_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "sequence",
+        "valid_mask",
+        "fault_mask",
+        "sample_complete_uptime_ms",
+        "result",
+        "flags",
+        "accel_mg",
+        "gyro_mdps",
+        "imu_temperature_milli_c",
+        "env_temperature_milli_c",
+        "pressure_pa",
+        "humidity_milli_percent",
+        "altitude_mm",
+        "orientation_state",
+        "orientation_blink_class",
+        "orientation_tilt_sin2_ppm",
+        "relative_z_mm",
+        "reference_state",
+        "reference_generation",
+        "gyro_bias_mdps",
+        "gravity_ref_mg",
+        "imu_cal_state",
+        "imu_cal_generation"
+      ],
+      "contract": "REMOTE.FRAME"
+    },
+    {
+      "path": "components/nrf_topology_service/include/nrf_sensor_cache.h",
+      "type": "nrf_sensor_cache_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_SENSOR_CACHE_EMPTY",
+        "NRF_SENSOR_CACHE_PENDING",
+        "NRF_SENSOR_CACHE_OK",
+        "NRF_SENSOR_CACHE_PARTIAL",
+        "NRF_SENSOR_CACHE_NO_DATA",
+        "NRF_SENSOR_CACHE_SENSOR_BUSY",
+        "NRF_SENSOR_CACHE_SENSOR_ERROR",
+        "NRF_SENSOR_CACHE_TIMEOUT",
+        "NRF_SENSOR_CACHE_PROTOCOL_ERROR",
+        "NRF_SENSOR_CACHE_TRANSPORT_ERROR",
+        "NRF_SENSOR_CACHE_IDENTITY_STALE",
+        "NRF_SENSOR_CACHE_TOPOLOGY_STALE",
+        "NRF_SENSOR_CACHE_MUX_FAULT",
+        "NRF_SENSOR_CACHE_ABORTED"
+      ],
+      "contract": "REMOTE.TRANSPORT"
+    },
+    {
+      "path": "components/nrf_topology_service/include/nrf_link_readiness_policy.h",
+      "type": "nrf_link_readiness_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_LINK_WAITING",
+        "NRF_LINK_READY",
+        "NRF_LINK_DEGRADED"
+      ],
+      "contract": "REMOTE.TRANSPORT"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_OK",
+        "NRF_CS_STEP_READY",
+        "NRF_CS_CYCLE_COMPLETE",
+        "NRF_CS_ERR_ARGUMENT",
+        "NRF_CS_ERR_BUSY",
+        "NRF_CS_ERR_STALE",
+        "NRF_CS_ERR_NOT_FOUND"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_pair_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_PAIR_UNKNOWN",
+        "NRF_CS_PAIR_PENDING",
+        "NRF_CS_PAIR_VALID",
+        "NRF_CS_PAIR_MISSING",
+        "NRF_CS_PAIR_RETRY_EXHAUSTED",
+        "NRF_CS_PAIR_CABLE_EXCEEDED",
+        "NRF_CS_PAIR_DIRECTIONS_DISAGREE"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_failure_reason_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_FAILURE_NONE",
+        "NRF_CS_FAILURE_TIMEOUT",
+        "NRF_CS_FAILURE_TRANSPORT",
+        "NRF_CS_FAILURE_OUTLIER",
+        "NRF_CS_FAILURE_DISCONNECTED"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_outcome_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_OUTCOME_SUCCESS",
+        "NRF_CS_OUTCOME_TIMEOUT",
+        "NRF_CS_OUTCOME_TRANSPORT_ERROR",
+        "NRF_CS_OUTCOME_OUTLIER"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_scheduler_quality_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_QUALITY_NONE",
+        "NRF_CS_QUALITY_HAD_RETRY",
+        "NRF_CS_QUALITY_LOW_CONFIDENCE",
+        "NRF_CS_QUALITY_OUTLIER",
+        "NRF_CS_QUALITY_TIMEOUT",
+        "NRF_CS_QUALITY_TRANSPORT_ERROR",
+        "NRF_CS_QUALITY_PARTIAL",
+        "NRF_CS_QUALITY_MANUAL",
+        "NRF_CS_QUALITY_DEGRADED"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_measurement_t",
+      "kind": "struct",
+      "members": [
+        "outcome",
+        "distance_mm",
+        "confidence",
+        "provider_quality_flags"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_scheduler.h",
+      "type": "nrf_cs_pair_result_t",
+      "kind": "struct",
+      "members": [
+        "node_a",
+        "node_b",
+        "state",
+        "last_failure",
+        "distance_mm",
+        "confidence",
+        "provider_quality_flags",
+        "scheduler_quality_flags",
+        "attempts",
+        "valid_samples",
+        "spread_mm",
+        "rejected_samples",
+        "single_direction",
+        "direction_disagreement_mm",
+        "automatic_distance_mm",
+        "diag_distance_mm",
+        "diag_samples",
+        "diag_accepted"
+      ],
+      "contract": "CS.SCHEDULER"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_control_protocol.h",
+      "type": "nrf_cs_control_state_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_CONTROL_STATE_IDLE",
+        "NRF_CS_CONTROL_STATE_RUNNING",
+        "NRF_CS_CONTROL_STATE_COMPLETE",
+        "NRF_CS_CONTROL_STATE_FAILED"
+      ],
+      "contract": "CS.CONTROL"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_control_protocol.h",
+      "type": "nrf_cs_control_command_result_t",
+      "kind": "enum",
+      "members": [
+        "NRF_CS_CONTROL_RESULT_OK",
+        "NRF_CS_CONTROL_RESULT_PENDING",
+        "NRF_CS_CONTROL_RESULT_BUSY",
+        "NRF_CS_CONTROL_RESULT_STALE",
+        "NRF_CS_CONTROL_RESULT_INVALID",
+        "NRF_CS_CONTROL_RESULT_INTERNAL_ERROR"
+      ],
+      "contract": "CS.CONTROL"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_control_protocol.h",
+      "type": "nrf_cs_control_request_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "step"
+      ],
+      "contract": "CS.CONTROL"
+    },
+    {
+      "path": "nRF54L15/include/nrf_cs_control_protocol.h",
+      "type": "nrf_cs_control_result_t",
+      "kind": "struct",
+      "members": [
+        "request_id",
+        "step",
+        "state",
+        "command_result",
+        "measurement"
+      ],
+      "contract": "CS.CONTROL"
+    },
+    {
+      "path": "components/keypad/include/keypad.h",
+      "type": "keypad_key_t",
+      "kind": "enum",
+      "members": [
+        "KEYPAD_KEY_NONE",
+        "KEYPAD_KEY_LEFT",
+        "KEYPAD_KEY_UP",
+        "KEYPAD_KEY_DOWN",
+        "KEYPAD_KEY_RIGHT",
+        "KEYPAD_KEY_OK"
+      ],
+      "contract": "INPUT.KEYPAD"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "pod_state_t",
+      "kind": "enum",
+      "members": [
+        "POD_STATE_DISCONNECTED",
+        "POD_STATE_READY",
+        "POD_STATE_WARNING",
+        "POD_STATE_ERROR"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_power_source_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_POWER_SOURCE_UNKNOWN",
+        "DEVICE_POWER_SOURCE_BATTERY",
+        "DEVICE_POWER_SOURCE_USB"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_power_overcurrent_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_POWER_OVERCURRENT_NONE",
+        "DEVICE_POWER_OVERCURRENT_WARNING",
+        "DEVICE_POWER_OVERCURRENT_CRITICAL"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_power_state_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_POWER_STATE_UNKNOWN",
+        "DEVICE_POWER_STATE_USB_ONLY_NO_BATTERY",
+        "DEVICE_POWER_STATE_USB_CHARGING",
+        "DEVICE_POWER_STATE_USB_BATTERY_READY",
+        "DEVICE_POWER_STATE_BATTERY",
+        "DEVICE_POWER_STATE_BATTERY_LOW",
+        "DEVICE_POWER_STATE_BATTERY_CRITICAL"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_low_battery_phase_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_LOW_BATTERY_NORMAL",
+        "DEVICE_LOW_BATTERY_WARNING",
+        "DEVICE_LOW_BATTERY_GRACE",
+        "DEVICE_LOW_BATTERY_SHUTDOWN"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_battery_soc_quality_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_BATTERY_SOC_INVALID",
+        "DEVICE_BATTERY_SOC_VOLTAGE_ONLY",
+        "DEVICE_BATTERY_SOC_COULOMB_TRACKED",
+        "DEVICE_BATTERY_SOC_FULL_ANCHORED"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_power_channel_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "voltage_v",
+        "current_a",
+        "power_w",
+        "overcurrent",
+        "overcurrent_latched"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_power_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "voltage_v",
+        "current_a",
+        "power_w",
+        "source",
+        "state",
+        "battery_full",
+        "low_battery",
+        "shutdown_in_s",
+        "battery_soc_quality",
+        "battery_present",
+        "battery_percent_valid",
+        "battery_voltage_v",
+        "battery_current_a",
+        "battery_percent_estimate",
+        "usb_present",
+        "charging",
+        "channels"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_environment_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "temperature_c",
+        "humidity_percent",
+        "pressure_pa"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_barometer_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "pressure_pa",
+        "relative_altitude_cm",
+        "reference_pressure_pa"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_height_reference_state_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_HEIGHT_REFERENCE_NOT_ESTABLISHED",
+        "DEVICE_HEIGHT_REFERENCE_VALID",
+        "DEVICE_HEIGHT_REFERENCE_REJECTED_MOVING",
+        "DEVICE_HEIGHT_REFERENCE_SENSOR_INVALID"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_height_reference_status_t",
+      "kind": "struct",
+      "members": [
+        "state",
+        "generation",
+        "relative_z_mm"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_main_height_reference_state_t",
+      "kind": "enum",
+      "members": [
+        "DEVICE_MAIN_HEIGHT_REFERENCE_NOT_ESTABLISHED",
+        "DEVICE_MAIN_HEIGHT_REFERENCE_VALID",
+        "DEVICE_MAIN_HEIGHT_REFERENCE_REJECTED_UNSTABLE",
+        "DEVICE_MAIN_HEIGHT_REFERENCE_SENSOR_INVALID"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_main_height_reference_status_t",
+      "kind": "struct",
+      "members": [
+        "state",
+        "generation",
+        "relative_z_mm"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_main_status_t",
+      "kind": "struct",
+      "members": [
+        "bmp280_present",
+        "bmp280_valid",
+        "pressure_pa",
+        "temperature_mc",
+        "barometer_sample_ms",
+        "barometer_filtered_altitude_mm",
+        "height_reference"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_imu_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "roll_deg",
+        "pitch_deg",
+        "yaw_relative_deg",
+        "gyro_valid",
+        "gyro_rate_dps"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_geophone_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "instant_uv",
+        "rms_uv",
+        "peak_uv",
+        "noise_rms_uv",
+        "snr_db"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_pod_environment_status_t",
+      "kind": "struct",
+      "members": [
+        "valid",
+        "temperature_valid",
+        "humidity_valid",
+        "temperature_c",
+        "humidity_percent"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status/include/device_status.h",
+      "type": "device_sensor_health_t",
+      "kind": "struct",
+      "members": [
+        "current",
+        "imu_valid",
+        "barometer_valid",
+        "imu_fault",
+        "barometer_fault",
+        "imu_calibrated"
+      ],
+      "contract": "SYSTEM.AGGREGATE"
+    },
+    {
+      "path": "components/device_status_pod_bridge/include/app_pod_status_sensor_values_policy.h",
+      "type": "app_pod_status_sensor_values_t",
+      "kind": "struct",
+      "members": [
+        "temperature_valid",
+        "temperature_c",
+        "humidity_valid",
+        "humidity_percent",
+        "gyro_valid",
+        "gyro_rate_dps"
+      ],
+      "contract": "SYSTEM.MEASURED"
+    }
+  ]
+}

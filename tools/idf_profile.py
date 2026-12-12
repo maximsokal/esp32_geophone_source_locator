@@ -294,25 +294,40 @@ def write_build_evidence(
     return evidence_path
 
 
-def _split_artifact_identity(build_dir: Path, firmware: Path) -> dict[str, str]:
+def _split_artifact_identity(build_dir: Path, firmware: Path) -> dict[str, str | dict[str, str]]:
     config = build_dir / "sdkconfig"
     values = parse_config_fragments((config,))
     if any(values.get(key) != value for key, value in PB2_SPLIT_SETTINGS.items()):
         raise ValueError("compiled configuration does not match the PB2 split harness")
     if values.get("CONFIG_PB2_DEBUG_BRIDGE", False):
         raise ValueError("the split image must use the PB2 USB profile")
-    flash = json.loads((build_dir / "flasher_args.json").read_text(encoding="utf-8"))
+    flash_json_bytes = (build_dir / "flasher_args.json").read_bytes()
+    flash = json.loads(flash_json_bytes)
+    expected_files = flash.get("flash_files", {})
     offset = flash.get("app", {}).get("offset")
     relative_app = flash.get("app", {}).get("file")
-    if relative_app != firmware.name or flash.get("flash_files", {}).get(offset) != relative_app:
+    if relative_app != firmware.name or expected_files.get(offset) != relative_app:
         raise ValueError("flash configuration does not reference the verified application")
-    app_entry = (build_dir / "flash_args").read_text(encoding="utf-8").splitlines()
-    if [line.split() for line in app_entry[1:] if line.split() and line.split()[0] == offset] != [[offset, relative_app]]:
-        raise ValueError("flash arguments do not reference the verified application")
+    flash_args_bytes = (build_dir / "flash_args").read_bytes()
+    entries = [line.split() for line in flash_args_bytes.decode("utf-8").splitlines()[1:] if line.strip()]
+    if any(len(entry) != 2 for entry in entries):
+        raise ValueError("flash arguments must provide one file per offset")
+    flash_files = dict(entries)
+    if len(flash_files) != len(entries) or flash_files != expected_files:
+        raise ValueError("flash arguments do not reference the verified write set")
+    payloads = {}
+    for offset, relative in flash_files.items():
+        path = (build_dir / relative).resolve()
+        if not path.is_relative_to(build_dir) or not path.is_file():
+            raise ValueError(f"invalid flash payload at {offset}: {relative}")
+        payloads[offset] = hashlib.sha256(path.read_bytes()).hexdigest()
     return {
         "hardware_revision": "pb2-split",
         "elf_sha256": hashlib.sha256(firmware.with_suffix(".elf").read_bytes()).hexdigest(),
         "sdkconfig_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
+        "flash_args_sha256": hashlib.sha256(flash_args_bytes).hexdigest(),
+        "flasher_args_sha256": hashlib.sha256(flash_json_bytes).hexdigest(),
+        "flash_payloads_sha256": payloads,
     }
 
 

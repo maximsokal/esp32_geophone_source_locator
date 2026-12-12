@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -897,7 +898,10 @@ def build_emulator_argv(
         "--timeout",
         f"{timeout}s",
     ]
-    if scenario == "S9":
+    if scenario in ("S1", "S10"):
+        # These offline cases need no host port forwarding. Avoid auto-selecting TAP.
+        argv.extend(("--net", "user"))
+    elif scenario == "S9":
         argv.append("--no-panic-intercept")
     elif scenario == "S2":
         argv.extend(("--control-tcp", "127.0.0.1:5556"))
@@ -1336,6 +1340,23 @@ def _json_marker(output: str, prefix: str) -> dict[str, Any] | None:
     return None
 
 
+_GUEST_UART = re.compile(rb"(?m)^(?:ESP-ROM:|rst:0x|[IWE] \(\d+\) boot:)")
+
+
+def _observe_guest_boot(
+    path: Path, started: float, stopped: threading.Event, timestamps: list[float]
+) -> None:
+    while not stopped.is_set():
+        try:
+            with path.open("rb") as log:
+                if _GUEST_UART.search(log.read(16384)):
+                    timestamps.append(round(time.monotonic() - started, 3))
+                    return
+        except OSError:
+            pass
+        stopped.wait(0.1)
+
+
 def _run_scenario(
     scenario: str,
     *,
@@ -1363,7 +1384,16 @@ def _run_scenario(
     )
     duration_path = out_dir / f"{scenario.lower()}.duration"
     duration_path.write_text("", encoding="utf-8")
+    log_path.write_text("", encoding="utf-8")
     started = time.monotonic()
+    stopped = threading.Event()
+    timestamps: list[float] = []
+    boot_observer = None
+    if scenario in ("S1", "S10"):
+        boot_observer = threading.Thread(
+            target=_observe_guest_boot, args=(log_path, started, stopped, timestamps), daemon=True
+        )
+        boot_observer.start()
     try:
         result = subprocess.run(
             build_wsl_argv(to_wsl_path(script_path.resolve())),
@@ -1388,9 +1418,26 @@ def _run_scenario(
             extra["control"] = _json_marker(result.stdout, "CONTROL_RESULTS=")
         elif scenario == "S4":
             extra["http"] = _json_marker(result.stdout, "HTTP_RESULTS=")
-    except (OSError, subprocess.TimeoutExpired) as error:
-        elapsed = time.monotonic() - started
-        extra = {"host_wall_seconds": round(elapsed, 3), "run_error": str(error)}
+    except subprocess.TimeoutExpired as error:
+        extra = {
+            "host_wall_seconds": round(time.monotonic() - started, 3),
+            "run_error": str(error),
+            "runner_stage": "windows-wsl-timeout",
+        }
+        for key, output in (("wsl_stdout", error.stdout), ("wsl_stderr", error.stderr)):
+            if output:
+                decoded = output.decode("utf-8", errors="replace") if isinstance(output, bytes) else output
+                extra[key] = decoded[-4000:]
+    except OSError as error:
+        extra = {
+            "host_wall_seconds": round(time.monotonic() - started, 3),
+            "run_error": str(error),
+            "runner_stage": "wsl-launch-error",
+        }
+    finally:
+        stopped.set()
+        if boot_observer is not None:
+            boot_observer.join()
     try:
         duration_text = duration_path.read_text(encoding="utf-8").strip()
         duration_match = re.search(r"EMU_DURATION_SECONDS=([0-9]+(?:\.[0-9]+)?)", duration_text)
@@ -1404,6 +1451,14 @@ def _run_scenario(
         log_text = log_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         log_text = ""
+    if scenario in ("S1", "S10"):
+        backend = re.search(r"Network backend: ([^\r\n]+)", log_text)
+        extra["network_backend"] = backend[1] if backend else None
+        extra["first_guest_uart_wall_seconds"] = timestamps[0] if timestamps else None
+        if extra.get("wsl_returncode") in (124, 137):
+            extra["runner_stage"] = "wsl-inner-timeout"
+        if not _GUEST_UART.search(log_text.encode("utf-8")):
+            extra.setdefault("run_error", "No guest UART output after launching ESP-EMU")
     return log_text, extra
 
 
@@ -1674,6 +1729,10 @@ def main(argv: list[str] | None = None) -> int:
             "extra": report_extra,
         }
         print(f"{scenario}: {'PASS' if ok else 'FAIL'}")
+        if not ok and scenario in ("S1", "S10"):
+            print(f"  - UART log: {log_path}")
+            if extra.get("runner_stage"):
+                print(f"  - runner stage: {extra['runner_stage']}")
         for reason in reasons:
             print(f"  - {reason}")
 

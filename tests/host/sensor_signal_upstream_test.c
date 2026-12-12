@@ -69,9 +69,21 @@ static void test_all_state_and_command_bytes(void)
             .request_id = UINT32_MAX, .generation = UINT16_MAX};
         const nrf_upstream_imu_calibrate_t imu = {.action = (uint8_t)byte,
             .request_id = UINT32_MAX, .generation = UINT16_MAX};
-        const int expected = byte == 1U || byte == 2U ? NRF_UPSTREAM_RESULT_OK : NRF_UPSTREAM_RESULT_INVALID_FRAME;
-        assert(nrf_upstream_protocol_encode_height_reference(&height, frame) == expected);
-        assert(nrf_upstream_protocol_encode_imu_calibrate(&imu, frame) == expected);
+        const bool valid_height = byte == NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE ||
+            byte == NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR || byte == NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL;
+        const bool valid_imu = byte == NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE ||
+            byte == NRF_UPSTREAM_IMU_CALIBRATE_CLEAR;
+        assert(nrf_upstream_protocol_encode_height_reference(&height, frame) ==
+            (valid_height ? NRF_UPSTREAM_RESULT_OK : NRF_UPSTREAM_RESULT_INVALID_FRAME));
+        if (valid_height) {
+            nrf_upstream_height_reference_t decoded;
+            assert(nrf_upstream_protocol_decode_height_reference(frame,
+                NRF_UPSTREAM_PROTOCOL_HEIGHT_REFERENCE_LENGTH, &decoded) == NRF_UPSTREAM_RESULT_OK);
+            assert(decoded.action == height.action && decoded.request_id == height.request_id &&
+                decoded.generation == height.generation);
+        }
+        assert(nrf_upstream_protocol_encode_imu_calibrate(&imu, frame) ==
+            (valid_imu ? NRF_UPSTREAM_RESULT_OK : NRF_UPSTREAM_RESULT_INVALID_FRAME));
     }
     puts("SIGNAL_CASE UPSTREAM.STATES_COMMANDS PASS bytes=256 fields=12");
 }

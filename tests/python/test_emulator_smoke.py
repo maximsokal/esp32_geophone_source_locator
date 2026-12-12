@@ -7,6 +7,7 @@ import importlib.util
 import json
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -289,6 +290,33 @@ def test_all_scenario_scripts_use_lf_line_endings():
         assert script.endswith("\n")
         if scenario in ("S2", "S4"):
             assert " &\nEP=$!\n" in script
+
+
+@pytest.mark.parametrize("scenario", ["S1", "S10"])
+def test_offline_boot_and_recording_use_explicit_user_network(scenario):
+    argv, _, _ = smoke.build_emulator_argv(scenario, smoke.DEFAULT_EMU, "image.bin", "app.elf")
+    assert argv[argv.index("--net") + 1] == "user"
+    assert "--skip-rom" not in argv and "--skip-bootloader" not in argv
+
+
+@pytest.mark.parametrize("output", ["WSL partial output", b"WSL partial output"])
+def test_outer_timeout_preserves_partial_runner_output(tmp_path, monkeypatch, output):
+    monkeypatch.setattr(smoke, "to_wsl_path", lambda path: str(path))
+
+    def timeout(*args, **kwargs):
+        (tmp_path / "s1.log").write_text("[INFO] Starting emulation\n", encoding="utf-8")
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=output, stderr=output)
+
+    monkeypatch.setattr(smoke.subprocess, "run", timeout)
+    log, evidence = smoke._run_scenario(
+        "S1", emu=smoke.DEFAULT_EMU, image=tmp_path / "image.bin",
+        elf=tmp_path / "app.elf", out_dir=tmp_path,
+    )
+    assert "Starting emulation" in log
+    assert evidence["runner_stage"] == "windows-wsl-timeout"
+    assert evidence["wsl_stdout"] == evidence["wsl_stderr"] == "WSL partial output"
+    assert evidence["first_guest_uart_wall_seconds"] is None
+    assert not smoke.evaluate_s1(log, evidence)[0]
 
 
 def test_scenario_argv_includes_measured_flags():

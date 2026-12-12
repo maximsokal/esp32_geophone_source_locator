@@ -38,9 +38,10 @@ esp_err_t i2c_new_master_bus(
 
 esp_err_t i2c_del_master_bus(i2c_master_bus_handle_t bus)
 {
-    assert(bus == &g_fake_lines);
-    ++g_fake_lines.controller_delete_calls;
-    return g_fake_lines.controller_delete_result;
+    assert(bus == &g_fake_lines || bus == &g_fake_local_lines);
+    fake_lines_t *lines = bus;
+    ++lines->controller_delete_calls;
+    return lines->controller_delete_result;
 }
 
 void fake_lines_reset(void)
@@ -127,7 +128,10 @@ void sensor_bus_lines_read(bool *sda_high, bool *scl_high)
 }
 
 esp_err_t sensor_bus_lines_enable_tca_reset(void) { return ESP_OK; }
-esp_err_t sensor_bus_lines_pulse_tca_reset(void) { return ESP_OK; }
+esp_err_t sensor_bus_lines_pulse_tca_reset(void)
+{
+    return g_fake_lines.tca_reset == NULL ? ESP_OK : g_fake_lines.tca_reset();
+}
 
 esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus)
 {
@@ -136,8 +140,12 @@ esp_err_t sensor_bus_lines_controller_reset(i2c_bus_handle_t bus)
         ++g_fake_local_lines.controller_reset_calls;
         return g_fake_local_lines.controller_reset_fails ? ESP_FAIL : ESP_OK;
     }
-    assert(!g_fake_lines.scl_held);
     ++g_fake_lines.controller_reset_calls;
+    if (g_fake_lines.scl_held) {
+        /* Only the TCA fault fixture models a recovery attempt while held. */
+        assert(g_fake_lines.tca_reset != NULL);
+        return ESP_ERR_TIMEOUT;
+    }
     if (g_fake_lines.controller_reset_fails) {
         return ESP_FAIL;
     }

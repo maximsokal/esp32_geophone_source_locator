@@ -149,7 +149,9 @@ def test_recorder_heartbeat_is_post_operation_and_progress_is_snapshot_based():
 
 def test_stop_is_async_and_wait_helper_has_a_bounded_incomplete_result():
     source = RECORDER.read_text(encoding="utf-8")
-    stop = _function_body(source, "esp_err_t seismic_recorder_stop")
+    stop = _function_body(source, "static esp_err_t stop_recording(")
+    stop_entry = _function_body(source, "esp_err_t seismic_recorder_stop(void)")
+    session_entry = _function_body(source, "esp_err_t seismic_recorder_stop_session(")
     wait = _function_body(source, "esp_err_t seismic_recorder_wait_for_stop")
     task = _function_body(source, "static void seismic_recorder_task")
     step = _function_body(source, "static void seismic_recorder_stop_step")
@@ -157,8 +159,11 @@ def test_stop_is_async_and_wait_helper_has_a_bounded_incomplete_result():
 
     limits = STOP_LIMITS.read_text(encoding="utf-8")
     assert _define_int(limits, "APP_STOP_TIMEOUT_RECORDING_MS", "U") > 0
+    assert "return stop_recording(NULL, NULL);" in stop_entry
+    assert "return stop_recording(object_id, session_id);" in session_entry
     assert "xEventGroupWaitBits(" not in stop
     assert "STOP_REQUEST" in stop
+    assert stop.index("recorder_matches_session_locked(") < stop.index("s_stop_requested = true;")
     assert "portMAX_DELAY" not in wait
     assert "pdMS_TO_TICKS(APP_STOP_TIMEOUT_RECORDING_MS)" in wait
     assert "if ((stopped_bits & SEISMIC_RECORDER_EVENT_STOPPED) == 0U)" in wait

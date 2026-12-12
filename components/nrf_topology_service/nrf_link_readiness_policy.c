@@ -1,6 +1,7 @@
 #include "nrf_link_readiness_policy.h"
 
 #include <limits.h>
+#include <stddef.h>
 
 static void schedule_retry(nrf_link_readiness_t *link, uint64_t now_ms)
 {

@@ -105,15 +105,23 @@ int main(void)
         uint8_t firmware_frame[NRF_LOG_PROTOCOL_FIRMWARE_LENGTH];
         size_t firmware_length = 0U;
         nrf_log_firmware_info_t firmware = {0};
-        assert(nrf_log_runtime_zephyr_build_firmware(123U, firmware_frame,
+        const uint32_t legacy_id = 124U;
+        const uint32_t capability_id = legacy_id | NRF_LOG_FIRMWARE_CAPABILITY_REQUEST;
+        assert(nrf_log_runtime_zephyr_build_firmware(legacy_id, firmware_frame,
             sizeof(firmware_frame), &firmware_length) == NRF_LOG_ERROR_OK);
         assert(nrf_log_protocol_decode_firmware(firmware_frame, firmware_length,
             &firmware) == NRF_LOG_ERROR_OK);
-        assert(firmware.request_id == 123U && firmware.boot_id == status.boot_id);
+        assert(firmware.request_id == legacy_id && firmware.boot_id == status.boot_id);
         assert(firmware.flags == NRF_LOG_FIRMWARE_FLAG_DIRTY);
         assert(firmware.git_commit[0] == 0x00U && firmware.git_commit[1] == 0x11U);
         assert(firmware.git_commit[19] == 0x67U);
-        assert(nrf_log_runtime_zephyr_build_firmware(124U, firmware_frame,
+        assert(nrf_log_runtime_zephyr_build_firmware(capability_id, firmware_frame,
+            sizeof(firmware_frame), &firmware_length) == NRF_LOG_ERROR_OK);
+        assert(nrf_log_protocol_decode_firmware(firmware_frame, firmware_length,
+            &firmware) == NRF_LOG_ERROR_OK);
+        assert(firmware.request_id == capability_id && firmware.boot_id == status.boot_id);
+        assert(firmware.flags == (NRF_LOG_FIRMWARE_FLAG_DIRTY | NRF_LOG_FIRMWARE_FLAG_IMU_REFRESH));
+        assert(nrf_log_runtime_zephyr_build_firmware(legacy_id, firmware_frame,
             sizeof(firmware_frame) - 1U, &firmware_length) == NRF_LOG_ERROR_BAD_LENGTH);
     }
 
