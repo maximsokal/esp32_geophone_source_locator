@@ -10,7 +10,7 @@ Independent C++17 / CMake / Ninja / CTest subproject for **BeagleBoard PocketBea
 ## PocketBeagle 2 A1 First-Boot Bring-up Sequence (Physical Hardware Only)
 > **Note:** Successful offline `fdtoverlay` verification does **not** prove Linux kernel driver binding on the physical board.
 
-1. **Doctor (`PB2: Doctor`):**
+1. **Doctor (`PocketBeagle 2: Doctor`):**
    - Run `.\PocketBeagle2\scripts\pb2.ps1 -Action doctor` over USB/SSH (`192.168.7.2`, user `debian`).
    - Verify `AM6254A` / `4x` Cortex-A53, `remoteproc` (`30078000.pru`), `dtc`, `clpru`, and `/sys/kernel/debug/clk/pruss_*`.
 2. **Kernel UIO Configuration (`CONFIG_UIO`, `CONFIG_UIO_PDRV_GENIRQ`, `of_id`):**
@@ -66,11 +66,29 @@ disconnect. The ESP32 repeats HELLO while waiting for the PB2 protocol peer.
 
 ### PocketBeagle microSD storage profile
 
-`./PocketBeagle2/scripts/pb2.ps1 -Action deploy-storage -EspTty /dev/serial/by-id/<esp32-device>`
-installs and enables `pb2-storage.service`. It uses `/var/lib/geolocator` on
-the Linux microSD and serves files with PRU1 unavailable. Deployment installs
-the matching AD7606 PRU firmware (ABI v4) and configures its boot startup. The service
-uses `PB2_RATE` in `/etc/default/pb2-storage` as its default recording rate.
+Run **PocketBeagle 2: Flash production** in VS Code, or run
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File PocketBeagle2/scripts/pb2.ps1 -Action deploy-storage`.
+The task updates an existing `pb2-storage.service` installation. It uses SSH as
+`debian@192.168.7.2` by default and honors `PB2_USER` and `PB2_HOST`.
+The configured SSH account needs working noninteractive SSH and sudo.
+
+When the task reports `MAINTENANCE_PENDING`, finish any recording and shut down
+the instrument normally. Confirm `PB2_SHUTDOWN SAFE` on the existing monitor.
+Power on from the normal instrument supply and rerun the same task. Use the
+approved data link and avoid USB backfeed. The worker stays blocked across the
+power cycle while the task checks the saved recording state, installs and
+verifies the pair, and starts the service. An interrupted installation can be
+recovered by rerunning the same task. If the task reports a verified rollback,
+the previous pair is restored and the maintenance guard stays in place.
+
+The task uses the saved `PB2_ESP_TTY` and leaves `/etc/default/pb2-storage`,
+including `PB2_RATE`, intact. If the ESP32 is unplugged or no protocol HELLO is
+seen, the task reports the installed state separately. Reconnect the data link
+and use **PocketBeagle 2: Monitor logs** to see `ESP32 USB peer connected`.
+Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and
+`/var/lib/pb2-production-update/update.log` on the board.
+Use **PocketBeagle 2: Flash SD Image** only for initial installation or recovery.
+That task destroys the contents of the selected disk.
 Its fixed ADC profile is ±5 V with oversampling disabled (OS×1). The module
 wiring grounds RANGE and OS2–OS0. A remote START accepts these settings
 explicitly or uses them when its range and oversampling fields are zero.

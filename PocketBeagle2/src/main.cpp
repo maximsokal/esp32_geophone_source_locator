@@ -4,11 +4,13 @@
 #include "pb2/runtime/pipeline.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -20,7 +22,7 @@ void handle_signal(int /*sig*/) {
 }
 
 void print_usage() {
-    std::cout << "Usage: pb2_node [--mode mock|diagnostics|pru-diag|acquire|record|playback|uart-endpoint|service]\n"
+    std::cout << "Usage: pb2_node [--mode mock|diagnostics|pru-diag|maintenance-check|acquire|record|playback|uart-endpoint|service]\n"
               << "                [--doctor-info] [--mock-smoke] [--frames N] [--rate HZ]\n"
               << "                [--pru-file PATH] [--pru-live-file PATH] [--pru-uio DEV]\n"
               << "                [--pru-devmem HEX_ADDR] [--out BASE_PATH]\n"
@@ -52,6 +54,7 @@ int main(int argc, char* argv[]) {
     std::string storage_root;
     std::uint32_t baud = 115200U;
     bool enable_dsp = true;
+    bool ack_only = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -71,6 +74,8 @@ int main(int argc, char* argv[]) {
             pru_live_file = argv[++i];
         } else if (arg == "--pru-uio" && i + 1 < argc) {
             pru_uio = argv[++i];
+        } else if (arg == "--ack-only") {
+            ack_only = true;
         } else if (arg == "--pru-devmem" && i + 1 < argc) {
             explicit_devmem = true;
             pru_devmem = std::strtoull(argv[++i], nullptr, 16);
@@ -92,6 +97,34 @@ int main(int argc, char* argv[]) {
             print_usage();
             return 2;
         }
+    }
+
+    if (mode == "maintenance-check") {
+        return !storage_root.empty() && pb2_check_recordings_for_maintenance(storage_root) ? 0 : 1;
+    }
+    if (ack_only) {
+        if (mode != "pru-diag" || !uart_dev.empty() ||
+            pru_uio.empty() == pru_live_file.empty()) return 2;
+        static_assert(PB2_PRU_RING_VERSION == 4U, "production update requires PRU ABI 4");
+        pb2::acquisition::PruSharedMemory memory;
+        const bool mapped = pru_live_file.empty() ? memory.open_uio(pru_uio) : memory.open_file(pru_live_file, true);
+        if (!mapped) {
+            std::cerr << "Cannot map PRU shared memory\n";
+            return 1;
+        }
+        pb2::acquisition::PruRingConsumer consumer(memory.get());
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        while (!consumer.is_valid() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (!consumer.is_valid() || memory.get()->version != PB2_PRU_RING_VERSION ||
+            consumer.state() != PB2_PRU_STATE_IDLE ||
+            !consumer.send_command(PB2_PRU_CMD_RESET_FAULT, PB2_PRU_STATE_IDLE)) {
+            std::cerr << "PRU ABI 4, idle state or command ACK verification failed\n";
+            return 1;
+        }
+        std::cout << "PRU " << (pru_live_file.empty() ? "UIO" : "file") << " PBR2 ABI=4 ACK=ok\n";
+        return 0;
     }
 
     if (mode.empty() && !doctor_info && !mock_smoke) {

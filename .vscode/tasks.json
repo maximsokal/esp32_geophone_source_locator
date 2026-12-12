@@ -1093,7 +1093,26 @@
             "detail": "Write the current A4 AprilTag sheet to .test-build/apriltag_sheet.pdf."
         },
         {
-            "label": "PB2: Doctor",
+            "label": "PocketBeagle 2: Flash production",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", "${workspaceFolder}/PocketBeagle2/scripts/pb2.ps1",
+                "-Action", "deploy-storage"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            },
+            "problemMatcher": [],
+            "detail": "Update an installed PocketBeagle 2 A1 over SSH. Follow the maintenance shutdown prompt and rerun this task after power-on."
+        },
+        {
+            "label": "PocketBeagle 2: Doctor",
             "type": "shell",
             "command": "powershell",
             "args": [
@@ -1115,7 +1134,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Check PocketBeagle 2 A0 environment, kernel, remoteproc, and UART over SSH."
+            "detail": "Check PocketBeagle 2 A1 environment, kernel, remoteproc, and UART over SSH."
         },
         {
             "label": "PB2: Build Host",
@@ -1192,7 +1211,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Cross-compile PocketBeagle2 aarch64 binaries for PocketBeagle 2 A0.",
+            "detail": "Cross-compile PocketBeagle2 aarch64 binaries for PocketBeagle 2 A1.",
             "group": "build"
         },
         {
@@ -1218,7 +1237,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Cross-compile and deploy pb2_node to PocketBeagle 2 A0 via SSH."
+            "detail": "Cross-compile and deploy pb2_node to PocketBeagle 2 A1 via SSH."
         },
         {
             "label": "PB2: Run",
@@ -1243,7 +1262,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Run pb2_node smoke test on PocketBeagle 2 A0 via SSH."
+            "detail": "Run pb2_node smoke test on PocketBeagle 2 A1 via SSH."
         },
         {
             "label": "PB2: Stop",
@@ -1268,10 +1287,10 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Stop pb2_node on PocketBeagle 2 A0 via SSH."
+            "detail": "Stop pb2_node on PocketBeagle 2 A1 via SSH."
         },
         {
-            "label": "PB2: Monitor",
+            "label": "PocketBeagle 2: Monitor logs",
             "type": "shell",
             "command": "powershell",
             "args": [
@@ -1293,7 +1312,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "View recent journalctl logs on PocketBeagle 2 A0."
+            "detail": "Follow the PocketBeagle 2 A1 storage service journal over SSH."
         },
         {
             "label": "PB2: Monitor + Save Logs",
@@ -1346,7 +1365,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Deploy ARM64 debug build and start gdbserver on PocketBeagle 2 A0."
+            "detail": "Deploy ARM64 debug build and start gdbserver on PocketBeagle 2 A1."
         },
         {
             "label": "PB2: Build PRU",
@@ -1471,7 +1490,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Run UART HIL test between PocketBeagle 2 A0 and ESP32-S3 (Phase 2).",
+            "detail": "Run UART HIL test between PocketBeagle 2 A1 and ESP32-S3 (Phase 2).",
             "group": "test"
         },
         {
@@ -1497,7 +1516,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Run AD7606 PRU HIL test on PocketBeagle 2 A0 (Phase 4).",
+            "detail": "Run AD7606 PRU HIL test on PocketBeagle 2 A1 (Phase 4).",
             "group": "test"
         },
         {
@@ -1601,7 +1620,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Download journalctl boot logs from PocketBeagle 2 A0."
+            "detail": "Download journalctl boot logs from PocketBeagle 2 A1."
         },
         {
             "label": "PB2: Clean",
@@ -1629,7 +1648,7 @@
             "detail": "Remove only PocketBeagle2/build artifacts."
         },
         {
-            "label": "PB2: Flash SD Image",
+            "label": "PocketBeagle 2: Flash SD Image",
             "type": "shell",
             "command": "powershell",
             "args": [
@@ -1653,7 +1672,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Download, verify SHA-256, and flash PocketBeagle 2 Debian 13.3 image to a USB/SD disk (requires Admin)."
+            "detail": "INITIAL INSTALLATION OR RECOVERY ONLY: destroys all data on the selected USB/SD disk. Requires Admin."
         },
         {
             "label": "PB2: Test On Board",
@@ -1679,7 +1698,7 @@
             },
             "problemMatcher": [],
             "group": "test",
-            "detail": "Cross-compile ARM64 tests, deploy via SSH, and run all 6 test suites on physical PocketBeagle 2 A0."
+            "detail": "Cross-compile ARM64 tests, deploy via SSH, and run all 6 test suites on physical PocketBeagle 2 A1."
         },
         {
             "label": "PB2: Test Virtual PRU",
@@ -1839,8 +1858,7 @@
         {
             "id": "pb2SdDiskNumber",
             "type": "promptString",
-            "description": "Windows Disk Number for PocketBeagle 2 microSD (check with Get-Disk; e.g. 3)",
-            "default": "3"
+            "description": "WARNING: ALL DATA ON THIS DISK WILL BE DESTROYED. Enter the verified Windows Disk Number (Get-Disk)."
         }
     ]
 }

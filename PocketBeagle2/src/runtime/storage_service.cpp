@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <filesystem>
 #include <future>
 #include <iostream>
 #include <mutex>
@@ -194,7 +195,7 @@ Record read_state(const std::string& dir, const std::string& path) {
 
 // Transform only scalar values of session.json's known top-level keys. Persist
 // all unknown fields and nested objects (including frozen geometry) byte-for-byte.
-bool publish_metadata(const std::string& dir, const Record& record) {
+bool publish_metadata(const std::string& dir, const Record& record, bool check_only = false) {
     const auto path = dir + "/session.json";
     ScopedFd file{::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
     struct stat info{};
@@ -236,6 +237,7 @@ bool publish_metadata(const std::string& dir, const Record& record) {
     updated.reserve(old.size());
     std::size_t copied = 0;
     bool seen_status = false;
+    bool seen_stop_stage = false;
     while (at != std::string::npos && old[at] == '"') {
         const auto key_end = after_string(at);
         if (key_end == std::string::npos) return false;
@@ -262,10 +264,15 @@ bool publish_metadata(const std::string& dir, const Record& record) {
         if (end == old.size() || end == first || depth != 0) return false;
         for (const auto& edit : edits) {
             if (edit.first == key) {
+                if (check_only && (key == "status" || key == "stop_stage" || key == "samples_written")) {
+                    const auto last = old.find_last_not_of(" \r\n\t", end - 1U);
+                    if (old.compare(first, last - first + 1U, edit.second) != 0) return false;
+                }
                 updated.append(old, copied, first - copied);
                 updated += edit.second;
                 copied = old.find_last_not_of(" \r\n\t", end - 1U) + 1U;
                 seen_status = seen_status || key == "status";
+                seen_stop_stage = seen_stop_stage || key == "stop_stage";
                 break;
             }
         }
@@ -274,6 +281,7 @@ bool publish_metadata(const std::string& dir, const Record& record) {
     if (!seen_status || at == std::string::npos || old[at] != '}' ||
         whitespace(at + 1U) != std::string::npos) return false;
     updated.append(old, copied, old.size() - copied);
+    if (check_only) return seen_stop_stage;
     return old == updated || atomic_write(path, updated.data(), updated.size(), dir + "/.pb2-record.metadata");
 }
 
@@ -322,7 +330,7 @@ Record get_record(FileService& fs, const std::string& root, const std::string& p
     return record;
 }
 
-RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
+Record read_latest_marker(const std::string& root) {
     ScopedFd fd{::open((root + kLatest).c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
     if (fd.fd < 0) return {errno == ENOENT ? Record{} : record_error(PB2_FS_IO)};
     struct stat info{};
@@ -337,6 +345,15 @@ RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
     }
     const std::string path(marker, static_cast<std::size_t>(size - 1));
     if (!valid_path(path)) return {record_error(PB2_FS_IO)};
+    Record marker_record;
+    marker_record.path = path;
+    return marker_record;
+}
+
+RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
+    const auto marker = read_latest_marker(root);
+    if (marker.path.empty()) return {marker};
+    const auto& path = marker.path;
     auto result = get_record(fs, root, path);
     if (result.status == PB2_FS_NOENT) return {};
     if (result.path.empty()) result.path = path;
@@ -395,6 +412,51 @@ bool request_poweroff() {
 
 } // namespace
 
+// The installer holds the existing exclusive recorder lock across this check and
+// installation. Never run recovery here: it can convert ACTIVE to INTERRUPTED.
+bool pb2_check_recordings_for_maintenance(const std::string& root) {
+    namespace fs = std::filesystem;
+    const auto marker = read_latest_marker(root);
+    if (marker.status != PB2_FS_OK) return false;
+    bool found_latest = marker.path.empty();
+    const auto exists = [](const fs::path& path) {
+        return fs::exists(fs::symlink_status(path));
+    };
+    try {
+        if (exists(root + std::string(kLatest) + ".tmp")) return false;
+        const fs::path objects = fs::path(root) / "objects";
+        if (!exists(objects)) return found_latest;
+        if (!fs::is_directory(fs::symlink_status(objects))) return false;
+        for (const auto& object : fs::directory_iterator(objects)) {
+            if (fs::is_symlink(object.symlink_status())) return false;
+            if (!object.is_directory()) continue;
+            const auto sessions = object.path() / "sessions";
+            if (!exists(sessions)) continue;
+            if (!fs::is_directory(fs::symlink_status(sessions))) return false;
+            for (const auto& session : fs::directory_iterator(sessions)) {
+                if (fs::is_symlink(session.symlink_status())) return false;
+                if (!session.is_directory()) continue;
+                const auto dir = session.path().string();
+                const auto path = std::string(kMount) + dir.substr(root.size());
+                if (exists(dir + kState + ".tmp") || exists(dir + "/.pb2-record.metadata")) return false;
+                const auto record = read_state(dir, path);
+                if (record.status == PB2_FS_NOENT && path != marker.path) continue;
+                if (record.status != PB2_FS_OK || record.state == PB2_RECORD_ACTIVE ||
+                    (record.state == PB2_RECORD_COMPLETED && record.frames == 0U) ||
+                    !publish_metadata(dir, record, true)) {
+                    std::cerr << "Unsafe or unfinished PBR1 record: " << path << '\n';
+                    return false;
+                }
+                if (path == marker.path) found_latest = true;
+            }
+        }
+    } catch (const fs::filesystem_error& error) {
+        std::cerr << error.what() << '\n';
+        return false;
+    }
+    return found_latest;
+}
+
 namespace pb2::runtime {
 
 bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requested) {
@@ -407,6 +469,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     ScopedFd lock{::open((cfg_.storage_root + "/.pb2-record.lock").c_str(),
                          O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600)};
     if (lock.fd < 0 || ::flock(lock.fd, LOCK_EX | LOCK_NB) != 0) return false;
+    std::cerr << "PB2 storage worker ready\n";
 
     Record last;
     UartTransport uart;
@@ -445,6 +508,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     auto retry_preview = Clock::now();
     const std::uint32_t preview_rate = cfg_.sample_rate_hz;
     bool diagnostics_enabled = false;
+    bool esp_hello_seen = false;
     const char* diagnostic_event = nullptr;
     std::optional<PipelineReport> terminal_capture;
     auto next_diagnostic = Clock::now();
@@ -567,6 +631,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
 
     const auto on_frame = [&](const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
         if (link_boot != hdr.boot_epoch) {
+            esp_hello_seen = false;
             fs.reset_link(++generation);
             fs_sequence.reset();
             fs_request.clear();
@@ -577,10 +642,15 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
         if (hdr.msg_type == PB2_MSG_HELLO) {
             pb2_hello_payload_t hello{};
-            if (pb2_decode_hello(payload, hdr.payload_len, &hello) == PB2_PROTO_OK && hello.node_role == 1U &&
-                (hello.features_mask & PB2_FEATURE_STORAGE_DIAGNOSTICS) != 0U) {
-                if (!diagnostics_enabled) next_diagnostic = Clock::now();
-                diagnostics_enabled = true;
+            if (pb2_decode_hello(payload, hdr.payload_len, &hello) == PB2_PROTO_OK && hello.node_role == 1U) {
+                if (!esp_hello_seen) {
+                    std::cerr << "ESP32 USB peer connected\n";
+                    esp_hello_seen = true;
+                }
+                if ((hello.features_mask & PB2_FEATURE_STORAGE_DIAGNOSTICS) != 0U) {
+                    if (!diagnostics_enabled) next_diagnostic = Clock::now();
+                    diagnostics_enabled = true;
+                }
             }
         }
         if (hdr.msg_type == PB2_MSG_FILE_REQUEST) {
@@ -885,6 +955,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                                                   uart.open_device(cfg_.uart_device, cfg_.uart_baud);
             retry_link = Clock::now() + 250ms;
             if (opened) {
+                esp_hello_seen = false;
                 clear_link();
                 constexpr char announcement[] = PB2_STORAGE_LINK_OPEN;
                 auto hdr = new_reply(PB2_MSG_STORAGE_STATUS, sizeof(announcement) - 1U);

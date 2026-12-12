@@ -184,3 +184,4 @@ private:
 
 /// Action invoked by systemd-shutdown after the writeable data mounts are closed.
 bool pb2_run_shutdown_hook();
+bool pb2_check_recordings_for_maintenance(const std::string& root);

@@ -74,7 +74,7 @@ function Assert-BoardReachable {
     $ErrorActionPreference = $prev
     if ($rc -ne 0) {
         Write-Host "[pb2] SKIPPED / UNREACHABLE: Cannot reach $Pb2User@$Pb2Host via SSH." -ForegroundColor Yellow
-        Write-Host "[pb2] Set PB2_HOST / PB2_USER or connect PocketBeagle 2 A0 over USB-C (192.168.7.2)." -ForegroundColor Yellow
+        Write-Host "[pb2] Set PB2_HOST / PB2_USER or connect the PocketBeagle 2 A1 SSH link with the instrument on its normal supply. Avoid USB backfeed." -ForegroundColor Yellow
         exit 2
     }
 }
@@ -200,48 +200,68 @@ done
         Write-Host "[pb2] Deployed pb2_node to ${Pb2User}@${Pb2Host}:$RemoteDir"
     }
     "deploy-storage" {
-        if ($EspTty -notmatch '^/dev/serial/by-id/[A-Za-z0-9_.:-]+$') {
-            throw "Supply the ESP32 USB Serial/JTAG path with -EspTty /dev/serial/by-id/..."
+        $logDir = Join-Path $pb2RootWin "logs"
+        New-Item -ItemType Directory -Force $logDir | Out-Null
+        $log = Join-Path $logDir ("production-{0}-{1}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"), $PID)
+        Start-Transcript -Path $log | Out-Null
+        $localStage = $null
+        $remoteStage = $null
+        $target = "$Pb2User@$Pb2Host"
+        $sshOptions = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3")
+        try {
+            $ErrorActionPreference = "Continue"
+            & ssh @sshOptions -T $target "true"
+            if ($LASTEXITCODE -ne 0) { throw "SSH unavailable: $target" }
+
+            $script = Join-Path $PSScriptRoot "deploy/pb2-deploy-storage.sh"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
+                [IO.File]::ReadAllText($script).Replace("`r`n", "`n")))
+            $run = "printf '%s' '$encoded' | base64 -d | sudo -n bash -s --"
+            & ssh @sshOptions -T $target "$run preflight"
+            $rc = $LASTEXITCODE
+            if ($rc -eq 10) { exit 10 }
+            if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
+
+            Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage --target pb2_node"
+            Build-LocalPru
+            $ErrorActionPreference = "Stop"
+            $localStage = Join-Path ([IO.Path]::GetTempPath()) ("pb2-prod-" + [Guid]::NewGuid().ToString("N"))
+            New-Item -ItemType Directory $localStage | Out-Null
+            Copy-Item (Join-Path $pb2RootWin "build/arm64-storage/pb2_node") (Join-Path $localStage "pb2_node")
+            Copy-Item (Join-Path $pb2RootWin "pru/build/pb2_pru1_ad7606.out") (Join-Path $localStage "pb2_pru1_ad7606_v4.out")
+            $starter = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "deploy/pb2-start-pru.sh"))
+            $files = @("pb2_node", "pb2_pru1_ad7606_v4.out", "pb2-start-pru.sh")
+            [IO.File]::WriteAllText((Join-Path $localStage $files[2]), $starter.Replace("`r`n", "`n"), [Text.Encoding]::ASCII)
+            $sums = foreach ($name in $files) {
+                $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $localStage $name)).Hash.ToLowerInvariant()
+                "$hash  $name"
+            }
+            [IO.File]::WriteAllText((Join-Path $localStage "SHA256SUMS"), (($sums -join "`n") + "`n"), [Text.Encoding]::ASCII)
+            $ErrorActionPreference = "Continue"
+            $remoteStage = & ssh @sshOptions -T $target "mktemp -d /tmp/pb2-prod.XXXXXXXX"
+            if ($LASTEXITCODE -ne 0 -or $remoteStage -notmatch '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
+                throw "Cannot create private transfer directory"
+            }
+            $paths = ($files + "SHA256SUMS") | ForEach-Object { Join-Path $localStage $_ }
+            & scp @sshOptions -- @paths "${target}:$remoteStage/"
+            if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
+            & ssh @sshOptions -T $target "$run apply '$remoteStage'"
+            exit $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = "Continue"
+            if ($remoteStage -match '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
+                $remoteFiles = "'$remoteStage/pb2_node' '$remoteStage/pb2_pru1_ad7606_v4.out' '$remoteStage/pb2-start-pru.sh' '$remoteStage/SHA256SUMS'"
+                & ssh @sshOptions -T $target "rm -f $remoteFiles && rmdir '$remoteStage'"
+            }
+            if ($localStage) {
+                foreach ($name in @("pb2_node", "pb2_pru1_ad7606_v4.out", "pb2-start-pru.sh", "SHA256SUMS")) {
+                    Remove-Item -LiteralPath (Join-Path $localStage $name) -ErrorAction SilentlyContinue
+                }
+                Remove-Item -LiteralPath $localStage -ErrorAction SilentlyContinue
+            }
+            Write-Host "[pb2] Production log: $log"
+            Stop-Transcript | Out-Null
         }
-        if ($RemoteDir -notmatch '^/[A-Za-z0-9_./-]+$') {
-            throw "The remote deployment directory must be an absolute Linux path."
-        }
-        Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage"
-        Build-LocalPru
-        Assert-BoardReachable
-        $bin = Join-Path $pb2RootWin "build\arm64-storage\pb2_node"
-        $pruElf = Join-Path $pb2RootWin "pru\build\pb2_pru1_ad7606.out"
-        $unit = Join-Path $pb2RootWin "config\pb2-storage.service"
-        $pru = Join-Path $PSScriptRoot "deploy\pb2-start-pru.sh"
-        $target = "${Pb2User}@${Pb2Host}"
-        & ssh $target "mkdir -p '$RemoteDir/storage-install'"
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & scp $bin $unit $pru $pruElf "${target}:$RemoteDir/storage-install/"
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        $install = @'
-set -eu
-cd '$RemoteDir/storage-install'
-sudo install -D -m 0755 pb2_node /usr/local/bin/pb2_node.new
-sudo mv -f /usr/local/bin/pb2_node.new /usr/local/bin/pb2_node
-sudo install -D -m 0644 pb2_pru1_ad7606.out /lib/firmware/pb2_pru1_ad7606_v4.out
-sed -i 's/\r$//' pb2-start-pru.sh pb2-storage.service
-sudo install -D -m 0755 pb2-start-pru.sh /usr/local/libexec/pb2-start-pru
-sudo install -D -m 0644 pb2-storage.service /etc/systemd/system/pb2-storage.service
-sudo install -d /usr/lib/systemd/system-shutdown
-sudo ln -sfn /usr/local/bin/pb2_node /usr/lib/systemd/system-shutdown/pb2-storage
-if [ -f /etc/default/pb2-storage ]; then
-    sudo sed -i '/^PB2_ESP_TTY=/d' /etc/default/pb2-storage
-fi
-printf '%s\n' 'PB2_ESP_TTY=$EspTty' | sudo tee -a /etc/default/pb2-storage >/dev/null
-sudo systemctl daemon-reload
-sudo systemctl enable pb2-storage.service
-sudo systemctl restart pb2-storage.service
-sudo systemctl is-active pb2-storage.service
-'@
-        $install = $install.Replace('$RemoteDir', $RemoteDir).Replace('$EspTty', $EspTty)
-        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($install.Replace("`r`n", "`n")))
-        & ssh -t $target "echo '$b64' | base64 -d | bash"
-        exit $LASTEXITCODE
     }
     "run" {
         Assert-BoardReachable
@@ -254,7 +274,7 @@ sudo systemctl is-active pb2-storage.service
     }
     "monitor" {
         Assert-BoardReachable
-        & ssh "$Pb2User@$Pb2Host" "journalctl -n 50 --no-pager"
+        & ssh "$Pb2User@$Pb2Host" "journalctl -u pb2-storage.service -n 50 -f --no-pager"
     }
     "debug" {
         Invoke-WslBash "cmake --preset arm64-debug && cmake --build --preset arm64-debug"
