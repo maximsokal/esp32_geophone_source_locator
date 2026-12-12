@@ -71,8 +71,9 @@ Run **PocketBeagle 2: Flash production** in VS Code, or run
 The task updates an existing `pb2-storage.service` installation. It uses SSH as
 `debian@192.168.7.2` by default and honors `PB2_USER` and `PB2_HOST`.
 The configured account needs working noninteractive SSH and permission to run
-`sudo`. If Debian requests a sudo password, enter it in the task terminal.
-Debian may prompt again when installation starts in a separate SSH session.
+`sudo`. The task reads the saved Generic Windows credential `PocketBeagle2-sudo`.
+Its username must match the SSH user. The password is passed through SSH standard
+input without a prompt.
 
 When the task reports `MAINTENANCE_PENDING`, finish any recording and shut down
 the instrument normally. Confirm `PB2_SHUTDOWN SAFE` on the existing monitor.

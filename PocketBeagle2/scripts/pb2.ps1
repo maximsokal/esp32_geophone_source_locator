@@ -206,8 +206,10 @@ done
         Start-Transcript -Path $log | Out-Null
         $localStage = $null
         $remoteStage = $null
+        $passwordLine = $null
         $target = "$Pb2User@$Pb2Host"
         $sshOptions = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3")
+        $sudoSshOptions = $sshOptions + @("-o", "StrictHostKeyChecking=yes", "-T", $target)
         try {
             $ErrorActionPreference = "Continue"
             & ssh @sshOptions -T $target "true"
@@ -216,11 +218,14 @@ done
             $script = Join-Path $PSScriptRoot "deploy/pb2-deploy-storage.sh"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(
                 [IO.File]::ReadAllText($script).Replace("`r`n", "`n")))
-            # The script uses stdin. sudo reads its password from the SSH PTY
-            # without echoing it, so the two inputs cannot consume each other.
-            $run = "printf '%s' '$encoded' | base64 -d | sudo bash -s --"
-            & ssh @sshOptions -tt $target "$run preflight"
-            $rc = $LASTEXITCODE
+            . (Join-Path $repoRootWin "tools/pb2_windows_credential.ps1")
+            . (Join-Path $PSScriptRoot "deploy/pb2-ssh-input.ps1")
+            $passwordLine = Get-Pb2PasswordLine -User $Pb2User
+            $passwordLine[$passwordLine.Length - 1] = 10
+            # sudo reads only the password from SSH stdin. The privileged shell
+            # receives the script on a separate pipe, including with NOPASSWD.
+            $run = 'sudo -S -k -p ' + "''" + ' -- bash -c ''printf %s "$1" | base64 -d | bash -s -- "${@:2}"'' pb2 ' + $encoded
+            $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
             if ($rc -eq 10) { exit 10 }
             if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
 
@@ -247,9 +252,10 @@ done
             $paths = ($files + "SHA256SUMS") | ForEach-Object { Join-Path $localStage $_ }
             & scp @sshOptions -- @paths "${target}:$remoteStage/"
             if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
-            & ssh @sshOptions -tt $target "$run apply '$remoteStage'"
-            exit $LASTEXITCODE
+            $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run apply '$remoteStage' 2>&1") -InputLine $passwordLine
+            exit $rc
         } finally {
+            if ($passwordLine) { [Array]::Clear($passwordLine, 0, $passwordLine.Length) }
             $ErrorActionPreference = "Continue"
             if ($remoteStage -match '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
                 $remoteFiles = "'$remoteStage/pb2_node' '$remoteStage/pb2_pru1_ad7606_v4.out' '$remoteStage/pb2-start-pru.sh' '$remoteStage/SHA256SUMS'"

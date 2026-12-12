@@ -250,26 +250,51 @@ def test_vscode_entrypoint_stops_before_apply(scenario, tmp_path):
 param($Scenario, $Entry)
 $env:PB2_HOST = 'fixture.invalid'
 $env:PB2_USER = 'fixture'
+$env:PB2_TEST_SCENARIO = $Scenario
+$env:Path = "$PSScriptRoot;$env:Path"
+Add-Type -TypeDefinition @'
+public static class Pb2MonitorCredential {
+    public static byte[] Read(string user) {
+        if (user != "fixture") throw new System.Exception("Wrong credential user");
+        return System.Text.Encoding.UTF8.GetBytes("fixture-" + (char)0x416 + "\r");
+    }
+}
+'@
+Add-Type -OutputAssembly (Join-Path $PSScriptRoot 'ssh.exe') -OutputType ConsoleApplication -TypeDefinition @'
+using System;
+using System.Linq;
+using System.Text;
+class FixtureSsh {
+    public static int Main(string[] args) {
+        string command = args.Last();
+        if (!args.Contains("-T") || args.Contains("-tt") || !args.Contains("fixture@fixture.invalid") ||
+            !command.StartsWith("sudo -S -k -p '' -- bash -c '") ||
+            !command.Contains("bash -s -- \"${@:2}\"") || command.Contains("fixture-" + (char)0x416)) return 90;
+        using (var bytes = new System.IO.MemoryStream()) {
+            Console.OpenStandardInput().CopyTo(bytes);
+            if (Encoding.UTF8.GetString(bytes.ToArray()) != "fixture-" + (char)0x416 + "\n") return 91;
+        }
+        string scenario = Environment.GetEnvironmentVariable("PB2_TEST_SCENARIO");
+        if (command.EndsWith(" preflight 2>&1")) {
+            Console.WriteLine("fixture-preflight");
+            if (scenario == "maintenance") return 10;
+            if (scenario == "sudo-denied") return 1;
+            return 0;
+        }
+        if (scenario == "apply" && command.EndsWith(" apply '/tmp/pb2-prod.fixture1' 2>&1")) {
+            Console.WriteLine("fixture-apply");
+            return 12;
+        }
+        return 92;
+    }
+}
+'@
 function ssh {
     if ($args -notcontains 'fixture@fixture.invalid') { throw 'Wrong SSH target' }
     $global:LASTEXITCODE = 0
     switch -Wildcard ($args[-1]) {
         'true' {
             if ($Scenario -eq 'ssh-offline') { $global:LASTEXITCODE = 255 }
-        }
-        '* preflight' {
-            if ($args -notcontains '-tt' -or $args[-1] -notmatch '\| sudo bash -s -- preflight$') {
-                throw 'Expected a sudo prompt on an SSH PTY during preflight'
-            }
-            Write-Host 'fixture-preflight'
-            if ($Scenario -eq 'sudo-denied') { $global:LASTEXITCODE = 1 }
-            if ($Scenario -eq 'maintenance') { $global:LASTEXITCODE = 10 }
-        }
-        '* apply *' {
-            if ($Scenario -ne 'apply' -or $args -notcontains '-tt' -or
-                $args[-1] -notmatch '\| sudo bash -s -- apply ') { throw 'Unexpected apply command' }
-            Write-Host 'fixture-apply'
-            $global:LASTEXITCODE = 12
         }
         'mktemp *' { '/tmp/pb2-prod.fixture1' }
         'rm -f *' { }
@@ -318,6 +343,7 @@ exit $LASTEXITCODE
     else:
         assert result.returncode == 12 and "fixture-apply" in output
     assert "Unexpected SSH command" not in output
+    assert "fixture-\u0416" not in output
 
 @pytest.mark.parametrize("abi,ack,allows", [(4, True, True), (3, True, False), (4, False, False)])
 def test_ack_only_probe(node, tmp_path, abi, ack, allows):
