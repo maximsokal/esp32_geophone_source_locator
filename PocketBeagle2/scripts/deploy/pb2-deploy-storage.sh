@@ -94,10 +94,11 @@ idle_worker() {
 }
 
 preflight() {
-    local rc paths start boot armed_boot
+    local rc paths start boot armed_boot esp_connected=no
     board_check
     read_config
     if esp_present; then
+        esp_connected=yes
         echo "Validated configured ESP32 device $esp_tty"
     else
         rc=$?
@@ -133,8 +134,12 @@ preflight() {
     armed_boot=$(cat "$marker")
     [[ -n $armed_boot ]] || fail "Maintenance marker is missing its boot ID"
     if [[ $armed_boot = "$boot" ]]; then
-        echo "MAINTENANCE_PENDING: finish recording and shut down normally. Confirm PB2_SHUTDOWN SAFE, power on, then rerun Flash production."
-        return 10
+        echo "MAINTENANCE_PENDING: no software installed. The current service has not been stopped."
+        if [[ $esp_connected = no ]]; then
+            echo "Restore the existing ESP32 data link before requesting instrument shutdown."
+        fi
+        echo "Finish recording and shut down normally. Confirm PB2_SHUTDOWN SAFE, power on, then rerun Flash production."
+        exit 10
     fi
     idle_worker || fail "A pb2_node instance is still running or starting"
 }
@@ -215,7 +220,7 @@ finish() {
     save phase complete
     if ! [[ -c $esp_tty ]]; then
         echo "UPDATED_ESP32_UNAVAILABLE: reconnect the configured data link and check Monitor logs for 'ESP32 USB peer connected'."
-        return 12
+        exit 12
     fi
     for ((attempt=0; attempt<10; ++attempt)); do
         if [[ -c $esp_tty ]] && journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
@@ -228,7 +233,7 @@ finish() {
         sleep 1
     done
     echo "UPDATED_ESP32_UNAVAILABLE: device is present but no protocol HELLO was observed. Check Monitor logs."
-    return 12
+    exit 12
 }
 
 apply_update() {

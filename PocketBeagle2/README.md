@@ -77,6 +77,7 @@ input without a prompt.
 
 When the task reports `MAINTENANCE_PENDING`, finish any recording and shut down
 the instrument normally. Confirm `PB2_SHUTDOWN SAFE` on the existing monitor.
+If the ESP32 data link is unavailable, restore it before requesting shutdown.
 Power on from the normal instrument supply and rerun the same task. Use the
 approved data link and avoid USB backfeed. The worker stays blocked across the
 power cycle while the task checks the saved recording state, installs and
@@ -88,6 +89,8 @@ The task uses the saved `PB2_ESP_TTY` and leaves `/etc/default/pb2-storage`,
 including `PB2_RATE`, intact. If the ESP32 is unplugged or no protocol HELLO is
 seen, the task reports the installed state separately. Reconnect the data link
 and use **PocketBeagle 2: Monitor logs** to see `ESP32 USB peer connected`.
+`MAINTENANCE_PENDING` and `UPDATED_ESP32_UNAVAILABLE` are status messages in
+VS Code. Direct CLI calls return 10 and 12 for these states, respectively.
 Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and
 `/var/lib/pb2-production-update/update.log` on the board.
 Use **PocketBeagle 2: Flash SD Image** only for initial installation or recovery.

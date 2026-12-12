@@ -66,7 +66,7 @@ board_check() { :; }
 storage_check() { :; }
 esp_present() { return 1; }
 idle_worker() { [[ ! -e $base/running ]]; }
-diagnostics() { :; }
+diagnostics() { echo fixture-diagnostics; }
 systemctl() {
     case "$*" in
         'show -p LoadState '*) echo loaded ;;
@@ -144,6 +144,7 @@ def admit(run, root):
     result = run("preflight")
     assert result.returncode == 10, result.stdout + result.stderr
     assert "PB2_SHUTDOWN SAFE" in result.stdout
+    assert "fixture-diagnostics" not in result.stdout
     (root / "boot_id").write_text("boot-two\n")
 
 
@@ -237,14 +238,15 @@ bash "$2" start
         assert (sysfs / "state").read_text() == "running\n"
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell task entry point")
-@pytest.mark.parametrize("scenario", ["ssh-offline", "sudo-denied", "maintenance", "transfer-error", "apply"])
+@pytest.mark.parametrize("scenario", ["ssh-offline", "sudo-denied", "maintenance", "maintenance-cli",
+                                      "transfer-error", "apply", "apply-cli"])
 def test_vscode_entrypoint_stops_before_apply(scenario, tmp_path):
     import json
 
     task = next(t for t in json.loads((ROOT / ".vscode/tasks.json").read_text())["tasks"]
                 if t["label"] == "PocketBeagle 2: Flash production")
     args = task["args"]
-    assert args[-2:] == ["-Action", "deploy-storage"]
+    assert args[-3:] == ["-Action", "deploy-storage", "-VsCodeTask"]
     script = tmp_path / "run.ps1"
     script.write_text(r'''
 param($Scenario, $Entry)
@@ -277,11 +279,11 @@ class FixtureSsh {
         string scenario = Environment.GetEnvironmentVariable("PB2_TEST_SCENARIO");
         if (command.EndsWith(" preflight 2>&1")) {
             Console.WriteLine("fixture-preflight");
-            if (scenario == "maintenance") return 10;
+            if (scenario.StartsWith("maintenance")) return 10;
             if (scenario == "sudo-denied") return 1;
             return 0;
         }
-        if (scenario == "apply" && command.EndsWith(" apply '/tmp/pb2-prod.fixture1' 2>&1")) {
+        if (scenario.StartsWith("apply") && command.EndsWith(" apply '/tmp/pb2-prod.fixture1' 2>&1")) {
             Console.WriteLine("fixture-apply");
             return 12;
         }
@@ -311,10 +313,11 @@ function scp {
     if ($Scenario -eq 'transfer-error') { $global:LASTEXITCODE = 1 }
     else { $global:LASTEXITCODE = 0 }
 }
-& $Entry -Action deploy-storage
+if ($Scenario.EndsWith('-cli')) { & $Entry -Action deploy-storage }
+else { & $Entry -Action deploy-storage -VsCodeTask }
 exit $LASTEXITCODE
 ''')
-    if scenario in ("transfer-error", "apply"):
+    if scenario.startswith("apply") or scenario == "transfer-error":
         prereqs = [
             ROOT / "PocketBeagle2/build/arm64-storage/pb2_node",
             ROOT / ".tools/ti-cgt-pru-2.3.3/ti-cgt-pru_2.3.3/bin/clpru.exe",
@@ -331,8 +334,9 @@ exit $LASTEXITCODE
     if scenario == "ssh-offline":
         assert result.returncode != 0 and "SSH unavailable" in output
         assert "fixture-preflight" not in output and "fixture-build" not in output
-    elif scenario == "maintenance":
-        assert result.returncode == 10 and "fixture-preflight" in output
+    elif scenario.startswith("maintenance"):
+        assert result.returncode == (10 if scenario.endswith("-cli") else 0)
+        assert "fixture-preflight" in output
         assert "fixture-build" not in output
     elif scenario == "sudo-denied":
         assert result.returncode != 0 and "Board preflight failed" in output
@@ -341,7 +345,8 @@ exit $LASTEXITCODE
         assert result.returncode != 0 and "Artifact transfer failed" in output
         assert "fixture-build" in output and "fixture-transfer" in output
     else:
-        assert result.returncode == 12 and "fixture-apply" in output
+        assert result.returncode == (12 if scenario.endswith("-cli") else 0)
+        assert "fixture-apply" in output
     assert "Unexpected SSH command" not in output
     assert "fixture-\u0416" not in output
 

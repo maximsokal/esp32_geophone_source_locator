@@ -1099,7 +1099,7 @@
             "args": [
                 "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", "${workspaceFolder}/PocketBeagle2/scripts/pb2.ps1",
-                "-Action", "deploy-storage"
+                "-Action", "deploy-storage", "-VsCodeTask"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"

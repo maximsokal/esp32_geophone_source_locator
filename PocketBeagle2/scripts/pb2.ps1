@@ -39,7 +39,8 @@ param(
     [string]$RemoteDir = $(if ($env:PB2_REMOTE_DIR) { $env:PB2_REMOTE_DIR } else { "/home/debian/pb2_locator" }),
     [string]$EspTty = $env:PB2_ESP_TTY,
     [string]$WslDistro = $(if ($env:PB2_WSL_DISTRO) { $env:PB2_WSL_DISTRO } else { "Ubuntu" }),
-    [string]$Preset = "host-debug"
+    [string]$Preset = "host-debug",
+    [switch]$VsCodeTask
 )
 
 $ErrorActionPreference = "Stop"
@@ -226,7 +227,10 @@ done
             # receives the script on a separate pipe, including with NOPASSWD.
             $run = 'sudo -S -k -p ' + "''" + ' -- bash -c ''printf %s "$1" | base64 -d | bash -s -- "${@:2}"'' pb2 ' + $encoded
             $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
-            if ($rc -eq 10) { exit 10 }
+            if ($rc -eq 10) {
+                if ($VsCodeTask) { exit 0 }
+                exit 10
+            }
             if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
 
             Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage --target pb2_node"
@@ -253,6 +257,7 @@ done
             & scp @sshOptions -- @paths "${target}:$remoteStage/"
             if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
             $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run apply '$remoteStage' 2>&1") -InputLine $passwordLine
+            if ($VsCodeTask -and $rc -in @(10, 12)) { exit 0 }
             exit $rc
         } finally {
             if ($passwordLine) { [Array]::Clear($passwordLine, 0, $passwordLine.Length) }
