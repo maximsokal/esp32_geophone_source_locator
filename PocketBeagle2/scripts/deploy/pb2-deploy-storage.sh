@@ -132,11 +132,25 @@ preflight() {
     [[ -n $armed_boot ]] || fail "Maintenance marker is missing its boot ID"
     if [[ $armed_boot = "$boot" ]]; then
         echo "MAINTENANCE_PENDING: no software installed. The current service has not been stopped."
-        echo "Finish any recording. For standalone PB2, run 'sudo systemctl reboot' in Debian, then rerun Flash production after SSH returns."
-        echo "Keep the ESP32 disconnected for standalone maintenance. No ESP32 shutdown confirmation is required."
+        echo "Finish any recording. Keep the ESP32 disconnected for standalone maintenance."
         exit 10
     fi
     idle_worker || fail "A pb2_node instance is still running or starting"
+}
+
+reboot_standalone() {
+    local requested_boot=$1 boot paths
+    board_check
+    read_config
+    boot=$(cat "$boot_file")
+    [[ -n $boot && $boot = "$requested_boot" && -f $marker && $(cat "$marker") = "$boot" ]] ||
+        fail "Maintenance marker or boot ID changed; rerun the preflight"
+    dropin_contents | cmp -s - "$dropin" || fail "Maintenance guard is missing"
+    paths=$(systemctl show -p DropInPaths --value "$unit")
+    [[ " $paths " = *" $dropin " ]] || fail "systemd did not load maintenance condition"
+    [[ ! -c $esp_tty ]] || fail "ESP32 data link is present; shut down the assembled instrument normally"
+    echo "MAINTENANCE_REBOOT: requesting an orderly Debian reboot."
+    systemctl --no-block reboot
 }
 
 check_pair() {
@@ -304,6 +318,10 @@ main() {
     fi
     # preflight uses errexit for real failures. Its maintenance result is an
     # explicit exit, so a failed command cannot be mistaken for admission.
+    if [[ $action = reboot-standalone ]]; then
+        reboot_standalone "$2"
+        return
+    fi
     preflight
     if [[ $action = apply ]]; then
         staged=$state_dir/incoming

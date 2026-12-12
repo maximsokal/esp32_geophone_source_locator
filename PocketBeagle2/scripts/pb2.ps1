@@ -211,9 +211,10 @@ done
         $target = "$Pb2User@$Pb2Host"
         $sshOptions = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3")
         $sudoSshOptions = $sshOptions + @("-o", "StrictHostKeyChecking=yes", "-T", $target)
+        $readSshOptions = @("-n") + $sudoSshOptions
         try {
             $ErrorActionPreference = "Continue"
-            & ssh @sshOptions -T $target "true"
+            & ssh @readSshOptions "true"
             if ($LASTEXITCODE -ne 0) { throw "SSH unavailable: $target" }
 
             $script = Join-Path $PSScriptRoot "deploy/pb2-deploy-storage.sh"
@@ -228,8 +229,35 @@ done
             $run = 'sudo -S -k -p ' + "''" + ' -- bash -c ''printf %s "$1" | base64 -d | bash -s -- "${@:2}"'' pb2 ' + $encoded
             $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
             if ($rc -eq 10) {
-                if ($VsCodeTask) { exit 0 }
-                exit 10
+                if (-not $VsCodeTask) {
+                    Write-Host "[pb2] Reboot standalone PB2 with sudo systemctl reboot and rerun after SSH returns."
+                    exit 10
+                }
+                $answer = Read-Host "Standalone PB2 only: finish recording and disconnect ESP32. Type REBOOT to restart PB2 and continue this task, or press Enter to wait"
+                if ($answer -cne "REBOOT") { exit 0 }
+                $oldBoot = & ssh @readSshOptions "cat /proc/sys/kernel/random/boot_id"
+                $bootIdPattern = '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+                if ($LASTEXITCODE -ne 0 -or $oldBoot -isnot [string] -or $oldBoot -notmatch $bootIdPattern) {
+                    throw "Could not read the current PB2 boot ID"
+                }
+                $rebootRc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run reboot-standalone '$oldBoot' 2>&1") -InputLine $passwordLine
+                if ($rebootRc -notin @(0, 255)) {
+                    throw "PB2 refused the maintenance reboot (exit $rebootRc)"
+                }
+                Write-Host "[pb2] Waiting for PB2 to boot into maintenance..."
+                $deadline = [Diagnostics.Stopwatch]::StartNew()
+                $newBoot = $null
+                do {
+                    Start-Sleep -Seconds 2
+                    $candidate = & ssh @readSshOptions "cat /proc/sys/kernel/random/boot_id" 2>$null
+                    if ($LASTEXITCODE -eq 0 -and $candidate -is [string] -and
+                        $candidate -match $bootIdPattern -and $candidate -ne $oldBoot) {
+                        $newBoot = $candidate
+                        break
+                    }
+                } while ($deadline.Elapsed.TotalSeconds -lt 120)
+                if (-not $newBoot) { throw "PB2 did not return with a new boot ID. Maintenance remains armed." }
+                $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
             }
             if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
 

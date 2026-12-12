@@ -20,6 +20,8 @@ SECRET = b"fixture-\xd0\x96\n"
 TTY = "/dev/serial/by-id/pb2-fixture-absent"
 UNIT = "pb2-storage.service"
 INVOCATION = "12345678123456781234567812345678"
+LEGACY_BOOT = "11111111-1111-4111-8111-111111111111"
+MAINTENANCE_BOOT = "22222222-2222-4222-8222-222222222222"
 
 
 def windows_mount(path):
@@ -37,7 +39,7 @@ def init(root):
     (root / "firmware" / FIRMWARE).write_bytes(b"legacy-PRU\n")
     (root / "storage/measurements.txt").write_text("existing measurements\n")
     (root / "config").write_text(f"PB2_RATE=500\nPB2_ESP_TTY={TTY}\n")
-    (root / "boot_id").write_text("legacy-boot\n")
+    (root / "boot_id").write_text(LEGACY_BOOT + "\n")
     (root / "service-state").write_text("legacy")
     (root / "sys/class/remoteproc/remoteproc2/name").write_text("30078000.pru\n")
     (root / "sys/class/remoteproc/remoteproc2/state").write_text("running\n")
@@ -77,6 +79,11 @@ storage_check() { :; }
 def systemctl(root, args):
     status = (root / "service-state").read_text()
     if args == ["daemon-reload"]:
+        return 0
+    if args == ["--no-block", "reboot"]:
+        assert (root / "journal/maintenance").read_text().strip() == LEGACY_BOOT
+        assert status == "legacy"
+        (root / "reboot-polls").write_text("0")
         return 0
     if args == ["start", UNIT]:
         assert not (root / "journal/maintenance").exists()
@@ -167,11 +174,16 @@ def run_privileged(root, shell_command):
     thread = threading.Thread(target=acknowledge)
     thread.start()
     try:
+        fake_esp = (
+            ["--symlink", "/dev/null", TTY]
+            if (root / "scenario").read_text() == "connected" else []
+        )
         return subprocess.run([
             "bwrap", "--unshare-net", "--cap-drop", "ALL", "--ro-bind", "/", "/",
             "--bind", root, root, "--dev", "/dev", "--tmpfs", "/sys",
             "--bind", root / "sys/class", "/sys/class", "--bind", root / "uio", "/dev/uio27",
             "--tmpfs", "/tmp", "--bind", root / "transfer", TRANSFER,
+            *fake_esp,
             "--setenv", "PB2_FIXTURE_ROOT", str(root), "--setenv", "PB2_FIXTURE_PY", __file__,
             "--setenv", "PATH", f"{root}/fixture-bin:/usr/bin:/bin",
             "--", "/bin/bash", "-c", shell_command,
@@ -193,6 +205,17 @@ def transport(root, program, args):
     ssh_command = args[-1]
     if ssh_command == "true":
         return 0
+    if ssh_command == "cat /proc/sys/kernel/random/boot_id":
+        pending = root / "reboot-polls"
+        if pending.exists():
+            count = int(pending.read_text()) + 1
+            pending.write_text(str(count))
+            if count == 2:
+                return 255
+            if count == 3:
+                boot(root, (root / "scenario").read_text())
+        print((root / "boot_id").read_text().strip())
+        return 0
     if ssh_command == "mktemp -d /tmp/pb2-prod.XXXXXXXX":
         print(TRANSFER)
         return 0
@@ -205,10 +228,10 @@ def transport(root, program, args):
 
 
 def boot(root, scenario):
-    assert (root / "journal/maintenance").read_text().strip() == "legacy-boot"
+    assert (root / "journal/maintenance").read_text().strip() == LEGACY_BOOT
     assert (root / "service-state").read_text() == "legacy"
     assert not (root / "pru-events").exists()
-    (root / "boot_id").write_text("maintenance-boot\n")
+    (root / "boot_id").write_text(MAINTENANCE_BOOT + "\n")
     (root / "service-state").write_text("idle")
     (root / "sys/class/remoteproc/remoteproc2/state").write_text("offline\n")
     # The kernel's default selection is restored at boot.
@@ -227,7 +250,7 @@ def inspect(root):
 
     names = ("config", "storage/measurements.txt", "journal/phase", "journal/maintenance",
              "pru-events", "pru-ack", "service-state", "worker.log",
-             "sys/class/remoteproc/remoteproc2/state", "sys/class/remoteproc/remoteproc2/firmware")
+             "sys/class/remoteproc/remoteproc2/state", "sys/class/remoteproc/remoteproc2/firmware", "reboot-polls")
     result = {name: (root / name).read_text() if (root / name).exists() else None for name in names}
     result["app_sha"] = hashlib.sha256((root / "bin/pb2_node").read_bytes()).hexdigest()
     result["elf_sha"] = hashlib.sha256((root / "firmware" / FIRMWARE).read_bytes()).hexdigest()
@@ -249,6 +272,7 @@ def main():
         assert shutil.which("bwrap")
         root = Path(tempfile.mkdtemp(prefix="pb2-task-fixture-", dir="/var/tmp"))
         init(root)
+        (root / "scenario").write_text(args[0])
         print(root)
         return 0
     if action == "command":
@@ -258,9 +282,7 @@ def main():
     if action == "transport":
         program, encoded = args
         return transport(root, program, base64.b64decode(encoded).decode().split("\0"))
-    if action == "boot":
-        boot(root, args[0])
-    elif action == "inspect":
+    if action == "inspect":
         inspect(root)
     elif action == "cleanup":
         cleanup(root)

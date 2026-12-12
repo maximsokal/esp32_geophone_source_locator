@@ -143,7 +143,6 @@ def board(tmp_path, node):
 def admit(run, root):
     result = run("preflight")
     assert result.returncode == 10, result.stdout + result.stderr
-    assert "sudo systemctl reboot" in result.stdout
     assert "Keep the ESP32 disconnected" in result.stdout
     assert "fixture-diagnostics" not in result.stdout
     (root / "boot_id").write_text("boot-two\n")
@@ -329,7 +328,7 @@ exit $LASTEXITCODE
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
          scenario, args[args.index("-File") + 1].replace("${workspaceFolder}", str(ROOT))],
-        capture_output=True, text=True, timeout=90
+        input="\n", capture_output=True, text=True, timeout=90
     )
     output = result.stdout + result.stderr
     assert "Production log:" in output
@@ -418,8 +417,10 @@ class TaskTransport {
                         "\" transport " + Env("PB2_FIXTURE_ROOT") + " " + program + " " +
                         Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\0", args))),
             UseShellExecute = false,
+            RedirectStandardInput = program == "ssh" && args.Contains("-n"),
         };
         using (var child = Process.Start(launch)) {
+            if (launch.RedirectStandardInput) child.StandardInput.Close();
             child.WaitForExit();
             return child.ExitCode;
         }
@@ -448,7 +449,7 @@ def native_task_tools(tmp_path_factory):
     return build
 
 
-@pytest.mark.parametrize("scenario", ["standalone", "active", "bad-abi"])
+@pytest.mark.parametrize("scenario", ["standalone", "declined", "connected", "active", "bad-abi"])
 def test_vscode_production_task_end_to_end(native_task_tools, tmp_path, scenario):
     import hashlib
     import json
@@ -499,7 +500,7 @@ function Get-Pb2PasswordLine {
     resolve = lambda arg: arg.replace("${workspaceFolder}", str(workspace))
     argv = [task["command"], *map(resolve, task["args"])]
     cwd = resolve(task["options"]["cwd"])
-    root = board("setup")
+    root = board("setup", scenario)
     try:
         env = {
             **os.environ, "PATH": str(native_task_tools) + os.pathsep + os.environ["PATH"],
@@ -510,22 +511,30 @@ function Get-Pb2PasswordLine {
         }
 
         def run_task():
-            result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=90)
+            confirmation = "\n" if scenario == "declined" else "REBOOT\n"
+            result = subprocess.run(argv, cwd=cwd, env=env, input=confirmation,
+                                    capture_output=True, text=True, timeout=90)
             output = result.stdout + result.stderr
             assert "fixture-\u0416" not in output
             return result.returncode, output
 
         before = json.loads(board("inspect", root))
         rc, output = run_task()
-        assert rc == 0 and "MAINTENANCE_PENDING" in output, output
-        assert "sudo systemctl reboot" in output and "fixture-build" not in output
-        armed = json.loads(board("inspect", root))
-        assert armed["app_sha"] == before["app_sha"] and armed["elf_sha"] == before["elf_sha"]
-        assert armed["service-state"] == "legacy" and armed["journal/maintenance"] == "legacy-boot\n"
-
-        board("boot", root, scenario)
-        rc, output = run_task()
         after = json.loads(board("inspect", root))
+        assert "MAINTENANCE_PENDING" in output, output
+        boot_id = "11111111-1111-4111-8111-111111111111\n"
+        if scenario in ("declined", "connected"):
+            if scenario == "declined":
+                assert rc == 0 and "MAINTENANCE_REBOOT" not in output, output
+            else:
+                assert rc != 0 and "ESP32 data link is present" in output, output
+            assert "fixture-build" not in output and after["reboot-polls"] is None
+            assert after["app_sha"] == before["app_sha"] and after["elf_sha"] == before["elf_sha"]
+            assert after["service-state"] == "legacy" and after["journal/maintenance"] == boot_id
+            return
+        assert "MAINTENANCE_REBOOT" in output and "fixture-build" in output, output
+        assert output.index("MAINTENANCE_PENDING") < output.index("MAINTENANCE_REBOOT") < output.index("fixture-build")
+        assert int(after["reboot-polls"]) == 3
         assert "fixture-build wsl" in output and "fixture-build clpru" in output, output
         assert after["config"] == before["config"]
         assert after["storage/measurements.txt"] == before["storage/measurements.txt"]
@@ -541,7 +550,7 @@ function Get-Pb2PasswordLine {
             assert after["pru-events"] == f"start {after['elf_sha']}\n"
         else:
             assert rc != 0 and "PB2 update verified" not in output, output
-            assert after["journal/maintenance"] == "legacy-boot\n" and after["service-state"] == "idle"
+            assert after["journal/maintenance"] == boot_id and after["service-state"] == "idle"
             assert after["app_sha"] == before["app_sha"] and after["elf_sha"] == before["elf_sha"]
             assert after["sys/class/remoteproc/remoteproc2/state"] == "offline\n"
             assert after["sys/class/remoteproc/remoteproc2/firmware"] == "am62x-pru1-fw\n"

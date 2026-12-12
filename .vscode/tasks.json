@@ -1109,7 +1109,7 @@
                 "panel": "dedicated"
             },
             "problemMatcher": [],
-            "detail": "Update an installed PocketBeagle 2 A1 over SSH. Follow the maintenance shutdown prompt and rerun this task after power-on."
+            "detail": "Update an installed PocketBeagle 2 A1 over SSH. Confirm the standalone maintenance reboot to continue in this task."
         },
         {
             "label": "PocketBeagle 2: Doctor",
