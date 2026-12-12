@@ -479,6 +479,7 @@ static nrf_upstream_result_t decode_sensor_request(
     }
 
     request->request_id = read_le32(&frame[6]);
+    request->imu_only = type == NRF_UPSTREAM_MESSAGE_IMU_REFRESH;
     if (request->request_id == 0U) {
         request->request_id = 0U;
         return NRF_UPSTREAM_RESULT_REQUEST_ID_INVALID;
@@ -489,13 +490,16 @@ static nrf_upstream_result_t decode_sensor_request(
 nrf_upstream_result_t nrf_upstream_protocol_encode_sensor_refresh(
     const nrf_upstream_sensor_refresh_t *request, uint8_t frame[NRF_UPSTREAM_PROTOCOL_SENSOR_REFRESH_LENGTH])
 {
-    return encode_sensor_request(request, frame, NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH);
+    return encode_sensor_request(request, frame, request != NULL && request->imu_only
+        ? NRF_UPSTREAM_MESSAGE_IMU_REFRESH : NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH);
 }
 
 nrf_upstream_result_t nrf_upstream_protocol_decode_sensor_refresh(
     const uint8_t *frame, size_t length, nrf_upstream_sensor_refresh_t *request)
 {
-    return decode_sensor_request(frame, length, request, NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH);
+    const uint8_t type = frame != NULL && length > 3U && frame[3] == NRF_UPSTREAM_MESSAGE_IMU_REFRESH
+        ? NRF_UPSTREAM_MESSAGE_IMU_REFRESH : NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH;
+    return decode_sensor_request(frame, length, request, type);
 }
 
 nrf_upstream_result_t nrf_upstream_protocol_encode_sensor_scan(
@@ -518,7 +522,8 @@ nrf_upstream_result_t nrf_upstream_protocol_encode_height_reference(
 
     if (request == NULL || frame == NULL ||
         (request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE &&
-         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR)) {
+         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR &&
+         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL)) {
         return NRF_UPSTREAM_RESULT_INVALID_FRAME;
     }
     if (request->request_id == 0U) {
@@ -567,7 +572,8 @@ nrf_upstream_result_t nrf_upstream_protocol_decode_height_reference(
     }
     if (frame[7] != 0U ||
         (frame[6] != NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE &&
-         frame[6] != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR)) {
+         frame[6] != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR &&
+         frame[6] != NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL)) {
         return NRF_UPSTREAM_RESULT_INVALID_FRAME;
     }
 

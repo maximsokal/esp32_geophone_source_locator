@@ -204,6 +204,11 @@ static nrf_topology_placement_heights_t s_placed_heights;
 static unsigned s_placed_heights_sets;
 static unsigned s_placed_heights_clears;
 
+void nrf_topology_service_set_env_demand(bool sensor_check, bool placement)
+{ (void)sensor_check; (void)placement; }
+void nrf_topology_service_cancel_height_reference(uint16_t generation, uint8_t mask)
+{ (void)generation; (void)mask; }
+
 esp_err_t nrf_topology_service_set_placement_heights(const nrf_topology_placement_heights_t *heights)
 {
     if (heights == NULL) {

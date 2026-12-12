@@ -12,3 +12,4 @@ typedef struct {
 enum { SEISMIC_RECORDER_RECORDING = 1 };
 esp_err_t seismic_recorder_get_snapshot(seismic_recorder_snapshot_t *snapshot);
 esp_err_t seismic_recorder_stop(void);
+esp_err_t seismic_recorder_stop_session(const char *object_id, const char *session_id);

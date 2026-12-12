@@ -25,6 +25,8 @@ typedef struct {
 
 typedef struct {
     void *context;
+    bool imu_only;
+    bool cancel_height_reference;
     esp_err_t (*mux_select)(void *context, uint8_t channel);
     esp_err_t (*mux_close)(void *context);
     bool (*mux_faulted)(void *context);

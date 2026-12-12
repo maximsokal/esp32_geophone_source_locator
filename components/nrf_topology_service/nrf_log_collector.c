@@ -34,6 +34,7 @@ typedef struct {
     bool boot_id_valid;
     bool cursor_valid;
     bool firmware_reported;
+    bool imu_refresh_supported;
     bool pending_status_valid;
     bool pending_gap_counted;
     uint8_t pending_blocks;
@@ -671,7 +672,8 @@ static esp_err_t poll_node(
             if (should_yield(io)) {
                 *yielded = true;
             } else {
-                err = exchange_firmware(io, node_index, status.request_id + 3U,
+                err = exchange_firmware(io, node_index,
+                    (status.request_id + 3U) | NRF_LOG_FIRMWARE_CAPABILITY_REQUEST,
                     status.boot_id, &firmware, deadline_ms, attempted, yielded,
                     &firmware_exchange_completed);
                 *progressed = *progressed || firmware_exchange_completed;
@@ -776,7 +778,11 @@ static esp_err_t poll_node(
         }
         const bool report_firmware = firmware_needed && firmware_exchange_completed &&
             firmware.boot_id == stage.boot_id;
-        if (report_firmware) state->firmware_reported = true;
+        if (report_firmware) {
+            state->firmware_reported = true;
+            state->imu_refresh_supported = firmware_supported &&
+                (firmware.flags & NRF_LOG_FIRMWARE_FLAG_IMU_REFRESH) != 0U;
+        }
         for (uint8_t i = 0U; i < stage.count; ++i) append_record_locked(collector, node_index, &stage.records[i]);
         collector_unlock(collector);
         if (report_firmware && io->report_firmware != NULL) {
@@ -861,6 +867,7 @@ esp_err_t nrf_log_collector_sync_targets(
         }
         state->present = target->present;
         state->link_ready = target->present && target->link_ready;
+        if (!target->route_available || !state->link_ready) state->firmware_reported = false;
     }
     collector_unlock(collector);
     return ESP_OK;
@@ -1095,6 +1102,8 @@ esp_err_t nrf_log_collector_get_summary(
     summary->present = state->present;
     summary->logs_unsupported = state->logs_unsupported;
     summary->boot_id_valid = state->boot_id_valid;
+    summary->sensor_capability_known = state->firmware_reported;
+    summary->imu_refresh_supported = state->firmware_reported && state->imu_refresh_supported;
     summary->boot_id = state->boot_id;
     summary->stored = state->count;
     summary->overwritten_total = state->overwritten_total;

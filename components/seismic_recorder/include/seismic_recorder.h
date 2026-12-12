@@ -348,6 +348,7 @@ esp_err_t seismic_recorder_start(
 
 /* Request STOP and return after the stop target has been captured. */
 esp_err_t seismic_recorder_stop(void);
+esp_err_t seismic_recorder_stop_session(const char *object_id, const char *session_id);
 
 
 /* Wait for an already-requested STOP to finish all SD and metadata I/O. */

@@ -184,6 +184,8 @@ typedef struct {
 } nrf_topology_ranging_progress_t;
 
 esp_err_t nrf_topology_service_get_snapshot(nrf_topology_snapshot_t *snapshot);
+void nrf_topology_service_set_env_demand(bool sensor_check, bool placement);
+void nrf_topology_service_cancel_height_reference(uint16_t generation, uint8_t mask);
 esp_err_t nrf_topology_service_request_height_reference_capture(
     uint8_t *requested_channel_mask,
     uint16_t *requested_generation);
@@ -209,6 +211,7 @@ esp_err_t nrf_topology_service_ranging_set_manual(uint64_t started, uint64_t upd
 
 typedef struct {
     bool valid;
+    bool all_stable;
     uint16_t generation;
     bool node_valid[NRF_TOPOLOGY_REMOTE_COUNT];
     nrf_cs_node_id_t node_id[NRF_TOPOLOGY_REMOTE_COUNT];

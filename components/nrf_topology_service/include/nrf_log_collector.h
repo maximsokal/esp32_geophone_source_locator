@@ -29,6 +29,8 @@ typedef struct {
 typedef struct {
     bool present;
     bool logs_unsupported;
+    bool sensor_capability_known;
+    bool imu_refresh_supported;
     bool boot_id_valid;
     uint32_t boot_id;
     uint16_t stored;

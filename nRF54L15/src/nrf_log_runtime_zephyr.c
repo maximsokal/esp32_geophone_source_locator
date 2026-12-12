@@ -252,7 +252,9 @@ nrf_log_error_t nrf_log_runtime_zephyr_build_firmware(
     const nrf_log_firmware_info_t info = {
         .request_id = request_id,
         .boot_id = s_log_ring.boot_id,
-        .flags = NRF_BUILD_GIT_DIRTY ? NRF_LOG_FIRMWARE_FLAG_DIRTY : 0U,
+        .flags = (NRF_BUILD_GIT_DIRTY ? NRF_LOG_FIRMWARE_FLAG_DIRTY : 0U) |
+            ((request_id & NRF_LOG_FIRMWARE_CAPABILITY_REQUEST) != 0U
+                ? NRF_LOG_FIRMWARE_FLAG_IMU_REFRESH : 0U),
         .git_commit = NRF_BUILD_GIT_COMMIT_BYTES,
     };
     const nrf_log_error_t result = nrf_log_protocol_encode_firmware(&info, frame);

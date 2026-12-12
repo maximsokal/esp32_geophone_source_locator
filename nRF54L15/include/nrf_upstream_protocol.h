@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -62,6 +63,7 @@ typedef enum {
 typedef enum {
     NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE = 1,
     NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR = 2,
+    NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL = 3,
 } nrf_upstream_height_reference_action_t;
 
 typedef enum {
@@ -97,6 +99,7 @@ typedef enum {
     NRF_UPSTREAM_MESSAGE_IMU_CALIBRATE = 0x06,
     NRF_UPSTREAM_MESSAGE_READ_WINDOW = 0x0A,
     NRF_UPSTREAM_MESSAGE_SENSOR_SCAN = 0x0F,
+    NRF_UPSTREAM_MESSAGE_IMU_REFRESH = 0x10,
     NRF_UPSTREAM_MESSAGE_STATUS = 0x80,
 } nrf_upstream_message_type_t;
 
@@ -166,6 +169,7 @@ typedef struct {
 
 typedef struct {
     uint32_t request_id;
+    bool imu_only;
 } nrf_upstream_sensor_refresh_t;
 
 typedef struct {

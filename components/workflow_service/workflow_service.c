@@ -658,6 +658,7 @@ static esp_err_t workflow_service_calibration_start(void)
         if (topology->remotes[channel].state != NRF_TOPOLOGY_NODE_ASSIGNED ||
             topology->remotes[channel].node_id == NRF_TOPOLOGY_MAIN_NODE_ID ||
             remote_count >= WORKFLOW_MAX_REMOTE_NODES) {
+            nrf_topology_service_cancel_height_reference(generation, channel_mask);
 #if CONFIG_APP_SPLIT_SENSOR_I2C
             main_barometer_cancel_height_reference_capture(generation);
 #endif
@@ -668,6 +669,7 @@ static esp_err_t workflow_service_calibration_start(void)
         ++remote_count;
     }
     if (remote_count == 0U) {
+        nrf_topology_service_cancel_height_reference(generation, channel_mask);
 #if CONFIG_APP_SPLIT_SENSOR_I2C
         main_barometer_cancel_height_reference_capture(generation);
 #endif
@@ -676,6 +678,7 @@ static esp_err_t workflow_service_calibration_start(void)
 
     err = nrf_topology_service_request_imu_calibration(generation, channel_mask);
     if (err != ESP_OK) {
+        nrf_topology_service_cancel_height_reference(generation, channel_mask);
 #if CONFIG_APP_SPLIT_SENSOR_I2C
         main_barometer_cancel_height_reference_capture(generation);
 #endif
@@ -929,6 +932,11 @@ static void workflow_service_calibration_cancel(void)
     main_barometer_cancel_height_reference_capture(s_calibration.status.generation);
 #endif
     if (!s_calibration.active) return;
+    uint8_t mask = 0U;
+    for (size_t i = 0U; i < s_calibration.remote_count; ++i) {
+        mask |= (uint8_t)(1U << s_calibration.channels[i]);
+    }
+    nrf_topology_service_cancel_height_reference(s_calibration.status.generation, mask);
     s_calibration.active = false;
     workflow_service_copy_string(
         s_calibration.status.phase,
@@ -1042,9 +1050,12 @@ static void workflow_service_ranging_start(void)
     };
 }
 
+static bool workflow_service_tracks_placement(workflow_step_t step);
+
 static void workflow_service_step_changed(workflow_step_t previous, workflow_step_t next)
 {
     if (previous == next) return;
+    nrf_topology_service_set_env_demand(next == WORKFLOW_STEP_SENSOR_CHECK, workflow_service_tracks_placement(next));
 #if CONFIG_APP_SPLIT_SENSOR_I2C
     if (previous == WORKFLOW_STEP_SENSOR_CHECK) main_barometer_cancel_polling();
     if (next == WORKFLOW_STEP_RANGING) main_barometer_set_placement_polling(false);
@@ -1471,6 +1482,7 @@ static void workflow_service_placement_poll(bool collect_samples)
     memset(status, 0, sizeof(*status));
     const uint64_t now_ms = workflow_service_now_ms();
     const bool tracks_placement = workflow_service_tracks_placement(s_core.step);
+    nrf_topology_service_set_env_demand(s_core.step == WORKFLOW_STEP_SENSOR_CHECK, tracks_placement);
 #if CONFIG_APP_SPLIT_SENSOR_I2C
     main_barometer_set_placement_polling(tracks_placement);
 #endif
@@ -1672,6 +1684,7 @@ static void workflow_service_placement_poll(bool collect_samples)
      * recording (the nodes are not touched then), and go when the workflow returns to before the placement.
      */
     if (tracks_placement) {
+        placed.all_stable = status->all_stable;
         (void)nrf_topology_service_set_placement_heights(&placed);
     } else if (s_core.step < WORKFLOW_STEP_PLACEMENT) {
         (void)nrf_topology_service_set_placement_heights(NULL);

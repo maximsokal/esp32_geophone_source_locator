@@ -214,6 +214,15 @@ static void test_pending_imu_has_no_fault_or_stale_payload(void)
 
 int main(void)
 {
+    nrf_node_state_t remote = make_ready_node(NRF_NODE_ROLE_REMOTE);
+    fake_sources_context_t fake = make_good_samples();
+    nrf_sensor_sources_t sources = make_sources(&fake);
+    nrf_sensor_snapshot_t snapshot = {0};
+    assert(nrf_sensor_snapshot_refresh(&remote, &sources, &snapshot) == NRF_SENSOR_SNAPSHOT_OK);
+    sources.skip_env = true;
+    assert(nrf_sensor_snapshot_refresh(&remote, &sources, &snapshot) == NRF_SENSOR_SNAPSHOT_OK);
+    assert(fake.env_calls == 1 && snapshot.valid_mask == NRF_SENSOR_VALID_IMU);
+    assert(snapshot.fault_mask == 0U && snapshot.env.pressure_pa == 0U);
     test_pending_imu_has_no_fault_or_stale_payload();
     test_remote_refresh_aggregates_both_sensors();
     test_main_and_unassigned_nodes_never_touch_remote_sensors();

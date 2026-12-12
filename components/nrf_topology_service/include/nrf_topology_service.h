@@ -39,6 +39,7 @@ typedef struct {
  */
 typedef struct {
     bool valid;
+    bool all_stable;
     uint16_t generation;
     bool node_valid[NRF_TOPOLOGY_REMOTE_COUNT];
     nrf_cs_node_id_t node_id[NRF_TOPOLOGY_REMOTE_COUNT];
@@ -227,6 +228,11 @@ esp_err_t nrf_topology_service_request_sensor_refresh(uint8_t channel);
 esp_err_t nrf_topology_service_request_sensor_scan(uint8_t channel, uint32_t *request_id);
 esp_err_t nrf_topology_service_get_sensor_scan_dispatch(uint32_t request_id, bool *pending, esp_err_t *result);
 esp_err_t nrf_topology_service_request_all_sensor_refresh(void);
+void nrf_topology_service_set_env_demand(bool sensor_check, bool placement);
+void nrf_topology_service_cancel_height_reference(uint16_t generation, uint8_t mask);
+esp_err_t nrf_topology_service_request_safety_refresh(uint32_t ticket);
+esp_err_t nrf_topology_service_get_safety_sample(uint8_t channel, uint32_t ticket,
+                                                nrf_remote_sensor_cache_t *sample);
 /* Queues CAPTURE for all assigned REMOTEs; generations use 1..65535 and wrap to 1 (zero is never allocated). */
 esp_err_t nrf_topology_service_request_height_reference_capture(
     uint8_t *requested_channel_mask,

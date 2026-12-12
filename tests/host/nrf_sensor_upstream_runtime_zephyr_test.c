@@ -30,6 +30,7 @@
 
 extern struct k_msgq s_sensor_queue;
 #if defined(NRF_REAL_SENSOR_WORKER_TEST)
+extern unsigned fake_sensor_bus_env_transfers, fake_sensor_bus_env_forced;
 extern void fake_sensor_bus_setup(void);
 extern void fake_sensor_bus_set_bad_pressure(void);
 extern void fake_sensor_bus_restore_pressure(void);
@@ -100,6 +101,8 @@ static unsigned s_fail_imu_read_at;
 /* Forced BME280 conversions the fake completed (refresh and the node's own capture sampling alike). */
 static unsigned s_env_conversions;
 static bool s_async_env;
+static bool s_fail_env_completions;
+static unsigned s_failed_env_completions;
 static bool s_force_moving;
 static bool s_override_gravity;
 static unsigned s_fake_gravity_axis;
@@ -471,6 +474,11 @@ nrf_bme280_result_t nrf_remote_sensor_runtime_zephyr_poll_env(
 {
     if (now_ms < runtime->bme280.conversion_ready_ms) return NRF_BME280_PENDING;
     runtime->bme280.conversion_pending = false;
+    if (s_fail_env_completions) {
+        ++s_failed_env_completions;
+        runtime->env_prepared = false;
+        return NRF_BME280_ERR_BUS;
+    }
     /* Like the real driver: the finished conversion is the prepared sample. */
     memset(&runtime->prepared_env, 0, sizeof(runtime->prepared_env));
     runtime->prepared_env.pressure_pa = s_change_pressure ? s_fake_pressure_pa : 101205U;
@@ -488,8 +496,11 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_zephyr_refresh(
     (void)node_state;
     ++s_refresh_calls;
     runtime->core.snapshot.valid_mask = NRF_SENSOR_VALID_IMU & ~s_test_fault_mask;
-    runtime->core.snapshot.fault_mask = s_test_fault_mask;
-    if (s_include_env) {
+    runtime->core.snapshot.fault_mask = runtime->core.sources.skip_env
+        ? (s_test_fault_mask & NRF_SENSOR_VALID_IMU) |
+          (runtime->core.snapshot.fault_mask & NRF_SENSOR_VALID_ENV)
+        : s_test_fault_mask;
+    if (s_include_env && !runtime->core.sources.skip_env) {
         runtime->core.snapshot.valid_mask |= NRF_SENSOR_VALID_ENV & ~s_test_fault_mask;
         runtime->core.snapshot.env.temperature_milli_c = 21500;
         runtime->core.snapshot.env.pressure_pa = s_change_pressure
@@ -497,7 +508,7 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_zephyr_refresh(
             : (s_refresh_calls >= 3U ? 101085U : 101205U);
         runtime->core.snapshot.env.humidity_milli_percent = 50300U;
     }
-    if (runtime->core.env_ready) {
+    if (runtime->core.env_ready && !runtime->core.sources.skip_env) {
         if ((s_test_fault_mask & NRF_SENSOR_VALID_ENV) != 0U) {
             if (++runtime->core.env_read_failures >= NRF_REMOTE_SENSOR_REINIT_AFTER_FAILURES)
                 runtime->core.env_ready = false;
@@ -765,6 +776,7 @@ static void test_successful_stage_signals(void)
     nrf_orientation_config_t orientation_config;
     nrf_upstream_assign_t assign = make_assign();
     nrf_sensor_upstream_runtime_zephyr_diagnostics_t diagnostics = {0};
+    s_include_env = true;
 
     nrf_orientation_default_config(&orientation_config);
     assert(nrf_sensor_upstream_runtime_zephyr_configure_orientation(
@@ -1244,6 +1256,45 @@ static void capture_settles_with_rare_esp_refreshes(void)
     s_change_pressure = false;
 }
 
+static void capture_expires_without_upstream_or_env(void)
+{
+    transient_scenario_setup();
+    run_worker_advancing(1500U);
+    fill_altitude_window(101205U, 3320U);
+    s_async_env = true;
+    s_fake_pressure_pa = 101193U;
+    const nrf_upstream_height_reference_t capture = {
+        .action = NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE, .request_id = 3330U, .generation = 411U,
+    };
+    s_test_uptime_ms += 100;
+    assert(nrf_sensor_upstream_runtime_zephyr_request_height_reference(&capture) == 0);
+    run_worker_until_empty();
+    run_worker_advancing(60U);
+    assert_height_state(NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED, 411U, "capture pending after a lift");
+    s_fail_env_completions = true;
+    const nrf_upstream_sensor_refresh_t imu = {.request_id = 3331U, .imu_only = true};
+    assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(&imu) == 0);
+    run_worker_until_empty();
+    s_worker_wait_count = 0U;
+    s_led_sample_count = 0U;
+    run_worker_advancing(12100U);
+    assert(s_failed_env_completions > 0U);
+    assert_height_state(NRF_UPSTREAM_REFERENCE_SENSOR_INVALID, 411U, "deadline without an ENV sample");
+    nrf_upstream_sensor_snapshot_t snapshot;
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    assert(snapshot.request_id == imu.request_id);
+    const unsigned failures = s_failed_env_completions;
+    run_worker_advancing(2000U);
+    assert(s_failed_env_completions == failures);
+    s_fail_env_completions = false;
+    s_led_sample_count = 0U;
+    process_height_reference_request(NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE, 3332U, 412U);
+    run_worker_advancing(4000U);
+    assert_height_state(NRF_UPSTREAM_REFERENCE_VALID, 412U, "new capture after timeout");
+    s_async_env = false;
+    s_change_pressure = false;
+}
+
 /* TRANSIENT_SCENARIO=1..10 runs one of them alone (to show each fail on the old runtime). */
 static void test_transient_read_errors_keep_stable_sensor_state(void)
 {
@@ -1276,6 +1327,9 @@ static void test_transient_read_errors_keep_stable_sensor_state(void)
 #endif
 #if !defined(TRANSIENT_SCENARIO) || TRANSIENT_SCENARIO == 10
     capture_settles_with_rare_esp_refreshes();
+#endif
+#if !defined(TRANSIENT_SCENARIO) || TRANSIENT_SCENARIO == 11
+    capture_expires_without_upstream_or_env();
 #endif
 }
 #endif
@@ -1375,8 +1429,12 @@ int main(void)
     assert(live_diagnostics.env_state == NRF_BME280_MEASURING);
     assert((fake_sensor_bus_imu_states & 7U) == 7U);
     assert((fake_sensor_bus_env_states & 7U) == 7U);
-    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
-    assert(snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    assert(find_log_event(NRF_LOG_EVENT_LOGGER_LATCH, NRF_LOGGER_LED_SOURCE_BMI160_FAULT) == UINT_MAX);
+    assert(find_log_event(NRF_LOG_EVENT_LOGGER_LATCH, NRF_LOGGER_LED_SOURCE_BME280_FAULT) == UINT_MAX);
+    assert(fake_sensor_bus_env_forced == 0U);
+    const nrf_upstream_sensor_refresh_t first_env = {.request_id = 700U};
+    assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(&first_env) == 0);
+    run_worker_until_empty();
     assert(fake_sensor_bus_scan_reads == 0U);
     {
         const nrf_upstream_sensor_refresh_t scan = {.request_id = 900U};
@@ -1423,6 +1481,22 @@ int main(void)
     assert((snapshot.valid_mask & (NRF_SENSOR_VALID_IMU | NRF_SENSOR_VALID_ENV)) ==
            (NRF_SENSOR_VALID_IMU | NRF_SENSOR_VALID_ENV));
     assert(snapshot.humidity_milli_percent == UINT32_MAX);
+    {
+        const unsigned env_before = fake_sensor_bus_env_transfers;
+        const unsigned forced_before = fake_sensor_bus_env_forced;
+        const unsigned imu_before = fake_sensor_bus_imu_reads;
+        run_worker_advancing(20U);
+        const nrf_upstream_sensor_refresh_t imu_only = {.request_id = 702U, .imu_only = true};
+        assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(&imu_only) == 0);
+        run_worker_until_empty();
+        assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+        assert(snapshot.request_id == imu_only.request_id && snapshot.pressure_pa == 0U);
+        assert((snapshot.flags & NRF_UPSTREAM_SENSOR_FLAG_ENV_READY) != 0U);
+        assert((snapshot.valid_mask & NRF_SENSOR_VALID_ENV) == 0U);
+        assert((snapshot.fault_mask & NRF_SENSOR_VALID_ENV) == 0U);
+        assert(fake_sensor_bus_env_transfers == env_before && fake_sensor_bus_env_forced == forced_before);
+        assert(fake_sensor_bus_imu_reads > imu_before);
+    }
     assert(fake_sensor_bus_sleep_count == sleep_before);
     run_worker_advancing(75U);
     const unsigned imu_before = fake_sensor_bus_imu_reads;
@@ -1643,17 +1717,21 @@ int main(void)
     assert(nrf_sensor_upstream_runtime_zephyr_notify_remote_assignment(&assign) == 0);
     run_worker_until_empty();
     assert(nrf_sensor_upstream_runtime_zephyr_get_diagnostics(&diagnostics));
-    assert(diagnostics.activation_generation == 1U && diagnostics.activation_complete_generation == 0U);
+    assert(diagnostics.activation_generation == 1U && diagnostics.activation_complete_generation == 1U);
     assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
-    assert(snapshot.request_id == 0U && snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    assert(snapshot.request_id == 0U && snapshot.result != NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    assert(s_env_conversions == 0U && (snapshot.valid_mask & NRF_SENSOR_VALID_ENV) == 0U);
+    const nrf_upstream_sensor_refresh_t request = {.request_id = 90U};
+    assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(&request) == 0);
+    run_worker_until_empty();
     run_worker_advancing(46U);
-    assert(nrf_sensor_upstream_runtime_zephyr_get_diagnostics(&diagnostics));
-    assert(diagnostics.activation_complete_generation == 0U);
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    assert(snapshot.request_id == 90U && snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING);
     run_worker_advancing(2U);
     assert(nrf_sensor_upstream_runtime_zephyr_get_diagnostics(&diagnostics));
     assert(diagnostics.activation_complete_generation == 1U);
     assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
-    assert(snapshot.request_id == 0U && snapshot.result != NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    assert(snapshot.request_id == 90U && snapshot.result != NRF_UPSTREAM_SENSOR_RESULT_PENDING);
     assert((snapshot.valid_mask & NRF_SENSOR_VALID_ENV) != 0U);
     return 0;
 #elif defined(NRF_STAGE_SIGNAL_FAILED_TEST)
@@ -2068,10 +2146,12 @@ int main(void)
     process_imu_calibration_request(NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, 1000U, 100U);
     process_height_reference_request(NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE, 1001U, 101U);
 #if !defined(TRANSIENT_SCENARIO)
-    /* The node moved earlier in this run: two fresh altitudes exist, the capture waits for the third. */
+    /* IMU calibration does not sample altitude. Rebuild the window with explicit ENV refreshes. */
     assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
     assert(snapshot.reference_state == NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED && snapshot.reference_generation == 101U);
     process_refresh_request(9001U);
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    if (snapshot.reference_state == NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED) process_refresh_request(9002U);
 #endif
     assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
     assert(snapshot.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED);

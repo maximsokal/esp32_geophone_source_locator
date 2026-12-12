@@ -12,6 +12,7 @@ static uint8_t imu[256], env[256];
 static bool imu_present;
 static uint8_t imu_drdy_mask;
 unsigned fake_sensor_bus_sleep_count, fake_sensor_bus_imu_reads;
+unsigned fake_sensor_bus_env_transfers, fake_sensor_bus_env_forced;
 unsigned fake_sensor_bus_imu_id_probes;
 unsigned fake_sensor_bus_imu_states, fake_sensor_bus_env_states;
 unsigned fake_sensor_bus_scan_reads;
@@ -50,6 +51,7 @@ void fake_sensor_bus_setup(void)
     env[0xF7U] = 0x65U; env[0xF8U] = 0x5AU; env[0xF9U] = 0xC0U;
     env[0xFAU] = 0x7EU; env[0xFBU] = 0xEDU; env[0xFCU] = 0x00U;
     fake_sensor_bus_sleep_count = 0U; fake_sensor_bus_imu_reads = 0U;
+    fake_sensor_bus_env_transfers = 0U; fake_sensor_bus_env_forced = 0U;
     fake_sensor_bus_imu_states = 0U; fake_sensor_bus_env_states = 0U;
     fake_sensor_bus_scan_reads = 0U;
     fake_sensor_bus_imu_max_gap_ms = 0U; imu_last_ms = 0U;
@@ -69,6 +71,7 @@ int32_t k_msleep(int32_t ms) { assert(ms > 0); ++fake_sensor_bus_sleep_count; fa
 int i2c_write_read(const struct device *device, uint16_t address, const void *write_data,
                    size_t write_len, void *read_data, size_t read_len)
 {
+    if (address == 0x76U || address == 0x77U) ++fake_sensor_bus_env_transfers;
     assert(device == &test_i2c30 && write_len == 1U);
     observe_live_state(address);
     const uint8_t reg = *(const uint8_t *)write_data;
@@ -94,6 +97,10 @@ int i2c_write_read(const struct device *device, uint16_t address, const void *wr
 int i2c_write(const struct device *device, const uint8_t *data, uint32_t length, uint16_t address)
 {
     assert(device == &test_i2c30 && length == 2U);
+    if (address == 0x76U || address == 0x77U) {
+        ++fake_sensor_bus_env_transfers;
+        if (data[0] == 0xF4U && (data[1] & 3U) == 1U) ++fake_sensor_bus_env_forced;
+    }
     observe_live_state(address);
     uint8_t *regs = address == 0x68U && imu_present ? imu : address == 0x76U ? env : NULL;
     if (regs == NULL) return -ENXIO;

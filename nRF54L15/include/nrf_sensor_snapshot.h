@@ -2,6 +2,7 @@
 #define NRF_SENSOR_SNAPSHOT_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "nrf_node_state.h"
 
@@ -52,6 +53,7 @@ typedef struct {
     void *imu_context;
     nrf_read_env_fn read_env;
     void *env_context;
+    bool skip_env;
 } nrf_sensor_sources_t;
 
 typedef struct {

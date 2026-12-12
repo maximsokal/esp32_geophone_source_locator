@@ -39,6 +39,7 @@ typedef struct {
     nrf_remote_sensor_init_fn init_env;
     nrf_read_env_fn read_env;
     void *env_context;
+    bool skip_env;
 } nrf_remote_sensor_ops_t;
 
 typedef struct {

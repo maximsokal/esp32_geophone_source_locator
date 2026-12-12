@@ -3,8 +3,9 @@
 #include <stdlib.h>
 
 
-static int32_t iabs32(int32_t value)
+static int64_t absolute_delta(int32_t a, int32_t b)
 {
+    const int64_t value = (int64_t)a - b;
     return value < 0 ? -value : value;
 }
 
@@ -14,16 +15,18 @@ bool nrf_emergency_stop_channel_triggered(
     const nrf_emergency_stop_channel_sample_t *current
 )
 {
-    if (baseline == NULL || current == NULL || !baseline->valid || !current->valid) {
+    if (baseline == NULL || current == NULL) {
         return false;
     }
 
-    if (iabs32(current->altitude_mm - baseline->altitude_mm) > NRF_EMERGENCY_STOP_ALTITUDE_THRESHOLD_MM) {
+    if (baseline->env_valid && current->env_valid &&
+        absolute_delta(current->altitude_mm, baseline->altitude_mm) > NRF_EMERGENCY_STOP_ALTITUDE_THRESHOLD_MM) {
         return true;
     }
 
+    if (!baseline->imu_valid || !current->imu_valid) return false;
     for (size_t axis = 0U; axis < 3U; ++axis) {
-        if (iabs32(current->accel_mg[axis] - baseline->accel_mg[axis]) <= NRF_EMERGENCY_STOP_ACCEL_THRESHOLD_MG) {
+        if (absolute_delta(current->accel_mg[axis], baseline->accel_mg[axis]) <= NRF_EMERGENCY_STOP_ACCEL_THRESHOLD_MG) {
             return false;
         }
     }

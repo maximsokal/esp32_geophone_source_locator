@@ -21,93 +21,114 @@
 static const char *TAG = "NRF_ESTOP";
 
 
-static void capture_channel_samples(
-    nrf_emergency_stop_channel_sample_t samples[NRF_TOPOLOGY_REMOTE_COUNT]
-)
+typedef struct {
+    nrf_emergency_stop_channel_sample_t baseline;
+    uint64_t last_sample_ms;
+    uint32_t boot_id;
+    uint8_t node_id;
+    uint8_t hardware_id_length;
+    uint8_t hardware_id[NRF_UPSTREAM_PROTOCOL_HW_ID_MAX];
+} safety_channel_t;
+
+static bool recording_is_active(const seismic_recorder_snapshot_t *recorder)
 {
-    memset(samples, 0, sizeof(nrf_emergency_stop_channel_sample_t) * NRF_TOPOLOGY_REMOTE_COUNT);
-
-    nrf_topology_snapshot_t topology;
-    if (nrf_topology_service_get_snapshot(&topology) != ESP_OK) {
-        return;
-    }
-
-    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
-        if (topology.remotes[channel].state != NRF_TOPOLOGY_NODE_ASSIGNED) {
-            continue;
-        }
-        nrf_remote_sensor_cache_t cache;
-        if (nrf_topology_service_get_sensor_snapshot(channel, &cache) != ESP_OK) {
-            continue;
-        }
-        if (!cache.response_valid || !cache.topology_current) {
-            continue;
-        }
-        samples[channel].valid = true;
-        samples[channel].altitude_mm = cache.sensor.altitude_mm;
-        samples[channel].accel_mg[0] = cache.sensor.accel_mg[0];
-        samples[channel].accel_mg[1] = cache.sensor.accel_mg[1];
-        samples[channel].accel_mg[2] = cache.sensor.accel_mg[2];
-    }
+    return recorder->running && recorder->state == SEISMIC_RECORDER_RECORDING &&
+        recorder->object_id[0] != '\0' && recorder->session_id[0] != '\0';
 }
 
+static bool same_recording(const seismic_recorder_snapshot_t *a,
+                           const seismic_recorder_snapshot_t *b)
+{
+    return strcmp(a->object_id, b->object_id) == 0 && strcmp(a->session_id, b->session_id) == 0;
+}
+
+static bool channel_triggered(safety_channel_t *channel, const nrf_remote_sensor_cache_t *cache)
+{
+    const nrf_topology_node_snapshot_t *identity = &cache->identity;
+    const uint64_t sample_ms = cache->sensor.sample_complete_uptime_ms;
+    if (sample_ms == 0U || !cache->response_valid || !cache->topology_current || !cache->identity_valid ||
+        identity->hardware_id_length == 0U || identity->hardware_id_length > sizeof(channel->hardware_id)) {
+        return false;
+    }
+    if (channel->node_id != identity->node_id || channel->boot_id != cache->source_boot_id ||
+        channel->hardware_id_length != identity->hardware_id_length ||
+        memcmp(channel->hardware_id, identity->hardware_id, identity->hardware_id_length) != 0) {
+        *channel = (safety_channel_t){
+            .node_id = identity->node_id, .boot_id = cache->source_boot_id,
+            .hardware_id_length = identity->hardware_id_length,
+        };
+        memcpy(channel->hardware_id, identity->hardware_id, identity->hardware_id_length);
+    }
+    if (sample_ms <= channel->last_sample_ms) return false;
+    channel->last_sample_ms = sample_ms;
+
+    const uint32_t valid = cache->sensor.valid_mask & ~cache->sensor.fault_mask;
+    nrf_emergency_stop_channel_sample_t current = {
+        .env_valid = (valid & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
+            cache->env_receipt_uptime_ms == cache->esp_receipt_uptime_ms,
+        .imu_valid = (valid & NRF_UPSTREAM_SENSOR_VALID_IMU) != 0U,
+        .altitude_mm = cache->sensor.altitude_mm,
+    };
+    memcpy(current.accel_mg, cache->sensor.accel_mg, sizeof(current.accel_mg));
+    if (nrf_emergency_stop_channel_triggered(&channel->baseline, &current)) return true;
+    if (current.env_valid && !channel->baseline.env_valid) {
+        channel->baseline.altitude_mm = current.altitude_mm;
+        channel->baseline.env_valid = true;
+    }
+    if (current.imu_valid && !channel->baseline.imu_valid) {
+        memcpy(channel->baseline.accel_mg, current.accel_mg, sizeof(current.accel_mg));
+        channel->baseline.imu_valid = true;
+    }
+    return false;
+}
 
 static void monitor_task(void *argument)
 {
     (void)argument;
-
-    bool have_baseline = false;
-    char baseline_session_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = "";
-    nrf_emergency_stop_channel_sample_t baseline[NRF_TOPOLOGY_REMOTE_COUNT];
-    memset(baseline, 0, sizeof(baseline));
+    uint32_t ticket = 0U;
+    seismic_recorder_snapshot_t active_session = {0};
+    safety_channel_t channels[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
 
     for (;;) {
         seismic_recorder_snapshot_t recorder;
-        const bool recording =
-            seismic_recorder_get_snapshot(&recorder) == ESP_OK &&
-            recorder.running &&
-            recorder.state == SEISMIC_RECORDER_RECORDING;
-
-        if (!recording) {
-            have_baseline = false;
+        if (seismic_recorder_get_snapshot(&recorder) != ESP_OK || !recording_is_active(&recorder)) {
+            (void)nrf_topology_service_request_safety_refresh(0U);
+            active_session.session_id[0] = '\0';
             vTaskDelay(pdMS_TO_TICKS(NRF_EMERGENCY_STOP_MONITOR_IDLE_PERIOD_MS));
             continue;
         }
 
-        /* Ask for a fresh read, then give nrf_topology_service's own task a
-         * cycle to actually perform it before trusting the cache. */
-        (void)nrf_topology_service_request_all_sensor_refresh();
+        if (!same_recording(&active_session, &recorder)) {
+            memset(channels, 0, sizeof(channels));
+            active_session = recorder;
+        }
+
+        if (++ticket == 0U) ++ticket;
+        (void)nrf_topology_service_request_safety_refresh(ticket);
         vTaskDelay(pdMS_TO_TICKS(NRF_EMERGENCY_STOP_MONITOR_ACTIVE_PERIOD_MS));
 
-        if (!have_baseline || strcmp(baseline_session_id, recorder.session_id) != 0) {
-            capture_channel_samples(baseline);
-            snprintf(baseline_session_id, sizeof(baseline_session_id), "%s", recorder.session_id);
-            have_baseline = true;
+        seismic_recorder_snapshot_t current_session;
+        if (seismic_recorder_get_snapshot(&current_session) != ESP_OK ||
+            !recording_is_active(&current_session) || !same_recording(&active_session, &current_session)) {
+            (void)nrf_topology_service_request_safety_refresh(0U);
             continue;
         }
 
-        nrf_emergency_stop_channel_sample_t current[NRF_TOPOLOGY_REMOTE_COUNT];
-        capture_channel_samples(current);
+        for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+            nrf_remote_sensor_cache_t sample;
+            if (nrf_topology_service_get_safety_sample(channel, ticket, &sample) != ESP_OK ||
+                !channel_triggered(&channels[channel], &sample)) continue;
 
-        size_t triggered_channel = 0U;
-        if (
-            nrf_emergency_stop_any_channel_triggered(
-                baseline, current, NRF_TOPOLOGY_REMOTE_COUNT, &triggered_channel)
-        ) {
-            ESP_LOGE(
-                TAG,
-                "EMERGENCY STOP: pod channel=%u moved (altitude jump or multi-axis shift) -- "
-                "stopping whole recording object=%s session=%s",
-                (unsigned)triggered_channel,
-                recorder.object_id,
-                recorder.session_id
-            );
-            (void)seismic_recorder_stop();
-            have_baseline = false;
+            /* The recorder compares the object and session while holding its own stop lock. */
+            if (seismic_recorder_stop_session(active_session.object_id, active_session.session_id) == ESP_OK) {
+                ESP_LOGE(TAG, "EMERGENCY STOP: pod channel=%u moved; stopping whole recording object=%s session=%s",
+                         (unsigned)channel, active_session.object_id, active_session.session_id);
+            }
+            (void)nrf_topology_service_request_safety_refresh(0U);
+            break;
         }
     }
 }
-
 
 esp_err_t nrf_emergency_stop_monitor_start(void)
 {

@@ -28,6 +28,7 @@ nrf_sensor_snapshot_result_t nrf_sensor_snapshot_refresh(
         return NRF_SENSOR_SNAPSHOT_ERR_ARGUMENT;
     }
 
+    const uint32_t previous_env_fault = snapshot->fault_mask & NRF_SENSOR_VALID_ENV;
     nrf_sensor_snapshot_clear_payload(snapshot);
 
     if (node_state->lifecycle != NRF_NODE_LIFECYCLE_READY) {
@@ -53,7 +54,9 @@ nrf_sensor_snapshot_result_t nrf_sensor_snapshot_refresh(
         }
     }
 
-    if (sources->read_env == NULL) {
+    if (sources->skip_env) {
+        snapshot->fault_mask |= previous_env_fault;
+    } else if (sources->read_env == NULL) {
         snapshot->fault_mask |= NRF_SENSOR_VALID_ENV;
     } else {
         nrf_env_sample_t env = {0};
@@ -65,7 +68,8 @@ nrf_sensor_snapshot_result_t nrf_sensor_snapshot_refresh(
         }
     }
 
-    const uint32_t expected_mask = NRF_SENSOR_VALID_IMU | NRF_SENSOR_VALID_ENV;
+    const uint32_t expected_mask = sources->skip_env ? NRF_SENSOR_VALID_IMU
+        : NRF_SENSOR_VALID_IMU | NRF_SENSOR_VALID_ENV;
     if (snapshot->valid_mask == expected_mask) {
         return NRF_SENSOR_SNAPSHOT_OK;
     }

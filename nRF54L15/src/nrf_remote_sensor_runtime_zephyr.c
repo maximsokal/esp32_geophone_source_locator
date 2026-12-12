@@ -145,6 +145,7 @@ nrf_remote_sensor_prepare_result_t nrf_remote_sensor_runtime_zephyr_prepare_coop
         .read_imu = nrf_remote_sensor_zephyr_read_imu, .imu_context = runtime,
         .init_env = nrf_remote_sensor_zephyr_step_env,
         .read_env = nrf_bme280_read_env, .env_context = runtime,
+        .skip_env = runtime->core.sources.skip_env,
     };
     const nrf_remote_sensor_prepare_result_t result = nrf_remote_sensor_runtime_prepare(node_state, &ops, &runtime->core);
     if (!runtime->core.imu_ready && runtime->imu_init_active) {
@@ -206,7 +207,8 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_zephyr_refresh(
     if (runtime == NULL) {
         return NRF_SENSOR_SNAPSHOT_ERR_ARGUMENT;
     }
-    if (runtime->bme280.conversion_pending) {
+    const bool skip_env = runtime->core.sources.skip_env;
+    if (!skip_env && runtime->bme280.conversion_pending) {
         return NRF_SENSOR_SNAPSHOT_ERR_NOT_READY;
     }
 
@@ -214,7 +216,7 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_zephyr_refresh(
     const bool env_was_ready = runtime->core.env_ready;
     const nrf_read_env_fn original_read = runtime->core.sources.read_env;
     void *const original_context = runtime->core.sources.env_context;
-    if (runtime->env_prepared) {
+    if (!skip_env && runtime->env_prepared) {
         runtime->core.sources.read_env = nrf_remote_sensor_prepared_env;
         runtime->core.sources.env_context = runtime;
     }
@@ -222,10 +224,10 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_zephyr_refresh(
         nrf_remote_sensor_runtime_refresh(node_state, &runtime->core);
     runtime->core.sources.read_env = original_read;
     runtime->core.sources.env_context = original_context;
-    runtime->env_prepared = false;
+    if (!skip_env) runtime->env_prepared = false;
     if (imu_was_ready && runtime->bmi160.state == NRF_BMI160_RECOVER)
         runtime->core.imu_ready = false;
-    if (env_was_ready && runtime->bme280.state == NRF_BME280_RECOVER)
+    if (!skip_env && env_was_ready && runtime->bme280.state == NRF_BME280_RECOVER)
         runtime->core.env_ready = false;
     if (imu_was_ready && !runtime->core.imu_ready) {
         runtime->bmi160.initialized = false;

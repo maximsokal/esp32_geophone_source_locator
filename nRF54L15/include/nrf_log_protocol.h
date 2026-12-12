@@ -120,8 +120,12 @@ typedef struct {
 
 enum {
     NRF_LOG_FIRMWARE_FLAG_DIRTY = 0x01U,
-    NRF_LOG_FIRMWARE_FLAG_MASK = 0x01U,
+    NRF_LOG_FIRMWARE_FLAG_IMU_REFRESH = 0x02U,
+    NRF_LOG_FIRMWARE_FLAG_MASK = 0x03U,
 };
+
+/* Legacy firmware-info requests from the collector always have low bits 00. */
+#define NRF_LOG_FIRMWARE_CAPABILITY_REQUEST 0x01U
 
 typedef struct {
     uint32_t request_id;

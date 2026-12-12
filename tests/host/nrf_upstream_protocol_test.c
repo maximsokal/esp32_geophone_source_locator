@@ -264,7 +264,13 @@ static void test_sensor_refresh_layout_and_validation(void)
     assert(frame[4] == 12U && frame[5] == 0U);
     assert(frame[6] == 0x12U && frame[7] == 0x34U && frame[8] == 0x56U && frame[9] == 0x78U);
     assert(nrf_upstream_protocol_decode_sensor_refresh(frame, sizeof(frame), &decoded) == NRF_UPSTREAM_RESULT_OK);
-    assert(decoded.request_id == request.request_id);
+    assert(decoded.request_id == request.request_id && !decoded.imu_only);
+
+    request.imu_only = true;
+    assert(nrf_upstream_protocol_encode_sensor_refresh(&request, frame) == NRF_UPSTREAM_RESULT_OK);
+    assert(frame[3] == NRF_UPSTREAM_MESSAGE_IMU_REFRESH);
+    assert(nrf_upstream_protocol_decode_sensor_refresh(frame, sizeof(frame), &decoded) == NRF_UPSTREAM_RESULT_OK);
+    assert(decoded.request_id == request.request_id && decoded.imu_only);
 
     frame[6] ^= 1U;
     assert(nrf_upstream_protocol_decode_sensor_refresh(frame, sizeof(frame), &decoded) == NRF_UPSTREAM_RESULT_BAD_CRC);
@@ -471,7 +477,7 @@ static void test_height_reference_codec(void)
 
     assert(nrf_upstream_protocol_encode_height_reference(&request, frame) ==
            NRF_UPSTREAM_RESULT_OK);
-    frame[6] = 3U;
+    frame[6] = 4U;
     refresh_height_reference_crc(frame);
     assert(nrf_upstream_protocol_decode_height_reference(
                frame, sizeof(frame), &decoded) == NRF_UPSTREAM_RESULT_INVALID_FRAME);

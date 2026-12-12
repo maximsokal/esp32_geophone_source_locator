@@ -325,6 +325,7 @@ esp_err_t nrf_sensor_transport_refresh_channel(
     }
 
     request.request_id = next_request_id(controller);
+    request.imu_only = io->imu_only;
     cache->sensor_request_id = request.request_id;
     cache->state = NRF_SENSOR_CACHE_PENDING;
     cache->last_attempt_state = NRF_SENSOR_CACHE_PENDING;
@@ -467,6 +468,8 @@ esp_err_t nrf_sensor_transport_refresh_channel(
                 cache->sensor = sensor;
                 cache->response_valid = true;
                 cache->esp_receipt_uptime_ms = io->now_ms(io->context);
+                cache->env_receipt_uptime_ms = (sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U
+                    ? cache->esp_receipt_uptime_ms : 0U;
                 cache->state = state_for_sensor_result(sensor.result);
                 cache->last_attempt_state = cache->state;
                 if (sensor.result == NRF_UPSTREAM_SENSOR_RESULT_NOT_REMOTE) {
@@ -577,7 +580,8 @@ esp_err_t nrf_sensor_transport_capture_height_reference(
         goto done;
     }
 
-    request.action = NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE;
+    request.action = io->cancel_height_reference ? NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL
+        : NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE;
     request.request_id = next_request_id(controller);
     request.generation = generation;
     err = io->write_height_reference(io->context, &request);

@@ -810,7 +810,7 @@ static void target_write_received(struct i2c_target_config *config,uint8_t *ptr,
         if(transaction_result==0){key=k_spin_lock(&s_cs_lock);transaction_result=nrf_cs_control_runtime_select_result(&s_cs_control,&cs_request);k_spin_unlock(&s_cs_lock,key);}else{nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_TWIS_INVALID_FRAME,ptr[3],1U);}
         goto record_transaction;
     }
-    if(ptr!=NULL&&len>3U&&ptr[3]==NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH){
+    if(ptr!=NULL&&len>3U&&(ptr[3]==NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH||ptr[3]==NRF_UPSTREAM_MESSAGE_IMU_REFRESH)){
         result=nrf_upstream_protocol_decode_sensor_refresh(ptr,(size_t)len,&sensor_request);
         if(result==NRF_UPSTREAM_RESULT_OK)transaction_result=nrf_sensor_upstream_runtime_zephyr_request_refresh(&sensor_request);
         else nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_TWIS_INVALID_FRAME,ptr!=NULL&&len>3U?ptr[3]:0U,(uint32_t)result);

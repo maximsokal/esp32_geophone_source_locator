@@ -27,7 +27,8 @@
 
 typedef struct
 {
-    bool valid;
+    bool env_valid;
+    bool imu_valid;
     int32_t altitude_mm;
     int32_t accel_mg[3];
 } nrf_emergency_stop_channel_sample_t;
@@ -35,8 +36,8 @@ typedef struct
 
 /*
  * True if `current` differs from `baseline` enough on this one channel to
- * count as a fall/impact/move. False whenever either sample isn't `valid`
- * -- missing data must never manufacture a trigger.
+ * count as a fall/impact/move. Each measurement requires validity in both
+ * samples independently.
  */
 bool nrf_emergency_stop_channel_triggered(
     const nrf_emergency_stop_channel_sample_t *baseline,

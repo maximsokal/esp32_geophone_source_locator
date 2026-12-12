@@ -12,7 +12,8 @@ static nrf_emergency_stop_channel_sample_t make_sample(
 )
 {
     nrf_emergency_stop_channel_sample_t sample = {0};
-    sample.valid = true;
+    sample.env_valid = true;
+    sample.imu_valid = true;
     sample.altitude_mm = altitude_mm;
     sample.accel_mg[0] = ax;
     sample.accel_mg[1] = ay;
@@ -25,11 +26,14 @@ static void test_invalid_samples_never_trigger(void)
 {
     nrf_emergency_stop_channel_sample_t baseline = make_sample(0, 0, 0, 1000);
     nrf_emergency_stop_channel_sample_t current = make_sample(5000, 5000, 5000, 5000);
-    current.valid = false;
+    current.env_valid = false;
+    current.imu_valid = false;
     assert(!nrf_emergency_stop_channel_triggered(&baseline, &current));
 
-    baseline.valid = false;
-    current.valid = true;
+    baseline.env_valid = false;
+    baseline.imu_valid = false;
+    current.env_valid = true;
+    current.imu_valid = true;
     assert(!nrf_emergency_stop_channel_triggered(&baseline, &current));
 }
 
@@ -111,6 +115,16 @@ static void test_any_channel_false_when_none_trigger(void)
 
 int main(void)
 {
+    const nrf_emergency_stop_channel_sample_t baseline = make_sample(5000, 0, 0, 0);
+    nrf_emergency_stop_channel_sample_t current = make_sample(0, 300, 301, 301);
+    current.env_valid = false;
+    assert(!nrf_emergency_stop_channel_triggered(&baseline, &current));
+    current.accel_mg[0] = 301;
+    assert(nrf_emergency_stop_channel_triggered(&baseline, &current));
+    current.imu_valid = false;
+    assert(!nrf_emergency_stop_channel_triggered(&baseline, &current));
+    current.env_valid = true;
+    assert(nrf_emergency_stop_channel_triggered(&baseline, &current));
     test_invalid_samples_never_trigger();
     test_small_single_axis_drift_does_not_trigger();
     test_altitude_jump_over_one_meter_triggers();

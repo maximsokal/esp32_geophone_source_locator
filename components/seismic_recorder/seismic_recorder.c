@@ -2117,13 +2117,23 @@ esp_err_t seismic_recorder_start(
 }
 
 
-esp_err_t seismic_recorder_stop(void)
+static bool recorder_matches_session_locked(const char *object_id, const char *session_id)
+{
+    return session_id == NULL || (s_snapshot.state == SEISMIC_RECORDER_RECORDING &&
+        strcmp(s_snapshot.object_id, object_id) == 0 && strcmp(s_snapshot.session_id, session_id) == 0);
+}
+
+static esp_err_t stop_recording(const char *object_id, const char *session_id)
 {
     if (s_mutex == NULL || s_events == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
 
     seismic_recorder_lock();
+    if (!recorder_matches_session_locked(object_id, session_id)) {
+        seismic_recorder_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
     if (!s_snapshot.running) {
         seismic_recorder_unlock();
         return ESP_OK;
@@ -2162,6 +2172,10 @@ esp_err_t seismic_recorder_stop(void)
     }
 
     seismic_recorder_lock();
+    if (!recorder_matches_session_locked(object_id, session_id)) {
+        seismic_recorder_unlock();
+        return ESP_ERR_INVALID_STATE;
+    }
     if (!s_snapshot.running) {
         seismic_recorder_unlock();
         return ESP_OK;
@@ -2212,6 +2226,19 @@ esp_err_t seismic_recorder_stop(void)
     return ESP_OK;
 }
 
+
+esp_err_t seismic_recorder_stop(void)
+{
+    return stop_recording(NULL, NULL);
+}
+
+esp_err_t seismic_recorder_stop_session(const char *object_id, const char *session_id)
+{
+    if (object_id == NULL || session_id == NULL || object_id[0] == '\0' || session_id[0] == '\0') {
+        return ESP_ERR_INVALID_ARG;
+    }
+    return stop_recording(object_id, session_id);
+}
 
 esp_err_t seismic_recorder_wait_for_stop(void)
 {

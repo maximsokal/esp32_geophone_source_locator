@@ -205,12 +205,26 @@ static bool s_topology_refresh_requested = false;
 static bool s_snapshot_valid = false;
 static bool s_sensor_cache_valid = false;
 static uint8_t s_sensor_pending_mask = 0U;
+static bool s_env_sensor_check;
+static bool s_env_placement;
+static uint8_t s_env_checked_mask;
+static uint32_t s_env_demand_generation;
+static uint32_t s_safety_ticket;
+static uint64_t s_safety_requested_ms;
+static uint8_t s_safety_pending_mask;
+static uint8_t s_safety_ready_mask;
+static nrf_remote_sensor_cache_t s_safety_cache[NRF_TOPOLOGY_REMOTE_COUNT];
+
+#define NRF_SAFETY_REFRESH_PERIOD_MS 2000U
+#define NRF_SENSOR_CHECK_ENV_TTL_MS 5000U
 static uint8_t s_sensor_inflight_mask = 0U;
 static bool s_height_reference_pending = false;
 static uint8_t s_height_reference_pending_mask = 0U;
 static uint16_t s_height_reference_pending_generation = 0U;
 static bool s_height_reference_in_flight = false;
 static uint16_t s_height_reference_in_flight_generation = 0U;
+static uint16_t s_height_reference_cancel_generation;
+static uint8_t s_height_reference_cancel_mask;
 static uint16_t s_height_reference_generation = 0U;
 static bool s_imu_calibration_pending = false;
 static uint8_t s_imu_calibration_pending_mask = 0U;
@@ -455,7 +469,8 @@ static bool service_has_immediate_work(void)
     pending = s_cs_request_pending || (!cs_active &&
         (s_topology_refresh_requested ||
          (sensor_snapshot_usable && s_sensor_pending_mask != 0U) ||
-         s_height_reference_pending || s_imu_calibration_pending || s_sensor_scan_pending));
+         s_height_reference_pending || s_height_reference_cancel_mask != 0U ||
+         s_imu_calibration_pending || s_sensor_scan_pending));
     portEXIT_CRITICAL(&s_state_lock);
     return pending;
 }
@@ -2537,6 +2552,9 @@ static bool service_run_topology_reconcile(
     service_preserve_direct_conflicts(platform, snapshot);
     platform->active_snapshot = NULL;
     const uint8_t initial_mask = nrf_sensor_cache_reconcile_topology(snapshot, cache);
+    portENTER_CRITICAL(&s_state_lock);
+    s_env_checked_mask &= (uint8_t)~initial_mask;
+    portEXIT_CRITICAL(&s_state_lock);
     service_publish_state(snapshot, cache, &platform->main_status_cache);
     service_queue_sensor_mask(initial_mask, false);
     service_log_channel_quarantine(controller, snapshot);
@@ -2553,7 +2571,7 @@ static void service_process_sensor_mask(
     TickType_t last_reconcile_tick,
     TickType_t reconcile_period_ticks)
 {
-    const nrf_sensor_transport_io_t io = {
+    nrf_sensor_transport_io_t io = {
         .context = platform,
         .mux_select = platform_mux_select,
         .mux_close = platform_mux_close,
@@ -2593,14 +2611,86 @@ static void service_process_sensor_mask(
 
         if (snapshot->remotes[channel].state == NRF_TOPOLOGY_NODE_ASSIGNED &&
             snapshot->tca_available && !snapshot->tca_fault) {
+            bool imu_refresh_supported = false;
+            uint32_t boot_id = 0U;
+#if NRF_TOPOLOGY_HAS_LOG_COLLECTOR
+            nrf_log_node_summary_t summary;
+            if (s_nrf_log_collector != NULL && nrf_log_collector_get_summary(
+                    s_nrf_log_collector, (uint8_t)(channel + 1U), &summary) == ESP_OK) {
+                imu_refresh_supported = summary.imu_refresh_supported;
+                if (summary.boot_id_valid) boot_id = summary.boot_id;
+            }
+#endif
+            const uint64_t request_ms = platform_now_ms(platform);
+            portENTER_CRITICAL(&s_state_lock);
+            const bool safety_active = s_safety_ticket != 0U;
+            const bool safety_due = safety_active &&
+                request_ms - s_safety_requested_ms < NRF_SAFETY_REFRESH_PERIOD_MS;
+            const uint32_t safety_ticket = safety_due && (s_safety_pending_mask & bit) != 0U
+                ? s_safety_ticket : 0U;
+            if (safety_ticket != 0U) s_safety_pending_mask &= (uint8_t)~bit;
+            else if (!safety_due) s_safety_pending_mask = 0U;
+            const bool checking = s_env_sensor_check && !safety_active;
+            const bool checked = (s_env_checked_mask & bit) != 0U;
+            const bool env_requested = !safety_active && (s_env_placement ||
+                (checking && !checked));
+            const uint32_t demand_generation = s_env_demand_generation;
+            portEXIT_CRITICAL(&s_state_lock);
+            io.imu_only = imu_refresh_supported && safety_ticket == 0U && !env_requested;
+            if (safety_active && safety_ticket == 0U && !imu_refresh_supported) {
+                /* Legacy nodes provide aggregate measurements in the safety refresh itself. */
+                service_finish_sensor_bit(bit);
+                continue;
+            }
+            const nrf_remote_sensor_cache_t previous = cache[channel];
             bool request_reconcile = false;
-            (void)nrf_sensor_transport_refresh_channel(
+            const esp_err_t refresh_err = nrf_sensor_transport_refresh_channel(
                 sensor_controller,
                 &io,
                 snapshot,
                 channel,
                 &cache[channel],
                 &request_reconcile);
+            nrf_remote_sensor_cache_t *updated = &cache[channel];
+            updated->source_boot_id = boot_id;
+            portENTER_CRITICAL(&s_state_lock);
+            if (safety_ticket != 0U && safety_ticket == s_safety_ticket && refresh_err == ESP_OK &&
+                updated->response_valid && updated->esp_receipt_uptime_ms >= s_safety_requested_ms &&
+                updated->esp_receipt_uptime_ms - s_safety_requested_ms < NRF_SAFETY_REFRESH_PERIOD_MS) {
+                s_safety_cache[channel] = *updated;
+                s_safety_ready_mask |= bit;
+            }
+            const bool current_demand = demand_generation == s_env_demand_generation;
+            if (current_demand && checking && env_requested && refresh_err == ESP_OK &&
+                (updated->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U) {
+                s_env_checked_mask |= bit;
+            }
+            portEXIT_CRITICAL(&s_state_lock);
+            if ((safety_ticket == 0U && env_requested && !current_demand) ||
+                (io.imu_only && !current_demand)) {
+                updated->sensor.valid_mask &= ~NRF_UPSTREAM_SENSOR_VALID_ENV;
+                updated->sensor.env_temperature_milli_c = 0;
+                updated->sensor.pressure_pa = 0U;
+                updated->sensor.humidity_milli_percent = 0U;
+                updated->sensor.altitude_mm = 0;
+                updated->env_receipt_uptime_ms = 0U;
+            } else if (current_demand && checking && checked && io.imu_only && updated->response_valid &&
+                (updated->sensor.fault_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) == 0U &&
+                (previous.sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
+                request_ms - previous.env_receipt_uptime_ms <= NRF_SENSOR_CHECK_ENV_TTL_MS &&
+                previous.identity_valid && !request_reconcile) {
+                updated->sensor.valid_mask |= NRF_UPSTREAM_SENSOR_VALID_ENV;
+                updated->sensor.env_temperature_milli_c = previous.sensor.env_temperature_milli_c;
+                updated->sensor.pressure_pa = previous.sensor.pressure_pa;
+                updated->sensor.humidity_milli_percent = previous.sensor.humidity_milli_percent;
+                updated->sensor.altitude_mm = previous.sensor.altitude_mm;
+                updated->env_receipt_uptime_ms = previous.env_receipt_uptime_ms;
+            }
+            if (safety_ticket == 0U && checking && request_reconcile) {
+                portENTER_CRITICAL(&s_state_lock);
+                if (demand_generation == s_env_demand_generation) s_env_checked_mask &= (uint8_t)~bit;
+                portEXIT_CRITICAL(&s_state_lock);
+            }
             service_publish_sensor_channel(
                 channel,
                 &cache[channel],
@@ -2629,7 +2719,7 @@ static void service_process_height_reference_mask(
     nrf_sensor_transport_controller_t *sensor_controller,
     const nrf_topology_snapshot_t *snapshot,
     uint8_t mask,
-    uint16_t generation);
+    uint16_t generation, bool cancel);
 static bool service_take_imu_calibration_request(uint8_t *mask, uint16_t *generation);
 static void service_process_imu_calibration_mask(
     nrf_topology_platform_t *platform,
@@ -2915,6 +3005,10 @@ static nrf_geometry_result_t service_ranging_solve(
         use_barometric_z = main_reference_valid;
     }
 
+    portENTER_CRITICAL(&s_state_lock);
+    const bool placement_committed = s_placement_heights.valid && s_placement_heights.all_stable;
+    portEXIT_CRITICAL(&s_state_lock);
+
     for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
         if (worker->snapshot.remotes[channel].state != NRF_TOPOLOGY_NODE_ASSIGNED) {
             continue;
@@ -2925,6 +3019,7 @@ static nrf_geometry_result_t service_ranging_solve(
                 worker->snapshot.remotes[channel].node_id, main_reference_generation, &placed_mm)) {
             continue;
         }
+        if (placement_committed) return NRF_GEOMETRY_ERR_ARGUMENT;
         const nrf_remote_sensor_cache_t *cache = &worker->cache[channel];
         if (!main_reference_valid || !cache->response_valid || !cache->topology_current ||
             cache->sensor.reference_state != NRF_UPSTREAM_REFERENCE_VALID ||
@@ -4039,6 +4134,15 @@ static void service_worker(void *context)
         }
 
         if (!service_background_deferred(worker, cs_initialized)) {
+            portENTER_CRITICAL(&s_state_lock);
+            const uint8_t cancel_mask = s_height_reference_cancel_mask;
+            const uint16_t cancel_generation = s_height_reference_cancel_generation;
+            s_height_reference_cancel_mask = 0U;
+            portEXIT_CRITICAL(&s_state_lock);
+            if (cancel_mask != 0U) {
+                service_process_height_reference_mask(&worker->platform, &worker->sensor_controller,
+                    &worker->snapshot, cancel_mask, cancel_generation, true);
+            }
             uint8_t height_reference_mask = 0U;
             uint16_t height_reference_generation = 0U;
             if (service_take_height_reference_request(
@@ -4049,7 +4153,7 @@ static void service_worker(void *context)
                     &worker->sensor_controller,
                     &worker->snapshot,
                     height_reference_mask,
-                    height_reference_generation);
+                    height_reference_generation, false);
             }
 
             uint8_t imu_calibration_mask = 0U;
@@ -4171,6 +4275,13 @@ esp_err_t nrf_topology_service_start(void)
     s_topology_refresh_requested = false;
     s_sensor_pending_mask = 0U;
     s_sensor_inflight_mask = 0U;
+    s_env_sensor_check = false;
+    s_env_placement = false;
+    s_env_checked_mask = 0U;
+    s_safety_ticket = 0U;
+    s_safety_pending_mask = 0U;
+    s_safety_ready_mask = 0U;
+    s_height_reference_cancel_mask = 0U;
     s_height_reference_pending = false;
     s_height_reference_pending_mask = 0U;
     s_height_reference_pending_generation = 0U;
@@ -4284,6 +4395,10 @@ void nrf_topology_service_stop(void)
     s_topology_refresh_requested = false;
     s_sensor_pending_mask = 0U;
     s_sensor_inflight_mask = 0U;
+    s_safety_ticket = 0U;
+    s_safety_ready_mask = 0U;
+    s_safety_pending_mask = 0U;
+    s_height_reference_cancel_mask = 0U;
     s_height_reference_pending = false;
     s_height_reference_pending_mask = 0U;
     s_height_reference_pending_generation = 0U;
@@ -4452,6 +4567,81 @@ esp_err_t nrf_topology_service_request_all_sensor_refresh(void)
         (void)xTaskNotifyGive(task);
     }
     return ESP_OK;
+}
+
+void nrf_topology_service_set_env_demand(bool sensor_check, bool placement)
+{
+    bool changed;
+    portENTER_CRITICAL(&s_state_lock);
+    changed = s_env_sensor_check != sensor_check || s_env_placement != placement;
+    if (changed) {
+        s_env_sensor_check = sensor_check;
+        s_env_placement = placement;
+        s_env_checked_mask = 0U;
+        ++s_env_demand_generation;
+    }
+    portEXIT_CRITICAL(&s_state_lock);
+    if (changed && (sensor_check || placement)) (void)nrf_topology_service_request_all_sensor_refresh();
+}
+
+esp_err_t nrf_topology_service_request_safety_refresh(uint32_t ticket)
+{
+    const int64_t now_us = esp_timer_get_time();
+    portENTER_CRITICAL(&s_state_lock);
+    TaskHandle_t task = s_task;
+    s_safety_ticket = ticket;
+    s_safety_requested_ms = (uint64_t)now_us / 1000U;
+    s_safety_pending_mask = 0U;
+    s_safety_ready_mask = 0U;
+    if (ticket != 0U && task != NULL && s_snapshot_valid) {
+        for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+            if (s_snapshot.remotes[channel].state == NRF_TOPOLOGY_NODE_ASSIGNED)
+                s_safety_pending_mask |= (uint8_t)(1U << channel);
+        }
+        /* Keep late demand even if an older IMU-only transaction is in flight. */
+        s_sensor_pending_mask |= s_safety_pending_mask;
+    }
+    portEXIT_CRITICAL(&s_state_lock);
+    if (ticket != 0U && task != NULL) (void)xTaskNotifyGive(task);
+    return task != NULL ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t nrf_topology_service_get_safety_sample(
+    uint8_t channel, uint32_t ticket, nrf_remote_sensor_cache_t *sample)
+{
+    if (sample == NULL || channel >= NRF_TOPOLOGY_REMOTE_COUNT || ticket == 0U) return ESP_ERR_INVALID_ARG;
+    const uint64_t now_ms = (uint64_t)esp_timer_get_time() / 1000U;
+    portENTER_CRITICAL(&s_state_lock);
+    const nrf_remote_sensor_cache_t *source = &s_safety_cache[channel];
+    const nrf_topology_node_snapshot_t *remote = &s_snapshot.remotes[channel];
+    const bool valid = s_safety_ticket == ticket && (s_safety_ready_mask & (1U << channel)) != 0U &&
+        s_snapshot_valid && !nrf_topology_remote_data_stale(&s_snapshot) &&
+        !s_snapshot.tca_fault && (s_snapshot.quarantined_channels & (1U << channel)) == 0U &&
+        remote->state == NRF_TOPOLOGY_NODE_ASSIGNED && remote->node_id == source->identity.node_id &&
+        remote->hardware_id_length != 0U && remote->hardware_id_length == source->identity.hardware_id_length &&
+        memcmp(remote->hardware_id, source->identity.hardware_id, remote->hardware_id_length) == 0 &&
+        now_ms >= source->esp_receipt_uptime_ms &&
+        now_ms - source->esp_receipt_uptime_ms <= NRF_SAFETY_REFRESH_PERIOD_MS;
+    if (valid) *sample = *source;
+    portEXIT_CRITICAL(&s_state_lock);
+    return valid ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+void nrf_topology_service_cancel_height_reference(uint16_t generation, uint8_t mask)
+{
+    if (generation == 0U || mask == 0U) return;
+    portENTER_CRITICAL(&s_state_lock);
+    TaskHandle_t task = s_task;
+    if (s_height_reference_pending && s_height_reference_pending_generation == generation) {
+        s_height_reference_pending = false;
+        s_height_reference_pending_mask = 0U;
+        s_height_reference_pending_generation = 0U;
+    } else if (task != NULL) {
+        s_height_reference_cancel_generation = generation;
+        s_height_reference_cancel_mask = mask;
+    }
+    portEXIT_CRITICAL(&s_state_lock);
+    if (task != NULL) (void)xTaskNotifyGive(task);
 }
 
 esp_err_t nrf_topology_service_request_height_reference_capture(
@@ -5497,7 +5687,7 @@ static void service_process_height_reference_mask(
     nrf_sensor_transport_controller_t *sensor_controller,
     const nrf_topology_snapshot_t *snapshot,
     uint8_t mask,
-    uint16_t generation)
+    uint16_t generation, bool cancel)
 {
     const nrf_sensor_transport_io_t io = {
         .context = platform,
@@ -5507,6 +5697,7 @@ static void service_process_height_reference_mask(
         .read_status = platform_read_status,
         .write_sensor_refresh = platform_write_sensor_refresh,
         .write_height_reference = platform_write_height_reference,
+        .cancel_height_reference = cancel,
         .read_remote_snapshot = platform_read_remote_snapshot,
         .sleep_ms = platform_sleep_ms,
         .now_ms = platform_now_ms,
@@ -5517,6 +5708,15 @@ static void service_process_height_reference_mask(
         if ((mask & (uint8_t)(1U << channel)) == 0U) {
             continue;
         }
+        if (cancel) {
+#if NRF_TOPOLOGY_HAS_LOG_COLLECTOR
+            nrf_log_node_summary_t summary;
+            if (s_nrf_log_collector == NULL || nrf_log_collector_get_summary(s_nrf_log_collector,
+                    (uint8_t)(channel + 1U), &summary) != ESP_OK || !summary.imu_refresh_supported) continue;
+#else
+            continue;
+#endif
+        }
         bool request_reconcile = false;
         const esp_err_t err = nrf_sensor_transport_capture_height_reference(
             sensor_controller,
@@ -5526,8 +5726,8 @@ static void service_process_height_reference_mask(
             generation,
             &request_reconcile);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "Height reference CAPTURE failed channel=%u generation=%u: %s",
-                     (unsigned)channel, (unsigned)generation, esp_err_to_name(err));
+            ESP_LOGW(TAG, "Height reference %s failed channel=%u generation=%u: %s",
+                     cancel ? "CANCEL" : "CAPTURE", (unsigned)channel, (unsigned)generation, esp_err_to_name(err));
         }
         if (request_reconcile) {
             service_request_topology_refresh_from_worker();
@@ -5535,7 +5735,7 @@ static void service_process_height_reference_mask(
     }
 
     portENTER_CRITICAL(&s_state_lock);
-    if (s_height_reference_in_flight &&
+    if (!cancel && s_height_reference_in_flight &&
         s_height_reference_in_flight_generation == generation) {
         s_height_reference_in_flight = false;
         s_height_reference_in_flight_generation = 0U;

@@ -46,4 +46,6 @@ typedef struct {
     nrf_upstream_status_cache_t upstream_status;
     nrf_upstream_sensor_snapshot_t sensor;
     uint64_t esp_receipt_uptime_ms;
+    uint64_t env_receipt_uptime_ms;
+    uint32_t source_boot_id;
 } nrf_remote_sensor_cache_t;

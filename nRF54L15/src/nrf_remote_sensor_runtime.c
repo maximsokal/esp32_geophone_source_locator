@@ -134,7 +134,7 @@ nrf_remote_sensor_prepare_result_t nrf_remote_sensor_runtime_prepare(
     }
 
     nrf_remote_sensor_prepare_imu(ops, runtime);
-    nrf_remote_sensor_prepare_env(ops, runtime);
+    if (!ops->skip_env) nrf_remote_sensor_prepare_env(ops, runtime);
 
     if (runtime->imu_ready && runtime->env_ready) {
         return NRF_REMOTE_SENSOR_PREPARE_OK;
@@ -163,11 +163,13 @@ nrf_sensor_snapshot_result_t nrf_remote_sensor_runtime_refresh(
         if (((runtime->snapshot.valid_mask | runtime->snapshot.fault_mask) & NRF_SENSOR_VALID_IMU) != 0U)
             nrf_remote_sensor_runtime_note_imu_read(
                 runtime, (runtime->snapshot.fault_mask & NRF_SENSOR_VALID_IMU) != 0U);
-        nrf_remote_sensor_runtime_track_read(
-            runtime->env_ready,
-            (runtime->snapshot.fault_mask & NRF_SENSOR_VALID_ENV) != 0U,
-            &runtime->env_read_failures,
-            &runtime->env_ready);
+        if (!runtime->sources.skip_env) {
+            nrf_remote_sensor_runtime_track_read(
+                runtime->env_ready,
+                (runtime->snapshot.fault_mask & NRF_SENSOR_VALID_ENV) != 0U,
+                &runtime->env_read_failures,
+                &runtime->env_ready);
+        }
     }
     return result;
 }

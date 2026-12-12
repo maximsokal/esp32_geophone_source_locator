@@ -98,6 +98,8 @@ typedef struct {
     bool cs_status_request_valid;
     unsigned status_reads;
     unsigned sensor_refreshes;
+    unsigned imu_only_refreshes;
+    bool last_imu_only;
     unsigned sensor_scans;
     uint32_t sensor_scan_id;
     unsigned cs_execute_writes;
@@ -650,6 +652,8 @@ static void fake_compose_remote_snapshot(sim_node_t *node, uint8_t data[NRF_UPST
         sensor.valid_mask = node->snapshot_result == NRF_UPSTREAM_SENSOR_RESULT_OK
             ? NRF_UPSTREAM_SENSOR_VALID_MASK
             : 0U;
+        if (node->last_imu_only) sensor.valid_mask &= (uint8_t)~NRF_UPSTREAM_SENSOR_VALID_ENV;
+        sensor.sample_complete_uptime_ms = (uint64_t)esp_timer_get_time() / 1000U;
         sensor.flags = sensor.valid_mask != 0U
             ? NRF_UPSTREAM_SENSOR_FLAG_SAMPLE_AVAILABLE
             : 0U;
@@ -1036,6 +1040,8 @@ esp_err_t i2c_bus_write_bytes(i2c_bus_device_handle_t device, uint8_t mem_addres
         nrf_upstream_sensor_refresh_t request;
         assert(nrf_upstream_protocol_decode_sensor_refresh(data, data_len, &request) == NRF_UPSTREAM_RESULT_OK);
         node->sensor_request_id = request.request_id;
+        node->last_imu_only = request.imu_only;
+        if (request.imu_only) ++node->imu_only_refreshes;
         ++node->sensor_refreshes;
         return ESP_OK;
     }

@@ -60,6 +60,7 @@ typedef enum {
 
 typedef struct {
     uint8_t type;
+    bool imu_only;
     uint32_t request_id;
     nrf_upstream_assign_t assign;
     nrf_upstream_height_reference_t height_reference;
@@ -81,6 +82,8 @@ static nrf_remote_sensor_runtime_zephyr_t s_runtime;
 static struct {
     bool active;
     bool has_height_request;
+    bool discard_before_start;
+    bool cancelled;
     uint32_t request_id;
     uint64_t next_poll_ms;
     nrf_remote_sensor_prepare_result_t prepare_result;
@@ -113,6 +116,7 @@ static struct {
     uint16_t generation;
     uint32_t request_id;
     uint64_t started_ms;
+    uint64_t last_env_ms;
 } s_height_capture;
 /* The node's own barometer sampling while a capture waits (NRF_HEIGHT_REFERENCE_CAPTURE_SAMPLE_PERIOD_MS). */
 static struct {
@@ -176,7 +180,8 @@ static void log_sensor_fault_edges(
 
 static void publish_refresh(
     uint32_t request_id,
-    const nrf_upstream_height_reference_t *height_reference_request);
+    const nrf_upstream_height_reference_t *height_reference_request,
+    bool imu_only);
 static void copy_imu_calibration_to_snapshot(nrf_upstream_sensor_snapshot_t *wire);
 
 static void imu_filters_reset(void)
@@ -404,7 +409,7 @@ static void copy_runtime_payload(
         : NRF_UPSTREAM_SENSOR_RESULT_NO_DATA;
     wire->flags = runtime_flags();
 
-    if ((snapshot->valid_mask & NRF_SENSOR_VALID_IMU) != 0U) {
+    if ((wire->valid_mask & NRF_SENSOR_VALID_IMU) != 0U) {
         wire->accel_mg[0] = snapshot->imu.accel_mg[0];
         wire->accel_mg[1] = snapshot->imu.accel_mg[1];
         wire->accel_mg[2] = snapshot->imu.accel_mg[2];
@@ -413,7 +418,7 @@ static void copy_runtime_payload(
         wire->gyro_mdps[2] = snapshot->imu.gyro_mdps[2];
         wire->imu_temperature_milli_c = snapshot->imu.temperature_milli_c;
     }
-    if ((snapshot->valid_mask & NRF_SENSOR_VALID_ENV) != 0U) {
+    if ((wire->valid_mask & NRF_SENSOR_VALID_ENV) != 0U) {
         wire->env_temperature_milli_c = snapshot->env.temperature_milli_c;
         wire->pressure_pa = snapshot->env.pressure_pa;
         wire->humidity_milli_percent = snapshot->env.humidity_milli_percent;
@@ -667,6 +672,11 @@ static bool orientation_periodic_enabled(void)
  * | Role | role-lost total nonzero since boot -> WARNING |
  * Pending sensor preparation is not a fault; GREEN means no latched fault.
  */
+static bool sensor_init_failed(int result)
+{
+    return result != 0 && result != NRF_REMOTE_SENSOR_INIT_PENDING;
+}
+
 static void update_logger_led(uint32_t uptime_ms)
 {
     nrf_logger_led_state_t state = {0};
@@ -691,9 +701,9 @@ static void update_logger_led(uint32_t uptime_ms)
     state.bmi160_ready = s_runtime.core.imu_ready;
     state.bme280_ready = s_runtime.core.env_ready;
     state.bmi160_init_failed = !s_runtime.core.imu_ready &&
-        s_runtime.core.imu_init_result != 0;
+        sensor_init_failed(s_runtime.core.imu_init_result);
     state.bme280_init_failed = !s_runtime.core.env_ready &&
-        s_runtime.core.env_init_result != 0;
+        sensor_init_failed(s_runtime.core.env_init_result);
     state.sensor_fault_mask = s_runtime.core.snapshot.fault_mask;
     state.log_overwritten_total = counters.overwritten_total;
     state.log_lost_internal_total = counters.lost_internal_total;
@@ -741,13 +751,15 @@ static void update_logger_led(uint32_t uptime_ms)
         }
 
         if (s_activation_complete_generation != 0U &&
+            s_runtime.core.imu_init_result != NRF_REMOTE_SENSOR_INIT_PENDING &&
+            s_runtime.core.env_init_result != NRF_REMOTE_SENSOR_INIT_PENDING &&
             s_activation_complete_generation !=
                 s_stage_last_activation_complete_generation) {
             s_stage_last_activation_complete_generation =
                 s_activation_complete_generation;
             (void)nrf_stage_signal_post_event(
                 &s_stage_signal,
-                !s_runtime.core.imu_ready || state.bmi160_init_failed ||
+                !s_runtime.core.imu_ready || !s_runtime.core.env_ready || state.bmi160_init_failed ||
                         state.bme280_init_failed
                     ? NRF_STAGE_SIGNAL_EVENT_SENSORS_FAILED
                     : NRF_STAGE_SIGNAL_EVENT_SENSORS_READY,
@@ -829,13 +841,20 @@ static void publish_diagnostics(void)
 
 /* MAX-244: never wait longer than the worker heartbeat, so an idle
  * (non-REMOTE) worker still checks in with the watchdog. */
+static bool env_init_demanded(void)
+{
+    return s_runtime.env_init_active || s_activation_waiting_for_sensors ||
+        s_height_capture.active || s_scan_pending;
+}
+
 static uint64_t sensor_retry_deadline(void)
 {
     if (s_worker_node_state.lifecycle != NRF_NODE_LIFECYCLE_READY ||
         s_worker_node_state.role != NRF_NODE_ROLE_REMOTE) return UINT64_MAX;
     uint64_t deadline = UINT64_MAX;
     if (!s_runtime.core.imu_ready) deadline = s_runtime.core.imu_retry_after_ms;
-    if (!s_runtime.core.env_ready && s_runtime.core.env_retry_after_ms < deadline)
+    if (env_init_demanded() && !s_runtime.core.env_ready &&
+        s_runtime.core.env_retry_after_ms < deadline)
         deadline = s_runtime.core.env_retry_after_ms;
     return deadline;
 }
@@ -849,9 +868,15 @@ static k_timeout_t sensor_worker_wait_timeout(void)
         const uint64_t remaining = now >= s_pending_refresh.next_poll_ms
             ? 0U : s_pending_refresh.next_poll_ms - now;
         if (remaining < wait_ms) wait_ms = remaining;
-    } else if (s_height_capture.active) {
+    } else if (s_capture_env.converting || (s_height_capture.active && s_runtime.core.env_ready)) {
         const uint64_t due = s_capture_env.converting ? s_runtime.bme280.conversion_ready_ms : s_capture_env.next_ms;
         const uint64_t remaining = now >= due ? 0U : due - now;
+        if (remaining < wait_ms) wait_ms = remaining;
+    }
+    if (s_height_capture.active) {
+        const uint64_t elapsed = now - s_height_capture.started_ms;
+        const uint64_t remaining = elapsed >= NRF_HEIGHT_REFERENCE_SETTLE_TIMEOUT_MS
+            ? 0U : NRF_HEIGHT_REFERENCE_SETTLE_TIMEOUT_MS - elapsed;
         if (remaining < wait_ms) wait_ms = remaining;
     }
     const uint64_t retry = sensor_retry_deadline();
@@ -951,7 +976,7 @@ static void orientation_periodic_read(void)
     if (s_imu_calibration_completed_request_id != 0U) {
         const uint32_t request_id = s_imu_calibration_completed_request_id;
         s_imu_calibration_completed_request_id = 0U;
-        publish_refresh(request_id, NULL);
+        publish_refresh(request_id, NULL, true);
     }
 }
 
@@ -991,7 +1016,7 @@ static void orientation_consume_aggregate_refresh(bool did_refresh)
             s_runtime.core.snapshot.valid_mask &= ~NRF_SENSOR_VALID_ENV;
             s_runtime.core.snapshot.fault_mask |= NRF_SENSOR_VALID_ENV;
         }
-    } else if (!env_missed) {
+    } else if (!env_missed && !s_runtime.core.sources.skip_env) {
         altitude_filter_reset();
     }
 
@@ -1021,20 +1046,42 @@ static void log_height_reference_rejection(nrf_upstream_reference_state_t previo
  *    generation) until it settles or NRF_HEIGHT_REFERENCE_SETTLE_TIMEOUT_MS ends it as REJECTED_MOVING;
  *  - a lost sensor (not ready, or no sample without a transient cause) is SENSOR_INVALID at once.
  */
+static void publish_height_reference(void)
+{
+    k_spinlock_key_t key = k_spin_lock(&s_session_lock);
+    s_session.published.reference_state = (uint8_t)s_height_reference.state;
+    s_session.published.reference_generation = s_height_reference.generation;
+    s_session.published.relative_z_mm = 0;
+    k_spin_unlock(&s_session_lock, key);
+}
+
+static void finish_height_capture(bool imu_valid, bool env_valid, bool stationary)
+{
+    const nrf_upstream_reference_state_t previous_state = s_height_reference.state;
+    s_height_capture.active = false;
+    (void)nrf_height_reference_apply(&s_height_reference, NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE,
+        s_height_capture.generation, imu_valid, env_valid, stationary, reported_altitude_mm());
+    publish_height_reference();
+    log_height_reference_rejection(previous_state, s_height_capture.request_id);
+}
+
 static void apply_height_reference_request(
     const nrf_upstream_height_reference_t *request,
-    bool have_sensor_sample)
+    bool have_sensor_sample, bool local_env_sample)
 {
     const uint64_t now = runtime_uptime_ms();
     const bool window_settled = !s_altitude_window_settling &&
         (s_altitude_ring_count < 3U /* a node that has just started: the EMA stands in, as before */ ||
          (nrf_height_reference_window_settled(s_altitude_ring_mm, s_altitude_ring_count) &&
           !nrf_height_reference_window_newest_is_outlier(s_altitude_ring_mm, s_altitude_ring_count)));
-    const bool imu_valid = have_sensor_sample &&
-        ((s_runtime.core.snapshot.valid_mask & NRF_SENSOR_VALID_IMU) != 0U || s_refresh_imu_missed);
-    const bool env_valid = have_sensor_sample &&
+    const bool imu_valid = have_sensor_sample && (local_env_sample
+        ? s_runtime.core.imu_ready && s_imu_filters.gyro_motion.initialized &&
+            now - s_imu_filters.gyro_motion.timestamp_ms <= s_verticality_config.max_sample_gap_ms
+        : (s_runtime.core.snapshot.valid_mask & NRF_SENSOR_VALID_IMU) != 0U || s_refresh_imu_missed);
+    const bool env_valid = have_sensor_sample && (local_env_sample ||
         ((s_runtime.core.snapshot.valid_mask & NRF_SENSOR_VALID_ENV) != 0U ||
-         (s_refresh_env_missed && s_altitude_ring_count >= 3U && window_settled));
+         (!s_runtime.core.sources.skip_env && s_refresh_env_missed &&
+            s_altitude_ring_count >= 3U && window_settled)));
     const uint32_t gyro_motion_mdps = s_imu_filters.gyro_motion.initialized
         ? (uint32_t)rounded_i32(s_imu_filters.gyro_motion.value)
         : 0U;
@@ -1045,13 +1092,16 @@ static void apply_height_reference_request(
     const nrf_upstream_reference_state_t previous_state = s_height_reference.state;
 
     if (request != NULL) {
+        if (request->action == NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE &&
+            s_height_capture.request_id != 0U && s_height_capture.generation == request->generation) return;
         s_height_capture.active = false;
+        s_height_capture.generation = request->generation;
+        s_height_capture.request_id = request->request_id;
         if (request->action == NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE && imu_valid && env_valid && !stationary) {
             nrf_height_reference_begin_pending(&s_height_reference, request->generation);
             s_height_capture.active = true;
-            s_height_capture.generation = request->generation;
-            s_height_capture.request_id = request->request_id;
             s_height_capture.started_ms = now;
+            s_height_capture.last_env_ms = now;
             s_capture_env.converting = false;
             s_capture_env.next_ms = now + NRF_HEIGHT_REFERENCE_CAPTURE_SAMPLE_PERIOD_MS;
             return;
@@ -1068,24 +1118,16 @@ static void apply_height_reference_request(
         }
         return;
     }
-    if (!s_height_capture.active || !have_sensor_sample) {
+    if (!s_height_capture.active || !have_sensor_sample || s_runtime.core.sources.skip_env) {
         return;
     }
-    const bool expired = now >= s_height_capture.started_ms &&
-        now - s_height_capture.started_ms >= NRF_HEIGHT_REFERENCE_SETTLE_TIMEOUT_MS;
-    if (imu_valid && env_valid && !stationary && !expired) {
+    if (local_env_sample || (s_runtime.core.snapshot.valid_mask & NRF_SENSOR_VALID_ENV) != 0U) {
+        s_height_capture.last_env_ms = now;
+    }
+    if (imu_valid && env_valid && !stationary) {
         return;
     }
-    s_height_capture.active = false;
-    (void)nrf_height_reference_apply(
-        &s_height_reference,
-        NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE,
-        s_height_capture.generation,
-        imu_valid,
-        env_valid,
-        stationary,
-        reported_altitude_mm());
-    log_height_reference_rejection(previous_state, s_height_capture.request_id);
+    finish_height_capture(imu_valid, env_valid, stationary);
 }
 
 static void handle_imu_calibration_request(
@@ -1095,7 +1137,7 @@ static void handle_imu_calibration_request(
     if (request->action == NRF_UPSTREAM_IMU_CALIBRATE_CLEAR) {
         nrf_imu_calibration_clear(&s_imu_calibration, request->generation);
         set_orientation_reference_axis(NRF_ORIENTATION_AXIS_UNCONFIGURED);
-        publish_refresh(request->request_id, NULL);
+        publish_refresh(request->request_id, NULL, true);
         return;
     }
 
@@ -1116,7 +1158,7 @@ static void handle_imu_calibration_request(
             now);
         s_imu_calibration_completed_request_id = request->request_id;
         s_imu_calibration_request_id = 0U;
-        publish_refresh(request->request_id, NULL);
+        publish_refresh(request->request_id, NULL, true);
         return;
     }
     s_next_orientation_due_ms = now;
@@ -1125,7 +1167,7 @@ static void handle_imu_calibration_request(
 static void complete_refresh(
     uint32_t request_id,
     const nrf_upstream_height_reference_t *height_reference_request,
-    nrf_remote_sensor_prepare_result_t prepare_result)
+    nrf_remote_sensor_prepare_result_t prepare_result, bool imu_only)
 {
     nrf_upstream_sensor_snapshot_t wire;
     nrf_sensor_snapshot_result_t refresh_result = NRF_SENSOR_SNAPSHOT_ERR_NO_DATA;
@@ -1133,9 +1175,10 @@ static void complete_refresh(
     uint64_t completion_uptime_ms = 0U;
     uint32_t previous_fault_mask;
 
+    s_runtime.core.sources.skip_env = imu_only;
     if (prepare_result == NRF_REMOTE_SENSOR_PREPARE_ERR_ARGUMENT ||
         prepare_result == NRF_REMOTE_SENSOR_PREPARE_ERR_NOT_READY) {
-        apply_height_reference_request(height_reference_request, false);
+        apply_height_reference_request(height_reference_request, false, false);
         memset(&wire, 0, sizeof(wire));
         wire.request_id = request_id;
         wire.sequence = s_runtime.core.snapshot.sequence;
@@ -1177,7 +1220,8 @@ static void complete_refresh(
             previous_fault_mask,
             s_runtime.core.snapshot.fault_mask,
             s_runtime.core.snapshot.sequence);
-        apply_height_reference_request(height_reference_request, true);
+        if (height_reference_request != NULL || !imu_only)
+            apply_height_reference_request(height_reference_request, true, false);
         copy_runtime_payload(
             request_id,
             did_refresh,
@@ -1186,7 +1230,7 @@ static void complete_refresh(
             &wire);
     } else {
         orientation_consume_aggregate_refresh(did_refresh);
-        apply_height_reference_request(height_reference_request, false);
+        apply_height_reference_request(height_reference_request, false, false);
         copy_runtime_payload(
             request_id,
             false,
@@ -1198,6 +1242,7 @@ static void complete_refresh(
     k_spinlock_key_t key = k_spin_lock(&s_session_lock);
     (void)nrf_sensor_session_complete(&s_session, request_id, &wire);
     k_spin_unlock(&s_session_lock, key);
+    s_runtime.core.sources.skip_env = false;
 }
 
 /*
@@ -1222,9 +1267,8 @@ static void report_sensor_init_result(
     uint8_t first_address,
     uint8_t last_address)
 {
-    if (result == NRF_REMOTE_SENSOR_INIT_PENDING) return;
-    if (result == 0) {
-        *reported = 0; /* a later failure is news again */
+    if (!sensor_init_failed(result)) {
+        if (result == 0) *reported = 0; /* a later failure is news again */
         return;
     }
     if (result == *reported) return;
@@ -1247,14 +1291,14 @@ static void report_sensor_init_failures(void)
 
 static void publish_refresh(
     uint32_t request_id,
-    const nrf_upstream_height_reference_t *height_reference_request)
+    const nrf_upstream_height_reference_t *height_reference_request, bool imu_only)
 {
     if (s_pending_refresh.active) return;
-    nrf_remote_sensor_prepare_result_t prepare_result;
-
-    prepare_result = nrf_remote_sensor_runtime_zephyr_prepare_cooperative(
+    s_runtime.core.sources.skip_env = imu_only && request_id != 0U && !env_init_demanded();
+    const nrf_remote_sensor_prepare_result_t prepare_result = nrf_remote_sensor_runtime_zephyr_prepare_cooperative(
         &s_worker_node_state,
         &s_runtime);
+    s_runtime.core.sources.skip_env = false;
     report_sensor_init_failures();
 
 
@@ -1262,12 +1306,18 @@ static void publish_refresh(
         s_activation_waiting_for_sensors = true;
         return;
     }
-    if (prepare_result != NRF_REMOTE_SENSOR_PREPARE_ERR_ARGUMENT &&
+    const bool discard = s_capture_env.converting && (!s_height_capture.active ||
+        (height_reference_request != NULL &&
+            height_reference_request->generation != s_height_capture.generation));
+    if (!imu_only && prepare_result != NRF_REMOTE_SENSOR_PREPARE_ERR_ARGUMENT &&
         prepare_result != NRF_REMOTE_SENSOR_PREPARE_ERR_NOT_READY &&
         s_runtime.core.env_ready &&
         nrf_remote_sensor_runtime_zephyr_begin_env(&s_worker_node_state, &s_runtime,
                                                    runtime_uptime_ms()) == NRF_BME280_PENDING) {
         s_pending_refresh.active = true;
+        s_pending_refresh.cancelled = false;
+        s_pending_refresh.discard_before_start = discard;
+        s_capture_env.converting = false;
         s_pending_refresh.request_id = request_id;
         s_pending_refresh.prepare_result = prepare_result;
         s_pending_refresh.has_height_request = height_reference_request != NULL;
@@ -1275,7 +1325,7 @@ static void publish_refresh(
         s_pending_refresh.next_poll_ms = s_runtime.bme280.conversion_ready_ms;
         return;
     }
-    complete_refresh(request_id, height_reference_request, prepare_result);
+    complete_refresh(request_id, height_reference_request, prepare_result, imu_only);
 }
 
 /*
@@ -1285,11 +1335,9 @@ static void publish_refresh(
  */
 static void poll_capture_altitude(uint64_t now_ms)
 {
-    if (!s_height_capture.active || s_pending_refresh.active || !s_runtime.core.env_ready) {
-        s_capture_env.converting = false;
-        return;
-    }
+    if (s_pending_refresh.active) return;
     if (!s_capture_env.converting) {
+        if (!s_height_capture.active || !s_runtime.core.env_ready) return;
         if (now_ms < s_capture_env.next_ms) return;
         s_capture_env.next_ms = now_ms + NRF_HEIGHT_REFERENCE_CAPTURE_SAMPLE_PERIOD_MS;
         if (nrf_remote_sensor_runtime_zephyr_begin_env(&s_worker_node_state, &s_runtime, now_ms) == NRF_BME280_PENDING) {
@@ -1303,8 +1351,9 @@ static void poll_capture_altitude(uint64_t now_ms)
     s_capture_env.converting = false;
     const bool sampled = s_runtime.env_prepared && s_runtime.prepared_env_result == NRF_BME280_OK;
     s_runtime.env_prepared = false;
-    if (sampled && filter_altitude_sample(env_altitude_mm(&s_runtime.prepared_env), now_ms)) {
-        apply_height_reference_request(NULL, true);
+    if (s_height_capture.active && sampled &&
+        filter_altitude_sample(env_altitude_mm(&s_runtime.prepared_env), now_ms)) {
+        apply_height_reference_request(NULL, true, true);
     }
 }
 
@@ -1315,11 +1364,21 @@ static void poll_pending_refresh(uint64_t now_ms)
         s_pending_refresh.next_poll_ms = now_ms + 2U;
         return;
     }
+    if (s_pending_refresh.discard_before_start) {
+        s_pending_refresh.discard_before_start = false;
+        s_runtime.env_prepared = false;
+        if (nrf_remote_sensor_runtime_zephyr_begin_env(&s_worker_node_state, &s_runtime, now_ms) == NRF_BME280_PENDING) {
+            s_pending_refresh.next_poll_ms = s_runtime.bme280.conversion_ready_ms;
+            return;
+        }
+    }
     const uint32_t request_id = s_pending_refresh.request_id;
-    const nrf_upstream_height_reference_t *height = s_pending_refresh.has_height_request
+    const bool cancelled = s_pending_refresh.cancelled;
+    if (cancelled) s_runtime.env_prepared = false;
+    const nrf_upstream_height_reference_t *height = s_pending_refresh.has_height_request && !cancelled
         ? &s_pending_refresh.height_request : NULL;
     s_pending_refresh.active = false;
-    complete_refresh(request_id, height, s_pending_refresh.prepare_result);
+    complete_refresh(request_id, height, s_pending_refresh.prepare_result, cancelled);
     if (request_id == 0U) s_activation_complete_generation = s_activation_generation;
 }
 
@@ -1369,7 +1428,7 @@ static void handle_activation(const nrf_upstream_assign_t *assign)
     }
 
     orientation_reset();
-    publish_refresh(0U, NULL);
+    publish_refresh(0U, NULL, true);
     if (!s_pending_refresh.active && !s_activation_waiting_for_sensors)
         s_activation_complete_generation = s_activation_generation;
     publish_diagnostics();
@@ -1399,13 +1458,36 @@ static void sensor_worker(void *arg1, void *arg2, void *arg3)
             &event,
             sensor_worker_wait_timeout());
 
+        const uint64_t now = runtime_uptime_ms();
+        if (s_height_capture.active &&
+            now - s_height_capture.started_ms >= NRF_HEIGHT_REFERENCE_SETTLE_TIMEOUT_MS) {
+            const bool imu_fresh = s_runtime.core.imu_ready && s_imu_filters.gyro_motion.initialized &&
+                now - s_imu_filters.gyro_motion.timestamp_ms <= s_verticality_config.max_sample_gap_ms;
+            const bool env_fresh = s_runtime.core.env_ready &&
+                now - s_height_capture.last_env_ms <= 2U * NRF_HEIGHT_REFERENCE_CAPTURE_SAMPLE_PERIOD_MS;
+            finish_height_capture(imu_fresh, env_fresh, false);
+        }
         if (queue_result == 0) {
             if (event.type == NRF_SENSOR_EVENT_ACTIVATE) {
                 handle_activation(&event.assign);
             } else if (event.type == NRF_SENSOR_EVENT_REFRESH) {
-                publish_refresh(event.request_id, NULL);
+                publish_refresh(event.request_id, NULL, event.imu_only);
             } else if (event.type == NRF_SENSOR_EVENT_HEIGHT_REFERENCE) {
-                publish_refresh(event.request_id, &event.height_reference);
+                if (event.height_reference.action == NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL) {
+                    if (s_pending_refresh.active && s_pending_refresh.has_height_request &&
+                        s_pending_refresh.height_request.generation == event.height_reference.generation) {
+                        s_pending_refresh.cancelled = true;
+                        s_pending_refresh.discard_before_start = false;
+                    }
+                    if (s_height_capture.active && s_height_capture.generation == event.height_reference.generation) {
+                        finish_height_capture(false, false, false);
+                    }
+                } else {
+                    publish_refresh(event.request_id, &event.height_reference,
+                        event.height_reference.action == NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR ||
+                        (s_height_capture.request_id != 0U &&
+                         s_height_capture.generation == event.height_reference.generation));
+                }
             } else if (event.type == NRF_SENSOR_EVENT_IMU_CALIBRATE) {
                 handle_imu_calibration_request(&event.imu_calibration);
             } else if (event.type == NRF_SENSOR_EVENT_SCAN) {
@@ -1431,7 +1513,7 @@ static void sensor_worker(void *arg1, void *arg2, void *arg3)
                     NRF_LOG_EVENT_IMU_CAL_REJECTED,
                     expired_request_id,
                     (uint32_t)s_imu_calibration.state);
-                publish_refresh(expired_request_id, NULL);
+                publish_refresh(expired_request_id, NULL, true);
             }
         }
         if ((queue_result != 0 || event.type != NRF_SENSOR_EVENT_IMU_CALIBRATE) &&
@@ -1467,12 +1549,14 @@ static void sensor_worker(void *arg1, void *arg2, void *arg3)
         }
         const uint64_t retry = sensor_retry_deadline();
         if (retry != UINT64_MAX && runtime_uptime_ms() >= retry) {
+            s_runtime.core.sources.skip_env = !env_init_demanded();
             (void)nrf_remote_sensor_runtime_zephyr_prepare_cooperative(&s_worker_node_state, &s_runtime);
+            s_runtime.core.sources.skip_env = false;
             report_sensor_init_failures();
         }
         if (s_activation_waiting_for_sensors && !s_runtime.imu_init_active && !s_runtime.env_init_active) {
             s_activation_waiting_for_sensors = false;
-            publish_refresh(0U, NULL);
+            publish_refresh(0U, NULL, true);
             if (!s_pending_refresh.active && !s_activation_waiting_for_sensors)
                 s_activation_complete_generation = s_activation_generation;
         }
@@ -1737,6 +1821,7 @@ int nrf_sensor_upstream_runtime_zephyr_request_refresh(
 
     memset(&event, 0, sizeof(event));
     event.type = NRF_SENSOR_EVENT_REFRESH;
+    event.imu_only = request->imu_only;
     event.request_id = request->request_id;
     if (k_msgq_put(&s_sensor_queue, &event, K_NO_WAIT) != 0) {
         key = k_spin_lock(&s_session_lock);
@@ -1761,8 +1846,14 @@ int nrf_sensor_upstream_runtime_zephyr_request_height_reference(
     }
     if (request == NULL || request->request_id == 0U ||
         (request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CAPTURE &&
-         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR)) {
+         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CLEAR &&
+         request->action != NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL)) {
         return -EINVAL;
+    }
+
+    if (request->action == NRF_UPSTREAM_HEIGHT_REFERENCE_CANCEL) {
+        event = (nrf_sensor_event_t){.type = NRF_SENSOR_EVENT_HEIGHT_REFERENCE, .height_reference = *request};
+        return k_msgq_put(&s_sensor_queue, &event, K_NO_WAIT) == 0 ? 0 : -ENOSPC;
     }
 
     key = k_spin_lock(&s_session_lock);

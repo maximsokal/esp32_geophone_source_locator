@@ -13,6 +13,7 @@ static struct {
     bool selected;
     bool pending;
     bool firmware_supported;
+    bool imu_refresh_supported;
     unsigned owner_release_count;
     unsigned block_reads;
     unsigned status_reads;
@@ -177,6 +178,10 @@ static bool log_test_write(sim_node_t *node, const uint8_t *data, size_t length,
             .boot_id = s_logger[index].ring.boot_id,
             .flags = NRF_LOG_FIRMWARE_FLAG_DIRTY,
         };
+        if (s_logger[index].imu_refresh_supported &&
+            (request.request_id & NRF_LOG_FIRMWARE_CAPABILITY_REQUEST) != 0U) {
+            info.flags |= NRF_LOG_FIRMWARE_FLAG_IMU_REFRESH;
+        }
         for (size_t i = 0U; i < sizeof(info.git_commit); ++i) {
             info.git_commit[i] = (uint8_t)(index * 16U + i);
         }
@@ -455,6 +460,58 @@ static void run_main_status_fault_scenario(unsigned window_write_faults, unsigne
     assert(s_tca_control == 0U && s_collisions == 0U);
 }
 
+static unsigned s_full_refreshes_before_safety[3];
+
+static void mark_negotiated_refreshes(void)
+{
+    for (size_t i = 1U; i <= 3U; ++i) {
+        assert(s_nodes[i].imu_only_refreshes > 0U);
+        s_full_refreshes_before_safety[i - 1U] = s_nodes[i].sensor_refreshes - s_nodes[i].imu_only_refreshes;
+    }
+}
+
+static void request_recording_safety_sample(void)
+{
+    for (size_t i = 1U; i <= 3U; ++i) {
+        assert(s_nodes[i].sensor_refreshes - s_nodes[i].imu_only_refreshes == s_full_refreshes_before_safety[i - 1U]);
+    }
+    assert(nrf_topology_service_request_safety_refresh(123U) == ESP_OK);
+}
+
+static void verify_recording_safety_samples(void)
+{
+    nrf_remote_sensor_cache_t sample;
+    for (size_t i = 1U; i <= 3U; ++i) {
+        const uint8_t channel = s_nodes[i].channel;
+        assert(s_nodes[i].sensor_refreshes - s_nodes[i].imu_only_refreshes == s_full_refreshes_before_safety[i - 1U] + 1U);
+        assert(nrf_topology_service_get_safety_sample(channel, 123U, &sample) == ESP_OK);
+        assert((sample.sensor.valid_mask & (NRF_UPSTREAM_SENSOR_VALID_ENV | NRF_UPSTREAM_SENSOR_VALID_IMU)) ==
+               (NRF_UPSTREAM_SENSOR_VALID_ENV | NRF_UPSTREAM_SENSOR_VALID_IMU));
+        assert(nrf_topology_service_get_safety_sample(channel, 122U, &sample) == ESP_ERR_NOT_FOUND);
+    }
+    assert(nrf_topology_service_get_safety_sample(1U, 123U, &sample) == ESP_ERR_NOT_FOUND);
+}
+
+static void test_recording_uses_one_full_refresh_per_remote(void)
+{
+    start_log_world(true);
+    node_boot(&s_nodes[3], 2U, 0x44U);
+    const nrf_log_lock_interface_t lock = { .lock = sim_ring_lock, .unlock = sim_ring_unlock };
+    assert(nrf_log_ring_init(&s_logger[3].ring, 103U, 0U, &lock, sim_next_boot, NULL) == NRF_LOG_ERROR_OK);
+    s_logger[3].firmware_supported = true;
+    s_nodes[3].snapshot_result = NRF_UPSTREAM_SENSOR_RESULT_OK;
+    for (size_t i = 1U; i <= 3U; ++i) s_logger[i].imu_refresh_supported = true;
+
+    script_waits(100U, 100U);
+    script(EV_ACTION, 0U, mark_negotiated_refreshes);
+    script_waits(30U, 100U);
+    script(EV_ACTION, 0U, request_recording_safety_sample);
+    script_waits(8U, 100U);
+    script(EV_ACTION, 0U, verify_recording_safety_samples);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+}
+
 int main(void)
 {
     reset_world();
@@ -568,5 +625,6 @@ int main(void)
     run_service();
     assert(!s_corrupt_log_status);
     assert(s_rx_transport_ok >= 1U && s_rx_crc_fail == 1U);
+    test_recording_uses_one_full_refresh_per_remote();
     return 0;
 }
