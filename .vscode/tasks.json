@@ -585,6 +585,60 @@
             "group": "build"
         },
         {
+            "label": "ESP: Size (pb2-split)",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/tools/run_idf.ps1",
+                "-Action",
+                "size",
+                "-Profile",
+                "pb2-split"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "detail": "Report memory usage from the existing pb2-split ELF and linker map."
+        },
+        {
+            "label": "ESP: Size Components (pb2-split)",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/tools/run_idf.ps1",
+                "-Action",
+                "size-components",
+                "-Profile",
+                "pb2-split"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "detail": "Report per-component memory usage from the existing pb2-split ELF and linker map."
+        },
+        {
             "label": "ESP32-S3: Flash production",
             "type": "process",
             "command": "powershell",

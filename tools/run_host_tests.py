@@ -227,29 +227,32 @@ def load_msvc_environment(compiler: list[str]) -> dict[str, str]:
     )
     if vcvars is None:
         raise RunnerError(f"cannot find vcvars64.bat for {compiler[0]}")
-    # Passing a command containing an embedded quoted Windows path as the
-    # final item of a subprocess argument list makes Python escape those
-    # quotes for ``cmd.exe`` (``\"``), which cmd then treats as part of the
-    # filename.  Use the native shell for this one fixed, tool-discovered
-    # command so the batch-file quoting has its normal cmd semantics.
-    command = f'call "{vcvars}" >nul && set'
+    # Use cmd's own quoting and stable UTF-16LE for its built-in SET output.
+    cmd = os.environ.get("COMSPEC", "cmd.exe")
+    command = f'"{cmd}" /d /u /s /c "call "{vcvars}" >nul && set"'
     result = subprocess.run(
         command,
-        shell=True,
+        executable=cmd,
         capture_output=True,
-        text=True,
-        encoding="mbcs" if os.name == "nt" else "utf-8",
-        errors="replace",
         check=False,
     )
     if result.returncode != 0:
         raise RunnerError(f"vcvars64.bat failed with exit code {result.returncode}")
     environment = os.environ.copy()
-    for line in result.stdout.splitlines():
+    for line in result.stdout.decode("utf-16-le").splitlines():
         if "=" in line:
             key, value = line.split("=", 1)
             environment[key] = value
     return environment
+
+
+def compiler_output_encoding(compiler: list[str]) -> str:
+    if os.name == "nt" and is_msvc_cl(compiler):
+        import ctypes
+
+        code_page = ctypes.windll.kernel32.GetConsoleOutputCP()
+        return f"cp{code_page}" if code_page else "mbcs"
+    return "utf-8"
 
 
 RUN_TIMEOUT_SECONDS = 60.0
@@ -269,12 +272,13 @@ def run_command(
     *,
     cwd: Path | None = None,
     environment: dict[str, str] | None = None,
+    encoding: str = "utf-8",
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         command,
         capture_output=True,
         text=True,
-        encoding="utf-8",
+        encoding=encoding,
         errors="replace",
         timeout=timeout,
         check=False,
@@ -348,6 +352,7 @@ def main() -> int:
         if args.coverage:
             common_flags.append("--coverage")
     compiler_environment = load_msvc_environment(compiler) if msvc else None
+    compile_encoding = compiler_output_encoding(compiler)
     print(f"Compiler: {description}")
     print(f"Manifest: {manifest_path}")
     print(f"Tests: {len(tests)}")
@@ -383,7 +388,9 @@ def main() -> int:
                 destination = entry_dir / fixture.relative_to(repo_root)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(fixture, destination)
-            compile_result = run_command(command, cwd=entry_dir, environment=compiler_environment)
+            compile_result = run_command(
+                command, cwd=entry_dir, environment=compiler_environment, encoding=compile_encoding
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             result = {"name": entry["name"], "status": "FAIL", "phase": "compile", "error": str(exc)}
         else:

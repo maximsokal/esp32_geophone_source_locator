@@ -9,13 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-# Child Python/CMake/ninja processes can write non-ASCII output (paths,
-# diagnostics) that a cp1251 PowerShell console cannot decode cleanly, which
-# has previously surfaced as a spurious step failure with no real test
-# regression behind it (see tools/run_idf.ps1's identical fix for idf_monitor
-# UART logs). Force UTF-8 for every child process this suite launches.
-$env:PYTHONUTF8 = "1"
-$env:PYTHONIOENCODING = "utf-8"
+. (Join-Path $PSScriptRoot "tool_encoding.ps1")
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $results = New-Object System.Collections.Generic.List[object]
 $hostFailureDetails = New-Object System.Collections.Generic.List[object]
@@ -117,7 +111,7 @@ function Add-HostFailureDetails {
     }
 
     try {
-        $report = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json
+        $report = Get-Content -LiteralPath $ReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         $hostFailureDetails.Add([pscustomobject]@{
             Suite = $SuiteName
@@ -216,97 +210,103 @@ function Add-NrfSoftwareTestBoundary {
     )
 }
 
-if ($Suite -eq "Host" -or $Suite -eq "All") {
-    Invoke-HostSuites
-}
-
-if ($Suite -eq "All") {
-    Invoke-SuiteStep -Name "ast-grep rules and scan" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
-        "tools/run_local_verify.py", "--scope", "ast"
-    )
-    Invoke-SuiteStep -Name "Python tests" -WorkingDirectory $repo -FilePath "python" -ArgumentList @("-m", "pytest", "-q")
-    Invoke-SuiteStep -Name "nRF54L15 NCS production build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
-        "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $nrfNcsWrapper,
-        "-Action", "build"
-    )
-    Add-NrfSoftwareTestBoundary
-}
-
-if ($Suite -eq "Web" -or $Suite -eq "All") {
-    Invoke-SuiteStep -Name "Web Console tests" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "test:console")
-    Invoke-SuiteStep -Name "Web XR tests" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "test:xr")
-    Invoke-SuiteStep -Name "Web typecheck" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "typecheck")
-}
-
-if ($Suite -eq "All") {
-    Invoke-SuiteStep -Name "ESP Unity build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
-        "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
-        "-Action", "build", "-ProjectPath", "tests/target/test_app", "-BuildDir", "build-s3",
-        "-Target", "esp32s3", "-Jobs", "2"
-    )
-    Invoke-SuiteStep -Name "ESP production build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
-        "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
-        "-Action", "build", "-ProjectPath", ".", "-BuildDir", $ProductionBuildDir, "-Jobs", "2"
-    )
-    Invoke-SuiteStep -Name "ESP emulator build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
-        "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
-        "-Action", "build", "-Profile", "emulator"
-    )
-    Invoke-SuiteStep -Name "ESP32-S3 low-memory startup emulator" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
-        "tools/run_emulator_smoke.py", "--scenario", "S1", "--build-image", "--out-dir", ".test-build/emu-smoke/all-suite"
-    )
-    Invoke-SuiteStep -Name "ESP emulator recording build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
-        "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
-        "-Action", "build", "-Profile", "emulator-rec"
-    )
-    Invoke-SuiteStep -Name "ESP32-S3 recording emulator (START-record-STOP, stack/heap)" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
-        "tools/run_emulator_smoke.py", "--scenario", "S10", "--build-rec-image", "--out-dir", ".test-build/emu-smoke/all-suite-rec"
-    )
-
-    $results.Add([pscustomobject]@{
-        Name = "ESP Unity HIL (COM4+COM6)"
-        Status = "SKIPPED"
-        ExitCode = 0
-        Duration = 0
-    })
-}
-
-$failed = @($results | Where-Object { $_.Status -eq "FAIL" })
-$blocked = @($results | Where-Object { $_.Status -eq "BLOCKED" })
-$suiteStatus = if ($failed.Count -gt 0) { "FAIL" } elseif ($blocked.Count -gt 0) { "BLOCKED" } else { "PASS" }
-
-Write-Host ""
-Write-Host ("===== {0} suite report =====" -f $Suite) -ForegroundColor Cyan
-Write-Host ("{0,-32} {1,-9} {2,8} {3,10}" -f "STEP", "STATUS", "EXIT", "SECONDS")
-Write-Host ("{0,-32} {1,-9} {2,8} {3,10}" -f ("-" * 32), ("-" * 9), ("-" * 8), ("-" * 10))
-foreach ($result in $results) {
-    $color = switch ($result.Status) {
-        "PASS" { "Green" }
-        "SKIPPED" { "DarkYellow" }
-        "BLOCKED" { "Yellow" }
-        default { "Red" }
+$previousEncoding = Get-ToolEncoding
+try {
+    . Set-ToolUtf8
+    if ($Suite -eq "Host" -or $Suite -eq "All") {
+        Invoke-HostSuites
     }
-    Write-Host ("{0,-32} {1,-9} {2,8} {3,10:N1}" -f $result.Name, $result.Status, $result.ExitCode, $result.Duration) -ForegroundColor $color
-}
 
-if ($hostFailureDetails.Count -gt 0) {
+    if ($Suite -eq "All") {
+        Invoke-SuiteStep -Name "ast-grep rules and scan" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
+            "tools/run_local_verify.py", "--scope", "ast"
+        )
+        Invoke-SuiteStep -Name "Python tests" -WorkingDirectory $repo -FilePath "python" -ArgumentList @("-m", "pytest", "-q")
+        Invoke-SuiteStep -Name "nRF54L15 NCS production build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
+            "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $nrfNcsWrapper,
+            "-Action", "build"
+        )
+        Add-NrfSoftwareTestBoundary
+    }
+
+    if ($Suite -eq "Web" -or $Suite -eq "All") {
+        Invoke-SuiteStep -Name "Web Console tests" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "test:console")
+        Invoke-SuiteStep -Name "Web XR tests" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "test:xr")
+        Invoke-SuiteStep -Name "Web typecheck" -WorkingDirectory (Join-Path $repo "webui") -FilePath "npm" -ArgumentList @("run", "typecheck")
+    }
+
+    if ($Suite -eq "All") {
+        Invoke-SuiteStep -Name "ESP Unity build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
+            "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
+            "-Action", "build", "-ProjectPath", "tests/target/test_app", "-BuildDir", "build-s3",
+            "-Target", "esp32s3", "-Jobs", "2"
+        )
+        Invoke-SuiteStep -Name "ESP production build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
+            "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
+            "-Action", "build", "-ProjectPath", ".", "-BuildDir", $ProductionBuildDir, "-Jobs", "2"
+        )
+        Invoke-SuiteStep -Name "ESP emulator build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
+            "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
+            "-Action", "build", "-Profile", "emulator"
+        )
+        Invoke-SuiteStep -Name "ESP32-S3 low-memory startup emulator" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
+            "tools/run_emulator_smoke.py", "--scenario", "S1", "--build-image", "--out-dir", ".test-build/emu-smoke/all-suite"
+        )
+        Invoke-SuiteStep -Name "ESP emulator recording build" -WorkingDirectory $repo -FilePath $powershell -ArgumentList @(
+            "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $runIdf,
+            "-Action", "build", "-Profile", "emulator-rec"
+        )
+        Invoke-SuiteStep -Name "ESP32-S3 recording emulator (START-record-STOP, stack/heap)" -WorkingDirectory $repo -FilePath "python" -ArgumentList @(
+            "tools/run_emulator_smoke.py", "--scenario", "S10", "--build-rec-image", "--out-dir", ".test-build/emu-smoke/all-suite-rec"
+        )
+
+        $results.Add([pscustomobject]@{
+            Name = "ESP Unity HIL (COM4+COM6)"
+            Status = "SKIPPED"
+            ExitCode = 0
+            Duration = 0
+        })
+    }
+
+    $failed = @($results | Where-Object { $_.Status -eq "FAIL" })
+    $blocked = @($results | Where-Object { $_.Status -eq "BLOCKED" })
+    $suiteStatus = if ($failed.Count -gt 0) { "FAIL" } elseif ($blocked.Count -gt 0) { "BLOCKED" } else { "PASS" }
+
     Write-Host ""
-    Write-Host "HOST_FAILURE_DETAILS:" -ForegroundColor Red
-    foreach ($failure in $hostFailureDetails) {
-        Write-Host ("- {0}: test={1} phase={2} exit={3}" -f $failure.Suite, $failure.Test, $failure.Phase, $failure.ExitCode) -ForegroundColor Red
-        Write-Host ("  compiler={0}" -f $failure.Compiler) -ForegroundColor DarkRed
-        if (-not [string]::IsNullOrWhiteSpace($failure.Diagnostic)) {
-            Write-Host ("  diagnostic={0}" -f $failure.Diagnostic) -ForegroundColor DarkRed
+    Write-Host ("===== {0} suite report =====" -f $Suite) -ForegroundColor Cyan
+    Write-Host ("{0,-32} {1,-9} {2,8} {3,10}" -f "STEP", "STATUS", "EXIT", "SECONDS")
+    Write-Host ("{0,-32} {1,-9} {2,8} {3,10}" -f ("-" * 32), ("-" * 9), ("-" * 8), ("-" * 10))
+    foreach ($result in $results) {
+        $color = switch ($result.Status) {
+            "PASS" { "Green" }
+            "SKIPPED" { "DarkYellow" }
+            "BLOCKED" { "Yellow" }
+            default { "Red" }
+        }
+        Write-Host ("{0,-32} {1,-9} {2,8} {3,10:N1}" -f $result.Name, $result.Status, $result.ExitCode, $result.Duration) -ForegroundColor $color
+    }
+
+    if ($hostFailureDetails.Count -gt 0) {
+        Write-Host ""
+        Write-Host "HOST_FAILURE_DETAILS:" -ForegroundColor Red
+        foreach ($failure in $hostFailureDetails) {
+            Write-Host ("- {0}: test={1} phase={2} exit={3}" -f $failure.Suite, $failure.Test, $failure.Phase, $failure.ExitCode) -ForegroundColor Red
+            Write-Host ("  compiler={0}" -f $failure.Compiler) -ForegroundColor DarkRed
+            if (-not [string]::IsNullOrWhiteSpace($failure.Diagnostic)) {
+                Write-Host ("  diagnostic={0}" -f $failure.Diagnostic) -ForegroundColor DarkRed
+            }
         }
     }
-}
 
-Write-Host ("SUITE_RESULT: {0}" -f $suiteStatus) -ForegroundColor $(if ($suiteStatus -eq "PASS") { "Green" } elseif ($suiteStatus -eq "BLOCKED") { "Yellow" } else { "Red" })
-if ($Suite -eq "All") {
-    Write-Host "HIL_RESULT: SKIPPED (Tests: All is hardware-free; use explicit ESP/nRF HIL tasks for physical-board evidence.)" -ForegroundColor DarkYellow
-}
+    Write-Host ("SUITE_RESULT: {0}" -f $suiteStatus) -ForegroundColor $(if ($suiteStatus -eq "PASS") { "Green" } elseif ($suiteStatus -eq "BLOCKED") { "Yellow" } else { "Red" })
+    if ($Suite -eq "All") {
+        Write-Host "HIL_RESULT: SKIPPED (Tests: All is hardware-free; use explicit ESP/nRF HIL tasks for physical-board evidence.)" -ForegroundColor DarkYellow
+    }
 
-if ($suiteStatus -eq "PASS") {
-    exit 0
+    if ($suiteStatus -eq "PASS") {
+        exit 0
+    }
+    exit 1
+} finally {
+    . Restore-ToolEncoding $previousEncoding
 }
-exit 1

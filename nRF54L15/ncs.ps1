@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "..\tools\tool_encoding.ps1")
 $NcsVersion = "v3.4.0"
 
 $project = $PSScriptRoot
@@ -72,6 +73,8 @@ function Invoke-InPinnedToolchain {
     }
 
     Write-Host "Launching pinned Nordic toolchain $NcsVersion..." -ForegroundColor Cyan
+    # Native stderr may be redirected by a calling PowerShell script.
+    $ErrorActionPreference = "Continue"
     & nrfutil @childArgs
     $exitCode = $LASTEXITCODE
     if ($null -eq $exitCode) {
@@ -184,16 +187,26 @@ function Invoke-SdkManager([string[]]$SdkManagerArgs) {
         }
     }
 
+    $previousErrorActionPreference = $ErrorActionPreference
     try {
+        $ErrorActionPreference = "Continue"
         $output = @(& nrfutil sdk-manager @SdkManagerArgs 2>&1)
         $exitCode = $LASTEXITCODE
+        $ErrorActionPreference = $previousErrorActionPreference
         if ($exitCode -ne 0) {
             $details = ($output | Out-String).Trim()
-            throw "nrfutil sdk-manager $($SdkManagerArgs -join ' ') failed with exit code $exitCode. $details"
+            Exit-ToolFailure $exitCode "nrfutil sdk-manager $($SdkManagerArgs -join ' ') failed with exit code $exitCode. $details"
         }
-        return $output
+        foreach ($line in $output) {
+            if ($line -is [System.Management.Automation.ErrorRecord]) {
+                [Console]::Error.WriteLine([string]$line)
+            } else {
+                $line
+            }
+        }
     }
     finally {
+        $ErrorActionPreference = $previousErrorActionPreference
         if ($redirectHome) {
             $env:NRFUTIL_HOME = $originalHome
         }
@@ -311,7 +324,7 @@ function Invoke-WestBuild([string]$BuildDir, [bool]$WithChannelSoundingProof) {
     Write-Host "west $($args -join ' ')"
     & west @args
     if ($LASTEXITCODE -ne 0) {
-        throw "west build failed: $LASTEXITCODE"
+        Exit-ToolFailure $LASTEXITCODE "west build failed: $LASTEXITCODE"
     }
 }
 
@@ -397,7 +410,7 @@ function Invoke-WestNativeTestBuild {
     Write-Host "west $($args -join ' ')"
     & west @args
     if ($LASTEXITCODE -ne 0) {
-        throw "west native test build failed: $LASTEXITCODE"
+        Exit-ToolFailure $LASTEXITCODE "west native test build failed: $LASTEXITCODE"
     }
 }
 
@@ -406,7 +419,7 @@ function Invoke-WestNativeTestRun {
     Write-Host "west build -d $nativeTestBuild -t run" -ForegroundColor Cyan
     & west build -d $nativeTestBuild -t run
     if ($LASTEXITCODE -ne 0) {
-        throw "west native test run failed: $LASTEXITCODE"
+        Exit-ToolFailure $LASTEXITCODE "west native test run failed: $LASTEXITCODE"
     }
 }
 
@@ -435,7 +448,7 @@ function Invoke-WestTargetTestBuild([bool]$WithChannelSounding) {
     Write-Host "west $($args -join ' ')"
     & west @args
     if ($LASTEXITCODE -ne 0) {
-        throw "west NCS target test build failed: $LASTEXITCODE"
+        Exit-ToolFailure $LASTEXITCODE "west NCS target test build failed: $LASTEXITCODE"
     }
 }
 
@@ -536,7 +549,7 @@ function Show-Size([string]$Label, [string]$BuildDir) {
     Write-Host "===== $Label ====="
     & arm-zephyr-eabi-size $elf
     if ($LASTEXITCODE -ne 0) {
-        throw "arm-zephyr-eabi-size failed for $Label"
+        Exit-ToolFailure $LASTEXITCODE "arm-zephyr-eabi-size failed for $Label (exit $LASTEXITCODE)"
     }
 }
 
@@ -576,105 +589,111 @@ function Invoke-SerialMonitor {
     }
 }
 
-if ($Action -eq "clean") {
-    foreach ($path in @($productionBuild, $csProofBuild, $legacyBaseBuild, $legacyCsBuild, $nativeTestBuild, $targetTestBuild, $targetCsTestBuild)) {
-        Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    Write-Host "nRF54L15 clean: PASS" -ForegroundColor Green
-    exit 0
-}
-
-if ($Action -eq "monitor") {
-    Invoke-SerialMonitor
-    exit 0
-}
-
-# Build/flash/proof commands are safe to call from an ordinary PowerShell.
-# If west is absent, re-enter this script through Nordic's pinned toolchain.
-if (-not (Get-Command "west" -ErrorAction SilentlyContinue)) {
-    Invoke-InPinnedToolchain
-}
-
-$topDir = Get-NcsTopDir
-Assert-NcsBaseline $topDir
-New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
-
-# Zephyr does not support application/source paths containing spaces reliably.
-# Keep the checkout untouched and expose nRF54L15 through a temporary SUBST
-# drive on Windows. Build output itself stays outside the repository.
-$sourceAliasDrive = New-NoSpaceProjectAlias $project
-$buildProject = $project
-$nativeTestApp = Join-Path $buildProject "tests\ncs_native"
-if ($sourceAliasDrive) {
-    $buildProject = "$sourceAliasDrive\"
-    $app = Join-Path $buildProject "zephyr"
-    $csConf = Join-Path $buildProject "ncs\channel_sounding.conf"
-    $productionConf = Join-Path $buildProject "zephyr\prj.conf"
-    $csTestConf = Join-Path $buildProject "tests\ncs_native\prj.cs.conf"
-    $nativeTestApp = Join-Path $buildProject "tests\ncs_native"
-    Write-Host "NCS source alias: $buildProject -> $project"
-}
-
-$zephyrBase = Join-Path $topDir "zephyr"
-$originalZephyrBase = $env:ZEPHYR_BASE
-$env:ZEPHYR_BASE = $zephyrBase
-
-Push-Location $buildProject
+$previousEncoding = Get-ToolEncoding
 try {
-    switch ($Action) {
-        "build" {
-            Invoke-WestBuild $productionBuild $false
-            Probe-ProductionBuild
-            Write-Host "nRF54L15 production build: PASS" -ForegroundColor Green
+    . Set-ToolUtf8
+    if ($Action -eq "clean") {
+        foreach ($path in @($productionBuild, $csProofBuild, $legacyBaseBuild, $legacyCsBuild, $nativeTestBuild, $targetTestBuild, $targetCsTestBuild)) {
+            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
         }
-        "flash" {
-            Invoke-WestBuild $productionBuild $false
-            Probe-ProductionBuild
-            Invoke-WestFlash $productionBuild
-            Write-Host "nRF54L15 production flash: PASS" -ForegroundColor Green
-        }
-        "cs-proof" {
-            Invoke-WestBuild $csProofBuild $true
-            Probe-CsBuild
-            Write-Host "MAX-45 cs-proof: PASS" -ForegroundColor Green
-        }
-        "compare" {
-            Invoke-WestBuild $productionBuild $false
-            Probe-ProductionBuild
-            Invoke-WestBuild $csProofBuild $true
-            Probe-CsBuild
-            Show-Size "PRODUCTION" $productionBuild
-            Show-Size "CHANNEL_SOUNDING_PROOF" $csProofBuild
-            Write-Host "MAX-45 compare: PASS" -ForegroundColor Green
-        }
-        "probe" {
-            Probe-CsBuild
-            Show-Size "CHANNEL_SOUNDING_PROOF" $csProofBuild
-            Write-Host "MAX-45 probe: PASS" -ForegroundColor Green
-        }
-        "native-test" {
-            Invoke-WestNativeTestBuild
-            Invoke-WestNativeTestRun
-            Write-Host "nRF54L15 NCS native tests: PASS" -ForegroundColor Green
-        }
-        "ncs-test-build" {
-            Invoke-WestTargetTestBuild $false
-            Write-Host "nRF54L15 NCS target test build: PASS" -ForegroundColor Green
-        }
-        "ncs-cs-test-build" {
-            $targetTestBuild = $targetCsTestBuild
-            Invoke-WestTargetTestBuild $true
-            Write-Host "nRF54L15 NCS Channel Sounding test build: PASS" -ForegroundColor Green
+        Write-Host "nRF54L15 clean: PASS" -ForegroundColor Green
+        exit 0
+    }
+
+    if ($Action -eq "monitor") {
+        Invoke-SerialMonitor
+        exit 0
+    }
+
+    # Build/flash/proof commands are safe to call from an ordinary PowerShell.
+    # If west is absent, re-enter this script through Nordic's pinned toolchain.
+    if (-not (Get-Command "west" -ErrorAction SilentlyContinue)) {
+        Invoke-InPinnedToolchain
+    }
+
+    $topDir = Get-NcsTopDir
+    Assert-NcsBaseline $topDir
+    New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+
+    # Zephyr does not support application/source paths containing spaces reliably.
+    # Keep the checkout untouched and expose nRF54L15 through a temporary SUBST
+    # drive on Windows. Build output itself stays outside the repository.
+    $sourceAliasDrive = New-NoSpaceProjectAlias $project
+    $buildProject = $project
+    $nativeTestApp = Join-Path $buildProject "tests\ncs_native"
+    if ($sourceAliasDrive) {
+        $buildProject = "$sourceAliasDrive\"
+        $app = Join-Path $buildProject "zephyr"
+        $csConf = Join-Path $buildProject "ncs\channel_sounding.conf"
+        $productionConf = Join-Path $buildProject "zephyr\prj.conf"
+        $csTestConf = Join-Path $buildProject "tests\ncs_native\prj.cs.conf"
+        $nativeTestApp = Join-Path $buildProject "tests\ncs_native"
+        Write-Host "NCS source alias: $buildProject -> $project"
+    }
+
+    $zephyrBase = Join-Path $topDir "zephyr"
+    $originalZephyrBase = $env:ZEPHYR_BASE
+    $env:ZEPHYR_BASE = $zephyrBase
+
+    Push-Location $buildProject
+    try {
+        switch ($Action) {
+            "build" {
+                Invoke-WestBuild $productionBuild $false
+                Probe-ProductionBuild
+                Write-Host "nRF54L15 production build: PASS" -ForegroundColor Green
+            }
+            "flash" {
+                Invoke-WestBuild $productionBuild $false
+                Probe-ProductionBuild
+                Invoke-WestFlash $productionBuild
+                Write-Host "nRF54L15 production flash: PASS" -ForegroundColor Green
+            }
+            "cs-proof" {
+                Invoke-WestBuild $csProofBuild $true
+                Probe-CsBuild
+                Write-Host "MAX-45 cs-proof: PASS" -ForegroundColor Green
+            }
+            "compare" {
+                Invoke-WestBuild $productionBuild $false
+                Probe-ProductionBuild
+                Invoke-WestBuild $csProofBuild $true
+                Probe-CsBuild
+                Show-Size "PRODUCTION" $productionBuild
+                Show-Size "CHANNEL_SOUNDING_PROOF" $csProofBuild
+                Write-Host "MAX-45 compare: PASS" -ForegroundColor Green
+            }
+            "probe" {
+                Probe-CsBuild
+                Show-Size "CHANNEL_SOUNDING_PROOF" $csProofBuild
+                Write-Host "MAX-45 probe: PASS" -ForegroundColor Green
+            }
+            "native-test" {
+                Invoke-WestNativeTestBuild
+                Invoke-WestNativeTestRun
+                Write-Host "nRF54L15 NCS native tests: PASS" -ForegroundColor Green
+            }
+            "ncs-test-build" {
+                Invoke-WestTargetTestBuild $false
+                Write-Host "nRF54L15 NCS target test build: PASS" -ForegroundColor Green
+            }
+            "ncs-cs-test-build" {
+                $targetTestBuild = $targetCsTestBuild
+                Invoke-WestTargetTestBuild $true
+                Write-Host "nRF54L15 NCS Channel Sounding test build: PASS" -ForegroundColor Green
+            }
         }
     }
-}
-finally {
-    Pop-Location
-    Remove-NoSpaceProjectAlias $sourceAliasDrive
-    if ($null -eq $originalZephyrBase) {
-        Remove-Item Env:ZEPHYR_BASE -ErrorAction SilentlyContinue
+    finally {
+        Pop-Location
+        Remove-NoSpaceProjectAlias $sourceAliasDrive
+        if ($null -eq $originalZephyrBase) {
+            Remove-Item Env:ZEPHYR_BASE -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:ZEPHYR_BASE = $originalZephyrBase
+        }
     }
-    else {
-        $env:ZEPHYR_BASE = $originalZephyrBase
-    }
+} finally {
+    . Restore-ToolEncoding $previousEncoding
 }
