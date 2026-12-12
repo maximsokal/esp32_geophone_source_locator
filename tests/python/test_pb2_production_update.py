@@ -143,7 +143,8 @@ def board(tmp_path, node):
 def admit(run, root):
     result = run("preflight")
     assert result.returncode == 10, result.stdout + result.stderr
-    assert "PB2_SHUTDOWN SAFE" in result.stdout
+    assert "sudo systemctl reboot" in result.stdout
+    assert "Keep the ESP32 disconnected" in result.stdout
     assert "fixture-diagnostics" not in result.stdout
     (root / "boot_id").write_text("boot-two\n")
 
@@ -159,6 +160,7 @@ def test_legacy_admission_and_success(board, tmp_path):
     (tmp_path / "running").unlink()
     result = run("apply")
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "Optional ESP32 link unavailable" in result.stdout
     assert old.read_bytes().startswith(b"\x7fELF")
     assert elf.read_text() == "new"
     assert (tmp_path / "transitions").read_text() == "stop\nstart\n"

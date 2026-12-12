@@ -81,7 +81,7 @@ esp_present() {
     properties=$(udevadm info --query=property --name="$device") || return
     grep -qx 'ID_VENDOR_ID=303a' <<< "$properties" &&
         grep -qx 'ID_MODEL_ID=1001' <<< "$properties" ||
-        { fail "Configured device is not ESP32 USB Serial/JTAG: $esp_tty"; return 2; }
+        return 1
 }
 
 idle_worker() {
@@ -94,16 +94,13 @@ idle_worker() {
 }
 
 preflight() {
-    local rc paths start boot armed_boot esp_connected=no
+    local paths start boot armed_boot
     board_check
     read_config
     if esp_present; then
-        esp_connected=yes
         echo "Validated configured ESP32 device $esp_tty"
     else
-        rc=$?
-        [[ $rc = 1 ]] || return "$rc"
-        echo "ESP32 unavailable at $esp_tty"
+        echo "Optional ESP32 link unavailable at $esp_tty. PB2 update can proceed without it."
     fi
     storage_check
     [[ -x $app && -f $elf && -x $helper ]] || fail "Installed storage profile is incomplete"
@@ -135,10 +132,8 @@ preflight() {
     [[ -n $armed_boot ]] || fail "Maintenance marker is missing its boot ID"
     if [[ $armed_boot = "$boot" ]]; then
         echo "MAINTENANCE_PENDING: no software installed. The current service has not been stopped."
-        if [[ $esp_connected = no ]]; then
-            echo "Restore the existing ESP32 data link before requesting instrument shutdown."
-        fi
-        echo "Finish recording and shut down normally. Confirm PB2_SHUTDOWN SAFE, power on, then rerun Flash production."
+        echo "Finish any recording. For standalone PB2, run 'sudo systemctl reboot' in Debian, then rerun Flash production after SSH returns."
+        echo "Keep the ESP32 disconnected for standalone maintenance. No ESP32 shutdown confirmation is required."
         exit 10
     fi
     idle_worker || fail "A pb2_node instance is still running or starting"
@@ -218,12 +213,12 @@ finish() {
     [[ $(pru inspect) = "running $firmware" ]] || fail "PRU1 is not running the verified firmware after service startup"
     echo "Service $unit MainPID=$pid SHA256=$expected"
     save phase complete
-    if ! [[ -c $esp_tty ]]; then
-        echo "UPDATED_ESP32_UNAVAILABLE: reconnect the configured data link and check Monitor logs for 'ESP32 USB peer connected'."
+    if ! esp_present; then
+        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 was unavailable; standalone maintenance is complete."
         exit 12
     fi
     for ((attempt=0; attempt<10; ++attempt)); do
-        if [[ -c $esp_tty ]] && journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
+        if esp_present && journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
             grep -Fx 'ESP32 USB peer connected' >/dev/null; then
             [[ $(systemctl show -p MainPID --value "$unit") = "$pid" ]] ||
                 fail "Storage service restarted during verification"

@@ -75,20 +75,21 @@ The configured account needs working noninteractive SSH and permission to run
 Its username must match the SSH user. The password is passed through SSH standard
 input without a prompt.
 
-When the task reports `MAINTENANCE_PENDING`, finish any recording and shut down
-the instrument normally. Confirm `PB2_SHUTDOWN SAFE` on the existing monitor.
-If the ESP32 data link is unavailable, restore it before requesting shutdown.
-Power on from the normal instrument supply and rerun the same task. Use the
-approved data link and avoid USB backfeed. The worker stays blocked across the
-power cycle while the task checks the saved recording state, installs and
-verifies the pair, and starts the service. An interrupted installation can be
+When the task reports `MAINTENANCE_PENDING`, finish any recording. On a
+standalone PocketBeagle, leave the ESP32 disconnected and run
+`sudo systemctl reboot` in Debian. Rerun the same task after SSH returns.
+Use the standalone board's normal supply. For an assembled instrument, its
+normal shutdown and power-on sequence is also supported.
+The worker stays blocked across the reboot while the task checks the saved
+recording state, installs and verifies the pair, and starts the service. An interrupted installation can be
 recovered by rerunning the same task. If the task reports a verified rollback,
 the previous pair is restored and the maintenance guard stays in place.
 
 The task uses the saved `PB2_ESP_TTY` and leaves `/etc/default/pb2-storage`,
 including `PB2_RATE`, intact. If the ESP32 is unplugged or no protocol HELLO is
-seen, the task reports the installed state separately. Reconnect the data link
-and use **PocketBeagle 2: Monitor logs** to see `ESP32 USB peer connected`.
+seen, the task reports the installed state separately. In standalone use this
+completes the update. When the ESP32 is later in use, **PocketBeagle 2: Monitor logs**
+shows `ESP32 USB peer connected` after the protocol handshake.
 `MAINTENANCE_PENDING` and `UPDATED_ESP32_UNAVAILABLE` are status messages in
 VS Code. Direct CLI calls return 10 and 12 for these states, respectively.
 Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and
