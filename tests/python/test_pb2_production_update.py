@@ -384,3 +384,172 @@ def test_ack_only_probe(node, tmp_path, abi, ack, allows):
             if probe.poll() is None:
                 probe.kill()
                 probe.wait()
+
+_NATIVE_TASK_TRANSPORT = r'''
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+class TaskTransport {
+    static string Env(string key) { return Environment.GetEnvironmentVariable(key); }
+    public static int Main(string[] args) {
+        string program = Path.GetFileNameWithoutExtension(typeof(TaskTransport).Assembly.Location);
+        if (program == "wsl" || program == "clpru") {
+            string cwd = Directory.GetCurrentDirectory();
+            if (cwd != Env("PB2_FIXTURE_WORKSPACE")) return 97;
+            string name = string.Join(" ", args);
+            if (program == "wsl" && (!name.Contains("-DPB2_STATIC_NODE=ON") || !name.Contains("--target pb2_node")))
+                return 96;
+            string source = Env(program == "wsl" ? "PB2_FIXTURE_NODE" : "PB2_FIXTURE_ELF");
+            string output = program == "wsl" ? "PocketBeagle2/build/arm64-storage/pb2_node" :
+                                               "PocketBeagle2/pru/build/pb2_pru1_ad7606.out";
+            Directory.CreateDirectory(Path.GetDirectoryName(output));
+            File.Copy(source, output, true);
+            Console.WriteLine("fixture-build " + program);
+            return 0;
+        }
+        if (program != "ssh" && program != "scp") return 95;
+        var launch = new ProcessStartInfo {
+            FileName = Env("PB2_FIXTURE_WSL"),
+            // Path comes from the checked-out test fixture. The complete native
+            // SSH/SCP argv is transported without a shell or further quoting.
+            Arguments = "-d Ubuntu --exec /usr/bin/python3 \"" + Env("PB2_FIXTURE_BOARD") +
+                        "\" transport " + Env("PB2_FIXTURE_ROOT") + " " + program + " " +
+                        Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\0", args))),
+            UseShellExecute = false,
+        };
+        using (var child = Process.Start(launch)) {
+            child.WaitForExit();
+            return child.ExitCode;
+        }
+    }
+}
+'''
+
+
+@pytest.fixture(scope="module")
+def native_task_tools(tmp_path_factory):
+    if os.name != "nt":
+        pytest.skip("VS Code task uses Windows PowerShell")
+    build = tmp_path_factory.mktemp("pb2 fixture tools")
+    source = build / "shim.cs"
+    source.write_text(_NATIVE_TASK_TRANSPORT)
+    binary = build / "ssh.exe"
+    compiled = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command",
+         "Add-Type -OutputAssembly $env:PB2_FIXTURE_EXE -OutputType ConsoleApplication -Path $env:PB2_FIXTURE_CS"],
+        env={**os.environ, "PB2_FIXTURE_EXE": str(binary), "PB2_FIXTURE_CS": str(source)},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert compiled.returncode == 0 and binary.exists(), compiled.stdout + compiled.stderr
+    for name in ("scp", "wsl", "clpru"):
+        shutil.copyfile(binary, build / (name + ".exe"))
+    return build
+
+
+@pytest.mark.parametrize("scenario", ["standalone", "active", "bad-abi"])
+def test_vscode_production_task_end_to_end(native_task_tools, tmp_path, scenario):
+    import hashlib
+    import json
+
+    wsl = shutil.which("wsl.exe")
+    if not wsl:
+        pytest.skip("requires WSL Ubuntu")
+    app = ROOT / "PocketBeagle2/build/host-debug/pb2_node"
+    pru = ROOT / "PocketBeagle2/pru/build/pb2_pru1_ad7606.out"
+    if not app.is_file() or not pru.is_file():
+        pytest.skip("requires build-host and the compiled PRU ELF from test-virtual-pru")
+    has_bwrap = subprocess.run([wsl, "-d", "Ubuntu", "--exec", "/usr/bin/test", "-x", "/usr/bin/bwrap"],
+                               capture_output=True)
+    if has_bwrap.returncode != 0:
+        pytest.skip("requires bubblewrap in Ubuntu WSL to isolate the simulated board")
+    board_script = ROOT / "tests/python/fixtures/pb2_task_board.py"
+    guest_script = "/mnt/" + str(board_script)[0].lower() + board_script.as_posix()[2:]
+    base = [wsl, "-d", "Ubuntu", "--exec", "/usr/bin/python3", guest_script]
+
+    def board(*args):
+        result = subprocess.run(base + list(args), capture_output=True, text=True, timeout=20)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout.strip()
+
+    workspace = tmp_path / "sandbox workspace"
+    for relative in (
+        "PocketBeagle2/scripts/pb2.ps1",
+        "PocketBeagle2/scripts/deploy/pb2-deploy-storage.sh",
+        "PocketBeagle2/scripts/deploy/pb2-ssh-input.ps1",
+        "PocketBeagle2/scripts/deploy/pb2-start-pru.sh",
+    ):
+        output = workspace / relative
+        output.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, output)
+    cgt = workspace / ".tools/ti-cgt-pru-2.3.3/ti-cgt-pru_2.3.3/bin"
+    cgt.mkdir(parents=True)
+    shutil.copyfile(native_task_tools / "clpru.exe", cgt / "clpru.exe")
+    (workspace / "tools").mkdir()
+    (workspace / "tools/pb2_windows_credential.ps1").write_text(r'''
+function Get-Pb2PasswordLine {
+    param([string]$User)
+    if ($User -ne "fixture") { throw "Wrong fixture user" }
+    return ,([Text.Encoding]::UTF8.GetBytes("fixture-" + [char]0x416 + [char]13))
+}
+''')
+    task = next(t for t in json.loads((ROOT / ".vscode/tasks.json").read_text())["tasks"]
+                if t["label"] == "PocketBeagle 2: Flash production")
+    resolve = lambda arg: arg.replace("${workspaceFolder}", str(workspace))
+    argv = [task["command"], *map(resolve, task["args"])]
+    cwd = resolve(task["options"]["cwd"])
+    root = board("setup")
+    try:
+        env = {
+            **os.environ, "PATH": str(native_task_tools) + os.pathsep + os.environ["PATH"],
+            "PB2_HOST": "fixture.invalid", "PB2_USER": "fixture", "PB2_WSL_DISTRO": "Ubuntu",
+            "PB2_FIXTURE_WORKSPACE": str(workspace), "PB2_FIXTURE_NODE": str(app),
+            "PB2_FIXTURE_ELF": str(pru), "PB2_FIXTURE_WSL": wsl, "PB2_FIXTURE_BOARD": guest_script,
+            "PB2_FIXTURE_ROOT": root,
+        }
+
+        def run_task():
+            result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=90)
+            output = result.stdout + result.stderr
+            assert "fixture-\u0416" not in output
+            return result.returncode, output
+
+        before = json.loads(board("inspect", root))
+        rc, output = run_task()
+        assert rc == 0 and "MAINTENANCE_PENDING" in output, output
+        assert "sudo systemctl reboot" in output and "fixture-build" not in output
+        armed = json.loads(board("inspect", root))
+        assert armed["app_sha"] == before["app_sha"] and armed["elf_sha"] == before["elf_sha"]
+        assert armed["service-state"] == "legacy" and armed["journal/maintenance"] == "legacy-boot\n"
+
+        board("boot", root, scenario)
+        rc, output = run_task()
+        after = json.loads(board("inspect", root))
+        assert "fixture-build wsl" in output and "fixture-build clpru" in output, output
+        assert after["config"] == before["config"]
+        assert after["storage/measurements.txt"] == before["storage/measurements.txt"]
+        if scenario == "standalone":
+            assert rc == 0 and "UPDATED_ESP32_UNAVAILABLE: PB2 update verified." in output, output
+            assert "PRU UIO PBR2 ABI=4 ACK=ok" in output and "MainPID=" in output
+            assert output.index("PRU1 state=offline") < output.index("PRU1 state=running")
+            assert after["journal/phase"] == "complete\n" and after["journal/maintenance"] is None
+            assert after["service-state"] == "candidate" and "PB2 storage worker ready" in after["worker.log"]
+            assert after["pru-ack"]
+            assert after["app_sha"] == hashlib.sha256(app.read_bytes()).hexdigest()
+            assert after["elf_sha"] == hashlib.sha256(pru.read_bytes()).hexdigest()
+            assert after["pru-events"] == f"start {after['elf_sha']}\n"
+        else:
+            assert rc != 0 and "PB2 update verified" not in output, output
+            assert after["journal/maintenance"] == "legacy-boot\n" and after["service-state"] == "idle"
+            assert after["app_sha"] == before["app_sha"] and after["elf_sha"] == before["elf_sha"]
+            assert after["sys/class/remoteproc/remoteproc2/state"] == "offline\n"
+            assert after["sys/class/remoteproc/remoteproc2/firmware"] == "am62x-pru1-fw\n"
+            if scenario == "active":
+                assert "Persistent recording state is active" in output
+                assert after["journal/phase"] is None and after["pru-events"] is None
+            else:
+                assert "PRU ABI 4, idle state or command ACK verification failed" in output
+                assert "ROLLBACK_OK" in output and after["journal/phase"] == "restored\n"
+    finally:
+        board("cleanup", root)

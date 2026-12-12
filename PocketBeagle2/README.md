@@ -96,6 +96,17 @@ Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and
 `/var/lib/pb2-production-update/update.log` on the board.
 Use **PocketBeagle 2: Flash SD Image** only for initial installation or recovery.
 That task destroys the contents of the selected disk.
+
+After building the PB2 host binary and PRU ELF, run the production task tests
+on Windows with Ubuntu WSL and `bubblewrap` available:
+
+```powershell
+python -m pytest -q tests/python/test_pb2_production_update.py -k "entrypoint or end_to_end"
+```
+
+The end-to-end cases launch the command from `.vscode/tasks.json` against an
+isolated simulated board. They exercise the standalone update, refusal with an
+active recording, and rollback after a PRU ABI mismatch.
 Its fixed ADC profile is ±5 V with oversampling disabled (OS×1). The module
 wiring grounds RANGE and OS2–OS0. A remote START accepts these settings
 explicitly or uses them when its range and oversampling fields are zero.
