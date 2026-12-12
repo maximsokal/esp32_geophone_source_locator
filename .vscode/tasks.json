@@ -1099,7 +1099,8 @@
             "args": [
                 "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", "${workspaceFolder}/PocketBeagle2/scripts/pb2.ps1",
-                "-Action", "deploy-storage", "-VsCodeTask"
+                "-Action", "deploy-storage", "-VsCodeTask",
+                "-MaintenanceAction", "standalone-reboot"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -1109,7 +1110,7 @@
                 "panel": "dedicated"
             },
             "problemMatcher": [],
-            "detail": "Update an installed PocketBeagle 2 A1 over SSH. Confirm the standalone maintenance reboot to continue in this task."
+            "detail": "Update a standalone PocketBeagle 2 A1 over SSH. Reboots into maintenance automatically when needed."
         },
         {
             "label": "PocketBeagle 2: Doctor",

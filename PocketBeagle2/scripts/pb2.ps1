@@ -40,6 +40,8 @@ param(
     [string]$EspTty = $env:PB2_ESP_TTY,
     [string]$WslDistro = $(if ($env:PB2_WSL_DISTRO) { $env:PB2_WSL_DISTRO } else { "Ubuntu" }),
     [string]$Preset = "host-debug",
+    [ValidateSet("wait-for-shutdown", "standalone-reboot")]
+    [string]$MaintenanceAction = "wait-for-shutdown",
     [switch]$VsCodeTask
 )
 
@@ -228,19 +230,47 @@ done
             # receives the script on a separate pipe, including with NOPASSWD.
             $run = 'sudo -S -k -p ' + "''" + ' -- bash -c ''printf %s "$1" | base64 -d | bash -s -- "${@:2}"'' pb2 ' + $encoded
             $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
-            if ($rc -eq 10) {
-                if (-not $VsCodeTask) {
-                    Write-Host "[pb2] Reboot standalone PB2 with sudo systemctl reboot and rerun after SSH returns."
-                    exit 10
-                }
-                $answer = Read-Host "Standalone PB2 only: finish recording and disconnect ESP32. Type REBOOT to restart PB2 and continue this task, or press Enter to wait"
-                if ($answer -cne "REBOOT") { exit 0 }
+            $needsReboot = $rc -eq 10
+            if ($needsReboot -and $MaintenanceAction -ne "standalone-reboot") {
+                Write-Host "[pb2] No reboot requested. Maintenance guard remains armed."
+                if ($VsCodeTask) { exit 0 }
+                exit 10
+            }
+            if ($rc -notin @(0, 10)) { throw "Board preflight failed (exit $rc)" }
+
+            Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage --target pb2_node"
+            Build-LocalPru
+            $ErrorActionPreference = "Stop"
+            $localStage = Join-Path ([IO.Path]::GetTempPath()) ("pb2-prod-" + [Guid]::NewGuid().ToString("N"))
+            New-Item -ItemType Directory $localStage | Out-Null
+            Copy-Item (Join-Path $pb2RootWin "build/arm64-storage/pb2_node") (Join-Path $localStage "pb2_node")
+            Copy-Item (Join-Path $pb2RootWin "pru/build/pb2_pru1_ad7606.out") (Join-Path $localStage "pb2_pru1_ad7606_v4.out")
+            $starter = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "deploy/pb2-start-pru.sh"))
+            $files = @("pb2_node", "pb2_pru1_ad7606_v4.out", "pb2-start-pru.sh")
+            [IO.File]::WriteAllText((Join-Path $localStage $files[2]), $starter.Replace("`r`n", "`n"), [Text.Encoding]::ASCII)
+            $sums = foreach ($name in $files) {
+                $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $localStage $name)).Hash.ToLowerInvariant()
+                "$hash  $name"
+            }
+            $manifest = Join-Path $localStage "SHA256SUMS"
+            [IO.File]::WriteAllText($manifest, (($sums -join "`n") + "`n"), [Text.Encoding]::ASCII)
+            $manifestHash = (Get-FileHash -Algorithm SHA256 $manifest).Hash.ToLowerInvariant()
+            $ErrorActionPreference = "Continue"
+            $remoteStage = & ssh @sshOptions -T $target "mktemp -d /tmp/pb2-prod.XXXXXXXX"
+            if ($LASTEXITCODE -ne 0 -or $remoteStage -notmatch '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
+                throw "Cannot create private transfer directory"
+            }
+            $paths = ($files + "SHA256SUMS") | ForEach-Object { Join-Path $localStage $_ }
+            & scp @sshOptions -- @paths "${target}:$remoteStage/"
+            if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
+            $apply = "apply '$remoteStage'"
+            if ($needsReboot) {
                 $oldBoot = & ssh @readSshOptions "cat /proc/sys/kernel/random/boot_id"
                 $bootIdPattern = '^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
                 if ($LASTEXITCODE -ne 0 -or $oldBoot -isnot [string] -or $oldBoot -notmatch $bootIdPattern) {
                     throw "Could not read the current PB2 boot ID"
                 }
-                $rebootRc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run reboot-standalone '$oldBoot' 2>&1") -InputLine $passwordLine
+                $rebootRc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run reboot-standalone '$oldBoot' '$remoteStage' 2>&1") -InputLine $passwordLine
                 if ($rebootRc -notin @(0, 255)) {
                     throw "PB2 refused the maintenance reboot (exit $rebootRc)"
                 }
@@ -257,34 +287,11 @@ done
                     }
                 } while ($deadline.Elapsed.TotalSeconds -lt 120)
                 if (-not $newBoot) { throw "PB2 did not return with a new boot ID. Maintenance remains armed." }
-                $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run preflight 2>&1") -InputLine $passwordLine
+                # The upload in /tmp may be gone. Apply the verified copy
+                # persisted before the reboot, matched to this task's manifest.
+                $apply = "apply-staged '$manifestHash'"
             }
-            if ($rc -ne 0) { throw "Board preflight failed (exit $rc)" }
-
-            Invoke-WslBash "cmake --preset arm64-release -B build/arm64-storage -DPB2_STATIC_NODE=ON -DPB2_BUILD_TESTS=OFF && cmake --build build/arm64-storage --target pb2_node"
-            Build-LocalPru
-            $ErrorActionPreference = "Stop"
-            $localStage = Join-Path ([IO.Path]::GetTempPath()) ("pb2-prod-" + [Guid]::NewGuid().ToString("N"))
-            New-Item -ItemType Directory $localStage | Out-Null
-            Copy-Item (Join-Path $pb2RootWin "build/arm64-storage/pb2_node") (Join-Path $localStage "pb2_node")
-            Copy-Item (Join-Path $pb2RootWin "pru/build/pb2_pru1_ad7606.out") (Join-Path $localStage "pb2_pru1_ad7606_v4.out")
-            $starter = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "deploy/pb2-start-pru.sh"))
-            $files = @("pb2_node", "pb2_pru1_ad7606_v4.out", "pb2-start-pru.sh")
-            [IO.File]::WriteAllText((Join-Path $localStage $files[2]), $starter.Replace("`r`n", "`n"), [Text.Encoding]::ASCII)
-            $sums = foreach ($name in $files) {
-                $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $localStage $name)).Hash.ToLowerInvariant()
-                "$hash  $name"
-            }
-            [IO.File]::WriteAllText((Join-Path $localStage "SHA256SUMS"), (($sums -join "`n") + "`n"), [Text.Encoding]::ASCII)
-            $ErrorActionPreference = "Continue"
-            $remoteStage = & ssh @sshOptions -T $target "mktemp -d /tmp/pb2-prod.XXXXXXXX"
-            if ($LASTEXITCODE -ne 0 -or $remoteStage -notmatch '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
-                throw "Cannot create private transfer directory"
-            }
-            $paths = ($files + "SHA256SUMS") | ForEach-Object { Join-Path $localStage $_ }
-            & scp @sshOptions -- @paths "${target}:$remoteStage/"
-            if ($LASTEXITCODE -ne 0) { throw "Artifact transfer failed" }
-            $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run apply '$remoteStage' 2>&1") -InputLine $passwordLine
+            $rc = Invoke-Pb2SshInput -Arguments ($sudoSshOptions + "$run $apply 2>&1") -InputLine $passwordLine
             if ($VsCodeTask -and $rc -in @(10, 12)) { exit 0 }
             exit $rc
         } finally {
@@ -292,7 +299,7 @@ done
             $ErrorActionPreference = "Continue"
             if ($remoteStage -match '^/tmp/pb2-prod\.[a-zA-Z0-9]{8}$') {
                 $remoteFiles = "'$remoteStage/pb2_node' '$remoteStage/pb2_pru1_ad7606_v4.out' '$remoteStage/pb2-start-pru.sh' '$remoteStage/SHA256SUMS'"
-                & ssh @sshOptions -T $target "rm -f $remoteFiles && rmdir '$remoteStage'"
+                & ssh @sshOptions -T $target "if test -d '$remoteStage'; then rm -f $remoteFiles && rmdir '$remoteStage'; fi"
             }
             if ($localStage) {
                 foreach ($name in @("pb2_node", "pb2_pru1_ad7606_v4.out", "pb2-start-pru.sh", "SHA256SUMS")) {

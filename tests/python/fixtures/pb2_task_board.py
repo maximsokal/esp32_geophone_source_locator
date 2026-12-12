@@ -219,7 +219,7 @@ def transport(root, program, args):
     if ssh_command == "mktemp -d /tmp/pb2-prod.XXXXXXXX":
         print(TRANSFER)
         return 0
-    if ssh_command.startswith("rm -f '") and ssh_command.endswith(f"rmdir '{TRANSFER}'"):
+    if ssh_command.startswith(f"if test -d '{TRANSFER}';") and ssh_command.endswith(f"rmdir '{TRANSFER}'; fi"):
         for file in (root / "transfer").iterdir():
             file.unlink()
         return 0
@@ -236,12 +236,9 @@ def boot(root, scenario):
     (root / "sys/class/remoteproc/remoteproc2/state").write_text("offline\n")
     # The kernel's default selection is restored at boot.
     (root / "sys/class/remoteproc/remoteproc2/firmware").write_text("am62x-pru1-fw\n")
-    if scenario == "active":
-        session = root / "storage/objects/OBJ_0001/sessions/REC_0001"
-        session.mkdir(parents=True)
-        (root / "storage/.pb2-record.latest").write_text("/geolocator/objects/OBJ_0001/sessions/REC_0001\n")
-        (session / ".pb2-record.state").write_bytes(struct.pack("<4sIIIIQIQQI", b"PBR1", 1, 500, 1, 5000, 16, 0, 32, 0, 0))
-    elif scenario == "bad-abi":
+    for file in (root / "transfer").iterdir():
+        file.unlink()  # /tmp is not a persistence boundary.
+    if scenario == "bad-abi":
         (root / "bad-abi").touch()
 
 
@@ -273,6 +270,13 @@ def main():
         root = Path(tempfile.mkdtemp(prefix="pb2-task-fixture-", dir="/var/tmp"))
         init(root)
         (root / "scenario").write_text(args[0])
+        if args[0] == "active":
+            session = root / "storage/objects/OBJ_0001/sessions/REC_0001"
+            session.mkdir(parents=True)
+            (root / "storage/.pb2-record.latest").write_text("/geolocator/objects/OBJ_0001/sessions/REC_0001\n")
+            (session / ".pb2-record.state").write_bytes(
+                struct.pack("<4sIIIIQIQQI", b"PBR1", 1, 500, 1, 5000, 16, 0, 32, 0, 0)
+            )
         print(root)
         return 0
     if action == "command":

@@ -75,13 +75,14 @@ The configured account needs working noninteractive SSH and permission to run
 Its username must match the SSH user. The password is passed through SSH standard
 input without a prompt.
 
-When the task reports `MAINTENANCE_PENDING`, finish any recording. On a
-standalone PocketBeagle, leave the ESP32 disconnected and type `REBOOT` at
-the VS Code prompt. The task requests a normal Debian reboot, waits for a new
-boot ID over SSH, and continues in the same run. Press Enter to leave the
-maintenance guard armed without rebooting. For an assembled instrument, use
-its normal shutdown and power-on sequence, then run the task again.
-Direct CLI calls can use `sudo systemctl reboot` in Debian and rerun after SSH returns.
+Launch the VS Code task on a standalone PocketBeagle with the ESP32
+disconnected. When a reboot is needed, the task stages the artifacts, checks
+the saved recording state, requests an orderly Debian reboot and waits for
+a new boot ID over SSH. It then checks maintenance again before replacing
+the installed files. A running or unfinished recording blocks the reboot
+or replacement. For an assembled instrument, use the CLI without
+`-MaintenanceAction standalone-reboot` and perform the normal shutdown
+and power-on sequence if maintenance is pending.
 The worker stays blocked across the reboot while the task checks the saved
 recording state, installs and verifies the pair, and starts the service. An interrupted installation can be
 recovered by rerunning the same task. If the task reports a verified rollback,
@@ -108,7 +109,7 @@ python -m pytest -q tests/python/test_pb2_production_update.py -k "entrypoint or
 
 The end-to-end cases launch the command from `.vscode/tasks.json` against an
 isolated simulated board. They cover the single-run standalone reboot and
-update, skipping the reboot, refusal with ESP32 present or a pending recording,
+update, CLI deferral, refusal with ESP32 present or a pending recording,
 and rollback after a PRU ABI mismatch.
 Its fixed ADC profile is ±5 V with oversampling disabled (OS×1). The module
 wiring grounds RANGE and OS2–OS0. A remote START accepts these settings

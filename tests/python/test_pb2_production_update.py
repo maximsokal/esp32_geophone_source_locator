@@ -143,7 +143,7 @@ def board(tmp_path, node):
 def admit(run, root):
     result = run("preflight")
     assert result.returncode == 10, result.stdout + result.stderr
-    assert "Keep the ESP32 disconnected" in result.stdout
+    assert "the installed software and running service are unchanged" in result.stdout
     assert "fixture-diagnostics" not in result.stdout
     (root / "boot_id").write_text("boot-two\n")
 
@@ -247,7 +247,8 @@ def test_vscode_entrypoint_stops_before_apply(scenario, tmp_path):
     task = next(t for t in json.loads((ROOT / ".vscode/tasks.json").read_text())["tasks"]
                 if t["label"] == "PocketBeagle 2: Flash production")
     args = task["args"]
-    assert args[-3:] == ["-Action", "deploy-storage", "-VsCodeTask"]
+    assert args[-5:] == ["-Action", "deploy-storage", "-VsCodeTask",
+                        "-MaintenanceAction", "standalone-reboot"]
     script = tmp_path / "run.ps1"
     script.write_text(r'''
 param($Scenario, $Entry)
@@ -300,7 +301,7 @@ function ssh {
             if ($Scenario -eq 'ssh-offline') { $global:LASTEXITCODE = 255 }
         }
         'mktemp *' { '/tmp/pb2-prod.fixture1' }
-        'rm -f *' { }
+        'if test -d *' { }
         default { throw "Unexpected SSH command: $($args[-1])" }
     }
 }
@@ -328,7 +329,7 @@ exit $LASTEXITCODE
     result = subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
          scenario, args[args.index("-File") + 1].replace("${workspaceFolder}", str(ROOT))],
-        input="\n", capture_output=True, text=True, timeout=90
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=90
     )
     output = result.stdout + result.stderr
     assert "Production log:" in output
@@ -495,10 +496,16 @@ function Get-Pb2PasswordLine {
     return ,([Text.Encoding]::UTF8.GetBytes("fixture-" + [char]0x416 + [char]13))
 }
 ''')
-    task = next(t for t in json.loads((ROOT / ".vscode/tasks.json").read_text())["tasks"]
-                if t["label"] == "PocketBeagle 2: Flash production")
-    resolve = lambda arg: arg.replace("${workspaceFolder}", str(workspace))
+    tasks = json.loads((ROOT / ".vscode/tasks.json").read_text())
+    task = next(t for t in tasks["tasks"] if t["label"] == "PocketBeagle 2: Flash production")
+    assert task["args"][-2:] == ["-MaintenanceAction", "standalone-reboot"]
+    def resolve(arg):
+        return arg.replace("${workspaceFolder}", str(workspace))
+
     argv = [task["command"], *map(resolve, task["args"])]
+    if scenario == "declined":
+        argv.remove("-VsCodeTask")
+        argv[-1] = "wait-for-shutdown"
     cwd = resolve(task["options"]["cwd"])
     root = board("setup", scenario)
     try:
@@ -511,8 +518,7 @@ function Get-Pb2PasswordLine {
         }
 
         def run_task():
-            confirmation = "\n" if scenario == "declined" else "REBOOT\n"
-            result = subprocess.run(argv, cwd=cwd, env=env, input=confirmation,
+            result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, timeout=90)
             output = result.stdout + result.stderr
             assert "fixture-\u0416" not in output
@@ -523,17 +529,20 @@ function Get-Pb2PasswordLine {
         after = json.loads(board("inspect", root))
         assert "MAINTENANCE_PENDING" in output, output
         boot_id = "11111111-1111-4111-8111-111111111111\n"
-        if scenario in ("declined", "connected"):
+        if scenario in ("declined", "connected", "active"):
             if scenario == "declined":
-                assert rc == 0 and "MAINTENANCE_REBOOT" not in output, output
-            else:
+                assert rc == 10 and "No reboot requested" in output and "fixture-build" not in output, output
+            elif scenario == "connected":
                 assert rc != 0 and "ESP32 data link is present" in output, output
-            assert "fixture-build" not in output and after["reboot-polls"] is None
+            else:
+                assert rc != 0 and "Persistent recording state is active" in output, output
+            assert "MAINTENANCE_REBOOT" not in output and after["reboot-polls"] is None
             assert after["app_sha"] == before["app_sha"] and after["elf_sha"] == before["elf_sha"]
             assert after["service-state"] == "legacy" and after["journal/maintenance"] == boot_id
+            assert after["pru-events"] is None
             return
         assert "MAINTENANCE_REBOOT" in output and "fixture-build" in output, output
-        assert output.index("MAINTENANCE_PENDING") < output.index("MAINTENANCE_REBOOT") < output.index("fixture-build")
+        assert output.index("MAINTENANCE_PENDING") < output.index("fixture-build") < output.index("MAINTENANCE_REBOOT")
         assert int(after["reboot-polls"]) == 3
         assert "fixture-build wsl" in output and "fixture-build clpru" in output, output
         assert after["config"] == before["config"]
@@ -554,11 +563,7 @@ function Get-Pb2PasswordLine {
             assert after["app_sha"] == before["app_sha"] and after["elf_sha"] == before["elf_sha"]
             assert after["sys/class/remoteproc/remoteproc2/state"] == "offline\n"
             assert after["sys/class/remoteproc/remoteproc2/firmware"] == "am62x-pru1-fw\n"
-            if scenario == "active":
-                assert "Persistent recording state is active" in output
-                assert after["journal/phase"] is None and after["pru-events"] is None
-            else:
-                assert "PRU ABI 4, idle state or command ACK verification failed" in output
-                assert "ROLLBACK_OK" in output and after["journal/phase"] == "restored\n"
+            assert "PRU ABI 4, idle state or command ACK verification failed" in output
+            assert "ROLLBACK_OK" in output and after["journal/phase"] == "restored\n"
     finally:
         board("cleanup", root)

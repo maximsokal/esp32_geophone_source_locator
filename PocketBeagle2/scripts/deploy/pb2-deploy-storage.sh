@@ -131,8 +131,7 @@ preflight() {
     armed_boot=$(cat "$marker")
     [[ -n $armed_boot ]] || fail "Maintenance marker is missing its boot ID"
     if [[ $armed_boot = "$boot" ]]; then
-        echo "MAINTENANCE_PENDING: no software installed. The current service has not been stopped."
-        echo "Finish any recording. Keep the ESP32 disconnected for standalone maintenance."
+        echo "MAINTENANCE_PENDING: the installed software and running service are unchanged."
         exit 10
     fi
     idle_worker || fail "A pb2_node instance is still running or starting"
@@ -142,6 +141,7 @@ reboot_standalone() {
     local requested_boot=$1 boot paths
     board_check
     read_config
+    storage_check
     boot=$(cat "$boot_file")
     [[ -n $boot && $boot = "$requested_boot" && -f $marker && $(cat "$marker") = "$boot" ]] ||
         fail "Maintenance marker or boot ID changed; rerun the preflight"
@@ -149,8 +149,24 @@ reboot_standalone() {
     paths=$(systemctl show -p DropInPaths --value "$unit")
     [[ " $paths " = *" $dropin " ]] || fail "systemd did not load maintenance condition"
     [[ ! -c $esp_tty ]] || fail "ESP32 data link is present; shut down the assembled instrument normally"
+    stage_transfer "$2"
+    (cd "$staged" && sha256sum --strict -c SHA256SUMS)
+    check_recordings
+    [[ ! -c $esp_tty ]] || fail "ESP32 data link became available before reboot"
+    sync -f "$staged"
     echo "MAINTENANCE_REBOOT: requesting an orderly Debian reboot."
     systemctl --no-block reboot
+}
+
+stage_transfer() {
+    mkdir -p "$staged"
+    install -m 0755 -- "$1/pb2_node" "$staged/pb2_node"
+    install -m 0644 -- "$1/$firmware" "$1/pb2-start-pru.sh" "$1/SHA256SUMS" "$staged/"
+}
+
+check_recordings() {
+    timeout 20 "$staged/pb2_node" --mode maintenance-check --storage-root "$storage" ||
+        fail "Persistent recording state is active, invalid or unfinished"
 }
 
 check_pair() {
@@ -256,8 +272,7 @@ apply_update() {
     exec 8>>"$storage/.pb2-record.lock"
     flock -n -x 8 || fail "Recorder lock is busy"
     idle_worker || fail "A pb2_node instance is still running or starting"
-    timeout 20 "$staged/pb2_node" --mode maintenance-check --storage-root "$storage" ||
-        fail "Persistent recording state is active, invalid or unfinished"
+    check_recordings
 
     if [[ ${phase:-} = verified ]]; then
         (cd / && sha256sum --strict -c "$state_dir/installed.sha256")
@@ -307,6 +322,7 @@ main() {
     exec > >(tee -a "$state_dir/update.log") 2>&1
     trap 'diagnostics' ERR
     printf '\n[%s] %s\n' "$(date -Is)" "$action"
+    staged=$state_dir/incoming
     phase=
     if [[ -f $state_dir/phase ]]; then
         phase=$(cat "$state_dir/phase")
@@ -319,15 +335,16 @@ main() {
     # preflight uses errexit for real failures. Its maintenance result is an
     # explicit exit, so a failed command cannot be mistaken for admission.
     if [[ $action = reboot-standalone ]]; then
-        reboot_standalone "$2"
+        reboot_standalone "$2" "$3"
         return
     fi
     preflight
     if [[ $action = apply ]]; then
-        staged=$state_dir/incoming
-        mkdir -p "$staged"
-        install -m 0755 -- "$2/pb2_node" "$staged/pb2_node"
-        install -m 0644 -- "$2/$firmware" "$2/pb2-start-pru.sh" "$2/SHA256SUMS" "$staged/"
+        stage_transfer "$2"
+        apply_update
+    elif [[ $action = apply-staged ]]; then
+        [[ $2 =~ ^[a-f0-9]{64}$ ]] || fail "Invalid staged manifest hash"
+        printf '%s  %s\n' "$2" "$staged/SHA256SUMS" | sha256sum --strict -c -
         apply_update
     fi
 }
