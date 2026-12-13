@@ -1803,7 +1803,7 @@
             },
             "problemMatcher": [],
             "group": "test",
-            "detail": "Run V3 dual-board virtual E2E checks: PRU1 sim -> PB2 pipeline -> GEOSEIS1 v2, PTY transport, and TDOA parity."
+            "detail": "Check ESP-EMU USB-JTAG storage restore with early and late pb2_node, PRU1 simulation, GEOSEIS1 v2 and TDOA parity."
         },
         {
             "label": "Tests: All Virtual",

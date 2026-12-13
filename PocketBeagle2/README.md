@@ -7,6 +7,19 @@ Independent C++17 / CMake / Ninja / CTest subproject for **BeagleBoard PocketBea
 .\PocketBeagle2\scripts\pb2.ps1 -Action test-all-virtual
 ```
 
+The VS Code task **Tests: Virtual Dual Board** (PowerShell action
+`test-virtual-dual-board`) and `test-all-virtual` both run the SD restore regression.
+It requires ESP-IDF, WSL with GNU nm and ESP-EMU 0.49.0 at the path in
+`tools/run_emulator_smoke.py`. Missing dependencies fail the task.
+
+The test boots an isolated pb2-split image with the analog keypad disabled
+because its ADC stalls in ESP-EMU. A host pb2_node serves a temporary directory
+over the emulated USB-JTAG console and a PTY. The second run waits for the
+post-UI storage worker before attaching the peer. Both runs check marker reads,
+metadata requests, the restored object ID in ESP32 memory and the published
+storage generation. See `.test-build/pb2-sd-emu/*-emu.log` and `*-node.log`.
+This exercises software restore without physical USB, microSD or ADC hardware.
+
 ## PocketBeagle 2 A1 First-Boot Bring-up Sequence (Physical Hardware Only)
 > **Note:** Successful offline `fdtoverlay` verification does **not** prove Linux kernel driver binding on the physical board.
 

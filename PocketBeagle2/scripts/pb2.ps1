@@ -69,6 +69,19 @@ function Invoke-WslBash([string]$Script) {
     }
 }
 
+function Test-Pb2SdRestore {
+    # Use a separate build. ESP-EMU 0.49.0 stalls on the analog keypad ADC.
+    $build = Join-Path $repoRootWin ".test-build/pb2-sd-emu"
+    New-Item -ItemType Directory -Force -Path $build | Out-Null
+    $config = Join-Path $build "sdkconfig"
+    $defaults = Get-Content -LiteralPath (Join-Path $repoRootWin "sdkconfig.pb2-split.defaults")
+    ($defaults + "# CONFIG_APP_KEYPAD_ENABLED is not set") | Set-Content -LiteralPath $config -Encoding ascii
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRootWin "tools/run_idf.ps1") `
+        -Action build -BuildDir $build -Sdkconfig $config -Jobs 10
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Invoke-WslBash "cd .. && python3 tools/run_pb2_sd_emu.py .test-build/pb2-sd-emu"
+}
+
 function Assert-BoardReachable {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -465,6 +478,7 @@ echo "Compiled & staged /lib/firmware/overlays/pb2-a1-ad7606-uart2.dtbo (require
         $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
         Push-Location $repoRoot
         try {
+            Test-Pb2SdRestore
             python -m pytest tests/python/test_pru_live_lifecycle.py tests/python/test_virtual_dual_board.py -v
             exit $LASTEXITCODE
         } finally {
@@ -506,6 +520,7 @@ echo "Compiled & staged /lib/firmware/overlays/pb2-a1-ad7606-uart2.dtbo (require
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
             Write-Host "=== 6/8 A1 DT Overlay, Live PRU Lifecycle, GEOSEIS1 E2E, Memory Map & Hygiene ===" -ForegroundColor Cyan
+            Test-Pb2SdRestore
             python -m pytest tests/python/test_a1_overlay_dt.py tests/python/test_pru_live_lifecycle.py tests/python/test_virtual_dual_board.py tests/python/test_am62x_memory_map.py tests/python/test_repo_hygiene.py -v
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
