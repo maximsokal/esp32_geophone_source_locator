@@ -187,17 +187,53 @@ check_pair() {
 
 pru() { sh "$pru_script" "$@"; }
 
+start_installed_pru() { timeout 10 "$helper"; }
+
+make_snapshot() {
+    local destination=$1 previous=$2 metadata
+    replace "$app" "$destination/pb2_node"
+    replace "$elf" "$destination/$firmware"
+    replace "$staged/pb2-start-pru.sh" "$destination/controller"
+    printf '%s\n' "$previous" > "$destination/pru-before"
+    if [[ -L $helper ]]; then
+        readlink -- "$helper" > "$destination/helper-link"
+        metadata=helper-link
+    else
+        replace "$helper" "$destination/helper-file"
+        metadata=helper-file
+    fi
+    (cd "$destination" &&
+        sha256sum pb2_node "$firmware" controller pru-before "$metadata" > SHA256SUMS &&
+        sync -f .)
+}
+
 rollback() {
-    local former_state former_name
+    local former_state former_name snapshot=$state_dir/backup link_temp manifest=$state_dir/pru-before slot
+    if [[ -f $state_dir/rollback-snapshot ]]; then
+        slot=$(cat "$state_dir/rollback-snapshot") || return
+        [[ $slot =~ ^rollback\.[[:alnum:]]{8}$ ]] || return 1
+        snapshot=$state_dir/$slot
+        manifest=$snapshot/pru-before
+        (cd "$snapshot" && sha256sum --strict -c SHA256SUMS) || return
+        pru_script=$snapshot/controller
+    fi
     echo "Restoring previous app and PRU ELF"
-    read -r former_state former_name < "$state_dir/pru-before" || return
-    (cd "$state_dir/backup" && sha256sum --strict -c SHA256SUMS) &&
+    read -r former_state former_name < "$manifest" || return
+    (cd "$snapshot" && sha256sum --strict -c SHA256SUMS) &&
         idle_worker && pru stop &&
-        replace "$state_dir/backup/pb2_node" "$app" &&
-        replace "$state_dir/backup/$firmware" "$elf" &&
-        cmp -s "$state_dir/backup/pb2_node" "$app" &&
-        cmp -s "$state_dir/backup/$firmware" "$elf" &&
+        replace "$snapshot/pb2_node" "$app" &&
+        replace "$snapshot/$firmware" "$elf" &&
+        cmp -s "$snapshot/pb2_node" "$app" &&
+        cmp -s "$snapshot/$firmware" "$elf" &&
         timeout 10 "$app" --mode diagnostics || return 1
+    if [[ -f $snapshot/helper-file ]]; then
+        replace "$snapshot/helper-file" "$helper" || return
+    elif [[ -f $snapshot/helper-link ]]; then
+        link_temp=$(mktemp -d "$(dirname "$helper")/.pb2-rollback.XXXXXXXX") || return
+        ln -s -- "$(cat "$snapshot/helper-link")" "$link_temp/helper" &&
+            mv -fT -- "$link_temp/helper" "$helper" &&
+            rmdir -- "$link_temp" && sync -f "$(dirname "$helper")" || return
+    fi
     if [[ $former_state = running ]]; then
         pru start "$former_name" || return
     else
@@ -240,7 +276,6 @@ finish() {
     ((attempt < 10)) || fail "Storage service is not running the verified executable"
     grep -zFx -- "$esp_tty" "/proc/$pid/cmdline" >/dev/null ||
         fail "Storage service did not use the configured ESP32 path"
-    [[ $(pru inspect) = "running $firmware" ]] || fail "PRU1 is not running the verified firmware after service startup"
     echo "Service $unit MainPID=$pid SHA256=$expected"
     save phase complete
     if ! esp_present; then
@@ -262,7 +297,7 @@ finish() {
 }
 
 apply_update() {
-    local candidate_hash elf_hash
+    local candidate_hash elf_hash helper_hash snapshot original initial
     pru_script=$staged/pb2-start-pru.sh
     (cd "$staged" && sha256sum --strict -c SHA256SUMS)
     if [[ ${phase:-} = verified && ! -e $marker ]]; then finish; return; fi
@@ -277,7 +312,11 @@ apply_update() {
     if [[ ${phase:-} = verified ]]; then
         (cd / && sha256sum --strict -c "$state_dir/installed.sha256")
         pru stop
-        pru start "$firmware"
+        if [[ -f $state_dir/rollback-snapshot ]]; then
+            start_installed_pru
+        else
+            pru start "$firmware"
+        fi
         check_pair "$state_dir/installed.sha256" "$app"
         finish
         return
@@ -285,16 +324,26 @@ apply_update() {
     if [[ ${phase:-} = installing ]]; then
         rollback || fail "Recovery failed. Maintenance remains enabled."
     fi
+    pru_script=$staged/pb2-start-pru.sh
     local previous
     previous=$(pru inspect) || fail "PRU1 is missing, in an unsupported state or runs an unknown image"
-    mkdir -p "$state_dir/backup"
-    replace "$app" "$state_dir/backup/pb2_node"
-    replace "$elf" "$state_dir/backup/$firmware"
-    (cd "$state_dir/backup" && sha256sum pb2_node "$firmware" > SHA256SUMS && sync -f .)
-    save pru-before "$previous"
+    snapshot=$(mktemp -d "$state_dir/rollback.XXXXXXXX")
+    make_snapshot "$snapshot" "$previous"
+    original=$state_dir/backup
+    if [[ ! -e $original && ! -L $original ]]; then
+        initial=$(mktemp -d "$state_dir/original.XXXXXXXX")
+        cp -a -- "$snapshot/." "$initial/"
+        sync -f "$initial"
+        mv -T -- "$initial" "$original"
+        sync -f "$state_dir"
+        if [[ ! -e $state_dir/pru-before ]]; then save pru-before "$previous"; fi
+    fi
     candidate_hash=$(sha256sum "$staged/pb2_node" | cut -d ' ' -f 1)
     elf_hash=$(sha256sum "$staged/$firmware" | cut -d ' ' -f 1)
-    save installed.sha256 "$(printf '%s  %s\n%s  %s' "$candidate_hash" "$app" "$elf_hash" "$elf")"
+    helper_hash=$(sha256sum "$staged/pb2-start-pru.sh" | cut -d ' ' -f 1)
+    save installed.sha256 "$(printf '%s  %s\n%s  %s\n%s  %s' \
+        "$candidate_hash" "$app" "$elf_hash" "$elf" "$helper_hash" "$helper")"
+    save rollback-snapshot "${snapshot##*/}"
     save phase installing
 
     # On an ordinary error restore immediately. A power cut or SIGKILL leaves
@@ -303,7 +352,9 @@ apply_update() {
     pru stop
     replace "$staged/$firmware" "$elf"
     printf '%s  %s\n' "$elf_hash" "$elf" | sha256sum --strict -c -
-    pru start "$firmware"
+    chmod 0755 -- "$staged/pb2-start-pru.sh"
+    replace "$staged/pb2-start-pru.sh" "$helper"
+    start_installed_pru
     replace "$staged/pb2_node" "$app"
     check_pair "$state_dir/installed.sha256" "$app"
     [[ $(pru inspect) = "running $firmware" ]]

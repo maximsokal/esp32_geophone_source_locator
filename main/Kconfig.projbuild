@@ -257,6 +257,15 @@ config APP_KEYPAD_TIMING_DIAGNOSTICS
 
 endmenu
 
+config APP_PB2_BENCH_WITHOUT_BOARD
+    bool "Bench only: operator has physically removed PocketBeagle"
+    depends on APP_SPLIT_SENSOR_I2C
+    default n
+    help
+        Use on a bench with PocketBeagle physically removed. This setting
+        bypasses the remote shutdown handshake for a bench without PocketBeagle.
+        Never install this build in an assembled instrument.
+
 menu "I2C bus"
 
 config APP_SPLIT_SENSOR_I2C

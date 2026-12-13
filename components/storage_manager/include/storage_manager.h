@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
@@ -29,6 +30,11 @@ esp_err_t storage_manager_shutdown(void);
 
 
 bool storage_manager_is_ready(void);
+
+/* PB2 startup prepares storage on its worker before admitting callers. */
+void storage_manager_begin_remote_restore(void);
+void storage_manager_end_remote_restore(void);
+void storage_manager_publish_remote(uint32_t generation);
 
 
 /*

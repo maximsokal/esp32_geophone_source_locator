@@ -14,6 +14,8 @@
         "components/ina3221_monitor/ina3221_power_ux.c",
         "components/ina3221_monitor/ina3221_soc.c",
         "components/ina3221_monitor/ina3221_monitor.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c",
         "components/main_barometer/main_barometer.c",
         "components/nrf_topology_service/nrf_topology_main_barometer.c",
         "nRF54L15/src/nrf_baro_altitude.c",
@@ -23,6 +25,7 @@
       ],
       "include_dirs": [
         "tests/host/stubs/e2e_baro_ina",
+        "components/hw_inventory/include",
         "tests/host/stubs/sensor_bus",
         "components/sensor_bus/include",
         "components/ina3221_monitor",
@@ -33,6 +36,7 @@
         "components/app_config/include",
         "nRF54L15/include"
       ],
+      "defines": ["HW_INVENTORY_HOST_TEST"],
       "libraries": [
         "m",
         "pthread"
@@ -51,6 +55,8 @@
         "components/ina3221_monitor/ina3221_power_ux.c",
         "components/ina3221_monitor/ina3221_soc.c",
         "components/ina3221_monitor/ina3221_monitor.c",
+        "components/hw_inventory/hw_inventory.c",
+        "components/hw_inventory/hw_inventory_reason.c",
         "components/main_barometer/main_barometer.c",
         "components/nrf_topology_service/nrf_topology_main_barometer.c",
         "nRF54L15/src/nrf_baro_altitude.c",
@@ -62,6 +68,7 @@
       ],
       "include_dirs": [
         "tests/host/stubs/e2e_baro_ina",
+        "components/hw_inventory/include",
         "tests/host/stubs/sensor_bus",
         "components/sensor_bus/include",
         "components/ina3221_monitor",
@@ -78,7 +85,8 @@
         "pthread"
       ],
       "defines": [
-        "CONFIG_APP_SPLIT_SENSOR_I2C=1"
+        "CONFIG_APP_SPLIT_SENSOR_I2C=1",
+        "HW_INVENTORY_HOST_TEST"
       ]
     }
   ]

@@ -36,6 +36,17 @@ esp_err_t power_control_set_shutdown_notification_hook(
 void power_control_wait_for_shutdown_request(void);
 
 
+typedef enum {
+    POWER_SHUTDOWN_ACTION_NONE = 0,
+    POWER_SHUTDOWN_ACTION_RETRY,
+    POWER_SHUTDOWN_ACTION_ARM_EMERGENCY,
+    POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY,
+} power_shutdown_action_t;
+
+/* GPIO21 remains independent of keypad delivery during shutdown. */
+void power_control_set_shutdown_input(bool enabled, bool emergency_armed);
+power_shutdown_action_t power_control_take_shutdown_action(void);
+
 /* MAX-183: why the device is shutting down. */
 typedef enum
 {
@@ -48,8 +59,8 @@ typedef enum
 
 /*
  * Request the same safe shutdown the button triggers, from firmware (e.g. a
- * critical battery). Works whether or not the button is armed. The first
- * request wins; later ones return ESP_OK without changing the reason.
+ * critical battery). Works whether or not the button is armed. Critical
+ * battery takes priority over a pending physical button request.
  * BUTTON/NONE are rejected (the button path owns BUTTON).
  */
 esp_err_t power_control_request_shutdown(

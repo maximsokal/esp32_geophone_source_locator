@@ -73,5 +73,6 @@ esp_err_t object_recovery_start_background_with_callback(
     void *user_context
 );
 
+void object_recovery_request_stop_background(void);
 void object_recovery_stop_background(void);
 bool object_recovery_is_running(void);

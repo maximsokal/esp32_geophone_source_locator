@@ -8,6 +8,7 @@
 #include "button_gpio.h"
 #include "app_events.h"
 #include "iot_button.h"
+#include "power_control.h"
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -20,6 +21,7 @@ static const char *TAG = "POWER_BUTTON";
 
 #define POWER_BUTTON_SHORT_PRESS_MS 50U
 #define POWER_BUTTON_LONG_PRESS_MS 150U
+#define POWER_BUTTON_EMERGENCY_HOLD_MS 2000U
 #define POWER_BUTTON_RELEASE_CONFIRM_MS 50U
 #define POWER_EVENT_SHUTDOWN_REQUESTED BIT0
 #define POWER_EVENT_BUTTON_RELEASED (BIT0 << 1)
@@ -50,6 +52,9 @@ typedef struct {
     void *notification_context;
     atomic_bool arm_requested;
     atomic_bool armed;
+    atomic_uint shutdown_mode;
+    atomic_uint shutdown_action;
+    unsigned mode_at_press;
     uint32_t debounced_down_ms;
     bool debounced_down_valid;
     bool initialized;
@@ -58,6 +63,8 @@ typedef struct {
 
 static power_button_state_t s_state;
 
+
+bool power_button_adapter_is_shutdown_requested(void);
 
 static void power_button_callback(void *button_handle, void *user_data)
 {
@@ -70,10 +77,21 @@ static void power_button_callback(void *button_handle, void *user_data)
     if (event == BUTTON_PRESS_DOWN) {
         state->debounced_down_ms = esp_log_timestamp();
         state->debounced_down_valid = true;
+        state->mode_at_press = atomic_load(&state->shutdown_mode);
         return;
     }
 
     if (event == BUTTON_PRESS_UP) {
+        const unsigned mode = atomic_load(&state->shutdown_mode);
+        if (mode != 0U && mode == state->mode_at_press && state->debounced_down_valid) {
+            const uint32_t held = esp_log_timestamp() - state->debounced_down_ms;
+            if (held >= POWER_BUTTON_EMERGENCY_HOLD_MS) {
+                atomic_store(&state->shutdown_action, mode == 2U ? POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY :
+                                                                 POWER_SHUTDOWN_ACTION_ARM_EMERGENCY);
+            } else if (held >= POWER_BUTTON_SHORT_PRESS_MS) {
+                atomic_store(&state->shutdown_action, POWER_SHUTDOWN_ACTION_RETRY);
+            }
+        }
         state->debounced_down_valid = false;
         xEventGroupSetBits(state->events, POWER_EVENT_BUTTON_RELEASED);
 
@@ -96,7 +114,8 @@ static void power_button_callback(void *button_handle, void *user_data)
 
     if (
         event != BUTTON_LONG_PRESS_START ||
-        !atomic_load_explicit(&state->armed, memory_order_acquire)
+        !atomic_load_explicit(&state->armed, memory_order_acquire) ||
+        power_button_adapter_is_shutdown_requested()
     ) {
         return;
     }
@@ -182,6 +201,8 @@ esp_err_t power_button_adapter_init(
     s_state.notification_context = user_context;
     atomic_init(&s_state.arm_requested, false);
     atomic_init(&s_state.armed, false);
+    atomic_init(&s_state.shutdown_mode, 0U);
+    atomic_init(&s_state.shutdown_action, POWER_SHUTDOWN_ACTION_NONE);
     s_state.debounced_down_ms = 0U;
     s_state.debounced_down_valid = false;
 
@@ -328,6 +349,7 @@ esp_err_t power_button_adapter_request_shutdown(void)
         return ESP_ERR_INVALID_STATE;
     }
     if ((xEventGroupGetBits(s_state.events) & POWER_EVENT_SHUTDOWN_REQUESTED) != 0) {
+        xEventGroupSetBits(s_state.events, POWER_EVENT_BUTTON_RELEASED);
         return ESP_OK;
     }
 
@@ -359,6 +381,17 @@ bool power_button_adapter_is_shutdown_requested(void)
         POWER_EVENT_SHUTDOWN_REQUESTED) != 0;
 }
 
+
+void power_control_set_shutdown_input(bool enabled, bool emergency_armed)
+{
+    atomic_store(&s_state.shutdown_mode, enabled ? (emergency_armed ? 2U : 1U) : 0U);
+    atomic_store(&s_state.shutdown_action, POWER_SHUTDOWN_ACTION_NONE);
+}
+
+power_shutdown_action_t power_control_take_shutdown_action(void)
+{
+    return atomic_exchange(&s_state.shutdown_action, POWER_SHUTDOWN_ACTION_NONE);
+}
 
 void power_button_adapter_stop(void)
 {

@@ -165,12 +165,14 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "USB %us", /* power.grace */
     "OFF", /* power.off */
     "%d%%", /* power.percent */
-    "PocketBeagle has not confirmed shutdown. Power stays on.", /* power.shutdown_pb2_blocked */
+    "Emergency power-off risks PB2 data. Hold Power 2 s and release again to confirm.", /* power.shutdown_emergency_armed */
+    "PB2 did not confirm. Tap Power to retry. Hold Power for 2 s and release for emergency options.", /* power.shutdown_pb2_blocked */
     "Waiting for PocketBeagle to shut down", /* power.shutdown_pb2_wait */
     "Safe to power off", /* power.shutdown_ready */
     "Saving data", /* power.shutdown_saving */
     "Stopping services", /* power.shutdown_services */
     "SHUTTING DOWN", /* power.shutdown_title */
+    "Writes still pending. Tap Power to retry.", /* power.shutdown_writes_blocked */
     "USB", /* power.usb */
     "LOW", /* power_badge.low */
     "LEFT BACK RIGHT YAW UP/DN PITCH OK VIEW", /* scan.footer */
@@ -670,12 +672,14 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "USB %uс", /* power.grace */
     "ВИМК.", /* power.off */
     "%d%%", /* power.percent */
-    "PocketBeagle не підтвердив вимкнення. Живлення збережено.", /* power.shutdown_pb2_blocked */
+    "Аварійне вимкнення загрожує даним PB2. Утримуйте Power 2 с і відпустіть знову для підтвердження.", /* power.shutdown_emergency_armed */
+    "Немає підтвердження PB2. Натисніть Power для повтору. Утримуйте Power 2 с і відпустіть для аварійного вимкнення.", /* power.shutdown_pb2_blocked */
     "Очікуємо вимкнення PocketBeagle", /* power.shutdown_pb2_wait */
     "Можна вимкнути живлення", /* power.shutdown_ready */
     "Збереження даних", /* power.shutdown_saving */
     "Зупинка служб", /* power.shutdown_services */
     "ВИМКНЕННЯ", /* power.shutdown_title */
+    "Запис ще триває. Натисніть Power для повтору.", /* power.shutdown_writes_blocked */
     "USB", /* power.usb */
     "НИЗЬК.", /* power_badge.low */
     "LEFT НАЗАД RIGHT ОБЕРТ UP/DN НАХИЛ OK ОГЛЯД", /* scan.footer */

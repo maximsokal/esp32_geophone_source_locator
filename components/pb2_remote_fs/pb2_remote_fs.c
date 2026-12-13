@@ -87,10 +87,15 @@ static void unlock_fs(void)
     xSemaphoreGive(s_mutex);
 }
 
+uint32_t pb2_remote_fs_generation(void)
+{
+    const uint32_t generation = atomic_load(&s_ready_generation);
+    return atomic_load(&s_available) && generation == pb2_uart_bridge_rpc_generation() ? generation : 0U;
+}
+
 bool pb2_remote_fs_available(void)
 {
-    return atomic_load(&s_available) &&
-           atomic_load(&s_ready_generation) == pb2_uart_bridge_rpc_generation();
+    return pb2_remote_fs_generation() != 0U;
 }
 
 static bool exchange(pb2_fs_op_t op, uint8_t flags, uint32_t handle,
@@ -571,6 +576,7 @@ esp_err_t pb2_remote_fs_refresh(uint64_t *total, uint64_t *available)
     (void)available;
     return ESP_ERR_NOT_SUPPORTED;
 }
+uint32_t pb2_remote_fs_generation(void) { return 0U; }
 bool pb2_remote_fs_available(void) { return false; }
 
 int pb2_remote_fs_file_size(const char *path, uint64_t *size)

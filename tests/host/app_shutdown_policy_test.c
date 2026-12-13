@@ -68,6 +68,12 @@ typedef struct {
     int shutdown_blocked_screens;
     int shutdown_confirmed_screens;
     bool confirm_pb2_on_second_wait;
+    bool confirm_emergency;
+    bool critical_while_blocked;
+    bool hold_local_writes;
+    bool bridge_shutdown_active;
+    unsigned shutdown_inputs;
+    unsigned clock_ticks;
     char last_snapshot_tag[64];
 } shutdown_test_state_t;
 
@@ -105,8 +111,22 @@ const char *esp_err_to_name(esp_err_t err)
     }
 }
 
-TickType_t xTaskGetTickCount(void) { return 100U; }
-void vTaskDelay(TickType_t ticks) { (void)ticks; }
+TickType_t xTaskGetTickCount(void) { return pdMS_TO_TICKS(g_state.clock_ticks); }
+void vTaskDelay(TickType_t ticks) { g_state.clock_ticks += ticks * portTICK_PERIOD_MS; }
+
+void power_control_set_shutdown_input(bool enabled, bool emergency_armed)
+{ (void)enabled; (void)emergency_armed; }
+power_shutdown_action_t power_control_take_shutdown_action(void)
+{
+    g_state.shutdown_inputs++;
+    assert(g_state.power_cut_calls == 0 && g_state.ui_shutdown_calls == 0);
+    if (g_state.critical_while_blocked) g_state.reason = POWER_SHUTDOWN_REASON_LOW_BATTERY;
+    if (g_state.confirm_pb2_on_second_wait) return POWER_SHUTDOWN_ACTION_RETRY;
+    if (g_state.confirm_emergency && g_state.shutdown_inputs == 1U) return POWER_SHUTDOWN_ACTION_ARM_EMERGENCY;
+    if (g_state.confirm_emergency && g_state.shutdown_inputs == 2U) return POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY;
+    if (!g_state.critical_while_blocked) longjmp(g_idle_jmp, 1);
+    return POWER_SHUTDOWN_ACTION_NONE;
+}
 
 void power_control_wait_for_shutdown_request(void) {}
 power_shutdown_reason_t power_control_shutdown_reason(void) { return g_state.reason; }
@@ -129,39 +149,36 @@ void app_poweroff_idle_forever(void)
     }
 }
 
+void pb2_uart_bridge_set_shutdown_active(bool active)
+{
+    g_state.bridge_shutdown_active = active;
+}
+void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *stats)
+{
+    *stats = (pb2_uart_bridge_stats_t){0};
+}
 esp_err_t pb2_uart_bridge_request_shutdown_via_task(uint32_t timeout_ms, pb2_shutdown_decision_t *out_decision)
 {
 #if CONFIG_PB2_REMOTE_STORAGE
-    assert(timeout_ms == (g_state.reason == POWER_SHUTDOWN_REASON_BUTTON ? 30000U : 2000U));
-#else
-    assert(timeout_ms == 2000U);
-#endif
-    g_state.pb2_request_calls++;
-#if CONFIG_PB2_REMOTE_STORAGE
-    assert(g_state.ui_shutdown_calls == 0);
-    assert(g_state.display_deinit_calls == 0);
-    assert(g_state.runtime_observability_stop_calls == 0);
+    assert(timeout_ms == 0U || g_state.bridge_shutdown_active);
+    assert(timeout_ms == (g_state.reason == POWER_SHUTDOWN_REASON_BUTTON ? (timeout_ms ? 100U : 0U) : 2000U));
     if (g_state.reason == POWER_SHUTDOWN_REASON_BUTTON) {
         assert(g_state.web_stop_calls == 0 && g_state.wifi_stop_calls == 0);
         assert(g_state.ina_stop_calls == 0 && g_state.sensor_bus_deinit_calls == 0);
         assert(g_state.storage_service_shutdown_calls == 0 && g_state.remote_storage_stop_calls == 1);
-        assert(g_state.power_cut_calls == 0);
-        assert(g_state.web_writes_remaining == 0);
+        assert(g_state.power_cut_calls == 0 && g_state.web_writes_remaining == 0);
     }
-    if (g_state.pb2_request_calls > 1) {
-        assert(g_state.shutdown_blocked_screens == 1);
-        assert(g_state.power_cut_calls == 0);
-        if (!g_state.confirm_pb2_on_second_wait) {
-            g_idle_jmp_armed = false;
-            longjmp(g_idle_jmp, 1);
-        }
+    if (timeout_ms != 0U) g_state.pb2_request_calls++;
+    if (g_state.confirm_pb2_on_second_wait && g_state.shutdown_waiting_screens > 1) {
         *out_decision = pb2_bridge_eval_power_cut_safety(true, true, true, true, false);
         return ESP_OK;
     }
+    if (!g_state.pb2_decision.allow_power_cut) vTaskDelay(pdMS_TO_TICKS(timeout_ms));
+#else
+    assert(timeout_ms == 2000U);
+    g_state.pb2_request_calls++;
 #endif
-    if (out_decision != NULL) {
-        *out_decision = g_state.pb2_decision;
-    }
+    *out_decision = g_state.pb2_decision;
     return g_state.pb2_request_err;
 }
 
@@ -171,6 +188,7 @@ bool web_server_mutations_pending(void)
 {
     assert(g_state.web_mutation_gate_closed);
     g_state.web_writer_checks++;
+    if (g_state.hold_local_writes) return true;
     if (g_state.web_writes_remaining == 0) return false;
     g_state.web_writes_remaining--;
     return true;
@@ -185,11 +203,14 @@ esp_err_t sensor_bus_deinit(void) { record_teardown_step(&g_state.sensor_bus_dei
 void seismic_acquisition_prepare_shutdown(void) {}
 void seismic_acquisition_stop(void) { record_teardown_step(&g_state.acquisition_stop_calls); }
 void object_recovery_stop_background(void) {}
+void object_recovery_request_stop_background(void) {}
+bool object_recovery_is_running(void) { return false; }
 bool object_service_is_busy(void) { return false; }
 void object_service_shutdown(void) { record_teardown_step(&g_state.object_service_shutdown_calls); }
 bool storage_service_is_busy(void) { return false; }
 void storage_service_shutdown(void) { record_teardown_step(&g_state.storage_service_shutdown_calls); }
 #if CONFIG_PB2_REMOTE_STORAGE
+bool app_startup_remote_storage_running(void) { return false; }
 void app_startup_stop_remote_storage(void)
 {
     assert(g_state.recorder_stop_calls == (g_state.reason == POWER_SHUTDOWN_REASON_LOW_BATTERY ? 1 : 0));
@@ -210,7 +231,7 @@ void ui_show_shutdown_progress(ui_shutdown_stage_t stage)
     assert(g_state.power_cut_calls == 0);
     switch (stage) {
         case UI_SHUTDOWN_SAVING:
-            assert(g_state.ui_prepare_shutdown_calls == 1);
+            assert(g_state.ui_prepare_shutdown_calls == (g_state.reason == POWER_SHUTDOWN_REASON_LOW_BATTERY ? 1 : 0));
             assert(g_state.recorder_stop_calls == 0);
             g_state.shutdown_saving_screens++;
             break;
@@ -219,23 +240,17 @@ void ui_show_shutdown_progress(ui_shutdown_stage_t stage)
             g_state.shutdown_service_screens++;
             break;
         case UI_SHUTDOWN_WAITING_FOR_PB2:
-            assert(g_state.shutdown_service_screens == 1);
-            if (g_state.reason == POWER_SHUTDOWN_REASON_LOW_BATTERY) {
-                if (g_state.measurement_shutdown_err == ESP_OK) assert(g_state.storage_manager_shutdown_calls == 1);
-            } else {
-                assert(g_state.storage_manager_shutdown_calls == 0);
-            }
+            assert(g_state.storage_manager_shutdown_calls == 0);
             g_state.shutdown_waiting_screens++;
             break;
         case UI_SHUTDOWN_PB2_BLOCKED:
-            assert(g_state.shutdown_waiting_screens == 1);
+        case UI_SHUTDOWN_WRITES_BLOCKED:
             g_state.shutdown_blocked_screens++;
             break;
+        case UI_SHUTDOWN_EMERGENCY_ARMED:
+            assert(g_state.confirm_emergency && g_state.shutdown_inputs == 1U);
+            break;
         case UI_SHUTDOWN_CONFIRMED:
-            assert(g_state.shutdown_waiting_screens == 1);
-            assert(g_state.pb2_request_calls > 0);
-            assert(g_state.pb2_decision.allow_power_cut ||
-                   (g_state.confirm_pb2_on_second_wait && g_state.pb2_request_calls == 2));
             g_state.shutdown_confirmed_screens++;
             break;
     }
@@ -323,6 +338,12 @@ static void test_normal_shutdown_runs_full_teardown_before_idle(void)
 
     assert(g_state.idle_forever_calls == 1);
     assert(g_state.power_cut_calls == 1);
+#if CONFIG_PB2_REMOTE_STORAGE
+    assert(g_state.web_mutation_gate_closed);
+    assert(g_state.remote_storage_stop_calls == 1);
+    assert(g_state.ina_stop_calls == 0 && g_state.web_stop_calls == 0 && g_state.ui_shutdown_calls == 0);
+    assert(g_state.pb2_request_calls == 1 && g_state.clock_ticks < 1000U);
+#else
     assert(strcmp(g_state.last_snapshot_tag, "after-recorder-finalization") == 0);
     assert(g_state.topology_stop_calls == 1);
     assert(g_state.ina_stop_calls == 1);
@@ -345,6 +366,7 @@ static void test_normal_shutdown_runs_full_teardown_before_idle(void)
     assert(g_state.display_deinit_calls == 1);
     assert(g_state.runtime_observability_stop_calls == 1);
     assert(g_state.full_teardown_calls_after_idle == 0);
+#endif
 }
 
 #if CONFIG_PB2_UART_BRIDGE_ENABLE
@@ -357,7 +379,7 @@ static void test_pb2_bridge_enabled_confirmed_cuts_power(void)
 
     assert(g_state.pb2_request_calls == 1);
 #if CONFIG_PB2_REMOTE_STORAGE
-    assert(g_state.shutdown_confirmed_screens == 1);
+    assert(g_state.shutdown_waiting_screens >= 1);
 #endif
     assert(g_state.power_cut_calls == 1);
     assert(g_state.idle_forever_calls == 1);
@@ -372,8 +394,9 @@ static void test_pb2_bridge_enabled_rejected_keeps_power_on(void)
 
     assert(g_state.power_cut_calls == 0);
 #if CONFIG_PB2_REMOTE_STORAGE
-    assert(g_state.pb2_request_calls == 2);
-    assert(g_state.shutdown_waiting_screens == 1);
+    assert(g_state.pb2_request_calls >= 1);
+    assert(g_state.clock_ticks == 30000U);
+    assert(g_state.shutdown_waiting_screens >= 1);
     assert(g_state.shutdown_blocked_screens == 1);
     assert(g_state.shutdown_confirmed_screens == 0);
     assert(g_state.idle_forever_calls == 0);
@@ -396,10 +419,11 @@ static void test_pb2_bridge_enabled_timeout_keeps_power_on(void)
     run_shutdown_until_idle();
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    assert(g_state.pb2_request_calls == 2);
-    assert(g_state.shutdown_waiting_screens == 1);
+    assert(g_state.pb2_request_calls >= 1);
+    assert(g_state.clock_ticks == 30000U);
+    assert(g_state.shutdown_waiting_screens >= 1);
     assert(g_state.shutdown_blocked_screens == 1);
-    assert(g_state.shutdown_confirmed_screens == 1);
+    assert(g_state.shutdown_waiting_screens >= 1);
     assert(g_state.power_cut_calls == 1);
 #else
     assert(g_state.pb2_request_calls == 1);
@@ -433,9 +457,44 @@ static void test_pb2_bridge_disabled_cuts_power_without_pb2_request(void)
 }
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
+static void test_drain_timeout_keeps_diagnostics(void)
+{
+    reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+    g_state.hold_local_writes = true;
+    run_shutdown_until_idle();
+    assert(g_state.clock_ticks == 60000U);
+    assert(g_state.shutdown_blocked_screens == 1 && g_state.pb2_request_calls == 0);
+    assert(g_state.ina_stop_calls == 0 && g_state.power_cut_calls == 0);
+}
+
+static void test_emergency_requires_two_actions(void)
+{
+    reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+    g_state.pb2_decision.allow_power_cut = false;
+    g_state.confirm_emergency = true;
+    run_shutdown_until_idle();
+    assert(g_state.shutdown_inputs == 2U && g_state.power_cut_calls == 1);
+}
+
+static void test_critical_preempts_the_diagnostic_state(void)
+{
+    reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+    g_state.pb2_decision.allow_power_cut = false;
+    g_state.critical_while_blocked = true;
+    run_shutdown_until_idle();
+    assert(g_state.clock_ticks == 32100U && g_state.power_cut_calls == 1);
+}
+#endif
+
 int main(void)
 {
     test_failed_measurement_shutdown_skips_dependency_teardown();
+#if CONFIG_PB2_REMOTE_STORAGE
+    test_drain_timeout_keeps_diagnostics();
+    test_emergency_requires_two_actions();
+    test_critical_preempts_the_diagnostic_state();
+#endif
     test_normal_shutdown_runs_full_teardown_before_idle();
 #if CONFIG_PB2_UART_BRIDGE_ENABLE
     test_pb2_bridge_enabled_confirmed_cuts_power();

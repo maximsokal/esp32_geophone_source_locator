@@ -261,11 +261,6 @@ static bool s_remote_vfs_registered;
 static StaticSemaphore_t s_remote_waiters_mutex_storage;
 static _Atomic(SemaphoreHandle_t) s_remote_waiters_mutex;
 static TaskHandle_t s_remote_storage_waiter;
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
-static atomic_uint s_remote_ui_generation;
-static uint32_t s_remote_startup_started_ms;
-static TaskHandle_t s_remote_ui_waiter;
-#endif
 
 /* Serialize a give with unregistering the task before it can exit. */
 static void app_startup_set_remote_waiter(TaskHandle_t *slot, TaskHandle_t task)
@@ -321,10 +316,14 @@ static void app_startup_remote_recovery_complete(esp_err_t result, void *context
 
 static esp_err_t app_startup_restore_remote_storage(bool *recording)
 {
+    storage_manager_begin_remote_restore();
     esp_err_t err = storage_manager_init();
     if (err == ESP_OK) err = seismic_recorder_init();
     if (err == ESP_OK) err = object_store_reload();
-    if (err == ESP_OK) err = pb2_remote_record_recover_state(recording);
+    if (err == ESP_OK && !app_startup_remote_storage_stopping()) {
+        err = pb2_remote_record_recover_state(recording);
+    }
+    storage_manager_end_remote_restore();
     return err;
 }
 
@@ -338,9 +337,6 @@ static void app_startup_remote_storage_task(void *context)
     while (!app_startup_remote_storage_stopping()) {
         if (ready && (!pb2_remote_fs_available() || ready_generation != pb2_uart_bridge_rpc_generation())) {
             ready = false;
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
-            atomic_store(&s_remote_ui_generation, 0U);
-#endif
             web_server_defer_status_cache_refresh();
             (void)storage_manager_shutdown();
             object_recovery_stop_background();
@@ -359,11 +355,8 @@ static void app_startup_remote_storage_task(void *context)
                 pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
                 ready = true;
                 ready_generation = generation;
+                storage_manager_publish_remote(generation);
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
-                atomic_store(&s_remote_ui_generation, generation);
-                app_startup_wake_remote_waiter(&s_remote_ui_waiter);
-#endif
                 storage_info_pending = true;
                 runtime_observability_log_snapshot("pb2-storage-ready");
                 if (!recording && !app_startup_remote_storage_stopping()) {
@@ -398,9 +391,16 @@ void app_startup_stop_remote_storage(void)
 #if CONFIG_PB2_REMOTE_STORAGE
     atomic_store(&s_remote_storage_stop, true);
     app_startup_notify_remote_storage();
-    while (atomic_load(&s_remote_storage_running)) {
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
+#endif
+}
+
+
+bool app_startup_remote_storage_running(void)
+{
+#if CONFIG_PB2_REMOTE_STORAGE
+    return atomic_load(&s_remote_storage_running);
+#else
+    return false;
 #endif
 }
 
@@ -488,9 +488,7 @@ static void app_startup_initialize_core(void)
 }
 
 
-#if !CONFIG_PB2_REMOTE_STORAGE || (!APP_DISPLAY_ENABLED && !APP_KEYPAD_ENABLED)
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms);
-#endif
 
 static void app_startup_initialize_services(
     uint32_t startup_started_ms,
@@ -716,9 +714,7 @@ static void app_startup_initialize_services(
      * registered before those asynchronous transitions complete and it
      * performs an immediate state check for an already-running interface.
      */
-#if CONFIG_PB2_REMOTE_STORAGE && (APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED)
-    s_remote_startup_started_ms = startup_started_ms;
-#else
+#if !CONFIG_PB2_REMOTE_STORAGE
     app_startup_start_interactive_ui(startup_started_ms);
 #endif
 
@@ -771,13 +767,15 @@ static void app_startup_initialize_services(
 }
 
 
-#if !CONFIG_PB2_REMOTE_STORAGE || (!APP_DISPLAY_ENABLED && !APP_KEYPAD_ENABLED)
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 {
 #if APP_DISPLAY_ENABLED
-    ESP_ERROR_CHECK(
-        ui_init()
-    );
+    esp_err_t display_result = ui_init();
+    if (display_result == ESP_ERR_TIMEOUT) {
+        vTaskDelay(1U);
+        display_result = ui_init();
+    }
+    ESP_ERROR_CHECK(display_result);
 #endif
 #if APP_KEYPAD_ENABLED
     ESP_ERROR_CHECK(keypad_start_event_monitor(ui_handle_keypad_event, NULL));
@@ -785,7 +783,6 @@ static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 
     app_startup_log_elapsed("interactive_ready", startup_started_ms);
 }
-#endif
 
 
 void app_startup_run(void)
@@ -813,6 +810,9 @@ void app_startup_run(void)
         esp_log_timestamp();
 
 #if CONFIG_PB2_REMOTE_STORAGE
+#if CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+    ESP_LOGW(TAG, "BENCH: PocketBeagle must be physically removed");
+#endif
     app_startup_register_remote_storage();
 #else
     app_storage_boot_run_diagnostic();
@@ -870,9 +870,8 @@ void app_startup_run(void)
     /*
      * GPIO21 must not be able to latch shutdown while storage preparation and
      * service startup are still running. Arm after the interactive UI, keypad
-     * delivery and acquisition startup on local storage profiles. On the PB2
-     * profile this also lets the button work while the splash waits for Linux.
-     * Full historical
+     * delivery and acquisition startup on local storage profiles. The PB2
+     * profile has finished all synchronous local services here. Full historical
      * object recovery is background work and is safe to cancel during shutdown.
      */
     const uint32_t power_arm_started_ms =
@@ -887,9 +886,11 @@ void app_startup_run(void)
         power_arm_started_ms
     );
 
-#if !CONFIG_PB2_REMOTE_STORAGE || !(APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED)
-    app_startup_log_success();
+#if CONFIG_PB2_REMOTE_STORAGE
+    app_startup_log_elapsed("local_services_ready", startup_started_ms);
+    app_startup_start_interactive_ui(startup_started_ms);
 #endif
+    app_startup_log_success();
 
 #if CONFIG_APP_TEST_WDT_TRIGGER
     app_test_wdt_start();
@@ -899,11 +900,7 @@ void app_startup_run(void)
 
     runtime_observability_log_snapshot("boot");
 
-#if CONFIG_PB2_REMOTE_STORAGE && (APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED)
-    app_startup_log_elapsed("local_services_ready", startup_started_ms);
-#else
     app_startup_log_elapsed("startup_total", startup_started_ms);
-#endif
 
     /*
      * Explicit deterministic HWM sample for the task running app_main(),
@@ -978,100 +975,3 @@ void app_startup_run(void)
     }
 #endif
 }
-
-
-#if CONFIG_PB2_REMOTE_STORAGE
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
-/* Give a normally booting PB2 time to restore storage before opening Home. */
-#define PB2_LOCAL_UI_FALLBACK_MS 15000U
-
-static bool app_startup_local_ui_due(void)
-{
-    return esp_log_timestamp() - s_remote_startup_started_ms >= PB2_LOCAL_UI_FALLBACK_MS;
-}
-
-static bool app_startup_remote_ui_admitted(unsigned generation)
-{
-    return generation != 0U &&
-           pb2_remote_fs_available() &&
-           generation == atomic_load(&s_remote_ui_generation) &&
-           generation == pb2_uart_bridge_rpc_generation() &&
-           !app_startup_remote_storage_stopping();
-}
-#endif
-
-void app_startup_wait_for_remote_ui(void)
-{
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
-#if APP_DISPLAY_ENABLED
-    ui_boot_set_stage("POCKETBEAGLE STORAGE...");
-    bool display_ready = false;
-    unsigned retry_generation = 0U;
-    TickType_t last_timeout = 0U;
-    TickType_t retry_delay = 0U;
-#endif
-#if APP_KEYPAD_ENABLED
-    bool keypad_ready = false;
-#endif
-    const TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
-    app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
-    while (!app_startup_remote_storage_stopping()) {
-        const unsigned generation = atomic_load(&s_remote_ui_generation);
-        if (!app_startup_remote_ui_admitted(generation) && !app_startup_local_ui_due()) {
-            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
-            continue;
-        }
-#if APP_DISPLAY_ENABLED
-        if (!display_ready) {
-            if (retry_generation != generation) {
-                retry_generation = generation;
-                retry_delay = 0U;
-            }
-            if (retry_delay != 0U && (TickType_t)(xTaskGetTickCount() - last_timeout) < retry_delay) {
-                (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
-                continue;
-            }
-
-            const esp_err_t result = ui_init();
-            if (result == ESP_ERR_TIMEOUT) {
-                last_timeout = xTaskGetTickCount();
-                if (retry_delay == 0U) {
-                    retry_delay = 1U;
-                    vTaskDelay(1U);
-                } else {
-                    if (retry_delay == 1U) {
-                        ESP_LOGW(TAG, "LVGL busy after startup retry; deferring UI recovery");
-                    }
-                    retry_delay = pdMS_TO_TICKS(2000);
-                }
-                continue;
-            }
-            ESP_ERROR_CHECK(result);
-            display_ready = true;
-        }
-#endif
-#if APP_KEYPAD_ENABLED
-        if (app_startup_remote_storage_stopping()) break;
-        if (!app_startup_remote_ui_admitted(generation) && !app_startup_local_ui_due()) {
-            continue;
-        }
-        if (!keypad_ready) {
-            ESP_ERROR_CHECK(keypad_start_event_monitor(ui_handle_keypad_event, NULL));
-            keypad_ready = true;
-        }
-#endif
-        if (app_startup_remote_storage_stopping()) break;
-        if (!app_startup_remote_ui_admitted(generation)) {
-            if (!app_startup_local_ui_due()) continue;
-            ESP_LOGW(TAG, "Opening local UI while PocketBeagle storage is unavailable");
-        }
-        app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
-        app_startup_log_success();
-        app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
-        break;
-    }
-    app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
-    (void)ulTaskNotifyTake(pdTRUE, 0);
-#endif
-}
-#endif

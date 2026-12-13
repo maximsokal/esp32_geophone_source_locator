@@ -117,7 +117,7 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert production_flash["label"] not in all_tests.get("dependsOn", [])
     wrapper = (REPO_ROOT / "tools" / "run_idf.ps1").read_text(encoding="utf-8")
     flash_branch = wrapper[wrapper.index('        "flash" {'):]
-    assert flash_branch.index('"verify-flash", "--profile", "pb2-split"') < flash_branch.index("& $checkPortsPath")
+    assert flash_branch.index('"verify-flash", "--profile", $Profile') < flash_branch.index("& $checkPortsPath")
     assert flash_branch.index("& $checkPortsPath") < flash_branch.index('"write_flash", "@flash_args"')
 
     monitor = next(task for task in tasks if task["label"] == "ESP: Monitor logs (COM6)")

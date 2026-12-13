@@ -350,20 +350,17 @@ esp_err_t object_recovery_start_background(void)
 }
 
 
-void object_recovery_stop_background(void)
+void object_recovery_request_stop_background(void)
 {
     portENTER_CRITICAL(&s_state_lock);
     s_stop_requested = true;
     s_rescan_requested = false;
-    const bool work_exists = s_task != NULL || s_starting;
     portEXIT_CRITICAL(&s_state_lock);
+}
 
-    if (!work_exists) {
-        return;
-    }
-
-    ESP_LOGI(TAG, "OBJECT_RECOVERY_BACKGROUND state=STOP_REQUESTED");
-
+void object_recovery_stop_background(void)
+{
+    object_recovery_request_stop_background();
     while (true) {
         portENTER_CRITICAL(&s_state_lock);
         const bool running = s_task != NULL || s_starting;

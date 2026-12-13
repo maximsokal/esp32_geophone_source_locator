@@ -72,6 +72,8 @@ static SemaphoreHandle_t s_operation_mutex =
 
 #if CONFIG_PB2_REMOTE_STORAGE
 static atomic_bool s_ready;
+static atomic_uint s_remote_generation;
+static _Atomic(TaskHandle_t) s_remote_restore_task;
 #else
 static bool s_ready;
 #endif
@@ -398,6 +400,9 @@ esp_err_t storage_manager_init(void)
 
 esp_err_t storage_manager_shutdown(void)
 {
+#if CONFIG_PB2_REMOTE_STORAGE
+    atomic_store(&s_remote_generation, 0U);
+#endif
     if (s_operation_mutex == NULL) {
         return ESP_OK;
     }
@@ -434,10 +439,29 @@ esp_err_t storage_manager_shutdown(void)
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+void storage_manager_begin_remote_restore(void)
+{
+    atomic_store(&s_remote_generation, 0U);
+    atomic_store(&s_remote_restore_task, xTaskGetCurrentTaskHandle());
+}
+
+void storage_manager_end_remote_restore(void)
+{
+    atomic_store(&s_remote_restore_task, NULL);
+}
+
+void storage_manager_publish_remote(uint32_t generation)
+{
+    atomic_store(&s_remote_generation, generation);
+}
+#endif
+
 bool storage_manager_is_ready(void)
 {
 #if CONFIG_PB2_REMOTE_STORAGE
-    return atomic_load(&s_ready) && pb2_remote_fs_available();
+    const uint32_t generation = atomic_load(&s_remote_generation);
+    return atomic_load(&s_ready) && generation != 0U && generation == pb2_remote_fs_generation();
 #else
     if (s_operation_mutex == NULL) {
         return false;
@@ -470,7 +494,8 @@ esp_err_t storage_manager_operation_begin(void)
     if (xSemaphoreTakeRecursive(s_operation_mutex, pdMS_TO_TICKS(STORAGE_MANAGER_OPERATION_WAIT_MS)) != pdTRUE) {
         return ESP_ERR_TIMEOUT;
     }
-    if (!s_ready || !pb2_remote_fs_available()) {
+    const bool restore_task = atomic_load(&s_remote_restore_task) == xTaskGetCurrentTaskHandle();
+    if (!s_ready || !pb2_remote_fs_available() || (!restore_task && !storage_manager_is_ready())) {
         xSemaphoreGiveRecursive(s_operation_mutex);
         return ESP_ERR_INVALID_STATE;
     }

@@ -96,6 +96,8 @@ esp_err_t pb2_uart_bridge_send_shutdown_request(void);
 
 /* Single-UART-owner shutdown signaling (used by app_shutdown without calling poll_once) */
 void pb2_uart_bridge_notify_linux_halted(bool halted);
+void pb2_uart_bridge_set_shutdown_active(bool active);
+
 esp_err_t pb2_uart_bridge_request_shutdown_via_task(
     uint32_t timeout_ms,
     pb2_shutdown_decision_t *out_decision

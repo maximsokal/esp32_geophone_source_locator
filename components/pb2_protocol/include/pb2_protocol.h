@@ -115,6 +115,8 @@ typedef struct {
     uint8_t status_code;
 } pb2_ack_payload_t;
 
+#define PB2_ERROR_SHUTDOWN_FAILED 0x0100U
+
 typedef struct {
     uint32_t related_sequence;
     uint16_t error_code;

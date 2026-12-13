@@ -212,7 +212,8 @@ if(PB2_BUILD_TESTS)
     target_link_libraries(pb2_usb_storage_e2e_tests PRIVATE pb2_core)
     add_test(NAME pb2_usb_storage_e2e_tests COMMAND pb2_usb_storage_e2e_tests)
     add_test(NAME pb2_usb_link_open COMMAND pb2_usb_storage_e2e_tests link-open)
-    set_tests_properties(pb2_usb_storage_e2e_tests PROPERTIES TIMEOUT 15)
+    add_test(NAME pb2_usb_missing_pru COMMAND pb2_usb_storage_e2e_tests missing-pru)
+    set_tests_properties(pb2_usb_storage_e2e_tests pb2_usb_missing_pru PROPERTIES TIMEOUT 15)
 
     add_executable(pb2_usb_live_localization_tests
         tests/integration/test_usb_live_localization.cpp

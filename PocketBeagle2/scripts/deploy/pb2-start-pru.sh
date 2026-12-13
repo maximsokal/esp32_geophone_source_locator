@@ -5,6 +5,11 @@ set -eu
 
 firmware=${2:-pb2_pru1_ad7606_v4.out}
 action=${1:-boot}
+# The service treats PRU as optional. Bound the default helper invocation
+# even if a kernel remoteproc transition takes longer than normal.
+if [ "$action" = boot ] && [ "$#" -eq 0 ]; then
+    exec timeout --kill-after=1 5 "$0" boot "$firmware"
+fi
 owned() {
     case "$1" in
         pb2_pru1_ad7606_v4.out|pb2_pru1_ad7606.out) return 0 ;;

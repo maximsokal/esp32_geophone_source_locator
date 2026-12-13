@@ -97,6 +97,10 @@ pru() {
         *) return 1 ;;
     esac
 }
+start_installed_pru() {
+    [[ -x $helper && ! -L $helper ]] || return 1
+    pru start "$firmware"
+}
 check_pair() {
     [[ ! -e $base/abi-fails && $(cat "$base/pru") = "running $firmware" ]]
     sha256sum -c "$1"
@@ -567,3 +571,56 @@ function Get-Pb2PasswordLine {
             assert "ROLLBACK_OK" in output and after["journal/phase"] == "restored\n"
     finally:
         board("cleanup", root)
+
+def test_repeated_update_preserves_original_and_installs_helper(board, tmp_path):
+    run, old, elf, incoming, _ = board
+    original = old.read_bytes()
+    admit(run, tmp_path)
+    first = run("apply")
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    assert run("preflight").returncode == 10
+    (tmp_path / "boot_id").write_text("boot-three\n")
+    second = run("apply")
+    assert second.returncode == 0, second.stdout + second.stderr
+    installed = tmp_path / "helper"
+    defects = []
+    if installed.is_symlink() or installed.read_bytes() != (incoming / "pb2-start-pru.sh").read_bytes():
+        defects.append("stale installed PRU helper")
+    if (tmp_path / "journal/backup/pb2_node").read_bytes() != original:
+        defects.append("overwritten original backup")
+    assert defects == []
+    assert installed.stat().st_mode & 0o777 == 0o755
+
+    # Simulate an independent ordinary boot with no original staging and an
+    # offline remoteproc. Invoke the same installed helper used by ExecStartPre.
+    (tmp_path / "journal/incoming").rename(tmp_path / "unavailable-staging")
+    remoteproc = tmp_path / "remoteproc2"
+    remoteproc.mkdir()
+    (remoteproc / "name").write_text("30078000.pru\n")
+    (remoteproc / "firmware").write_text("am62x-pru1-fw\n")
+    (remoteproc / "state").write_text("offline\n")
+    fake_bin = tmp_path / "guest-bin"
+    fake_bin.mkdir()
+    cat = fake_bin / "cat"
+    cat.write_text("""#!/bin/sh
+case "$1" in
+    */state)
+        case "$(/bin/cat "$1")" in
+            start) printf 'running\\n'; exit 0 ;;
+            stop) printf 'offline\\n'; exit 0 ;;
+        esac ;;
+esac
+exec /bin/cat "$@"
+""")
+    cat.chmod(0o755)
+    cold = subprocess.run(
+        [str(installed)],
+        env={**os.environ, "PB2_REMOTEPROC_SYSFS": str(tmp_path),
+             "PB2_FIRMWARE_DIR": str(elf.parent),
+             "PATH": f"{fake_bin}:{os.environ['PATH']}"},
+        capture_output=True, text=True, timeout=10,
+    )
+    assert cold.returncode == 0, cold.stdout + cold.stderr
+    assert (remoteproc / "firmware").read_text().strip() == elf.name
+    assert (remoteproc / "state").read_text().strip() == "start"

@@ -903,9 +903,19 @@
       "max_len": 37
     },
     "power.shutdown_pb2_blocked": {
-      "en": "PocketBeagle has not confirmed shutdown. Power stays on.",
-      "uk": "PocketBeagle не підтвердив вимкнення. Живлення збережено.",
-      "max_len": 57
+      "en": "PB2 did not confirm. Tap Power to retry. Hold Power for 2 s and release for emergency options.",
+      "uk": "Немає підтвердження PB2. Натисніть Power для повтору. Утримуйте Power 2 с і відпустіть для аварійного вимкнення.",
+      "max_len": 115
+    },
+    "power.shutdown_writes_blocked": {
+      "en": "Writes still pending. Tap Power to retry.",
+      "uk": "Запис ще триває. Натисніть Power для повтору.",
+      "max_len": 45
+    },
+    "power.shutdown_emergency_armed": {
+      "en": "Emergency power-off risks PB2 data. Hold Power 2 s and release again to confirm.",
+      "uk": "Аварійне вимкнення загрожує даним PB2. Утримуйте Power 2 с і відпустіть знову для підтвердження.",
+      "max_len": 100
     },
     "power.banner_grace": {
       "en": "CRITICAL - USB %us OR STOP",

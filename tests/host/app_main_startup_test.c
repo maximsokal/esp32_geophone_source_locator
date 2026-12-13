@@ -1,0 +1,182 @@
+#include <stdbool.h>
+#include <string.h>
+
+/* Cooperative fixture executes one task at a time. */
+#define _Atomic(type) type
+#define atomic_load(pointer) (*(pointer))
+#define atomic_store(pointer, value) (*(pointer) = (value))
+typedef bool atomic_bool;
+typedef unsigned atomic_uint;
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <setjmp.h>
+
+#define CONFIG_PB2_REMOTE_STORAGE 1
+#define CONFIG_APP_SPLIT_SENSOR_I2C 1
+#define APP_DISPLAY_ENABLED 1
+#define APP_KEYPAD_ENABLED 1
+#define ESP_OK 0
+#define ESP_ERR_INVALID_STATE 1
+#define ESP_ERR_TIMEOUT 2
+#define pdTRUE 1
+#define pdPASS 1
+#define pdMS_TO_TICKS(ms) (ms)
+#define portMAX_DELAY UINT32_MAX
+#define HW_MODULE_SD_CARD 1
+#define HW_STATE_UNKNOWN 0
+#define HW_STATE_FAULT 3
+#define HW_STATE_PRESENT 1
+#define HW_STATE_ABSENT 2
+#define MALLOC_CAP_SPIRAM 1
+#define MALLOC_CAP_8BIT 2
+#define APP_TASK_STACK_OBJECT_RECOVERY 1
+#define APP_TASK_PRIORITY_STORAGE_SERVICE 1
+#define APP_TASK_CORE_SERVICES 1
+#define APP_EVENT_STORAGE_RECOVERY_STARTED 1
+#define ESP_ERROR_CHECK(call) do { if ((call) != ESP_OK) exit(86); } while (0)
+#define ESP_LOGW(...) ((void)0)
+#define ESP_LOGI(...) ((void)0)
+#define ESP_LOGE(...) ((void)0)
+#define vTaskDelay(t) (ticks += (t))
+#define xTaskGetTickCount() ticks
+#define esp_log_timestamp() ticks
+
+typedef int esp_err_t;
+typedef unsigned TickType_t;
+typedef void *TaskHandle_t;
+typedef void *SemaphoreHandle_t;
+typedef int StaticSemaphore_t;
+typedef int app_startup_module_policy_t;
+typedef int pb2_live_location_t;
+typedef int pb2_geometry_update_t;
+typedef int pb2_uart_bridge_stats_t;
+
+static const char *TAG = "APP";
+static void *s_pb2_location_queue, *s_pb2_geometry_queue, *s_pb2_stats_queue;
+static unsigned ticks, generation = 1, displays, keypads, interactive, local_ready;
+static unsigned local_time, ui_time;
+static unsigned fs_generation, s_remote_generation;
+static bool late, peer, fs_ready, s_ready, in_worker, exposed_before_restore;
+static jmp_buf finished_worker;
+static void (*remote_worker)(void *);
+
+static bool storage_manager_is_ready(void);
+static bool pb2_remote_fs_available(void) { return fs_ready; }
+static unsigned pb2_remote_fs_generation(void) { return fs_ready && fs_generation == generation ? generation : 0; }
+static void storage_manager_begin_remote_restore(void) { s_remote_generation = 0; }
+static void storage_manager_end_remote_restore(void) {}
+static void storage_manager_publish_remote(unsigned epoch) { s_remote_generation = epoch; }
+static unsigned pb2_uart_bridge_rpc_generation(void) { return generation; }
+static bool power_control_is_shutdown_requested(void) { return false; }
+static TaskHandle_t xTaskGetCurrentTaskHandle(void) { return in_worker ? &generation : &ticks; }
+static SemaphoreHandle_t xSemaphoreCreateMutexStatic(void *p) { return p; }
+static void xSemaphoreTake(void *p, unsigned t) { (void)p; (void)t; }
+static void xSemaphoreGive(void *p) { (void)p; }
+static void xTaskNotifyGive(TaskHandle_t p) { (void)p; }
+static unsigned ulTaskNotifyTake(int clear, TickType_t interval)
+{
+    (void)clear;
+    if (in_worker && interval) longjmp(finished_worker, 1);
+    ticks += interval;
+    if (ticks > 20000) exit(99);
+    return 0;
+}
+static void vTaskDeleteWithCaps(void *p) { (void)p; }
+static void *xQueueCreate(unsigned n, unsigned size) { (void)n; (void)size; return &ticks; }
+static void vQueueDelete(void *p) { (void)p; }
+static int xTaskCreate(void (*f)(void *), const char *n, unsigned s, void *a, int priority, void *h)
+{ (void)f; (void)n; (void)s; (void)a; (void)priority; (void)h; return pdPASS; }
+#define xTaskCreateWithCaps(f,n,s,a,p,h,c) xTaskCreate(f,n,s,a,p,h)
+static int xTaskCreatePinnedToCoreWithCaps(void (*f)(void *), const char *n, unsigned s,
+                                          void *a, int p, void *h, int core, int caps)
+{
+    (void)n; (void)s; (void)a; (void)p; (void)h; (void)core; (void)caps;
+    remote_worker = f;
+    return pdPASS;
+}
+static void pb2_uart_bridge_task(void *a) { (void)a; }
+static void pb2_policy_task(void *a) { (void)a; }
+static void pb2_bridge_queue_localization(void) {}
+static void pb2_uart_bridge_set_localization_callback(void (*f)(void), void *a) { (void)f; (void)a; }
+static esp_err_t pb2_uart_bridge_init(void) { return ESP_OK; }
+static void pb2_uart_bridge_deinit(void) {}
+static esp_err_t pb2_remote_fs_register(void) { return ESP_OK; }
+static esp_err_t pb2_remote_fs_refresh(void *r, void *w)
+{ (void)r; (void)w; fs_ready = peer; fs_generation = generation; return peer ? ESP_OK : ESP_ERR_INVALID_STATE; }
+static void hw_inventory_init(void) {}
+static void hw_inventory_report(int module, int state, const char *reason)
+{ (void)module; (void)state; (void)reason; }
+static esp_err_t storage_manager_init(void) { s_ready = true; return ESP_OK; }
+static esp_err_t storage_manager_shutdown(void) { s_ready = false; return ESP_OK; }
+static esp_err_t seismic_recorder_init(void) { return ESP_OK; }
+static esp_err_t object_store_reload(void)
+{ if (storage_manager_is_ready()) exposed_before_restore = true; return ESP_OK; }
+static esp_err_t pb2_remote_record_recover_state(bool *recording) { *recording = true; return ESP_OK; }
+static esp_err_t object_store_reset(void) { return ESP_OK; }
+static esp_err_t storage_service_info_async(void) { return ESP_OK; }
+static void object_recovery_stop_background(void) {}
+static esp_err_t object_recovery_start_background_with_callback(void (*f)(esp_err_t, void *), void *c)
+{ (void)f; (void)c; return ESP_OK; }
+static esp_err_t app_events_post_best_effort(int event, int value)
+{ (void)event; (void)value; return ESP_OK; }
+static void app_startup_background_recovery_complete(esp_err_t e, void *c) { (void)e; (void)c; }
+static void web_server_defer_status_cache_refresh(void) {}
+static int web_server_enable_status_cache_refresh(void) { return ESP_OK; }
+static void runtime_observability_log_snapshot(const char *s) { (void)s; }
+static esp_err_t board_gpio_isr_service_install(void) { return ESP_OK; }
+static esp_err_t main_barometer_worker_start(void) { return ESP_OK; }
+static esp_err_t nrf_topology_service_start(void) { return ESP_OK; }
+static esp_err_t nrf_emergency_stop_monitor_start(void) { return ESP_OK; }
+static esp_err_t app_pod_status_bridge_start(void) { return ESP_OK; }
+/* On the original app_main path neither INA nor topology responds to its synchronous probe. */
+static void hw_inventory_log_summary(void) {}
+
+static void cjson_alloc_guard_install(void) {}
+static bool runtime_observability_start(void) { return true; }
+static void app_startup_initialize_core(void) {}
+static void app_storage_boot_ui_register(void) {}
+static int app_startup_snapshot_module_policy(void) { return 0; }
+static esp_err_t web_server_prepare_webui(void) { return ESP_OK; }
+static esp_err_t power_control_arm_shutdown_button(void) { return ESP_OK; }
+static int insights_bridge_publish_runtime(void) { return ESP_OK; }
+static void app_startup_log_stack_hwm(void) {}
+static void app_startup_log_success(void) {}
+static void app_startup_log_elapsed(const char *s, uint32_t start)
+{
+    if (!strcmp(s, "local_services_ready")) { ++local_ready; local_time = ticks - start; }
+    if (!strcmp(s, "interactive_ready")) { ++interactive; ui_time = ticks - start; }
+}
+static void ui_boot_set_stage(const char *s) { (void)s; }
+static esp_err_t ui_init(void) { ++displays; return ESP_OK; }
+static void ui_handle_keypad_event(int key, void *c) { (void)key; (void)c; }
+static esp_err_t keypad_start_event_monitor(void (*f)(int, void *), void *c)
+{ (void)f; (void)c; ++keypads; return ESP_OK; }
+static void app_shutdown_wait_and_run(void) {}
+
+#include "app_main_startup_extracted.inc"
+
+static void run_remote_worker(void)
+{
+    in_worker = true;
+    if (!setjmp(finished_worker)) remote_worker(NULL);
+    in_worker = false;
+}
+
+int main(int argc, char **argv)
+{
+    late = argc == 2 && !strcmp(argv[1], "late");
+    app_main();
+    printf("local_services_ready=%u interactive_ready=%u delta=%u\n", local_time, ui_time, ui_time - local_time);
+    if (local_ready != 1 || interactive != 1 || displays != 1 || keypads != 1 || !remote_worker) return 1;
+    if (!late) return ui_time == local_time ? 0 : 2;
+    if (storage_manager_is_ready()) return 3;
+    /* Receive HELLO/INFO only after local Home and keypad have started. */
+    peer = true;
+    run_remote_worker();
+    printf("premature_write_admission=%d storage_ready=%d\n", exposed_before_restore, storage_manager_is_ready());
+    if (exposed_before_restore || !storage_manager_is_ready() || displays != 1 || keypads != 1) return 4;
+    ++generation;
+    if (storage_manager_is_ready()) return 5;
+    return 0;
+}

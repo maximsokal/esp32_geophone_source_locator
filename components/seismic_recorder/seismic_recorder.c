@@ -62,6 +62,8 @@ static BaseType_t seismic_recorder_task_create(
 
 #if CONFIG_PB2_REMOTE_STORAGE
 #include "seismic_recorder_remote.h"
+#include "pb2_remote_fs.h"
+#include "power_control.h"
 #define PB2_RECORD_POLL_MS 400U
 #endif
 
@@ -778,7 +780,13 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
 {
     if (active == NULL) return ESP_ERR_INVALID_ARG;
     if (s_remote_record_mutex == NULL) return ESP_ERR_INVALID_STATE;
+    const uint32_t generation = pb2_remote_fs_generation();
+    if (generation == 0U) return ESP_ERR_INVALID_STATE;
     xSemaphoreTake(s_remote_record_mutex, portMAX_DELAY);
+    if (pb2_remote_fs_generation() != generation) {
+        xSemaphoreGive(s_remote_record_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
     seismic_recorder_snapshot_t previous;
     seismic_recorder_lock();
     previous = s_snapshot;
@@ -795,12 +803,13 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
     const seismic_recorder_snapshot_t *target = previous.running ? &previous : NULL;
     esp_err_t err = pb2_record_command(stopping ? PB2_MSG_STOP_ACQUISITION : PB2_MSG_RECORD_QUERY,
                                       target, NULL, &result);
-    if (err == ESP_OK && result.status == PB2_FS_NOENT && previous.remote_start_pending && !stopping) {
+    if (err == ESP_OK && result.status == PB2_FS_NOENT && previous.remote_start_pending && !stopping &&
+        !power_control_is_shutdown_requested() && pb2_remote_fs_generation() == generation) {
         err = pb2_record_command(PB2_MSG_START_ACQUISITION, target, &s_remote_start_settings, &result);
     }
-    if (err != ESP_OK) {
+    if (err != ESP_OK || pb2_remote_fs_generation() != generation) {
         xSemaphoreGive(s_remote_record_mutex);
-        return err;
+        return err != ESP_OK ? err : ESP_ERR_INVALID_STATE;
     }
     err = pb2_record_status(result.status);
     const bool running = err == ESP_OK && result.state == PB2_RECORD_ACTIVE;

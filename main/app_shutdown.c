@@ -188,40 +188,120 @@ static void app_shutdown_drain_progress(void *context, uint32_t waited_ms)
 
 
 #if CONFIG_PB2_REMOTE_STORAGE
-static void app_shutdown_wait_for_pb2(power_shutdown_reason_t reason)
+#define APP_SHUTDOWN_PB2_WAIT_MS 30000U
+#define APP_SHUTDOWN_EMERGENCY_WINDOW_MS 10000U
+
+static void app_shutdown_wait_for_critical_pb2(void)
 {
-    const bool critical_battery = reason == POWER_SHUTDOWN_REASON_LOW_BATTERY;
-    const uint32_t wait_ms = critical_battery ? 2000U : 30000U;
-    bool blocked = false;
-#if APP_DISPLAY_ENABLED
-    ui_show_shutdown_progress(UI_SHUTDOWN_WAITING_FOR_PB2);
-#endif
-    ESP_LOGI(TAG, "Waiting for PocketBeagle safe power-off");
+    pb2_shutdown_decision_t decision = {0};
+    pb2_uart_bridge_set_shutdown_active(true);
+    (void)pb2_uart_bridge_request_shutdown_via_task(2000U, &decision);
+    if (!decision.allow_power_cut) {
+        ESP_LOGE(TAG, "CRITICAL BATTERY override (%s); cutting power to protect battery",
+                 decision.reason != NULL ? decision.reason : "unknown");
+    }
+}
+
+static bool app_shutdown_writes_pending(void)
+{
+    return app_startup_remote_storage_running() || object_recovery_is_running() ||
+           web_server_mutations_pending() || app_shutdown_drain_writes_pending(NULL);
+}
+
+static bool app_shutdown_battery_critical(void)
+{
+    return power_control_shutdown_reason() == POWER_SHUTDOWN_REASON_LOW_BATTERY;
+}
+
+static bool app_shutdown_pb2_confirmed(uint32_t wait_ms)
+{
+    pb2_shutdown_decision_t decision = {0};
+    return pb2_uart_bridge_request_shutdown_via_task(wait_ms, &decision) == ESP_OK &&
+           decision.allow_power_cut;
+}
+
+static bool app_shutdown_wait_for_ordinary_pb2(void)
+{
+    bool submitted = false;
+    app_startup_stop_remote_storage();
+    object_recovery_request_stop_background();
     for (;;) {
-        pb2_shutdown_decision_t decision = {0};
-        const esp_err_t err = pb2_uart_bridge_request_shutdown_via_task(wait_ms, &decision);
-        if (decision.allow_power_cut) {
+        if (app_shutdown_battery_critical()) return false;
+        const TickType_t drain_started = xTaskGetTickCount();
 #if APP_DISPLAY_ENABLED
-            ui_show_shutdown_progress(UI_SHUTDOWN_CONFIRMED);
-            /* Give the TFT a refresh before disabling it, within the normal button shutdown. */
-            if (!critical_battery) vTaskDelay(pdMS_TO_TICKS(150U));
+        ui_show_shutdown_progress(UI_SHUTDOWN_SAVING);
 #endif
-            return;
+        if (app_shutdown_drain_writes_pending(NULL)) app_shutdown_drain_request_stop(NULL);
+        while (app_shutdown_writes_pending() &&
+               (TickType_t)(xTaskGetTickCount() - drain_started) < pdMS_TO_TICKS(APP_STOP_TIMEOUT_RECORDING_MS)) {
+            if (app_shutdown_battery_critical()) return false;
+            vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
         }
 
-        const char *why = decision.reason != NULL ? decision.reason : esp_err_to_name(err);
-        if (critical_battery) {
-            ESP_LOGE(TAG, "CRITICAL BATTERY override (%s); cutting power to protect battery", why);
-            return;
-        }
-        if (!blocked) {
-            ESP_LOGE(TAG, "PB2 safe power-off NOT confirmed (%s); keeping power ON", why);
-#if APP_DISPLAY_ENABLED
-            ui_show_shutdown_progress(UI_SHUTDOWN_PB2_BLOCKED);
+        const bool drained = !app_shutdown_writes_pending();
+        if (drained) {
+#if CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+            pb2_uart_bridge_stats_t stats = {0};
+            pb2_uart_bridge_get_stats(&stats);
+            if (!stats.peer_connected) {
+                ESP_LOGW(TAG, "Bench shutdown without PocketBeagle");
+                return true;
+            }
 #endif
-            blocked = true;
+#if APP_DISPLAY_ENABLED
+            ui_show_shutdown_progress(UI_SHUTDOWN_WAITING_FOR_PB2);
+#endif
+            pb2_uart_bridge_set_shutdown_active(true);
+            submitted = true;
+            const TickType_t started = xTaskGetTickCount();
+            while ((TickType_t)(xTaskGetTickCount() - started) < pdMS_TO_TICKS(APP_SHUTDOWN_PB2_WAIT_MS)) {
+                if (app_shutdown_battery_critical()) return false;
+                const TickType_t before = xTaskGetTickCount();
+                if (app_shutdown_pb2_confirmed(APP_SHUTDOWN_DRAIN_POLL_MS)) return true;
+                if (xTaskGetTickCount() == before) vTaskDelay(1U);
+                pb2_uart_bridge_stats_t stats = {0};
+                pb2_uart_bridge_get_stats(&stats);
+                if (stats.pb2_shutdown_writer_error) break;
+            }
         }
-        if (err != ESP_OK) vTaskDelay(pdMS_TO_TICKS(1000U));
+
+        pb2_uart_bridge_set_shutdown_active(false);
+        ESP_LOGW(TAG, "Shutdown blocked: %s; Power button retry or emergency confirmation",
+                 drained ? "PocketBeagle SAFE not confirmed" : "local writes still pending");
+        power_control_set_shutdown_input(true, false);
+        bool emergency_armed = false;
+        TickType_t emergency_started = 0;
+#if APP_DISPLAY_ENABLED
+        const ui_shutdown_stage_t blocked = drained ? UI_SHUTDOWN_PB2_BLOCKED : UI_SHUTDOWN_WRITES_BLOCKED;
+        ui_show_shutdown_progress(blocked);
+#endif
+        for (;;) {
+            if (app_shutdown_battery_critical()) return false;
+            if (submitted && !app_shutdown_writes_pending() && app_shutdown_pb2_confirmed(0U)) return true;
+            const power_shutdown_action_t action = power_control_take_shutdown_action();
+            if (action == POWER_SHUTDOWN_ACTION_RETRY) break;
+            if (emergency_armed && (TickType_t)(xTaskGetTickCount() - emergency_started) >=
+                                      pdMS_TO_TICKS(APP_SHUTDOWN_EMERGENCY_WINDOW_MS)) {
+                emergency_armed = false;
+                power_control_set_shutdown_input(true, false);
+#if APP_DISPLAY_ENABLED
+                ui_show_shutdown_progress(blocked);
+#endif
+            } else if (action == POWER_SHUTDOWN_ACTION_ARM_EMERGENCY && !app_shutdown_writes_pending()) {
+                emergency_armed = true;
+                emergency_started = xTaskGetTickCount();
+                power_control_set_shutdown_input(true, true);
+#if APP_DISPLAY_ENABLED
+                ui_show_shutdown_progress(UI_SHUTDOWN_EMERGENCY_ARMED);
+#endif
+            } else if (action == POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY && emergency_armed &&
+                       !app_shutdown_writes_pending()) {
+                ESP_LOGW(TAG, "Emergency shutdown physically confirmed");
+                return true;
+            }
+            vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
+        }
+        power_control_set_shutdown_input(false, false);
     }
 }
 #endif
@@ -291,15 +371,24 @@ void app_shutdown_wait_and_run(void)
     keypad_stop_event_monitor();
 #endif
 #if CONFIG_PB2_REMOTE_STORAGE && APP_DISPLAY_ENABLED
-    ui_prepare_shutdown();
-    ui_show_shutdown_progress(UI_SHUTDOWN_SAVING);
+    if (!ordinary_pb2_shutdown) {
+        ui_prepare_shutdown();
+        ui_show_shutdown_progress(UI_SHUTDOWN_SAVING);
+    }
 #endif
 
     /* Free CPU1 before draining HTTP; keep the final samples for the recorder. */
     seismic_acquisition_prepare_shutdown();
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    if (ordinary_pb2_shutdown) app_startup_stop_remote_storage();
+    if (ordinary_pb2_shutdown) {
+        if (!app_shutdown_wait_for_ordinary_pb2()) {
+            app_shutdown_wait_for_critical_pb2();
+        }
+        power_control_set_shutdown_input(false, false);
+        app_shutdown_execute_power_off(power_control_shutdown_reason());
+        return;
+    }
 #endif
 
     /*
@@ -346,17 +435,6 @@ void app_shutdown_wait_and_run(void)
     ui_show_shutdown_progress(UI_SHUTDOWN_STOPPING_SERVICES);
 #endif
 
-#if CONFIG_PB2_REMOTE_STORAGE
-    /* The shutdown latch and UI gate already refuse new commands. Preserve
-     * diagnostics and the bridge while an ordinary shutdown waits for SAFE. */
-    if (ordinary_pb2_shutdown) {
-        while (web_server_mutations_pending()) {
-            vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
-        }
-        app_shutdown_wait_for_pb2(shutdown_reason);
-    }
-#endif
-
     /*
      * Stop command ingress while measurement, recorder, object and storage
      * dependencies are still alive. web_server_stop() is the synchronous HTTP
@@ -389,7 +467,7 @@ void app_shutdown_wait_and_run(void)
         runtime_observability_log_snapshot("measurement-shutdown-failed");
 #if CONFIG_PB2_REMOTE_STORAGE
         if (!ordinary_pb2_shutdown) {
-            app_shutdown_wait_for_pb2(shutdown_reason);
+            app_shutdown_wait_for_critical_pb2();
         }
 #endif
         app_shutdown_execute_power_off(shutdown_reason);
@@ -458,7 +536,7 @@ void app_shutdown_wait_and_run(void)
 #endif
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    if (!ordinary_pb2_shutdown) app_startup_stop_remote_storage();
+    app_startup_stop_remote_storage();
 #endif
     storage_service_shutdown();
 
@@ -474,7 +552,7 @@ void app_shutdown_wait_and_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     if (!ordinary_pb2_shutdown) {
-        app_shutdown_wait_for_pb2(shutdown_reason);
+        app_shutdown_wait_for_critical_pb2();
     }
 #if APP_DISPLAY_ENABLED
     ui_shutdown();

@@ -7,6 +7,7 @@
 
 #include "app_task_config.h"
 #include "device_status.h"
+#include "hw_inventory.h"
 #include "ina3221_driver.h"
 #include "ina3221_limits.h"
 #include "ina3221_low_battery.h"
@@ -487,6 +488,7 @@ static device_power_source_t ina3221_monitor_device_source(
 
 static void ina3221_monitor_publish_invalid(void)
 {
+    hw_inventory_report(HW_MODULE_POWER_MONITOR, HW_STATE_ABSENT, "no valid sample");
     const ina3221_soc_input_t invalid_soc = { 0 };
     ina3221_soc_update(&s_soc, &s_soc_config, &invalid_soc, esp_timer_get_time() / 1000);
     (void)device_status_set_battery_soc_quality(DEVICE_BATTERY_SOC_INVALID);
@@ -532,6 +534,9 @@ static void ina3221_monitor_publish(
     const ina3221_power_decision_t *decision
 )
 {
+    const bool battery_rail_valid = channels[0].valid;
+    hw_inventory_report(HW_MODULE_POWER_MONITOR, battery_rail_valid ? HW_STATE_PRESENT : HW_STATE_ABSENT,
+                        battery_rail_valid ? "sample ok" : "no valid sample");
     for (
         size_t i = 0;
         i < INA3221_POLICY_CHANNEL_COUNT;

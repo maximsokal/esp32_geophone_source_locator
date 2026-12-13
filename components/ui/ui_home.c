@@ -28,7 +28,11 @@ void ui_render_home_locked(void)
     context->home_required_missing = required_missing;
 
     lv_obj_t *screen = ui_create_screen_base_locked(
+#if CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+        "BENCH / PB2 REMOVED",
+#else
         ui_tr(UI_I18N_KEY_HOME_TITLE),
+#endif
         ui_home_footer_text(context, required_missing)
     );
 

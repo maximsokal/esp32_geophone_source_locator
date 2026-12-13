@@ -1000,23 +1000,36 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
     }
 
-    if (!fs.seal_and_sync()) return false;
+    const auto shutdown_failed = [&] {
+        if (poweroff && uart.is_open() && poweroff->boot_epoch == link_boot &&
+            poweroff->session_epoch == active_session_epoch_) {
+            const pb2_error_payload_t error{poweroff->sequence, PB2_ERROR_SHUTDOWN_FAILED, 1U};
+            std::uint8_t data[16];
+            std::uint16_t size = 0;
+            if (pb2_encode_error(&error, data, sizeof(data), &size) == PB2_PROTO_OK &&
+                uart.enqueue_frame(new_reply(PB2_MSG_ERROR, size), data)) {
+                (void)uart.drain_tx(500U);
+            }
+        }
+        return false;
+    };
+    if (!fs.seal_and_sync()) return shutdown_failed();
     if (!poweroff) return true;
     if (!uart.is_open() || poweroff->boot_epoch != link_boot ||
         poweroff->session_epoch != active_session_epoch_ || last.status == PB2_FS_IO || pru_stop_failed ||
-        cfg_.uart_device.compare(0, 5, "/dev/") != 0) return false;
+        cfg_.uart_device.compare(0, 5, "/dev/") != 0) return shutdown_failed();
     const auto safe_sequence = uart_seq_ + 1U;
     const std::string token = cfg_.uart_device + "\n" + cfg_.storage_root + "\n" +
                               std::to_string(cfg_.uart_baud) + " " + std::to_string(active_boot_epoch_) + " " +
                               std::to_string(active_session_epoch_) + " " + std::to_string(safe_sequence) + " " +
                               std::to_string(poweroff->sequence) + "\n";
-    if (!atomic_write(kShutdownToken, token.data(), token.size())) return false;
+    if (!atomic_write(kShutdownToken, token.data(), token.size())) return shutdown_failed();
     std::uint8_t ready[4];
     pb2_storage_put_u32(ready, poweroff->sequence);
     if (uart.enqueue_frame(new_reply(PB2_MSG_SHUTDOWN_READY, sizeof(ready)), ready) &&
         uart.drain_tx(500U) && request_poweroff()) return true;
     ::unlink(kShutdownToken);
-    return false;
+    return shutdown_failed();
 }
 
 } // namespace pb2::runtime

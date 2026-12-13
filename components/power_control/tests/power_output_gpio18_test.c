@@ -326,7 +326,7 @@ static void test_failed_high_does_not_delay_or_storm_low(void)
 }
 
 /* MAX-183: a firmware shutdown request (critical battery) uses the same
- * latch, never pulses GPIO18 by itself, and keeps the first reason. */
+ * latch and never pulses GPIO18 by itself. */
 static void test_low_battery_request_uses_the_latch_without_pulsing(void)
 {
     reset_model(0U);
@@ -371,6 +371,19 @@ static void test_request_failure_leaves_no_reason(void)
     s_shutdown_requested = false;
 }
 
+static void test_critical_battery_preempts_button_latch(void)
+{
+    reset_model(0U);
+    assert(power_control_init() == ESP_OK);
+    s_shutdown_requested = true;
+    s_adapter_request_result = ESP_OK;
+    assert(power_control_shutdown_reason() == POWER_SHUTDOWN_REASON_BUTTON);
+    assert(power_control_request_shutdown(POWER_SHUTDOWN_REASON_LOW_BATTERY) == ESP_OK);
+    assert(power_control_shutdown_reason() == POWER_SHUTDOWN_REASON_LOW_BATTERY);
+    assert(s_pulses == 0U);
+    s_shutdown_requested = false;
+}
+
 int main(void)
 {
     test_boot_drives_off_low_and_never_high();
@@ -383,5 +396,6 @@ int main(void)
     test_failed_high_does_not_delay_or_storm_low();
     test_low_battery_request_uses_the_latch_without_pulsing();
     test_request_failure_leaves_no_reason();
+    test_critical_battery_preempts_button_latch();
     return 0;
 }

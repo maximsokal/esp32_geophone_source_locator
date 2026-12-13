@@ -20,6 +20,7 @@ idf_component_register(
         device_status
         freertos
         heap
+        hw_inventory
         log
         sensor_bus
 )

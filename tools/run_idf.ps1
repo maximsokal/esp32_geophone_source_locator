@@ -10,7 +10,7 @@ param(
     [string]$Port,
     [switch]$NoReset,
     [string]$Target,
-    [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec", "pb2-split")]
+    [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec", "pb2-split", "pb2-split-bench")]
     [string]$Profile = "default",
     [ValidateSet("legacy", "pb2-split")]
     [string]$HardwareRevision,
@@ -207,8 +207,8 @@ try {
             ".test-build/idf-emulator-wdt"
         } elseif ($Profile -eq "emulator-rec") {
             ".test-build/idf-emulator-rec"
-        } elseif ($Profile -eq "pb2-split") {
-            ".test-build/idf-pb2-split"
+        } elseif ($Profile -in @("pb2-split", "pb2-split-bench")) {
+            ".test-build/idf-$Profile"
         } else {
             "build-profile-$Profile"
         }
@@ -245,7 +245,7 @@ try {
         }
     }
     if ($Profile -ne "default") {
-        if ($Action -ne "build" -and -not ($Action -eq "flash" -and $Profile -eq "pb2-split")) {
+        if ($Action -ne "build" -and -not ($Action -eq "flash" -and $Profile -in @("pb2-split", "pb2-split-bench"))) {
             throw "Only the pb2-split profile may be selected when flashing."
         }
         if (-not (Test-Path -LiteralPath $profileHelperPath -PathType Leaf)) {
@@ -392,11 +392,11 @@ try {
                 }
             }
             "flash" {
-                if ($Profile -eq "pb2-split") {
+                if ($Profile -in @("pb2-split", "pb2-split-bench")) {
                     if ($HardwareRevision -and $HardwareRevision -ne "pb2-split") {
                         throw "The pb2-split image requires the pb2-split harness."
                     }
-                    Invoke-Checked $pythonPath @($profileHelperPath, "verify-flash", "--profile", "pb2-split", "--project", $project)
+                    Invoke-Checked $pythonPath @($profileHelperPath, "verify-flash", "--profile", $Profile, "--project", $project)
                 } elseif ($project -eq (Resolve-ProjectPath ".")) {
                     if ($HardwareRevision -ne "legacy") {
                         throw "Select -Profile pb2-split for the rewired instrument. Legacy wiring requires explicit -HardwareRevision legacy."
@@ -414,7 +414,7 @@ try {
                 if (-not $?) {
                     throw "Serial port check failed."
                 }
-                if ($Profile -eq "pb2-split") {
+                if ($Profile -in @("pb2-split", "pb2-split-bench")) {
                     # idf.py flash can rebuild its prerequisites after verification.
                     # Write exactly the image approved by preflight, using IDF's flash arguments.
                     $flashConfig = Get-Content -LiteralPath (Join-Path $build "flasher_args.json") -Raw | ConvertFrom-Json

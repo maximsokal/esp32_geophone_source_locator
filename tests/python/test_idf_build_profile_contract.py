@@ -237,7 +237,8 @@ def test_keypad_default_and_startup_source_gate_cover_runtime_consumers():
     assert any("app_storage_boot_ui_ensure_display_initialized()" in block for block in display_blocks)
     assert any("app_storage_boot_ui_ensure_initialized()" in block for block in display_blocks)
     assert any("ui_init()" in block for block in display_blocks)
-    assert sum(block.count("ui_boot_set_stage(") for block in display_blocks) == 4
+    assert sum(block.count("ui_boot_set_stage(") for block in display_blocks) == 3
+    assert "POCKETBEAGLE STORAGE..." not in startup
     assert any(
         "keypad_stop_event_monitor()" in block
         for block in _guarded_keypad_blocks(shutdown)
@@ -815,3 +816,12 @@ def test_emulator_rec_profile_layers_emulator_then_recording_and_isolates_build(
     assert "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME" not in shared
     assert parse_config_fragments([rec_overlay])["CONFIG_PARTITION_TABLE_CUSTOM_FILENAME"] == '"partitions.emulator.csv"'
 
+
+def test_bench_split_differs_only_in_shutdown_policy():
+    production = resolve_profile("pb2-split", REPO_ROOT)
+    bench = resolve_profile("pb2-split-bench", REPO_ROOT)
+    key = "CONFIG_APP_PB2_BENCH_WITHOUT_BOARD"
+    assert production["settings"][key] is False
+    assert bench["settings"] == {**production["settings"], key: True}
+    assert bench["build_dir"] != production["build_dir"]
+    assert bench["sdkconfig_defaults"][:-1] == production["sdkconfig_defaults"]

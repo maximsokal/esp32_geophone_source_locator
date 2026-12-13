@@ -1,4 +1,5 @@
 #include "power_control.h"
+#include <stdatomic.h>
 
 #include "board_config.h"
 
@@ -29,7 +30,7 @@ static const char *TAG =
 
 static power_control_shutdown_notification_hook_t s_notification_hook;
 /* MAX-183: why the latch was set; written before the latch is published. */
-static volatile power_shutdown_reason_t s_shutdown_reason = POWER_SHUTDOWN_REASON_NONE;
+static atomic_int s_shutdown_reason = POWER_SHUTDOWN_REASON_NONE;
 static void *s_notification_context;
 
 
@@ -112,14 +113,11 @@ esp_err_t power_control_request_shutdown(
     ) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (power_button_adapter_is_shutdown_requested()) {
-        return ESP_OK; /* first reason wins */
-    }
-
-    s_shutdown_reason = reason;
+    const power_shutdown_reason_t prior = atomic_exchange(&s_shutdown_reason, reason);
+    if (prior == reason && power_button_adapter_is_shutdown_requested()) return ESP_OK;
     const esp_err_t err = power_button_adapter_request_shutdown();
     if (err != ESP_OK) {
-        s_shutdown_reason = POWER_SHUTDOWN_REASON_NONE;
+        atomic_store(&s_shutdown_reason, POWER_SHUTDOWN_REASON_NONE);
         return err;
     }
     ESP_LOGW(
@@ -136,9 +134,8 @@ power_shutdown_reason_t power_control_shutdown_reason(void)
     if (!power_button_adapter_is_shutdown_requested()) {
         return POWER_SHUTDOWN_REASON_NONE;
     }
-    return s_shutdown_reason == POWER_SHUTDOWN_REASON_NONE
-        ? POWER_SHUTDOWN_REASON_BUTTON
-        : s_shutdown_reason;
+    const power_shutdown_reason_t reason = atomic_load(&s_shutdown_reason);
+    return reason == POWER_SHUTDOWN_REASON_NONE ? POWER_SHUTDOWN_REASON_BUTTON : reason;
 }
 
 

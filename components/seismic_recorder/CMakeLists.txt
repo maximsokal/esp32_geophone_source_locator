@@ -57,6 +57,7 @@ idf_component_register(
         pb2_uart_bridge
         pb2_protocol
         pb2_remote_fs
+        power_control
 
     REQUIRES
         app_config

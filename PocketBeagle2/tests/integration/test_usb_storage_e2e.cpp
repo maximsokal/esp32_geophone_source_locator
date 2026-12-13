@@ -110,15 +110,22 @@ void check_shutdown_after_late_usb(const fs::path& device)
     };
     send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
     const auto old_request = next_request();
-    const pb2_error_payload_t writer_failure{old_request.sequence, 1U, 1U};
+    const pb2_error_payload_t writer_failure{old_request.sequence, PB2_ERROR_SHUTDOWN_FAILED, 1U};
     std::uint8_t error_data[16];
     std::uint16_t error_size = 0U;
+    const pb2_error_payload_t unrelated{old_request.sequence, 1U, 1U};
+    CHECK(pb2_encode_error(&unrelated, error_data, sizeof(error_data), &error_size) == PB2_PROTO_OK);
+    send(PB2_MSG_ERROR, old_request.session_epoch, error_data, error_size);
+    pb2_uart_bridge_poll_once();
+    pb2_uart_bridge_stats_t stats{};
+    pb2_uart_bridge_get_stats(&stats);
+    CHECK(!stats.pb2_shutdown_writer_error);
+
     CHECK(pb2_encode_error(&writer_failure, error_data, sizeof(error_data), &error_size) == PB2_PROTO_OK);
     send(PB2_MSG_ERROR, old_request.session_epoch, error_data, error_size);
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
-    pb2_uart_bridge_stats_t stats{};
     pb2_uart_bridge_get_stats(&stats);
     CHECK(stats.pb2_shutdown_writer_error);
 
@@ -132,7 +139,11 @@ void check_shutdown_after_late_usb(const fs::path& device)
     plug(device);
     CHECK(peer.open_device(device.string(), 115200U));
     ++peer_boot;
+    pb2_uart_bridge_set_shutdown_active(false);
     send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
+    pb2_uart_bridge_poll_once();
+    CHECK(!pb2_uart_bridge_service_pending_shutdown_request());
+    pb2_uart_bridge_set_shutdown_active(true);
     const auto request = next_request();
     CHECK(request.sequence != old_request.sequence);
 
@@ -324,12 +335,17 @@ int main(int argc, char* argv[])
         fs::remove_all(base);
         return 0;
     }
+    const bool missing_pru = argc == 2 && std::strcmp(argv[1], "missing-pru") == 0;
     fs::create_directory(root);
     std::ofstream(root / "before") << "committed";
 
     pb2::runtime::PipelineConfig config;
     config.storage_root = root;
     config.uart_device = device;
+    if (missing_pru) {
+        config.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
+        config.pru_path = base / "missing-pru-shared-memory";
+    }
     std::atomic<bool> stop{false};
     auto node = std::async(std::launch::async, [&] {
         return pb2::runtime::RuntimePipeline(config).run_storage_service(stop);
@@ -350,6 +366,7 @@ int main(int argc, char* argv[])
                 last_heartbeat = now;
             }
             pb2_uart_bridge_service_rpc();
+            if (missing_pru) pb2_uart_bridge_service_pending_shutdown_request();
             std::this_thread::sleep_for(1ms);
         }
     });
@@ -362,6 +379,28 @@ int main(int argc, char* argv[])
         pb2_uart_bridge_log_diagnostics();
         return received_summary.load();
     }));
+
+    if (missing_pru) {
+        // A lost acquisition source does not prevent real PB2 storage service
+        // from answering INFO and read requests over USB CDC transport.
+        pb2_shutdown_decision_t decision{};
+        CHECK(pb2_uart_bridge_request_shutdown_via_task(500U, &decision) == ESP_OK);
+        CHECK(!decision.allow_power_cut);
+        CHECK(wait_for([] {
+            pb2_uart_bridge_stats_t stats{};
+            pb2_uart_bridge_get_stats(&stats);
+            return stats.pb2_shutdown_writer_error;
+        }));
+        // The actual Linux worker refuses to make a boot-time shutdown token
+        // for the fixture's private /tmp TTY. It sends the correlated error.
+        CHECK(!node.get());
+        stop = true;
+        esp.join();
+        unplug(device);
+        pb2_uart_bridge_deinit();
+        fs::remove_all(base);
+        return 0;
+    }
 
     test_usb_drop(false, true);
     const auto started = Clock::now();

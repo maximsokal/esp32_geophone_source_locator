@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "app_events.h"
 #include "iot_button.h"
+#include "power_control.h"
 
 
 typedef void (*power_button_shutdown_notification_hook_t)(void *user_context);
@@ -458,6 +459,49 @@ static void test_firmware_request_sets_the_latch_without_arming(void)
 }
 
 
+static void test_emergency_requires_two_separate_releases(void)
+{
+    reset_fakes();
+    fake_gpio_level = 0;
+    assert(power_button_adapter_init(notification_hook, NULL) == ESP_OK);
+    assert(power_button_adapter_arm_after_startup() == ESP_OK);
+
+    fake_timestamp_ms = 1000U;
+    invoke(BUTTON_PRESS_DOWN);
+    fake_timestamp_ms = 1150U;
+    invoke(BUTTON_LONG_PRESS_START);
+    power_control_set_shutdown_input(true, false);
+    fake_timestamp_ms = 4000U;
+    invoke(BUTTON_PRESS_UP);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+
+    fake_timestamp_ms = 4200U;
+    invoke(BUTTON_PRESS_DOWN);
+    fake_timestamp_ms = 4400U;
+    invoke(BUTTON_PRESS_UP);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_RETRY);
+
+    fake_timestamp_ms = 4600U;
+    invoke(BUTTON_PRESS_DOWN);
+    fake_timestamp_ms = 6600U;
+    invoke(BUTTON_LONG_PRESS_START);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+    invoke(BUTTON_PRESS_UP);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_ARM_EMERGENCY);
+    power_control_set_shutdown_input(true, true);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+
+    fake_timestamp_ms = 7000U;
+    invoke(BUTTON_PRESS_DOWN);
+    fake_timestamp_ms = 9000U;
+    invoke(BUTTON_PRESS_UP);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY);
+    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+    assert(!keypad_delivery_enabled);
+    power_button_adapter_stop();
+}
+
+
 int main(void)
 {
     test_button_registration_rejects_equal_effective_ticks();
@@ -465,6 +509,7 @@ int main(void)
     test_arm_after_stable_release_then_shutdown();
     test_arm_while_held_waits_for_debounced_release();
     test_firmware_request_sets_the_latch_without_arming();
+    test_emergency_requires_two_separate_releases();
     puts("power button tests passed");
     return 0;
 }
