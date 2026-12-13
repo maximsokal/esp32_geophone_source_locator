@@ -608,7 +608,21 @@ function Get-Pb2PasswordLine {
     finally:
         board("cleanup", root)
 
-def test_repeated_update_preserves_original_and_installs_helper(board, tmp_path):
+
+@pytest.mark.skipif(os.name != "posix", reason="shell test requires Linux")
+def test_missing_pru_boot_returns_to_optional_execstartpre(tmp_path):
+    helper = tmp_path / "pb2-start-pru"
+    shutil.copyfile(DEPLOY.with_name("pb2-start-pru.sh"), helper)
+    helper.chmod(0o755)
+    env = {**os.environ, "PB2_REMOTEPROC_SYSFS": str(tmp_path), "PB2_FIRMWARE_DIR": str(tmp_path)}
+    assert subprocess.run([helper, "inspect"], env=env, timeout=2).returncode == 1
+    assert subprocess.run([helper], env=env, timeout=8).returncode == 124
+    unit = (ROOT / "PocketBeagle2/config/pb2-storage.service").read_text()
+    assert "ExecStartPre=-/usr/local/libexec/pb2-start-pru" in unit
+
+
+@pytest.mark.parametrize("late_pru", [False, True])
+def test_repeated_update_preserves_original_and_installs_helper(board, tmp_path, late_pru):
     run, old, elf, incoming, _ = board
     original = old.read_bytes()
     admit(run, tmp_path)
@@ -631,7 +645,11 @@ def test_repeated_update_preserves_original_and_installs_helper(board, tmp_path)
     # Simulate an independent ordinary boot with no original staging and an
     # offline remoteproc. Invoke the same installed helper used by ExecStartPre.
     (tmp_path / "journal/incoming").rename(tmp_path / "unavailable-staging")
-    remoteproc = tmp_path / "remoteproc2"
+    # Publish PRU1 after the first sysfs glob has already captured PRU0.
+    pru0 = tmp_path / "remoteproc1"
+    pru0.mkdir()
+    (pru0 / "name").write_text("30074000.pru\n")
+    remoteproc = tmp_path / ("pending" if late_pru else "remoteproc2")
     remoteproc.mkdir()
     (remoteproc / "name").write_text("30078000.pru\n")
     (remoteproc / "firmware").write_text("am62x-pru1-fw\n")
@@ -641,6 +659,10 @@ def test_repeated_update_preserves_original_and_installs_helper(board, tmp_path)
     cat = fake_bin / "cat"
     cat.write_text("""#!/bin/sh
 case "$1" in
+    */remoteproc1/name)
+        if [ -d "$PB2_REMOTEPROC_SYSFS/pending" ]; then
+            mv "$PB2_REMOTEPROC_SYSFS/pending" "$PB2_REMOTEPROC_SYSFS/remoteproc2" || exit 1
+        fi ;;
     */state)
         case "$(/bin/cat "$1")" in
             start) printf 'running\\n'; exit 0 ;;
@@ -657,6 +679,8 @@ exec /bin/cat "$@"
              "PATH": f"{fake_bin}:{os.environ['PATH']}"},
         capture_output=True, text=True, timeout=10,
     )
+    remoteproc = tmp_path / "remoteproc2"
+    assert remoteproc.is_dir()
     assert cold.returncode == 0, cold.stdout + cold.stderr
     assert (remoteproc / "firmware").read_text().strip() == elf.name
     assert (remoteproc / "state").read_text().strip() == "start"
