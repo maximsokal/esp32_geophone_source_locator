@@ -108,7 +108,7 @@ def test_split_board_profile_routes_local_clients_away_from_the_topology_bus():
     pinout = (root / "components/board_config/include/board_config.h").read_text(encoding="utf-8")
     ina = (root / "components/ina3221_monitor/ina3221_driver.c").read_text(encoding="utf-8")
     bmp = (root / "components/main_barometer/main_barometer.c").read_text(encoding="utf-8")
-    assert re.search(r"BOARD_LOCAL_I2C_SDA_GPIO\s+GPIO_NUM_41", pinout)
+    assert re.search(r"BOARD_LOCAL_I2C_SDA_GPIO\s+GPIO_NUM_2\b", pinout)
     assert re.search(r"BOARD_LOCAL_I2C_SCL_GPIO\s+GPIO_NUM_42", pinout)
     for client in (ina, bmp):
         assert "local_sensor_bus_get_handles(" in client

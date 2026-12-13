@@ -729,6 +729,17 @@ int main(void)
     assert(!seismic_acquisition_is_running());
     assert(seismic_acquisition_last_error() == ESP_OK);
 
+    /* PB2 owns the ADC. Local RESET is I2C1 SDA on the split harness. */
+    extern bool host_pb2_owns_adc;
+    host_pb2_owns_adc = true;
+    assert(seismic_acquisition_probe() == ESP_ERR_INVALID_STATE);
+    assert(seismic_acquisition_start() == ESP_ERR_INVALID_STATE);
+    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_TFT, true) == ESP_ERR_INVALID_STATE);
+    seismic_acquisition_poll(false);
+    seismic_acquisition_stop();
+    assert(backend_probe_calls == 0U && backend_start_calls == 0U && backend_stop_calls == 0U);
+    host_pb2_owns_adc = false;
+
     test_stop_waits_for_start_and_wins_call_order();
     test_concurrent_starts_share_one_backend_transition();
     test_idempotent_running_start_and_stopped_stop();

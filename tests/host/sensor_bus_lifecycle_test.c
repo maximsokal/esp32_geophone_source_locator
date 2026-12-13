@@ -112,6 +112,8 @@ static int s_bitbang_calls_at_bus_create = -1;
 i2c_bus_handle_t i2c_bus_create(i2c_port_t port, const i2c_config_t *config)
 {
     if (port == I2C_NUM_1) {
+        assert(config->sda_io_num == 2 && config->scl_io_num == 42);
+        assert(BOARD_SENSOR_I2C_SDA_GPIO == 9 && BOARD_SENSOR_I2C_SCL_GPIO == 10);
         assert(config->sda_io_num == BOARD_LOCAL_I2C_SDA_GPIO);
         assert(config->scl_io_num == BOARD_LOCAL_I2C_SCL_GPIO);
         return &s_local_bus_token;
