@@ -583,6 +583,9 @@ static esp_err_t web_localization_export_samples_handler(
  */
 static esp_err_t web_localization_import_handler(httpd_req_t *request)
 {
+    if (web_server_shutdown_requested()) {
+        return httpd_resp_send_custom_err(request, "409 Conflict", "Device is shutting down");
+    }
     esp_err_t storage_response = ESP_OK;
     if (web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) return storage_response;
     if (request->content_len == 0U || request->content_len > WEB_LOCALIZATION_IMPORT_MAX_BYTES) {
@@ -666,10 +669,17 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
         }
     }
     cJSON_Delete(root);
+    /* Shutdown can have started while the body was received and decoded. */
+    if (!web_server_try_begin_mutation()) {
+        free(records);
+        free(picks);
+        return httpd_resp_send_custom_err(request, "409 Conflict", "Device is shutting down");
+    }
     for (int i = 0; err == ESP_OK && i < run_count; ++i) {
         err = localization_run_store_write(object_id, session_id, &records[i]);
     }
     if (err == ESP_OK && has_picks) err = localization_run_store_write_picks(object_id, session_id, picks);
+    web_server_end_mutation();
     free(records);
     free(picks);
     if (err != ESP_OK) {

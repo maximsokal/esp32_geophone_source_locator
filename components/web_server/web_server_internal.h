@@ -17,6 +17,8 @@
  * dependency is explicit in CMake; keeping this narrow declaration here avoids
  * forcing unrelated host-only Web policy tests to mirror ESP-IDF include paths. */
 bool power_control_is_shutdown_requested(void);
+bool web_server_try_begin_mutation(void);
+void web_server_end_mutation(void);
 
 void web_server_route_tracking_begin(size_t capacity);
 esp_err_t web_server_route_tracking_finish(const web_route_identity_t *catalog, size_t count);

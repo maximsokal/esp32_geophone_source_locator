@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -18,6 +19,8 @@ esp_err_t web_server_enable_status_cache_refresh(void);
 esp_err_t web_server_start(void);
 
 esp_err_t web_server_stop(void);
+void web_server_close_mutation_gate(void);
+bool web_server_mutations_pending(void);
 
 void web_status_json_set_reset_diagnostics(
     const char *reason_name,

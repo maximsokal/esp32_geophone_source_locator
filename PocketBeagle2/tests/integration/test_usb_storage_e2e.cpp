@@ -82,7 +82,7 @@ bool wait_for(Predicate condition)
 void check_shutdown_after_late_usb(const fs::path& device)
 {
     CHECK(pb2_uart_bridge_init() == ESP_OK);
-    // The first UI wait ends before Linux has enumerated. Keep this same shutdown pending.
+    // Shutdown begins before Linux has enumerated.
     pb2_shutdown_decision_t decision{};
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
@@ -90,22 +90,51 @@ void check_shutdown_after_late_usb(const fs::path& device)
     plug(device);
     pb2::transport::UartTransport peer;
     CHECK(peer.open_device(device.string(), 115200U));
-    constexpr std::uint32_t peer_boot = 35U;
+    std::uint32_t peer_boot = 35U;
     std::uint32_t seq = 1U;
     auto send = [&](std::uint8_t type, std::uint32_t session, const std::uint8_t* data, std::uint16_t size) {
         CHECK(peer.enqueue_frame({PB2_PROTO_VERSION, type, 0U, seq++, peer_boot, session, size}, data));
         CHECK(peer.drain_tx(500U));
     };
-    send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
-    pb2_frame_header_t request{};
-    CHECK(wait_for([&] {
-        pb2_uart_bridge_poll_once();
-        pb2_uart_bridge_service_pending_shutdown_request();
-        CHECK(peer.poll_once(0, [&](const pb2_frame_header_t& hdr, const std::uint8_t*) {
-            if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) request = hdr;
+    auto next_request = [&] {
+        pb2_frame_header_t request{};
+        CHECK(wait_for([&] {
+            pb2_uart_bridge_poll_once();
+            pb2_uart_bridge_service_pending_shutdown_request();
+            CHECK(peer.poll_once(0, [&](const pb2_frame_header_t& hdr, const std::uint8_t*) {
+                if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) request = hdr;
+            }));
+            return request.sequence != 0U;
         }));
-        return request.sequence != 0U;
-    }));
+        return request;
+    };
+    send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
+    const auto old_request = next_request();
+    const pb2_error_payload_t writer_failure{old_request.sequence, 1U, 1U};
+    std::uint8_t error_data[16];
+    std::uint16_t error_size = 0U;
+    CHECK(pb2_encode_error(&writer_failure, error_data, sizeof(error_data), &error_size) == PB2_PROTO_OK);
+    send(PB2_MSG_ERROR, old_request.session_epoch, error_data, error_size);
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    pb2_uart_bridge_stats_t stats{};
+    pb2_uart_bridge_get_stats(&stats);
+    CHECK(stats.pb2_shutdown_writer_error);
+
+    // The first peer vanished after reporting a writer error. The new boot must
+    // receive its own request while the same ESP32 shutdown remains pending.
+    peer.close_device();
+    unplug(device);
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    plug(device);
+    CHECK(peer.open_device(device.string(), 115200U));
+    ++peer_boot;
+    send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
+    const auto request = next_request();
+    CHECK(request.sequence != old_request.sequence);
 
     std::uint8_t receipt[4];
     pb2_storage_put_u32(receipt, request.sequence);
@@ -119,6 +148,23 @@ void check_shutdown_after_late_usb(const fs::path& device)
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
 
+    pb2_storage_put_u32(receipt, old_request.sequence);
+    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    // A delayed frame from the old boot may not authorize power-off or
+    // invalidate the new peer's matching READY and outstanding request.
+    --peer_boot;
+    pb2_storage_put_u32(receipt, old_request.sequence);
+    send(PB2_MSG_SHUTDOWN_SAFE, old_request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    ++peer_boot;
+
+    pb2_storage_put_u32(receipt, request.sequence);
     send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
@@ -127,6 +173,17 @@ void check_shutdown_after_late_usb(const fs::path& device)
     peer.close_device();
     unplug(device);
     pb2_uart_bridge_deinit();
+}
+
+void check_remote_contents(const char* path, const std::string& expected)
+{
+    const auto* vfs = test_usb_vfs();
+    const auto file = vfs->open(path, O_RDONLY, 0);
+    CHECK(file >= 0);
+    char data[32];
+    const auto bytes = vfs->read(file, data, sizeof(data));
+    CHECK(bytes >= 0 && std::string(data, static_cast<std::size_t>(bytes)) == expected);
+    CHECK(vfs->close(file) == 0);
 }
 
 void check_link_open(const fs::path& device)
@@ -277,25 +334,30 @@ int main(int argc, char* argv[])
     auto node = std::async(std::launch::async, [&] {
         return pb2::runtime::RuntimePipeline(config).run_storage_service(stop);
     });
-    plug(device);
     CHECK(pb2_uart_bridge_init() == ESP_OK);
     CHECK(pb2_remote_fs_register() == ESP_OK);
     std::thread esp([&] {
-        auto last_hello = Clock::now() - 1s;
+        auto last_heartbeat = Clock::now();
         while (!stop.load()) {
             const auto now = Clock::now();
-            pb2_uart_bridge_tick(std::chrono::duration_cast<std::chrono::milliseconds>(
-                now.time_since_epoch()).count());
+            const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                now.time_since_epoch()).count();
+            pb2_uart_bridge_tick(now_ms);
             pb2_uart_bridge_poll_once();
-            if (now - last_hello >= 100ms) {
-                pb2_uart_bridge_send_hello();
-                last_hello = now;
+            pb2_uart_bridge_service_hello();
+            if (now - last_heartbeat >= std::chrono::milliseconds(PB2_HELLO_INTERVAL_MS)) {
+                pb2_uart_bridge_send_heartbeat(now_ms);
+                last_heartbeat = now;
             }
             pb2_uart_bridge_service_rpc();
             std::this_thread::sleep_for(1ms);
         }
     });
+    CHECK(pb2_remote_fs_refresh(nullptr, nullptr) != ESP_OK);
+    CHECK(!pb2_remote_fs_available());
+    plug(device);
     CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
+    check_remote_contents("/geolocator/before", "committed");
     CHECK(wait_for([] {
         pb2_uart_bridge_log_diagnostics();
         return received_summary.load();
@@ -339,6 +401,8 @@ int main(int argc, char* argv[])
     const auto [missing_result, missing_error] = missing.get();
     CHECK(missing_result == -1 && missing_error == ETIMEDOUT);
     CHECK(!fs::exists(root / "never-delivered"));
+    CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
+    check_remote_contents("/geolocator/after", "committed");
 
     stop = true;
     esp.join();

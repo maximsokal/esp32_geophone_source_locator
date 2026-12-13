@@ -982,6 +982,14 @@ void app_startup_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
 #if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+/* Give a normally booting PB2 time to restore storage before opening Home. */
+#define PB2_LOCAL_UI_FALLBACK_MS 15000U
+
+static bool app_startup_local_ui_due(void)
+{
+    return esp_log_timestamp() - s_remote_startup_started_ms >= PB2_LOCAL_UI_FALLBACK_MS;
+}
+
 static bool app_startup_remote_ui_admitted(unsigned generation)
 {
     return generation != 0U &&
@@ -1009,7 +1017,7 @@ void app_startup_wait_for_remote_ui(void)
     app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
     while (!app_startup_remote_storage_stopping()) {
         const unsigned generation = atomic_load(&s_remote_ui_generation);
-        if (!app_startup_remote_ui_admitted(generation)) {
+        if (!app_startup_remote_ui_admitted(generation) && !app_startup_local_ui_due()) {
             (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
             continue;
         }
@@ -1043,7 +1051,8 @@ void app_startup_wait_for_remote_ui(void)
         }
 #endif
 #if APP_KEYPAD_ENABLED
-        if (!app_startup_remote_ui_admitted(generation)) {
+        if (app_startup_remote_storage_stopping()) break;
+        if (!app_startup_remote_ui_admitted(generation) && !app_startup_local_ui_due()) {
             continue;
         }
         if (!keypad_ready) {
@@ -1051,8 +1060,10 @@ void app_startup_wait_for_remote_ui(void)
             keypad_ready = true;
         }
 #endif
+        if (app_startup_remote_storage_stopping()) break;
         if (!app_startup_remote_ui_admitted(generation)) {
-            continue;
+            if (!app_startup_local_ui_due()) continue;
+            ESP_LOGW(TAG, "Opening local UI while PocketBeagle storage is unavailable");
         }
         app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
         app_startup_log_success();

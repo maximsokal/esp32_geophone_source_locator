@@ -42,6 +42,11 @@ typedef struct {
     int idle_forever_calls;
     int full_teardown_calls_after_idle;
 
+    int web_stop_calls;
+    int wifi_stop_calls;
+    bool web_mutation_gate_closed;
+    unsigned web_writes_remaining;
+    unsigned web_writer_checks;
     int topology_stop_calls;
     int ina_stop_calls;
     int sensor_bus_deinit_calls;
@@ -126,12 +131,23 @@ void app_poweroff_idle_forever(void)
 
 esp_err_t pb2_uart_bridge_request_shutdown_via_task(uint32_t timeout_ms, pb2_shutdown_decision_t *out_decision)
 {
-    (void)timeout_ms;
+#if CONFIG_PB2_REMOTE_STORAGE
+    assert(timeout_ms == (g_state.reason == POWER_SHUTDOWN_REASON_BUTTON ? 30000U : 2000U));
+#else
+    assert(timeout_ms == 2000U);
+#endif
     g_state.pb2_request_calls++;
 #if CONFIG_PB2_REMOTE_STORAGE
     assert(g_state.ui_shutdown_calls == 0);
     assert(g_state.display_deinit_calls == 0);
     assert(g_state.runtime_observability_stop_calls == 0);
+    if (g_state.reason == POWER_SHUTDOWN_REASON_BUTTON) {
+        assert(g_state.web_stop_calls == 0 && g_state.wifi_stop_calls == 0);
+        assert(g_state.ina_stop_calls == 0 && g_state.sensor_bus_deinit_calls == 0);
+        assert(g_state.storage_service_shutdown_calls == 0 && g_state.remote_storage_stop_calls == 1);
+        assert(g_state.power_cut_calls == 0);
+        assert(g_state.web_writes_remaining == 0);
+    }
     if (g_state.pb2_request_calls > 1) {
         assert(g_state.shutdown_blocked_screens == 1);
         assert(g_state.power_cut_calls == 0);
@@ -150,8 +166,17 @@ esp_err_t pb2_uart_bridge_request_shutdown_via_task(uint32_t timeout_ms, pb2_shu
 }
 
 void insights_bridge_shutdown(void) {}
-esp_err_t web_server_stop(void) { return ESP_OK; }
-esp_err_t wifi_manager_stop(void) { return ESP_OK; }
+void web_server_close_mutation_gate(void) { g_state.web_mutation_gate_closed = true; }
+bool web_server_mutations_pending(void)
+{
+    assert(g_state.web_mutation_gate_closed);
+    g_state.web_writer_checks++;
+    if (g_state.web_writes_remaining == 0) return false;
+    g_state.web_writes_remaining--;
+    return true;
+}
+esp_err_t web_server_stop(void) { record_teardown_step(&g_state.web_stop_calls); return ESP_OK; }
+esp_err_t wifi_manager_stop(void) { record_teardown_step(&g_state.wifi_stop_calls); return ESP_OK; }
 void keypad_stop_event_monitor(void) {}
 esp_err_t nrf_topology_service_ranging_disable(void) { return ESP_OK; }
 void nrf_topology_service_stop(void) { record_teardown_step(&g_state.topology_stop_calls); }
@@ -167,7 +192,7 @@ void storage_service_shutdown(void) { record_teardown_step(&g_state.storage_serv
 #if CONFIG_PB2_REMOTE_STORAGE
 void app_startup_stop_remote_storage(void)
 {
-    assert(g_state.recorder_stop_calls == 1);
+    assert(g_state.recorder_stop_calls == (g_state.reason == POWER_SHUTDOWN_REASON_LOW_BATTERY ? 1 : 0));
     assert(g_state.storage_service_shutdown_calls == 0);
     record_teardown_step(&g_state.remote_storage_stop_calls);
 }
@@ -195,7 +220,11 @@ void ui_show_shutdown_progress(ui_shutdown_stage_t stage)
             break;
         case UI_SHUTDOWN_WAITING_FOR_PB2:
             assert(g_state.shutdown_service_screens == 1);
-            if (g_state.measurement_shutdown_err == ESP_OK) assert(g_state.storage_manager_shutdown_calls == 1);
+            if (g_state.reason == POWER_SHUTDOWN_REASON_LOW_BATTERY) {
+                if (g_state.measurement_shutdown_err == ESP_OK) assert(g_state.storage_manager_shutdown_calls == 1);
+            } else {
+                assert(g_state.storage_manager_shutdown_calls == 0);
+            }
             g_state.shutdown_waiting_screens++;
             break;
         case UI_SHUTDOWN_PB2_BLOCKED:
@@ -286,6 +315,9 @@ static void test_failed_measurement_shutdown_skips_dependency_teardown(void)
 static void test_normal_shutdown_runs_full_teardown_before_idle(void)
 {
     reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+#if CONFIG_PB2_REMOTE_STORAGE
+    g_state.web_writes_remaining = 2;
+#endif
     g_state.pb2_decision = pb2_bridge_eval_power_cut_safety(true, true, true, true, false);
     run_shutdown_until_idle();
 
@@ -303,6 +335,7 @@ static void test_normal_shutdown_runs_full_teardown_before_idle(void)
     assert(g_state.storage_manager_shutdown_calls == 1);
 #if CONFIG_PB2_REMOTE_STORAGE
     assert(g_state.remote_storage_stop_calls == 1);
+    assert(g_state.web_writer_checks == 3);
     assert(g_state.sd_unmount_calls == 0);
 #else
     assert(g_state.remote_storage_stop_calls == 0);

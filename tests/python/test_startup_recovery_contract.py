@@ -337,6 +337,7 @@ static bool power_control_is_shutdown_requested(void) { return stopping; }
 static bool app_startup_remote_storage_stopping(void) { return stopping; }
 static bool pb2_remote_fs_available(void) { return !unavailable; }
 static unsigned pb2_uart_bridge_rpc_generation(void) { return generation; }
+static uint32_t esp_log_timestamp(void) { return ticks * 10U; }
 static TickType_t xTaskGetTickCount(void) { return ticks; }
 static TaskHandle_t xTaskGetCurrentTaskHandle(void) { return &ticks; }
 static void app_startup_set_remote_waiter(TaskHandle_t *slot, TaskHandle_t task) { *slot = task; }
@@ -345,10 +346,15 @@ static unsigned ulTaskNotifyTake(int clear, TickType_t interval)
     (void)clear;
     if (interval != 0) ++blocking_waits;
     ticks += interval;
-    if (ticks >= 500) exit(99);
+    if (ticks >= 1800) exit(99);
     if (scenario == 4 && timeouts >= 2 && ticks >= 20) stopping = true;
     if (scenario == 8 && ticks >= 450) stopping = true;
     if (scenario == 10 && timeouts == 2 && generation == 1 && ticks >= 20) new_generation();
+    if (scenario == 12 && ticks >= 30 && unavailable) {
+        unavailable = false;
+        new_generation();
+    }
+    if (scenario == 15 && ticks >= 20) stopping = true;
     if ((scenario == 6 || scenario == 9) && unavailable && interval != 0) {
         unavailable = false;
         new_generation();
@@ -397,6 +403,12 @@ int main(int argc, char **argv)
 {
     if (argc != 2) return 90;
     scenario = (unsigned)atoi(argv[1]);
+    if (scenario == 11 || scenario == 12 || scenario == 15) {
+        s_remote_ui_generation = 0;
+        unavailable = true;
+    }
+    if (scenario == 13) ++generation;  /* Published storage belongs to an old peer. */
+    if (scenario == 14) unavailable = true;
     app_startup_wait_for_remote_ui();
     if (s_remote_ui_waiter != NULL) return 91;
     printf("exit %u %u %u\n", keypad_starts, blocking_waits, ticks);
@@ -446,3 +458,25 @@ def test_pb2_ui_waiter_preserves_fatal_unrelated_error(pb2_ui_waiter):
     result = run_command([str(pb2_ui_waiter), "7"])
     assert result.returncode == 86
     assert result.stdout.splitlines() == ["attempt 1 0"]
+
+
+@pytest.mark.parametrize("scenario", [11, 13, 14])
+def test_pb2_ui_opens_without_restored_storage(pb2_ui_waiter, scenario):
+    result = run_command([str(pb2_ui_waiter), str(scenario)])
+    assert result.returncode == 0, result.stdout + result.stderr
+    events = [line.split() for line in result.stdout.splitlines()]
+    attempts = [parts for parts in events if parts[0] == "attempt"]
+    assert len(attempts) == 1
+    assert 0 <= int(attempts[0][2]) <= 1500
+    assert sum(parts[0] == "keypad" for parts in events) == 1
+    assert sum(parts[0] == "interactive_ready" for parts in events) == 1
+
+
+def test_pb2_ui_late_storage_fast_path_and_shutdown(pb2_ui_waiter):
+    available = run_command([str(pb2_ui_waiter), "12"])
+    assert available.returncode == 0, available.stdout + available.stderr
+    assert available.stdout.splitlines()[:3] == ["attempt 2 30", "keypad 2", "interactive_ready 2"]
+
+    shutting_down = run_command([str(pb2_ui_waiter), "15"])
+    assert shutting_down.returncode == 0, shutting_down.stdout + shutting_down.stderr
+    assert shutting_down.stdout.splitlines() == ["exit 0 2 20"]

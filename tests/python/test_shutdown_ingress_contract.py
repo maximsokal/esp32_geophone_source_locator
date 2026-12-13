@@ -153,6 +153,71 @@ def test_other_small_body_readers_remain_fail_on_timeout_or_error():
     )
 
 
+def test_localization_import_checks_shutdown_at_admission_and_before_committing():
+    handler = _between(
+        _read("components/web_server/web_localization_api.c"),
+        "static esp_err_t web_localization_import_handler(",
+        "static bool web_localization_add_numbers(",
+    )
+    admission = handler.index("web_server_shutdown_requested()")
+    parse = handler.index("cJSON_Parse(body)")
+    commit = handler.index("web_server_try_begin_mutation()", parse)
+    assert admission < handler.index("httpd_req_recv(") < parse < commit
+    assert commit < handler.index("localization_run_store_write(") < handler.index("web_server_end_mutation()")
+    assert handler.count('httpd_resp_send_custom_err(request, "409 Conflict"') == 2
+
+
+def test_web_mutation_gate_drains_admitted_and_background_writers(tmp_path):
+    from tools.run_host_tests import compiler_from_args, is_msvc, load_msvc_environment, run_command
+
+    gate = _between(
+        _read("components/web_server/web_server_prepare.c"),
+        "static atomic_bool s_mutation_gate_closed;",
+        "void web_server_defer_status_cache_refresh(void)",
+    )
+    source = tmp_path / "mutation_gate.c"
+    executable = tmp_path / "mutation_gate.exe"
+    source.write_text(r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdatomic.h>
+static bool shutdown_latched, localization_active, localization_admission_closed;
+static bool web_server_shutdown_requested(void) { return shutdown_latched; }
+static bool localization_job_is_busy(void) { return localization_active; }
+static void localization_job_close_admission(void) { localization_admission_closed = true; }
+void web_server_end_mutation(void);
+''' + gate + r'''
+int main(void)
+{
+    assert(!web_server_mutations_pending());
+    assert(web_server_try_begin_mutation());
+    shutdown_latched = true;
+    assert(!web_server_try_begin_mutation());
+    web_server_close_mutation_gate();
+    assert(localization_admission_closed);
+    assert(web_server_mutations_pending());
+    shutdown_latched = false;
+    assert(!web_server_try_begin_mutation());
+    localization_active = true;
+    web_server_end_mutation();
+    assert(web_server_mutations_pending());
+    localization_active = false;
+    assert(!web_server_mutations_pending());
+    return 0;
+}
+''', encoding="utf-8")
+    compiler = compiler_from_args(None)
+    assert compiler, "the test needs a native C compiler"
+    msvc = is_msvc(compiler)
+    flags = (["/nologo", "/std:c11", "/experimental:c11atomics", f"/Fe:{executable}"]
+             if msvc else ["-std=c11", "-o", str(executable)])
+    environment = load_msvc_environment(compiler) if msvc else None
+    build = run_command([*compiler, *flags, str(source)], cwd=tmp_path, environment=environment)
+    assert build.returncode == 0, build.stdout + build.stderr
+    run = run_command([str(executable)])
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
 def test_shutdown_drains_recovery_and_network_before_dependent_services():
     source = _read("main/app_shutdown.c")
     body = source[source.index("void app_shutdown_wait_and_run(void)"):]

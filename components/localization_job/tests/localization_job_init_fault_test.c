@@ -32,6 +32,7 @@ static unsigned s_sem_delete_calls;
 static unsigned s_task_create_calls;
 static unsigned s_fail_sem_create_at;
 static bool s_fail_task_create;
+static unsigned s_submitted_jobs;
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void)
 {
@@ -110,8 +111,10 @@ esp_err_t localization_job_state_submit(
     uint32_t budget_ms,
     uint64_t computed_at_ms)
 {
-    (void)state; (void)object_id; (void)session_id; (void)config;
+    (void)object_id; (void)session_id; (void)config;
     (void)budget_ms; (void)computed_at_ms;
+    ++s_submitted_jobs;
+    state->status.state = LOCALIZATION_JOB_QUEUED;
     return ESP_OK;
 }
 
@@ -216,6 +219,13 @@ static void test_partial_allocation_and_task_create_failures_can_retry(void)
 int main(void)
 {
     test_partial_allocation_and_task_create_failures_can_retry();
+    const localization_calculate_config_t config = {0};
+    assert(!localization_job_is_busy());
+    assert(localization_job_submit("OBJ_0001", "SESSION_0001", &config, 0U, NULL) == ESP_OK);
+    localization_job_close_admission();
+    assert(localization_job_is_busy());
+    assert(localization_job_submit("OBJ_0001", "SESSION_0002", &config, 0U, NULL) == ESP_ERR_INVALID_STATE);
+    assert(s_submitted_jobs == 1U);
     puts("LOCALIZATION_JOB_INIT_FAULT_PASS");
     return 0;
 }

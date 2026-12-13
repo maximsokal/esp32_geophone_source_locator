@@ -19,6 +19,7 @@ static localization_job_state_t s_state;
 static SemaphoreHandle_t s_mutex;
 static SemaphoreHandle_t s_wake;
 static TaskHandle_t s_task;
+static bool s_admission_closed;
 
 /* The worker's own copies (not on its stack). */
 static localization_calculate_config_t s_config;
@@ -187,6 +188,10 @@ esp_err_t localization_job_submit(
         return ESP_ERR_INVALID_STATE;
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_admission_closed) {
+        xSemaphoreGive(s_mutex);
+        return ESP_ERR_INVALID_STATE;
+    }
     const esp_err_t err = localization_job_state_submit(
         &s_state, object_id, session_id, config, budget_ms, (uint64_t)(esp_timer_get_time() / 1000)
     );
@@ -200,6 +205,23 @@ esp_err_t localization_job_submit(
     return err;
 }
 
+
+void localization_job_close_admission(void)
+{
+    if (s_mutex == NULL) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_admission_closed = true;
+    xSemaphoreGive(s_mutex);
+}
+
+bool localization_job_is_busy(void)
+{
+    if (s_mutex == NULL) return false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    const localization_job_state_id_t state = s_state.status.state;
+    xSemaphoreGive(s_mutex);
+    return state == LOCALIZATION_JOB_QUEUED || state == LOCALIZATION_JOB_RUNNING;
+}
 
 void localization_job_get_status(localization_job_status_t *status_out)
 {

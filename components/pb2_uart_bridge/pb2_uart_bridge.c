@@ -601,6 +601,22 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         portEXIT_CRITICAL(&s_diagnostic_mux);
         return;
     }
+    /* A delayed receipt is not evidence of a peer reboot. Match the pending
+     * request before accepting the frame's epoch as the current peer. */
+    if (hdr->msg_type == PB2_MSG_SHUTDOWN_READY || hdr->msg_type == PB2_MSG_SHUTDOWN_SAFE) {
+        if (!s_shutdown_waiting || hdr->boot_epoch != s_shutdown_peer_epoch ||
+            hdr->session_epoch != s_shutdown_session_epoch || !payload ||
+            hdr->payload_len != 4U || pb2_storage_get_u32(payload) != s_shutdown_req_seq) return;
+        if (hdr->msg_type == PB2_MSG_SHUTDOWN_SAFE) {
+            if (s_stats.pb2_shutdown_ready) {
+                s_last_rx_ms = s_now_ms;
+                s_shutdown_waiting = false;
+                ESP_LOGI(TAG, "PB2_SHUTDOWN SAFE, Linux acknowledged read-only storage");
+                pb2_uart_bridge_notify_linux_halted(true);
+            }
+            return;
+        }
+    }
 #endif
 
     s_last_rx_ms = s_now_ms;
@@ -617,7 +633,8 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             } else {
                 s_link_open.state = LINK_OPEN_IDLE;
             }
-            if (s_shutdown_waiting && hdr->boot_epoch != s_shutdown_peer_epoch) {
+            if ((s_shutdown_waiting || s_stats.pb2_shutdown_writer_error) &&
+                hdr->boot_epoch != s_shutdown_peer_epoch) {
                 s_shutdown_waiting = false;
                 s_stats.pb2_shutdown_ready = false;
                 portENTER_CRITICAL(&s_shutdown_mux);
@@ -641,16 +658,6 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 #if CONFIG_PB2_REMOTE_STORAGE
     if (hdr->msg_type == PB2_MSG_FILE_RESPONSE || hdr->msg_type == PB2_MSG_RECORD_RESULT) {
         rpc_on_reply(hdr, payload);
-        return;
-    }
-    if (hdr->msg_type == PB2_MSG_SHUTDOWN_SAFE) {
-        if (s_shutdown_waiting && s_stats.pb2_shutdown_ready && hdr->boot_epoch == s_shutdown_peer_epoch &&
-            hdr->session_epoch == s_shutdown_session_epoch &&
-            payload && hdr->payload_len == 4U && pb2_storage_get_u32(payload) == s_shutdown_req_seq) {
-            s_shutdown_waiting = false;
-            ESP_LOGI(TAG, "PB2_SHUTDOWN SAFE, Linux acknowledged read-only storage");
-            pb2_uart_bridge_notify_linux_halted(true);
-        }
         return;
     }
 #endif
@@ -768,8 +775,6 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
 
         case PB2_MSG_SHUTDOWN_READY: {
 #if CONFIG_PB2_REMOTE_STORAGE
-            if (!s_shutdown_waiting || hdr->boot_epoch != s_shutdown_peer_epoch || !payload ||
-                hdr->payload_len != 4U || pb2_storage_get_u32(payload) != s_shutdown_req_seq) break;
             if (!s_stats.pb2_shutdown_ready) ESP_LOGI(TAG, "PB2_SHUTDOWN READY, awaiting Linux SAFE");
 #else
             s_shutdown_waiting = false;

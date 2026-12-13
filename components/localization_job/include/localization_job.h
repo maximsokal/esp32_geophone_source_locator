@@ -105,6 +105,8 @@ esp_err_t localization_job_submit(
 );
 
 void localization_job_get_status(localization_job_status_t *status_out);
+void localization_job_close_admission(void);
+bool localization_job_is_busy(void);
 
 /* Status as JSON (caller frees with free()). */
 esp_err_t localization_job_status_to_json(const localization_job_status_t *status, char **json_out);

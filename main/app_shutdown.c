@@ -270,6 +270,10 @@ void app_shutdown_wait_and_run(void)
     power_control_wait_for_shutdown_request();
 
     const power_shutdown_reason_t shutdown_reason = power_control_shutdown_reason();
+#if CONFIG_PB2_REMOTE_STORAGE
+    const bool ordinary_pb2_shutdown = shutdown_reason != POWER_SHUTDOWN_REASON_LOW_BATTERY;
+    if (ordinary_pb2_shutdown) web_server_close_mutation_gate();
+#endif
     ESP_LOGW(
         TAG,
         "Safe shutdown started (reason: %s)",
@@ -293,6 +297,10 @@ void app_shutdown_wait_and_run(void)
 
     /* Free CPU1 before draining HTTP; keep the final samples for the recorder. */
     seismic_acquisition_prepare_shutdown();
+
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (ordinary_pb2_shutdown) app_startup_stop_remote_storage();
+#endif
 
     /*
      * Recovery completion can invalidate/refresh the Web object cache. Drain
@@ -338,6 +346,17 @@ void app_shutdown_wait_and_run(void)
     ui_show_shutdown_progress(UI_SHUTDOWN_STOPPING_SERVICES);
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    /* The shutdown latch and UI gate already refuse new commands. Preserve
+     * diagnostics and the bridge while an ordinary shutdown waits for SAFE. */
+    if (ordinary_pb2_shutdown) {
+        while (web_server_mutations_pending()) {
+            vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
+        }
+        app_shutdown_wait_for_pb2(shutdown_reason);
+    }
+#endif
+
     /*
      * Stop command ingress while measurement, recorder, object and storage
      * dependencies are still alive. web_server_stop() is the synchronous HTTP
@@ -369,7 +388,9 @@ void app_shutdown_wait_and_run(void)
         );
         runtime_observability_log_snapshot("measurement-shutdown-failed");
 #if CONFIG_PB2_REMOTE_STORAGE
-        app_shutdown_wait_for_pb2(shutdown_reason);
+        if (!ordinary_pb2_shutdown) {
+            app_shutdown_wait_for_pb2(shutdown_reason);
+        }
 #endif
         app_shutdown_execute_power_off(shutdown_reason);
     }
@@ -437,7 +458,7 @@ void app_shutdown_wait_and_run(void)
 #endif
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    app_startup_stop_remote_storage();
+    if (!ordinary_pb2_shutdown) app_startup_stop_remote_storage();
 #endif
     storage_service_shutdown();
 
@@ -452,7 +473,9 @@ void app_shutdown_wait_and_run(void)
     app_shutdown_stop_storage();
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    app_shutdown_wait_for_pb2(shutdown_reason);
+    if (!ordinary_pb2_shutdown) {
+        app_shutdown_wait_for_pb2(shutdown_reason);
+    }
 #if APP_DISPLAY_ENABLED
     ui_shutdown();
 #endif

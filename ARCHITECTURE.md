@@ -48,12 +48,12 @@ app_main
         -> Wi-Fi manager start
   -> main_barometer_worker_start (pb2-split)
   -> nrf_topology_service_start (after successful app_startup_run)
-  -> wait for restored PocketBeagle storage, then start interactive UI (PB2)
+  -> start interactive UI on restored PocketBeagle storage or the local UI deadline (PB2)
   -> wait for shutdown request
   -> app_shutdown_run
 ```
 
-Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI waits for the current restored storage generation on that profile.
+Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI opens as soon as the current storage generation is restored, or after 15 seconds from the start of application initialization when storage remains unavailable. The storage worker continues in the background and publishes the restored state when the link recovers.
 
 On `pb2-split`, INA3221 continuously monitors I2C1 independently of topology discovery, quiet leases and recovery on I2C0. The BMP280 uses the same local bus from an independent worker, with forced conversions requested by sensor check, calibration and placement. The worker releases I2C1 during conversion. Confirmed geometry retains its accepted heights after the BMP280 returns to sleep. On legacy wiring these sensors share I2C0 with the TCA9548A and nRF54L15 nodes. See `docs/i2c-boot-race-conditions.md` for the original shared-bus investigation.
 
@@ -797,6 +797,8 @@ The Measurements screen consumes `seismic_acquisition_snapshot_t`. It never touc
 ## Storage ownership and shutdown
 
 Storage calls are serialized through `storage_manager` / `storage_service`. SD lifecycle state belongs to `sd_card`.
+
+During a normal PB2 shutdown, the ESP32 closes command ingress and drains accepted work before requesting `SAFE`. Network status, TFT shutdown status, USB and both sensor buses remain available while it waits. A matching `READY` and `SAFE` for the current shutdown request allow teardown and power-off. A missing link keeps power on. The critical-battery path retains the separate two-second emergency override.
 
 Safe shutdown order:
 

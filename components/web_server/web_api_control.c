@@ -1113,13 +1113,23 @@ static esp_err_t web_api_control_handler(httpd_req_t *request)
     );
 }
 
+static esp_err_t web_api_control_tracked_handler(httpd_req_t *request)
+{
+    if (!web_server_try_begin_mutation()) {
+        return web_control_send_result(request, "SHUTDOWN", ESP_ERR_INVALID_STATE, NULL);
+    }
+    const esp_err_t result = web_api_control_handler(request);
+    web_server_end_mutation();
+    return result;
+}
+
 esp_err_t web_api_control_register(httpd_handle_t server)
 {
     if (server == NULL) return ESP_ERR_INVALID_ARG;
     const httpd_uri_t uri = {
         .uri = "/api/control",
         .method = HTTP_POST,
-        .handler = web_api_control_handler,
+        .handler = web_api_control_tracked_handler,
         .user_ctx = NULL,
     };
     return web_server_register_uri_handler(server, &uri);
