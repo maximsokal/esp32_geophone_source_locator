@@ -771,7 +771,8 @@ static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 {
 #if APP_DISPLAY_ENABLED
     esp_err_t display_result = ui_init();
-    if (display_result == ESP_ERR_TIMEOUT) {
+    while (display_result == ESP_ERR_TIMEOUT) {
+        if (power_control_is_shutdown_requested()) return;
         vTaskDelay(1U);
         display_result = ui_init();
     }

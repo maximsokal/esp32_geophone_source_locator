@@ -55,6 +55,7 @@ typedef int pb2_uart_bridge_stats_t;
 static const char *TAG = "APP";
 static void *s_pb2_location_queue, *s_pb2_geometry_queue, *s_pb2_stats_queue;
 static unsigned ticks, generation = 1, displays, keypads, interactive, local_ready;
+static unsigned display_attempts, display_timeouts;
 static unsigned local_time, ui_time;
 static unsigned fs_generation, s_remote_generation;
 static bool late, peer, fs_ready, s_ready, in_worker, exposed_before_restore;
@@ -148,7 +149,16 @@ static void app_startup_log_elapsed(const char *s, uint32_t start)
     if (!strcmp(s, "interactive_ready")) { ++interactive; ui_time = ticks - start; }
 }
 static void ui_boot_set_stage(const char *s) { (void)s; }
-static esp_err_t ui_init(void) { ++displays; return ESP_OK; }
+static esp_err_t ui_init(void)
+{
+    ++display_attempts;
+    if (display_timeouts > 0) {
+        --display_timeouts;
+        return ESP_ERR_TIMEOUT;
+    }
+    ++displays;
+    return ESP_OK;
+}
 static void ui_handle_keypad_event(int key, void *c) { (void)key; (void)c; }
 static esp_err_t keypad_start_event_monitor(void (*f)(int, void *), void *c)
 { (void)f; (void)c; ++keypads; return ESP_OK; }
@@ -166,9 +176,12 @@ static void run_remote_worker(void)
 int main(int argc, char **argv)
 {
     late = argc == 2 && !strcmp(argv[1], "late");
+    const bool lvgl_busy = argc == 2 && !strcmp(argv[1], "lvgl-busy");
+    if (lvgl_busy) display_timeouts = 2;
     app_main();
     printf("local_services_ready=%u interactive_ready=%u delta=%u\n", local_time, ui_time, ui_time - local_time);
     if (local_ready != 1 || interactive != 1 || displays != 1 || keypads != 1 || !remote_worker) return 1;
+    if (lvgl_busy) return display_attempts == 3 && ui_time - local_time == 2 ? 0 : 6;
     if (!late) return ui_time == local_time ? 0 : 2;
     if (storage_manager_is_ready()) return 3;
     /* Receive HELLO/INFO only after local Home and keypad have started. */

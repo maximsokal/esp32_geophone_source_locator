@@ -98,6 +98,9 @@ esp_err_t pb2_uart_bridge_send_shutdown_request(void);
 void pb2_uart_bridge_notify_linux_halted(bool halted);
 void pb2_uart_bridge_set_shutdown_active(bool active);
 
+/* Remote storage only. begin_off asserts GPIO without waiting or calling back into the bridge. */
+esp_err_t pb2_uart_bridge_commit_shutdown(esp_err_t (*begin_off)(void));
+
 esp_err_t pb2_uart_bridge_request_shutdown_via_task(
     uint32_t timeout_ms,
     pb2_shutdown_decision_t *out_decision

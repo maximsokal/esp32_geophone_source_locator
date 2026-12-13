@@ -79,3 +79,7 @@ bool power_control_is_shutdown_requested(void);
 
 
 void power_control_shutdown(void);
+
+/* The guard must perform begin_off() within its authorization lock. */
+typedef esp_err_t (*power_shutdown_guard_t)(esp_err_t (*begin_off)(void));
+esp_err_t power_control_shutdown_guarded(power_shutdown_guard_t guard);

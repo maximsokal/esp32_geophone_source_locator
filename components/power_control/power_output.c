@@ -1,5 +1,7 @@
 #include "power_output.h"
 
+#include <stddef.h>
+
 #include "board_config.h"
 
 #include "driver/gpio.h"
@@ -78,20 +80,21 @@ esp_err_t power_output_init(void)
 }
 
 
-void power_output_pulse_off(void)
+static esp_err_t power_output_assert_off(void)
 {
-    esp_err_t err = gpio_set_level(
-        BOARD_POWER_OFF_GPIO,
-        1
-    );
+    return gpio_set_level(BOARD_POWER_OFF_GPIO, 1);
+}
+
+
+esp_err_t power_output_pulse_off_guarded(power_shutdown_guard_t guard)
+{
+    esp_err_t err = guard != NULL ? guard(power_output_assert_off) : power_output_assert_off();
 
     if (err != ESP_OK) {
-        ESP_LOGE(
-            TAG,
-            "Failed to set OFF GPIO HIGH: %s",
-            esp_err_to_name(err)
-        );
-        return;
+        if (err != ESP_ERR_INVALID_STATE) {
+            ESP_LOGE(TAG, "Failed to set OFF GPIO HIGH: %s", esp_err_to_name(err));
+        }
+        return err;
     }
 
     vTaskDelay(
@@ -125,4 +128,12 @@ void power_output_pulse_off(void)
             esp_err_to_name(err)
         );
     }
+    /* The rising edge already committed power-off even if GPIO LOW failed. */
+    return ESP_OK;
+}
+
+
+void power_output_pulse_off(void)
+{
+    (void)power_output_pulse_off_guarded(NULL);
 }

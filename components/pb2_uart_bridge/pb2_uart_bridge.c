@@ -586,12 +586,12 @@ static bool retire_shutdown_request(void)
     if (!s_shutdown_waiting && !atomic_load(&s_shutdown_failure) && !atomic_load(&s_shutdown_safe_receipt)) {
         return false;
     }
+    portENTER_CRITICAL(&s_shutdown_mux);
     s_shutdown_waiting = false;
     s_stats.pb2_shutdown_ready = false;
     s_stats.pb2_linux_halted = false;
     atomic_store(&s_shutdown_failure, false);
     atomic_store(&s_shutdown_safe_receipt, false);
-    portENTER_CRITICAL(&s_shutdown_mux);
     s_shutdown_req_pending = true;
     portEXIT_CRITICAL(&s_shutdown_mux);
     return true;
@@ -622,8 +622,8 @@ static void on_link_open(const pb2_frame_header_t *hdr)
     s_link_open.session_epoch = s_session_epoch;
     s_link_open.state = LINK_OPEN_SEND_HELLO;
     if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
-        s_stats.peer_connected = false;
         (void)retire_shutdown_request();
+        s_stats.peer_connected = false;
     }
     s_stats.reconnect_pending_hello = true;
 }
@@ -690,6 +690,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     if (hdr->boot_epoch != 0U) {
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
 #if CONFIG_PB2_REMOTE_STORAGE
+            if (hdr->boot_epoch != s_shutdown_peer_epoch) (void)retire_shutdown_request();
             s_file_replay_epoch = 0U;
             s_file_receipt_epoch = 0U;
             const uint32_t previous_generation = atomic_load(&s_rpc_generation);
@@ -700,7 +701,6 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             } else {
                 s_link_open.state = LINK_OPEN_IDLE;
             }
-            if (hdr->boot_epoch != s_shutdown_peer_epoch) (void)retire_shutdown_request();
 #endif
             /* Peer rebooted: invalidate stale localization and request HELLO + geometry re-sync */
             s_has_latest_loc = false;
@@ -1286,6 +1286,23 @@ void pb2_uart_bridge_set_shutdown_active(bool active)
 #endif
 }
 
+esp_err_t pb2_uart_bridge_commit_shutdown(esp_err_t (*begin_off)(void))
+{
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (begin_off == NULL) return ESP_ERR_INVALID_ARG;
+    portENTER_CRITICAL(&s_shutdown_mux);
+    esp_err_t result = ESP_ERR_INVALID_STATE;
+    if (shutdown_session_is_current() && atomic_load(&s_shutdown_safe_receipt)) {
+        result = begin_off();
+    }
+    portEXIT_CRITICAL(&s_shutdown_mux);
+    return result;
+#else
+    (void)begin_off;
+    return ESP_ERR_INVALID_STATE;
+#endif
+}
+
 bool pb2_uart_bridge_service_pending_shutdown_request(void) {
 #if CONFIG_PB2_REMOTE_STORAGE
     if (!shutdown_session_is_current() && retire_shutdown_request()) {
@@ -1559,6 +1576,10 @@ void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {
 esp_err_t pb2_uart_bridge_init(void) { return ESP_OK; }
 void pb2_uart_bridge_deinit(void) {}
 void pb2_uart_bridge_set_shutdown_active(bool active) { (void)active; }
+esp_err_t pb2_uart_bridge_commit_shutdown(esp_err_t (*begin_off)(void)) {
+    (void)begin_off;
+    return ESP_ERR_INVALID_STATE;
+}
 esp_err_t pb2_uart_bridge_poll_once(void) { return ESP_OK; }
 void pb2_uart_bridge_tick(uint64_t now_ms) { (void)now_ms; }
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats) {

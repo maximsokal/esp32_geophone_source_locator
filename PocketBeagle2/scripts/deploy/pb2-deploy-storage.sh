@@ -140,6 +140,17 @@ preflight() {
     idle_worker || fail "A pb2_node instance is still running or starting"
 }
 
+require_standalone_usb() {
+    [[ ! -c $esp_tty ]] || fail "ESP32 data link is present; shut down the assembled instrument normally" || return
+    local usb_status=0
+    esp_usb_enumerated || usb_status=$?
+    case "$usb_status" in
+        1) return 0 ;;
+        0) fail "ESP32 data link is present (USB enumerated); shut down the assembled instrument normally" ;;
+        *) fail "Cannot determine ESP32 USB presence; automatic reboot blocked" ;;
+    esac
+}
+
 reboot_standalone() {
     local requested_boot=$1 boot paths
     board_check
@@ -151,12 +162,12 @@ reboot_standalone() {
     dropin_contents | cmp -s - "$dropin" || fail "Maintenance guard is missing"
     paths=$(systemctl show -p DropInPaths --value "$unit")
     [[ " $paths " = *" $dropin " ]] || fail "systemd did not load maintenance condition"
-    [[ ! -c $esp_tty ]] || fail "ESP32 data link is present; shut down the assembled instrument normally"
+    require_standalone_usb || return
     stage_transfer "$2"
     (cd "$staged" && sha256sum --strict -c SHA256SUMS)
     check_recordings
-    [[ ! -c $esp_tty ]] || fail "ESP32 data link became available before reboot"
     sync -f "$staged"
+    require_standalone_usb || return
     echo "MAINTENANCE_REBOOT: requesting an orderly Debian reboot."
     systemctl --no-block reboot
 }

@@ -220,13 +220,17 @@ static bool app_shutdown_pb2_confirmed(uint32_t wait_ms)
            decision.allow_power_cut;
 }
 
-static bool app_shutdown_wait_for_ordinary_pb2(void)
+typedef enum {
+    APP_SHUTDOWN_CRITICAL_BATTERY,
+    APP_SHUTDOWN_PB2_SAFE,
+    APP_SHUTDOWN_EXPLICIT_OVERRIDE,
+} app_shutdown_permission_t;
+
+static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
 {
     bool submitted = false;
-    app_startup_stop_remote_storage();
-    object_recovery_request_stop_background();
     for (;;) {
-        if (app_shutdown_battery_critical()) return false;
+        if (app_shutdown_battery_critical()) return APP_SHUTDOWN_CRITICAL_BATTERY;
         const TickType_t drain_started = xTaskGetTickCount();
 #if APP_DISPLAY_ENABLED
         ui_show_shutdown_progress(UI_SHUTDOWN_SAVING);
@@ -234,7 +238,7 @@ static bool app_shutdown_wait_for_ordinary_pb2(void)
         if (app_shutdown_drain_writes_pending(NULL)) app_shutdown_drain_request_stop(NULL);
         while (app_shutdown_writes_pending() &&
                (TickType_t)(xTaskGetTickCount() - drain_started) < pdMS_TO_TICKS(APP_STOP_TIMEOUT_RECORDING_MS)) {
-            if (app_shutdown_battery_critical()) return false;
+            if (app_shutdown_battery_critical()) return APP_SHUTDOWN_CRITICAL_BATTERY;
             vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
         }
 
@@ -245,7 +249,7 @@ static bool app_shutdown_wait_for_ordinary_pb2(void)
             pb2_uart_bridge_get_stats(&stats);
             if (!stats.peer_connected) {
                 ESP_LOGW(TAG, "Bench shutdown without PocketBeagle");
-                return true;
+                return APP_SHUTDOWN_EXPLICIT_OVERRIDE;
             }
 #endif
 #if APP_DISPLAY_ENABLED
@@ -255,9 +259,9 @@ static bool app_shutdown_wait_for_ordinary_pb2(void)
             submitted = true;
             const TickType_t started = xTaskGetTickCount();
             while ((TickType_t)(xTaskGetTickCount() - started) < pdMS_TO_TICKS(APP_SHUTDOWN_PB2_WAIT_MS)) {
-                if (app_shutdown_battery_critical()) return false;
+                if (app_shutdown_battery_critical()) return APP_SHUTDOWN_CRITICAL_BATTERY;
                 const TickType_t before = xTaskGetTickCount();
-                if (app_shutdown_pb2_confirmed(APP_SHUTDOWN_DRAIN_POLL_MS)) return true;
+                if (app_shutdown_pb2_confirmed(APP_SHUTDOWN_DRAIN_POLL_MS)) return APP_SHUTDOWN_PB2_SAFE;
                 if (xTaskGetTickCount() == before) vTaskDelay(1U);
                 pb2_uart_bridge_stats_t stats = {0};
                 pb2_uart_bridge_get_stats(&stats);
@@ -276,8 +280,10 @@ static bool app_shutdown_wait_for_ordinary_pb2(void)
         ui_show_shutdown_progress(blocked);
 #endif
         for (;;) {
-            if (app_shutdown_battery_critical()) return false;
-            if (submitted && !app_shutdown_writes_pending() && app_shutdown_pb2_confirmed(0U)) return true;
+            if (app_shutdown_battery_critical()) return APP_SHUTDOWN_CRITICAL_BATTERY;
+            if (submitted && !app_shutdown_writes_pending() && app_shutdown_pb2_confirmed(0U)) {
+                return APP_SHUTDOWN_PB2_SAFE;
+            }
             const power_shutdown_action_t action = power_control_take_shutdown_action();
             if (action == POWER_SHUTDOWN_ACTION_RETRY) break;
             if (emergency_armed && (TickType_t)(xTaskGetTickCount() - emergency_started) >=
@@ -297,7 +303,7 @@ static bool app_shutdown_wait_for_ordinary_pb2(void)
             } else if (action == POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY && emergency_armed &&
                        !app_shutdown_writes_pending()) {
                 ESP_LOGW(TAG, "Emergency shutdown physically confirmed");
-                return true;
+                return APP_SHUTDOWN_EXPLICIT_OVERRIDE;
             }
             vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
         }
@@ -382,12 +388,25 @@ void app_shutdown_wait_and_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     if (ordinary_pb2_shutdown) {
-        if (!app_shutdown_wait_for_ordinary_pb2()) {
-            app_shutdown_wait_for_critical_pb2();
+        app_startup_stop_remote_storage();
+        object_recovery_request_stop_background();
+        for (;;) {
+            const app_shutdown_permission_t permission = app_shutdown_wait_for_ordinary_pb2();
+            power_control_set_shutdown_input(false, false);
+            if (permission == APP_SHUTDOWN_CRITICAL_BATTERY || app_shutdown_battery_critical()) {
+                app_shutdown_wait_for_critical_pb2();
+            } else if (permission == APP_SHUTDOWN_PB2_SAFE) {
+                ESP_LOGI(TAG, "Rechecking PB2 SAFE before OFF pulse");
+                if (power_control_shutdown_guarded(pb2_uart_bridge_commit_shutdown) != ESP_OK) {
+                    vTaskDelay(1U);
+                    continue;
+                }
+                app_poweroff_idle_forever();
+                return;
+            }
+            app_shutdown_execute_power_off(power_control_shutdown_reason());
+            return;
         }
-        power_control_set_shutdown_input(false, false);
-        app_shutdown_execute_power_off(power_control_shutdown_reason());
-        return;
     }
 #endif
 

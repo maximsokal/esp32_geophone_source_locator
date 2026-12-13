@@ -637,6 +637,54 @@ exec /bin/cat "$@"
     assert (remoteproc / "state").read_text().strip() == "start"
 
 
+@pytest.mark.parametrize("usb_state", ["enumerated", "enumerated-during-sync", "unknown", "absent"])
+def test_standalone_reboot_requires_usb_absence(tmp_path, usb_state):
+    if os.name != "posix":
+        pytest.skip("shell test requires Linux")
+    script = r"""
+source "$1"
+state_dir=$2
+marker=$state_dir/maintenance
+boot_file=$state_dir/boot
+dropin=$state_dir/dropin
+staged=$state_dir/payload
+esp_tty=$state_dir/missing-tty
+esp_usb_devices=$state_dir/usb-devices
+usb_state=$3
+printf 'test-boot\n' > "$boot_file"
+cp "$boot_file" "$marker"
+dropin_contents > "$dropin"
+mkdir "$staged"
+touch "$staged/SHA256SUMS"
+if [[ $usb_state != unknown ]]; then mkdir "$esp_usb_devices"; fi
+enumerate_esp() {
+    mkdir "$esp_usb_devices/1-1"
+    printf '303a\n' > "$esp_usb_devices/1-1/idVendor"
+    printf '1001\n' > "$esp_usb_devices/1-1/idProduct"
+}
+if [[ $usb_state = enumerated ]]; then enumerate_esp; fi
+board_check() { :; }
+read_config() { :; }
+storage_check() { :; }
+stage_transfer() { :; }
+sha256sum() { :; }
+check_recordings() { :; }
+sync() { if [[ $usb_state = enumerated-during-sync ]]; then enumerate_esp; fi; }
+systemctl() {
+    case "$1" in
+        show) echo "$dropin" ;;
+        --no-block) [[ $2 = reboot ]]; touch "$state_dir/reboot-called" ;;
+    esac
+}
+reboot_standalone test-boot "$staged"
+"""
+    run = subprocess.run(["bash", "-ec", script, "fixture", str(DEPLOY), str(tmp_path), usb_state],
+                         capture_output=True, text=True)
+    reboot = usb_state == "absent"
+    assert (tmp_path / "reboot-called").exists() == reboot, run.stdout + run.stderr
+    assert (run.returncode == 0) == reboot, run.stdout + run.stderr
+
+
 @pytest.mark.parametrize("proof,expected", [
     ("absent", 12), ("enumerated-no-tty", 13), ("no-sysfs", 13), ("historical", 13),
     ("wrong-nonce", 13), ("changed-tty", 13), ("fresh", 0),

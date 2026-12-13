@@ -71,6 +71,7 @@ typedef struct {
     bool confirm_emergency;
     bool critical_while_blocked;
     bool critical_during_safe_wait;
+    bool peer_reboots_before_power_cut;
     unsigned critical_wait_calls;
     bool hold_local_writes;
     bool bridge_shutdown_active;
@@ -117,7 +118,13 @@ TickType_t xTaskGetTickCount(void) { return pdMS_TO_TICKS(g_state.clock_ticks); 
 void vTaskDelay(TickType_t ticks) { g_state.clock_ticks += ticks * portTICK_PERIOD_MS; }
 
 void power_control_set_shutdown_input(bool enabled, bool emergency_armed)
-{ (void)enabled; (void)emergency_armed; }
+{
+    (void)emergency_armed;
+    if (!enabled && g_state.peer_reboots_before_power_cut) {
+        g_state.peer_reboots_before_power_cut = false;
+        g_state.pb2_decision.allow_power_cut = false;
+    }
+}
 power_shutdown_action_t power_control_take_shutdown_action(void)
 {
     g_state.shutdown_inputs++;
@@ -141,6 +148,24 @@ const char *power_control_shutdown_reason_name(power_shutdown_reason_t reason)
     }
 }
 void power_control_shutdown(void) { g_state.power_cut_calls++; }
+
+#if CONFIG_PB2_REMOTE_STORAGE
+static esp_err_t assert_power_off(void)
+{
+    g_state.power_cut_calls++;
+    return ESP_OK;
+}
+
+esp_err_t power_control_shutdown_guarded(power_shutdown_guard_t guard)
+{
+    return guard(assert_power_off);
+}
+
+esp_err_t pb2_uart_bridge_commit_shutdown(esp_err_t (*begin_off)(void))
+{
+    return g_state.pb2_decision.allow_power_cut ? begin_off() : ESP_ERR_INVALID_STATE;
+}
+#endif
 
 void app_poweroff_idle_forever(void)
 {
@@ -173,6 +198,7 @@ esp_err_t pb2_uart_bridge_request_shutdown_via_task(uint32_t timeout_ms, pb2_shu
     if (timeout_ms != 0U) g_state.pb2_request_calls++;
     if (g_state.confirm_pb2_on_second_wait && g_state.shutdown_waiting_screens > 1) {
         *out_decision = pb2_bridge_eval_power_cut_safety(true, true, true, true, false);
+        g_state.pb2_decision = *out_decision;
         return ESP_OK;
     }
     if (timeout_ms == 2000U) ++g_state.critical_wait_calls;
@@ -483,6 +509,16 @@ static void test_emergency_requires_two_actions(void)
     assert(g_state.shutdown_inputs == 2U && g_state.power_cut_calls == 1);
 }
 
+static void test_peer_reboot_after_safe_keeps_power_on(void)
+{
+    reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+    g_state.peer_reboots_before_power_cut = true;
+    run_shutdown_until_idle();
+    assert(!g_state.peer_reboots_before_power_cut);
+    assert(g_state.power_cut_calls == 0 && g_state.shutdown_blocked_screens == 1);
+    assert(g_state.ina_stop_calls == 0 && g_state.idle_forever_calls == 0);
+}
+
 static void test_critical_preempts_an_active_safe_wait(void)
 {
     reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
@@ -510,6 +546,7 @@ int main(void)
 #if CONFIG_PB2_REMOTE_STORAGE
     test_drain_timeout_keeps_diagnostics();
     test_emergency_requires_two_actions();
+    test_peer_reboot_after_safe_keeps_power_on();
     test_critical_preempts_the_diagnostic_state();
     test_critical_preempts_an_active_safe_wait();
 #endif

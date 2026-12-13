@@ -178,3 +178,14 @@ void power_control_shutdown(void)
         "ESP32 still powered - probably USB power is connected"
     );
 }
+
+
+esp_err_t power_control_shutdown_guarded(power_shutdown_guard_t guard)
+{
+    if (guard == NULL) return ESP_ERR_INVALID_ARG;
+    const esp_err_t result = power_output_pulse_off_guarded(guard);
+    if (result != ESP_OK) return result;
+    power_button_adapter_stop();
+    ESP_LOGW(TAG, "ESP32 still powered - probably USB power is connected");
+    return ESP_OK;
+}

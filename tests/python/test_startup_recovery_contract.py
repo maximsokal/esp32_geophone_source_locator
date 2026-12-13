@@ -313,11 +313,14 @@ def pb2_app_main_startup(tmp_path_factory):
     return executable
 
 
-@pytest.mark.parametrize("scenario", ["absent", "late"])
+@pytest.mark.parametrize("scenario", ["absent", "late", "lvgl-busy"])
 def test_pb2_app_main_local_ui_and_generation(pb2_app_main_startup, scenario):
     result = run_command([str(pb2_app_main_startup), scenario])
     print(result.stdout, end="")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "local_services_ready=1800 interactive_ready=1800 delta=0" in result.stdout
+    if scenario == "lvgl-busy":
+        assert "local_services_ready=1800 interactive_ready=1802 delta=2" in result.stdout
+    else:
+        assert "local_services_ready=1800 interactive_ready=1800 delta=0" in result.stdout
     if scenario == "late":
         assert "premature_write_admission=0 storage_ready=1" in result.stdout

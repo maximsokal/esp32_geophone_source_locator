@@ -227,6 +227,11 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
     CHECK(decision.allow_power_cut);
+    static unsigned off_edges = 0;
+    const auto assert_off = []() -> esp_err_t {
+        ++off_edges;
+        return ESP_OK;
+    };
 
     // Enqueue a new PB2 boot's announcement before it can finish its handshake.
     ++peer_boot;
@@ -234,6 +239,8 @@ void check_shutdown_after_late_usb(const fs::path& device)
     send(PB2_MSG_STORAGE_STATUS, 0U, open, sizeof(PB2_STORAGE_LINK_OPEN) - 1U,
          PB2_STORAGE_DIAGNOSTICS_V1);
     pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_commit_shutdown(assert_off) == ESP_ERR_INVALID_STATE);
+    CHECK(off_edges == 0);
     CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
     CHECK(!pb2_uart_bridge_service_pending_shutdown_request());
@@ -244,6 +251,15 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
+    ++peer_boot;
+    const auto new_boot_request = next_request();
+    CHECK(new_boot_request.sequence != current.sequence);
+    pb2_storage_put_u32(receipt, new_boot_request.sequence);
+    send(PB2_MSG_SHUTDOWN_READY, new_boot_request.session_epoch, receipt, sizeof(receipt));
+    send(PB2_MSG_SHUTDOWN_SAFE, new_boot_request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_commit_shutdown(assert_off) == ESP_OK);
+    CHECK(off_edges == 1);
     peer.close_device();
     unplug(device);
     pb2_uart_bridge_deinit();
