@@ -1350,6 +1350,29 @@ static esp_err_t sensor_bus_init_locked(sensor_bus_state_t *state)
              (unsigned)SENSOR_BUS_LINES_PROBE_TIMEOUT_MS);
 #endif
 
+#if CONFIG_APP_SPLIT_SENSOR_I2C && defined(ESP_PLATFORM)
+    if (state == &s_local) {
+        static const uint8_t k_local_addrs[6] = { 0x40U, 0x41U, 0x42U, 0x43U, 0x76U, 0x77U };
+        const char *status[6];
+        for (size_t i = 0U; i < 6U; ++i) {
+            const esp_err_t probe_err = sensor_bus_lines_probe(state->bus, k_local_addrs[i]);
+            if (probe_err == ESP_OK) {
+                status[i] = "ACK";
+            } else if (probe_err == ESP_ERR_NOT_FOUND) {
+                status[i] = "NACK";
+            } else {
+                status[i] = esp_err_to_name(probe_err);
+                (void)sensor_bus_lines_controller_reset(state->bus);
+            }
+        }
+        ESP_LOGI(state->tag,
+                 "I2C1_SCAN sda=%d scl=%d 0x40=%s 0x41=%s 0x42=%s 0x43=%s 0x76=%s 0x77=%s",
+                 (int)state->sda_pin,
+                 (int)state->scl_pin,
+                 status[0], status[1], status[2], status[3], status[4], status[5]);
+    }
+#endif
+
     if (!state->owns_ina) return ESP_OK;
 
     const esp_err_t device_err = sensor_bus_device_create_locked(

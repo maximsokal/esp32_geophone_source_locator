@@ -21,6 +21,7 @@ idf_component_register(
         esp_hw_support
         esp_timer
         freertos
+        hw_inventory
         i2c_bus
         log
         main_barometer

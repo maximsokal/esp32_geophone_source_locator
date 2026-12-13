@@ -138,16 +138,24 @@ void nrf_topology_main_barometer_init(nrf_topology_main_barometer_t *state)
     main_barometer_init(&state->barometer);
 }
 
-void nrf_topology_main_barometer_step(
+static esp_err_t nrf_topology_main_barometer_step_result(
     nrf_topology_main_barometer_t *state,
     uint64_t now_ms)
 {
     if (state == NULL) {
-        return;
+        return ESP_ERR_INVALID_ARG;
     }
     const esp_err_t err = main_barometer_poll(&state->barometer, now_ms);
     log_error(state, err, (uint32_t)now_ms);
     publish(state, (uint32_t)now_ms, err);
+    return err;
+}
+
+void nrf_topology_main_barometer_step(
+    nrf_topology_main_barometer_t *state,
+    uint64_t now_ms)
+{
+    (void)nrf_topology_main_barometer_step_result(state, now_ms);
 }
 
 uint32_t nrf_topology_main_barometer_wait_ms(
@@ -174,18 +182,75 @@ void nrf_topology_main_barometer_close(nrf_topology_main_barometer_t *state)
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hw_inventory.h"
 
 static nrf_topology_main_barometer_t s_worker_barometer;
 static SemaphoreHandle_t s_worker_finished;
 static atomic_bool s_worker_stop;
 
+static void main_barometer_report_inventory(
+    const nrf_topology_main_barometer_t *state,
+    esp_err_t poll_err,
+    hw_module_state_t *last_state,
+    bool *logged_online)
+{
+    main_barometer_reading_t reading = {0};
+    main_barometer_get_reading(&state->barometer, &reading);
+
+    if (reading.bmp280_present && reading.bmp280_valid) {
+        if (!*logged_online) {
+            ESP_LOGI(TAG, "MAIN_BARO online: addr=0x%02X pressure=%luPa temp=%ldmC",
+                     (unsigned)reading.bmp280_address,
+                     (unsigned long)reading.pressure_pa,
+                     (long)reading.temperature_mc);
+            hw_inventory_report(HW_MODULE_BAROMETER, HW_STATE_PRESENT, "bmp280 sample ok");
+            *logged_online = true;
+            *last_state = HW_STATE_PRESENT;
+        } else if (*last_state != HW_STATE_PRESENT) {
+            hw_inventory_report(HW_MODULE_BAROMETER, HW_STATE_PRESENT, "bmp280 sample ok");
+            *last_state = HW_STATE_PRESENT;
+        }
+        return;
+    }
+
+    if (reading.bmp280_present) {
+        if (*last_state != HW_STATE_PRESENT) {
+            hw_inventory_report(HW_MODULE_BAROMETER, HW_STATE_PRESENT, "bmp280 detected");
+            *last_state = HW_STATE_PRESENT;
+        }
+        return;
+    }
+
+    if (poll_err == ESP_OK || poll_err == ESP_ERR_NOT_FINISHED ||
+        poll_err == SENSOR_BUS_ERR_MUTEX_BUSY || poll_err == SENSOR_BUS_ERR_OWNER_HOLD_BUDGET) {
+        return;
+    }
+
+    const hw_module_state_t next_state =
+        poll_err == ESP_ERR_NOT_FOUND ? HW_STATE_ABSENT : HW_STATE_FAULT;
+    if (*last_state != next_state) {
+        hw_inventory_report(
+            HW_MODULE_BAROMETER,
+            next_state,
+            poll_err == ESP_ERR_NOT_FOUND ? "no response on I2C1" : error_name(poll_err));
+        *last_state = next_state;
+    }
+}
+
 static void main_barometer_worker(void *argument)
 {
     (void)argument;
+    hw_module_state_t last_inventory_state = HW_STATE_UNKNOWN;
+    bool logged_online = false;
     nrf_topology_main_barometer_init(&s_worker_barometer);
+    /* Run one startup sample on I2C1 so BMP280 presence is resolved at boot. */
+    main_barometer_request_polling();
     while (!atomic_load(&s_worker_stop)) {
         const uint64_t now_ms = (uint64_t)esp_timer_get_time() / 1000U;
-        nrf_topology_main_barometer_step(&s_worker_barometer, now_ms);
+        const esp_err_t poll_err =
+            nrf_topology_main_barometer_step_result(&s_worker_barometer, now_ms);
+        main_barometer_report_inventory(
+            &s_worker_barometer, poll_err, &last_inventory_state, &logged_online);
         const uint32_t wait_ms = nrf_topology_main_barometer_wait_ms(&s_worker_barometer, now_ms, 100U);
         const TickType_t ticks = pdMS_TO_TICKS(wait_ms);
         vTaskDelay(ticks > 0U ? ticks : 1U);
