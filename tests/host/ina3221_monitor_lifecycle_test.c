@@ -32,6 +32,14 @@ void sensor_bus_log_diag_summary(uint32_t now_ms)
     (void)now_ms;
 }
 
+static hw_module_state_t monitor_state;
+
+void hw_inventory_report(hw_module_id_t id, hw_module_state_t state, const char *reason)
+{
+    assert(id == HW_MODULE_POWER_MONITOR && reason != NULL);
+    monitor_state = state;
+}
+
 static int s_task_token;
 static TaskFunction_t s_worker_entry;
 static void *s_worker_argument;
@@ -788,12 +796,14 @@ static void test_open_failure_publishes_invalid_and_stops_on_notification(void)
 static void test_absent_ina_retries_at_least_five_seconds_apart(void)
 {
     reset_fakes();
+    monitor_state = HW_STATE_UNKNOWN;
     s_open_result = ESP_ERR_INVALID_STATE; /* IDF 5.5 wrapper NACK */
     assert(ina3221_monitor_start() == ESP_OK);
     s_stop_after_waits = 7U;
 
     s_worker_entry(s_worker_argument);
 
+    assert(monitor_state == HW_STATE_ABSENT);
     assert(s_open_calls == 2U);
     assert(s_open_times_ms[1] - s_open_times_ms[0] >= 5000U);
     assert(s_read_calls == 0U);

@@ -481,22 +481,24 @@ static void test_emergency_requires_two_separate_releases(void)
     invoke(BUTTON_PRESS_UP);
     assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_RETRY);
 
-    fake_timestamp_ms = 4600U;
-    invoke(BUTTON_PRESS_DOWN);
-    fake_timestamp_ms = 6600U;
-    invoke(BUTTON_LONG_PRESS_START);
-    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
-    invoke(BUTTON_PRESS_UP);
-    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_ARM_EMERGENCY);
-    power_control_set_shutdown_input(true, true);
-    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
-
-    fake_timestamp_ms = 7000U;
-    invoke(BUTTON_PRESS_DOWN);
-    fake_timestamp_ms = 9000U;
-    invoke(BUTTON_PRESS_UP);
-    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY);
-    assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+    const uint32_t durations[] = {1999U, 2000U, 2001U, 5000U};
+    for (unsigned i = 0; i < sizeof(durations) / sizeof(durations[0]); ++i) {
+        for (unsigned step = 0; step < 2; ++step) {
+            power_control_set_shutdown_input(true, step == 1);
+            fake_timestamp_ms += 200U;
+            invoke(BUTTON_PRESS_DOWN);
+            fake_timestamp_ms += 150U;
+            invoke(BUTTON_LONG_PRESS_START);
+            fake_timestamp_ms += durations[i] - 150U;
+            assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+            invoke(BUTTON_PRESS_UP);
+            assert(power_control_take_shutdown_action() ==
+                   (i == 0 ? POWER_SHUTDOWN_ACTION_RETRY :
+                    step == 0 ? POWER_SHUTDOWN_ACTION_ARM_EMERGENCY :
+                                POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY));
+            assert(power_control_take_shutdown_action() == POWER_SHUTDOWN_ACTION_NONE);
+        }
+    }
     assert(!keypad_delivery_enabled);
     power_button_adapter_stop();
 }

@@ -283,10 +283,21 @@ def pb2_app_main_startup(tmp_path_factory):
     )
     main = (REPO_ROOT / "main/main.c").read_text(encoding="utf-8")
     storage = (REPO_ROOT / "components/storage_manager/storage_manager.c").read_text(encoding="utf-8")
+    recorder = (REPO_ROOT / "components/seismic_recorder/seismic_recorder.c").read_text(encoding="utf-8")
+
+    def production_function(source, signature):
+        return function_section(source, signature, "\n}\n") + "\n}\n"
+
     remote_state = function_section(
         STARTUP, "static atomic_bool s_remote_storage_running;", "static void app_startup_initialize_core(void)"
     ).split("\n#endif\n\n\nvoid app_startup_stop_remote_storage")[0]
     entries = [
+        production_function(storage, "void storage_manager_begin_remote_restore(void)"),
+        production_function(storage, "void storage_manager_end_remote_restore(void)"),
+        production_function(storage, "void storage_manager_publish_remote(uint32_t generation)"),
+        "static " + production_function(storage, "esp_err_t storage_manager_operation_begin(void)"),
+        "static " + production_function(storage, "void storage_manager_operation_end(void)"),
+        "static " + production_function(recorder, "esp_err_t seismic_recorder_init(void)"),
         remote_state,
         function_section(STARTUP, "static void app_startup_start_interactive_ui(uint32_t startup_started_ms)\n{",
                          "\n}\n") + "\n}\n",

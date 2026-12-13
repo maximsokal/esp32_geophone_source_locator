@@ -636,6 +636,7 @@
       "include_dirs": [
         "tests/host/stubs/ina3221_monitor",
         "components/ina3221_monitor",
+        "components/hw_inventory/include",
         "components/ina3221_monitor/include",
         "components/sensor_bus/include"
       ],

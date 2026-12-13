@@ -14,6 +14,7 @@
       "include_dirs": [
         "components/ina3221_monitor",
         "tests/host/stubs/ina3221_monitor",
+        "components/hw_inventory/include",
         "components/ina3221_monitor/include",
         "components/sensor_bus/include"
       ],

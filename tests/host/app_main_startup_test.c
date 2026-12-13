@@ -63,11 +63,31 @@ static jmp_buf finished_worker;
 static void (*remote_worker)(void *);
 
 static bool storage_manager_is_ready(void);
-static bool pb2_remote_fs_available(void) { return fs_ready; }
 static unsigned pb2_remote_fs_generation(void) { return fs_ready && fs_generation == generation ? generation : 0; }
-static void storage_manager_begin_remote_restore(void) { s_remote_generation = 0; }
-static void storage_manager_end_remote_restore(void) {}
-static void storage_manager_publish_remote(unsigned epoch) { s_remote_generation = epoch; }
+static bool pb2_remote_fs_available(void) { return pb2_remote_fs_generation() != 0; }
+static TaskHandle_t s_remote_restore_task;
+static SemaphoreHandle_t s_operation_mutex = &ticks;
+static unsigned s_operation_depth, lock_depth;
+#define STORAGE_MANAGER_OPERATION_WAIT_MS 1
+#define xSemaphoreTakeRecursive(m, t) (++lock_depth, pdTRUE)
+#define xSemaphoreGiveRecursive(m) (--lock_depth)
+
+/* Only RTOS/allocation dependencies of the production recorder init are simulated. */
+#define ESP_ERR_NO_MEM 3
+typedef int BaseType_t;
+static void *s_mutex, *s_events, *s_remote_record_mutex, *s_task, *s_cache_storage;
+static unsigned s_cache_capacity, s_profile, s_cadence_start, s_participation, s_last_batch_log_us;
+static bool s_starting;
+static struct { bool initialized; int state, last_error; } s_snapshot;
+#define SEISMIC_RECORDER_IDLE 0
+#define xSemaphoreCreateMutex() (&ticks)
+#define xEventGroupCreate() (&ticks)
+#define xEventGroupSetBits(...) ((void)0)
+#define vEventGroupDelete(p) ((void)(p))
+#define vSemaphoreDelete(p) ((void)(p))
+#define heap_caps_free(p) ((void)(p))
+#define seismic_recorder_free_batch_buffers() ((void)0)
+#define seismic_recorder_task_create(...) (s_task = &ticks, pdPASS)
 static unsigned pb2_uart_bridge_rpc_generation(void) { return generation; }
 static bool power_control_is_shutdown_requested(void) { return false; }
 static TaskHandle_t xTaskGetCurrentTaskHandle(void) { return in_worker ? &generation : &ticks; }
@@ -110,10 +130,25 @@ static void hw_inventory_report(int module, int state, const char *reason)
 { (void)module; (void)state; (void)reason; }
 static esp_err_t storage_manager_init(void) { s_ready = true; return ESP_OK; }
 static esp_err_t storage_manager_shutdown(void) { s_ready = false; return ESP_OK; }
-static esp_err_t seismic_recorder_init(void) { return ESP_OK; }
+static esp_err_t seismic_recorder_init(void);
+static esp_err_t storage_manager_operation_begin(void);
+static void storage_manager_operation_end(void);
 static esp_err_t object_store_reload(void)
-{ if (storage_manager_is_ready()) exposed_before_restore = true; return ESP_OK; }
-static esp_err_t pb2_remote_record_recover_state(bool *recording) { *recording = true; return ESP_OK; }
+{
+    if (!s_snapshot.initialized || lock_depth || s_operation_depth) return ESP_ERR_INVALID_STATE;
+    in_worker = false;
+    if (storage_manager_is_ready() || storage_manager_operation_begin() != ESP_ERR_INVALID_STATE)
+        exposed_before_restore = true;
+    in_worker = true;
+    return ESP_OK;
+}
+static esp_err_t pb2_remote_record_recover_state(bool *recording)
+{
+    if (!s_remote_record_mutex || !pb2_remote_fs_generation() || storage_manager_is_ready())
+        return ESP_ERR_INVALID_STATE;
+    *recording = false;
+    return ESP_OK;
+}
 static esp_err_t object_store_reset(void) { return ESP_OK; }
 static esp_err_t storage_service_info_async(void) { return ESP_OK; }
 static void object_recovery_stop_background(void) {}
@@ -186,10 +221,18 @@ int main(int argc, char **argv)
     if (storage_manager_is_ready()) return 3;
     /* Receive HELLO/INFO only after local Home and keypad have started. */
     peer = true;
+    /* A mounted filesystem alone must not admit a non-worker recorder. */
+    s_ready = fs_ready = true;
+    fs_generation = generation;
+    if (seismic_recorder_init() != ESP_ERR_INVALID_STATE || s_mutex || lock_depth) return 7;
+    s_ready = fs_ready = false;
     run_remote_worker();
     printf("premature_write_admission=%d storage_ready=%d\n", exposed_before_restore, storage_manager_is_ready());
-    if (exposed_before_restore || !storage_manager_is_ready() || displays != 1 || keypads != 1) return 4;
+    if (lock_depth || s_operation_depth || s_remote_restore_task || exposed_before_restore ||
+        !storage_manager_is_ready() || displays != 1 || keypads != 1) return 4;
+    if (storage_manager_operation_begin() != ESP_OK) return 6;
+    storage_manager_operation_end();
     ++generation;
-    if (storage_manager_is_ready()) return 5;
+    if (storage_manager_is_ready() || storage_manager_operation_begin() != ESP_ERR_INVALID_STATE) return 5;
     return 0;
 }

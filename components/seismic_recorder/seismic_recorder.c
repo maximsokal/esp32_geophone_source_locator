@@ -1311,7 +1311,6 @@ esp_err_t seismic_recorder_init(void)
         s_cache_capacity = 0U;
         return err;
     }
-#endif
 
     if (!storage_manager_is_ready()) {
         heap_caps_free(s_cache_storage);
@@ -1320,6 +1319,12 @@ esp_err_t seismic_recorder_init(void)
         s_cache_capacity = 0U;
         return ESP_ERR_INVALID_STATE;
     }
+#else
+    /* The restore worker initializes the recorder before publishing the generation. */
+    const esp_err_t admission = storage_manager_operation_begin();
+    if (admission != ESP_OK) return admission;
+    storage_manager_operation_end();
+#endif
 
     s_mutex = xSemaphoreCreateMutex();
     if (s_mutex == NULL) {
