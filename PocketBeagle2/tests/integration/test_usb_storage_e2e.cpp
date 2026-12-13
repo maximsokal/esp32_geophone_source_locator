@@ -154,6 +154,15 @@ void check_shutdown_after_late_usb(const fs::path& device)
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
 
+    // Drop SAFE after READY. Diagnostics keep the request identity and
+    // never authorize a cut or send a new request on ordinary timeout.
+    pb2_uart_bridge_set_shutdown_active(false);
+    CHECK(!pb2_uart_bridge_service_pending_shutdown_request());
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    pb2_uart_bridge_set_shutdown_active(true);
+    CHECK(!pb2_uart_bridge_service_pending_shutdown_request());
+
     send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch + 1U, receipt, sizeof(receipt));
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
@@ -181,9 +190,81 @@ void check_shutdown_after_late_usb(const fs::path& device)
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(decision.allow_power_cut);
     CHECK(received_safe.load());
+    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(decision.allow_power_cut);
+    ++peer_boot;
+    send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
+    pb2_uart_bridge_poll_once();
+    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
     peer.close_device();
     unplug(device);
     pb2_uart_bridge_deinit();
+}
+
+// The reply proof has to be based on an ESP32 ACK for a fresh INFO response.
+void check_fresh_storage_verification(const fs::path& base, const fs::path& device)
+{
+    const auto request = base / "storage-verify.request";
+    const auto proof = base / "storage-verify.reply";
+    const std::string old_nonce = "00000000-0000-0000-0000-000000000001";
+    const std::string new_nonce = "00000000-0000-0000-0000-000000000002";
+    const auto challenge = [&](const std::string& nonce) { std::ofstream(request) << nonce << ' ' << getpid() << '\n'; };
+    const auto proved = [&](const std::string& nonce) {
+        std::string actual;
+        std::ifstream(proof) >> actual;
+        return actual == nonce;
+    };
+    challenge(old_nonce);
+    CHECK(wait_for([&] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK && wait_for([&] { return proved(old_nonce); }); }));
+    std::uint8_t old_wire[128], held_wire[128], decoded[128];
+    const auto old_size = test_usb_last_info_ack(old_wire, sizeof(old_wire));
+    CHECK(old_size > 1U);
+    std::size_t size = 0U;
+    CHECK(pb2_cobs_decode(old_wire, old_size - 1U, decoded, sizeof(decoded), &size) == PB2_PROTO_OK);
+    pb2_frame_header_t old_header{};
+    const std::uint8_t* payload;
+    CHECK(pb2_frame_decode(decoded, size, &old_header, &payload) == PB2_PROTO_OK);
+    pb2_ack_payload_t old_ack{};
+    CHECK(pb2_decode_ack(payload, old_header.payload_len, &old_ack) == PB2_PROTO_OK);
+
+    unplug(device);
+    CHECK(wait_for([&] {
+        pb2_uart_bridge_stats_t link{};
+        pb2_uart_bridge_get_stats(&link);
+        return !fs::exists(proof) && !link.peer_connected;
+    }));
+    challenge(new_nonce);
+    test_usb_hold_info_ack(true);
+    plug(device);
+    std::size_t held_size = 0U;
+    CHECK(wait_for([&] {
+        if (pb2_remote_fs_refresh(nullptr, nullptr) != ESP_OK) return false;
+        held_size = test_usb_last_info_ack(held_wire, sizeof(held_wire));
+        return held_size > 1U && (held_size != old_size || std::memcmp(held_wire, old_wire, held_size) != 0);
+    }));
+    CHECK(pb2_cobs_decode(held_wire, held_size - 1U, decoded, sizeof(decoded), &size) == PB2_PROTO_OK);
+    pb2_frame_header_t current{};
+    CHECK(pb2_frame_decode(decoded, size, &current, &payload) == PB2_PROTO_OK);
+    pb2_ack_payload_t current_ack{};
+    CHECK(pb2_decode_ack(payload, current.payload_len, &current_ack) == PB2_PROTO_OK);
+    CHECK(current_ack.acked_sequence != old_ack.acked_sequence);
+
+    // Use the currently accepted link header but an old reply reference.
+    // This must be rejected even if the decoder accepts the frame sequence.
+    std::uint8_t bad_ack[16], wire[128];
+    CHECK(pb2_encode_ack(&old_ack, bad_ack, sizeof(bad_ack), &current.payload_len) == PB2_PROTO_OK);
+    CHECK(pb2_wire_encode(&current, bad_ack, wire, sizeof(wire), &size) == PB2_PROTO_OK);
+    CHECK(test_usb_inject(wire, size));
+    std::this_thread::sleep_for(100ms);
+    CHECK(!fs::exists(proof));
+    test_usb_hold_info_ack(false);
+    CHECK(pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK);
+    CHECK(wait_for([&] { return proved(new_nonce); }));
 }
 
 void check_remote_contents(const char* path, const std::string& expected)
@@ -336,6 +417,8 @@ int main(int argc, char* argv[])
         return 0;
     }
     const bool missing_pru = argc == 2 && std::strcmp(argv[1], "missing-pru") == 0;
+    const bool verify_storage = argc == 2 && std::strcmp(argv[1], "verify-storage") == 0;
+    if (verify_storage) CHECK(setenv("RUNTIME_DIRECTORY", base.c_str(), 1) == 0);
     fs::create_directory(root);
     std::ofstream(root / "before") << "committed";
 
@@ -396,6 +479,17 @@ int main(int argc, char* argv[])
         CHECK(!node.get());
         stop = true;
         esp.join();
+        unplug(device);
+        pb2_uart_bridge_deinit();
+        fs::remove_all(base);
+        return 0;
+    }
+
+    if (verify_storage) {
+        check_fresh_storage_verification(base, device);
+        stop = true;
+        esp.join();
+        CHECK(node.get());
         unplug(device);
         pb2_uart_bridge_deinit();
         fs::remove_all(base);

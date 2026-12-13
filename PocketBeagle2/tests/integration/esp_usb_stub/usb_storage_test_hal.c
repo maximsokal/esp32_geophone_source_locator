@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 #include "ad7606_driver.h"
+#include "pb2_protocol.h"
+#include "pb2_storage_wire.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
@@ -96,7 +98,9 @@ void *heap_caps_calloc(size_t count, size_t size, unsigned capabilities)
 
 static pthread_mutex_t usb_lock = PTHREAD_MUTEX_INITIALIZER;
 static int usb_fd = -1;
-static bool drop_tx, drop_rx;
+static bool drop_tx, drop_rx, hold_info_ack;
+static uint8_t info_ack_frame[128];
+static size_t info_ack_size;
 static const esp_vfs_fs_ops_t *vfs;
 
 void test_usb_attach(int fd)
@@ -131,11 +135,54 @@ bool usb_serial_jtag_is_connected(void)
     return connected;
 }
 
+void test_usb_hold_info_ack(bool hold)
+{
+    pthread_mutex_lock(&usb_lock);
+    hold_info_ack = hold;
+    pthread_mutex_unlock(&usb_lock);
+}
+
+size_t test_usb_last_info_ack(void *data, size_t size)
+{
+    pthread_mutex_lock(&usb_lock);
+    const size_t bytes = info_ack_size <= size ? info_ack_size : 0U;
+    memcpy(data, info_ack_frame, bytes);
+    pthread_mutex_unlock(&usb_lock);
+    return bytes;
+}
+
+bool test_usb_inject(const void *data, size_t size)
+{
+    pthread_mutex_lock(&usb_lock);
+    const bool sent = usb_fd >= 0 && write(usb_fd, data, size) == (ssize_t)size;
+    pthread_mutex_unlock(&usb_lock);
+    return sent;
+}
+
+static bool capture_info_ack(const void *data, size_t size)
+{
+    uint8_t decoded[sizeof(info_ack_frame)];
+    size_t bytes;
+    pb2_frame_header_t header;
+    const uint8_t *payload;
+    pb2_ack_payload_t ack;
+    if (size < 2U || size > sizeof(info_ack_frame) ||
+        pb2_cobs_decode(data, size - 1U, decoded, sizeof(decoded), &bytes) != PB2_PROTO_OK ||
+        pb2_frame_decode(decoded, bytes, &header, &payload) != PB2_PROTO_OK ||
+        header.msg_type != PB2_MSG_ACK ||
+        pb2_decode_ack(payload, header.payload_len, &ack) != PB2_PROTO_OK ||
+        ack.acked_msg_type != PB2_MSG_FILE_RESPONSE) return false;
+    memcpy(info_ack_frame, data, size);
+    info_ack_size = size;
+    return hold_info_ack;
+}
+
 int usb_serial_jtag_write_bytes(const void *data, size_t size, TickType_t wait)
 {
     (void)wait;
     pthread_mutex_lock(&usb_lock);
-    const int count = usb_fd < 0 ? 0 : drop_tx ? (int)size : (int)write(usb_fd, data, size);
+    const bool drop = capture_info_ack(data, size) || drop_tx;
+    const int count = usb_fd < 0 ? 0 : drop ? (int)size : (int)write(usb_fd, data, size);
     pthread_mutex_unlock(&usb_lock);
     return count > 0 ? count : 0;
 }

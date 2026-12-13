@@ -7,6 +7,9 @@ extern "C" {
 #endif
 void test_usb_attach(int fd);
 void test_usb_drop(bool tx, bool rx);
+void test_usb_hold_info_ack(bool hold);
+size_t test_usb_last_info_ack(void *data, size_t size);
+bool test_usb_inject(const void *data, size_t size);
 const esp_vfs_fs_ops_t *test_usb_vfs(void);
 #ifdef __cplusplus
 }

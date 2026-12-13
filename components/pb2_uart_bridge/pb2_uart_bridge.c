@@ -352,6 +352,23 @@ static void rpc_on_reply(const pb2_frame_header_t *hdr, const uint8_t *payload)
         }
         memcpy(rpc->response, payload, hdr->payload_len);
         rpc->response_len = hdr->payload_len;
+        if ((hdr->flags & PB2_FILE_FLAG_VERIFY_INFO) && hdr->msg_type == PB2_MSG_FILE_RESPONSE &&
+            !rpc->receipt_only && rpc->generation == atomic_load(&s_rpc_generation) &&
+            hdr->boot_epoch == s_stats.peer_boot_epoch && hdr->session_epoch == s_session_epoch &&
+            rpc->request_len == PB2_FS_HEADER_BYTES && rpc->request[0] == PB2_FS_INFO &&
+            hdr->payload_len == PB2_FS_HEADER_BYTES + sizeof(uint64_t) &&
+            pb2_storage_get_u32(payload + 4) == PB2_FS_OK) {
+            const pb2_ack_payload_t ack = {
+                .acked_sequence = hdr->sequence,
+                .acked_msg_type = PB2_MSG_FILE_RESPONSE,
+                .status_code = 0U,
+            };
+            uint8_t data[16];
+            uint16_t size;
+            if (pb2_encode_ack(&ack, data, sizeof(data), &size) == PB2_PROTO_OK) {
+                (void)send_frame_nonblocking(PB2_MSG_ACK, data, size);
+            }
+        }
         rpc->pending = false;
         rpc->complete = true;
         xSemaphoreGive(rpc->done);

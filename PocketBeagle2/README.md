@@ -89,12 +89,17 @@ recovered by rerunning the same task. If the task reports a verified rollback,
 the previous pair is restored and the maintenance guard stays in place.
 
 The task uses the saved `PB2_ESP_TTY` and leaves `/etc/default/pb2-storage`,
-including `PB2_RATE`, intact. If the ESP32 is unplugged or no protocol HELLO is
-seen, the task reports the installed state separately. In standalone use this
-completes the update. When the ESP32 is later in use, **PocketBeagle 2: Monitor logs**
-shows `ESP32 USB peer connected` after the protocol handshake.
-`MAINTENANCE_PENDING` and `UPDATED_ESP32_UNAVAILABLE` are status messages in
-VS Code. Direct CLI calls return 10 and 12 for these states, respectively.
+including `PB2_RATE`, intact. A successful standalone installation can end in
+`UPDATED_ESP32_UNAVAILABLE` when the ESP32 USB interface is absent. With an
+attached ESP32, integration passes after a fresh read-only INFO request and
+its receipt on the current link. A present interface without that proof
+reports `UPDATED_ESP32_STORAGE_UNVERIFIED`. The installed worker still runs.
+
+Direct CLI calls return 10 for `MAINTENANCE_PENDING`, 12 for an absent ESP32,
+and 13 for unverified storage with the interface present. VS Code treats
+maintenance pending and the absent ESP32 as successful standalone states.
+**PocketBeagle 2: Monitor logs** shows `ESP32 USB peer connected` after
+HELLO. The deployment verdict uses the storage round trip.
 Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and
 `/var/lib/pb2-production-update/update.log` on the board.
 Use **PocketBeagle 2: Flash SD Image** only for initial installation or recovery.

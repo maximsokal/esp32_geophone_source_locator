@@ -624,3 +624,70 @@ exec /bin/cat "$@"
     assert cold.returncode == 0, cold.stdout + cold.stderr
     assert (remoteproc / "firmware").read_text().strip() == elf.name
     assert (remoteproc / "state").read_text().strip() == "start"
+
+
+@pytest.mark.parametrize("proof,expected", [("absent", 12), ("historical", 13), ("wrong-nonce", 13),
+                                             ("changed-tty", 13), ("fresh", 0)])
+def test_local_install_does_not_accept_historical_hello(tmp_path, proof, expected):
+    if os.name != "posix":
+        pytest.skip("shell test requires Linux")
+    script = r"""
+source "$1"
+state_dir=$2
+marker=$state_dir/maintenance
+runtime_dir=$state_dir
+app=$2/pb2_node
+esp_tty=/dev/serial/by-id/pb2-test
+unit=pb2-storage.service
+export TEST_PROOF=$3
+touch "$app" "$marker"
+sha256sum "$app" > "$state_dir/installed.sha256"
+systemctl() {
+    case "$*" in
+        *MainPID*) echo 1234 ;;
+        *InvocationID*) echo 11111111111111111111111111111111 ;;
+    esac
+}
+readlink() { echo "$app"; }
+sha256sum() {
+    if [[ $1 = /proc/1234/exe ]]; then
+        command sha256sum "$app"
+    else
+        command sha256sum "$@"
+    fi
+}
+journalctl() { printf '%s\n' 'PB2 storage worker ready' 'ESP32 USB peer connected'; }
+grep() { if [[ $* = *'/proc/1234/cmdline'* ]]; then return 0; fi; command grep "$@"; }
+esp_present() { [[ $TEST_PROOF != absent ]]; }
+esp_tty_identity() {
+    if [[ $TEST_PROOF = changed-tty && -f $runtime_dir/storage-verify.reply ]]; then
+        echo 2:3:4
+    else
+        echo 1:2:3
+    fi
+}
+stat() { echo 1:2:3; }
+assert_dispatched() {
+    local nonce pid
+    read -r nonce pid < "$runtime_dir/storage-verify.request"
+    if [[ $TEST_PROOF = wrong-nonce ]]; then nonce=obsolete; fi
+    printf '%s %s 5 1:2:3\n' "$nonce" "$pid" > "$runtime_dir/storage-verify.reply"
+}
+sleep() {
+    if [[ $TEST_PROOF = fresh || $TEST_PROOF = wrong-nonce || $TEST_PROOF = changed-tty ]]; then
+        assert_dispatched
+    fi
+}
+finish
+"""
+    run = subprocess.run(["bash", "-ec", script, "fixture", str(DEPLOY), str(tmp_path), proof],
+                         capture_output=True, text=True)
+    output = run.stdout + run.stderr
+    assert run.returncode == expected, output
+    assert (tmp_path / "phase").read_text().strip() == "complete"
+    assert not (tmp_path / "maintenance").exists()
+    assert ("PASS:" in output) == (proof == "fresh")
+    if proof == "absent":
+        assert "UPDATED_ESP32_UNAVAILABLE" in output
+    elif proof != "fresh":
+        assert "UPDATED_ESP32_STORAGE_UNVERIFIED" in output

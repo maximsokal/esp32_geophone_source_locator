@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 
 unit=pb2-storage.service
+runtime_dir=/run/pb2-storage
 state_dir=/var/lib/pb2-production-update
 dropin=/etc/systemd/system/$unit.d/99-pb2-production-maintenance.conf
 storage=/var/lib/geolocator
@@ -80,7 +81,8 @@ esp_present() {
     device=$(readlink -e -- "$esp_tty") && [[ $device =~ ^/dev/ttyACM[0-9]+$ && -c $device ]] || return 1
     properties=$(udevadm info --query=property --name="$device") || return
     grep -qx 'ID_VENDOR_ID=303a' <<< "$properties" &&
-        grep -qx 'ID_MODEL_ID=1001' <<< "$properties" ||
+        grep -qx 'ID_MODEL_ID=1001' <<< "$properties" &&
+        grep -qx 'ID_USB_INTERFACE_NUM=00' <<< "$properties" ||
         return 1
 }
 
@@ -250,6 +252,45 @@ diagnostics() {
     journalctl -b -k --no-pager -n 80 || true
 }
 
+esp_tty_identity() { stat -Lc '%d:%i:%r' -- "$esp_tty"; }
+
+verify_esp_storage() {
+    local pid=$1 invocation=$2 nonce challenge request reply identity attempt answer worker fd tty extra
+    if ! esp_present; then
+        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 was unavailable; standalone maintenance is complete."
+        return 12
+    fi
+    request=$runtime_dir/storage-verify.request
+    reply=$runtime_dir/storage-verify.reply
+    if nonce=$(cat /proc/sys/kernel/random/uuid) &&
+        challenge=$(mktemp -- "$runtime_dir/.storage-verify.XXXXXXXX"); then
+        if printf '%s %s\n' "$nonce" "$pid" > "$challenge" && mv -fT -- "$challenge" "$request"; then
+            for ((attempt=0; attempt<10; ++attempt)); do
+                if [[ -f $reply ]] && read -r answer worker fd tty extra 2>/dev/null < "$reply" &&
+                    [[ $answer = "$nonce" && $worker = "$pid" && $fd =~ ^[0-9]+$ && -z $extra ]] &&
+                    identity=$(esp_tty_identity) && [[ $tty = "$identity" ]] &&
+                    [[ $(stat -Lc '%d:%i:%r' -- "/proc/$pid/fd/$fd") = "$identity" ]] &&
+                    esp_present && [[ $(systemctl show -p MainPID --value "$unit") = "$pid" ]] &&
+                    [[ $(systemctl show -p InvocationID --value "$unit") = "$invocation" ]]; then
+                    rm -f -- "$request"
+                    echo "PASS: verified local installation and a fresh ESP32 storage INFO round trip"
+                    return 0
+                fi
+                sleep 1
+            done
+            rm -f -- "$request"
+        else
+            rm -f -- "$challenge"
+        fi
+    fi
+    if ! esp_present; then
+        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 disconnected during verification."
+        return 12
+    fi
+    echo "UPDATED_ESP32_STORAGE_UNVERIFIED: PB2 update verified. No fresh ESP32 storage INFO round trip."
+    return 13
+}
+
 finish() {
     local pid expected invocation attempt
     (cd / && sha256sum --strict -c "$state_dir/installed.sha256")
@@ -278,22 +319,7 @@ finish() {
         fail "Storage service did not use the configured ESP32 path"
     echo "Service $unit MainPID=$pid SHA256=$expected"
     save phase complete
-    if ! esp_present; then
-        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 was unavailable; standalone maintenance is complete."
-        exit 12
-    fi
-    for ((attempt=0; attempt<10; ++attempt)); do
-        if esp_present && journalctl -b "_SYSTEMD_INVOCATION_ID=$invocation" --no-pager -o cat |
-            grep -Fx 'ESP32 USB peer connected' >/dev/null; then
-            [[ $(systemctl show -p MainPID --value "$unit") = "$pid" ]] ||
-                fail "Storage service restarted during verification"
-            echo "PASS: verified application, PRU, microSD and ESP32 peer"
-            return 0
-        fi
-        sleep 1
-    done
-    echo "UPDATED_ESP32_UNAVAILABLE: device is present but no protocol HELLO was observed. Check Monitor logs."
-    exit 12
+    verify_esp_storage "$pid" "$invocation" || exit $?
 }
 
 apply_update() {

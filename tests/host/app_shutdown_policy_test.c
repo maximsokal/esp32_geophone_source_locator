@@ -70,6 +70,8 @@ typedef struct {
     bool confirm_pb2_on_second_wait;
     bool confirm_emergency;
     bool critical_while_blocked;
+    bool critical_during_safe_wait;
+    unsigned critical_wait_calls;
     bool hold_local_writes;
     bool bridge_shutdown_active;
     unsigned shutdown_inputs;
@@ -173,7 +175,11 @@ esp_err_t pb2_uart_bridge_request_shutdown_via_task(uint32_t timeout_ms, pb2_shu
         *out_decision = pb2_bridge_eval_power_cut_safety(true, true, true, true, false);
         return ESP_OK;
     }
+    if (timeout_ms == 2000U) ++g_state.critical_wait_calls;
     if (!g_state.pb2_decision.allow_power_cut) vTaskDelay(pdMS_TO_TICKS(timeout_ms));
+    if (g_state.critical_during_safe_wait && g_state.clock_ticks >= 300U) {
+        g_state.reason = POWER_SHUTDOWN_REASON_LOW_BATTERY;
+    }
 #else
     assert(timeout_ms == 2000U);
     g_state.pb2_request_calls++;
@@ -477,6 +483,17 @@ static void test_emergency_requires_two_actions(void)
     assert(g_state.shutdown_inputs == 2U && g_state.power_cut_calls == 1);
 }
 
+static void test_critical_preempts_an_active_safe_wait(void)
+{
+    reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
+    g_state.pb2_decision.allow_power_cut = false;
+    g_state.critical_during_safe_wait = true;
+    run_shutdown_until_idle();
+    assert(g_state.clock_ticks == 2300U);
+    assert(g_state.critical_wait_calls == 1U && g_state.shutdown_blocked_screens == 0U);
+    assert(g_state.power_cut_calls == 1 && g_state.storage_manager_shutdown_calls == 0);
+}
+
 static void test_critical_preempts_the_diagnostic_state(void)
 {
     reset_state(POWER_SHUTDOWN_REASON_BUTTON, ESP_OK);
@@ -494,6 +511,7 @@ int main(void)
     test_drain_timeout_keeps_diagnostics();
     test_emergency_requires_two_actions();
     test_critical_preempts_the_diagnostic_state();
+    test_critical_preempts_an_active_safe_wait();
 #endif
     test_normal_shutdown_runs_full_teardown_before_idle();
 #if CONFIG_PB2_UART_BRIDGE_ENABLE

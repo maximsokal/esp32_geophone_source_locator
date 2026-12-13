@@ -31,6 +31,8 @@ enum {
 /* FILE_RESPONSE advertises lookup support. FILE_REQUEST with this flag
  * retrieves a matching outcome without submitting any new operation. */
 #define PB2_FILE_FLAG_RECEIPT_ONLY 0x02U
+/* A successful INFO reply requested by the deployed worker needs an ACK. */
+#define PB2_FILE_FLAG_VERIFY_INFO 0x04U
 
 typedef enum {
     PB2_FS_INFO = 1, PB2_FS_OPEN, PB2_FS_CLOSE, PB2_FS_READ, PB2_FS_WRITE,

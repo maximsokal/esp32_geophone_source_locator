@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #include <filesystem>
@@ -473,6 +474,32 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
 
     Record last;
     UartTransport uart;
+    const char* runtime_env = std::getenv("RUNTIME_DIRECTORY");
+    const std::string runtime_dir = runtime_env && runtime_env[0] == '/' ? runtime_env : "";
+    const std::string verify_request = runtime_dir + "/storage-verify.request";
+    const std::string verify_reply = runtime_dir + "/storage-verify.reply";
+    std::string info_nonce;
+    std::string published_nonce;
+    std::optional<std::uint32_t> info_reply_sequence;
+    const auto clear_storage_verification = [&] {
+        info_reply_sequence.reset();
+        info_nonce.clear();
+        if (!published_nonce.empty()) {
+            ::unlink(verify_reply.c_str());
+            published_nonce.clear();
+        }
+    };
+    const auto requested_nonce = [&]() -> std::string {
+        if (runtime_dir.empty()) return {};
+        std::ifstream challenge(verify_request);
+        std::string nonce;
+        pid_t expected_pid = 0;
+        if (!(challenge >> nonce >> expected_pid) || expected_pid != ::getpid() ||
+            nonce.size() != 36U || nonce.find_first_not_of("0123456789abcdef-") != std::string::npos) {
+            return {};
+        }
+        return nonce;
+    };
     std::atomic<bool> source_stop{false};
     std::atomic<std::uint64_t> committed{0};
     std::atomic<std::uint64_t> record_bytes{0};
@@ -546,6 +573,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                !capture_finished.load() && !record_stop_requested && !poweroff;
     };
     auto clear_link = [&] {
+        clear_storage_verification();
         waiters.clear();
         pending_preview_frames_.clear();
         diagnostics_enabled = false;
@@ -640,6 +668,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             clear_link();
             link_boot = hdr.boot_epoch;
         }
+        if ((hdr.msg_type == PB2_MSG_HELLO || hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) &&
+            hdr.session_epoch != 0U && hdr.session_epoch != active_session_epoch_) {
+            clear_storage_verification();
+        }
         if (hdr.msg_type == PB2_MSG_HELLO) {
             pb2_hello_payload_t hello{};
             if (pb2_decode_hello(payload, hdr.payload_len, &hello) == PB2_PROTO_OK && hello.node_role == 1U) {
@@ -651,6 +683,22 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                     if (!diagnostics_enabled) next_diagnostic = Clock::now();
                     diagnostics_enabled = true;
                 }
+            }
+        }
+        if (hdr.msg_type == PB2_MSG_ACK && info_reply_sequence && esp_hello_seen && !poweroff &&
+            hdr.boot_epoch == link_boot && hdr.session_epoch == active_session_epoch_) {
+            pb2_ack_payload_t ack{};
+            if (pb2_decode_ack(payload, hdr.payload_len, &ack) == PB2_PROTO_OK &&
+                ack.acked_msg_type == PB2_MSG_FILE_RESPONSE && ack.status_code == 0U &&
+                ack.acked_sequence == *info_reply_sequence && info_nonce == requested_nonce()) {
+                struct stat tty{};
+                if (::fstat(uart.fd(), &tty) == 0 && S_ISCHR(tty.st_mode)) {
+                    const std::string proof = info_nonce + " " + std::to_string(::getpid()) + " " +
+                        std::to_string(uart.fd()) + " " + std::to_string(tty.st_dev) + ":" +
+                        std::to_string(tty.st_ino) + ":" + std::to_string(tty.st_rdev) + "\n";
+                    if (atomic_write(verify_reply, proof.data(), proof.size())) published_nonce = info_nonce;
+                }
+                info_reply_sequence.reset();
             }
         }
         if (hdr.msg_type == PB2_MSG_FILE_REQUEST) {
@@ -673,6 +721,13 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             } else if (!poweroff && (!fs_reply_pending || !fs_response.empty()) &&
                        hdr.payload_len >= PB2_FS_HEADER_BYTES &&
                        fs.submit(hdr.sequence, generation, payload, hdr.payload_len)) {
+                info_reply_sequence.reset();
+                info_nonce.clear();
+                if (esp_hello_seen && active_session_epoch_ != 0U && payload[0] == PB2_FS_INFO &&
+                    hdr.payload_len == PB2_FS_HEADER_BYTES) {
+                    info_nonce = requested_nonce();
+                    if (info_nonce == published_nonce) info_nonce.clear();
+                }
                 fs_request.assign(payload, payload + hdr.payload_len);
                 fs_sequence = hdr.sequence;
                 fs_response.clear();
@@ -688,6 +743,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
             if (!poweroff && hdr.payload_len == 0U && link_boot != 0U && active_session_epoch_ == hdr.session_epoch) {
                 poweroff = hdr;
+                clear_storage_verification();
                 fs.stop_live_localization();
                 source_stop.store(true);
             }
@@ -988,9 +1044,21 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                     fs_response.size() >= PB2_FS_HEADER_BYTES) {
                     const auto status = pb2_storage_get_u32(fs_response.data() + 4);
                     if (status == PB2_FS_IO || status == PB2_FS_NOSPC) ++sd_errors;
+                    if (status != PB2_FS_OK && !fs_request.empty() && fs_request[0] == PB2_FS_INFO) {
+                        clear_storage_verification();
+                    }
                 }
-                if (!fs_response.empty() && uart.enqueue_frame(new_reply(PB2_MSG_FILE_RESPONSE,
-                        static_cast<std::uint16_t>(fs_response.size())), fs_response.data())) fs_reply_pending = false;
+                if (!fs_response.empty()) {
+                    auto reply = new_reply(PB2_MSG_FILE_RESPONSE, static_cast<std::uint16_t>(fs_response.size()));
+                    const bool verify_info = !info_nonce.empty() &&
+                        fs_response.size() == PB2_FS_HEADER_BYTES + sizeof(std::uint64_t) &&
+                        pb2_storage_get_u32(fs_response.data() + 4) == PB2_FS_OK;
+                    if (verify_info) reply.flags |= PB2_FILE_FLAG_VERIFY_INFO;
+                    if (uart.enqueue_frame(reply, fs_response.data())) {
+                        if (verify_info) info_reply_sequence = reply.sequence;
+                        fs_reply_pending = false;
+                    }
+                }
             }
             const auto now = Clock::now();
             if (diagnostics_enabled && !poweroff && uart.pending_tx_frames() == 0U &&
@@ -1000,6 +1068,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
     }
 
+    clear_storage_verification();
     const auto shutdown_failed = [&] {
         if (poweroff && uart.is_open() && poweroff->boot_epoch == link_boot &&
             poweroff->session_epoch == active_session_epoch_) {
