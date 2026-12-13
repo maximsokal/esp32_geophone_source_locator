@@ -261,6 +261,11 @@ static bool s_remote_vfs_registered;
 static StaticSemaphore_t s_remote_waiters_mutex_storage;
 static _Atomic(SemaphoreHandle_t) s_remote_waiters_mutex;
 static TaskHandle_t s_remote_storage_waiter;
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+static atomic_uint s_remote_ui_generation;
+static uint32_t s_remote_startup_started_ms;
+static TaskHandle_t s_remote_ui_waiter;
+#endif
 
 /* Serialize a give with unregistering the task before it can exit. */
 static void app_startup_set_remote_waiter(TaskHandle_t *slot, TaskHandle_t task)
@@ -337,6 +342,9 @@ static void app_startup_remote_storage_task(void *context)
     while (!app_startup_remote_storage_stopping()) {
         if (ready && (!pb2_remote_fs_available() || ready_generation != pb2_uart_bridge_rpc_generation())) {
             ready = false;
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+            atomic_store(&s_remote_ui_generation, 0U);
+#endif
             web_server_defer_status_cache_refresh();
             (void)storage_manager_shutdown();
             object_recovery_stop_background();
@@ -357,6 +365,10 @@ static void app_startup_remote_storage_task(void *context)
                 ready_generation = generation;
                 storage_manager_publish_remote(generation);
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+                atomic_store(&s_remote_ui_generation, generation);
+                app_startup_wake_remote_waiter(&s_remote_ui_waiter);
+#endif
                 storage_info_pending = true;
                 runtime_observability_log_snapshot("pb2-storage-ready");
                 if (!recording && !app_startup_remote_storage_stopping()) {
@@ -488,7 +500,9 @@ static void app_startup_initialize_core(void)
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms);
+#endif
 
 static void app_startup_initialize_services(
     uint32_t startup_started_ms,
@@ -767,6 +781,7 @@ static void app_startup_initialize_services(
 }
 
 
+#if !CONFIG_PB2_REMOTE_STORAGE
 static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 {
 #if APP_DISPLAY_ENABLED
@@ -784,6 +799,7 @@ static void app_startup_start_interactive_ui(uint32_t startup_started_ms)
 
     app_startup_log_elapsed("interactive_ready", startup_started_ms);
 }
+#endif
 
 
 void app_startup_run(void)
@@ -889,9 +905,15 @@ void app_startup_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     app_startup_log_elapsed("local_services_ready", startup_started_ms);
-    app_startup_start_interactive_ui(startup_started_ms);
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+    s_remote_startup_started_ms = startup_started_ms;
 #endif
+#if APP_DISPLAY_ENABLED
+    ui_boot_set_stage("POCKETBEAGLE STORAGE...");
+#endif
+#else
     app_startup_log_success();
+#endif
 
 #if CONFIG_APP_TEST_WDT_TRIGGER
     app_test_wdt_start();
@@ -901,7 +923,9 @@ void app_startup_run(void)
 
     runtime_observability_log_snapshot("boot");
 
+#if !CONFIG_PB2_REMOTE_STORAGE
     app_startup_log_elapsed("startup_total", startup_started_ms);
+#endif
 
     /*
      * Explicit deterministic HWM sample for the task running app_main(),
@@ -976,3 +1000,71 @@ void app_startup_run(void)
     }
 #endif
 }
+
+
+#if CONFIG_PB2_REMOTE_STORAGE
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+static bool app_startup_remote_ui_admitted(unsigned generation)
+{
+    return generation != 0U &&
+           !app_startup_remote_storage_stopping() &&
+           pb2_remote_fs_available() &&
+           storage_manager_is_ready() &&
+           generation == pb2_uart_bridge_rpc_generation();
+}
+#endif
+
+void app_startup_wait_for_remote_ui(void)
+{
+#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
+    TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
+    bool ui_ready = false;
+    bool keypad_ready = false;
+    app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
+    while (!app_startup_remote_storage_stopping()) {
+        const unsigned generation = atomic_load(&s_remote_ui_generation);
+        if (!app_startup_remote_ui_admitted(generation)) {
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+            continue;
+        }
+#if APP_DISPLAY_ENABLED
+        if (!ui_ready) {
+            esp_err_t display_result = ui_init();
+            while (display_result == ESP_ERR_TIMEOUT &&
+                   app_startup_remote_ui_admitted(generation)) {
+                vTaskDelay(1U);
+                display_result = ui_init();
+            }
+            if (!app_startup_remote_ui_admitted(generation)) {
+                continue;
+            }
+            ESP_ERROR_CHECK(display_result);
+            ui_ready = true;
+        }
+#endif
+#if APP_KEYPAD_ENABLED
+        if (!app_startup_remote_ui_admitted(generation)) {
+            continue;
+        }
+        if (!keypad_ready) {
+            ESP_ERROR_CHECK(keypad_start_event_monitor(ui_handle_keypad_event, NULL));
+            keypad_ready = true;
+        }
+#endif
+        if (!app_startup_remote_ui_admitted(generation)) {
+            continue;
+        }
+        app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
+        app_startup_log_success();
+        app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
+        break;
+    }
+    app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
+    (void)ulTaskNotifyTake(pdTRUE, 0);
+#endif
+}
+#else
+void app_startup_wait_for_remote_ui(void)
+{
+}
+#endif

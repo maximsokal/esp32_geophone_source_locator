@@ -589,7 +589,7 @@ void app_main(void)
     hw_inventory_log_summary();
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    if (usb_started && xTaskCreateWithCaps(pb2_policy_task, "pb2_policy", 4096U, NULL, 3,
+    if (usb_started && xTaskCreateWithCaps(pb2_policy_task, "pb2_policy", 6144U, NULL, 3,
                                           NULL, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         ESP_LOGE(TAG, "PocketBeagle localization task unavailable");
     }
@@ -604,5 +604,8 @@ void app_main(void)
     }
 #endif
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    app_startup_wait_for_remote_ui();
+#endif
     app_shutdown_wait_and_run();
 }

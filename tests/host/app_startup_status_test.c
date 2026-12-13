@@ -240,6 +240,16 @@ static void assert_failure_line(esp_err_t error, const char *error_name)
 
 int main(void)
 {
+    reset_test_state();
+    s_inventory_state = HW_STATE_UNKNOWN;
+    app_startup_log_success();
+    assert_log('W', "SD card: UNKNOWN");
+#if CONFIG_PB2_REMOTE_STORAGE
+    assert_log('W', "Local startup completed; PocketBeagle storage not confirmed");
+    assert(find_log('I', "Hardware bring-up completed") == STARTUP_STATUS_LOG_CAPACITY);
+#else
+    assert_log('I', "Hardware bring-up completed");
+#endif
     test_running_line_is_unchanged();
     test_not_started_is_informational();
     assert_failure_line(ESP_FAIL, "ESP_FAIL");

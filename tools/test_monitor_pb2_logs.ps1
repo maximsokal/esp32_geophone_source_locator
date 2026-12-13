@@ -158,4 +158,62 @@ if ($state.Phase -ne "Login" -or $state.Generation -ne ($generation + 1)) {
 }
 Assert-Event @(Receive-Pb2MonitorText $state "BeagleBone login: ") "User"
 
-Write-Host "PASS PB2 boot capture, login, rejection, reboot, shell proof, journal control and UTF-8 capture"
+# Exercise the task's actual arguments, with only Windows port discovery replaced.
+$task = (Get-Content (Join-Path $PSScriptRoot "../.vscode/tasks.json") -Raw -Encoding UTF8 |
+    ConvertFrom-Json).tasks | Where-Object label -eq "PB2: Monitor + Save Logs"
+$index = [array]::IndexOf($task.args, '-File')
+if ($index -lt 0 -or $task.args[$index + 1] -notlike '*/tools/monitor_pb2_logs.ps1') {
+    throw "PB2 monitor task entrypoint missing."
+}
+$options = @($task.args | Select-Object -Skip ($index + 2))
+$p1 = $options -contains '-P1Uart'
+function Get-SerialPortNames { 'COM3','COM6','COM8','COM12','COM14' }
+function Get-PortInventory {
+    param($PortNames)
+    $id = @{COM3='1A86:7523'; COM6='1A86:7523'; COM8='1A86:55D3'; COM12='1D6B:0104'; COM14='303A:1001'}[$PortNames[0]]
+    [pscustomobject]@{Port=$PortNames[0]; VID=$id.Split(':')[0]; PID=$id.Split(':')[1]}
+}
+foreach ($portName in 'COM3','COM6') {
+    if ((Get-Pb2BridgePort $portName -P1Uart:$p1).Port -ne $portName) { throw "Lost P1 adapter." }
+}
+if (!$p1 -or ($options -join ' ') -notmatch '(^| )-Baud 9600( |$)') { throw "P1 task must select 9600 baud." }
+foreach ($portName in 'COM8','COM12','COM14') {
+    $rejected = $false
+    try { $null = Get-Pb2BridgePort $portName -P1Uart } catch { $rejected = $true }
+    if (!$rejected) { throw "P1 accepted wrong device $portName." }
+}
+if ((Get-Pb2BridgePort COM14).Port -ne "COM14") { throw "Native bridge lost." }
+$state = New-Pb2MonitorState
+$serial.Writes.Clear()
+$dummyPassword = [Text.Encoding]::UTF8.GetBytes("test-sentinel`r")
+foreach ($chunk in @("I (1400) PB2_BRIDGE: Native USB data bridge ready`r`n", "Password: ")) {
+    if (@(Receive-Pb2MonitorText $state $chunk | Where-Object Kind -ne Log).Count) {
+        throw "ESP32 output or a bare password prompt must not start P1 login."
+    }
+}
+foreach ($chunk in @("`r`nBeagleBone log","in: ","Password: ","debian@BeagleBone:~`$ ")) {
+    foreach ($event in @(Receive-Pb2MonitorText $state $chunk | Where-Object Kind -ne Log)) {
+        Send-Pb2ConsoleAction $serial $state $event.Kind -P1Uart:$p1
+    }
+}
+if ($serial.Writes.Count -ne 3) { throw "P1 login sequence failed." }
+$cmd = $serial.Writes[2]
+if ($cmd -notmatch 'journalctl -b .*--follow' -or $cmd -notmatch 'ttyS7' -or $cmd -match 'sudo|journalctl -b -1') {
+    throw "P1 should collect this boot on ttyS7 without a slow full dump."
+}
+Assert-Event @(Receive-Pb2MonitorText $state ($state.Marker + "`r`n")) "Ready"
+$peer = "[   11.137713] BeagleBone pb2_node[413]: ESP32 USB peer connected`r`n"
+Assert-Event @(Receive-Pb2MonitorText $state $peer) "Log" $peer
+$sshCommands = & {
+    # Exercise the monitor action without opening a connection to a physical PB2.
+    function ssh {
+        Set-Variable -Scope 1 -Name LASTEXITCODE -Value 0
+        $args[-1]
+    }
+    & (Join-Path $PSScriptRoot '../PocketBeagle2/scripts/pb2.ps1') -Action monitor -Pb2Host 'offline.invalid'
+}
+if ($sshCommands.Count -ne 2 -or $sshCommands[0] -ne 'true' -or
+    $sshCommands[1] -notmatch '^journalctl -b .*--follow' -or $sshCommands[1] -match ' -u |--unit') {
+    throw "SSH monitor must include kernel USB and mmc messages as well as pb2-storage."
+}
+Write-Host "PASS PB2 P1 task, SSH boot journal, native bridge, login, rejection, reboot, shell proof, journal control and UTF-8 capture"

@@ -58,9 +58,11 @@ static unsigned ticks, generation = 1, displays, keypads, interactive, local_rea
 static unsigned display_attempts, display_timeouts;
 static unsigned local_time, ui_time;
 static unsigned fs_generation, s_remote_generation;
-static bool late, peer, fs_ready, s_ready, in_worker, exposed_before_restore;
+static bool late, absent, peer, fs_ready, s_ready, in_worker, exposed_before_restore, shutdown_requested;
+static const char *last_boot_stage;
 static jmp_buf finished_worker;
 static void (*remote_worker)(void *);
+static void run_remote_worker(void);
 
 static bool storage_manager_is_ready(void);
 static unsigned pb2_remote_fs_generation(void) { return fs_ready && fs_generation == generation ? generation : 0; }
@@ -89,7 +91,7 @@ static struct { bool initialized; int state, last_error; } s_snapshot;
 #define seismic_recorder_free_batch_buffers() ((void)0)
 #define seismic_recorder_task_create(...) (s_task = &ticks, pdPASS)
 static unsigned pb2_uart_bridge_rpc_generation(void) { return generation; }
-static bool power_control_is_shutdown_requested(void) { return false; }
+static bool power_control_is_shutdown_requested(void) { return shutdown_requested; }
 static TaskHandle_t xTaskGetCurrentTaskHandle(void) { return in_worker ? &generation : &ticks; }
 static SemaphoreHandle_t xSemaphoreCreateMutexStatic(void *p) { return p; }
 static void xSemaphoreTake(void *p, unsigned t) { (void)p; (void)t; }
@@ -100,6 +102,21 @@ static unsigned ulTaskNotifyTake(int clear, TickType_t interval)
     (void)clear;
     if (in_worker && interval) longjmp(finished_worker, 1);
     ticks += interval;
+    if (absent && ticks >= 5000U) {
+        shutdown_requested = true;
+        return 0;
+    }
+    if (!absent && !peer && ticks >= (late ? 2500U : 1900U)) {
+        peer = true;
+        if (late) {
+            /* A mounted filesystem alone must not admit a non-worker recorder. */
+            s_ready = fs_ready = true;
+            fs_generation = generation;
+            if (seismic_recorder_init() != ESP_ERR_INVALID_STATE || s_mutex || lock_depth) exit(7);
+            s_ready = fs_ready = false;
+        }
+        run_remote_worker();
+    }
     if (ticks > 20000) exit(99);
     return 0;
 }
@@ -183,7 +200,7 @@ static void app_startup_log_elapsed(const char *s, uint32_t start)
     if (!strcmp(s, "local_services_ready")) { ++local_ready; local_time = ticks - start; }
     if (!strcmp(s, "interactive_ready")) { ++interactive; ui_time = ticks - start; }
 }
-static void ui_boot_set_stage(const char *s) { (void)s; }
+static void ui_boot_set_stage(const char *s) { last_boot_stage = s; }
 static esp_err_t ui_init(void)
 {
     ++display_attempts;
@@ -210,23 +227,24 @@ static void run_remote_worker(void)
 
 int main(int argc, char **argv)
 {
+    absent = argc == 2 && !strcmp(argv[1], "absent");
     late = argc == 2 && !strcmp(argv[1], "late");
     const bool lvgl_busy = argc == 2 && !strcmp(argv[1], "lvgl-busy");
     if (lvgl_busy) display_timeouts = 2;
     app_main();
+    if (absent) {
+        printf("local_services_ready=%u interactive=%u displays=%u keypads=%u stage=%s\n",
+               local_time, interactive, displays, keypads, last_boot_stage ? last_boot_stage : "");
+        if (local_ready != 1 || interactive != 0 || displays != 0 || keypads != 0 || !remote_worker) return 1;
+        if (!last_boot_stage || strcmp(last_boot_stage, "POCKETBEAGLE STORAGE...") != 0) return 2;
+        if (storage_manager_is_ready()) return 3;
+        return 0;
+    }
     printf("local_services_ready=%u interactive_ready=%u delta=%u\n", local_time, ui_time, ui_time - local_time);
     if (local_ready != 1 || interactive != 1 || displays != 1 || keypads != 1 || !remote_worker) return 1;
-    if (lvgl_busy) return display_attempts == 3 && ui_time - local_time == 2 ? 0 : 6;
-    if (!late) return ui_time == local_time ? 0 : 2;
-    if (storage_manager_is_ready()) return 3;
-    /* Receive HELLO/INFO only after local Home and keypad have started. */
-    peer = true;
-    /* A mounted filesystem alone must not admit a non-worker recorder. */
-    s_ready = fs_ready = true;
-    fs_generation = generation;
-    if (seismic_recorder_init() != ESP_ERR_INVALID_STATE || s_mutex || lock_depth) return 7;
-    s_ready = fs_ready = false;
-    run_remote_worker();
+    if (!last_boot_stage || strcmp(last_boot_stage, "POCKETBEAGLE STORAGE...") != 0) return 2;
+    if (lvgl_busy) return display_attempts == 3 && ui_time - local_time == 102 ? 0 : 6;
+    if (!late) return 0;
     printf("premature_write_admission=%d storage_ready=%d\n", exposed_before_restore, storage_manager_is_ready());
     if (lock_depth || s_operation_depth || s_remote_restore_task || exposed_before_restore ||
         !storage_manager_is_ready() || displays != 1 || keypads != 1) return 4;

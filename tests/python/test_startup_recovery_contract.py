@@ -115,21 +115,33 @@ def test_interactive_boundary_is_local_ui_plus_keypad_not_network():
     assert "uint32_t startup_started_ms" in services
 
 
-def test_pb2_storage_recovery_is_dispatched_after_local_ui():
+def test_pb2_storage_gates_interactive_ui_until_remote_storage_ready():
     main = (REPO_ROOT / "main/main.c").read_text(encoding="utf-8")
     worker = function_section(STARTUP, "static void app_startup_remote_storage_task(",
                               "void app_startup_stop_remote_storage(void)")
-    run = function_section(STARTUP, "void app_startup_run(void)")
-    assert "app_startup_wait_for_remote_ui" not in main
+    run = function_section(STARTUP, "void app_startup_run(void)",
+                           "void app_startup_wait_for_remote_ui(void)")
+    wait = function_section(STARTUP, "void app_startup_wait_for_remote_ui(void)")
+    assert "PB2_LOCAL_UI_FALLBACK_MS" not in STARTUP
     assert "app_main_report_topology_inventory" not in main
+    assert position(main, "app_startup_wait_for_remote_ui();") < position(
+        main, "app_shutdown_wait_and_run();")
     assert position(run, 'app_startup_log_elapsed("local_services_ready"') < position(
-        run, "app_startup_start_interactive_ui(startup_started_ms);")
-    assert position(run, "app_startup_start_interactive_ui(startup_started_ms);") < position(
+        run, 'ui_boot_set_stage("POCKETBEAGLE STORAGE...");')
+    assert position(run, 'ui_boot_set_stage("POCKETBEAGLE STORAGE...");') < position(
         run, "xTaskCreatePinnedToCoreWithCaps(app_startup_remote_storage_task")
     assert position(worker, "app_startup_restore_remote_storage(&recording)") < position(
         worker, "storage_manager_publish_remote(generation)")
     assert position(worker, "storage_manager_publish_remote(generation)") < position(
+        worker, "app_startup_wake_remote_waiter(&s_remote_ui_waiter)")
+    assert position(worker, "app_startup_wake_remote_waiter(&s_remote_ui_waiter)") < position(
         worker, "ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500))")
+    assert position(wait, "app_startup_remote_ui_admitted(generation)") < position(
+        wait, "ui_init()")
+    assert position(wait, "ui_init()") < position(
+        wait, "keypad_start_event_monitor(ui_handle_keypad_event, NULL)")
+    assert position(wait, "keypad_start_event_monitor(ui_handle_keypad_event, NULL)") < position(
+        wait, 'app_startup_log_elapsed("interactive_ready"')
 
 
 def test_background_recovery_status_is_visible_without_reentering_boot_ui():
@@ -329,9 +341,10 @@ def test_pb2_app_main_local_ui_and_generation(pb2_app_main_startup, scenario):
     result = run_command([str(pb2_app_main_startup), scenario])
     print(result.stdout, end="")
     assert result.returncode == 0, result.stdout + result.stderr
-    if scenario == "lvgl-busy":
-        assert "local_services_ready=1800 interactive_ready=1802 delta=2" in result.stdout
-    else:
-        assert "local_services_ready=1800 interactive_ready=1800 delta=0" in result.stdout
-    if scenario == "late":
+    if scenario == "absent":
+        assert "interactive=0 displays=0 keypads=0 stage=POCKETBEAGLE STORAGE..." in result.stdout
+    elif scenario == "lvgl-busy":
+        assert "local_services_ready=1800 interactive_ready=1902 delta=102" in result.stdout
+    elif scenario == "late":
+        assert "local_services_ready=1800 interactive_ready=2500 delta=700" in result.stdout
         assert "premature_write_admission=0 storage_ready=1" in result.stdout

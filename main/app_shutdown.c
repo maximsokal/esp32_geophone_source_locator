@@ -243,6 +243,7 @@ static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
         }
 
         const bool drained = !app_shutdown_writes_pending();
+        bool waiting_for_peer = false;
         if (drained) {
 #if CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
             pb2_uart_bridge_stats_t stats = {0};
@@ -266,11 +267,18 @@ static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
                 pb2_uart_bridge_stats_t stats = {0};
                 pb2_uart_bridge_get_stats(&stats);
                 if (stats.pb2_shutdown_writer_error) break;
+                if (!stats.peer_connected) {
+                    /* Nothing can acknowledge SAFE yet. Expose the diagnostic
+                     * controls now, keeping power on until a fresh receipt. */
+                    waiting_for_peer = true;
+                    break;
+                }
             }
         }
 
         pb2_uart_bridge_set_shutdown_active(false);
         ESP_LOGW(TAG, "Shutdown blocked: %s; Power button retry or emergency confirmation",
+                 waiting_for_peer ? "PocketBeagle peer unavailable" :
                  drained ? "PocketBeagle SAFE not confirmed" : "local writes still pending");
         power_control_set_shutdown_input(true, false);
         bool emergency_armed = false;
@@ -285,15 +293,20 @@ static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
                 return APP_SHUTDOWN_PB2_SAFE;
             }
             const power_shutdown_action_t action = power_control_take_shutdown_action();
-            if (action == POWER_SHUTDOWN_ACTION_RETRY) break;
+            if (action == POWER_SHUTDOWN_ACTION_RETRY) {
+                ESP_LOGI(TAG, "Shutdown retry requested by Power button");
+                break;
+            }
             if (emergency_armed && (TickType_t)(xTaskGetTickCount() - emergency_started) >=
                                       pdMS_TO_TICKS(APP_SHUTDOWN_EMERGENCY_WINDOW_MS)) {
+                ESP_LOGW(TAG, "Emergency confirmation expired; power remains on");
                 emergency_armed = false;
                 power_control_set_shutdown_input(true, false);
 #if APP_DISPLAY_ENABLED
                 ui_show_shutdown_progress(blocked);
 #endif
             } else if (action == POWER_SHUTDOWN_ACTION_ARM_EMERGENCY && !app_shutdown_writes_pending()) {
+                ESP_LOGW(TAG, "Emergency shutdown armed; hold Power >=2 s and release again within 10 s");
                 emergency_armed = true;
                 emergency_started = xTaskGetTickCount();
                 power_control_set_shutdown_input(true, true);
@@ -304,6 +317,14 @@ static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
                        !app_shutdown_writes_pending()) {
                 ESP_LOGW(TAG, "Emergency shutdown physically confirmed");
                 return APP_SHUTDOWN_EXPLICIT_OVERRIDE;
+            }
+            if (waiting_for_peer && !emergency_armed) {
+                pb2_uart_bridge_stats_t stats = {0};
+                pb2_uart_bridge_get_stats(&stats);
+                if (stats.peer_connected) {
+                    ESP_LOGI(TAG, "PocketBeagle reconnected; retrying shutdown for fresh SAFE");
+                    break;
+                }
             }
             vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
         }
@@ -396,6 +417,9 @@ void app_shutdown_wait_and_run(void)
             if (permission == APP_SHUTDOWN_CRITICAL_BATTERY || app_shutdown_battery_critical()) {
                 app_shutdown_wait_for_critical_pb2();
             } else if (permission == APP_SHUTDOWN_PB2_SAFE) {
+#if APP_DISPLAY_ENABLED
+                ui_show_shutdown_progress(UI_SHUTDOWN_CONFIRMED);
+#endif
                 ESP_LOGI(TAG, "Rechecking PB2 SAFE before OFF pulse");
                 if (power_control_shutdown_guarded(pb2_uart_bridge_commit_shutdown) != ESP_OK) {
                     vTaskDelay(1U);

@@ -138,6 +138,12 @@ void app_startup_log_success(void)
 
     ESP_LOGI(TAG, "UI: OK");
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (!storage_ready) {
+        ESP_LOGW(TAG, "Local startup completed; PocketBeagle storage not confirmed");
+        return;
+    }
+#endif
     ESP_LOGI(
         TAG,
         "Hardware bring-up completed"

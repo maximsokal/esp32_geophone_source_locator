@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$Port = $env:PB2_UART_PORT,
-    [ValidateRange(1200, 3000000)][int]$Baud = 115200,
+    [switch]$P1Uart,
+    [ValidateRange(1200, 3000000)][int]$Baud = $(if ($P1Uart) { 9600 } else { 115200 }),
     [string]$LogDirectory,
     [switch]$LinuxRunning,
     [switch]$LibraryOnly
@@ -101,9 +102,16 @@ function Receive-Pb2MonitorText {
 }
 
 function Get-Pb2DiagnosticCommand {
-    param([string]$Marker)
+    param([string]$Marker, [switch]$P1Uart)
 
     $prefix = "printf '\n%s%s\n' 'PB2_DIAG_' '$($Marker.Substring(9))'"
+    if ($P1Uart) {
+        # A full two-boot dump takes minutes over the 9600 baud header.
+        return "if [ `"`$(tty)`" = /dev/ttyS7 ] && [ `"`$(id -un)`" = debian ]; then $prefix; " +
+            "cat /proc/sys/kernel/random/boot_id; " +
+            "journalctl -b -o short-monotonic --no-pager -g 'usb 1-1|xhci-hcd|ttyACM|pb2-storage|storage worker|USB peer|remoteproc2|PRU1 state|mmcblk1|voltage'; " +
+            "journalctl -b -n 50 --follow --no-pager -o short-monotonic; fi`r"
+    }
     $checks = @'
         pb2_journal_since=$(date +%s);
         printf '\n--- console and getty ---\n'; tty; cat /proc/cmdline; tr -d '\000' </proc/device-tree/chosen/stdout-path; echo; systemctl --no-pager status "serial-getty@$(basename "$(tty)").service";
@@ -129,10 +137,17 @@ function Get-Pb2DiagnosticCommand {
 . (Join-Path $PSScriptRoot "pb2_windows_credential.ps1")
 
 function Get-Pb2BridgePort {
-    param([string]$Port)
+    param([string]$Port, [switch]$P1Uart)
 
     if ($Port -notin @(Get-SerialPortNames)) { return $null }
     $device = Get-PortInventory -PortNames @($Port)
+    if ($P1Uart) {
+        if (!$device.VID) { return $null }
+        if ($device.VID -ne "1A86" -or $device.PID -ne "7523") {
+            throw "$Port is not the P1 UART0 CH340 adapter (1A86:7523)."
+        }
+        return $device
+    }
     if ($device -and ($device.VID -ne "303A" -or $device.PID -ne "1001")) {
         if ($device.VID) { throw "$Port is not the ESP32-S3 native USB Serial/JTAG port (303A:1001)." }
         return $null
@@ -178,7 +193,7 @@ function Send-Pb2TerminalInput {
 }
 
 function Send-Pb2ConsoleAction {
-    param($Serial, [hashtable]$State, [string]$Action)
+    param($Serial, [hashtable]$State, [string]$Action, [switch]$P1Uart)
 
     switch ($Action) {
         "User" { $Serial.Write("debian`r") }
@@ -191,12 +206,12 @@ function Send-Pb2ConsoleAction {
             try { $Serial.Write($passwordLine, 0, $passwordLine.Length) }
             finally { [Array]::Clear($passwordLine, 0, $passwordLine.Length) }
         }
-        "Start" { $Serial.Write((Get-Pb2DiagnosticCommand $State.Marker)) }
+        "Start" { $Serial.Write((Get-Pb2DiagnosticCommand $State.Marker -P1Uart:$P1Uart)) }
     }
 }
 
 function Invoke-Pb2MonitorSession {
-    param([string]$Port, [int]$Baud, [string]$LogDirectory, [switch]$LinuxRunning)
+    param([string]$Port, [int]$Baud, [string]$LogDirectory, [switch]$LinuxRunning, [switch]$P1Uart)
 
     $log = Open-UniqueMonitorLog -LogDirectory $LogDirectory -Port $Port -Prefix pb2
     $state = New-Pb2MonitorState
@@ -213,9 +228,9 @@ function Invoke-Pb2MonitorSession {
                 $key = Get-Pb2TerminalInput
                 if ($key -is [string] -and $key -eq [string][char]29) { return }
             }
-            $device = Get-Pb2BridgePort $Port
+            $device = Get-Pb2BridgePort $Port -P1Uart:$P1Uart
             if (-not $device) {
-                if (-not $seenPort) { Write-MonitorNote $log.Writer "Waiting for native ESP32 USB on $Port." -ShowOutput }
+                if (-not $seenPort) { Write-MonitorNote $log.Writer "Waiting for $Port at $Baud baud." -ShowOutput }
                 $seenPort = $true
                 Start-Sleep -Milliseconds 500
                 continue
@@ -228,7 +243,7 @@ function Invoke-Pb2MonitorSession {
             $serial.WriteTimeout = 1000
             try {
                 $serial.Open()
-                Write-MonitorNote $log.Writer "Connected to $Port. Capturing PocketBeagle console." -ShowOutput
+                Write-MonitorNote $log.Writer "Connected to $Port at $Baud baud. Capturing PocketBeagle console." -ShowOutput
                 $clock.Restart()
                 $reportedIdle = $false
                 $pending = $null
@@ -264,7 +279,7 @@ function Invoke-Pb2MonitorSession {
                         $pending = $null
                     }
                     if ($pending -and $clock.ElapsedMilliseconds -ge 150 -and $serial.BytesToRead -eq 0) {
-                        $note = Send-Pb2ConsoleAction $serial $state $pending.Kind
+                        $note = Send-Pb2ConsoleAction $serial $state $pending.Kind -P1Uart:$P1Uart
                         if ($note) { Write-MonitorNote $log.Writer $note -ShowOutput }
                         $pending = $null
                     }
@@ -300,11 +315,13 @@ if ($runPb2Monitor) {
         $normalized = ConvertTo-ManualPort $Port
         if (-not $normalized) { throw "Invalid COM port: $Port" }
         $normalized
+    } elseif ($P1Uart) {
+        Show-PortPicker -Title "POCKETBEAGLE 2 P1 UART0 (CH340 wired to P1.30/P1.32, not ESP32 log)"
     } else {
         Show-PortPicker -Title "POCKETBEAGLE 2 UART6 (ESP32-S3 native USB Serial/JTAG)"
     }
     if ($selectedPort) {
         if (-not $LogDirectory) { $LogDirectory = Join-Path $PSScriptRoot "..\logs\pb2" }
-        Invoke-Pb2MonitorSession -Port $selectedPort -Baud $Baud -LogDirectory $LogDirectory -LinuxRunning:$LinuxRunning
+        Invoke-Pb2MonitorSession -Port $selectedPort -Baud $Baud -LogDirectory $LogDirectory -LinuxRunning:$LinuxRunning -P1Uart:$P1Uart
     }
 }

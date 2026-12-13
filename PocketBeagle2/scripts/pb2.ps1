@@ -358,7 +358,7 @@ done
     }
     "monitor" {
         Assert-BoardReachable
-        & ssh "$Pb2User@$Pb2Host" "journalctl -u pb2-storage.service -n 50 -f --no-pager"
+        & ssh "$Pb2User@$Pb2Host" "journalctl -b -n all --follow --no-pager -o short-monotonic"
     }
     "debug" {
         Invoke-WslBash "cmake --preset arm64-debug && cmake --build --preset arm64-debug"

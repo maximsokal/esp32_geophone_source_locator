@@ -1313,7 +1313,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Follow the PocketBeagle 2 A1 storage service journal over SSH."
+            "detail": "Show the current PB2 boot journal over SSH, including USB, microSD, PRU and storage, then follow live events."
         },
         {
             "label": "PB2: Monitor + Save Logs",
@@ -1325,7 +1325,9 @@
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                "${workspaceFolder}/tools/monitor_pb2_logs.ps1"
+                "${workspaceFolder}/tools/monitor_pb2_logs.ps1",
+                "-P1Uart",
+                "-Baud", "9600"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -1341,7 +1343,7 @@
                 "clear": false
             },
             "problemMatcher": [],
-            "detail": "Use the external PocketBeagle 2 P1 USB-UART adapter at 9600 baud. Log in from Windows Credential Manager and save the live Debian journal in logs/pb2/. Ctrl+C stops."
+            "detail": "Select the PB2 P1.30/P1.32 CH340 adapter (UART0, ttyS7, 9600 baud). Save the live Debian journal in logs/pb2/. Ctrl+F12 reattaches after Linux starts. Ctrl+] stops."
         },
         {
             "label": "PB2: Debug",
