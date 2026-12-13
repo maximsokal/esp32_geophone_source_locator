@@ -4,6 +4,7 @@ set -Eeuo pipefail
 
 unit=pb2-storage.service
 runtime_dir=/run/pb2-storage
+esp_usb_devices=/sys/bus/usb/devices
 state_dir=/var/lib/pb2-production-update
 dropin=/etc/systemd/system/$unit.d/99-pb2-production-maintenance.conf
 storage=/var/lib/geolocator
@@ -254,11 +255,45 @@ diagnostics() {
 
 esp_tty_identity() { stat -Lc '%d:%i:%r' -- "$esp_tty"; }
 
+esp_usb_enumerated() {
+    local device vendor product unreadable=0
+    [[ -d $esp_usb_devices && -r $esp_usb_devices && -x $esp_usb_devices ]] || return 2
+    for device in "$esp_usb_devices"/*; do
+        [[ -f $device/idVendor && -f $device/idProduct ]] || continue
+        if read -r vendor 2>/dev/null < "$device/idVendor" &&
+            read -r product 2>/dev/null < "$device/idProduct"; then
+            [[ $vendor = 303a && $product = 1001 ]] && return 0
+        else
+            unreadable=1
+        fi
+    done
+    if ((unreadable)); then return 2; fi
+    return 1
+}
+
+report_esp_storage_unverified() {
+    local usb_status=0
+    if ! esp_present; then
+        esp_usb_enumerated || usb_status=$?
+        if [[ $usb_status = 1 ]]; then
+            echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 USB interface unavailable."
+            return 12
+        fi
+        if [[ $usb_status = 0 ]]; then
+            echo "UPDATED_ESP32_STORAGE_UNVERIFIED: PB2 update verified. ESP32 enumerated without a usable configured TTY."
+        else
+            echo "UPDATED_ESP32_STORAGE_UNVERIFIED: PB2 update verified. Cannot determine ESP32 USB presence."
+        fi
+        return 13
+    fi
+    echo "UPDATED_ESP32_STORAGE_UNVERIFIED: PB2 update verified. No fresh ESP32 storage INFO round trip."
+    return 13
+}
+
 verify_esp_storage() {
     local pid=$1 invocation=$2 nonce challenge request reply identity attempt answer worker fd tty extra
     if ! esp_present; then
-        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 was unavailable; standalone maintenance is complete."
-        return 12
+        report_esp_storage_unverified || return $?
     fi
     request=$runtime_dir/storage-verify.request
     reply=$runtime_dir/storage-verify.reply
@@ -283,12 +318,7 @@ verify_esp_storage() {
             rm -f -- "$challenge"
         fi
     fi
-    if ! esp_present; then
-        echo "UPDATED_ESP32_UNAVAILABLE: PB2 update verified. ESP32 disconnected during verification."
-        return 12
-    fi
-    echo "UPDATED_ESP32_STORAGE_UNVERIFIED: PB2 update verified. No fresh ESP32 storage INFO round trip."
-    return 13
+    report_esp_storage_unverified
 }
 
 finish() {

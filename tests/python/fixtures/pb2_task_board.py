@@ -1,5 +1,6 @@
 """Isolated Linux half of the Windows VS Code production-task fixture."""
 import base64
+import gzip
 import hashlib
 import mmap
 import os
@@ -181,6 +182,7 @@ def run_privileged(root, shell_command):
         return subprocess.run([
             "bwrap", "--unshare-net", "--cap-drop", "ALL", "--ro-bind", "/", "/",
             "--bind", root, root, "--dev", "/dev", "--tmpfs", "/sys",
+            "--dir", "/sys/bus/usb/devices",
             "--bind", root / "sys/class", "/sys/class", "--bind", root / "uio", "/dev/uio27",
             "--tmpfs", "/tmp", "--bind", root / "transfer", TRANSFER,
             *fake_esp,
@@ -285,7 +287,8 @@ def main():
     assert re.fullmatch(r"/var/tmp/pb2-task-fixture-[a-zA-Z0-9_-]+", str(root))
     if action == "transport":
         program, encoded = args
-        return transport(root, program, base64.b64decode(encoded).decode().split("\0"))
+        argv = gzip.decompress(base64.b64decode(encoded)).decode().split("\0")
+        return transport(root, program, argv)
     if action == "inspect":
         inspect(root)
     elif action == "cleanup":

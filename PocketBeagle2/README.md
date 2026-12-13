@@ -93,11 +93,13 @@ including `PB2_RATE`, intact. A successful standalone installation can end in
 `UPDATED_ESP32_UNAVAILABLE` when the ESP32 USB interface is absent. With an
 attached ESP32, integration passes after a fresh read-only INFO request and
 its receipt on the current link. A present interface without that proof
-reports `UPDATED_ESP32_STORAGE_UNVERIFIED`. The installed worker still runs.
+reports `UPDATED_ESP32_STORAGE_UNVERIFIED`. This also covers a USB device
+that is enumerated without a usable configured TTY. The installed worker still runs.
 
-Direct CLI calls return 10 for `MAINTENANCE_PENDING`, 12 for an absent ESP32,
-and 13 for unverified storage with the interface present. VS Code treats
-maintenance pending and the absent ESP32 as successful standalone states.
+Direct CLI calls return 10 for `MAINTENANCE_PENDING`, 12 when the USB host
+has no enumerated ESP32 interface, and 13 for unverified storage when ESP32
+is detected or USB enumeration cannot be checked. VS Code treats codes 10 and
+12 as successful standalone states.
 **PocketBeagle 2: Monitor logs** shows `ESP32 USB peer connected` after
 HELLO. The deployment verdict uses the storage round trip.
 Deployment logs are in `PocketBeagle2/logs/production-*.log` on Windows and

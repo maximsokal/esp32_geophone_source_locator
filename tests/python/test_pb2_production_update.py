@@ -393,6 +393,7 @@ _NATIVE_TASK_TRANSPORT = r'''
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 class TaskTransport {
@@ -414,13 +415,23 @@ class TaskTransport {
             return 0;
         }
         if (program != "ssh" && program != "scp") return 95;
+        string encoded;
+        using (var payload = new MemoryStream()) {
+            // The task already sends the script as base64. Compress the fixture
+            // envelope before encoding it again for the Windows process argv.
+            using (var packed = new GZipStream(payload, CompressionMode.Compress, true)) {
+                byte[] argv = Encoding.UTF8.GetBytes(string.Join("\0", args));
+                packed.Write(argv, 0, argv.Length);
+            }
+            encoded = Convert.ToBase64String(payload.ToArray());
+        }
         var launch = new ProcessStartInfo {
             FileName = Env("PB2_FIXTURE_WSL"),
             // Path comes from the checked-out test fixture. The complete native
             // SSH/SCP argv is transported without a shell or further quoting.
             Arguments = "-d Ubuntu --exec /usr/bin/python3 \"" + Env("PB2_FIXTURE_BOARD") +
                         "\" transport " + Env("PB2_FIXTURE_ROOT") + " " + program + " " +
-                        Convert.ToBase64String(Encoding.UTF8.GetBytes(string.Join("\0", args))),
+                        encoded,
             UseShellExecute = false,
             RedirectStandardInput = program == "ssh" && args.Contains("-n"),
         };
@@ -626,8 +637,10 @@ exec /bin/cat "$@"
     assert (remoteproc / "state").read_text().strip() == "start"
 
 
-@pytest.mark.parametrize("proof,expected", [("absent", 12), ("historical", 13), ("wrong-nonce", 13),
-                                             ("changed-tty", 13), ("fresh", 0)])
+@pytest.mark.parametrize("proof,expected", [
+    ("absent", 12), ("enumerated-no-tty", 13), ("no-sysfs", 13), ("historical", 13),
+    ("wrong-nonce", 13), ("changed-tty", 13), ("fresh", 0),
+])
 def test_local_install_does_not_accept_historical_hello(tmp_path, proof, expected):
     if os.name != "posix":
         pytest.skip("shell test requires Linux")
@@ -636,10 +649,17 @@ source "$1"
 state_dir=$2
 marker=$state_dir/maintenance
 runtime_dir=$state_dir
+esp_usb_devices=$state_dir/usb-devices
 app=$2/pb2_node
 esp_tty=/dev/serial/by-id/pb2-test
 unit=pb2-storage.service
 export TEST_PROOF=$3
+if [[ $TEST_PROOF != no-sysfs ]]; then mkdir "$esp_usb_devices"; fi
+if [[ $TEST_PROOF = enumerated-no-tty ]]; then
+    mkdir "$esp_usb_devices/1-1"
+    printf '%s\n' 303a > "$esp_usb_devices/1-1/idVendor"
+    printf '%s\n' 1001 > "$esp_usb_devices/1-1/idProduct"
+fi
 touch "$app" "$marker"
 sha256sum "$app" > "$state_dir/installed.sha256"
 systemctl() {
@@ -658,7 +678,11 @@ sha256sum() {
 }
 journalctl() { printf '%s\n' 'PB2 storage worker ready' 'ESP32 USB peer connected'; }
 grep() { if [[ $* = *'/proc/1234/cmdline'* ]]; then return 0; fi; command grep "$@"; }
-esp_present() { [[ $TEST_PROOF != absent ]]; }
+esp_present() {
+    case "$TEST_PROOF" in
+        absent|enumerated-no-tty|no-sysfs) return 1 ;;
+    esac
+}
 esp_tty_identity() {
     if [[ $TEST_PROOF = changed-tty && -f $runtime_dir/storage-verify.reply ]]; then
         echo 2:3:4

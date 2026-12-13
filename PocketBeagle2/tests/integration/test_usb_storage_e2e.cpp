@@ -92,8 +92,9 @@ void check_shutdown_after_late_usb(const fs::path& device)
     CHECK(peer.open_device(device.string(), 115200U));
     std::uint32_t peer_boot = 35U;
     std::uint32_t seq = 1U;
-    auto send = [&](std::uint8_t type, std::uint32_t session, const std::uint8_t* data, std::uint16_t size) {
-        CHECK(peer.enqueue_frame({PB2_PROTO_VERSION, type, 0U, seq++, peer_boot, session, size}, data));
+    auto send = [&](std::uint8_t type, std::uint32_t session, const std::uint8_t* data, std::uint16_t size,
+                    std::uint8_t flags = 0U) {
+        CHECK(peer.enqueue_frame({PB2_PROTO_VERSION, type, flags, seq++, peer_boot, session, size}, data));
         CHECK(peer.drain_tx(500U));
     };
     auto next_request = [&] {
@@ -184,20 +185,62 @@ void check_shutdown_after_late_usb(const fs::path& device)
     CHECK(!decision.allow_power_cut);
     ++peer_boot;
 
+    // The request and PB2 boot still match, but ESP32 has moved to a new session.
+    const auto replacement_epoch = request.session_epoch + 1U;
+    pb2_uart_bridge_set_epochs(0U, replacement_epoch);
     pb2_storage_put_u32(receipt, request.sequence);
     send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    const auto replacement = next_request();
+    CHECK(replacement.session_epoch == replacement_epoch);
+    CHECK(replacement.sequence != request.sequence);
+    pb2_storage_put_u32(receipt, replacement.sequence);
+    send(PB2_MSG_SHUTDOWN_READY, replacement.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    send(PB2_MSG_SHUTDOWN_SAFE, replacement.session_epoch, receipt, sizeof(receipt));
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(50U, &decision) == ESP_OK);
     CHECK(decision.allow_power_cut);
     CHECK(received_safe.load());
-    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    send(PB2_MSG_SHUTDOWN_SAFE, replacement.session_epoch, receipt, sizeof(receipt));
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
     CHECK(decision.allow_power_cut);
+    // A receipt cached before session rotation must not authorize GPIO18.
+    pb2_uart_bridge_set_epochs(0U, replacement_epoch + 1U);
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    pb2_uart_bridge_set_epochs(0U, replacement_epoch);
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+
+    const auto current = next_request();
+    CHECK(current.sequence != replacement.sequence);
+    pb2_storage_put_u32(receipt, current.sequence);
+    send(PB2_MSG_SHUTDOWN_READY, current.session_epoch, receipt, sizeof(receipt));
+    send(PB2_MSG_SHUTDOWN_SAFE, current.session_epoch, receipt, sizeof(receipt));
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(decision.allow_power_cut);
+
+    // Enqueue a new PB2 boot's announcement before it can finish its handshake.
     ++peer_boot;
+    const auto* open = reinterpret_cast<const std::uint8_t*>(PB2_STORAGE_LINK_OPEN);
+    send(PB2_MSG_STORAGE_STATUS, 0U, open, sizeof(PB2_STORAGE_LINK_OPEN) - 1U,
+         PB2_STORAGE_DIAGNOSTICS_V1);
+    pb2_uart_bridge_poll_once();
+    CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
+    CHECK(!decision.allow_power_cut);
+    CHECK(!pb2_uart_bridge_service_pending_shutdown_request());
     send(PB2_MSG_CAPABILITIES, 0U, nullptr, 0U);
     pb2_uart_bridge_poll_once();
-    send(PB2_MSG_SHUTDOWN_SAFE, request.session_epoch, receipt, sizeof(receipt));
+    --peer_boot;
+    send(PB2_MSG_SHUTDOWN_SAFE, current.session_epoch, receipt, sizeof(receipt));
     pb2_uart_bridge_poll_once();
     CHECK(pb2_uart_bridge_request_shutdown_via_task(0U, &decision) == ESP_OK);
     CHECK(!decision.allow_power_cut);
