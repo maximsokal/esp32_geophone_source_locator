@@ -407,6 +407,10 @@ try {
                         throw "A verified legacy build configuration is required for this flash path."
                     }
                 }
+                if ($Port -eq "auto") {
+                    $Port = & (Join-Path $PSScriptRoot "resolve_esp32_flash_port.ps1")
+                    Write-Host "ESP32-S3 programming adapter: CH343 on $Port"
+                }
                 if ([string]::IsNullOrWhiteSpace($Port)) {
                     throw "-Port is required for flash."
                 }

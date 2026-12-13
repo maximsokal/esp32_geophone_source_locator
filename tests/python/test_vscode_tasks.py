@@ -112,12 +112,14 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
         assert "-BuildDir" not in args
     flash_args = production_flash["args"]
     assert flash_args[flash_args.index("-HardwareRevision") + 1] == "pb2-split"
-    assert flash_args[flash_args.index("-Port") + 1] == "${input:esp32FlashPort}"
+    assert flash_args[flash_args.index("-Port") + 1] == "auto"
+    assert not any("${input:" in arg for arg in flash_args)
     assert production_flash["dependsOn"] == build_split["label"]
     assert production_flash["label"] not in all_tests.get("dependsOn", [])
     wrapper = (REPO_ROOT / "tools" / "run_idf.ps1").read_text(encoding="utf-8")
     flash_branch = wrapper[wrapper.index('        "flash" {'):]
     assert flash_branch.index('"verify-flash", "--profile", $Profile') < flash_branch.index("& $checkPortsPath")
+    assert flash_branch.index('"verify-flash"') < flash_branch.index("resolve_esp32_flash_port.ps1") < flash_branch.index("& $checkPortsPath")
     assert flash_branch.index("& $checkPortsPath") < flash_branch.index('"write_flash", "@flash_args"')
 
     monitor = next(task for task in tasks if task["label"] == "ESP: Monitor logs (COM6)")
@@ -143,4 +145,42 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert inputs["pipelineBaseUrl"]["type"] == "promptString"
     assert inputs["pipelineObjectId"]["type"] == "promptString"
     assert inputs["nrfMonitorPort"]["type"] == "promptString"
-    assert inputs["esp32FlashPort"]["type"] == "promptString"
+    assert "esp32FlashPort" not in inputs
+
+def test_flash_auto_port_uses_only_a_unique_live_programmer():
+    import shutil
+    import subprocess
+
+    import pytest
+
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        pytest.skip("Windows task requires PowerShell")
+    # Mock enumeration only. Do not invoke the flasher or open a COM port.
+    script = r"""
+$ErrorActionPreference = "Stop"
+function Get-PnpDevice([string]$Class, [switch]$PresentOnly) {
+    if ($Class -ne "Ports" -or !$PresentOnly) { throw "Expected live serial devices" }
+    $devices
+}
+function Device($port, $id, $status="OK") {
+    [pscustomobject]@{ FriendlyName="USB ($port)"; InstanceId="USB\$id\ABC"; Status=$status }
+}
+$selector = "./tools/resolve_esp32_flash_port.ps1"
+$devices = @(
+    Device COM6 'VID_1A86&PID_7523'
+    Device COM12 'VID_1D6B&PID_0104&MI_02'
+    Device COM4 'VID_2886&PID_0066'
+    Device COM8 'VID_1A86&PID_55D3' 'Unknown'
+)
+try { & $selector; throw "Accepted wrong adapter" }
+catch { if ($_.Exception.Message -notlike "*not found*") { throw } }
+$devices += Device COM17 'VID_1A86&PID_55D3'
+if ((& $selector) -ne "COM17") { throw "Incorrect port after renumbering" }
+$devices += Device COM8 'VID_1A86&PID_55D3'
+try { & $selector; throw "Accepted ambiguous ports" }
+catch { if ($_.Exception.Message -notlike "Multiple CH343*") { throw } }
+Write-Output "All selection cases passed"
+"""
+    subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                    "-Command", script], cwd=REPO_ROOT, check=True, timeout=15)

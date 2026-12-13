@@ -658,7 +658,7 @@
                 "-HardwareRevision",
                 "pb2-split",
                 "-Port",
-                "${input:esp32FlashPort}"
+                "auto"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
@@ -670,7 +670,7 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Build and verify the pb2-split image before flashing the selected ESP32-S3 port."
+            "detail": "Build and verify pb2-split, then flash through the automatically detected CH343 programming adapter."
         },
         {
             "label": "ESP: Flash Unity app (COM4)",
@@ -1833,12 +1833,6 @@
         }
     ],
     "inputs": [
-        {
-            "id": "esp32FlashPort",
-            "type": "promptString",
-            "description": "ESP32-S3 programming port",
-            "default": "COM8"
-        },
         {
             "id": "pipelineBaseUrl",
             "type": "promptString",
