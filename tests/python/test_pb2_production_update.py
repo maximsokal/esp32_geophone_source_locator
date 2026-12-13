@@ -243,8 +243,10 @@ bash "$2" start
         assert (sysfs / "state").read_text() == "running\n"
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell task entry point")
-@pytest.mark.parametrize("scenario", ["ssh-offline", "sudo-denied", "maintenance", "maintenance-cli",
-                                      "transfer-error", "apply", "apply-cli"])
+@pytest.mark.parametrize("scenario", [
+    "ssh-cold-boot", "ssh-offline", "ssh-auth-denied", "ssh-host-key",
+    "sudo-denied", "maintenance", "maintenance-cli", "transfer-error", "apply", "apply-cli",
+])
 def test_vscode_entrypoint_stops_before_apply(scenario, tmp_path):
     import json
 
@@ -285,7 +287,7 @@ class FixtureSsh {
         string scenario = Environment.GetEnvironmentVariable("PB2_TEST_SCENARIO");
         if (command.EndsWith(" preflight 2>&1")) {
             Console.WriteLine("fixture-preflight");
-            if (scenario.StartsWith("maintenance")) return 10;
+            if (scenario.StartsWith("maintenance") || scenario == "ssh-cold-boot") return 10;
             if (scenario == "sudo-denied") return 1;
             return 0;
         }
@@ -297,12 +299,24 @@ class FixtureSsh {
     }
 }
 '@
+$script:SshProbeCount = 0
 function ssh {
     if ($args -notcontains 'fixture@fixture.invalid') { throw 'Wrong SSH target' }
     $global:LASTEXITCODE = 0
     switch -Wildcard ($args[-1]) {
         'true' {
-            if ($Scenario -eq 'ssh-offline') { $global:LASTEXITCODE = 255 }
+            $script:SshProbeCount++
+            Write-Host "fixture-ssh-probe $script:SshProbeCount"
+            if ($Scenario -eq 'ssh-offline' -or ($Scenario -eq 'ssh-cold-boot' -and $script:SshProbeCount -lt 3)) {
+                Write-Error 'ssh: connect to host fixture.invalid port 22: Connection timed out'
+                $global:LASTEXITCODE = 255
+            } elseif ($Scenario -eq 'ssh-auth-denied') {
+                Write-Error 'fixture@fixture.invalid: Permission denied (publickey).'
+                $global:LASTEXITCODE = 255
+            } elseif ($Scenario -eq 'ssh-host-key') {
+                Write-Error 'Host key verification failed.'
+                $global:LASTEXITCODE = 255
+            }
         }
         'mktemp *' { '/tmp/pb2-prod.fixture1' }
         'if test -d *' { }
@@ -337,9 +351,18 @@ exit $LASTEXITCODE
     )
     output = result.stdout + result.stderr
     assert "Production log:" in output
-    if scenario == "ssh-offline":
+    if scenario in ("ssh-offline", "ssh-auth-denied", "ssh-host-key"):
         assert result.returncode != 0 and "SSH unavailable" in output
         assert "fixture-preflight" not in output and "fixture-build" not in output
+        if scenario == "ssh-offline":
+            assert "fixture-ssh-probe 2" in output
+        else:
+            assert output.count("fixture-ssh-probe") == 1
+    elif scenario == "ssh-cold-boot":
+        assert result.returncode == 0, output
+        assert output.count("fixture-ssh-probe") == 3
+        assert output.index("fixture-ssh-probe 3") < output.index("fixture-preflight")
+        assert "fixture-build" not in output
     elif scenario.startswith("maintenance"):
         assert result.returncode == (10 if scenario.endswith("-cli") else 0)
         assert "fixture-preflight" in output
@@ -353,6 +376,8 @@ exit $LASTEXITCODE
     else:
         assert result.returncode == (12 if scenario.endswith("-cli") else 0)
         assert "fixture-apply" in output
+    if not scenario.startswith("ssh-"):
+        assert output.count("fixture-ssh-probe") == 1
     assert "Unexpected SSH command" not in output
     assert "fixture-\u0416" not in output
 

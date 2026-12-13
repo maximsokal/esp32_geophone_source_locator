@@ -82,6 +82,30 @@ function Assert-BoardReachable {
     }
 }
 
+function Wait-ProductionSsh([string[]]$SshOptions, [string]$Target) {
+    # The USB network on a cold PB2 can come up after the first 5 s connect timeout.
+    $startupWait = [Diagnostics.Stopwatch]::StartNew()
+    $waiting = $false
+    do {
+        $probeOutput = & ssh @SshOptions "true" 2>&1
+        $probeExit = $LASTEXITCODE
+        if ($probeExit -eq 0) { return }
+
+        $probeMessage = $probeOutput -join "`n"
+        if ($probeExit -ne 255 -or $probeMessage -notmatch '(?m)^ssh: connect to host .+ port [0-9]+: (Connection timed out|Connection refused|Network is unreachable|No route to host)\s*$') {
+            break
+        }
+        if (-not $waiting) {
+            Write-Host "[pb2] Waiting for SSH on $Target (up to 30 seconds during boot)..."
+            $waiting = $true
+        }
+        Start-Sleep -Seconds 1
+    } while ($startupWait.Elapsed.TotalSeconds -lt 25)
+
+    if ($probeMessage) { Write-Host $probeMessage }
+    throw "SSH unavailable: $Target"
+}
+
 function Build-LocalPru {
     $cgt = Join-Path $repoRootWin ".tools\ti-cgt-pru-2.3.3\ti-cgt-pru_2.3.3"
     $clpru = Join-Path $cgt "bin\clpru.exe"
@@ -216,8 +240,7 @@ done
         $readSshOptions = @("-n") + $sudoSshOptions
         try {
             $ErrorActionPreference = "Continue"
-            & ssh @readSshOptions "true"
-            if ($LASTEXITCODE -ne 0) { throw "SSH unavailable: $target" }
+            Wait-ProductionSsh -SshOptions $readSshOptions -Target $target
 
             $script = Join-Path $PSScriptRoot "deploy/pb2-deploy-storage.sh"
             $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(

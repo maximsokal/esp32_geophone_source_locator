@@ -70,6 +70,8 @@ Run **PocketBeagle 2: Flash production** in VS Code, or run
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File PocketBeagle2/scripts/pb2.ps1 -Action deploy-storage`.
 The task updates an existing `pb2-storage.service` installation. It uses SSH as
 `debian@192.168.7.2` by default and honors `PB2_USER` and `PB2_HOST`.
+The initial SSH check retries transient connection errors for about 30 seconds
+while the PocketBeagle USB Ethernet connection comes up after a cold boot.
 The configured account needs working noninteractive SSH and permission to run
 `sudo`. The task reads the saved Generic Windows credential `PocketBeagle2-sudo`.
 Its username must match the SSH user. The password is passed through SSH standard
