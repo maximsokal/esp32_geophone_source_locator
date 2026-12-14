@@ -140,8 +140,10 @@ public:
     void handle_uart_rx_frame(pb2::transport::UartTransport& uart,
                               const pb2_frame_header_t& rx_hdr,
                               const uint8_t* rx_payload,
-                              std::atomic<bool>& remote_stop);
+                              std::atomic<bool>& remote_stop,
+                              std::uint32_t recording_epoch = 0U);
 
+    std::uint64_t dsp_reset_count() const noexcept { return dsp_reset_count_; }
     const GeometryConfig& active_geometry() const noexcept { return active_geometry_; }
 
     const std::deque<pb2::acquisition::SampleFrame>& preview_ring() const noexcept {
@@ -165,6 +167,7 @@ private:
 
     PipelineConfig cfg_{};
     GeometryConfig active_geometry_{};
+    std::uint64_t dsp_reset_count_{};
     std::uint32_t active_boot_epoch_ = 0U;
     std::uint32_t active_session_epoch_ = 0U;
     std::uint32_t peer_boot_epoch_ = 0U;

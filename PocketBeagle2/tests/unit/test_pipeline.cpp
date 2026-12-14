@@ -719,6 +719,74 @@ void test_probed_iep_differs_and_empty_ring_shutdown() {
     std::remove(shm_path.c_str());
 }
 
+void test_geometry_revisions_are_atomic() {
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.enable_dsp = true;
+    cfg.session_epoch = 10U;
+    pb2::runtime::RuntimePipeline pipe(cfg);
+    pb2::transport::UartTransport uart(32U);
+    std::atomic<bool> stop{false};
+    pb2_geometry_update_t g{};
+    g.session_epoch = 10U;
+    g.geometry_revision = 7U;
+    g.valid = 1U;
+    g.sensor_count = 4U;
+    g.geometry_source = PB2_GEOMETRY_SRC_MANUAL_CAL;
+    g.propagation_speed_mps = 1200.0f;
+    for (unsigned i = 0; i < 4; ++i) {
+        g.channel_to_sensor[i] = static_cast<std::uint8_t>(i);
+        if (i) g.sensor_positions_m[i][i - 1] = 4.0f;
+    }
+    pb2_frame_header_t h{PB2_PROTO_VERSION, PB2_MSG_GEOMETRY_UPDATE, 0U, 0U, 2U, 10U, 0U};
+    auto send = [&](bool truncate = false) {
+        std::uint8_t buf[68]{};
+        P_CHECK(pb2_encode_geometry_update(&g, buf, sizeof(buf), &h.payload_len) == PB2_PROTO_OK);
+        if (truncate) --h.payload_len;
+        ++h.sequence;
+        pipe.handle_uart_rx_frame(uart, h, buf, stop);
+    };
+    send();
+    P_CHECK(pipe.active_geometry().valid && pipe.dsp_reset_count() == 1U);
+    send();
+    g.sensor_positions_m[1][0] = 3.0f;
+    send();
+    P_CHECK(pipe.active_geometry().sensor_positions_m[1][0] == 4.0);
+    g.geometry_revision = 8U;
+    h.boot_epoch = 3U;
+    send();
+    h.boot_epoch = 2U;
+    h.session_epoch = 11U;
+    send(true);
+    send();
+    g.session_epoch = 11U;
+    send();
+    h.session_epoch = g.session_epoch = 10U;
+    g.channel_to_sensor[0] = 2U;
+    send();
+    g.channel_to_sensor[0] = 0U;
+    g.propagation_speed_mps = NAN;
+    send();
+    P_CHECK(pipe.active_geometry().valid && pipe.active_geometry().geometry_revision == 7U);
+    P_CHECK(pipe.dsp_reset_count() == 1U);
+    g.propagation_speed_mps = 1200.0f;
+    send();
+    P_CHECK(pipe.active_geometry().sensor_positions_m[1][0] == 3.0);
+    auto old = g;
+    g.geometry_revision = 7U;
+    send();
+    P_CHECK(pipe.active_geometry().geometry_revision == 8U && pipe.dsp_reset_count() == 2U);
+    g = {};
+    g.session_epoch = 10U;
+    g.sensor_count = 4U;
+    g.geometry_revision = 9U;
+    send();
+    send();
+    g = old;
+    send();
+    P_CHECK(!pipe.active_geometry().valid && pipe.active_geometry().geometry_revision == 9U);
+    P_CHECK(pipe.dsp_reset_count() == 3U);
+}
+
 void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
     int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
     P_CHECK(pty_master >= 0);
@@ -883,6 +951,7 @@ int main() {
     test_geometry_required_and_golden_localization_fixture();
     test_pru_ring_overflow_accounting();
     test_probed_iep_differs_and_empty_ring_shutdown();
+    test_geometry_revisions_are_atomic();
     test_preview_uart_rate_budget_and_identical_geometry_no_reset();
     test_preview_gap_closes_block_and_session_change_clears_buffer();
     std::printf("pb2_pipeline_tests: ALL PASSED\n");

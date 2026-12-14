@@ -177,7 +177,7 @@ int main() {
     std::uint8_t hbuf[32]{};
     std::uint16_t hlen = 0U;
     E2E_CHECK(pb2_encode_hello(&hello, hbuf, sizeof(hbuf), &hlen) == PB2_PROTO_OK);
-    send_raw_esp_frame(pty1.master, PB2_MSG_HELLO, 1U, 1U, 1U, hbuf, hlen);
+    send_raw_esp_frame(pty1.master, PB2_MSG_HELLO, 1U, 1U, 20U, hbuf, hlen);
 
     pb2::runtime::PipelineConfig pb2_cfg{};
     pb2_cfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
@@ -205,6 +205,7 @@ int main() {
     {
         pb2_geometry_update_t g{};
         g.session_epoch = 20U;
+        g.geometry_revision = 1U;
         g.geometry_source = PB2_GEOMETRY_SRC_BLE_CS;
         g.sensor_count = 4U;
         g.valid = 1U;

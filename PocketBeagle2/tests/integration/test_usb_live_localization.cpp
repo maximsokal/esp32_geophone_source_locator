@@ -217,6 +217,7 @@ int main()
     std::atomic<unsigned> starts{0}, pulses{0}, offered{0}, acked{0};
     LiveResults results;
     std::atomic<std::uint32_t> offer_epoch{0};
+    std::atomic<unsigned> conflict{0};
     pb2_uart_bridge_set_localization_callback([](const pb2_localization_result_t* result, void* user) {
         auto& received = *static_cast<LiveResults*>(user);
         std::lock_guard<std::mutex> lock(received.mutex);
@@ -236,6 +237,16 @@ int main()
             pb2_uart_bridge_get_stats(&stats);
             acked = stats.geometry_acked ? stats.active_geometry_revision : 0U;
             if (now - last_hello >= 100ms) { pb2_uart_bridge_send_hello(); last_hello = now; }
+            if (conflict.load() == 1U) {
+                pb2_geometry_update_t changed{};
+                pb2_bridge_build_geometry_update(offer_epoch.load(), 91U, PB2_GEOMETRY_SRC_BLE_CS, pods, speed, &changed);
+                changed.sensor_positions_m[0][0] += 1.0f;
+                if (pb2_uart_bridge_send_geometry_update(&changed) == ESP_OK) conflict = 2U;
+            } else if (conflict.load() == 2U && !stats.geometry_pending) {
+                CHECK(!stats.geometry_acked);
+                conflict = 3U;
+                submitted = 0; // Replay the unchanged original after the rejected update.
+            }
             const auto revision = offered.load();
             if (revision != submitted) {
                 const auto epoch = offer_epoch.load();
@@ -256,6 +267,8 @@ int main()
     offer_epoch = first_epoch;
     offered = 91;
     CHECK(wait_for([&] { return acked.load() == 91U; }));
+    conflict = 1U;
+    CHECK(wait_for([&] { return conflict.load() == 3U && acked.load() == 91U; }));
     pulses = 1;
     CHECK(wait_for([&] { return results.count.load() > 0; }));
 

@@ -658,6 +658,22 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     };
 
     const auto on_frame = [&](const pb2_frame_header_t& hdr, const std::uint8_t* payload) {
+        if (hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) {
+            // A stale or corrupt update must not clear the verified USB link, FS, or DSP state.
+            if (!esp_hello_seen || hdr.boot_epoch != link_boot) return;
+            const auto previous = active_session_epoch_;
+            if (can_localize()) {
+                if (!pending->epoch || hdr.session_epoch != pending->epoch) return;
+            } else {
+                // STOP can finish before the controller sends its explicit clear.
+                pb2_geometry_update_t msg{};
+                if (hdr.session_epoch != previous ||
+                    pb2_decode_geometry_update(payload, hdr.payload_len, &msg) != PB2_PROTO_OK || msg.valid) return;
+            }
+            handle_uart_rx_frame(uart, hdr, payload, old_control_stop, hdr.session_epoch);
+            if (active_session_epoch_ != previous) clear_storage_verification();
+            return;
+        }
         if (link_boot != hdr.boot_epoch) {
             esp_hello_seen = false;
             fs.reset_link(++generation);
@@ -668,7 +684,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             clear_link();
             link_boot = hdr.boot_epoch;
         }
-        if ((hdr.msg_type == PB2_MSG_HELLO || hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) &&
+        if (hdr.msg_type == PB2_MSG_HELLO &&
             hdr.session_epoch != 0U && hdr.session_epoch != active_session_epoch_) {
             clear_storage_verification();
         }
@@ -748,16 +764,6 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 source_stop.store(true);
             }
             return;
-        }
-        if (hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) {
-            pb2_geometry_update_t geometry{};
-            if (pb2_decode_geometry_update(payload, hdr.payload_len, &geometry) != PB2_PROTO_OK) return;
-            if (can_localize()) {
-                const auto epoch = pending->epoch;
-                if (hdr.session_epoch != epoch || geometry.session_epoch != epoch) return;
-            } else if (geometry.valid) {
-                return;
-            }
         }
         const bool start = hdr.msg_type == PB2_MSG_START_ACQUISITION;
         const bool stop = hdr.msg_type == PB2_MSG_STOP_ACQUISITION;

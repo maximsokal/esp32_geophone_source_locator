@@ -199,6 +199,7 @@ void RuntimePipeline::push_preview(const pb2::acquisition::SampleFrame* frames, 
 }
 
 void RuntimePipeline::reset_dsp_windows() noexcept {
+    ++dsp_reset_count_;
     for (auto& w : dsp_windows_) {
         w.clear();
     }
@@ -356,7 +357,8 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
 void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
                                            const pb2_frame_header_t& rx_hdr,
                                            const uint8_t* rx_payload,
-                                           std::atomic<bool>& remote_stop) {
+                                           std::atomic<bool>& remote_stop,
+                                           std::uint32_t recording_epoch) {
     auto send_ack = [&](std::uint8_t status_code) {
         pb2_ack_payload_t ack{};
         ack.acked_sequence = rx_hdr.sequence;
@@ -371,14 +373,16 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
         }
     };
 
-    /* ESP32 is the session controller: adopt peer boot_epoch and session_epoch on HELLO/GEOMETRY_UPDATE */
-    if ((rx_hdr.msg_type == PB2_MSG_HELLO || rx_hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) &&
+    // Only HELLO may establish a peer. Storage can also bind a verified recording epoch.
+    if (rx_hdr.msg_type == PB2_MSG_HELLO &&
         rx_hdr.session_epoch != 0U) {
         const bool session_or_peer_changed =
             !peer_epoch_known_ ||
             (rx_hdr.boot_epoch != peer_boot_epoch_) ||
             (rx_hdr.session_epoch != active_session_epoch_);
         if (session_or_peer_changed) {
+            if (active_geometry_.session_epoch != rx_hdr.session_epoch ||
+                (peer_epoch_known_ && rx_hdr.boot_epoch != peer_boot_epoch_)) active_geometry_ = {};
             peer_epoch_known_ = true;
             peer_boot_epoch_ = rx_hdr.boot_epoch;
             active_session_epoch_ = rx_hdr.session_epoch;
@@ -409,40 +413,56 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
         }
         send_ack(0U);
     } else if (rx_hdr.msg_type == PB2_MSG_GEOMETRY_UPDATE) {
-        pb2_geometry_update_t gmsg{};
-        if (rx_payload != nullptr &&
-            pb2_decode_geometry_update(rx_payload, rx_hdr.payload_len, &gmsg) == PB2_PROTO_OK) {
-            GeometryConfig gcfg{};
-            gcfg.valid = (gmsg.valid != 0U) && (gmsg.sensor_count == 4U);
-            gcfg.geometry_source = gmsg.geometry_source;
-            gcfg.session_epoch = (gmsg.session_epoch != 0U) ? gmsg.session_epoch : active_session_epoch_;
-            gcfg.geometry_revision = gmsg.geometry_revision;
-            gcfg.propagation_speed_mps = static_cast<double>(gmsg.propagation_speed_mps);
-            for (std::size_t ch = 0; ch < 4U; ++ch) {
-                gcfg.channel_to_sensor[ch] = gmsg.channel_to_sensor[ch];
-                for (std::size_t k = 0; k < 3U; ++k) {
-                    gcfg.sensor_positions_m[ch][k] = static_cast<double>(gmsg.sensor_positions_m[ch][k]);
-                }
-            }
-            if (is_valid_geometry(gcfg)) {
-                const bool identical_geometry =
-                    active_geometry_.valid &&
-                    (active_geometry_.session_epoch == gcfg.session_epoch) &&
-                    (active_geometry_.geometry_revision == gcfg.geometry_revision) &&
-                    (gcfg.geometry_revision != 0U);
-                active_geometry_ = gcfg;
-                if (!identical_geometry) {
-                    reset_dsp_windows();
-                }
-                send_ack(0U);
-            } else {
-                active_geometry_.valid = false;
-                reset_dsp_windows();
-                send_ack(1U);
-            }
-        } else {
+        pb2_geometry_update_t msg{};
+        const auto epoch = recording_epoch ? recording_epoch : active_session_epoch_;
+        if (!rx_hdr.boot_epoch || (peer_epoch_known_ && peer_boot_epoch_ != rx_hdr.boot_epoch) ||
+            !epoch || rx_hdr.session_epoch != epoch ||
+            pb2_decode_geometry_update(rx_payload, rx_hdr.payload_len, &msg) != PB2_PROTO_OK ||
+            msg.session_epoch != epoch || !msg.geometry_revision || msg.sensor_count != 4U ||
+            msg.reserved != 0U || msg.valid > 1U) {
             send_ack(1U);
+            return;
         }
+        GeometryConfig next{};
+        next.session_epoch = epoch;
+        next.geometry_revision = msg.geometry_revision;
+        next.valid = msg.valid != 0U;
+        next.geometry_source = msg.geometry_source;
+        next.propagation_speed_mps = msg.propagation_speed_mps;
+        bool empty = next.geometry_source == PB2_GEOMETRY_SRC_NONE && next.propagation_speed_mps == 0.0;
+        for (std::size_t ch = 0; ch < 4U; ++ch) {
+            next.channel_to_sensor[ch] = msg.channel_to_sensor[ch];
+            empty = empty && next.channel_to_sensor[ch] == 0U;
+            for (std::size_t k = 0; k < 3U; ++k) {
+                next.sensor_positions_m[ch][k] = msg.sensor_positions_m[ch][k];
+                empty = empty && next.sensor_positions_m[ch][k] == 0.0;
+            }
+        }
+        // A clear is an explicit, versioned tombstone, never a malformed update.
+        if (next.valid ? (!is_valid_geometry(next) || next.geometry_source < PB2_GEOMETRY_SRC_BLE_CS ||
+                          next.geometry_source > PB2_GEOMETRY_SRC_MANUAL_CAL) : !empty) {
+            send_ack(1U);
+            return;
+        }
+        const auto& prev = active_geometry_;
+        if (prev.session_epoch == epoch && next.geometry_revision <= prev.geometry_revision) {
+            const bool identical = next.geometry_revision == prev.geometry_revision && next.valid == prev.valid &&
+                next.geometry_source == prev.geometry_source && next.propagation_speed_mps == prev.propagation_speed_mps &&
+                next.channel_to_sensor == prev.channel_to_sensor && next.sensor_positions_m == prev.sensor_positions_m;
+            send_ack(identical ? 0U : 1U);
+            return;
+        }
+        if (epoch != active_session_epoch_) {
+            pending_preview_frames_.clear();
+            preview_sample_accum_ = 0U;
+            pending_preview_gap_before_ = false;
+            active_session_epoch_ = epoch;
+        }
+        peer_epoch_known_ = true;
+        peer_boot_epoch_ = rx_hdr.boot_epoch;
+        active_geometry_ = next;
+        reset_dsp_windows();
+        send_ack(0U);
     } else if (rx_hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
         if (peer_epoch_known_ && rx_hdr.session_epoch != 0U && rx_hdr.session_epoch != active_session_epoch_) {
             send_ack(1U);
