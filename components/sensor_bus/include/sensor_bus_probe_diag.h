@@ -35,3 +35,5 @@ void sensor_bus_probe_diag_log_bus_idle(void);
 /* Paired on the serialized topology path; flush only after releasing the owner. */
 void sensor_bus_probe_diag_defer_output(void);
 void sensor_bus_probe_diag_flush(void);
+/* attempt == 0 records reset verification, positive values record GPIO pulses. */
+void sensor_bus_probe_diag_reset_event(unsigned attempt, int channel, esp_err_t result);

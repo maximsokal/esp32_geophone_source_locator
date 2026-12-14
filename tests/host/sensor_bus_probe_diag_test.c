@@ -73,6 +73,8 @@ int main(void)
     assert(s_lines == 2U);
     assert(strstr(s_last_line, "tx=00 rx=- exp=00") != NULL);
     assert(strstr(s_last_line, "us=1000 lvl=SDA1/SCL1>01") != NULL);
+    /* UART output started 50 ms later. Preserve transfer time and operation. */
+    assert(strstr(s_last_line, "op=1 at_us=2000") != NULL);
     const unsigned lines_before = s_lines;
     sensor_bus_probe_diag_flush();
     assert(s_lines == lines_before);
@@ -92,6 +94,15 @@ int main(void)
     transact(0x80U);
     assert(s_lines == lines_before + SENSOR_BUS_PROBE_DIAG_PENDING_LIMIT + 2U);
     assert(strstr(s_last_line, "tx=80 rx=80 exp=80") != NULL);
+    assert(strstr(s_last_line, "op=2 at_us=") != NULL);
+    s_owner_held = true;
+    sensor_bus_probe_diag_defer_output();
+    sensor_bus_probe_diag_reset_event(1U, -1, ESP_OK);
+    sensor_bus_probe_diag_reset_event(0U, 3, ESP_ERR_TIMEOUT);
+    s_owner_held = false;
+    sensor_bus_probe_diag_flush();
+    assert(strstr(s_last_line, "TCA_RESET_VERIFY attempt=0 ch=3") != NULL);
+    assert(strstr(s_last_line, "op=2 at_us=") != NULL);
 #else
     assert(s_lines == 0U);
 #endif

@@ -1712,6 +1712,46 @@ static void test_imu_calibration_worker_dispatch_and_v3_cache(void)
     assert(s_imu_calibration_writes == 2U);
 }
 
+static void deliver_capture_snapshots(void)
+{
+    assert(s_imu_calibration_writes == 2U);
+    for (unsigned i = 0U; i < 2U; ++i) {
+        s_nodes[i + 1U].imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
+        s_nodes[i + 1U].imu_cal_generation = 0xBEEFU;
+        /* The second published snapshot was replaced by a sensor refresh. */
+        s_nodes[i + 1U].sensor_request_id = s_imu_calibration_requests[i].request_id + (i ? 1000U : 0U);
+    }
+}
+
+static void verify_capture_receipts(void)
+{
+    nrf_remote_sensor_cache_t direct, replaced;
+    assert(nrf_topology_service_get_sensor_snapshot(2U, &direct) == ESP_OK);
+    assert(nrf_topology_service_get_sensor_snapshot(5U, &replaced) == ESP_OK);
+    assert(direct.imu_command_generation == 0xBEEFU && direct.imu_command_confirmed);
+    assert(replaced.imu_command_generation == 0xBEEFU && !replaced.imu_command_confirmed);
+    assert(!replaced.imu_command_observed_only || replaced.source_boot_id != 0U);
+    assert(s_imu_calibration_writes == 2U);
+}
+
+static void test_imu_capture_and_replaced_response(void)
+{
+    reset_world();
+    s_tca_present = true;
+    node_boot(&s_nodes[0], UPSTREAM_CHANNEL, 0x11U);
+    node_boot(&s_nodes[1], 2U, 0x22U);
+    node_boot(&s_nodes[2], 5U, 0x33U);
+    s_nodes[1].snapshot_result = s_nodes[2].snapshot_result = NRF_UPSTREAM_SENSOR_RESULT_OK;
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, request_imu_calibration_from_handler);
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, deliver_capture_snapshots);
+    script_waits(6U, 100U);
+    script(EV_ACTION, 0U, verify_capture_receipts);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+}
+
 static uint32_t s_requested_scan_id;
 static void request_scan_from_handler(void)
 {
@@ -6183,6 +6223,7 @@ static void test_legacy_profile(void)
     test_height_calibration_worker_queue_and_generation_wrap();
     test_height_calibration_without_remotes();
     test_imu_calibration_worker_dispatch_and_v3_cache();
+    test_imu_capture_and_replaced_response();
     test_scan_worker_dispatches_only_to_selected_remote();
     test_scan_dispatch_failure_is_reported();
     test_without_tca_only_main_is_managed();
@@ -6270,6 +6311,7 @@ int main(int argc, char **argv)
     (void)argc;
     (void)argv;
     (void)test_legacy_profile;
+    test_imu_capture_and_replaced_response();
     test_hardware_reset_recovery(false, true, false, false);
     test_hardware_reset_recovery(true, true, false, false);
     test_hardware_reset_recovery(false, false, true, false);

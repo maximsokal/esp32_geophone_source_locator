@@ -27,6 +27,22 @@ function panelProps(step: string, actions: string[]): Props {
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
+  it('distinguishes a superseded IMU receipt, a rejected identity and a bus fault after ACK', async () => {
+    const props = panelProps('CALIB_RESULT', []);
+    const calibration = props.status!.workflow!.calibration;
+    calibration.reasons = ['G1:imu_unconfirmed'];
+    calibration.per_node = ['calibrated_no_ack', 'unconfirmed', 'calibrated'].map((state, i) => ({
+      node: `G${i + 1}`,
+      height: { state: 'valid', relative_z_mm: 0 },
+      imu: { state, confirmed: i === 2, close_error: i === 2 ? -1 : 0, gyro_bias_mdps: [], gravity_ref_mg: [] },
+      cs_pairs_ok: false,
+    }));
+    const view = renderUi(<WorkflowPanel {...props} />, locale);
+    await waitFor(() => expect(view.container.textContent).toContain(t('workflow.state.no_ack')));
+    expect(view.container.textContent).toContain(t('workflow.state.unconfirmed'));
+    expect(view.container.textContent).toContain(t('workflow.state.bus_error'));
+  });
+
   it('draws the cached registered Search Volume on recording start and cold mount', async () => {
     const props = panelProps('RECORDING', ['STOP_RECORDING']);
     Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: 'S000001', has_scan: true });

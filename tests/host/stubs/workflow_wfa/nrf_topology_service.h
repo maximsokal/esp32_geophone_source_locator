@@ -37,6 +37,10 @@ typedef struct {
     bool identity_valid;
     bool topology_current;
     bool response_valid;
+    uint16_t imu_command_generation;
+    bool imu_command_confirmed;
+    bool imu_command_observed_only;
+    int32_t imu_close_error;
     struct { uint8_t node_id; } identity;
     struct {
         uint32_t valid_mask;

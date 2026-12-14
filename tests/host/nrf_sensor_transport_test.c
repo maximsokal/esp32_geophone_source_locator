@@ -55,6 +55,7 @@ typedef struct {
     bool fail_readback;
     bool wrong_generation;
     bool foreign_capture;
+    bool previous_generation;
     unsigned scan_writes;
     unsigned discovery;
     unsigned sleeps;
@@ -308,7 +309,8 @@ static esp_err_t read_snapshot(
 
     snapshot->request_id = bus->foreign_capture ? 1234U : bus->req;
     if (bus->imu_writes != 0U) {
-        snapshot->imu_cal_generation = bus->wrong_generation ? 7U : bus->wire_generation;
+        snapshot->imu_cal_generation = bus->previous_generation ? 6U :
+            (bus->wrong_generation ? 7U : bus->wire_generation);
         snapshot->imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
     }
     switch (bus->mode) {
@@ -1249,6 +1251,8 @@ static void test_calibration_bounded_retry_and_confirmation(void)
         assert(bus.imu_writes == 1U);
         esp_err_t expected = ESP_ERR_INVALID_RESPONSE;
         if (scenario == 0U) {
+            /* Only a foreign, older generation permits the bounded retry. */
+            bus.previous_generation = true;
             bus.foreign_capture = true;
             assert(nrf_sensor_transport_request_imu_calibration(
                 &controller, &io, &topology, 2U, generation, &reconcile) == ESP_OK);
@@ -1278,6 +1282,7 @@ static void test_calibration_bounded_retry_and_confirmation(void)
         assert(bus.imu_writes == writes && bus.select == selects);
         if (scenario == 2U) bus.remote_epoch = topology.remotes[2].assignment_request_id;
         bus.foreign_capture = false;
+        bus.previous_generation = false;
         bus.wrong_generation = false;
         bus.mode = M_OK;
         assert(nrf_sensor_transport_request_imu_calibration(
@@ -1286,6 +1291,40 @@ static void test_calibration_bounded_retry_and_confirmation(void)
         assert(nrf_sensor_transport_request_imu_calibration(
             &controller, &io, &topology, 2U, generation + 1U, &reconcile) == ESP_OK);
         assert(controller.capture[2].confirmed && bus.imu_writes == writes + 1U);
+    }
+}
+
+static void test_capture_close_and_superseding_refresh(void)
+{
+    for (unsigned scenario = 0; scenario < 2; ++scenario) {
+        bus_t bus;
+        nrf_topology_snapshot_t topology;
+        topo(&bus, &topology, 2U);
+        nrf_sensor_transport_controller_t controller = make_controller();
+        nrf_sensor_transport_io_t io = make_io(&bus);
+        nrf_imu_capture_t *capture = &controller.capture[2];
+        bool reconcile = false;
+        assert(nrf_sensor_transport_request_imu_calibration(
+            &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+        bus.mode = M_PARTIAL; /* valid IMU, no barometer */
+        bus.foreign_capture = scenario == 0;
+        bus.fail_close = scenario == 1;
+        const esp_err_t err = nrf_sensor_transport_request_imu_calibration(
+            &controller, &io, &topology, 2U, 7U, &reconcile);
+        assert(bus.imu_writes == 1U);
+        if (bus.foreign_capture) {
+            assert(err == ESP_ERR_INVALID_RESPONSE && !capture->confirmed);
+            assert(!reconcile && capture->request_id == 0U);
+            assert(capture->superseded && capture->sent_id == 77U && capture->received_id == 1234U);
+        } else {
+            assert(err == ESP_FAIL && reconcile && capture->confirmed);
+            assert(capture->close_error == ESP_FAIL && capture->sent_id == capture->received_id);
+        }
+        bus.fail_close = false;
+        assert(nrf_sensor_transport_request_imu_calibration(
+            &controller, &io, &topology, 2U, 7U, &reconcile) ==
+            (bus.foreign_capture ? ESP_ERR_INVALID_RESPONSE : ESP_OK));
+        assert(bus.imu_writes == 1U);
     }
 }
 
@@ -1335,6 +1374,7 @@ static void test_readback_faults_preserve_budget_and_deadline(void)
         &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
     const uint64_t start = controller.capture[2].started_ms;
     bus.foreign_capture = true;
+    bus.previous_generation = true; /* no indication of a completed CAPTURE */
     bus.fail_readback = true;
     bus.now = start + 100U;
     assert(nrf_sensor_transport_request_imu_calibration(
@@ -1366,6 +1406,7 @@ static void test_readback_faults_preserve_budget_and_deadline(void)
 int main(void)
 {
     test_readback_faults_preserve_budget_and_deadline();
+    test_capture_close_and_superseding_refresh();
     test_accepted_capture_survives_readback_loss();
     test_calibration_bounded_retry_and_confirmation();
     test_calibration_defers_during_other_request();

@@ -575,6 +575,8 @@ static const char *workflow_service_height_failure(const char *state)
 
 static const char *workflow_service_imu_failure(const char *state)
 {
+    if (strcmp(state, "calibrated_no_ack") == 0 || strcmp(state, "unconfirmed") == 0)
+        return "imu_unconfirmed";
     if (strcmp(state, "rejected_moving") == 0) return "imu_rejected_moving";
     if (strcmp(state, "rejected_gravity") == 0) return "imu_rejected_gravity";
     if (strcmp(state, "sensor_invalid") == 0) return "imu_sensor_invalid";
@@ -779,12 +781,18 @@ static void workflow_service_calibration_update_remote(
     }
     workflow_service_add_node_reason(node, workflow_service_height_failure(node->height_state));
 
+    const bool receipt = cache->imu_command_generation == s_calibration.status.generation;
+    node->imu_command_confirmed = receipt && cache->imu_command_confirmed;
+    node->imu_close_error = receipt ? cache->imu_close_error : 0;
     if (cache->sensor.imu_cal_generation == s_calibration.status.generation) {
         switch (cache->sensor.imu_cal_state) {
             case NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED:
                 workflow_service_copy_string(
-                    node->imu_state, sizeof(node->imu_state), "calibrated");
-                node->imu_values_valid = true;
+                    node->imu_state, sizeof(node->imu_state),
+                    !receipt ? "pending" : node->imu_command_confirmed ? "calibrated" :
+                    cache->imu_command_observed_only ? "calibrated_no_ack" : "unconfirmed");
+                node->imu_values_valid = receipt &&
+                    (node->imu_command_confirmed || cache->imu_command_observed_only);
                 break;
             case NRF_UPSTREAM_IMU_CALIBRATION_REJECTED_MOVING:
                 workflow_service_copy_string(

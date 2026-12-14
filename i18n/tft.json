@@ -134,7 +134,8 @@
     },
     "boot.stage_pb2_storage": {
       "en": "Waiting for PocketBeagle microSD",
-      "uk": "Очікуємо microSD PocketBeagle",
+      "uk": "Очікуємо microSD PocketBeagle"
+,
       "max_len": 32
     },
     "boot.stage_object_store": {
@@ -879,27 +880,32 @@
     },
     "power.shutdown_title": {
       "en": "SHUTTING DOWN",
-      "uk": "ВИМКНЕННЯ",
+      "uk": "ВИМКНЕННЯ"
+,
       "max_len": 13
     },
     "power.shutdown_saving": {
       "en": "Saving data",
-      "uk": "Збереження даних",
+      "uk": "Збереження даних"
+,
       "max_len": 16
     },
     "power.shutdown_services": {
       "en": "Stopping services",
-      "uk": "Зупинка служб",
+      "uk": "Зупинка служб"
+,
       "max_len": 17
     },
     "power.shutdown_ready": {
       "en": "Safe to power off",
-      "uk": "Можна вимкнути живлення",
+      "uk": "Можна вимкнути живлення"
+,
       "max_len": 23
     },
     "power.shutdown_pb2_wait": {
       "en": "Waiting for PocketBeagle to shut down",
-      "uk": "Очікуємо вимкнення PocketBeagle",
+      "uk": "Очікуємо вимкнення PocketBeagle"
+,
       "max_len": 37
     },
     "power.shutdown_pb2_blocked": {
@@ -1585,6 +1591,9 @@
     "tft.workflow.value.pending": {"en": "...", "uk": "...", "max_len": 3},
     "tft.workflow.value.fail": {"en": "FAIL", "uk": "НЕВДАЛО", "max_len": 7},
     "tft.workflow.state.valid": {"en": "valid", "uk": "Дійсна", "max_len": 6},
+    "tft.workflow.state.no_ack": {"en": "Cal. no ACK", "uk": "Каліб. без ACK", "max_len": 14},
+    "tft.workflow.state.unconfirmed": {"en": "Unconfirmed", "uk": "Не підтвердж.", "max_len": 14},
+    "tft.workflow.state.bus_error": {"en": "Cal. bus error", "uk": "Калібр. I2C!", "max_len": 14},
     "tft.workflow.state.calibrated": {"en": "calibrated", "uk": "Відкалібровано", "max_len": 14},
     "tft.workflow.state.moving": {"en": "moving", "uk": "Рух", "max_len": 6},
     "tft.workflow.state.gravity": {"en": "gravity", "uk": "Гравітація", "max_len": 10},

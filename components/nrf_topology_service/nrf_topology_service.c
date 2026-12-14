@@ -243,6 +243,15 @@ static nrf_topology_snapshot_t s_snapshot;
 static bool s_test_setup_seeded;
 #endif
 static nrf_remote_sensor_cache_t s_sensor_cache[NRF_TOPOLOGY_REMOTE_COUNT];
+/* Published independently from periodic sensor reads, under s_state_lock. */
+static struct {
+    nrf_topology_node_snapshot_t identity;
+    uint32_t boot_id;
+    uint16_t generation;
+    bool confirmed;
+    bool superseded;
+    esp_err_t close_error;
+} s_imu_receipts[NRF_TOPOLOGY_REMOTE_COUNT];
 static nrf_upstream_status_cache_t s_main_status_cache;
 static bool s_cs_request_pending = false;
 static bool s_cs_request_is_ranging = false;
@@ -676,7 +685,11 @@ static void platform_recover_latched_mux(nrf_topology_platform_t *platform, esp_
     }
 
     const esp_err_t verify_err = tca9548a_mux_verify_reset(&platform->mux);
+#if CONFIG_APP_I2C_PROBE_DIAGNOSTICS
+    sensor_bus_probe_diag_reset_event(0U, channel, verify_err);
+#else
     ESP_LOGW(TAG, "TCA_RESET_VERIFY ch=%d result=%s", channel, esp_err_to_name(verify_err));
+#endif
     if (verify_err != ESP_OK) return;
     sensor_bus_tca_reset_confirmed();
 }
@@ -4294,6 +4307,7 @@ esp_err_t nrf_topology_service_start(void)
     s_starting = true;
     s_snapshot_valid = false;
     s_sensor_cache_valid = false;
+    memset(s_imu_receipts, 0, sizeof(s_imu_receipts));
     s_topology_refresh_requested = false;
     s_sensor_pending_mask = 0U;
     s_sensor_inflight_mask = 0U;
@@ -4739,6 +4753,10 @@ esp_err_t nrf_topology_service_request_imu_calibration(
             return ESP_ERR_NOT_FOUND;
         }
     }
+    for (unsigned i = 0; i < NRF_TOPOLOGY_REMOTE_COUNT; ++i) {
+        if ((channel_mask & (1U << i)) && s_imu_receipts[i].generation != generation)
+            memset(&s_imu_receipts[i], 0, sizeof(s_imu_receipts[i]));
+    }
     s_imu_calibration_pending = true;
     s_imu_calibration_pending_mask = channel_mask;
     s_imu_calibration_pending_generation = generation;
@@ -4780,6 +4798,9 @@ bool nrf_topology_service_get_placement_height_mm(
     return found;
 }
 
+static bool service_node_identity_equal(
+    const nrf_topology_node_snapshot_t *left, const nrf_topology_node_snapshot_t *right);
+
 esp_err_t nrf_topology_service_get_sensor_snapshot(
     uint8_t channel,
     nrf_remote_sensor_cache_t *snapshot)
@@ -4792,6 +4813,19 @@ esp_err_t nrf_topology_service_get_sensor_snapshot(
     const bool valid = s_sensor_cache_valid;
     if (valid) {
         *snapshot = s_sensor_cache[channel];
+        snapshot->imu_command_generation = s_imu_receipts[channel].generation;
+        const bool same_device = snapshot->identity_valid && snapshot->topology_current &&
+            service_node_identity_equal(&snapshot->identity, &s_imu_receipts[channel].identity);
+        const uint32_t boot = s_imu_receipts[channel].boot_id;
+        const bool same_boot = boot != 0U && snapshot->source_boot_id == boot;
+        snapshot->imu_command_confirmed = same_device && s_imu_receipts[channel].confirmed &&
+            (boot == 0U || same_boot);
+        snapshot->imu_command_observed_only = same_device && same_boot &&
+            s_imu_receipts[channel].superseded && snapshot->response_valid &&
+            (snapshot->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_IMU) != 0U &&
+            (snapshot->sensor.result == NRF_UPSTREAM_SENSOR_RESULT_OK ||
+             snapshot->sensor.result == NRF_UPSTREAM_SENSOR_RESULT_PARTIAL);
+        snapshot->imu_close_error = s_imu_receipts[channel].close_error;
         const uint8_t bit = (uint8_t)(1U << channel);
         if ((s_sensor_pending_mask & bit) != 0U || (s_sensor_inflight_mask & bit) != 0U) {
             snapshot->state = NRF_SENSOR_CACHE_PENDING;
@@ -5792,6 +5826,12 @@ static void service_process_imu_calibration_mask(
         nrf_imu_capture_t *capture = &sensor_controller->capture[channel];
         const uint64_t now = platform_now_ms(platform);
         if (capture->request_id != 0U && now < capture->next_poll_ms) continue;
+        portENTER_CRITICAL(&s_state_lock);
+        const uint32_t boot = s_sensor_cache_valid && s_sensor_cache[channel].identity_valid &&
+            service_node_identity_equal(&s_sensor_cache[channel].identity, &snapshot->remotes[channel])
+            ? s_sensor_cache[channel].source_boot_id : 0U;
+        portEXIT_CRITICAL(&s_state_lock);
+        const bool new_capture = generation != capture->generation;
         bool request_reconcile = false;
         const esp_err_t err = nrf_sensor_transport_request_imu_calibration(
             sensor_controller,
@@ -5800,6 +5840,7 @@ static void service_process_imu_calibration_mask(
             channel,
             generation,
             &request_reconcile);
+        if (new_capture && generation == capture->generation) capture->boot_id = boot;
         if (request_reconcile) service_request_topology_refresh_from_worker();
         if (capture->request_id != 0U) {
             if (capture->writes != 0U) {
@@ -5816,18 +5857,34 @@ static void service_process_imu_calibration_mask(
             continue;
         }
         portENTER_CRITICAL(&s_state_lock);
+        const bool current = generation == capture->generation;
+        s_imu_receipts[channel].identity = capture->identity;
+        s_imu_receipts[channel].generation = generation;
+        s_imu_receipts[channel].boot_id = capture->boot_id;
+        s_imu_receipts[channel].confirmed = current && capture->confirmed;
+        s_imu_receipts[channel].superseded = current && (capture->superseded ||
+            (capture->accepted && capture->terminal_error == ESP_ERR_TIMEOUT));
+        s_imu_receipts[channel].close_error = capture->close_error;
         s_imu_readback_mask &= (uint8_t)~(1U << channel);
         s_imu_calibration_pending_mask &= (uint8_t)~(1U << channel);
         s_imu_calibration_pending = s_imu_calibration_pending_mask != 0U;
         portEXIT_CRITICAL(&s_state_lock);
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "IMU calibration confirmed channel=%u generation=%u",
-                     (unsigned)channel, (unsigned)generation);
+        const char *outcome = !current ? "unavailable" : capture->confirmed ? "confirmed" :
+            capture->superseded ? "superseded" : capture->terminal_error == ESP_ERR_TIMEOUT ? "timeout" :
+            capture->terminal_error == ESP_ERR_INVALID_STATE ? "identity_changed" : "rejected";
+        ESP_LOGI(TAG, "IMU_CAPTURE channel=%u node=%u assignment=%lu boot=%lu gen=%u sent=%lu rx=%lu "
+                 "rx_gen=%u state=%u result=%u writes=%u pending_seen=%u outcome=%s error=%d close=%d",
+                 (unsigned)channel, (unsigned)capture->identity.node_id,
+                 (unsigned long)capture->identity.assignment_request_id, (unsigned long)capture->boot_id,
+                 (unsigned)generation, (unsigned long)capture->sent_id, (unsigned long)capture->received_id,
+                 (unsigned)capture->received_generation, (unsigned)capture->received_state,
+                 (unsigned)capture->received_result, (unsigned)capture->writes, (unsigned)capture->accepted,
+                 outcome, (int)err, (int)capture->close_error);
+        /* Read state independently, even after a bus close error. Never
+         * turn this reconciliation into another CAPTURE. */
+        if (current && capture->writes != 0U)
             service_queue_sensor_mask((uint8_t)(1U << channel), false);
-        } else {
-            ESP_LOGW(TAG, "IMU calibration CAPTURE failed channel=%u generation=%u: %s",
-                     (unsigned)channel, (unsigned)generation, esp_err_to_name(err));
-        }
+        (void)outcome;
     }
 }
 

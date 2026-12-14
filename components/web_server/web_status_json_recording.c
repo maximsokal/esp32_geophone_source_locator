@@ -382,6 +382,8 @@ static bool web_status_json_add_workflow_calibration(
             cJSON_AddStringToObject(node, "node", source->node) == NULL ||
             cJSON_AddBoolToObject(node, "cs_pairs_ok", source->cs_pairs_ok) == NULL ||
             cJSON_AddStringToObject(height, "state", source->height_state) == NULL ||
+            cJSON_AddBoolToObject(imu, "confirmed", source->imu_command_confirmed) == NULL ||
+            cJSON_AddNumberToObject(imu, "close_error", source->imu_close_error) == NULL ||
             cJSON_AddStringToObject(imu, "state", source->imu_state) == NULL) {
             cJSON_Delete(node);
             return false;

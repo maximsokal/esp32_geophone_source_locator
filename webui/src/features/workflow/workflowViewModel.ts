@@ -389,3 +389,23 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
       : action);
   return { titleKey, sections, actions };
 }
+
+export function yesNo(value: unknown, t: (key: I18nKey) => string): string {
+  if (value === true) return t('report.yes');
+  if (value === false) return t('report.no');
+  return WORKFLOW_UNKNOWN;
+}
+
+/**
+ * Placement heights are shown in centimetres: the barometers cannot vouch for millimetres and the operator
+ * asks for 0.1 m. A height is rounded to the nearest centimetre (halves away from zero, as on the TFT); an
+ * uncertainty is rounded up so that a bound over its limit never reads as equal to it.
+ */
+export function cmText(value: unknown, locale: 'en' | 'uk', rounding: 'nearest' | 'up'): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return WORKFLOW_UNKNOWN;
+  const centimetres = rounding === 'up'
+    ? Math.ceil(value / 10)
+    : value < 0 ? -Math.round(-value / 10) : Math.round(value / 10);
+  const number = workflowNumberText(centimetres || 0, locale);
+  return number === WORKFLOW_UNKNOWN ? number : `${number} ${locale === 'uk' ? 'см' : 'cm'}`;
+}

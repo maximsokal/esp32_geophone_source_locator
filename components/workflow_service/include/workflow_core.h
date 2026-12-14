@@ -190,6 +190,8 @@ typedef struct {
     bool relative_z_mm_valid;
     int32_t relative_z_mm;
     char imu_state[24];
+    bool imu_command_confirmed;
+    int32_t imu_close_error;
     bool imu_values_valid;
     int16_t gyro_bias_mdps[3];
     int16_t gravity_ref_mg[3];

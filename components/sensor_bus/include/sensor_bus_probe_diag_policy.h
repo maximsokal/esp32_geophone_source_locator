@@ -47,6 +47,9 @@ typedef struct {
     sensor_bus_probe_result_t result;
     int32_t err;
     uint64_t elapsed_us;
+    uint64_t started_us;
+    uint32_t operation;
+    int8_t route;
     int8_t sda_before;
     int8_t scl_before;
     int8_t sda_after;
@@ -89,6 +92,17 @@ typedef struct {
     sensor_bus_probe_diag_transaction_t pending[SENSOR_BUS_PROBE_DIAG_PENDING_LIMIT];
     size_t pending_count;
     uint32_t pending_dropped;
+    uint32_t operation;
+    int8_t route;
+    bool route_active;
+    struct {
+        uint64_t at_us;
+        uint32_t operation;
+        int32_t result;
+        int channel;
+        unsigned attempt;
+    } resets[3];
+    size_t reset_count;
     bool output_deferred;
     sensor_bus_probe_diag_group_t summary;
     char tx_hex[SENSOR_BUS_PROBE_DIAG_BYTES * 2U + 1U];

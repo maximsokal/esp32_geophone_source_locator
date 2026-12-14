@@ -22,6 +22,14 @@ typedef struct {
     uint64_t started_ms;
     uint64_t next_poll_ms;
     uint32_t request_id;
+    uint32_t sent_id;
+    uint32_t received_id;
+    uint32_t boot_id;
+    uint16_t received_generation;
+    uint8_t received_state;
+    uint8_t received_result;
+    bool superseded;
+    esp_err_t close_error;
     uint16_t generation;
     uint8_t writes;
     bool accepted;

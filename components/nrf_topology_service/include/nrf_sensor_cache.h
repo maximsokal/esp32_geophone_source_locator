@@ -48,4 +48,9 @@ typedef struct {
     uint64_t esp_receipt_uptime_ms;
     uint64_t env_receipt_uptime_ms;
     uint32_t source_boot_id;
+    /* Receipt is overlaid by the topology service on a matching identity. */
+    uint16_t imu_command_generation;
+    bool imu_command_confirmed;
+    bool imu_command_observed_only;
+    int32_t imu_close_error;
 } nrf_remote_sensor_cache_t;

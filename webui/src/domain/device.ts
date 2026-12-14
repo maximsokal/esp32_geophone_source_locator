@@ -155,6 +155,8 @@ export interface WorkflowCalibrationNode {
   height: { state: string; relative_z_mm: number | null };
   imu: {
     state: string;
+    confirmed?: boolean;
+    close_error?: number;
     gyro_bias_mdps: (number | null)[];
     gravity_ref_mg: (number | null)[];
   };

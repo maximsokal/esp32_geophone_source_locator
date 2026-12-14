@@ -744,6 +744,17 @@ static void test_calibration_main_row_has_no_imu_fields(void)
     assert(strcmp(model.lines[2].args[2], "1") == 0);     /* 5 mm rounds to the nearest centimetre */
     assert(model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_CALIBRATION_ROW);
     assert(model.lines[2].arg_keys[3] == UI_I18N_KEY_TFT_WORKFLOW_STATE_CALIBRATED);
+    remote->imu_command_confirmed = true;
+    remote->imu_close_error = -1;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[2].arg_keys[3] == UI_I18N_KEY_TFT_WORKFLOW_STATE_BUS_ERROR);
+    remote->imu_command_confirmed = false;
+    (void)snprintf(remote->imu_state, sizeof(remote->imu_state), "calibrated_no_ack");
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[2].arg_keys[3] == UI_I18N_KEY_TFT_WORKFLOW_STATE_NO_ACK);
+    (void)snprintf(remote->imu_state, sizeof(remote->imu_state), "unconfirmed");
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[2].arg_keys[3] == UI_I18N_KEY_TFT_WORKFLOW_STATE_UNCONFIRMED);
 }
 
 static void test_calibration_reason_mapping(void)

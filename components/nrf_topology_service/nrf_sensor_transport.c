@@ -702,6 +702,10 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
         goto done;
     }
 
+    capture->received_id = sensor.request_id;
+    capture->received_generation = sensor.imu_cal_generation;
+    capture->received_state = sensor.imu_cal_state;
+    capture->received_result = sensor.result;
     if (sensor.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING) {
         if (sensor.request_id == capture->request_id && capture->writes != 0U) {
             capture->accepted = true;
@@ -721,13 +725,23 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
         goto done;
     }
     /* Never restart an accepted capture if its result was superseded. */
-    if (capture->accepted || capture->writes >= 2U) {
+    /* A newer refresh may replace a completed command before our first
+     * read. Never issue a second capture for a terminal generation.
+     * A matching generation alone is not a correlated acknowledgement. */
+    capture->superseded = capture->writes != 0U && (capture->accepted ||
+        (sensor.imu_cal_generation == generation &&
+         (sensor.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED ||
+          sensor.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_REJECTED_MOVING ||
+          sensor.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_REJECTED_GRAVITY ||
+          sensor.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_SENSOR_INVALID)));
+    if (capture->superseded || capture->writes >= 2U) {
         err = capture_failed(capture, ESP_ERR_INVALID_RESPONSE);
         goto done;
     }
     if (sensor.request_id == capture->request_id) {
         capture->request_id = next_request_id(controller);
     }
+    capture->sent_id = capture->request_id;
     ++capture->writes;
     request.action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE;
     request.request_id = capture->request_id;
@@ -740,6 +754,7 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
 done:
     if (selected) {
         const esp_err_t close_err = io->mux_close(io->context);
+        capture->close_error = close_err;
         if (close_err != ESP_OK) {
             *request_topology_reconcile = true;
             return close_err;

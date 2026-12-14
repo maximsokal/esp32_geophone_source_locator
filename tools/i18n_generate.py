@@ -335,6 +335,7 @@ LAZY_WEBUI_FILES = {
     "features/report/reportExport.tsx",
     "features/seismic/LiveSeismicPanel.tsx",
     "features/seismic/SavedSeismicViewer.tsx",
+    "features/workflow/CalibrationSection.tsx",
     "features/workflow/WorkflowScanView.tsx",
 }
 

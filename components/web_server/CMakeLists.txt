@@ -426,6 +426,17 @@ idf_component_register(
 )
 
 if(NOT CMAKE_SCRIPT_MODE_FILE)
+    # Explicit emulator experiment only. No hooks in the deployed image.
+    if(CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE AND "$ENV{GEOLOCATOR_TLS_PROBE}" STREQUAL "1")
+        target_sources(${COMPONENT_LIB} PRIVATE "web_tls_probe.c")
+        if("$ENV{GEOLOCATOR_TLS_TRIAL}" STREQUAL "1")
+            set_source_files_properties(web_tls_probe.c PROPERTIES COMPILE_DEFINITIONS WEB_TLS_TRIAL=1)
+        endif()
+        target_link_libraries(${COMPONENT_LIB} PRIVATE idf::esp-tls)
+        foreach(_probe_symbol esp_tls_server_session_create esp_tls_server_session_delete esp_mbedtls_mem_calloc)
+            target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=${_probe_symbol},--undefined=__wrap_${_probe_symbol}")
+        endforeach()
+    endif()
     target_compile_definitions(
         ${COMPONENT_LIB}
         PRIVATE

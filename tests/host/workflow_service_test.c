@@ -2099,6 +2099,8 @@ static void test_one_and_two_connected_remotes_complete_initialization(void)
             cache->identity.node_id = (uint8_t)(channel + 1U);
             cache->sensor.reference_generation = s_height_generation;
             cache->sensor.reference_state = NRF_UPSTREAM_REFERENCE_VALID;
+            cache->imu_command_generation = s_height_generation;
+            cache->imu_command_confirmed = true;
             cache->sensor.imu_cal_generation = s_height_generation;
             cache->sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
         }
@@ -2109,6 +2111,43 @@ static void test_one_and_two_connected_remotes_complete_initialization(void)
         assert(snapshot.calibration.result_valid && snapshot.calibration.result_ok);
         assert(snapshot.calibration.pairs_done == 0U && snapshot.calibration.reasons_count == 0U);
         assert(s_cs_request_calls == 0U);
+        workflow_service_shutdown();
+    }
+}
+
+static void test_calibration_receipt_and_sensor_are_independent(void)
+{
+    for (unsigned scenario = 0; scenario < 3U; ++scenario) {
+        reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 1U);
+        memset(&s_topology, 0, sizeof(s_topology));
+        s_topology.remotes[0].state = NRF_TOPOLOGY_NODE_ASSIGNED;
+        s_topology.remotes[0].node_id = 1U;
+        assert(command(WORKFLOW_COMMAND_START_MEASUREMENT, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(command(WORKFLOW_COMMAND_SENSORS_PLACED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        s_device.main.height_reference.state = DEVICE_MAIN_HEIGHT_REFERENCE_VALID;
+        s_device.main.height_reference.generation = s_height_generation;
+        nrf_remote_sensor_cache_t *cache = &s_cache[0];
+        cache->identity_valid = cache->topology_current = cache->response_valid = true;
+        cache->identity.node_id = 1U;
+        cache->sensor.reference_generation = cache->sensor.imu_cal_generation = s_height_generation;
+        cache->sensor.reference_state = NRF_UPSTREAM_REFERENCE_VALID;
+        cache->sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
+        cache->imu_command_generation = s_height_generation;
+        cache->imu_command_observed_only = scenario == 0U;
+        cache->imu_command_confirmed = scenario == 1U;
+        cache->imu_close_error = scenario == 1U ? ESP_FAIL : ESP_OK;
+        s_now_ms += 250U;
+        assert(workflow_service_poll() == ESP_OK);
+        workflow_snapshot_t report = try_snapshot();
+        assert(report.step == WORKFLOW_STEP_CALIB_RESULT && report.calibration.result_valid);
+        assert(report.calibration.result_ok == (scenario == 1U));
+        const workflow_calibration_node_t *node = &report.calibration.per_node[1];
+        assert(node->imu_command_confirmed == (scenario == 1U));
+        assert(node->imu_close_error == (scenario == 1U ? ESP_FAIL : ESP_OK));
+        assert(strcmp(node->imu_state, scenario == 0U ? "calibrated_no_ack" :
+            scenario == 1U ? "calibrated" : "unconfirmed") == 0);
+        assert(s_imu_request_calls == 1U);
         workflow_service_shutdown();
     }
 }
@@ -2143,6 +2182,8 @@ static void test_rejected_imu_calibration_command_is_repeated_for_silent_nodes_o
         cache->sensor.reference_state = NRF_UPSTREAM_REFERENCE_VALID;
     }
     /* Channel 3 calibrates; channel 1 (G2) never answers: the command was dropped. */
+    s_cache[3].imu_command_generation = s_height_generation;
+    s_cache[3].imu_command_confirmed = true;
     s_cache[3].sensor.imu_cal_generation = s_height_generation;
     s_cache[3].sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
 
@@ -2162,6 +2203,8 @@ static void test_rejected_imu_calibration_command_is_repeated_for_silent_nodes_o
     assert(s_imu_request_mask == (1U << 1U));
 
     /* The node finally answers: the repeats stop and the run completes. */
+    s_cache[1].imu_command_generation = s_height_generation;
+    s_cache[1].imu_command_confirmed = true;
     s_cache[1].sensor.imu_cal_generation = s_height_generation;
     s_cache[1].sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
     s_now_ms += 250U;
@@ -3503,6 +3546,7 @@ int main(void)
 #if MAX449_CASE == 4
     test_low_remote_calibration_timeout_and_pair_counts();
     test_one_and_two_connected_remotes_complete_initialization();
+    test_calibration_receipt_and_sensor_are_independent();
     test_rejected_imu_calibration_command_is_repeated_for_silent_nodes_only();
     test_low_remote_placement_and_ranging_finish();
     test_placement_becomes_stable_at_the_production_remote_refresh_cadence();
@@ -3550,6 +3594,7 @@ int main(void)
     test_main_pressure_instability_blocks_placement();
     test_manual_distance_async_persists_validated_partial_result();
     test_one_and_two_connected_remotes_complete_initialization();
+    test_calibration_receipt_and_sensor_are_independent();
     test_rejected_imu_calibration_command_is_repeated_for_silent_nodes_only();
     test_placement_becomes_stable_at_the_production_remote_refresh_cadence();
     test_e1_remote_gap_recovers_and_ranging_starts();

@@ -80,48 +80,56 @@ static void emit_transaction(
     if (transaction->channel < 0) {
         if (transaction->err == ESP_OK && !transaction->readback_mismatch) {
             ESP_LOGI(TAG,
-                     "I2C_PROBE phase=%s addr=0x%02X ch=direct tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d",
+                     "I2C_PROBE phase=%s addr=0x%02X ch=direct tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d op=%lu at_us=%llu route=%d",
                      sensor_bus_probe_diag_phase_name(transaction->phase),
                      (unsigned)transaction->address, s_storage.tx_hex,
                      s_storage.rx_hex, s_storage.expected_hex, err_code,
                      esp_err_to_name((esp_err_t)transaction->err),
                      (unsigned long long)transaction->elapsed_us,
                      (int)transaction->sda_before, (int)transaction->scl_before,
-                     (int)transaction->sda_after, (int)transaction->scl_after);
+                     (int)transaction->sda_after, (int)transaction->scl_after,
+                     (unsigned long)transaction->operation, (unsigned long long)transaction->started_us,
+                     (int)transaction->route);
         } else {
             ESP_LOGW(TAG,
-                     "I2C_PROBE phase=%s addr=0x%02X ch=direct tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d",
+                     "I2C_PROBE phase=%s addr=0x%02X ch=direct tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d op=%lu at_us=%llu route=%d",
                      sensor_bus_probe_diag_phase_name(transaction->phase),
                      (unsigned)transaction->address, s_storage.tx_hex,
                      s_storage.rx_hex, s_storage.expected_hex, err_code,
                      esp_err_to_name((esp_err_t)transaction->err),
                      (unsigned long long)transaction->elapsed_us,
                      (int)transaction->sda_before, (int)transaction->scl_before,
-                     (int)transaction->sda_after, (int)transaction->scl_after);
+                     (int)transaction->sda_after, (int)transaction->scl_after,
+                     (unsigned long)transaction->operation, (unsigned long long)transaction->started_us,
+                     (int)transaction->route);
         }
         return;
     }
 
     if (transaction->err == ESP_OK && !transaction->readback_mismatch) {
         ESP_LOGI(TAG,
-                 "I2C_PROBE phase=%s addr=0x%02X ch=%d tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d",
+                 "I2C_PROBE phase=%s addr=0x%02X ch=%d tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d op=%lu at_us=%llu route=%d",
                  sensor_bus_probe_diag_phase_name(transaction->phase),
                  (unsigned)transaction->address, (int)transaction->channel,
                  s_storage.tx_hex, s_storage.rx_hex, s_storage.expected_hex,
                  err_code, esp_err_to_name((esp_err_t)transaction->err),
                  (unsigned long long)transaction->elapsed_us,
                  (int)transaction->sda_before, (int)transaction->scl_before,
-                 (int)transaction->sda_after, (int)transaction->scl_after);
+                 (int)transaction->sda_after, (int)transaction->scl_after,
+                 (unsigned long)transaction->operation, (unsigned long long)transaction->started_us,
+                 (int)transaction->route);
     } else {
         ESP_LOGW(TAG,
-                 "I2C_PROBE phase=%s addr=0x%02X ch=%d tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d",
+                 "I2C_PROBE phase=%s addr=0x%02X ch=%d tx=%s rx=%s exp=%s err=0x%X(%s) us=%llu lvl=SDA%d/SCL%d>%d%d op=%lu at_us=%llu route=%d",
                  sensor_bus_probe_diag_phase_name(transaction->phase),
                  (unsigned)transaction->address, (int)transaction->channel,
                  s_storage.tx_hex, s_storage.rx_hex, s_storage.expected_hex,
                  err_code, esp_err_to_name((esp_err_t)transaction->err),
                  (unsigned long long)transaction->elapsed_us,
                  (int)transaction->sda_before, (int)transaction->scl_before,
-                 (int)transaction->sda_after, (int)transaction->scl_after);
+                 (int)transaction->sda_after, (int)transaction->scl_after,
+                 (unsigned long)transaction->operation, (unsigned long long)transaction->started_us,
+                 (int)transaction->route);
     }
 }
 
@@ -216,6 +224,19 @@ esp_err_t sensor_bus_probe_diag_transaction(
     err = transfer(context, tx, tx_len, rx, rx_len);
     s_storage.finished_us = esp_timer_get_time();
     sensor_bus_lines_read(&s_storage.sda_after, &s_storage.scl_after);
+    /* A route opens on select. Include failed verifies, both close attempts
+     * and hardware recovery in the same operation, even on direct accesses. */
+    const bool selecting = phase == SENSOR_BUS_PROBE_PHASE_TCA_SELECT;
+    const bool mux_phase = selecting || phase == SENSOR_BUS_PROBE_PHASE_TCA_CLOSE ||
+        phase == SENSOR_BUS_PROBE_PHASE_TCA_VERIFY;
+    if (mux_phase && (selecting || !s_storage.route_active)) {
+        if (++s_storage.operation == 0U) ++s_storage.operation;
+        s_storage.route = (int8_t)channel;
+        s_storage.route_active = true;
+    }
+    s_storage.transaction.operation = s_storage.route_active ? s_storage.operation : 0U;
+    s_storage.transaction.route = s_storage.route_active ? s_storage.route : -1;
+    s_storage.transaction.started_us = s_storage.started_us > 0 ? (uint64_t)s_storage.started_us : 0U;
     s_storage.transaction.phase = phase;
     s_storage.transaction.address = address;
     s_storage.transaction.channel = channel < 0 ? -1 : (int8_t)channel;
@@ -243,6 +264,10 @@ esp_err_t sensor_bus_probe_diag_transaction(
         err == ESP_OK && rx[0] != expected;
     s_storage.transaction.readback_mismatch = s_storage.readback_mismatch;
     s_storage.transaction.result = result_class(err, s_storage.readback_mismatch);
+    if (phase == SENSOR_BUS_PROBE_PHASE_TCA_VERIFY && expected_valid && expected == 0U &&
+        rx != NULL && rx_len != 0U && rx[0] == 0U && err == ESP_OK) {
+        s_storage.route_active = false;
+    }
     s_storage.transaction.err = err;
     s_storage.transaction.elapsed_us = s_storage.finished_us >= s_storage.started_us
         ? (uint64_t)(s_storage.finished_us - s_storage.started_us) : 0U;
@@ -279,6 +304,27 @@ void sensor_bus_probe_diag_defer_output(void)
 #endif
 }
 
+void sensor_bus_probe_diag_reset_event(unsigned attempt, int channel, esp_err_t result)
+{
+#if CONFIG_APP_I2C_PROBE_DIAGNOSTICS
+    if (s_storage.reset_count == sizeof(s_storage.resets) / sizeof(s_storage.resets[0])) {
+        s_storage.pending_dropped = sensor_bus_probe_diag_saturating_add_u32(s_storage.pending_dropped, 1U);
+        return;
+    }
+    const size_t index = s_storage.reset_count++;
+    s_storage.resets[index].at_us = now_us();
+    s_storage.resets[index].operation = s_storage.operation;
+    s_storage.resets[index].channel = attempt == 0U ? channel :
+        (s_storage.route_active ? s_storage.route : -1);
+    s_storage.resets[index].result = result;
+    s_storage.resets[index].attempt = attempt;
+#else
+    (void)attempt;
+    (void)channel;
+    (void)result;
+#endif
+}
+
 void sensor_bus_probe_diag_flush(void)
 {
 #if CONFIG_APP_I2C_PROBE_DIAGNOSTICS
@@ -287,6 +333,14 @@ void sensor_bus_probe_diag_flush(void)
         emit_transaction(&s_storage.pending[i]);
     }
     s_storage.pending_count = 0U;
+    for (size_t i = 0; i < s_storage.reset_count; ++i) {
+        ESP_LOGW(TAG, "%s attempt=%u ch=%d result=%s op=%lu at_us=%llu",
+                 s_storage.resets[i].attempt ? "TCA_RESET" : "TCA_RESET_VERIFY",
+                 s_storage.resets[i].attempt, s_storage.resets[i].channel,
+                 esp_err_to_name(s_storage.resets[i].result), (unsigned long)s_storage.resets[i].operation,
+                 (unsigned long long)s_storage.resets[i].at_us);
+    }
+    s_storage.reset_count = 0U;
     if (s_storage.pending_dropped != 0U) {
         ESP_LOGW(TAG, "I2C_PROBE_SUMMARY transactions_dropped=%lu",
                  (unsigned long)s_storage.pending_dropped);

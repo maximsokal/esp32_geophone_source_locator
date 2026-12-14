@@ -1077,6 +1077,7 @@ def build_onb_script(
     log_wsl: str,
     trace_wsl: str,
     out_wsl: str,
+    tls_probe: bool = False,
 ) -> str:
     """Build the LF-only WSL script that drives S5-S8 on one emulator boot."""
     argv, _, outer_timeout = build_onb_emulator_argv(
@@ -1250,6 +1251,9 @@ try:
         60, started_at=status_started, label="status-before-reset"
     )
 
+    if os.environ.get("GEOLOCATOR_TLS_PROBE") == "1":
+        subprocess.run(["python3", "tools/tls_heap_clients.py", root], check=True, timeout=70)
+
     control_path = os.path.join(root, "acquisition-start.json")
     acquisition = curl(
         [
@@ -1306,6 +1310,7 @@ print("ONB_RESULTS=" + json.dumps(results, separators=(",", ":")))
         + "kill -TERM \"$EP\" 2>/dev/null || true; fi; }\n"
         + "trap cleanup EXIT INT TERM\n"
         + "sleep 45\n"
+        + ("GEOLOCATOR_TLS_PROBE=1 " if tls_probe else "")
         + f"ONB_DIR={shlex.quote(out_wsl)} EMU_LOG={shlex.quote(log_wsl)} python3 - <<'PY'\n"
         + client
         + "\nPY\nclient_rc=$?\n"
@@ -1468,6 +1473,7 @@ def _run_onb(
     image: Path,
     elf: Path,
     out_dir: Path,
+    tls_probe: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """Run S5-S8 as one ONB emulator process and collect shared evidence."""
     onb_dir = out_dir / "onb"
@@ -1486,6 +1492,7 @@ def _run_onb(
         to_wsl_path(log_path.resolve()),
         to_wsl_path(trace_path.resolve()),
         onb_wsl,
+        tls_probe=tls_probe,
     )
     script_path.write_bytes(script.encode("utf-8"))
     duration_path.write_text("", encoding="utf-8")
@@ -1576,6 +1583,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="S1,S2,...|all",
         help="comma-separated scenarios to run (default: all)",
     )
+    parser.add_argument("--tls-probe", action="store_true",
+                        help="Exercise two emulator clients and a negative trust test. The normal smoke oracle will flag the intentional TLS fatal alert.")
     parser.add_argument("--emu", default=DEFAULT_EMU, help="esp-emu path inside WSL")
     parser.add_argument("--image", default=DEFAULT_IMAGE, help="merged firmware image")
     parser.add_argument("--elf", default=DEFAULT_ELF, help="emulator-profile ELF")
@@ -1691,7 +1700,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                 else:
                     onb_run = _run_onb(
-                        emu=args.emu, image=image, elf=elf, out_dir=out_dir
+                        emu=args.emu, image=image, elf=elf, out_dir=out_dir, tls_probe=args.tls_probe
                     )
             log_text, extra = onb_run
         elif scenario == "S10":

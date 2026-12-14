@@ -327,6 +327,8 @@ static ui_i18n_key_t state_value_key(const char *value)
         return UI_I18N_KEY_TFT_WORKFLOW_VALUE_UNKNOWN;
     }
     if (strcmp(value, "valid") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_VALID;
+    if (strcmp(value, "calibrated_no_ack") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_NO_ACK;
+    if (strcmp(value, "unconfirmed") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_UNCONFIRMED;
     if (strcmp(value, "calibrated") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_CALIBRATED;
     if (strcmp(value, "rejected_moving") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_MOVING;
     if (strcmp(value, "rejected_gravity") == 0) return UI_I18N_KEY_TFT_WORKFLOW_STATE_GRAVITY;
@@ -887,7 +889,9 @@ void ui_workflow_model_build(
                 if (node->relative_z_mm_valid) set_arg(row, 2U, z);
                 else unknown_arg(row, 2U);
                 set_arg(row, 3U, node->imu_state);
-                set_key_arg(row, 3U, state_value_key(node->imu_state));
+                set_key_arg(row, 3U, node->imu_command_confirmed && node->imu_close_error != 0 &&
+                    strcmp(node->imu_state, "calibrated") == 0 ? UI_I18N_KEY_TFT_WORKFLOW_STATE_BUS_ERROR :
+                    state_value_key(node->imu_state));
                 if (node->imu_values_valid) set_arg(row, 4U, bias);
                 else unknown_arg(row, 4U);
             }

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import './workflow.css';
-import type { DeviceStatus, WorkflowCalibrationNode } from '../../domain/device';
+import type { DeviceStatus } from '../../domain/device';
 import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, type WorkflowCommandResult } from '../../api/deviceApi';
 import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
 import { SearchVolumeProjection } from '../../components/SearchVolumeProjection';
@@ -14,6 +14,7 @@ import PhoneCalculation from './PhoneCalculation';
 import ManualDistanceForm from './ManualDistanceForm';
 import SampleRateSelect from '../objects/SampleRateSelect';
 import {
+  cmText,
   placementBlocker,
   placementReasonKey,
   rangingPairQualityNotes,
@@ -23,11 +24,14 @@ import {
   resultFailureKey,
   workflowNumberText,
   workflowViewModel,
+  yesNo,
   WORKFLOW_UNKNOWN,
   type WorkflowBodySection,
   type WorkflowViewAction,
 } from './workflowViewModel';
 
+const CalibrationSection = lazy(() =>
+  Promise.all([ensureLazyI18nCatalog(), import('./CalibrationSection')]).then(([, module]) => module));
 const LiveSeismicPanel = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
 const WorkflowScanView = lazy(() =>
@@ -68,55 +72,6 @@ interface Props {
   onOpenRecordings?: (objectId: string, sessionId: string | null) => void;
 }
 
-const HEIGHT_STATE_KEYS: Record<string, I18nKey> = {
-  valid: 'workflow.state.valid',
-  pending: 'workflow.state.pending',
-  rejected_moving: 'workflow.state.rejected_moving',
-  sensor_invalid: 'workflow.state.sensor_invalid',
-  not_applicable: 'workflow.state.not_applicable',
-};
-
-const IMU_STATE_KEYS: Record<string, I18nKey> = {
-  pending: 'workflow.state.pending',
-  calibrated: 'workflow.state.calibrated',
-  rejected_moving: 'workflow.state.rejected_moving',
-  rejected_gravity: 'workflow.state.rejected_gravity',
-  sensor_invalid: 'workflow.state.sensor_invalid',
-  not_applicable: 'workflow.state.not_applicable',
-};
-
-function stateLabel(value: unknown, labels: Record<string, I18nKey>, t: (key: I18nKey) => string): string {
-  if (typeof value !== 'string') return WORKFLOW_UNKNOWN;
-  return labels[value.trim().toLowerCase()] === undefined
-    ? WORKFLOW_UNKNOWN
-    : t(labels[value.trim().toLowerCase()]);
-}
-
-function mmText(value: unknown, locale: 'en' | 'uk'): string {
-  const number = workflowNumberText(value, locale);
-  return number === WORKFLOW_UNKNOWN ? number : `${number} mm`;
-}
-
-/**
- * Placement heights are shown in centimetres: the barometers cannot vouch for millimetres and the operator
- * asks for 0.1 m. A height is rounded to the nearest centimetre (halves away from zero, as on the TFT); an
- * uncertainty is rounded up so that a bound over its limit never reads as equal to it.
- */
-function cmText(value: unknown, locale: 'en' | 'uk', rounding: 'nearest' | 'up'): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return WORKFLOW_UNKNOWN;
-  const centimetres = rounding === 'up'
-    ? Math.ceil(value / 10)
-    : value < 0 ? -Math.round(-value / 10) : Math.round(value / 10);
-  const number = workflowNumberText(centimetres || 0, locale);
-  return number === WORKFLOW_UNKNOWN ? number : `${number} ${locale === 'uk' ? 'см' : 'cm'}`;
-}
-
-function yesNo(value: unknown, t: (key: I18nKey) => string): string {
-  if (value === true) return t('report.yes');
-  if (value === false) return t('report.no');
-  return WORKFLOW_UNKNOWN;
-}
-
 const CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
   insufficient_nodes: 'workflow.calibration.reason.insufficient_nodes',
   cs_spread_too_high: 'workflow.calibration.reason.cs_spread_too_high',
@@ -127,6 +82,7 @@ const NODE_CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
   height_rejected_moving: 'workflow.calibration.reason.height_rejected_moving',
   height_sensor_invalid: 'workflow.calibration.reason.height_sensor_invalid',
   imu_rejected_moving: 'workflow.calibration.reason.imu_rejected_moving',
+  imu_unconfirmed: 'workflow.state.unconfirmed',
   imu_rejected_gravity: 'workflow.calibration.reason.imu_rejected_gravity',
   imu_sensor_invalid: 'workflow.calibration.reason.imu_sensor_invalid',
 };
@@ -161,57 +117,6 @@ function rangingReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<
   const node = normalized.match(/^geometry_(?:unsolved|uncertain):(.+)$/);
   if (node !== null) return t('workflow.ranging.reason.geometry_unsolved', { node: node[1] });
   return t('workflow.reason.unknown', { reason: normalized || WORKFLOW_UNKNOWN });
-}
-
-function imuVector(values: readonly (number | null)[] | undefined, locale: 'en' | 'uk'): string {
-  if (values === undefined || values.length === 0 || values.some((value) => value === null)) return WORKFLOW_UNKNOWN;
-  return values.map((value) => workflowNumberText(value, locale)).join(', ');
-}
-
-function CalibrationSection({ value }: { value: Extract<WorkflowBodySection, { kind: 'calibration' }>['value'] }) {
-  const { locale } = useLocale();
-  const t = useT();
-  return (
-    <div className="workflow-calibration">
-      <p>{t('workflow.calibration.phase')}: {stateLabel(value.phase, {
-        pending: 'workflow.state.pending',
-        calibrating: 'workflow.state.calibrating',
-        complete: 'workflow.state.complete',
-        failed: 'workflow.state.failed',
-      }, t)}</p>
-      <div className="workflow-node-list">
-        {value.per_node.map((node) => <CalibrationNode key={node.node} node={node} locale={locale} />)}
-      </div>
-      <p>
-        {t('workflow.calibration.cs_pairs')}: {workflowNumberText(value.cs.pairs_done, locale)} / {workflowNumberText(value.cs.pairs_total, locale)}
-        {' · '}{t('workflow.calibration.max_spread')}: {mmText(value.cs.max_spread_mm, locale)}
-      </p>
-      {value.result !== null && <p>{t('workflow.calibration.result')}: {yesNo(value.result, t)}</p>}
-      {value.reasons.length > 0 && (
-        <div>
-          <strong>{t('workflow.calibration.reasons')}</strong>
-          <ul>{value.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{calibrationReasonLabel(reason, t)}</li>)}</ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CalibrationNode({ node, locale }: { node: WorkflowCalibrationNode; locale: 'en' | 'uk' }) {
-  const t = useT();
-  return (
-    <article className="workflow-node">
-      <h3>{node.node || WORKFLOW_UNKNOWN}</h3>
-      <dl className="console-dl">
-        <div><dt>{t('workflow.calibration.height')}</dt><dd>{stateLabel(node.height?.state, HEIGHT_STATE_KEYS, t)}</dd></div>
-        <div><dt>{t('workflow.calibration.relative_z')}</dt><dd>{cmText(node.height?.relative_z_mm, locale, 'nearest')}</dd></div>
-        <div><dt>{t('workflow.calibration.imu')}</dt><dd>{stateLabel(node.imu?.state, IMU_STATE_KEYS, t)}</dd></div>
-        <div><dt>{t('workflow.calibration.gyro_bias')}</dt><dd>{imuVector(node.imu?.gyro_bias_mdps, locale)} mdps</dd></div>
-        <div><dt>{t('workflow.calibration.gravity')}</dt><dd>{imuVector(node.imu?.gravity_ref_mg, locale)} mg</dd></div>
-        <div><dt>{t('workflow.calibration.cs_pairs_ok')}</dt><dd>{yesNo(node.cs_pairs_ok, t)}</dd></div>
-      </dl>
-    </article>
-  );
 }
 
 function PlacementSection({ value }: { value: Extract<WorkflowBodySection, { kind: 'placement' }>['value'] }) {
@@ -472,7 +377,19 @@ function WorkflowSection({ section, status, onRangingSaved, onRefresh }: {
       </div>
     );
     case 'calib_prep': return <p>{t('workflow.calib_prep.instruction')}</p>;
-    case 'calibration': return <CalibrationSection value={section.value} />;
+    case 'calibration': return (
+      <>
+        <Suspense fallback={<p role="status">{t('workflow.state.calibrating')}</p>}>
+          <CalibrationSection value={section.value} />
+        </Suspense>
+        {section.value.reasons.length > 0 && (
+          <div>
+            <strong>{t('workflow.calibration.reasons')}</strong>
+            <ul>{section.value.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{calibrationReasonLabel(reason, t)}</li>)}</ul>
+          </div>
+        )}
+      </>
+    );
     case 'placement': return <PlacementSection value={section.value} />;
     case 'gps': {
       const messageKey = section.value.step === 'GPS_PENDING'

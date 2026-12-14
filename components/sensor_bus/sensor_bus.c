@@ -1196,8 +1196,12 @@ static esp_err_t sensor_bus_reset_tca_locked(sensor_bus_state_t *state)
     ++state->tca_reset_attempts;
     state->last_tca_reset_us = now_us;
     esp_err_t err = sensor_bus_lines_pulse_tca_reset();
+#if CONFIG_APP_I2C_PROBE_DIAGNOSTICS
+    sensor_bus_probe_diag_reset_event((unsigned)state->tca_reset_attempts, -1, err);
+#else
     ESP_LOGW(state->tag, "TCA_RESET attempt=%u result=%s",
              (unsigned)state->tca_reset_attempts, esp_err_to_name(err));
+#endif
     if (err != ESP_OK || state->bus == NULL) return err;
 
     bool sda_stuck = false, scl_stuck = false;

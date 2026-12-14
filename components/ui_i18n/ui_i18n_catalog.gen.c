@@ -425,10 +425,13 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "3D ready", /* tft.workflow.sensor.ready */
     "REMOTE:%s N:nRF I:IMU B:baro C:cal", /* tft.workflow.sensor.remote_count */
     "hPa / °C / gyro °/s | MAIN %s %s", /* tft.workflow.sensor.values_legend */
+    "Cal. bus error", /* tft.workflow.state.bus_error */
     "calibrated", /* tft.workflow.state.calibrated */
     "gravity", /* tft.workflow.state.gravity */
     "moving", /* tft.workflow.state.moving */
+    "Cal. no ACK", /* tft.workflow.state.no_ack */
     "error", /* tft.workflow.state.sensor_invalid */
+    "Unconfirmed", /* tft.workflow.state.unconfirmed */
     "valid", /* tft.workflow.state.valid */
     "Recording stopped", /* tft.workflow.stopped.instruction */
     "Calculation parameters not set for this object", /* tft.workflow.stopped.settings_missing */
@@ -934,10 +937,13 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "3D готове", /* tft.workflow.sensor.ready */
     "REMOTE:%s N:nRF I:IMU B:баро C:кал", /* tft.workflow.sensor.remote_count */
     "гПа / °C / гіро °/с | MAIN %s %s", /* tft.workflow.sensor.values_legend */
+    "Калібр. I2C!", /* tft.workflow.state.bus_error */
     "Відкалібровано", /* tft.workflow.state.calibrated */
     "Гравітація", /* tft.workflow.state.gravity */
     "Рух", /* tft.workflow.state.moving */
+    "Каліб. без ACK", /* tft.workflow.state.no_ack */
     "Помилка", /* tft.workflow.state.sensor_invalid */
+    "Не підтвердж.", /* tft.workflow.state.unconfirmed */
     "Дійсна", /* tft.workflow.state.valid */
     "Запис зупинено", /* tft.workflow.stopped.instruction */
     "Для цього об’єкта не задано параметри розрахунку", /* tft.workflow.stopped.settings_missing */

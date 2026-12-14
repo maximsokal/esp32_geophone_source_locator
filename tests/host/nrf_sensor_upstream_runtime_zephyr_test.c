@@ -2231,7 +2231,24 @@ int main(void)
         &(nrf_upstream_imu_calibrate_t){.request_id = 2003U, .generation = 7U,
             .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE}) == -EBUSY);
     assert_last_log_event(NRF_LOG_EVENT_SENSOR_SESSION_BUSY, 2001U, 2003U);
-    run_worker_advancing(46U);
+    /* A duplicate ID is idempotent, even across command types. It must
+     * never replace the environmental read with an IMU calibration. */
+    const unsigned submitted = s_queue_put_calls;
+    const nrf_upstream_imu_calibrate_t collision = {
+        .request_id = async_request.request_id, .generation = 207U,
+        .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE,
+    };
+    assert(nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(&collision) == 0);
+    assert(s_queue_put_calls == submitted);
+    for (unsigned elapsed = 36U; elapsed <= 38U; ++elapsed) {
+        run_worker_advancing(elapsed == 36U ? 36U : 1U); /* 11, 10, 9 ms left */
+        assert(nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(
+            &(nrf_upstream_imu_calibrate_t){.request_id = 2003U, .generation = 207U,
+                .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE}) == -EBUSY);
+        assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+        assert(snapshot.request_id == 2001U && snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    }
+    run_worker_advancing(8U);
     assert(s_refresh_calls == async_refreshes);
     assert(s_imu_read_calls > async_imu_reads);
     assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
@@ -2253,6 +2270,39 @@ int main(void)
     assert(snapshot.request_id == 2003U && snapshot.reference_generation == 200U);
     assert(snapshot.reference_state == NRF_UPSTREAM_REFERENCE_VALID);
     s_async_env = false;
+
+    /* Leave the completed capture unread on the wire. A later accepted
+     * refresh supersedes the published ID while retaining IMU state. */
+    s_force_stationary = true;
+    const unsigned before_capture = s_refresh_calls;
+    process_imu_calibration_request(NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, 2101U, 209U);
+    assert(s_refresh_calls == before_capture + 1U);
+    const nrf_upstream_sensor_refresh_t later = {.request_id = 2102U};
+    assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(&later) == 0);
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    assert(snapshot.request_id == 2102U && snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING);
+    run_worker_until_empty();
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    assert(snapshot.request_id == 2102U && snapshot.imu_cal_generation == 209U);
+    assert(snapshot.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED);
+
+    /* Delay scheduling past the real expiry. The timeout must retain its
+     * own ID and generation and publish one negative response. */
+    const nrf_upstream_imu_calibrate_t expiring = {
+        .request_id = 2103U, .generation = 210U, .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE,
+    };
+    assert(nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(&expiring) == 0);
+    run_worker_until_empty();
+    const unsigned before_expiry = s_refresh_calls;
+    s_test_uptime_ms += 5001;
+    run_worker_advancing(2U);
+    assert(nrf_sensor_upstream_runtime_zephyr_get_snapshot(&snapshot));
+    assert(snapshot.request_id == 2103U && snapshot.imu_cal_generation == 210U);
+    assert(snapshot.imu_cal_state == NRF_UPSTREAM_IMU_CALIBRATION_SENSOR_INVALID);
+    assert(s_refresh_calls == before_expiry + 1U);
+    assert(nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(&expiring) == 0);
+    run_worker_until_empty();
+    assert(s_refresh_calls == before_expiry + 1U);
 
     /* Same assignment is idempotent; a conflicting active identity is rejected. */
     {
