@@ -460,6 +460,7 @@ esp_err_t nrf_topology_service_get_cs_cycle(nrf_cs_cycle_snapshot_t *snapshot)
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(const nrf_cs_policy_t *policy, const uint32_t *limits)
 {
     assert(limits != NULL && limits[0] == 5000U && limits[3] == 5000U && limits[4] == 0U);
+    assert(limits[1] == 16300U && limits[2] == 8030U);
     return nrf_topology_service_ranging_start_autonomous(policy);
 }
 

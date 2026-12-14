@@ -1476,7 +1476,7 @@ static esp_err_t seismic_recorder_prepare_geometry(
                 err = ESP_ERR_INVALID_ARG;
                 break;
             }
-            limits[i] = (uint32_t)(length * 1000.0f);
+            limits[i] = (uint32_t)((double)length * 1000.0 + 0.5);
         }
     }
     free(cable_profile);

@@ -981,7 +981,8 @@ static esp_err_t workflow_service_ranging_load_limits(uint32_t limits[NRF_TOPOLO
                 err = ESP_ERR_INVALID_ARG;
                 break;
             }
-            limits[i] = (uint32_t)(length * 1000.0f);
+            /* Float storage may be just below an integral millimetre. */
+            limits[i] = (uint32_t)((double)length * 1000.0 + 0.5);
         }
     }
     return err;

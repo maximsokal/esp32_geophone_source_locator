@@ -250,7 +250,7 @@ function RangingSection({ value, workflowReason, workflow, onSaved, onRefresh }:
         {workflow?.step === 'RANGING_RESULT' && progress?.complete === true &&
           workflow.allowed_actions.some(action => action.toUpperCase() === 'SET_DISTANCE') &&
           Number.isSafeInteger(progress.started_at_ms) && Number.isSafeInteger(progress.updated_at_ms) && (
-          <ManualDistanceForm key={`${workflow.generation}-${progress.started_at_ms}-${progress.updated_at_ms}`}
+          <ManualDistanceForm key={`${workflow.object_id}-${workflow.generation}-${progress.started_at_ms}-${pair.node_a}-${pair.node_b}`}
             pair={pair} generation={workflow.generation} startedAtMs={progress.started_at_ms!}
             updatedAtMs={progress.updated_at_ms!} onSaved={onSaved} onRefresh={onRefresh} />
         )}

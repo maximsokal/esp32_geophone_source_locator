@@ -7,7 +7,8 @@ import type {
   PhoneLocationInput,
   RecordingSessionCollection,
 } from '../../domain/device';
-import { activeObject, normalizeCableLength, recordingWorkflowStepAllowed } from '../../domain/device';
+import CableField from './CableField';
+import { activeObject, recordingWorkflowStepAllowed } from '../../domain/device';
 import { ensureLazyI18nCatalog, formatErrorText, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import {
@@ -48,8 +49,8 @@ interface Props {
   onRename: (id: string, name: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onBindGps: (id: string) => Promise<PhoneLocationInput>;
-  onCable: (id: string, podId: number, length: number) => Promise<void>;
-  onDefaultCable: (podId: number, length: number) => Promise<void>;
+  onCable: (id: string, podId: number, length: number) => Promise<void | boolean>;
+  onDefaultCable: (podId: number, length: number) => Promise<void | boolean>;
   onAcquisition: (running: boolean) => Promise<void>;
   /** Chooses the recording sample rate of the next run; absent when the console cannot send it. */
   onSampleRate?: (sampleRateHz: number) => Promise<void>;
@@ -81,8 +82,6 @@ export default function ObjectsFeature(props: Props) {
   const active = activeObject(store);
   const [newName, setNewName] = useState('');
   const [rename, setRename] = useState(selected?.name ?? '');
-  const [cables, setCables] = useState<number[]>(selected?.cable_lengths_m ?? [5, 5, 5, 5]);
-  const [defaults, setDefaults] = useState<number[]>(store?.default_cable_lengths_m ?? [5, 5, 5, 5]);
   const [showLive, setShowLive] = useState(false);
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
   const [showCalculate, setShowCalculate] = useState(false);
@@ -91,8 +90,7 @@ export default function ObjectsFeature(props: Props) {
 
   useEffect(() => {
     setRename(selected?.name ?? '');
-    setCables(selected?.cable_lengths_m ?? [5, 5, 5, 5]);
-  }, [selected?.id, selected?.name, selected?.cable_lengths_m]);
+  }, [selected?.id, selected?.name]);
 
   useEffect(() => {
     setOpenSessionId(null);
@@ -102,10 +100,6 @@ export default function ObjectsFeature(props: Props) {
   useEffect(() => {
     setShowCalculate(false);
   }, [openSessionId]);
-
-  useEffect(() => {
-    setDefaults(store?.default_cable_lengths_m ?? [5, 5, 5, 5]);
-  }, [store?.default_cable_lengths_m]);
 
   const pb2 = status?.acquisition?.preview?.source === 'PB2';
   const streaming = pb2 ? status?.acquisition?.preview?.state === 'live' && !props.statusStale
@@ -232,23 +226,9 @@ export default function ObjectsFeature(props: Props) {
         <details className="settings-details">
           <summary>{t('objects.defaults')}</summary>
           <p>{t('objects.defaults_note')}</p>
-          {defaults.map((length, index) => (
-            <label key={index}>
-              {t('objects.pod', { number: index + 1 })}
-              <input
-                type="number"
-                min="0.1"
-                max="100"
-                step="0.1"
-                value={length}
-                onChange={(event) => {
-                  const next = [...defaults];
-                  next[index] = Number(event.target.value);
-                  setDefaults(next);
-                }}
-                onBlur={() => void props.onDefaultCable(index + 1, normalizeCableLength(defaults[index]))}
-              /> m
-            </label>
+          {(store?.default_cable_lengths_m ?? [5, 5, 5, 5]).map((metres, i) => (
+            <CableField key={i} pod={i + 1} metres={metres} disabled={objectMutationDisabled || !store}
+              implicit save={props.onDefaultCable} />
           ))}
         </details>
       </aside>
@@ -324,24 +304,9 @@ export default function ObjectsFeature(props: Props) {
                 <small>{t('objects.object_override')}</small>
               </div>
               <div className="cable-grid">
-                {cables.map((length, index) => (
-                  <label key={index}>
-                    <span>{t('objects.pod', { number: index + 1 })}</span>
-                    <input
-                      type="number"
-                      min="0.1"
-                      max="100"
-                      step="0.1"
-                      value={length}
-                      disabled={objectMutationDisabled}
-                      onChange={(event) => {
-                        const next = [...cables];
-                        next[index] = Number(event.target.value);
-                        setCables(next);
-                      }}
-                    />
-                    <button disabled={objectMutationDisabled} onClick={() => void props.onCable(selected.id, index + 1, normalizeCableLength(cables[index]))}>{t('objects.save')}</button>
-                  </label>
+                {selected.cable_lengths_m.map((metres, i) => (
+                  <CableField key={`${selected.id}-${i}`} pod={i + 1} metres={metres} disabled={objectMutationDisabled}
+                    save={(pod, value) => props.onCable(selected.id, pod, value)} />
                 ))}
               </div>
             </article>

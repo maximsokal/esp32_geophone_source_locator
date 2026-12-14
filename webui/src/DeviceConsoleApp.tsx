@@ -970,10 +970,10 @@ export default function DeviceConsoleApp() {
             return position;
           }}
           onCable={async (id, podId, length) => {
-            await runControl('set_object_cable_length', { object_id: id, pod_id: podId, length_m: length });
+            return runControl('set_object_cable_length', { object_id: id, pod_id: podId, length_m: length });
           }}
           onDefaultCable={async (podId, length) => {
-            await runControl('set_default_cable_length', { pod_id: podId, length_m: length });
+            return runControl('set_default_cable_length', { pod_id: podId, length_m: length });
           }}
           onAcquisition={setPreview}
           onSampleRate={async (sampleRateHz) => {

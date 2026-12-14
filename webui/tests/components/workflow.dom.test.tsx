@@ -2,6 +2,8 @@ import type { ComponentProps } from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import ManualDistanceForm from '../../src/features/workflow/ManualDistanceForm';
+import type { RangingPairStatus } from '../../src/domain/device';
 import WorkflowPanel from '../../src/features/workflow/WorkflowPanel';
 import type { WorkflowCommandResult } from '../../src/api/deviceApi';
 import { translate } from '../../src/i18n';
@@ -26,6 +28,41 @@ function panelProps(step: string, actions: string[]): Props {
 
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+
+  it('retains historical millimetres and the original revision until an explicit edit', async () => {
+    const user = userEvent.setup();
+    const props = { pair: { node_a: 0, node_b: 2, distance_mm: 2298 } as RangingPairStatus,
+      generation: 7, startedAtMs: 40, updatedAtMs: 90, onSaved: vi.fn(), onRefresh: vi.fn(async () => true) };
+    const writes: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: false, reason: 'invalid' });
+    }));
+    const view = renderUi(<ManualDistanceForm {...props} />, locale);
+    await user.click(screen.getByRole('button'));
+    const field = screen.getByRole('textbox') as HTMLInputElement;
+    expect(field.value).toBe(locale === 'uk' ? '2,298' : '2.298');
+    await user.click(screen.getByRole('button', { name: t('workflow.distance.save') }));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ distance_mm: 2298, ranging_updated_at_ms: 90 });
+    await user.clear(field);
+    await user.type(field, '2,');
+    view.rerender(<ManualDistanceForm {...props} updatedAtMs={91} />);
+    expect(field.value).toBe('2,');
+    await user.type(field, '55{Enter}');
+    expect(writes).toHaveLength(1);
+    await user.clear(field);
+    await user.type(field, '20');
+    expect(field.value).toBe('20');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button'));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(locale === 'uk' ? '2,298' : '2.298');
+    await user.clear(screen.getByRole('textbox'));
+    await user.paste('2.5');
+    await user.keyboard('{Enter}');
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({ distance_mm: 2500, ranging_updated_at_ms: 91 });
+  });
 
   it('distinguishes a superseded IMU receipt, a rejected identity and a bus fault after ACK', async () => {
     const props = panelProps('CALIB_RESULT', []);

@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { sendWorkflowCommand } from '../../api/deviceApi';
 import type { DeviceWorkflowStatus, RangingPairStatus } from '../../domain/device';
-import { useT } from '../../i18n';
+import { useLocale, useT } from '../../i18n';
+import { lengthInput, metresText } from '../../domain/lengthInput';
 
 interface Props {
   pair: RangingPairStatus;
@@ -16,16 +17,19 @@ export default function ManualDistanceForm({ pair, generation, startedAtMs, upda
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(pair.distance_mm > 0 ? String(pair.distance_mm) : '');
+  const [base, setBase] = useState({ updatedAtMs, distance: pair.distance_mm });
+  const { locale } = useLocale();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? (base.distance > 0 ? metresText(base.distance / 1000, locale) : '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b });
-  if (!open) return <button type="button" className="secondary" onClick={() => setOpen(true)}
+  if (!open) return <button type="button" className="secondary" onClick={() => { setDraft(null); setBase({ updatedAtMs, distance: pair.distance_mm }); setError(null); setOpen(true); }}
     aria-label={`${t('workflow.distance.edit')}: ${label}`}>{t('workflow.distance.edit')}</button>;
 
   const save = async (): Promise<void> => {
-    const distance = value.trim() === '' ? NaN : Number(value);
-    if (!Number.isSafeInteger(distance) || distance <= 0 || distance > 2147483647) {
+    const distance = draft === null ? base.distance : lengthInput(draft, 'distance');
+    if (distance == null || !Number.isSafeInteger(distance) || distance <= 0 || distance > 2147483647) {
       setError(t('workflow.distance.invalid'));
       return;
     }
@@ -34,7 +38,7 @@ export default function ManualDistanceForm({ pair, generation, startedAtMs, upda
     try {
       const result = await sendWorkflowCommand('SET_DISTANCE', generation, {}, undefined, {
         node_a: pair.node_a, node_b: pair.node_b, distance_mm: distance,
-        ranging_started_at_ms: startedAtMs, ranging_updated_at_ms: updatedAtMs,
+        ranging_started_at_ms: startedAtMs, ranging_updated_at_ms: base.updatedAtMs,
       });
       if (result.ok) {
         onSaved(result.workflow);
@@ -53,8 +57,9 @@ export default function ManualDistanceForm({ pair, generation, startedAtMs, upda
   };
   return <form className="console-form" onSubmit={event => { event.preventDefault(); void save(); }}>
     <label htmlFor={id}>{t('workflow.distance.value')} — {label}</label>
-    <input id={id} type="number" inputMode="numeric" min="1" max="2147483647" step="1" required
-      value={value} disabled={pending} onChange={event => setValue(event.target.value)} />
+    <input id={id} type="text" inputMode="decimal" aria-invalid={error !== null}
+      value={value} disabled={pending} onChange={event => { setDraft(event.target.value); setError(null); }}
+      onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }} />
     <p>{t('workflow.distance.hint')}</p>
     {error !== null && <p role="alert">{error}</p>}
     <button type="submit" disabled={pending}>{t(pending ? 'workflow.distance.saving' : 'workflow.distance.save')}</button>

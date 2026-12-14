@@ -101,8 +101,9 @@ describe('MAX-459 object deletion and recording locks', () => {
     expect(button(renderer, locale, 'web.objects.delete').props.disabled).toBe(true);
     expect(button(renderer, locale, 'objects.bind_gps').props.disabled).toBe(true);
     expect(button(renderer, locale, 'objects.save').props.disabled).toBe(true);
-    const cableInputs = renderer.root.findAll((node) => node.type === 'input' && node.props.type === 'number' && node.props.disabled === true);
-    expect(cableInputs.length).toBe(4);
+    const cableInputs = renderer.root.findAll((node) => node.type === 'input' && node.props.inputMode === 'decimal');
+    expect(cableInputs.length).toBe(8); // Object and default cables
+    expect(cableInputs.every(input => input.props.disabled === true)).toBe(true);
     const text = renderer.root.findAll((node) => node.props.role === 'status').map((node) => node.children.join('')).join(' ');
     expect(text).toContain(translate(locale, 'objects.controls_locked_recording', { object: 'Object A', session: 'S000009' }));
     act(() => renderer.unmount());

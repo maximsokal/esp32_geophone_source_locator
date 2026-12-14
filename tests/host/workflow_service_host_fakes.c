@@ -167,6 +167,8 @@ esp_err_t object_store_get_profile_cached(const char *object_id, object_store_pr
 {
     (void)object_id;
     for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) profile->cable_lengths_m[i] = 5.0f;
+    profile->cable_lengths_m[1] = 16.3f; /* 16299.999... in single precision */
+    profile->cable_lengths_m[2] = 8.03f; /* historical hundredths */
     return ESP_OK;
 }
 

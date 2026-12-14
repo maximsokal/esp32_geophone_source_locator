@@ -4,7 +4,6 @@ import type {
   ObjectProfile,
   ObjectStoreState,
 } from '../../domain/device';
-import { normalizeCableLength } from '../../domain/device';
 
 function payloadString(payload: Record<string, unknown>, key: string): string | null {
   const value = payload[key];
@@ -135,13 +134,13 @@ export function applyConfirmedObjectMutation(
   if (action === 'set_object_cable_length') {
     const podId = payloadNumber(payload, 'pod_id');
     const length = payloadNumber(payload, 'length_m');
-    if (objectId === null || podId === null || length === null) return store;
+    if (objectId === null || podId === null || length === null || length < 0.1 || length > 100) return store;
     const index = Math.round(podId) - 1;
     if (index < 0 || index >= 4 || podId !== Math.round(podId)) return store;
 
     return updateObject(store, objectId, (object) => {
       const cableLengths = [...object.cable_lengths_m];
-      cableLengths[index] = normalizeCableLength(length);
+      cableLengths[index] = length;
       return { ...object, cable_lengths_m: cableLengths };
     });
   }
@@ -149,11 +148,11 @@ export function applyConfirmedObjectMutation(
   if (action === 'set_default_cable_length') {
     const podId = payloadNumber(payload, 'pod_id');
     const length = payloadNumber(payload, 'length_m');
-    if (podId === null || length === null) return store;
+    if (podId === null || length === null || length < 0.1 || length > 100) return store;
     const index = Math.round(podId) - 1;
     if (index < 0 || index >= 4 || podId !== Math.round(podId)) return store;
     const defaults = [...store.default_cable_lengths_m];
-    defaults[index] = normalizeCableLength(length);
+    defaults[index] = length;
     return { ...store, default_cable_lengths_m: defaults };
   }
 

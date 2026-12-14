@@ -662,6 +662,7 @@ export const i18nKeys = [
   "objects.altitude",
   "objects.another_recording",
   "objects.bind_gps",
+  "objects.cable_invalid",
   "objects.cable_lengths",
   "objects.channels",
   "objects.confirm_delete",

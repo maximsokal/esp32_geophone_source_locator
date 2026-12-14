@@ -86,7 +86,7 @@ describe.each(['en', 'uk'] as const)('objects DOM %s', (locale) => {
     expect(props.onDelete).toHaveBeenCalledExactlyOnceWith('OBJ_0001');
   });
 
-  it('keeps busy controls inert and validates/clamps cable values at the existing boundary', async () => {
+  it('keeps busy controls inert and rejects invalid cable edits in both forms and keeps the draft across polling', async () => {
     const user = userEvent.setup();
     const props = objectProps();
     props.busy = true;
@@ -101,12 +101,37 @@ describe.each(['en', 'uk'] as const)('objects DOM %s', (locale) => {
     expect(props.onDelete).not.toHaveBeenCalled();
     view.rerender(<ObjectsFeature {...props} busy={false} />);
     const card = screen.getByRole('heading', { name: t('objects.cable_lengths') }).closest('article')!;
-    const length = within(card).getAllByRole('spinbutton')[0] as HTMLInputElement;
+    const length = card.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     await user.clear(length);
     await user.type(length, '101');
-    expect(length.validity.rangeOverflow).toBe(true);
+
     await user.click(within(card).getAllByRole('button', { name: t('objects.save') })[0]);
-    expect(props.onCable).toHaveBeenCalledExactlyOnceWith('OBJ_0001', 1, 100);
+    expect(props.onCable).not.toHaveBeenCalled();
+    expect(length.getAttribute('aria-invalid')).toBe('true');
+    expect(within(card).getByRole('alert').textContent).toContain(t('objects.cable_invalid'));
+    await user.clear(length);
+    expect(length.value).toBe('');
+    await user.type(length, '2,');
+    view.rerender(<ObjectsFeature {...props} busy={false} store={structuredClone(props.store)} />);
+    expect(length.value).toBe('2,');
+    await user.type(length, '55{Enter}');
+    expect(props.onCable).not.toHaveBeenCalled();
+    await user.clear(length);
+    await user.type(length, '20');
+    expect(length.value).toBe('20');
+    await user.keyboard('{Enter}');
+    expect(props.onCable).toHaveBeenCalledExactlyOnceWith('OBJ_0001', 1, 20);
+    await user.click(screen.getByText(t('objects.defaults')));
+    const standard = view.container.querySelector<HTMLInputElement>('details.settings-details input[inputmode=decimal]')!;
+    await user.clear(standard);
+    await user.type(standard, '101');
+    await user.tab();
+    expect(standard.getAttribute('aria-invalid')).toBe('true');
+    expect(props.onDefaultCable).not.toHaveBeenCalled();
+    await user.clear(standard);
+    await user.type(standard, '2,5');
+    await user.tab();
+    expect(props.onDefaultCable).toHaveBeenCalledExactlyOnceWith(1, 2.5);
   });
 });
 
