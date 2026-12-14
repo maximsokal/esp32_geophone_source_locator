@@ -18,6 +18,10 @@
 #include <thread>
 #include <unistd.h>
 
+#define CHECK(expr) do { if (!(expr)) { \
+    std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); std::abort(); \
+} } while (false)
+
 namespace {
 int slow_open_notify_fd = -1;
 }
@@ -27,7 +31,7 @@ extern "C" int __wrap_open(const char* path, int flags, ...) {
     if (slow_open_notify_fd >= 0 && (flags & O_ACCMODE) == O_RDONLY &&
         std::strstr(path, "/sessions/S000001/.pb2-record.state") != nullptr) {
         const char marker = '!';
-        (void)::write(slow_open_notify_fd, &marker, sizeof(marker));
+        CHECK(::write(slow_open_notify_fd, &marker, sizeof(marker)) == 1);
         std::this_thread::sleep_for(std::chrono::milliseconds(400));
     }
     if ((flags & O_CREAT) != 0 || (flags & O_TMPFILE) == O_TMPFILE) {
@@ -39,10 +43,6 @@ extern "C" int __wrap_open(const char* path, int flags, ...) {
     }
     return __real_open(path, flags);
 }
-
-#define CHECK(expr) do { if (!(expr)) { \
-    std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); std::abort(); \
-} } while (false)
 
 namespace {
 using namespace std::chrono_literals;
