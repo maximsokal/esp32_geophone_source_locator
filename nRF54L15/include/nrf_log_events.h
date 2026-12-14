@@ -16,6 +16,7 @@ typedef enum {
  * LOG_GENERATION_ROLLOVER   previous boot id                        new boot id
  * TWIS_INVALID_FRAME        raw message type (0 if absent)          type-specific decoder error code
  * TWIS_UNKNOWN_TYPE         raw message type                        frame length in bytes
+ * SENSOR_SESSION_BUSY      active sensor request id                refused sensor request id
  * TWIS_BUSY                 raw message type                        capacity of the full work queue
  * ROLE_ASSIGNED             assigned node id                        assigned role enum
  * ROLE_LOST                 previous node id                        previous role enum

@@ -51,6 +51,7 @@ typedef struct {
     unsigned writes;
     unsigned height_writes;
     unsigned imu_writes;
+    bool foreign_capture;
     unsigned scan_writes;
     unsigned discovery;
     unsigned sleeps;
@@ -238,6 +239,8 @@ static esp_err_t write_imu(void *context, const nrf_upstream_imu_calibrate_t *re
 {
     bus_t *bus = context;
     assert(request->action == NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE);
+    if (bus->imu_writes != 0U) assert(bus->req == request->request_id);
+    bus->req = request->request_id;
     ++bus->imu_writes;
     return ESP_OK;
 }
@@ -296,7 +299,11 @@ static esp_err_t read_snapshot(
         }
     }
 
-    snapshot->request_id = bus->req;
+    snapshot->request_id = bus->foreign_capture ? 1234U : bus->req;
+    if (bus->imu_writes != 0U) {
+        snapshot->imu_cal_generation = 7U;
+        snapshot->imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
+    }
     switch (bus->mode) {
     case M_PENDING:
     case M_ABORT_AFTER_PENDING:
@@ -1187,8 +1194,81 @@ static void test_reselect_failure_after_wait_is_a_transport_error(void)
     assert(bus.sel == -1 && bus.close == 2U);
 }
 
+static void test_calibration_defers_during_other_request(void)
+{
+    bus_t bus;
+    nrf_topology_snapshot_t topology;
+    topo(&bus, &topology, 2U);
+    nrf_sensor_transport_controller_t controller = make_controller();
+    nrf_sensor_transport_io_t io = make_io(&bus);
+    bool reconcile = false;
+    bus.mode = M_PENDING;
+    assert(nrf_sensor_transport_request_imu_calibration(
+        &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+    assert(bus.imu_writes == 0U && bus.sel == -1);
+    bus.mode = M_OK;
+    assert(nrf_sensor_transport_request_imu_calibration(
+        &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+    assert(bus.imu_writes == 1U && controller.capture[2].request_id == bus.req);
+    bus.mode = M_PENDING;
+    assert(nrf_sensor_transport_request_imu_calibration(
+        &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+    assert(controller.capture[2].accepted && bus.imu_writes == 1U);
+    bus.mode = M_OK;
+    assert(nrf_sensor_transport_request_imu_calibration(
+        &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+    assert(controller.capture[2].request_id == 0U && bus.imu_writes == 1U);
+    /* Workflow can repeat while its display cache still has the old sample. */
+    bus.now += 3000U;
+    assert(nrf_sensor_transport_request_imu_calibration(
+        &controller, &io, &topology, 2U, 7U, &reconcile) == ESP_OK);
+    assert(controller.capture[2].request_id == 0U && bus.imu_writes == 1U);
+    assert(bus.select == bus.close && !reconcile);
+}
+
+static void test_calibration_bounded_retry_and_confirmation(void)
+{
+    for (unsigned scenario = 0; scenario < 5; ++scenario) {
+        bus_t bus;
+        nrf_topology_snapshot_t topology;
+        topo(&bus, &topology, 2U);
+        nrf_sensor_transport_controller_t controller = make_controller();
+        nrf_sensor_transport_io_t io = make_io(&bus);
+        bool reconcile = false;
+        const uint16_t generation = scenario == 3U ? 8U : 7U;
+        assert(nrf_sensor_transport_request_imu_calibration(
+            &controller, &io, &topology, 2U, generation, &reconcile) == ESP_OK);
+        assert(bus.imu_writes == 1U);
+        esp_err_t expected = ESP_ERR_INVALID_RESPONSE;
+        if (scenario == 0U) {
+            bus.foreign_capture = true;
+            assert(nrf_sensor_transport_request_imu_calibration(
+                &controller, &io, &topology, 2U, generation, &reconcile) == ESP_OK);
+            assert(bus.imu_writes == 2U);
+        } else if (scenario == 1U) {
+            bus.now += 6000U;
+            expected = ESP_ERR_TIMEOUT;
+        } else if (scenario == 2U) {
+            ++topology.remotes[2].assignment_request_id;
+            expected = ESP_ERR_INVALID_STATE;
+        } else if (scenario == 4U) {
+            bus.mode = M_PENDING;
+            assert(nrf_sensor_transport_request_imu_calibration(
+                &controller, &io, &topology, 2U, generation, &reconcile) == ESP_OK);
+            bus.mode = M_OK;
+            bus.foreign_capture = true;
+        }
+        assert(nrf_sensor_transport_request_imu_calibration(
+            &controller, &io, &topology, 2U, generation, &reconcile) == expected);
+        assert(controller.capture[2].request_id == 0U && bus.select == bus.close);
+        assert(bus.imu_writes == (scenario == 0U ? 2U : 1U));
+    }
+}
+
 int main(void)
 {
+    test_calibration_bounded_retry_and_confirmation();
+    test_calibration_defers_during_other_request();
     test_cache_identity_lifecycle();
     test_status_cache_survives_busy_topology_refresh();
     test_stale_topology_blocks_sensor_and_calibration_io();

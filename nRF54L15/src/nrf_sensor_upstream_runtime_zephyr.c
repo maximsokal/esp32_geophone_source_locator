@@ -1804,12 +1804,15 @@ int nrf_sensor_upstream_runtime_zephyr_request_refresh(
     result = nrf_sensor_session_begin_request(
         &s_session,
         request->request_id);
+    const uint32_t active_id = s_session.active_request_id;
     k_spin_unlock(&s_session_lock, key);
 
     if (result == NRF_SENSOR_SESSION_REQUEST_IDEMPOTENT) {
         return 0;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_BUSY) {
+        nrf_log_runtime_zephyr_append_event(
+            NRF_LOG_EVENT_SENSOR_SESSION_BUSY, active_id, request->request_id);
         return -EBUSY;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_NOT_REMOTE) {
@@ -1858,12 +1861,15 @@ int nrf_sensor_upstream_runtime_zephyr_request_height_reference(
 
     key = k_spin_lock(&s_session_lock);
     result = nrf_sensor_session_begin_request(&s_session, request->request_id);
+    const uint32_t active_id = s_session.active_request_id;
     k_spin_unlock(&s_session_lock, key);
 
     if (result == NRF_SENSOR_SESSION_REQUEST_IDEMPOTENT) {
         return 0;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_BUSY) {
+        nrf_log_runtime_zephyr_append_event(
+            NRF_LOG_EVENT_SENSOR_SESSION_BUSY, active_id, request->request_id);
         return -EBUSY;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_NOT_REMOTE) {
@@ -1904,12 +1910,15 @@ int nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(
 
     key = k_spin_lock(&s_session_lock);
     result = nrf_sensor_session_begin_request(&s_session, request->request_id);
+    const uint32_t active_id = s_session.active_request_id;
     k_spin_unlock(&s_session_lock, key);
 
     if (result == NRF_SENSOR_SESSION_REQUEST_IDEMPOTENT) {
         return 0;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_BUSY) {
+        nrf_log_runtime_zephyr_append_event(
+            NRF_LOG_EVENT_SENSOR_SESSION_BUSY, active_id, request->request_id);
         return -EBUSY;
     }
     if (result == NRF_SENSOR_SESSION_REQUEST_NOT_REMOTE) {

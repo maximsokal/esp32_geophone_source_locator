@@ -2226,6 +2226,11 @@ int main(void)
     assert(snapshot.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING && snapshot.request_id == 2001U);
     assert(nrf_sensor_upstream_runtime_zephyr_request_refresh(
         &(nrf_upstream_sensor_refresh_t){.request_id = 2002U}) == -EBUSY);
+    assert_last_log_event(NRF_LOG_EVENT_SENSOR_SESSION_BUSY, 2001U, 2002U);
+    assert(nrf_sensor_upstream_runtime_zephyr_request_imu_calibration(
+        &(nrf_upstream_imu_calibrate_t){.request_id = 2003U, .generation = 7U,
+            .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE}) == -EBUSY);
+    assert_last_log_event(NRF_LOG_EVENT_SENSOR_SESSION_BUSY, 2001U, 2003U);
     run_worker_advancing(46U);
     assert(s_refresh_calls == async_refreshes);
     assert(s_imu_read_calls > async_imu_reads);

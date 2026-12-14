@@ -410,8 +410,8 @@ static uint8_t service_take_sensor_mask(void)
 {
     uint8_t mask;
     portENTER_CRITICAL(&s_state_lock);
-    mask = s_sensor_pending_mask;
-    s_sensor_pending_mask = 0U;
+    mask = s_sensor_pending_mask & (uint8_t)~s_imu_calibration_pending_mask;
+    s_sensor_pending_mask &= (uint8_t)~mask;
     s_sensor_inflight_mask |= mask;
     portEXIT_CRITICAL(&s_state_lock);
     return mask;
@@ -468,9 +468,9 @@ static bool service_has_immediate_work(void)
         !nrf_topology_remote_data_stale(&s_snapshot);
     pending = s_cs_request_pending || (!cs_active &&
         (s_topology_refresh_requested ||
-         (sensor_snapshot_usable && s_sensor_pending_mask != 0U) ||
+         (sensor_snapshot_usable && (s_sensor_pending_mask & ~s_imu_calibration_pending_mask) != 0U) ||
          s_height_reference_pending || s_height_reference_cancel_mask != 0U ||
-         s_imu_calibration_pending || s_sensor_scan_pending));
+         s_sensor_scan_pending));
     portEXIT_CRITICAL(&s_state_lock);
     return pending;
 }
@@ -2731,7 +2731,7 @@ static void service_process_height_reference_mask(
     const nrf_topology_snapshot_t *snapshot,
     uint8_t mask,
     uint16_t generation, bool cancel);
-static bool service_take_imu_calibration_request(uint8_t *mask, uint16_t *generation);
+static bool service_peek_imu_calibration_request(uint8_t *mask, uint16_t *generation);
 static void service_process_imu_calibration_mask(
     nrf_topology_platform_t *platform,
     nrf_sensor_transport_controller_t *sensor_controller,
@@ -4169,7 +4169,7 @@ static void service_worker(void *context)
 
             uint8_t imu_calibration_mask = 0U;
             uint16_t imu_calibration_generation = 0U;
-            if (service_take_imu_calibration_request(
+            if (service_peek_imu_calibration_request(
                     &imu_calibration_mask,
                     &imu_calibration_generation)) {
                 service_process_imu_calibration_mask(
@@ -4244,6 +4244,12 @@ static void service_worker(void *context)
                 if (baro_ticks < wait_ticks) wait_ticks = baro_ticks;
             }
 #endif
+        }
+        portENTER_CRITICAL(&s_state_lock);
+        const bool capture_pending = s_imu_calibration_pending;
+        portEXIT_CRITICAL(&s_state_lock);
+        if (capture_pending && wait_ticks > pdMS_TO_TICKS(100U)) {
+            wait_ticks = pdMS_TO_TICKS(100U);
         }
         (void)ulTaskNotifyTake(pdTRUE, wait_ticks);
     }
@@ -5648,7 +5654,7 @@ static bool service_take_height_reference_request(uint8_t *mask, uint16_t *gener
     return pending;
 }
 
-static bool service_take_imu_calibration_request(uint8_t *mask, uint16_t *generation)
+static bool service_peek_imu_calibration_request(uint8_t *mask, uint16_t *generation)
 {
     bool pending;
     portENTER_CRITICAL(&s_state_lock);
@@ -5656,9 +5662,6 @@ static bool service_take_imu_calibration_request(uint8_t *mask, uint16_t *genera
     if (pending) {
         *mask = s_imu_calibration_pending_mask;
         *generation = s_imu_calibration_pending_generation;
-        s_imu_calibration_pending = false;
-        s_imu_calibration_pending_mask = 0U;
-        s_imu_calibration_pending_generation = 0U;
     }
     portEXIT_CRITICAL(&s_state_lock);
     return pending;
@@ -5768,6 +5771,7 @@ static void service_process_imu_calibration_mask(
         .mux_faulted = platform_mux_faulted,
         .read_status = platform_read_status,
         .write_imu_calibration = platform_write_imu_calibration,
+        .read_remote_snapshot = platform_read_remote_snapshot,
         .sleep_ms = platform_sleep_ms,
         .now_ms = platform_now_ms,
         .abort_requested = platform_abort_requested,
@@ -5777,6 +5781,9 @@ static void service_process_imu_calibration_mask(
         if ((mask & (uint8_t)(1U << channel)) == 0U) {
             continue;
         }
+        nrf_imu_capture_t *capture = &sensor_controller->capture[channel];
+        const uint64_t now = platform_now_ms(platform);
+        if (capture->request_id != 0U && now < capture->next_poll_ms) continue;
         bool request_reconcile = false;
         const esp_err_t err = nrf_sensor_transport_request_imu_calibration(
             sensor_controller,
@@ -5785,7 +5792,19 @@ static void service_process_imu_calibration_mask(
             channel,
             generation,
             &request_reconcile);
-        if (err != ESP_OK) {
+        if (capture->request_id != 0U) {
+            capture->next_poll_ms = now + 100U;
+            continue;
+        }
+        portENTER_CRITICAL(&s_state_lock);
+        s_imu_calibration_pending_mask &= (uint8_t)~(1U << channel);
+        s_imu_calibration_pending = s_imu_calibration_pending_mask != 0U;
+        portEXIT_CRITICAL(&s_state_lock);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "IMU calibration confirmed channel=%u generation=%u",
+                     (unsigned)channel, (unsigned)generation);
+            service_queue_sensor_mask((uint8_t)(1U << channel), false);
+        } else {
             ESP_LOGW(TAG, "IMU calibration CAPTURE failed channel=%u generation=%u: %s",
                      (unsigned)channel, (unsigned)generation, esp_err_to_name(err));
         }

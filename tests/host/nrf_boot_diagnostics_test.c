@@ -225,6 +225,8 @@ static void test_transaction_ring_preserves_records_and_counts_overflow(void)
         assert(nrf_boot_twis_record_ring_push(&ring, &input));
     }
 
+    /* Observed startup backlog: 64 retained and 21 discarded. */
+    assert(NRF_BOOT_TRANSACTION_RING_CAPACITY >= 85U);
     input.index = NRF_BOOT_TRANSACTION_RING_CAPACITY + 1U;
     assert(!nrf_boot_twis_record_ring_push(&ring, &input));
     assert(ring.dropped_total == 1U);

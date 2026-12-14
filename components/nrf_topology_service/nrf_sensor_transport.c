@@ -600,7 +600,7 @@ done:
     return err;
 }
 
-esp_err_t nrf_sensor_transport_request_imu_calibration(
+static esp_err_t capture_step(
     nrf_sensor_transport_controller_t *controller,
     const nrf_sensor_transport_io_t *io,
     const nrf_topology_snapshot_t *topology,
@@ -617,7 +617,8 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
     if (controller == NULL || io == NULL || topology == NULL ||
         request_topology_reconcile == NULL || channel >= NRF_TOPOLOGY_REMOTE_COUNT ||
         io->mux_select == NULL || io->mux_close == NULL ||
-        io->read_status == NULL || io->write_imu_calibration == NULL) {
+        io->read_status == NULL || io->write_imu_calibration == NULL ||
+        io->read_remote_snapshot == NULL || io->now_ms == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -632,6 +633,30 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
     }
     if (io->abort_requested != NULL && io->abort_requested(io->context)) {
         return ESP_ERR_INVALID_STATE;
+    }
+
+    nrf_imu_capture_t *capture = &controller->capture[channel];
+    const uint64_t now = io->now_ms(io->context);
+    if (capture->request_id == 0U) {
+        /* Workflow retries silent channels every 3 s. A confirmed capture
+         * may still be waiting for its display-cache refresh. */
+        if (capture->confirmed && capture->generation == generation &&
+            node_identity_equal(&capture->identity, remote)) {
+            return ESP_OK;
+        }
+        memset(capture, 0, sizeof(*capture));
+        capture->identity = *remote;
+        capture->generation = generation;
+        capture->started_ms = now;
+        capture->request_id = next_request_id(controller);
+    } else if (!node_identity_equal(&capture->identity, remote) ||
+               generation != capture->generation) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* The target expires an IMU capture after 5 s. Allow one transport timeout
+     * for the initial occupied session and one for final readback. */
+    if (now - capture->started_ms >= 5000ULL + 2ULL * controller->config.timeout_ms) {
+        return ESP_ERR_TIMEOUT;
     }
 
     err = io->mux_select(io->context, channel);
@@ -659,9 +684,43 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
         err = err == ESP_OK ? ESP_ERR_INVALID_RESPONSE : err;
         goto done;
     }
+    nrf_upstream_sensor_snapshot_t sensor = {0};
+    err = io->read_remote_snapshot(io->context, &status, &sensor);
+    if (err != ESP_OK || !status_matches_node(&status, remote, NRF_UPSTREAM_ROLE_REMOTE)) {
+        *request_topology_reconcile = true;
+        err = err == ESP_OK ? ESP_ERR_INVALID_RESPONSE : err;
+        goto done;
+    }
 
+    if (sensor.result == NRF_UPSTREAM_SENSOR_RESULT_PENDING) {
+        if (sensor.request_id == capture->request_id && capture->writes != 0U) {
+            capture->accepted = true;
+        }
+        goto done;
+    }
+    if (sensor.request_id == capture->request_id && capture->writes != 0U) {
+        if (sensor.imu_cal_generation != generation ||
+            sensor.imu_cal_state != NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED ||
+            (sensor.result != NRF_UPSTREAM_SENSOR_RESULT_OK &&
+             sensor.result != NRF_UPSTREAM_SENSOR_RESULT_PARTIAL)) {
+            err = ESP_ERR_INVALID_RESPONSE;
+        } else {
+            capture->confirmed = true;
+            capture->request_id = 0U;
+        }
+        goto done;
+    }
+    /* Never restart an accepted capture if its result was superseded. */
+    if (capture->accepted || capture->writes >= 2U) {
+        err = ESP_ERR_INVALID_RESPONSE;
+        goto done;
+    }
+    if (sensor.request_id == capture->request_id) {
+        capture->request_id = next_request_id(controller);
+    }
+    ++capture->writes;
     request.action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE;
-    request.request_id = next_request_id(controller);
+    request.request_id = capture->request_id;
     request.generation = generation;
     err = io->write_imu_calibration(io->context, &request);
     if (err != ESP_OK) {
@@ -675,6 +734,22 @@ done:
             *request_topology_reconcile = true;
             return close_err;
         }
+    }
+    return err;
+}
+
+esp_err_t nrf_sensor_transport_request_imu_calibration(
+    nrf_sensor_transport_controller_t *controller,
+    const nrf_sensor_transport_io_t *io,
+    const nrf_topology_snapshot_t *topology,
+    uint8_t channel,
+    uint16_t generation,
+    bool *request_topology_reconcile)
+{
+    esp_err_t err = capture_step(controller, io, topology, channel, generation,
+                                 request_topology_reconcile);
+    if (err != ESP_OK && controller != NULL && channel < NRF_TOPOLOGY_REMOTE_COUNT) {
+        memset(&controller->capture[channel], 0, sizeof(controller->capture[channel]));
     }
     return err;
 }

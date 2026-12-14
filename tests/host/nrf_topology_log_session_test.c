@@ -27,6 +27,9 @@ static uint8_t s_expected_log_mask;
 static uint8_t s_completed_log_mask;
 static bool s_queue_calibration;
 static bool s_calibration_queued;
+static bool s_withhold_capture;
+static unsigned s_capture_confirmed;
+static unsigned s_capture_failed;
 static bool s_slow_log_output;
 static bool s_fail_block_read;
 static bool s_calibration_preempted_logs;
@@ -131,6 +134,16 @@ static bool log_test_write(sim_node_t *node, const uint8_t *data, size_t length,
         data[3] != NRF_LOG_MESSAGE_READ_REQUEST && data[3] != NRF_LOG_MESSAGE_FIRMWARE_REQUEST)) {
         if (length >= 4U && (data[3] == NRF_UPSTREAM_MESSAGE_HEIGHT_REFERENCE ||
             data[3] == NRF_UPSTREAM_MESSAGE_IMU_CALIBRATE)) {
+            if (!s_withhold_capture && data[3] == NRF_UPSTREAM_MESSAGE_IMU_CALIBRATE) {
+                /* This scheduling fixture models a successful immediate capture.
+                 * The next snapshot must echo the actual wire request, as on nRF. */
+                nrf_upstream_imu_calibrate_t capture;
+                assert(nrf_upstream_protocol_decode_imu_calibrate(
+                    data, length, &capture) == NRF_UPSTREAM_RESULT_OK);
+                node->sensor_request_id = capture.request_id;
+                node->imu_cal_generation = capture.generation;
+                node->imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
+            }
             if (s_completed_log_mask != s_expected_log_mask) {
                 s_calibration_preempted_logs = true;
             }
@@ -312,6 +325,8 @@ static void log_test_ina_monitor(TickType_t ticks)
 
 static void log_test_record(const char *line)
 {
+    if (strstr(line, "IMU calibration confirmed") != NULL) ++s_capture_confirmed;
+    if (strstr(line, "IMU calibration CAPTURE failed") != NULL) ++s_capture_failed;
     if (strstr(line, "I2C_TIMEOUT_DIAG src=nrf_log") != NULL) ++s_nrf_log_busy_diag_lines;
     if (strstr(line, "TCA_FAULT_SKIPPED reason=mutex_busy") != NULL) ++s_tca_fault_skipped_lines;
     if (strstr(line, "NRF_LOG_RX node=") != NULL || strstr(line, "NRF_FIRMWARE node=") != NULL) {
@@ -355,6 +370,7 @@ static void start_log_world(bool with_mux)
     memset(s_logger, 0, sizeof(s_logger));
     s_completed_log_mask = 0U;
     s_calibration_queued = false;
+    s_capture_confirmed = s_capture_failed = 0U;
     s_calibration_preempted_logs = false;
     s_ina_monitor_waiting = false;
     s_logger_pair_completed = false;
@@ -647,6 +663,24 @@ int main(void)
     assert(!s_ina_monitor_waiting && s_ina_max_wait_us > 0 && s_ina_max_wait_us <= 50000);
     assert(s_max_bus_owner_hold_ms <= SENSOR_BUS_OWNER_MAX_HOLD_MS);
     assert(s_collisions == 0U && s_tca_control == 0U);
+
+    assert(s_capture_confirmed == 2U && s_capture_failed == 0U);
+
+    /* A successful write without readback gets only one same-ID retry per node. */
+    start_log_world(true);
+    s_withhold_capture = true;
+    s_queue_calibration = true;
+    s_slow_log_output = true;
+    s_vtask_delay_hook = log_test_ina_monitor;
+    script(EV_WAIT_MS, 1000U, NULL);
+    script_waits(16U, 100U);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+    assert(s_imu_calibration_writes == 4U && s_capture_failed == 2U && s_capture_confirmed == 0U);
+    assert(s_imu_calibration_requests[0].request_id == s_imu_calibration_requests[2].request_id);
+    assert(s_imu_calibration_requests[1].request_id == s_imu_calibration_requests[3].request_id);
+    assert(s_imu_calibration_requests[0].request_id != s_imu_calibration_requests[1].request_id);
+    s_withhold_capture = false;
 
     /* The log collector only tries the shared bus: a busy bus is a skipped turn, not a timeout. 2026-11-05 hardware log:
      * "I2C_TIMEOUT_DIAG src=nrf_log ... err=mutex_busy waited_for_mutex_us=13" next to TCA_FAULT_SKIPPED: a 13 us

@@ -18,6 +18,18 @@ typedef struct {
 } nrf_sensor_transport_config_t;
 
 typedef struct {
+    nrf_topology_node_snapshot_t identity;
+    uint64_t started_ms;
+    uint64_t next_poll_ms;
+    uint32_t request_id;
+    uint16_t generation;
+    uint8_t writes;
+    bool accepted;
+    bool confirmed;
+} nrf_imu_capture_t;
+
+typedef struct {
+    nrf_imu_capture_t capture[NRF_TOPOLOGY_REMOTE_COUNT];
     nrf_sensor_transport_config_t config;
     uint32_t next_request_id;
     nrf_upstream_status_cache_t main_status_cache;
@@ -65,6 +77,8 @@ esp_err_t nrf_sensor_transport_capture_height_reference(
     uint16_t generation,
     bool *request_topology_reconcile);
 
+/* One nonblocking step. ESP_OK with a nonzero capture[channel].request_id
+ * means still pending. Only a matching calibrated snapshot completes it. */
 esp_err_t nrf_sensor_transport_request_imu_calibration(
     nrf_sensor_transport_controller_t *controller,
     const nrf_sensor_transport_io_t *io,
