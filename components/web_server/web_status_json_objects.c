@@ -1,3 +1,4 @@
+#include "web_server.h"
 #include "web_server_internal.h"
 
 #include <stdint.h>
@@ -504,6 +505,24 @@ bool web_status_json_objects_cache_ready(void)
     return web_status_cache_arbitration_cache_ready(&s_arbitration);
 }
 
+
+/* Called only by the boot task. A failed refresh or a recovered recording
+ * can leave the first request unserved. Retry without invalidating a good
+ * snapshot or queueing a second scan behind an in-progress one. */
+bool web_server_boot_cache_ready(void)
+{
+    static int64_t retry_us;
+    if (!web_status_cache_arbitration_refresh_enabled() ||
+        !web_status_cache_arbitration_lock(&s_arbitration)) return false;
+    const bool ready = s_arbitration.cache_ready && !s_arbitration.cache_refreshing;
+    const int64_t now = esp_timer_get_time();
+    if (!ready && !s_arbitration.cache_refreshing && now >= retry_us) {
+        retry_us = now + 5000000LL;
+        (void)web_status_json_objects_request_refresh();
+    }
+    web_status_cache_arbitration_unlock(&s_arbitration);
+    return ready;
+}
 
 bool web_status_json_objects_cache_busy(void)
 {

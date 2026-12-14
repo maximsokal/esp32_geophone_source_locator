@@ -144,6 +144,13 @@ def test_pb2_storage_gates_interactive_ui_until_remote_storage_ready():
         wait, 'app_startup_log_elapsed("interactive_ready"')
 
 
+def test_pb2_does_not_start_radio_in_local_services():
+    services = function_section(STARTUP, "static void app_startup_initialize_services(", "void app_startup_run(void)")
+    assert re.search(r"#if !CONFIG_PB2_REMOTE_STORAGE \|\| CONFIG_APP_PB2_BENCH_WITHOUT_BOARD\s+ESP_ERROR_CHECK\(\s*wifi_manager_start\(\)", services)
+    wait = function_section(STARTUP, "void app_startup_wait_for_remote_ui(void)")
+    assert wait.index('"interactive_ready"') < wait.index("web_server_boot_cache_ready()") < wait.index("wifi_manager_start()")
+
+
 def test_background_recovery_status_is_visible_without_reentering_boot_ui():
     assert "APP_EVENT_STORAGE_RECOVERY_STARTED" in APP_EVENTS
     assert "APP_EVENT_STORAGE_RECOVERY_FINISHED" in APP_EVENTS
@@ -310,6 +317,8 @@ def pb2_app_main_startup(tmp_path_factory):
         "static " + production_function(storage, "esp_err_t storage_manager_operation_begin(void)"),
         "static " + production_function(storage, "void storage_manager_operation_end(void)"),
         "static " + production_function(recorder, "esp_err_t seismic_recorder_init(void)"),
+        production_function((REPO_ROOT / "components/web_server/web_status_json_objects.c").read_text(encoding="utf-8"),
+                            "bool web_server_boot_cache_ready(void)"),
         remote_state,
         function_section(STARTUP, "static void app_startup_start_interactive_ui(uint32_t startup_started_ms)\n{",
                          "\n}\n") + "\n}\n",
@@ -336,7 +345,7 @@ def pb2_app_main_startup(tmp_path_factory):
     return executable
 
 
-@pytest.mark.parametrize("scenario", ["absent", "late", "lvgl-busy"])
+@pytest.mark.parametrize("scenario", ["absent", "late", "lvgl-busy", "cache-retry", "cache-shutdown", "stale-generation"])
 def test_pb2_app_main_local_ui_and_generation(pb2_app_main_startup, scenario):
     result = run_command([str(pb2_app_main_startup), scenario])
     print(result.stdout, end="")

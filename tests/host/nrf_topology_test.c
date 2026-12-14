@@ -1170,6 +1170,39 @@ static void assert_bench_nodes_assigned(const nrf_topology_snapshot_t *snapshot)
     assert(snapshot->remotes[3].state == NRF_TOPOLOGY_NODE_ASSIGNED);
 }
 
+/* COM6 21:11:27: CH2 verify failed at boot and again at the first retry. */
+static void test_g3_assigns_only_after_route_recovers(void)
+{
+    fake_bus_t bus;
+    nrf_topology_snapshot_t snapshot;
+    nrf_topology_controller_t controller = make_controller();
+    init_bus(&bus, true);
+    bus.main.mode = FAKE_MAIN;
+    bus.main.result = NRF_UPSTREAM_RESULT_OK;
+    fake_set_hw(&bus.main, 0x70U);
+    for (uint8_t i = 0; i < NRF_TOPOLOGY_REMOTE_COUNT; ++i) {
+        bus.remote[i].mode = FAKE_UNASSIGNED;
+        bus.remote[i].result = NRF_UPSTREAM_RESULT_OK;
+        fake_set_hw(&bus.remote[i], (uint8_t)(0x80U + i));
+    }
+    nrf_topology_io_t io = make_io(&bus);
+    bus.select_error[2] = ESP_ERR_INVALID_STATE;
+    for (unsigned pass = 1U; pass <= 2U; ++pass) {
+        assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+        assert(bus.selects_per_channel[2] == pass && bus.remote[2].assign_writes == 0U);
+        assert(snapshot.remotes[2].state == NRF_TOPOLOGY_NODE_TRANSPORT_ERROR);
+        assert(snapshot.remotes[3].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+        assert(nrf_topology_channel_quarantine_remaining_ms(&controller, 2U, bus.now_ms) ==
+            pass * NRF_TOPOLOGY_CHANNEL_QUARANTINE_BASE_MS);
+        bus.now_ms += pass * NRF_TOPOLOGY_CHANNEL_QUARANTINE_BASE_MS;
+    }
+    bus.select_error[2] = ESP_OK;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(snapshot.remotes[2].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(bus.remote[2].mode == FAKE_REMOTE && bus.remote[2].node_id == 3U);
+    assert(bus.remote[2].assign_writes == 1U);
+}
+
 static void test_channel_that_hangs_the_select_is_not_selected_again(void)
 {
     fake_bus_t bus;
@@ -1428,6 +1461,7 @@ static void test_busy_bus_on_select_is_not_a_bad_channel(void)
 
 int main(void)
 {
+    test_g3_assigns_only_after_route_recovers();
     test_channel_that_hangs_the_select_is_not_selected_again();
     test_intermittent_socket_is_not_forgiven_by_a_select_that_works();
     test_channel_that_once_carried_a_device_is_never_switched_off();

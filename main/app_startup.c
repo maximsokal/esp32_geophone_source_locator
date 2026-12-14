@@ -261,11 +261,9 @@ static bool s_remote_vfs_registered;
 static StaticSemaphore_t s_remote_waiters_mutex_storage;
 static _Atomic(SemaphoreHandle_t) s_remote_waiters_mutex;
 static TaskHandle_t s_remote_storage_waiter;
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
 static atomic_uint s_remote_ui_generation;
 static uint32_t s_remote_startup_started_ms;
 static TaskHandle_t s_remote_ui_waiter;
-#endif
 
 /* Serialize a give with unregistering the task before it can exit. */
 static void app_startup_set_remote_waiter(TaskHandle_t *slot, TaskHandle_t task)
@@ -342,9 +340,7 @@ static void app_startup_remote_storage_task(void *context)
     while (!app_startup_remote_storage_stopping()) {
         if (ready && (!pb2_remote_fs_available() || ready_generation != pb2_uart_bridge_rpc_generation())) {
             ready = false;
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
             atomic_store(&s_remote_ui_generation, 0U);
-#endif
             web_server_defer_status_cache_refresh();
             (void)storage_manager_shutdown();
             object_recovery_stop_background();
@@ -363,16 +359,14 @@ static void app_startup_remote_storage_task(void *context)
                 pb2_remote_fs_available() && generation == pb2_uart_bridge_rpc_generation()) {
                 ready = true;
                 ready_generation = generation;
+                web_server_defer_status_cache_refresh();
                 storage_manager_publish_remote(generation);
                 hw_inventory_report(HW_MODULE_SD_CARD, HW_STATE_PRESENT, "PocketBeagle microSD over USB");
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
                 atomic_store(&s_remote_ui_generation, generation);
                 app_startup_wake_remote_waiter(&s_remote_ui_waiter);
-#endif
                 storage_info_pending = true;
                 runtime_observability_log_snapshot("pb2-storage-ready");
                 if (!recording && !app_startup_remote_storage_stopping()) {
-                    web_server_defer_status_cache_refresh();
                     (void)app_events_post_best_effort(APP_EVENT_STORAGE_RECOVERY_STARTED, 0);
                     const esp_err_t recovery = object_recovery_start_background_with_callback(
                         app_startup_remote_recovery_complete, (void *)(uintptr_t)generation);
@@ -682,11 +676,17 @@ static void app_startup_initialize_services(
     /* Probe after power telemetry starts below; continuous acquisition still
      * requires a live preview or recording request. */
 
+    /* On PB2 only register the network handlers and prepare the offline
+     * cache here. STA and setup AP both wait for the first usable snapshot. */
+#if !CONFIG_PB2_REMOTE_STORAGE || CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
     ESP_ERROR_CHECK(
         wifi_manager_start()
     );
 
     runtime_observability_log_snapshot("after-wifi");
+#else
+    ESP_LOGI(TAG, "BOOT_PHASE wifi_start=deferred waiting=pb2_storage_cache");
+#endif
 
     ESP_ERROR_CHECK(
         web_server_start()
@@ -717,7 +717,7 @@ static void app_startup_initialize_services(
      */
 
     /*
-     * Keep the dynamic LVGL timer and UI event ingress out of
+     * Standalone profile only. Keep the dynamic LVGL timer and UI event ingress out of
      * esp_wifi_start()/phy_init(). With the display enabled, the boot screen
      * is already visible while ui_init() starts the 42 ms render timer and
      * allows TFT DMA activity.
@@ -733,7 +733,7 @@ static void app_startup_initialize_services(
 #endif
 
     /*
-     * INA3221 is telemetry, not a prerequisite for Wi-Fi. Do not let its I2C
+     * Standalone and bench start the radio first. Do not let the I2C
      * worker open the shared sensor bus or perform conversions while
      * esp_wifi_start() is bringing up the PHY: that creates an avoidable
      * startup load peak exactly at the brownout boundary. The monitor remains
@@ -748,7 +748,12 @@ static void app_startup_initialize_services(
         app_startup_request_low_battery_shutdown
     );
 
+#if CONFIG_PB2_REMOTE_STORAGE && !CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+    /* Keep battery monitoring and sensor discovery live while Linux boots. */
+    ESP_LOGI(TAG, "BOOT_PHASE wifi_start=deferred i2c_start=allowed");
+#else
     ESP_LOGI(TAG, "BOOT_PHASE wifi_start=complete i2c_start=allowed");
+#endif
     const esp_err_t power_monitor_err =
         ina3221_monitor_start();
 
@@ -770,7 +775,11 @@ static void app_startup_initialize_services(
     }
 
     app_startup_log_elapsed(
+#if CONFIG_PB2_REMOTE_STORAGE && !CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+        "sensor_bus_i2c_start_before_wifi",
+#else
         "sensor_bus_i2c_start_after_wifi",
+#endif
         power_monitor_started_ms
     );
 
@@ -905,9 +914,7 @@ void app_startup_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     app_startup_log_elapsed("local_services_ready", startup_started_ms);
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
     s_remote_startup_started_ms = startup_started_ms;
-#endif
 #if APP_DISPLAY_ENABLED
     ui_boot_set_stage("POCKETBEAGLE STORAGE...");
 #endif
@@ -1003,7 +1010,6 @@ void app_startup_run(void)
 
 
 #if CONFIG_PB2_REMOTE_STORAGE
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
 static bool app_startup_remote_ui_admitted(unsigned generation)
 {
     return generation != 0U &&
@@ -1012,14 +1018,17 @@ static bool app_startup_remote_ui_admitted(unsigned generation)
            storage_manager_is_ready() &&
            generation == pb2_uart_bridge_rpc_generation();
 }
-#endif
 
 void app_startup_wait_for_remote_ui(void)
 {
-#if APP_DISPLAY_ENABLED || APP_KEYPAD_ENABLED
     TaskHandle_t current_task = xTaskGetCurrentTaskHandle();
+#if APP_DISPLAY_ENABLED
     bool ui_ready = false;
+#endif
+#if APP_KEYPAD_ENABLED
     bool keypad_ready = false;
+#endif
+    bool interactive = false;
     app_startup_set_remote_waiter(&s_remote_ui_waiter, current_task);
     while (!app_startup_remote_storage_stopping()) {
         const unsigned generation = atomic_load(&s_remote_ui_generation);
@@ -1054,14 +1063,31 @@ void app_startup_wait_for_remote_ui(void)
         if (!app_startup_remote_ui_admitted(generation)) {
             continue;
         }
-        app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
-        app_startup_log_success();
+        if (!interactive) {
+            app_startup_log_elapsed("interactive_ready", s_remote_startup_started_ms);
+            app_startup_log_success();
+            interactive = true;
+        }
+#if !CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+        if (!web_server_boot_cache_ready()) {
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (!app_startup_remote_ui_admitted(generation)) continue;
+        ESP_LOGI(TAG, "BOOT_PHASE pb2_storage_cache=ready generation=%u wifi_start=allowed", generation);
+        const esp_err_t wifi_err = wifi_manager_start();
+        if (wifi_err != ESP_OK) {
+            ESP_LOGW(TAG, "Deferred Wi-Fi start failed: %s", esp_err_to_name(wifi_err));
+            (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+            continue;
+        }
+        runtime_observability_log_snapshot("after-wifi");
+#endif
         app_startup_log_elapsed("startup_total", s_remote_startup_started_ms);
         break;
     }
     app_startup_set_remote_waiter(&s_remote_ui_waiter, NULL);
     (void)ulTaskNotifyTake(pdTRUE, 0);
-#endif
 }
 #else
 void app_startup_wait_for_remote_ui(void)

@@ -15,6 +15,7 @@ esp_err_t web_server_prepare_webui(void);
  */
 void web_server_defer_status_cache_refresh(void);
 esp_err_t web_server_enable_status_cache_refresh(void);
+bool web_server_boot_cache_ready(void);
 
 esp_err_t web_server_start(void);
 

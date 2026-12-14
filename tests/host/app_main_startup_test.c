@@ -97,12 +97,16 @@ static SemaphoreHandle_t xSemaphoreCreateMutexStatic(void *p) { return p; }
 static void xSemaphoreTake(void *p, unsigned t) { (void)p; (void)t; }
 static void xSemaphoreGive(void *p) { (void)p; }
 static void xTaskNotifyGive(TaskHandle_t p) { (void)p; }
+static bool cache_retry, cache_shutdown, stale_generation;
+static unsigned refresh_requests;
+static struct { bool cache_ready, cache_refreshing; } s_arbitration;
 static unsigned ulTaskNotifyTake(int clear, TickType_t interval)
 {
     (void)clear;
     if (in_worker && interval) longjmp(finished_worker, 1);
     ticks += interval;
-    if (absent && ticks >= 5000U) {
+    if (stale_generation && generation == 1U && ticks >= 3000U) ++generation;
+    if ((absent || cache_shutdown || stale_generation) && ticks >= 5000U) {
         shutdown_requested = true;
         return 0;
     }
@@ -117,6 +121,11 @@ static unsigned ulTaskNotifyTake(int clear, TickType_t interval)
         }
         run_remote_worker();
     }
+    /* A previous snapshot is visible before recovery. The first rebuild
+     * remains busy until 3200 ms. Simulate one failed idle refresh too. */
+    s_arbitration.cache_ready = ticks < 2900U ||
+        (!cache_shutdown && ticks >= 3200U && (!cache_retry || refresh_requests >= 2U));
+    s_arbitration.cache_refreshing = ticks >= 2900U && ticks < 3200U;
     if (ticks > 20000) exit(99);
     return 0;
 }
@@ -174,6 +183,24 @@ static esp_err_t object_recovery_start_background_with_callback(void (*f)(esp_er
 static esp_err_t app_events_post_best_effort(int event, int value)
 { (void)event; (void)value; return ESP_OK; }
 static void app_startup_background_recovery_complete(esp_err_t e, void *c) { (void)e; (void)c; }
+static unsigned wifi_starts;
+static bool web_status_cache_arbitration_refresh_enabled(void) { return ticks >= 2900U; }
+static bool web_status_cache_arbitration_lock(void *state) { return state == &s_arbitration; }
+static void web_status_cache_arbitration_unlock(void *state) { (void)state; }
+static int64_t esp_timer_get_time(void) { return ticks * 1000LL; }
+static int web_status_json_objects_request_refresh(void)
+{
+    if (ticks < 3200U || (refresh_requests && ticks < 8200U)) exit(43);
+    ++refresh_requests;
+    return ESP_OK;
+}
+static int wifi_manager_start(void)
+{
+    if (!interactive || !fs_ready || shutdown_requested || ticks < 3200U ||
+        !s_arbitration.cache_ready || s_arbitration.cache_refreshing || fs_generation != generation) exit(41);
+    ++wifi_starts;
+    return ESP_OK;
+}
 static void web_server_defer_status_cache_refresh(void) {}
 static int web_server_enable_status_cache_refresh(void) { return ESP_OK; }
 static void runtime_observability_log_snapshot(const char *s) { (void)s; }
@@ -231,7 +258,13 @@ int main(int argc, char **argv)
     late = argc == 2 && !strcmp(argv[1], "late");
     const bool lvgl_busy = argc == 2 && !strcmp(argv[1], "lvgl-busy");
     if (lvgl_busy) display_timeouts = 2;
+    cache_retry = argc == 2 && !strcmp(argv[1], "cache-retry");
+    cache_shutdown = argc == 2 && !strcmp(argv[1], "cache-shutdown");
+    stale_generation = argc == 2 && !strcmp(argv[1], "stale-generation");
     app_main();
+    if (wifi_starts != (absent || cache_shutdown || stale_generation ? 0U : 1U)) return 42;
+    if (cache_retry && (refresh_requests != 2U || ticks < 8200U)) return 44;
+    if ((cache_shutdown || stale_generation) && !shutdown_requested) return 45;
     if (absent) {
         printf("local_services_ready=%u interactive=%u displays=%u keypads=%u stage=%s\n",
                local_time, interactive, displays, keypads, last_boot_stage ? last_boot_stage : "");

@@ -18,4 +18,11 @@ def test_remote_vfs_registers_full_file_and_directory_dispatch():
 
 def test_remote_profile_branches_before_local_card_diagnostic():
     startup = (ROOT / "main/app_startup.c").read_text()
-    assert "#if CONFIG_PB2_REMOTE_STORAGE\n    app_startup_register_remote_storage();\n#else\n    app_storage_boot_run_diagnostic();" in startup
+    assert """#if CONFIG_PB2_REMOTE_STORAGE
+#if CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
+    ESP_LOGW(TAG, "BENCH: PocketBeagle must be physically removed");
+#endif
+    app_startup_register_remote_storage();
+#else
+    app_storage_boot_run_diagnostic();
+#endif""" in startup

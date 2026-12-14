@@ -43,17 +43,18 @@ app_main
        -> object service
        -> storage service
         -> Wi-Fi manager init
+        -> Wi-Fi radio start (standalone and board-free bench)
+        -> Web cache and network lifecycle registration
         -> interactive LVGL UI + APP_EVENT subscriber (standalone)
-        -> HTTP server
-        -> Wi-Fi manager start
   -> main_barometer_worker_start (pb2-split)
   -> nrf_topology_service_start (after successful app_startup_run)
-  -> start interactive UI on restored PocketBeagle storage or the local UI deadline (PB2)
+  -> start interactive UI on restored PocketBeagle storage (PB2)
+  -> start Wi-Fi after recovery and first usable object/session cache (production PB2)
   -> wait for shutdown request
   -> app_shutdown_run
 ```
 
-Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI opens as soon as the current storage generation is restored, or after 15 seconds from the start of application initialization when storage remains unavailable. The storage worker continues in the background and publishes the restored state when the link recovers.
+Each major `app_startup_run()` stage is timed and logged so slow storage or hardware bring-up is visible in the serial log. Standalone startup completes the interactive UI before topology discovery starts. On PB2, topology discovery and the emergency monitor start while Linux and remote storage can still be coming up. The interactive UI waits for the current storage generation. On production PB2, automatic STA or setup AP startup also waits for the object/session cache. Local controls remain available while the cache refreshes. A restored active recording delays this first refresh until storage is idle. The storage worker continues in the background and publishes the restored state when the link recovers.
 
 On `pb2-split`, INA3221 continuously monitors I2C1 independently of topology discovery, quiet leases and recovery on I2C0. The BMP280 uses the same local bus from an independent worker, with forced conversions requested by sensor check, calibration and placement. The worker releases I2C1 during conversion. Confirmed geometry retains its accepted heights after the BMP280 returns to sleep. On legacy wiring these sensors share I2C0 with the TCA9548A and nRF54L15 nodes. See `docs/i2c-boot-race-conditions.md` for the original shared-bus investigation.
 
