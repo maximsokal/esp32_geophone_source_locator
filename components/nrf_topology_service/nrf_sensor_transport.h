@@ -26,6 +26,7 @@ typedef struct {
     uint8_t writes;
     bool accepted;
     bool confirmed;
+    esp_err_t terminal_error;
 } nrf_imu_capture_t;
 
 typedef struct {
@@ -77,8 +78,8 @@ esp_err_t nrf_sensor_transport_capture_height_reference(
     uint16_t generation,
     bool *request_topology_reconcile);
 
-/* One nonblocking step. ESP_OK with a nonzero capture[channel].request_id
- * means still pending. Only a matching calibrated snapshot completes it. */
+/* One nonblocking step. A nonzero request_id remains pending even on a
+ * transport error. Terminal errors persist until the next generation. */
 esp_err_t nrf_sensor_transport_request_imu_calibration(
     nrf_sensor_transport_controller_t *controller,
     const nrf_sensor_transport_io_t *io,

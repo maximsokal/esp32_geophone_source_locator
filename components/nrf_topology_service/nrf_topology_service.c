@@ -228,6 +228,9 @@ static uint8_t s_height_reference_cancel_mask;
 static uint16_t s_height_reference_generation = 0U;
 static bool s_imu_calibration_pending = false;
 static uint8_t s_imu_calibration_pending_mask = 0U;
+/* Height capture queued alongside IMU runs first. Once CAPTURE goes on
+ * the wire, keep its snapshot available until readback or terminal failure. */
+static uint8_t s_imu_readback_mask;
 static uint16_t s_imu_calibration_pending_generation = 0U;
 static bool s_sensor_scan_pending = false;
 static uint8_t s_sensor_scan_channel;
@@ -347,6 +350,7 @@ static void service_clear_current_task(void)
     s_height_reference_in_flight_generation = 0U;
     s_imu_calibration_pending = false;
     s_imu_calibration_pending_mask = 0U;
+    s_imu_readback_mask = 0U;
     s_imu_calibration_pending_generation = 0U;
     s_sensor_scan_pending = false;
     portEXIT_CRITICAL(&s_state_lock);
@@ -469,8 +473,9 @@ static bool service_has_immediate_work(void)
     pending = s_cs_request_pending || (!cs_active &&
         (s_topology_refresh_requested ||
          (sensor_snapshot_usable && (s_sensor_pending_mask & ~s_imu_calibration_pending_mask) != 0U) ||
-         s_height_reference_pending || s_height_reference_cancel_mask != 0U ||
-         s_sensor_scan_pending));
+         (s_height_reference_pending && !(s_height_reference_pending_mask & s_imu_readback_mask)) ||
+         (s_height_reference_cancel_mask & ~s_imu_readback_mask) != 0U ||
+         (s_sensor_scan_pending && !(s_imu_readback_mask & (1U << s_sensor_scan_channel)))));
     portEXIT_CRITICAL(&s_state_lock);
     return pending;
 }
@@ -4146,9 +4151,9 @@ static void service_worker(void *context)
 
         if (!service_background_deferred(worker, cs_initialized)) {
             portENTER_CRITICAL(&s_state_lock);
-            const uint8_t cancel_mask = s_height_reference_cancel_mask;
+            const uint8_t cancel_mask = s_height_reference_cancel_mask & (uint8_t)~s_imu_readback_mask;
             const uint16_t cancel_generation = s_height_reference_cancel_generation;
-            s_height_reference_cancel_mask = 0U;
+            s_height_reference_cancel_mask &= (uint8_t)~cancel_mask;
             portEXIT_CRITICAL(&s_state_lock);
             if (cancel_mask != 0U) {
                 service_process_height_reference_mask(&worker->platform, &worker->sensor_controller,
@@ -4306,6 +4311,7 @@ esp_err_t nrf_topology_service_start(void)
     s_height_reference_in_flight_generation = 0U;
     s_imu_calibration_pending = false;
     s_imu_calibration_pending_mask = 0U;
+    s_imu_readback_mask = 0U;
     s_imu_calibration_pending_generation = 0U;
     s_sensor_scan_pending = false;
     s_sensor_scan_next_id = scan_seed;
@@ -4423,6 +4429,7 @@ void nrf_topology_service_stop(void)
     s_height_reference_in_flight_generation = 0U;
     s_imu_calibration_pending = false;
     s_imu_calibration_pending_mask = 0U;
+    s_imu_readback_mask = 0U;
     s_imu_calibration_pending_generation = 0U;
     s_sensor_scan_pending = false;
     s_cs_request_pending = false;
@@ -5640,7 +5647,8 @@ static bool service_take_height_reference_request(uint8_t *mask, uint16_t *gener
 {
     bool pending;
     portENTER_CRITICAL(&s_state_lock);
-    pending = s_height_reference_pending;
+    pending = s_height_reference_pending &&
+        (s_height_reference_pending_mask & s_imu_readback_mask) == 0U;
     if (pending) {
         *mask = s_height_reference_pending_mask;
         *generation = s_height_reference_pending_generation;
@@ -5673,7 +5681,7 @@ static void service_process_sensor_scan(nrf_topology_platform_t *platform,
     uint8_t channel;
     uint32_t request_id;
     portENTER_CRITICAL(&s_state_lock);
-    if (!s_sensor_scan_pending) {
+    if (!s_sensor_scan_pending || (s_imu_readback_mask & (1U << s_sensor_scan_channel))) {
         portEXIT_CRITICAL(&s_state_lock);
         return;
     }
@@ -5792,11 +5800,23 @@ static void service_process_imu_calibration_mask(
             channel,
             generation,
             &request_reconcile);
+        if (request_reconcile) service_request_topology_refresh_from_worker();
         if (capture->request_id != 0U) {
+            if (capture->writes != 0U) {
+                portENTER_CRITICAL(&s_state_lock);
+                s_imu_readback_mask |= (uint8_t)(1U << channel);
+                portEXIT_CRITICAL(&s_state_lock);
+            }
+            if (err != ESP_OK) {
+                ESP_LOGW(TAG, "IMU calibration readback pending channel=%u generation=%u id=%lu: %s",
+                         (unsigned)channel, (unsigned)generation,
+                         (unsigned long)capture->request_id, esp_err_to_name(err));
+            }
             capture->next_poll_ms = now + 100U;
             continue;
         }
         portENTER_CRITICAL(&s_state_lock);
+        s_imu_readback_mask &= (uint8_t)~(1U << channel);
         s_imu_calibration_pending_mask &= (uint8_t)~(1U << channel);
         s_imu_calibration_pending = s_imu_calibration_pending_mask != 0U;
         portEXIT_CRITICAL(&s_state_lock);
@@ -5807,9 +5827,6 @@ static void service_process_imu_calibration_mask(
         } else {
             ESP_LOGW(TAG, "IMU calibration CAPTURE failed channel=%u generation=%u: %s",
                      (unsigned)channel, (unsigned)generation, esp_err_to_name(err));
-        }
-        if (request_reconcile) {
-            service_request_topology_refresh_from_worker();
         }
     }
 }

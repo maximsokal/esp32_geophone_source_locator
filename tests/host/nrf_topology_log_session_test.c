@@ -28,6 +28,11 @@ static uint8_t s_completed_log_mask;
 static bool s_queue_calibration;
 static bool s_calibration_queued;
 static bool s_withhold_capture;
+static bool s_queue_competing;
+static bool s_readback_fault;
+static bool s_waiting_confirmation;
+static unsigned s_deferred_writes;
+static unsigned s_readback_warnings;
 static unsigned s_capture_confirmed;
 static unsigned s_capture_failed;
 static bool s_slow_log_output;
@@ -109,6 +114,25 @@ static bool log_test_write(sim_node_t *node, const uint8_t *data, size_t length,
     esp_err_t *result)
 {
     const size_t index = (size_t)(node - s_nodes);
+    if (s_queue_competing && index == 1U && length >= 4U) {
+        if (s_readback_fault && !s_logger[index].selected &&
+            data[3] == NRF_UPSTREAM_MESSAGE_READ_WINDOW) {
+            s_readback_fault = false;
+            *result = ESP_ERR_TIMEOUT;
+            return true;
+        }
+        if (data[3] == NRF_UPSTREAM_MESSAGE_SENSOR_REFRESH ||
+            data[3] == NRF_UPSTREAM_MESSAGE_IMU_REFRESH ||
+            data[3] == NRF_UPSTREAM_MESSAGE_HEIGHT_REFERENCE ||
+            data[3] == NRF_UPSTREAM_MESSAGE_SENSOR_SCAN) {
+            assert(!s_waiting_confirmation);
+            if (s_capture_confirmed != 0U) {
+                if (data[3] == NRF_UPSTREAM_MESSAGE_HEIGHT_REFERENCE) s_deferred_writes |= 1U;
+                else if (data[3] == NRF_UPSTREAM_MESSAGE_SENSOR_SCAN) s_deferred_writes |= 2U;
+                else s_deferred_writes |= 4U;
+            }
+        }
+    }
     if (length == NRF_UPSTREAM_PROTOCOL_READ_WINDOW_LENGTH && data[3] == NRF_UPSTREAM_MESSAGE_READ_WINDOW &&
         s_logger[index].selected) {
         nrf_upstream_read_window_t window;
@@ -142,6 +166,15 @@ static bool log_test_write(sim_node_t *node, const uint8_t *data, size_t length,
                     data, length, &capture) == NRF_UPSTREAM_RESULT_OK);
                 node->sensor_request_id = capture.request_id;
                 node->imu_cal_generation = capture.generation;
+                if (s_queue_competing && index == 1U) {
+                    uint8_t mask;
+                    uint16_t generation;
+                    uint32_t scan_id;
+                    s_waiting_confirmation = s_readback_fault = true;
+                    assert(nrf_topology_service_request_height_reference_capture(&mask, &generation) == ESP_OK);
+                    assert(nrf_topology_service_request_sensor_scan(0U, &scan_id) == ESP_OK);
+                    assert(nrf_topology_service_request_sensor_refresh(0U) == ESP_OK);
+                }
                 node->imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
             }
             if (s_completed_log_mask != s_expected_log_mask) {
@@ -326,6 +359,8 @@ static void log_test_ina_monitor(TickType_t ticks)
 static void log_test_record(const char *line)
 {
     if (strstr(line, "IMU calibration confirmed") != NULL) ++s_capture_confirmed;
+    if (strstr(line, "IMU calibration confirmed channel=0") != NULL) s_waiting_confirmation = false;
+    if (strstr(line, "IMU calibration readback pending channel=0") != NULL) ++s_readback_warnings;
     if (strstr(line, "IMU calibration CAPTURE failed") != NULL) ++s_capture_failed;
     if (strstr(line, "I2C_TIMEOUT_DIAG src=nrf_log") != NULL) ++s_nrf_log_busy_diag_lines;
     if (strstr(line, "TCA_FAULT_SKIPPED reason=mutex_busy") != NULL) ++s_tca_fault_skipped_lines;
@@ -665,6 +700,18 @@ int main(void)
     assert(s_collisions == 0U && s_tca_control == 0U);
 
     assert(s_capture_confirmed == 2U && s_capture_failed == 0U);
+
+    start_log_world(true);
+    s_queue_competing = true;
+    s_queue_calibration = true;
+    script(EV_WAIT_MS, 1000U, NULL);
+    script_waits(24U, 100U);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+    assert(s_readback_warnings == 1U && !s_waiting_confirmation);
+    assert(s_capture_confirmed == 2U && s_capture_failed == 0U && s_imu_calibration_writes == 2U);
+    assert(s_deferred_writes == 7U);
+    s_queue_competing = false;
 
     /* A successful write without readback gets only one same-ID retry per node. */
     start_log_world(true);
