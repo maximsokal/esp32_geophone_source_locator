@@ -9,6 +9,8 @@ import actions from '../../fixtures/max460_workflow_allowed_actions.json' with {
 export const workflowActions: Record<WorkflowStep, string[]> = {
   IDLE: [], OBJECT: ['START_MEASUREMENT', 'BACK'], SENSOR_CHECK: ['GO_CALIBRATION', 'BACK'],
   CALIB_PREP: ['SENSORS_PLACED', 'BACK'], CALIBRATING: ['BACK'], CALIB_RESULT: ['RETRY', 'BACK'],
+  GEOMETRY_CHOICE: ['REQUEST_GPS', 'SCAN_SKIP', 'BACK'],
+  SCAN_REVIEW: ['CONFIRM_LAYOUT', 'SCAN_START', 'SCAN_SKIP', 'BACK'],
   PLACEMENT: actions.PLACEMENT, GPS_CHOICE: actions.GPS_CHOICE, GPS_PENDING: actions.GPS_PENDING,
   LAYOUT_READY: actions.LAYOUT_READY, RANGING: ['BACK'], RANGING_RESULT: ['RETRY', 'BACK'],
   SCAN_CHOICE: actions.SCAN_CHOICE, SCANNING: actions.SCANNING,
