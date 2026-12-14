@@ -937,27 +937,77 @@ static void test_gps_skip_keeps_existing_location_and_marks_run_skipped(void)
 #include "seismic_recorder_tag_layout.h"
 extern seismic_recorder_tag_layout_t workflow_test_tags;
 extern nrf_topology_ranging_geometry_t workflow_test_confirmed;
+static void enter_verified_scan_review(void)
+{
+    enter_scan_choice();
+    workflow_test_staged_scan_present = true;
+    assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    workflow_test_tags = (seismic_recorder_tag_layout_t){
+        .available = true, .node_count = 5, .weakest_main_triangle_height_mm = 500,
+        .scan_frame_id = "scan-crc32:12345678",
+    };
+    for (uint8_t i = 0; i < 5; ++i) {
+        workflow_test_tags.nodes[i] = (seismic_recorder_tag_node_t){
+            .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
+            .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
+            .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
+            .z_mm = i ? 100 * i - 58 + 20 : 0, .uncertainty_mm = i ? 20 : 0};
+    }
+    assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+}
+
+static void test_g2_moved_between_scan_save_and_confirmation(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    enter_verified_scan_review();
+    const workflow_snapshot_t scan = try_snapshot();
+    assert(scan.layout.tags && scan.step == WORKFLOW_STEP_SCAN_REVIEW);
+    workflow_command_params_t params = {.has_generation = true, .expected_generation = scan.generation,
+        .has_layout = true, .use_tags = true, .layout_revision = scan.layout.saved_revision};
+    snprintf(params.layout_object, sizeof(params.layout_object), "%s", scan.object_id);
+    memcpy(params.layout_xyz, scan.layout.xyz, sizeof(params.layout_xyz));
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    const workflow_snapshot_t saved = try_snapshot();
+    assert(saved.layout.saved && !saved.layout.confirmed);
+    params.expected_generation = saved.generation;
+    params.layout_revision = saved.layout.saved_revision;
+
+    /* G2 moves, then comes to rest before the operator confirms. */
+    assert(s_cache[1].identity.node_id == 2U);
+    /* CONFIRM can arrive before the next poll. A single shifted reading
+     * should block confirmation but must not permanently discard the scan. */
+    s_now_ms += 1000U;
+    s_cache[1].esp_receipt_uptime_ms = s_now_ms;
+    s_cache[1].sensor.relative_z_mm += 500;
+    assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    assert(try_snapshot().step == WORKFLOW_STEP_SCAN_REVIEW);
+    s_cache[1].sensor.relative_z_mm -= 500;
+    s_cache[1].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_MOVING;
+    for (unsigned i = 0; i < 3; ++i) {
+        s_now_ms += 1600U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    s_cache[1].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED;
+    s_now_ms += 1000U;
+    s_cache[1].esp_receipt_uptime_ms = s_now_ms;
+    const workflow_command_result_t result = command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params);
+    assert(result == WORKFLOW_COMMAND_RESULT_STALE || result == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    const workflow_snapshot_t rejected = try_snapshot();
+    assert(rejected.step == WORKFLOW_STEP_LAYOUT_READY && !rejected.layout.confirmed);
+    assert(!(rejected.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
+    workflow_service_shutdown();
+    memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+}
+
 static void test_explicit_layout_without_ble(void)
 {
     for (int tags = 0; tags < 2; ++tags) {
         reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
         s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
         if (tags) {
-            enter_scan_choice();
-            workflow_test_staged_scan_present = true;
-            assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-            workflow_test_tags = (seismic_recorder_tag_layout_t){
-                .available = true, .node_count = 5, .weakest_main_triangle_height_mm = 500,
-                .scan_frame_id = "scan-crc32:12345678",
-            };
-            for (uint8_t i = 0; i < 5; ++i) {
-                workflow_test_tags.nodes[i] = (seismic_recorder_tag_node_t){
-                    .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
-                    .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
-                    .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
-                    .z_mm = i ? 100 * i - 58 + 20 : 0, .uncertainty_mm = i ? 20 : 0};
-            }
-            assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            enter_verified_scan_review();
         } else {
             enter_geometry_choice();
             assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
@@ -3807,6 +3857,7 @@ int main(void)
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
     test_layout_invalidation_refreshes_editable_heights();
     test_tag_height_intervals();
+    test_g2_moved_between_scan_save_and_confirmation();
     test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();
     test_service_fsm_illegal_events_and_single_recording_lifecycle();

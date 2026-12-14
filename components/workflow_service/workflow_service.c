@@ -176,6 +176,9 @@ typedef struct {
 
 typedef struct {
     workflow_layout_t layout;
+    uint64_t draft_since_ms;
+    bool draft_changed;
+    bool draft_blocked;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
     int32_t layout_height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT]; /* indexed by node ID minus one */
@@ -1449,9 +1452,17 @@ static void workflow_service_placement_set_name(
     }
 }
 
+static bool workflow_service_confirmed_motion_observe(uint8_t channel, uint64_t receipt_ms, uint8_t orientation_state);
+static bool workflow_watching_draft(workflow_step_t step)
+{
+    return s_poll_scratch.layout.saved && !s_poll_scratch.layout.confirmed &&
+        (step == WORKFLOW_STEP_LAYOUT_READY || step == WORKFLOW_STEP_SCAN_REVIEW ||
+         step == WORKFLOW_STEP_RANGING_RESULT);
+}
+
 static bool workflow_service_tracks_placement(workflow_step_t step)
 {
-    return step == WORKFLOW_STEP_PLACEMENT ||
+    return workflow_watching_draft(step) || step == WORKFLOW_STEP_PLACEMENT ||
         step == WORKFLOW_STEP_GEOMETRY_CHOICE ||
         step == WORKFLOW_STEP_GPS_CHOICE ||
         step == WORKFLOW_STEP_GPS_PENDING ||
@@ -1601,6 +1612,8 @@ static void workflow_service_placement_poll(bool collect_samples)
 
     nrf_topology_snapshot_t *topology = &s_poll_scratch.topology;
     const bool topology_valid = nrf_topology_service_get_snapshot(topology) == ESP_OK;
+    const bool watch = workflow_watching_draft(s_core.step);
+    s_poll_scratch.draft_blocked = watch && !topology_valid;
     bool assigned[NRF_TOPOLOGY_REMOTE_COUNT] = { false };
     int32_t height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
     nrf_topology_placement_heights_t placed = { .valid = main_height_valid, .generation = main_generation };
@@ -1624,6 +1637,16 @@ static void workflow_service_placement_poll(bool collect_samples)
                 cache->identity.node_id == remote->node_id &&
                 remote_now_ms >= cache->esp_receipt_uptime_ms &&
                 remote_now_ms - cache->esp_receipt_uptime_ms <= WORKFLOW_PLACEMENT_FRESH_MS;
+            /* A stop before CONFIRM must not erase sustained motion observed since SAVE.
+             * A lone MOVING frame only delays confirmation (nRF settling interval). */
+            if (watch) {
+                if (!cache_current || cache->sensor.orientation_state != NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED)
+                    s_poll_scratch.draft_blocked = true;
+                if (cache_current && cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms &&
+                    workflow_service_confirmed_motion_observe(channel, cache->esp_receipt_uptime_ms,
+                        cache->sensor.orientation_state))
+                    s_poll_scratch.draft_changed = true;
+            }
             const bool environment_valid = cache_current &&
                 (cache->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
                 cache->sensor.pressure_pa > 0U;
@@ -1664,6 +1687,13 @@ static void workflow_service_placement_poll(bool collect_samples)
             if (environment_valid) {
                 node->altitude_asl_m = (double)cache->sensor.altitude_mm / 1000.0;
             }
+            /* A single new height outlier delays CONFIRM. Only the stable
+             * filtered centre below can invalidate the draft on height alone. */
+            if (watch && node->height_rel_main_mm_valid && s_poll_scratch.layout_heights.node_valid[channel] &&
+                cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms &&
+                llabs((int64_t)node->height_rel_main_mm -
+                      s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
+                s_poll_scratch.draft_blocked = true;
             const workflow_placement_reason_t blocker = !cache_current
                 ? WORKFLOW_PLACEMENT_REASON_NODE_STALE
                 : !node->vertical ? WORKFLOW_PLACEMENT_REASON_NOT_VERTICAL
@@ -1686,6 +1716,11 @@ static void workflow_service_placement_poll(bool collect_samples)
                 &node->range_mm);
             node->sample_count = (uint8_t)history->sample_count;
             workflow_service_placement_publish_mean(history, node);
+            if (watch && node->stable && node->height_rel_main_mm_valid &&
+                s_poll_scratch.layout_heights.node_valid[channel] &&
+                llabs((int64_t)node->height_rel_main_mm -
+                      s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
+                s_poll_scratch.draft_changed = true;
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
             if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
                 height_bound_mm[remote->node_id - 1U] = node->range_mm;
@@ -2258,8 +2293,9 @@ esp_err_t workflow_service_poll(void)
     workflow_service_calibration_poll();
     workflow_service_ranging_poll();
     workflow_service_placement_poll(true);
-    if (s_core.step == WORKFLOW_STEP_RECORD_READY &&
-        workflow_service_confirmed_setup_status() == ESP_ERR_INVALID_STATE) {
+    if ((workflow_watching_draft(s_core.step) && s_poll_scratch.draft_changed) ||
+        (s_core.step == WORKFLOW_STEP_RECORD_READY &&
+         workflow_service_confirmed_setup_status() == ESP_ERR_INVALID_STATE)) {
         workflow_service_invalidate_geometry();
     }
     s_placement_ready = workflow_service_placement_ready();
@@ -2352,6 +2388,9 @@ static bool workflow_members(uint8_t ids[5][10], const nrf_topology_snapshot_t *
 static void workflow_saved_layout(workflow_layout_t *map, const object_store_layout_t *saved)
 {
     uint8_t ids[5][10];
+    s_poll_scratch.draft_since_ms = workflow_service_now_ms();
+    s_poll_scratch.draft_changed = false;
+    workflow_service_confirmed_motion_reset();
     map->saved_revision = saved->revision;
     map->saved = saved->revision && workflow_members(ids, &s_poll_scratch.layout_members) &&
         !memcmp(ids, saved->identity, sizeof(ids));
@@ -2517,6 +2556,15 @@ static workflow_command_result_t workflow_service_command_locked(
 
     workflow_command_params_t applied_params = *params;
     const bool layout_command = command == WORKFLOW_COMMAND_CONFIRM_LAYOUT || command == WORKFLOW_COMMAND_SAVE_LAYOUT;
+    if (layout_command && params->has_generation && params->expected_generation != s_core.generation)
+        return WORKFLOW_COMMAND_RESULT_STALE;
+    if (layout_command && workflow_watching_draft(s_core.step)) {
+        if (s_poll_scratch.draft_changed) {
+            workflow_service_invalidate_geometry();
+            return WORKFLOW_COMMAND_RESULT_STALE;
+        }
+        if (s_poll_scratch.draft_blocked) return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
+    }
     if (layout_command && (!params->has_generation || !params->has_layout ||
         !s_poll_scratch.layout.available || strcmp(s_active_object_id, params->layout_object) != 0))
         return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
