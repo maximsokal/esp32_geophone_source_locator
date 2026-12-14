@@ -734,7 +734,12 @@ int main(void)
     host_pb2_owns_adc = true;
     assert(seismic_acquisition_probe() == ESP_ERR_INVALID_STATE);
     assert(seismic_acquisition_start() == ESP_ERR_INVALID_STATE);
-    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_TFT, true) == ESP_ERR_INVALID_STATE);
+    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_TFT, true) == ESP_OK);
+    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_WEB, true) == ESP_OK);
+    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_WEB, false) == ESP_OK);
+    seismic_acquisition_poll(true);
+    assert(!seismic_acquisition_is_running());
+    assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_TFT, false) == ESP_OK);
     seismic_acquisition_poll(false);
     seismic_acquisition_stop();
     assert(backend_probe_calls == 0U && backend_start_calls == 0U && backend_stop_calls == 0U);

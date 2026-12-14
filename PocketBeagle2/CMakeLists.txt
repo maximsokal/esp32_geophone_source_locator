@@ -210,6 +210,40 @@ if(PB2_BUILD_TESTS)
     )
     target_compile_definitions(pb2_usb_storage_e2e_tests PRIVATE ESP_PLATFORM=1 PB2_USB_TEST_CAPTURE_LOGS=1)
     target_link_libraries(pb2_usb_storage_e2e_tests PRIVATE pb2_core)
+    # Compile the production conversion with the driver's host platform headers.
+    # Unused SPI functions are discarded, not linked to a fake ADC converter.
+    add_library(pb2_adc_conversion OBJECT "${PB2_ESP_COMPONENTS}/ad7606_driver/ad7606_driver.c")
+    target_include_directories(pb2_adc_conversion PRIVATE
+        "${PB2_ESP_COMPONENTS}/ad7606_driver/tests/stubs"
+        "${PB2_ESP_COMPONENTS}/ad7606_driver/include")
+    target_compile_definitions(pb2_adc_conversion PRIVATE AD7606_DRIVER_HOST_TEST=1)
+    target_compile_options(pb2_adc_conversion PRIVATE -ffunction-sections -fdata-sections)
+    add_library(pb2_preview_http OBJECT
+        ../tests/host/web_seismic_api_time_span_test.c
+        ../components/web_server/web_seismic_api.c
+        ../components/web_server/web_json_writer.c)
+    target_compile_definitions(pb2_preview_http PRIVATE PB2_USB_REAL_PREVIEW=1
+        CONFIG_PB2_REMOTE_STORAGE=1 CONFIG_PB2_ADC_OWNER_BEAGLE=1)
+    target_include_directories(pb2_preview_http PRIVATE
+        ../tests/host/stubs/seismic_api ../tests/host/stubs/seismic_pipeline
+        ../tests/host/stubs/ui_measurement_span ../components/seismic_buffer/include
+        ../components/seismic_recorder ../components/seismic_recorder/include
+        ../components/object_store/include ../components/object_format/include
+        ../components/storage_manager/include ../components/web_server)
+    add_executable(pb2_usb_preview_e2e_tests
+        ../components/ui/ui_measurement_trace.c
+        ../components/seismic_buffer/seismic_envelope.c
+        tests/integration/test_usb_preview_e2e.cpp
+        tests/integration/esp_usb_stub/usb_storage_test_hal.c
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_uart_bridge.c"
+        "${PB2_ESP_COMPONENTS}/pb2_uart_bridge/pb2_bridge_policy.c"
+        "${PB2_ESP_COMPONENTS}/seismic_buffer/seismic_buffer.c")
+    target_include_directories(pb2_usb_preview_e2e_tests PRIVATE ../components/ui
+        $<TARGET_PROPERTY:pb2_usb_storage_e2e_tests,INCLUDE_DIRECTORIES>)
+    target_compile_definitions(pb2_usb_preview_e2e_tests PRIVATE ESP_PLATFORM=1 PB2_USB_REAL_PREVIEW=1)
+    target_link_options(pb2_usb_preview_e2e_tests PRIVATE -Wl,--gc-sections)
+    target_link_libraries(pb2_usb_preview_e2e_tests PRIVATE pb2_adc_conversion pb2_preview_http pb2_core)
+    add_test(NAME pb2_usb_preview_e2e_tests COMMAND pb2_usb_preview_e2e_tests)
     add_test(NAME pb2_usb_storage_e2e_tests COMMAND pb2_usb_storage_e2e_tests)
     add_test(NAME pb2_usb_link_open COMMAND pb2_usb_storage_e2e_tests link-open)
     add_test(NAME pb2_usb_missing_pru COMMAND pb2_usb_storage_e2e_tests missing-pru)

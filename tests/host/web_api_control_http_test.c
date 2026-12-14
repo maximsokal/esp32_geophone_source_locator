@@ -428,6 +428,22 @@ void web_status_json_objects_set_active(const char *object_id)
     (void)object_id;
 }
 
+/* Host fixture has no shutdown coordinator. Exercise the actual HTTP control
+ * handler while enforcing balanced entry/exit on every mutation. */
+static bool s_mutating;
+bool web_server_try_begin_mutation(void)
+{
+    assert(!s_mutating);
+    s_mutating = true;
+    return true;
+}
+
+void web_server_end_mutation(void)
+{
+    assert(s_mutating);
+    s_mutating = false;
+}
+
 void web_server_route_tracking_begin(size_t capacity)
 {
     (void)capacity;

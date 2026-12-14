@@ -327,6 +327,13 @@ esp_err_t seismic_acquisition_set_preview(seismic_preview_t preview, bool active
     }
     esp_err_t err = seismic_acquisition_lifecycle_lock();
     if (err != ESP_OK) return err;
+    /* PB2 streams continuously. Observers never take a local producer lease,
+     * so a STOP from one page cannot revoke another page's preview. */
+    if (pb2_uart_bridge_is_beagle_adc_owner()) {
+        err = active && s_shutdown ? ESP_ERR_INVALID_STATE : ESP_OK;
+        seismic_acquisition_lifecycle_unlock();
+        return err;
+    }
     if (active) err = seismic_acquisition_start_locked();
     if (!active || err == ESP_OK) {
         if (preview == SEISMIC_PREVIEW_TFT) s_tft_preview = active;

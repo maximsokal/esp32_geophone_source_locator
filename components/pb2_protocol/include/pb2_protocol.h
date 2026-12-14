@@ -270,6 +270,17 @@ typedef void (*pb2_stream_frame_cb_t)(
     const uint8_t *payload,
     void *user_ctx
 );
+/* Supply a distinct buffer for each active call, including calls nested in
+ * on_frame. Payloads borrow this buffer only for the callback duration. */
+void pb2_stream_decoder_feed_with_storage(
+    pb2_stream_decoder_t *dec,
+    const uint8_t *bytes,
+    size_t len,
+    pb2_stream_frame_cb_t on_frame,
+    void *user_ctx,
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES]
+);
+
 void pb2_stream_decoder_feed(
     pb2_stream_decoder_t *dec,
     const uint8_t *bytes,

@@ -651,7 +651,22 @@ export default function DeviceConsoleApp() {
     }
   }, [refreshSessions, refreshStatus, scheduleObjectReconcile, selectedId]);
 
+  const remote = status?.acquisition?.preview?.source === 'PB2';
+  const previewRequest = useRef(0);
+  const setPreview = async (running: boolean) => {
+    const request = ++previewRequest.current;
+    if (!running) setWebPreview(false);
+    if (remote) return;
+    const ok = await runControl(running ? 'acquisition_start' : 'acquisition_stop');
+    if (ok && running && request === previewRequest.current) setWebPreview(true);
+  };
+
   useEffect(() => {
+    if (remote) {
+      ++previewRequest.current;
+      setWebPreview(false);
+      return;
+    }
     if (!webPreview) return undefined;
     const renewal = window.setInterval(() => {
       if (pollingAllowed() && controlsInFlightRef.current === 0) {
@@ -659,7 +674,7 @@ export default function DeviceConsoleApp() {
       }
     }, 10000);
     return () => window.clearInterval(renewal);
-  }, [webPreview, runControl]);
+  }, [webPreview, runControl, remote]);
 
   const selectedObject = useMemo(
     () => objects?.objects.find((object) => object.id === selectedId)
@@ -960,11 +975,7 @@ export default function DeviceConsoleApp() {
           onDefaultCable={async (podId, length) => {
             await runControl('set_default_cable_length', { pod_id: podId, length_m: length });
           }}
-          onAcquisition={async (running) => {
-            if (await runControl(running ? 'acquisition_start' : 'acquisition_stop')) {
-              setWebPreview(running);
-            }
-          }}
+          onAcquisition={setPreview}
           onSampleRate={async (sampleRateHz) => {
             await runControl('set_sample_rate', { sample_rate_hz: sampleRateHz });
           }}
@@ -1003,11 +1014,7 @@ export default function DeviceConsoleApp() {
           scanLaunchLoading={scanPreparation === null}
           scanLaunchPending={scanStarting}
           scanLaunchError={scanLaunchMessage}
-          onAcquisition={async (running) => {
-            if (await runControl(running ? 'acquisition_start' : 'acquisition_stop')) {
-              setWebPreview(running);
-            }
-          }}
+          onAcquisition={setPreview}
           onSampleRate={async (sampleRateHz) => {
             await runControl('set_sample_rate', { sample_rate_hz: sampleRateHz });
           }}

@@ -560,7 +560,20 @@ export interface SampleRateOption {
   max_record_s: number;
 }
 
+export interface Pb2Preview {
+  gaps: number;
+  invalid_map: boolean;
+  source: 'PB2';
+  state: 'live' | 'waiting' | 'stale' | 'offline';
+  age_ms: number;
+  rate_hz: number;
+  generation: number;
+  samples: number;
+  channels: { input: number; min_uv: number; max_uv: number; span_uv: number; rms_uv: number }[];
+}
+
 export interface DeviceAcquisitionStatus {
+  preview?: Pb2Preview;
   running: boolean;
   requested_running: boolean;
   hardware_ready: boolean;
@@ -685,6 +698,7 @@ export type DevicePowerState =
   | 'UNKNOWN';
 
 export interface SeismicSnapshot {
+  preview_generation?: number;
   source: string;
   sample_rate_hz: number;
   count: number;
@@ -734,11 +748,11 @@ export interface SavedSeismicSnapshot {
   points: SavedSeismicEnvelopePoint[];
 }
 
-function isFiniteNumber(value: unknown): value is number {
+export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function isNonNegativeInteger(value: unknown): value is number {
+export function isNonNegativeInteger(value: unknown): value is number {
   return isFiniteNumber(value) && Number.isInteger(value) && value >= 0;
 }
 
@@ -832,7 +846,7 @@ function normalizeSavedSessionStatus(payload: Record<string, unknown>): {
   };
 }
 
-function normalizeSeismicEnvelopePoints(value: unknown, count: number): SavedSeismicEnvelopePoint[] {
+export function normalizeSeismicEnvelopePoints(value: unknown, count: number): SavedSeismicEnvelopePoint[] {
   if (!Array.isArray(value) || value.length !== count) {
     throw new Error('ESP seismic API returned an invalid envelope point count.');
   }
@@ -871,56 +885,6 @@ function normalizeSeismicEnvelopePoints(value: unknown, count: number): SavedSei
     });
     return { timestamp_us: timestamp, end_timestamp_us: endTimestamp, channels };
   });
-}
-
-/** Validate the four-channel time-window envelope returned for live seismic. */
-export function normalizeSeismicSnapshot(value: unknown): SeismicSnapshot {
-  if (typeof value !== 'object' || value === null) {
-    throw new Error('ESP seismic API returned a non-object payload.');
-  }
-
-  const payload = value as Record<string, unknown>;
-  const source = payload.source;
-  const sampleRate = payload.sample_rate_hz;
-  const count = payload.count;
-  const frameCount = payload.frame_count;
-  const requestedSpanMs = payload.requested_span_ms;
-  const spanMs = payload.span_ms;
-  const decimationFactor = payload.decimation_factor;
-  const bufferedFrames = payload.buffered_frames;
-  const totalFrames = payload.total_frames;
-  const rawPoints = payload.points;
-
-  if (
-    typeof source !== 'string' ||
-    !isFiniteNumber(sampleRate) || sampleRate < 0 ||
-    !isNonNegativeInteger(count) ||
-    !isNonNegativeInteger(bufferedFrames) ||
-    !isNonNegativeInteger(frameCount) || frameCount > bufferedFrames ||
-    !isNonNegativeInteger(requestedSpanMs) || requestedSpanMs < 1 ||
-    !isNonNegativeInteger(spanMs) ||
-    !isNonNegativeInteger(decimationFactor) ||
-    (count === 0 ? decimationFactor !== 0 : decimationFactor < 1) ||
-    !isNonNegativeInteger(totalFrames) ||
-    count > 1200 || count > frameCount ||
-    !Array.isArray(rawPoints) || rawPoints.length !== count
-  ) {
-    throw new Error('ESP seismic API returned an invalid snapshot shape.');
-  }
-  const points = normalizeSeismicEnvelopePoints(rawPoints, count);
-
-  return {
-    source,
-    sample_rate_hz: sampleRate,
-    count,
-    frame_count: frameCount,
-    requested_span_ms: requestedSpanMs,
-    span_ms: spanMs,
-    decimation_factor: decimationFactor,
-    buffered_frames: bufferedFrames,
-    total_frames: totalFrames,
-    points,
-  };
 }
 
 /** Validate the bounded min/max envelope returned for one terminal readable session. */

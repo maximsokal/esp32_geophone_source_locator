@@ -1,4 +1,5 @@
 #include "ui_workflow_model.h"
+#include "ui_measurements_route.h"
 #include "ui_utf8_format.h"
 
 #include <math.h>
@@ -142,12 +143,7 @@ static bool placement_continue_blocked(const workflow_snapshot_t *snapshot)
 
 static bool live_signals_offered(const workflow_snapshot_t *snapshot)
 {
-    /*
-     * The operator order is: calibration, place the geophones, BLE Channel Sounding positions, and only then
-     * the live signals (with the positions known). Before that the live view would show empty positions and
-     * would load the AD7606 on top of the I2C work of calibration and ranging.
-     */
-    return snapshot->step == WORKFLOW_STEP_RANGING_RESULT;
+    return ui_live_step(snapshot->step);
 }
 
 /* What one s_action_order entry puts on the screen: the command, a stand-in for it, or extra entries before it. */

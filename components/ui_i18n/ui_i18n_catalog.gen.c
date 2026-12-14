@@ -92,6 +92,8 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "OBJECT %s  [%s]", /* measurement.object_format */
     "NO ACTIVE OBJECT", /* measurement.object_none */
     "RESOLVING OBJECT...", /* measurement.object_resolving */
+    "PB2 STALE", /* measurement.preview_stale */
+    "PB2 NO DATA", /* measurement.preview_wait */
     "REC %s  %lus  %luHz", /* measurement.recording */
     "OK STOP   S:%llu   DROP:%llu", /* measurement.recording_status */
     "%s S:%llu D:%llu", /* measurement.review_counts */
@@ -599,6 +601,8 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "ОБ’ЄКТ %s  [%s]", /* measurement.object_format */
     "НЕМАЄ АКТИВНОГО ОБ’ЄКТА", /* measurement.object_none */
     "ПОШУК ОБ’ЄКТА...", /* measurement.object_resolving */
+    "PB2 ЗАСТАРІЛО", /* measurement.preview_stale */
+    "PB2 НЕМАЄ ДАНИХ", /* measurement.preview_wait */
     "ЗАПИС %s  %luс  %luГц", /* measurement.recording */
     "OK ЗУПИНИТИ   S:%llu   ВТРАТИ:%llu", /* measurement.recording_status */
     "%s S:%llu ВТР:%llu", /* measurement.review_counts */

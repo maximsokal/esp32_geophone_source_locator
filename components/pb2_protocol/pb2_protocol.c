@@ -512,7 +512,19 @@ void pb2_stream_decoder_feed(
     pb2_stream_frame_cb_t on_frame,
     void *user_ctx
 ) {
-    if (dec == NULL || (bytes == NULL && len > 0U)) {
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES];
+    pb2_stream_decoder_feed_with_storage(dec, bytes, len, on_frame, user_ctx, raw);
+}
+
+void pb2_stream_decoder_feed_with_storage(
+    pb2_stream_decoder_t *dec,
+    const uint8_t *bytes,
+    size_t len,
+    pb2_stream_frame_cb_t on_frame,
+    void *user_ctx,
+    uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES]
+) {
+    if (raw == NULL || dec == NULL || (bytes == NULL && len > 0U)) {
         return;
     }
 
@@ -527,10 +539,9 @@ void pb2_stream_decoder_feed(
             if (dec->rx_len == 0U) {
                 continue;
             }
-            uint8_t raw[PB2_PROTO_MAX_FRAME_BYTES];
             size_t raw_len = 0U;
             const pb2_proto_status_t cobs_st =
-                pb2_cobs_decode(dec->rx_buf, dec->rx_len, raw, sizeof(raw), &raw_len);
+                pb2_cobs_decode(dec->rx_buf, dec->rx_len, raw, PB2_PROTO_MAX_FRAME_BYTES, &raw_len);
             dec->rx_len = 0U;
             if (cobs_st != PB2_PROTO_OK) {
                 if (cobs_st == PB2_PROTO_ERR_BUFFER_TOO_SMALL) {

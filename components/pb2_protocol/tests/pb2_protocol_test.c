@@ -173,7 +173,65 @@ static void test_storage_reply_correlation(void) {
     TEST_CHECK(pb2_storage_get_u64(reply + 12) == UINT64_C(0x123456789abcdef));
 }
 
+static void on_nested_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, void *ctx)
+{
+    const uint8_t inner[] = {0x11, 0x22};
+    uint8_t wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
+    size_t len;
+    pb2_frame_header_t second = *hdr;
+    second.payload_len = sizeof(inner);
+    capture_ctx_t received = {0};
+    TEST_CHECK(hdr->payload_len == 2U && payload[0] == 0x33 && payload[1] == 0x44);
+    TEST_CHECK(pb2_wire_encode(&second, inner, wire, sizeof(wire), &len) == PB2_PROTO_OK);
+    pb2_stream_decoder_feed(ctx, wire, len, on_captured_frame, &received);
+    TEST_CHECK(received.count == 1 && memcmp(received.last_payload, inner, sizeof(inner)) == 0);
+    TEST_CHECK(payload[0] == 0x33 && payload[1] == 0x44);
+}
+
+static void test_independent_frame_storage(void) {
+    pb2_stream_decoder_t a, b;
+    pb2_stream_decoder_init(&a);
+    pb2_stream_decoder_init(&b);
+    capture_ctx_t first = {0}, second = {0};
+    uint8_t raw_a[PB2_PROTO_MAX_FRAME_BYTES], raw_b[PB2_PROTO_MAX_FRAME_BYTES];
+    uint8_t wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
+    uint8_t payload[PB2_PROTO_MAX_PAYLOAD];
+    memset(payload, 0x53, sizeof(payload));
+    const pb2_frame_header_t h = {.version = PB2_PROTO_VERSION, .msg_type = PB2_MSG_PREVIEW_BLOCK,
+        .sequence = 77U, .payload_len = sizeof(payload)};
+    size_t len = 0;
+    TEST_CHECK(pb2_wire_encode(&h, payload, wire, sizeof(wire), &len) == PB2_PROTO_OK);
+    const uint8_t outer[] = {0x33, 0x44};
+    uint8_t nested[PB2_PROTO_MAX_COBS_BYTES + 1U];
+    size_t nested_len = 0;
+    pb2_frame_header_t nested_hdr = h;
+    nested_hdr.payload_len = sizeof(outer);
+    TEST_CHECK(pb2_wire_encode(&nested_hdr, outer, nested, sizeof(nested), &nested_len) == PB2_PROTO_OK);
+    pb2_stream_decoder_feed(&a, nested, nested_len, on_nested_frame, &a);
+    TEST_CHECK(a.frames_ok == 2U); /* outer and recursive callback */
+    pb2_stream_decoder_init(&a);
+    pb2_stream_decoder_feed_with_storage(&a, wire, 5U, on_captured_frame, &first, raw_a);
+    wire[len - 4U] ^= 1U;
+    pb2_stream_decoder_feed_with_storage(&b, wire, len, on_captured_frame, &second, raw_b);
+    TEST_CHECK(second.count == 0 && b.crc_errors == 1U);
+    wire[len - 4U] ^= 1U;
+    pb2_stream_decoder_feed_with_storage(&b, wire, len, on_captured_frame, &second, raw_b);
+    pb2_stream_decoder_feed_with_storage(&a, wire + 5, len - 5U, on_captured_frame, &first, raw_a);
+    TEST_CHECK(first.count == 1U && second.count == 1U);
+    TEST_CHECK(memcmp(first.last_payload, payload, sizeof(payload)) == 0);
+    TEST_CHECK(memcmp(second.last_payload, payload, sizeof(payload)) == 0);
+    memset(wire, 1, sizeof(wire));
+    pb2_stream_decoder_feed_with_storage(&a, wire, sizeof(wire), on_captured_frame, &first, raw_a);
+    TEST_CHECK(a.oversized_errors == 1U);
+    wire[0] = 0;
+    pb2_stream_decoder_feed_with_storage(&a, wire, 1, on_captured_frame, &first, raw_a);
+    TEST_CHECK(pb2_wire_encode(&h, payload, wire, sizeof(wire), &len) == PB2_PROTO_OK);
+    pb2_stream_decoder_feed_with_storage(&a, wire, len, on_captured_frame, &first, raw_a);
+    TEST_CHECK(first.count == 2U);
+}
+
 int main(void) {
+    test_independent_frame_storage();
     test_crc32c_standard_vector();
     test_cobs_roundtrip_and_errors();
     test_golden_hello_wire_vector();

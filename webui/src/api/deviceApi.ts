@@ -2,13 +2,11 @@ import type { LocalizationJobStatus } from '../domain/localizationJob';
 import { normalizeDeviceStatus, normalizeWorkflowStatus } from './deviceStatusSchema';
 import { recordApiBoundaryCopy } from '../xr/scanIdentity';
 import {
-  normalizeSeismicSnapshot,
   normalizeSavedSeismicSnapshot,
   type DeviceStatus,
   type DeviceWorkflowStatus,
   type PhoneLocationInput,
   type SavedSeismicSnapshot,
-  type SeismicSnapshot,
   type NrfLogBadRequestReason,
   type NrfLogPage,
 } from '../domain/device';
@@ -188,7 +186,6 @@ const statusRequests = new Map<string, Promise<DeviceStatus>>();
 const ownerStatusRequests = new WeakMap<ApiRequestOwner, Map<string, Promise<DeviceStatus>>>();
 let extendedStatusRequest: Promise<DeviceStatus> | null = null;
 const ownerExtendedStatusRequests = new WeakMap<ApiRequestOwner, Promise<DeviceStatus>>();
-let seismicRequest: Promise<SeismicSnapshot> | null = null;
 let pendingApiRequests = 0;
 
 type ApiRequestLane = 'critical' | 'normal' | 'bulk';
@@ -993,34 +990,8 @@ export function deleteObjectScanArtifact(objectId: string, sessionId: string): P
   }, DEVICE_API_SCAN_TIMEOUT_MS, 'bulk');
 }
 
-export interface LiveSeismicRequestOptions {
-  spanMs?: number;
-  maxPoints?: number;
-  owner?: ApiRequestOwner;
-}
-
-export function fetchSeismic(options: LiveSeismicRequestOptions = {}): Promise<SeismicSnapshot> {
-  const coalesce = options.owner === undefined;
-  if (coalesce && seismicRequest !== null) return seismicRequest;
-
-  const maxPoints = Math.max(16, Math.min(1200, Math.round(options.maxPoints ?? 220)));
-  const spanMs = Math.max(1, Math.min(60000, Math.round(options.spanMs ?? 440)));
-  const query = new URLSearchParams({ span_ms: String(spanMs), max_points: String(maxPoints) });
-  const rawRequest = jsonRequest<unknown>(
-    `/api/seismic?${query.toString()}`,
-    {},
-    DEVICE_API_FAST_TIMEOUT_MS,
-    'normal',
-    options,
-  ).then((value) => normalizeSeismicSnapshot(value));
-  if (!coalesce) return rawRequest;
-
-  let request: Promise<SeismicSnapshot>;
-  request = rawRequest.finally(() => {
-    if (seismicRequest === request) seismicRequest = null;
-  });
-  seismicRequest = request;
-  return request;
+export function requestLiveWindow(query: URLSearchParams, options: ApiRequestOptions): Promise<unknown> {
+  return jsonRequest(`/api/seismic?${query.toString()}`, {}, DEVICE_API_FAST_TIMEOUT_MS, 'normal', options);
 }
 
 export interface SavedSeismicRequestOptions {

@@ -3,6 +3,17 @@
 #include <stdbool.h>
 
 #include "workflow_core.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+
+static inline bool ui_live_step(workflow_step_t step)
+{
+#if CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (step == WORKFLOW_STEP_SENSOR_CHECK) return true;
+#endif
+    return step == WORKFLOW_STEP_RANGING_RESULT;
+}
 
 typedef enum {
     UI_MEASUREMENTS_ROUTE_ALLOW = 0,

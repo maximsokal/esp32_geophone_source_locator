@@ -598,25 +598,31 @@ export default function WorkflowPanel({
   const [error, setError] = useState<string | null>(null);
   const gpsCaptureGenerationRef = useRef<number | null>(null);
   const [showLive, setShowLive] = useState(false);
-  const liveStep = workflow !== undefined && LIVE_SIGNAL_STEPS.has(workflow.step);
+  const pb2 = status?.acquisition?.preview?.source === 'PB2';
+  const liveStep = workflow !== undefined && (LIVE_SIGNAL_STEPS.has(workflow.step)
+    || (pb2 && workflow.step === 'SENSOR_CHECK'));
   const showLiveRef = useRef(false);
   const onAcquisitionRef = useRef(onAcquisition);
   useEffect(() => {
-    showLiveRef.current = showLive;
+    showLiveRef.current = showLive && !pb2;
     onAcquisitionRef.current = onAcquisition;
   });
   // The preview belongs to the live steps: leaving them (or the panel) must release the acquisition lease,
   // otherwise the AD7606 keeps running through ranging and recording setup.
   useEffect(() => {
-    if (liveStep || !showLiveRef.current) return;
+    if (liveStep) return;
     setShowLive(false);
-    void onAcquisitionRef.current?.(false);
+    if (showLiveRef.current) void onAcquisitionRef.current?.(false);
   }, [liveStep]);
   useEffect(() => () => {
     if (showLiveRef.current) void onAcquisitionRef.current?.(false);
   }, []);
   const toggleLive = async (): Promise<void> => {
     if (onAcquisition === undefined) return;
+    if (pb2) {
+      setShowLive(open => !open);
+      return;
+    }
     if (showLive) {
       setShowLive(false);
       await onAcquisition(false);
@@ -782,10 +788,10 @@ export default function WorkflowPanel({
         )}
         {deleteArmed && <p role="alert">{t('workflow.delete_confirm.prompt')}</p>}
         {liveStep && onAcquisition !== undefined && showLive && (
-          status?.acquisition.running === true
+          pb2 || status?.acquisition.running === true
             ? (
               <Suspense fallback={<p>{t('workflow.live.starting')}</p>}>
-                <LiveSeismicPanel nodeLinks={status?.node_links} statusStale={statusStale} />
+                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links} statusStale={statusStale} />
               </Suspense>
             )
             : <p role="status">{t('workflow.live.starting')}</p>

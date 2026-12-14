@@ -1362,8 +1362,11 @@ static void test_live_signals_are_offered_only_before_recording_steps_that_need_
         for (size_t i = 0U; i < model.action_count; ++i) {
             if (model.actions[i] == UI_WORKFLOW_ACTION_LIVE_SIGNALS) offered = true;
         }
-        /* Only once the BLE Channel Sounding positions exist: not during calibration, placing or ranging. */
-        assert(offered == (step == WORKFLOW_STEP_RANGING_RESULT));
+        bool expected = step == WORKFLOW_STEP_RANGING_RESULT;
+#if CONFIG_PB2_ADC_OWNER_BEAGLE
+        expected |= step == WORKFLOW_STEP_SENSOR_CHECK;
+#endif
+        assert(offered == expected);
     }
 }
 

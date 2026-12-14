@@ -24,6 +24,9 @@
 #include "ui_measurement_trace.h"
 #include "ui_perf_policy.h"
 #include "ui_measurements_route.h"
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+#include "pb2_preview.h"
+#endif
 
 
 #define UI_MEASUREMENT_MIN_SCALE_UV   1000.0f
@@ -509,6 +512,18 @@ void ui_measurements_refresh_charts_locked(
     const uint64_t copy_us =
         (uint64_t)(esp_timer_get_time() - copy_started_us);
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    static uint32_t last_window;
+    pb2_preview_status_t preview;
+    pb2_preview_get_status(&preview);
+    if (preview.state != PB2_PREVIEW_LIVE) err = ESP_ERR_INVALID_STATE;
+    else if (err == ESP_OK && preview.published_frames != buffer_info.total_frames) return;
+    if (last_window != preview.generation || err != ESP_OK) {
+        s_last_chart_generation = UINT64_MAX;
+        if (last_window != preview.generation) s_last_label_refresh_us = 0U;
+        last_window = preview.generation;
+    }
+#endif
     if (
         err == ESP_OK &&
         buffer_info.total_frames == s_last_chart_generation &&
@@ -531,7 +546,11 @@ void ui_measurements_refresh_charts_locked(
             &frame_count,
             &max_abs_uv
         );
-        if (err != ESP_ERR_TIMEOUT) s_last_chart_generation = buffer_info.total_frames;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+        pb2_preview_get_status(&preview);
+        if (preview.state != PB2_PREVIEW_LIVE || last_window != preview.generation) err = ESP_ERR_INVALID_STATE;
+#endif
+        if (err == ESP_OK) s_last_chart_generation = buffer_info.total_frames;
     }
 
     const uint64_t reduce_us =
@@ -642,6 +661,19 @@ void ui_measurements_refresh_charts_locked(
             );
         }
         else if (err == ESP_OK && frame_count > 0U) {
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+            const pb2_preview_channel_t *c = &preview.channels[channel];
+            const unsigned phase = (unsigned)((refresh_now_us / 2000000U) % 4U);
+            const float values[] = {c->min_uv, c->max_uv, c->max_uv - c->min_uv, c->rms_uv};
+            const char *names[] = {"min", "max", "pp", "RMS"};
+            if (c->min_uv == c->max_uv && phase == 3U) {
+                ui_utf8_format(text, sizeof(text), "G%u V%u %s", (unsigned)channel + 1U, (unsigned)c->input,
+                               ui_tr(UI_I18N_KEY_MEASUREMENT_CHANNEL_FLAT));
+            } else {
+                ui_utf8_format(text, sizeof(text), "G%u V%u %s%.0f", (unsigned)channel + 1U, (unsigned)c->input,
+                               names[phase], (double)values[phase]);
+            }
+#else
             const double latest_mv = (double)s_preview_latest[channel] / 1000.0;
             const bool flat = s_preview_min[channel] == s_preview_max[channel];
 
@@ -653,6 +685,7 @@ void ui_measurements_refresh_charts_locked(
                 latest_mv,
                 flat ? ui_tr(UI_I18N_KEY_MEASUREMENT_CHANNEL_FLAT) : ui_tr(UI_I18N_KEY_MEASUREMENT_CHANNEL_VARIABLE)
             );
+#endif
         }
         else {
             ui_utf8_format(
@@ -1350,6 +1383,25 @@ void ui_measurements_refresh_locked(void)
         action_color = UI_COLOR_ERROR;
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (context->measurement_listen_only) {
+        pb2_preview_status_t p;
+        pb2_preview_get_status(&p);
+        if (p.state == PB2_PREVIEW_LIVE) {
+            ui_utf8_format(text, sizeof(text), "PB2 %uHz 1s n=%u uV GAP=%u", (unsigned)p.rate_hz,
+                           (unsigned)p.samples, (unsigned)p.gaps);
+            action_color = UI_COLOR_GOOD;
+        } else if (p.invalid_map) {
+            ui_utf8_format(text, sizeof(text), "PB2 V1-V8 MAP ?");
+            action_color = UI_COLOR_ERROR;
+        } else {
+            ui_utf8_format(text, sizeof(text), "%s", ui_tr(p.state == PB2_PREVIEW_STALE ?
+                UI_I18N_KEY_MEASUREMENT_PREVIEW_STALE : p.state == PB2_PREVIEW_OFFLINE ?
+                UI_I18N_KEY_MEASUREMENT_LINK_NOT_CONNECTED : UI_I18N_KEY_MEASUREMENT_PREVIEW_WAIT));
+            action_color = UI_COLOR_WARNING;
+        }
+    }
+#endif
 #if !UI_MEASUREMENTS_GRAPHS_ENABLED
     char graph_mode_text[128];
     ui_utf8_format(graph_mode_text, sizeof(graph_mode_text), ui_tr(UI_I18N_KEY_MEASUREMENT_GRAPHS_STATUS), text);
@@ -1370,6 +1422,12 @@ void ui_handle_measurements_key_locked(
 {
     ui_context_t *context = ui_context();
 
+    /* A recording may have been started from another client while listening. */
+    if (context->measurement_listen_only &&
+        (key == KEYPAD_KEY_LEFT || key == KEYPAD_KEY_OK || key == KEYPAD_KEY_RIGHT)) {
+        ui_screen_open_locked(UI_SCREEN_WORKFLOW);
+        return;
+    }
     if (context->measurement_content != NULL &&
         (key == KEYPAD_KEY_UP || key == KEYPAD_KEY_DOWN)) {
         lv_obj_scroll_by_bounded(context->measurement_content, 0,
@@ -1464,12 +1522,6 @@ void ui_handle_measurements_key_locked(
     switch (snapshot.state) {
         case MEASUREMENT_SERVICE_LIVE:
         case MEASUREMENT_SERVICE_ERROR:
-            if (context->measurement_listen_only) {
-                /* Listening is not recording: OK hands back to the workflow step where the geometry is confirmed.
-                 * It starts nothing and skips no gate; sampling goes on and no session is created. */
-                ui_screen_open_locked(UI_SCREEN_WORKFLOW);
-                return;
-            }
             if (!snapshot.active_object_present) {
                 ui_set_notice_locked(ui_tr(UI_I18N_KEY_MEASUREMENT_SELECT_OBJECT));
                 ui_measurements_refresh_locked();

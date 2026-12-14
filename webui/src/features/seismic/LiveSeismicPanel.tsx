@@ -3,10 +3,10 @@ import {
   ApiRequestOwnerRetiredError,
   ApiRequestPreemptedError,
   createRequestOwner,
-  fetchSeismic,
   retireRequestOwner,
 } from '../../api/deviceApi';
-import type { DeviceNodeLink, SeismicSnapshot } from '../../domain/device';
+import { fetchSeismic } from '../../api/liveSeismic';
+import type { DeviceNodeLink, Pb2Preview, SeismicSnapshot } from '../../domain/device';
 import { useLazyI18n, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
@@ -17,20 +17,28 @@ const LIVE_ERROR_BACKOFF_MIN_MS = 1500;
 const LIVE_ERROR_BACKOFF_MAX_MS = 10000;
 
 interface Props {
+  preview?: Pb2Preview;
   /** Current link statuses (status.node_links); presentation only, never changes the waveform data. */
   nodeLinks?: readonly DeviceNodeLink[];
   /** Last status fetch failed: the link colours are the last known. */
   statusStale?: boolean;
 }
 
-export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Props) {
+export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = false }: Props) {
   useLazyI18n();
   const { locale } = useLocale();
   const t = useT();
-  const [snapshot, setSnapshot] = useState<SeismicSnapshot | null>(null);
+  const [response, setSnapshot] = useState<SeismicSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const active = !preview || (!statusStale && preview.state === 'live');
+  const generation = preview?.generation;
+  const mismatch = response !== null && response.preview_generation !== generation;
+  const snapshot = mismatch || !active ? null : response;
   useEffect(() => {
+    setSnapshot(null);
+    setError(null);
+    if (!active) return;
     let cancelled = false;
     let timer: number | null = null;
     let consecutiveFailures = 0;
@@ -63,6 +71,7 @@ export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Pro
           return;
         }
         consecutiveFailures = Math.min(consecutiveFailures + 1, 5);
+        if (generation !== undefined) setSnapshot(null);
         setError(reason instanceof Error ? reason.message : String(reason));
         const delay = Math.min(
           LIVE_ERROR_BACKOFF_MAX_MS,
@@ -78,10 +87,10 @@ export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Pro
       if (timer !== null) window.clearTimeout(timer);
       retireRequestOwner(owner);
     };
-  }, []);
+  }, [active, generation]);
 
   const lines = useMemo(() => {
-    if (snapshot === null || snapshot.points.length === 0) return [];
+    if (!active || snapshot === null || snapshot.points.length === 0) return [];
     const rangeStartUs = snapshot.points[0].timestamp_us;
     const rangeEndUs = snapshot.points[snapshot.points.length - 1].end_timestamp_us;
     return [0, 1, 2, 3].map((channel) => envelopePolylinePoints(
@@ -92,13 +101,18 @@ export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Pro
       rangeStartUs,
       rangeEndUs,
     ));
-  }, [snapshot]);
+  }, [active, snapshot]);
+
+  const source = !preview ? snapshot?.source : statusStale || mismatch || preview.state === 'stale'
+    ? t('seismic.preview_stale') : preview.invalid_map ? t('seismic.preview_map')
+      : preview.state === 'offline' ? t('seismic.preview_offline')
+      : preview.state === 'live' ? 'PB2' : undefined;
 
   return (
     <section className="console-card seismic-live-card">
       <div className="card-heading">
-        <div><span className="eyebrow">{t('seismic.live_heading')}</span><h3>{snapshot?.source ?? t('seismic.waiting_acquisition')}</h3></div>
-        <small>{snapshot?.sample_rate_hz ? `${formatNumber(locale, snapshot.sample_rate_hz)} Hz` : '—'}</small>
+        <div><span className="eyebrow">{t('seismic.live_heading')}</span><h3>{source ?? t('seismic.waiting_acquisition')}</h3></div>
+        <small>{preview && active ? `${preview.rate_hz} Hz · ${preview.age_ms} ms` : !preview && snapshot?.sample_rate_hz ? `${formatNumber(locale, snapshot.sample_rate_hz)} Hz` : '—'}</small>
       </div>
       {error !== null && <p className="console-error">{error}</p>}
       <div className="seismic-stack">
@@ -122,7 +136,17 @@ export default function LiveSeismicPanel({ nodeLinks, statusStale = false }: Pro
           );
         })}
       </div>
-      <small>{snapshot ? t('seismic.live_frames', { displayed: formatNumber(locale, snapshot.count), total: formatNumber(locale, snapshot.total_frames) }) : t('seismic.no_samples')}</small>
+      {preview && active && !mismatch && <div>
+        <small>1 s · n={preview.samples} · µV · {t('seismic.preview_gaps')} {preview.gaps}</small>
+        {preview.channels.map((c, i) => (
+          <div key={i}>
+            G{i + 1} ← V{c.input} · min {Math.round(c.min_uv)} · max {Math.round(c.max_uv)}
+            {' '}· Δ {Math.round(c.span_uv)} · RMS AC {Math.round(c.rms_uv)}
+            {c.max_uv === c.min_uv && ` · ${t('seismic.preview_flat')}`}
+          </div>
+        ))}
+      </div>}
+      <small>{active && snapshot ? t('seismic.live_frames', { displayed: formatNumber(locale, snapshot.count), total: formatNumber(locale, snapshot.total_frames) }) : t('seismic.no_samples')}</small>
     </section>
   );
 }

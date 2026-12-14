@@ -772,6 +772,7 @@ static esp_err_t web_control_set_sample_rate(cJSON *root)
 
 static esp_err_t web_control_acquisition_stop(void)
 {
+#if !(CONFIG_PB2_ADC_OWNER_BEAGLE && CONFIG_PB2_REMOTE_STORAGE)
     measurement_service_snapshot_t measurement;
     const esp_err_t err = measurement_service_get_snapshot(&measurement);
     if (err != ESP_OK) {
@@ -788,6 +789,8 @@ static esp_err_t web_control_acquisition_stop(void)
         return ESP_ERR_INVALID_STATE;
     }
 
+#endif
+    /* Remote viewers only release their own polling, including during recording. */
     return seismic_acquisition_set_preview(SEISMIC_PREVIEW_WEB, false);
 }
 

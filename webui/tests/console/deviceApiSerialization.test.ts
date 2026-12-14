@@ -1,10 +1,10 @@
+import { fetchSeismic } from '../../src/api/liveSeismic';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BulkTransferPreemptedError,
   capturePhoneLocation,
   fetchDeviceStatus,
   fetchSavedSeismicSession,
-  fetchSeismic,
   saveObjectScanArtifact,
   sendControl,
 } from '../../src/api/deviceApi';

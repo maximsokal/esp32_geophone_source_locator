@@ -208,17 +208,20 @@ esp_err_t esp_vfs_register_fs(const char *path, const esp_vfs_fs_ops_t *ops, int
 
 const esp_vfs_fs_ops_t *test_usb_vfs(void) { return vfs; }
 
+#ifndef PB2_USB_REAL_PREVIEW
 /* The test uses USB storage. The ESP ADC and live waveform sink are absent. */
 bool ad7606_raw_to_uv_for_config(int16_t raw, uint8_t ratio, uint32_t full_scale_mv, float *output)
 {
     (void)raw; (void)ratio; (void)full_scale_mv; (void)output;
     return false;
 }
+#endif
 esp_err_t seismic_acquisition_get_snapshot(seismic_acquisition_snapshot_t *snapshot)
 {
     (void)snapshot;
     return ESP_ERR_INVALID_STATE;
 }
+#ifndef PB2_USB_REAL_PREVIEW
 esp_err_t seismic_buffer_configure(seismic_source_t source, uint32_t rate)
 {
     (void)source; (void)rate;
@@ -236,3 +239,4 @@ esp_err_t seismic_buffer_copy_since_with_source_indices(uint64_t *cursor, seismi
     (void)cursor; (void)frames; (void)indices; (void)capacity; (void)copied; (void)dropped; (void)info;
     return ESP_ERR_INVALID_STATE;
 }
+#endif

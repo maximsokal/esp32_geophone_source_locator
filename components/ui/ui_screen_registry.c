@@ -20,6 +20,19 @@ static workflow_snapshot_t s_measurements_route_snapshot;
 static EXT_RAM_BSS_ATTR workflow_snapshot_t s_measurements_route_snapshot;
 #endif
 
+static void refresh_measurements_route_locked(void)
+{
+#if CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (ui_context()->measurement_listen_only &&
+        workflow_service_try_get_snapshot(&s_measurements_route_snapshot) == ESP_OK &&
+        !ui_live_step(s_measurements_route_snapshot.step)) {
+        ui_screen_open_locked(UI_SCREEN_WORKFLOW);
+        return;
+    }
+#endif
+    ui_measurements_refresh_locked();
+}
+
 #if defined(_MSC_VER) && !defined(UI_NATIVE_FULL_SCREENS)
 /* The standalone MSVC navigation fixture intentionally omits these full UI screens. */
 void ui_workflow_screen_open_locked(void) {}
@@ -187,7 +200,7 @@ static const ui_screen_driver_t s_screens[UI_SCREEN_COUNT] = {
         .open = ui_screen_open_measurements,
         .render = ui_render_measurements_locked,
         .handle_key = ui_handle_measurements_key_locked,
-        .refresh = ui_measurements_refresh_locked,
+        .refresh = refresh_measurements_route_locked,
     },
 
     [UI_SCREEN_STORAGE] = {
@@ -304,8 +317,7 @@ const char *ui_screen_home_label(
 
 bool ui_measurements_listen_only(workflow_step_t workflow_step)
 {
-    /* Same step as the TFT workflow's "live signals" entry: after the positions have been calculated. */
-    return workflow_step == WORKFLOW_STEP_RANGING_RESULT;
+    return ui_live_step(workflow_step);
 }
 
 

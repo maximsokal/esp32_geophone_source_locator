@@ -1,3 +1,4 @@
+import { fetchSeismic } from '../../src/api/liveSeismic';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestOwnerRetiredError,
@@ -5,7 +6,6 @@ import {
   fetchDeviceStatus,
   fetchLocalizationRuns,
   fetchNrfLogs,
-  fetchSeismic,
   retireRequestOwner,
   sendControl,
 } from '../../src/api/deviceApi';

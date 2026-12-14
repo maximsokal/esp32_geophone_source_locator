@@ -157,6 +157,21 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     expect(screen.queryByTestId('live-seismic')).toBeNull();
   });
 
+  it('opens PB2 at SENSOR_CHECK independently in two tabs without a shared ADC lease', async () => {
+    const user = userEvent.setup();
+    const props = panelProps('SENSOR_CHECK', ['BACK']);
+    Object.assign(props.status!.acquisition, { running: false, preview: { source: 'PB2', state: 'live', age_ms: 50, rate_hz: 100 } });
+    const onAcquisition = vi.fn();
+    const first = renderUi(<WorkflowPanel {...props} onAcquisition={onAcquisition} />, locale);
+    renderUi(<WorkflowPanel {...props} onAcquisition={onAcquisition} />, locale);
+    for (const button of screen.getAllByRole('button', { name: t('workflow.live.show') })) await user.click(button);
+    expect(await screen.findAllByTestId('live-seismic')).toHaveLength(2);
+    first.unmount();
+    expect(screen.getAllByTestId('live-seismic')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: t('workflow.live.hide') }));
+    expect(onAcquisition).not.toHaveBeenCalled();
+  });
+
   // The live signals come only after the BLE Channel Sounding positions: never during calibration, placing or ranging.
   it.each(['SENSOR_CHECK', 'CALIB_PREP', 'CALIBRATING', 'CALIB_RESULT', 'PLACEMENT', 'RANGING', 'RECORD_READY'] as const)('offers no live signals at %s', (step) => {
     const props = panelProps(step, ['BACK']);

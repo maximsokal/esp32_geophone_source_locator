@@ -353,6 +353,22 @@ function checkMux(mux: StatusObject): void {
 }
 
 function checkAcquisition(acquisition: StatusObject): void {
+  if (acquisition.preview !== undefined) {
+    const path = 'acquisition.preview';
+    const p = objectValue(acquisition.preview, path);
+    if (p.source !== 'PB2' || !['live', 'stale', 'waiting', 'offline'].includes(p.state as string)) {
+      fail(path, 'invalid_preview');
+    }
+    requiredBoolean(p, 'invalid_map', path);
+    for (const key of ['age_ms', 'rate_hz', 'generation', 'samples', 'gaps']) requiredNumber(p, key, path);
+    const channels = requiredArray(p, 'channels', path);
+    if (channels.length !== (p.state === 'live' ? 4 : 0)) fail(path, 'invalid_channels');
+    channels.forEach((channel, index) => {
+      const at = `${path}.channels[${index}]`;
+      const c = objectValue(channel, at);
+      for (const key of ['input', 'min_uv', 'max_uv', 'span_uv', 'rms_uv']) requiredNumber(c, key, at);
+    });
+  }
   requiredBoolean(acquisition, 'running', 'acquisition');
   requiredBoolean(acquisition, 'requested_running', 'acquisition');
   requiredBoolean(acquisition, 'hardware_ready', 'acquisition');

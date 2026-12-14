@@ -107,9 +107,13 @@ export default function ObjectsFeature(props: Props) {
     setDefaults(store?.default_cable_lengths_m ?? [5, 5, 5, 5]);
   }, [store?.default_cable_lengths_m]);
 
+  const pb2 = status?.acquisition?.preview?.source === 'PB2';
+  const streaming = pb2 ? status?.acquisition?.preview?.state === 'live' && !props.statusStale
+    : status?.acquisition.running === true;
+  const liveAvailable = pb2 || status?.acquisition.running === true;
   useEffect(() => {
-    if (status?.acquisition.running !== true) setShowLive(false);
-  }, [status?.acquisition.running]);
+    if (!liveAvailable) setShowLive(false);
+  }, [liveAvailable]);
 
   const recordingWorkflowAllowed = recordingWorkflowStepAllowed(status);
   useEffect(() => {
@@ -170,7 +174,7 @@ export default function ObjectsFeature(props: Props) {
     return () => { cancelled = true; };
   }, [scanLaunchEnabled, scanKey, objectIdForScan, sessionIdForScan, busy]);
 
-  const liveAvailable = status?.acquisition.running === true;
+
 
   const { preselectSessionId, onPreselectConsumed } = props;
   useEffect(() => {
@@ -345,8 +349,8 @@ export default function ObjectsFeature(props: Props) {
             <article className="console-card">
               <div className="card-heading">
                 <div><h2>{t('objects.acquisition_recording')}</h2></div>
-                <span className={`state-pill ${selectedRecording ? 'ready' : status?.acquisition.running ? 'ready' : 'offline'}`}>
-                  {selectedRecording ? t('objects.recording') : status?.acquisition.running ? t('objects.live') : t('objects.stopped')}
+                <span className={`state-pill ${selectedRecording ? 'ready' : streaming ? 'ready' : 'offline'}`}>
+                  {selectedRecording ? t('objects.recording') : streaming ? t('objects.live') : t('objects.stopped')}
                 </span>
               </div>
               {selectedRecording && (
@@ -395,11 +399,13 @@ export default function ObjectsFeature(props: Props) {
               <div className="console-actions">
                 {recordingWorkflowAllowed ? (
                   <>
+                    {!pb2 && <>
                     <button disabled={busy || status?.acquisition.running === true} onClick={() => void props.onAcquisition(true)}>{t('objects.start_acquisition')}</button>
                     <button
                       disabled={busy || status?.acquisition.running !== true || measurementLocked}
                       onClick={() => void props.onAcquisition(false)}
                     >{t('objects.stop_acquisition')}</button>
+                    </> }
                     <button
                       className="secondary"
                       disabled={!liveAvailable}
@@ -535,7 +541,7 @@ export default function ObjectsFeature(props: Props) {
 
             {showLive && liveAvailable && recordingWorkflowAllowed && (
               <Suspense fallback={<div className="console-card">{t('objects.loading_waveform')}</div>}>
-                <LiveSeismicPanel nodeLinks={status?.node_links} statusStale={props.statusStale} />
+                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links} statusStale={props.statusStale} />
               </Suspense>
             )}
           </>

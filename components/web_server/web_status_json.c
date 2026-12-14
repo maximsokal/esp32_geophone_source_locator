@@ -11,6 +11,9 @@
 #include "seismic_acquisition.h"
 #include "seismic_rate_profile.h"
 #include "seismic_buffer.h"
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+#include "pb2_preview.h"
+#endif
 #include "storage_manager.h"
 #include "web_status_policy.h"
 #include "web_status_json_hardware.h"
@@ -361,6 +364,41 @@ static bool web_status_json_add_sample_rate_options(cJSON *object)
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+static bool add_preview(cJSON *object)
+{
+    static const char *const states[] = { "offline", "waiting", "live", "stale" };
+    pb2_preview_status_t p;
+    pb2_preview_get_status(&p);
+    cJSON *preview = cJSON_AddObjectToObject(object, "preview");
+    if (!preview ||
+        !cJSON_AddStringToObject(preview, "source", "PB2") ||
+        !cJSON_AddStringToObject(preview, "state", states[p.state]) ||
+        !cJSON_AddNumberToObject(preview, "gaps", (double)p.gaps) ||
+        !cJSON_AddBoolToObject(preview, "invalid_map", p.invalid_map) ||
+        !cJSON_AddNumberToObject(preview, "generation", p.generation) ||
+        !cJSON_AddNumberToObject(preview, "age_ms", p.age_ms) ||
+        !cJSON_AddNumberToObject(preview, "rate_hz", p.rate_hz) ||
+        !cJSON_AddNumberToObject(preview, "samples", p.samples)) return false;
+    cJSON *channels = cJSON_AddArrayToObject(preview, "channels");
+    if (!channels) return false;
+    for (size_t i = 0; i < 4 && p.samples; ++i) {
+        const pb2_preview_channel_t *c = &p.channels[i];
+        cJSON *item = cJSON_CreateObject();
+        if (!item || !cJSON_AddNumberToObject(item, "input", c->input) ||
+            !cJSON_AddNumberToObject(item, "min_uv", c->min_uv) ||
+            !cJSON_AddNumberToObject(item, "max_uv", c->max_uv) ||
+            !cJSON_AddNumberToObject(item, "span_uv", c->max_uv - c->min_uv) ||
+            !cJSON_AddNumberToObject(item, "rms_uv", c->rms_uv) ||
+            !cJSON_AddItemToArray(channels, item)) {
+            cJSON_Delete(item);
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
 static bool web_status_json_add_acquisition(
     cJSON *root,
     const device_acquisition_status_t *acquisition,
@@ -374,6 +412,9 @@ static bool web_status_json_add_acquisition(
     cJSON *object = cJSON_AddObjectToObject(root, "acquisition");
     if (object == NULL) return false;
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (!add_preview(object)) return false;
+#endif
     const bool base_ok =
         cJSON_AddBoolToObject(object, "running", running) != NULL &&
         cJSON_AddBoolToObject(object, "requested_running", acquisition->running) != NULL &&

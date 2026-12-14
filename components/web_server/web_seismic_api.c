@@ -7,6 +7,9 @@
 
 #include "esp_heap_caps.h"
 #include "seismic_buffer.h"
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+#include "pb2_preview.h"
+#endif
 #include "seismic_envelope.h"
 #include "seismic_recorder.h"
 
@@ -221,6 +224,13 @@ static esp_err_t web_seismic_handler(
         return httpd_resp_send_err(request, 400, "span_ms and max_points must be valid numeric values");
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    pb2_preview_status_t preview;
+    pb2_preview_get_status(&preview);
+    const uint32_t generation = preview.generation;
+    if (preview.state != PB2_PREVIEW_LIVE)
+        return httpd_resp_send_err(request, 503, "PB2 preview unavailable");
+#endif
     seismic_frame_t latest_frame;
     size_t latest_count = 0U;
     seismic_buffer_info_t info;
@@ -229,6 +239,11 @@ static esp_err_t web_seismic_handler(
         return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    /* The ring is committed frame by frame. Never expose a partial USB block. */
+    if (info.total_frames != preview.published_frames)
+        return httpd_resp_send_err(request, 503, "PB2 preview changing");
+#endif
     const uint64_t requested_frames = legacy_frame_count > 0U
         ? legacy_frame_count
         : info.sample_rate_hz == 0U
@@ -281,6 +296,9 @@ static esp_err_t web_seismic_handler(
         seismic_buffer_source_name(info.source),
         info.sample_rate_hz
     );
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    web_json_writer_printf(&writer, "\"preview_generation\":%" PRIu32 ",", generation);
+#endif
     web_json_writer_printf(
         &writer,
         "\"count\":%u,\"frame_count\":%u,\"requested_span_ms\":%" PRIu32 ",",
@@ -404,7 +422,11 @@ static esp_err_t web_seismic_handler(
     web_json_writer_write(&writer, "]}");
 
     heap_caps_free(chunk);
-
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    pb2_preview_get_status(&preview);
+    if (preview.state != PB2_PREVIEW_LIVE || generation != preview.generation)
+        return ESP_FAIL; /* Close an incomplete response rather than mixing two sessions. */
+#endif
     return web_json_writer_finish(&writer);
 }
 

@@ -15,6 +15,7 @@
 
 #if CONFIG_PB2_REMOTE_STORAGE
 #include <stdatomic.h>
+#include "pb2_preview.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
 #include "freertos/FreeRTOS.h"
@@ -104,6 +105,12 @@ static pb2_adc_owner_t s_adc_owner =
 
 static pb2_uart_bridge_stats_t s_stats = {0};
 static pb2_stream_decoder_t s_rx_dec;
+#if CONFIG_PB2_REMOTE_STORAGE
+/* Only pb2_usb pumps this decoder. Separate RX and TX storage keeps a
+ * borrowed payload intact while the callback sends a response. */
+static PB2_FRAME_STORAGE uint8_t s_usb_raw[PB2_PROTO_MAX_FRAME_BYTES];
+static PB2_FRAME_STORAGE pb2_preview_block_t s_usb_preview;
+#endif
 /* The bridge task serializes writes. USB/UART drivers copy the wire bytes into their TX rings. */
 static PB2_FRAME_STORAGE uint8_t s_tx_raw[PB2_PROTO_MAX_FRAME_BYTES];
 static PB2_FRAME_STORAGE uint8_t s_tx_wire[PB2_PROTO_MAX_COBS_BYTES + 1U];
@@ -169,6 +176,7 @@ typedef struct {
     uint64_t crc_errors;
     uint64_t preview_gap_blocks;
     uint32_t rpc_timeouts;
+    uint32_t stack_free;
     bool pending;
 } pb2_link_diagnostic_t;
 static pb2_link_diagnostic_t s_link_diagnostic;
@@ -515,23 +523,133 @@ static void signal_shutdown_waiter(void) {
 #endif
 }
 
+#if CONFIG_PB2_REMOTE_STORAGE
+/* Single producer (pb2_usb). Readers take only the published snapshot. */
+static portMUX_TYPE s_preview_mux = portMUX_INITIALIZER_UNLOCKED;
+static pb2_preview_status_t s_preview_status;
+static PB2_FRAME_STORAGE pb2_preview_status_t s_window;
+static PB2_FRAME_STORAGE float s_values[500][PB2_PROTO_CHANNEL_COUNT];
+static uint64_t s_next_index, s_block_ms;
+static uint32_t s_write_pos;
+static bool s_preview_link_ready;
+
+void pb2_preview_get_status(pb2_preview_status_t *out)
+{
+    portENTER_CRITICAL(&s_preview_mux);
+    *out = s_preview_status;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
+
+static void preview_reset_with_map(pb2_preview_state_t state, bool invalid_map)
+{
+    const uint32_t generation = s_window.generation + 1U;
+    memset(&s_window, 0, sizeof(s_window));
+    s_window.generation = generation;
+    s_window.gaps = s_preview_gap_blocks;
+    s_window.invalid_map = invalid_map;
+    s_window.state = state;
+    s_configured_preview_rate_hz = 0U;
+    s_write_pos = 0U;
+    portENTER_CRITICAL(&s_preview_mux);
+    s_preview_status = s_window;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
+
+static void preview_reset(pb2_preview_state_t state)
+{
+    if (state == PB2_PREVIEW_OFFLINE) s_preview_link_ready = false;
+    preview_reset_with_map(state, false);
+}
+
+static bool valid_map(const uint8_t *m)
+{
+    return m[0] == 1 && m[1] == 2 && ((m[2] == 3 && m[3] == 4) || (m[2] == 5 && m[3] == 6));
+}
+
+static bool valid_preview(const pb2_preview_block_t *b, uint32_t rate)
+{
+    if (!b->frame_count || !b->decimation_factor || b->source_sample_rate_hz < b->decimation_factor ||
+        rate > sizeof(s_values) / sizeof(s_values[0]) || b->sample_format != PB2_SAMPLE_FMT_INT16_ADC ||
+        !valid_map(b->channel_map)) return false;
+    for (size_t i = 0; i < b->frame_count; ++i) {
+        for (size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+            const float v = b->samples_uv[i][ch];
+            if (!isfinite(v) || v < INT16_MIN || v > INT16_MAX || truncf(v) != v) return false;
+        }
+    }
+    return true;
+}
+
+static void preview_publish(const pb2_preview_block_t *b)
+{
+    s_block_ms = s_now_ms;
+    s_next_index = b->first_sample_index + (uint64_t)b->frame_count * b->decimation_factor;
+    s_window.published_frames += b->frame_count;
+    s_window.state = PB2_PREVIEW_LIVE;
+    s_window.rate_hz = s_configured_preview_rate_hz;
+    const uint32_t n = s_window.samples;
+    for (size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
+        pb2_preview_channel_t *c = &s_window.channels[ch];
+        c->input = b->channel_map[ch];
+        c->min_uv = c->max_uv = s_values[0][ch];
+        /* Centre first so a large constant offset does not mask small signals. */
+        float sum = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            const float v = s_values[i][ch];
+            if (v < c->min_uv) c->min_uv = v;
+            if (v > c->max_uv) c->max_uv = v;
+            sum += v - s_values[0][ch];
+        }
+        const float mean = sum / n;
+        float squares = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            const float delta = (s_values[i][ch] - s_values[0][ch]) - mean;
+            squares += delta * delta;
+        }
+        c->rms_uv = sqrtf(squares / n);
+    }
+    portENTER_CRITICAL(&s_preview_mux);
+    s_preview_status = s_window;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
+#endif
+
 /* Keep the preview decode frame out of the control-response stack. */
 static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *hdr, const uint8_t *payload) {
-    pb2_preview_block_t blk;
-    if (payload != NULL &&
-        pb2_decode_preview_block(payload, hdr->payload_len, &blk) == PB2_PROTO_OK) {
-        ++s_stats.preview_blocks_rx;
-        s_stats.preview_frames_rx += blk.frame_count;
 #if CONFIG_PB2_REMOTE_STORAGE
-        if (blk.block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ++s_preview_gap_blocks;
+    pb2_preview_block_t *const block = &s_usb_preview;
+#else
+    pb2_preview_block_t local;
+    pb2_preview_block_t *const block = &local;
 #endif
-        const uint32_t dec = (blk.decimation_factor > 0U) ? blk.decimation_factor : 1U;
-        const uint32_t eff_rate_hz = (blk.source_sample_rate_hz >= dec && (blk.source_sample_rate_hz / dec) > 0U)
-            ? (blk.source_sample_rate_hz / dec)
+    if (payload != NULL &&
+        pb2_decode_preview_block(payload, hdr->payload_len, block) == PB2_PROTO_OK) {
+        ++s_stats.preview_blocks_rx;
+        s_stats.preview_frames_rx += block->frame_count;
+#if CONFIG_PB2_REMOTE_STORAGE
+        if (block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ++s_preview_gap_blocks;
+#endif
+        const uint32_t dec = (block->decimation_factor > 0U) ? block->decimation_factor : 1U;
+        const uint32_t eff_rate_hz = (block->source_sample_rate_hz >= dec && (block->source_sample_rate_hz / dec) > 0U)
+            ? (block->source_sample_rate_hz / dec)
             : 100U;
+#if CONFIG_PB2_REMOTE_STORAGE
+        if (!valid_preview(block, eff_rate_hz)) {
+            ++s_stats.buffer_rx_errors;
+            preview_reset_with_map(PB2_PREVIEW_WAITING, !valid_map(block->channel_map));
+            return;
+        }
+        if (s_window.samples && s_next_index != block->first_sample_index &&
+            !(block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE)) ++s_preview_gap_blocks;
+        if ((block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ||
+            s_configured_preview_rate_hz != eff_rate_hz || s_next_index != block->first_sample_index ||
+            memcmp(s_stats.last_preview_channel_map, block->channel_map, PB2_PROTO_CHANNEL_COUNT)) {
+            preview_reset(PB2_PREVIEW_WAITING);
+        }
+#endif
         s_stats.last_preview_rate_hz = eff_rate_hz;
         for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-            s_stats.last_preview_channel_map[ch] = blk.channel_map[ch];
+            s_stats.last_preview_channel_map[ch] = block->channel_map[ch];
         }
 
         if (s_adc_owner == PB2_ADC_OWNER_BEAGLE) {
@@ -547,29 +665,44 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
             if (s_configured_preview_rate_hz != eff_rate_hz) {
                 if (seismic_buffer_configure(SEISMIC_SOURCE_AD7606, eff_rate_hz) == ESP_OK) {
                     s_configured_preview_rate_hz = eff_rate_hz;
+                } else {
+                    ++s_stats.buffer_rx_errors;
+                    return;
                 }
             }
             const uint64_t dt_us = (eff_rate_hz > 0U) ? (1000000ULL / eff_rate_hz) : 10000ULL;
-            for (uint16_t f = 0U; f < blk.frame_count; ++f) {
-                const uint64_t idx = blk.first_sample_index + (uint64_t)f * dec;
-                const int64_t ts_us = (int64_t)(blk.first_timestamp_us + (uint64_t)f * dt_us);
+            for (uint16_t f = 0U; f < block->frame_count; ++f) {
+                const uint64_t idx = block->first_sample_index + (uint64_t)f * dec;
+                const int64_t ts_us = (int64_t)(block->first_timestamp_us + (uint64_t)f * dt_us);
                 float ch_uv[PB2_PROTO_CHANNEL_COUNT];
                 bool conv_ok = true;
                 for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
-                    if (blk.sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
-                        const int16_t raw = (int16_t)lrintf(blk.samples_uv[f][ch]);
+                    if (block->sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
+                        const int16_t raw = (int16_t)lrintf(block->samples_uv[f][ch]);
                         if (!convert_raw_adc_to_uv(raw, s_adc_os_ratio, s_adc_full_scale_mv, &ch_uv[ch])) {
                             conv_ok = false;
                             break;
                         }
                     } else {
-                        ch_uv[ch] = blk.samples_uv[f][ch];
+                        ch_uv[ch] = block->samples_uv[f][ch];
                     }
                 }
                 if (!conv_ok || seismic_buffer_push_indexed(ts_us, idx, ch_uv) != ESP_OK) {
                     ++s_stats.buffer_rx_errors;
+#if CONFIG_PB2_REMOTE_STORAGE
+                    preview_reset(PB2_PREVIEW_WAITING);
+#endif
+                    return;
                 }
+#if CONFIG_PB2_REMOTE_STORAGE
+                memcpy(s_values[s_write_pos], ch_uv, sizeof(ch_uv));
+                s_write_pos = (s_write_pos + 1U) % eff_rate_hz;
+                if (s_window.samples < eff_rate_hz) ++s_window.samples;
+#endif
             }
+#if CONFIG_PB2_REMOTE_STORAGE
+            preview_publish(block);
+#endif
         }
     }
 }
@@ -621,6 +754,8 @@ static void on_link_open(const pb2_frame_header_t *hdr)
     s_link_open.generation = atomic_load(&s_rpc_generation);
     s_link_open.session_epoch = s_session_epoch;
     s_link_open.state = LINK_OPEN_SEND_HELLO;
+    s_preview_link_ready = false;
+    preview_reset(PB2_PREVIEW_WAITING);
     if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
         (void)retire_shutdown_request();
         s_stats.peer_connected = false;
@@ -636,6 +771,12 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE
+    if (hdr->msg_type == PB2_MSG_PREVIEW_BLOCK && (!s_preview_link_ready || !s_usb_connected || !s_stats.peer_connected ||
+        !hdr->boot_epoch || hdr->boot_epoch != s_stats.peer_boot_epoch ||
+        !hdr->session_epoch || hdr->session_epoch != s_session_epoch)) {
+        ++s_stats.stale_session_drops;
+        return;
+    }
     if (hdr->msg_type == PB2_MSG_STORAGE_STATUS) {
         if (payload && hdr->flags == PB2_STORAGE_DIAGNOSTICS_V1 &&
             hdr->payload_len == sizeof(PB2_STORAGE_LINK_OPEN) - 1U &&
@@ -690,6 +831,8 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     if (hdr->boot_epoch != 0U) {
         if (s_stats.peer_boot_epoch != 0U && hdr->boot_epoch != s_stats.peer_boot_epoch) {
 #if CONFIG_PB2_REMOTE_STORAGE
+            preview_reset(PB2_PREVIEW_OFFLINE);
+            s_stats.peer_connected = false;
             if (hdr->boot_epoch != s_shutdown_peer_epoch) (void)retire_shutdown_request();
             s_file_replay_epoch = 0U;
             s_file_receipt_epoch = 0U;
@@ -738,6 +881,13 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                 if (pb2_decode_capabilities(payload, hdr->payload_len, &capabilities) == PB2_PROTO_OK &&
                     (hdr->boot_epoch != s_link_open.capabilities_boot_epoch ||
                      sequence_is_newer(hdr->sequence, s_link_open.capabilities_sequence))) {
+                    /* CAPABILITIES is PB2's response to HELLO. A same-boot
+                     * reconnect also needs a new response before live data. */
+                    if (s_link_open.state != LINK_OPEN_SEND_HELLO &&
+                        (hdr->boot_epoch != s_link_open.boot_epoch ||
+                         sequence_is_newer(hdr->sequence, s_link_open.sequence))) {
+                        s_preview_link_ready = true;
+                    }
                     s_link_open.capabilities_boot_epoch = hdr->boot_epoch;
                     s_link_open.capabilities_sequence = hdr->sequence;
                 }
@@ -748,6 +898,9 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
         case PB2_MSG_PONG:
             if (!s_stats.peer_connected) {
                 s_stats.peer_connected = true;
+#if CONFIG_PB2_REMOTE_STORAGE
+                preview_reset(PB2_PREVIEW_WAITING);
+#endif
 #if CONFIG_PB2_REMOTE_STORAGE
                 if ((s_link_open.state != LINK_OPEN_WAIT_ACK && s_link_open.state != LINK_OPEN_ACKNOWLEDGED) ||
                     s_link_open.boot_epoch != hdr->boot_epoch)
@@ -766,6 +919,8 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                     s_link_open.generation == atomic_load(&s_rpc_generation) &&
                     ack.acked_msg_type == PB2_MSG_HELLO && ack.acked_sequence == s_link_open.hello_sequence &&
                     ack.status_code == 0U) {
+                    /* CAPABILITIES may have been lost on an otherwise valid link. */
+                    s_preview_link_ready = true;
                     s_link_open.state = LINK_OPEN_ACKNOWLEDGED;
                 }
 #endif
@@ -955,6 +1110,7 @@ esp_err_t pb2_uart_bridge_init(void) {
     s_next_diagnostic_ms = 0U;
     s_prior_crc_errors = 0U;
     s_preview_gap_blocks = 0U;
+    preview_reset(PB2_PREVIEW_OFFLINE);
     atomic_store(&s_rpc_timeouts, 0U);
     portENTER_CRITICAL(&s_diagnostic_mux);
     s_diagnostic_len = 0U;
@@ -979,6 +1135,7 @@ void pb2_uart_bridge_deinit(void) {
 #endif
     s_initialized = false;
 #if CONFIG_PB2_REMOTE_STORAGE
+    preview_reset(PB2_PREVIEW_OFFLINE);
     rpc_cleanup();
 #endif
     s_has_latest_loc = false;
@@ -1031,6 +1188,9 @@ static void set_session_epoch(uint32_t session_epoch)
 #if CONFIG_PB2_REMOTE_STORAGE
     portEXIT_CRITICAL(&s_shutdown_mux);
 #endif
+#if CONFIG_PB2_REMOTE_STORAGE
+    preview_reset(s_stats.peer_connected ? PB2_PREVIEW_WAITING : PB2_PREVIEW_OFFLINE);
+#endif
     s_stats.session_epoch = session_epoch;
 }
 
@@ -1053,6 +1213,7 @@ void pb2_uart_bridge_set_epochs(uint32_t boot_epoch, uint32_t session_epoch) {
 
 void pb2_uart_bridge_on_disconnect(void) {
 #if CONFIG_PB2_REMOTE_STORAGE
+    preview_reset(PB2_PREVIEW_OFFLINE);
     s_link_open.state = LINK_OPEN_IDLE;
 #endif
     s_stats.peer_connected = false;
@@ -1074,11 +1235,32 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE
+    if (!s_stats.peer_connected && s_window.state != PB2_PREVIEW_OFFLINE) {
+        preview_reset(PB2_PREVIEW_OFFLINE);
+    } else if (s_window.samples) {
+        const uint64_t age = now_ms - s_block_ms;
+        const uint32_t limit = (3000U * PB2_PROTO_PREVIEW_MAX_FRAMES + s_window.rate_hz - 1U) / s_window.rate_hz;
+        portENTER_CRITICAL(&s_preview_mux);
+        s_preview_status.age_ms = age > UINT32_MAX ? UINT32_MAX : (uint32_t)age;
+        if (age > (limit > 1000U ? limit : 1000U)) {
+            s_preview_status.state = PB2_PREVIEW_STALE;
+            s_preview_status.samples = 0;
+            s_configured_preview_rate_hz = 0U;
+        }
+        portEXIT_CRITICAL(&s_preview_mux);
+    }
     if (s_initialized && now_ms >= s_next_diagnostic_ms) {
         s_next_diagnostic_ms = now_ms + 5000U;
+        /* The task can fall outside the CPU ranking. Sample the USB task
+         * here, before handing the diagnostic to a different logging task. */
+#if INCLUDE_uxTaskGetStackHighWaterMark
+        const uint32_t stack_free = uxTaskGetStackHighWaterMark(NULL);
+#else
+        const uint32_t stack_free = 0U;
+#endif
         portENTER_CRITICAL(&s_diagnostic_mux);
         s_link_diagnostic = (pb2_link_diagnostic_t){
-            .bridge = s_stats, .usb_connected = s_usb_connected,
+            .bridge = s_stats, .usb_connected = s_usb_connected, .stack_free = stack_free,
             .crc_errors = s_prior_crc_errors + s_rx_dec.crc_errors,
             .preview_gap_blocks = s_preview_gap_blocks, .rpc_timeouts = atomic_load(&s_rpc_timeouts), .pending = true,
         };
@@ -1125,10 +1307,11 @@ void pb2_uart_bridge_log_diagnostics(void) {
     if (link.pending) {
         ESP_LOGI(TAG, "PB2_LINK usb=%d peer=%d esp_crc=%" PRIu64 " esp_tx_drop=%" PRIu64
                  " heartbeat_timeout=%" PRIu64 " rpc_timeout=%" PRIu32 " geom_timeout=%" PRIu64
-                 " preview_rx=%" PRIu64 " preview_gap_blocks=%" PRIu64 " preview_buffer_errors=%" PRIu64,
+                 " preview_rx=%" PRIu64 " preview_gap_blocks=%" PRIu64 " preview_buffer_errors=%" PRIu64
+                 " pb2_usb_stack_free=%" PRIu32,
                  link.usb_connected, link.bridge.peer_connected, link.crc_errors, link.bridge.tx_drops,
                  link.bridge.heartbeat_timeouts, link.rpc_timeouts, link.bridge.geometry_ack_timeouts,
-                 link.bridge.preview_frames_rx, link.preview_gap_blocks, link.bridge.buffer_rx_errors);
+                 link.bridge.preview_frames_rx, link.preview_gap_blocks, link.bridge.buffer_rx_errors, link.stack_free);
     }
 }
 #endif
@@ -1545,7 +1728,11 @@ esp_err_t pb2_uart_bridge_poll_once(void) {
             break;
         }
         drained += (size_t)received;
+#if CONFIG_PB2_REMOTE_STORAGE
+        pb2_stream_decoder_feed_with_storage(&s_rx_dec, rx_buf, (size_t)received, on_rx_frame, NULL, s_usb_raw);
+#else
         pb2_stream_decoder_feed(&s_rx_dec, rx_buf, (size_t)received, on_rx_frame, NULL);
+#endif
     }
 #else
     const int rx_n = uart_read_bytes(PB2_ESP_UART_PORT, rx_buf, sizeof(rx_buf), 0);

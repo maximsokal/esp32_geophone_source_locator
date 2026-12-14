@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSavedSeismicSnapshot, normalizeSeismicSnapshot } from '../../src/domain/device';
+import { normalizeSeismicSnapshot } from '../../src/api/liveSeismic';
+import { normalizeSavedSeismicSnapshot } from '../../src/domain/device';
 import { envelopePolylinePoints } from '../../src/features/seismic/savedWaveform';
 
 function channels(value: number) {
