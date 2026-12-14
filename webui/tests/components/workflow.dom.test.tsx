@@ -67,17 +67,23 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   it('distinguishes a superseded IMU receipt, a rejected identity and a bus fault after ACK', async () => {
     const props = panelProps('CALIB_RESULT', []);
     const calibration = props.status!.workflow!.calibration;
-    calibration.reasons = ['G1:imu_unconfirmed'];
+    calibration.reasons = ['G2:imu_unconfirmed'];
     calibration.per_node = ['calibrated_no_ack', 'unconfirmed', 'calibrated'].map((state, i) => ({
       node: `G${i + 1}`,
-      height: { state: 'valid', relative_z_mm: 0 },
+      height: { state: 'valid', relative_z_mm: 0, pressure_pa: i === 0 ? 100123 : null },
       imu: { state, confirmed: i === 2, close_error: i === 2 ? -1 : 0, gyro_bias_mdps: [], gravity_ref_mg: [] },
       cs_pairs_ok: false,
     }));
     const view = renderUi(<WorkflowPanel {...props} />, locale);
     await waitFor(() => expect(view.container.textContent).toContain(t('workflow.state.no_ack')));
-    expect(view.container.textContent).toContain(t('workflow.state.unconfirmed'));
+    expect(view.container.textContent).toContain(translate(locale, 'workflow.calibration.reason.imu_unconfirmed', { node: 'G2' }));
     expect(view.container.textContent).toContain(t('workflow.state.bus_error'));
+    expect(view.container.textContent).toContain(t('sensors.pressure'));
+    expect(view.container.textContent?.replace(/[,\s]/g, '')).toContain('100123');
+    expect(view.container.textContent).not.toMatch(/mdps|NaN/);
+    for (const key of ['gyro_bias', 'gravity', 'cs_pairs_ok', 'cs_pairs', 'imu'] as const) {
+      expect(view.container.textContent).not.toContain(t(`workflow.calibration.${key}`));
+    }
   });
 
   it('draws the cached registered Search Volume on recording start and cold mount', async () => {

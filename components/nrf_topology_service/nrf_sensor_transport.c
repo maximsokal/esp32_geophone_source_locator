@@ -713,10 +713,15 @@ esp_err_t nrf_sensor_transport_request_imu_calibration(
         goto done;
     }
     if (sensor.request_id == capture->request_id && capture->writes != 0U) {
+        /* The nRF publishes the completed capture alongside an independent
+         * refresh. An empty refresh after our PENDING is not a failed capture.
+         * This acknowledges only the command, never a live sensor sample. */
+        const bool empty_refresh = capture->accepted &&
+            sensor.result == NRF_UPSTREAM_SENSOR_RESULT_NO_DATA && sensor.valid_mask == 0U;
         if (sensor.imu_cal_generation != generation ||
             sensor.imu_cal_state != NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED ||
             (sensor.result != NRF_UPSTREAM_SENSOR_RESULT_OK &&
-             sensor.result != NRF_UPSTREAM_SENSOR_RESULT_PARTIAL)) {
+             sensor.result != NRF_UPSTREAM_SENSOR_RESULT_PARTIAL && !empty_refresh)) {
             err = capture_failed(capture, ESP_ERR_INVALID_RESPONSE);
         } else {
             capture->confirmed = true;

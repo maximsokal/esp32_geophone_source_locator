@@ -255,6 +255,24 @@ describe('MAX-189 WebUI/report semantic fixture matrix', () => {
     }
   });
 
+  it.each(['en', 'uk'] as const)('counts fresh links independently of assigned slots in %s', (locale) => {
+    const status = deviceStatus('DEGRADED')!;
+    status.system.ready_pods = 3;
+    status.pods = ['READY', 'CONNECTED', 'STALE', 'NOT_CONNECTED'].map((node_link_status, i) =>
+      ({ id: i + 1, state: 'READY', node_link_status })) as DeviceStatus['pods'];
+    const dashboard = () => renderInLocale(createElement(DeviceDashboard, {
+      status, objects: null, error: null, onOpenObjects: () => undefined, onOpenSensors: () => undefined,
+      onOpenActiveObject: () => undefined, onRefresh: () => undefined,
+    }), locale);
+    expect(dashboard()).not.toContain('3/4');
+    status.topology = { valid: true, age_ms: 10, stale: false };
+    expect(dashboard()).toContain(translate(locale, 'dashboard.ready_count', { count: '2' }));
+    expect(dashboard()).not.toContain('3/4');
+    status.topology.stale = true;
+    expect(dashboard()).toContain(translate(locale, 'dashboard.waiting_status'));
+    expect(dashboard()).not.toContain('2/4');
+  });
+
   it.each(['en', 'uk'] as const)('does not render an unknown battery percentage as zero in %s', (locale) => {
     const invalid = deviceStatus('READY', { battery_percent_valid: false, battery_percent_estimate: 0 });
     const missing = deviceStatus('READY', { battery_percent_valid: false, battery_percent_estimate: null });

@@ -614,6 +614,7 @@ function checkWorkflow(workflow: StatusObject): void {
       requiredString(node, 'node', path);
       const height = requiredObject(node, 'height', path);
       requiredString(height, 'state', `${path}.height`);
+      if ('pressure_pa' in height) requiredNumberOrNull(height, 'pressure_pa', `${path}.height`);
       requiredNumberOrNull(height, 'relative_z_mm', `${path}.height`);
       const imu = requiredObject(node, 'imu', path);
       requiredString(imu, 'state', `${path}.imu`);

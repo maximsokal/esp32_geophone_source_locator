@@ -9,6 +9,8 @@
 #define NRF_TOPOLOGY_REMOTE_COUNT 8U
 #define NRF_TOPOLOGY_MAIN_NODE_ID 0U
 #define NRF_CS_MAX_PAIRS 10U
+#define NRF_UPSTREAM_SENSOR_RESULT_OK 0U
+#define NRF_UPSTREAM_SENSOR_RESULT_PARTIAL 2U
 #define NRF_UPSTREAM_SENSOR_VALID_ENV 0x02U
 #define NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED 2U
 #define NRF_UPSTREAM_ORIENTATION_STATE_MOVING 1U
@@ -45,6 +47,7 @@ typedef struct {
     int32_t imu_close_error;
     struct { uint8_t node_id; } identity;
     struct {
+        uint8_t result;
         uint32_t valid_mask;
         uint32_t pressure_pa;
         int32_t altitude_mm;

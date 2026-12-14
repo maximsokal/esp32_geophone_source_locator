@@ -388,6 +388,12 @@ static bool web_status_json_add_workflow_calibration(
             cJSON_Delete(node);
             return false;
         }
+        if ((source->pressure_pa != 0U
+                ? cJSON_AddNumberToObject(height, "pressure_pa", source->pressure_pa)
+                : cJSON_AddNullToObject(height, "pressure_pa")) == NULL) {
+            cJSON_Delete(node);
+            return false;
+        }
         if (source->relative_z_mm_valid) {
             if (cJSON_AddNumberToObject(height, "relative_z_mm", source->relative_z_mm) == NULL) {
                 cJSON_Delete(node);

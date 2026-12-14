@@ -2360,6 +2360,8 @@ static void test_one_and_two_connected_remotes_complete_initialization(void)
 
         s_device.main.height_reference.state = DEVICE_MAIN_HEIGHT_REFERENCE_VALID;
         s_device.main.height_reference.generation = s_height_generation;
+        s_device.main.bmp280_valid = true;
+        s_device.main.pressure_pa = 100012U;
         /* No CS cycle exists at all; calibration must finish on height and IMU alone. */
         s_cs_cycle_valid = false;
         for (size_t i = 0U; i < remotes; ++i) {
@@ -2371,6 +2373,8 @@ static void test_one_and_two_connected_remotes_complete_initialization(void)
             cache->identity.node_id = (uint8_t)(channel + 1U);
             cache->sensor.reference_generation = s_height_generation;
             cache->sensor.reference_state = NRF_UPSTREAM_REFERENCE_VALID;
+            cache->sensor.pressure_pa = 100013U;
+            cache->sensor.valid_mask = channel == 3U ? NRF_UPSTREAM_SENSOR_VALID_ENV : 0U;
             cache->imu_command_generation = s_height_generation;
             cache->imu_command_confirmed = true;
             cache->sensor.imu_cal_generation = s_height_generation;
@@ -2382,6 +2386,11 @@ static void test_one_and_two_connected_remotes_complete_initialization(void)
         assert(snapshot.step == WORKFLOW_STEP_CALIB_RESULT);
         assert(snapshot.calibration.result_valid && snapshot.calibration.result_ok);
         assert(snapshot.calibration.pairs_done == 0U && snapshot.calibration.reasons_count == 0U);
+        assert(snapshot.calibration.per_node[0].pressure_pa == 100012U);
+        for (size_t i = 1; i <= remotes; ++i) {
+            const workflow_calibration_node_t *node = &snapshot.calibration.per_node[i];
+            assert(node->pressure_pa == (strcmp(node->node, "G4") == 0 ? 100013U : 0U));
+        }
         assert(s_cs_request_calls == 0U);
         workflow_service_shutdown();
     }

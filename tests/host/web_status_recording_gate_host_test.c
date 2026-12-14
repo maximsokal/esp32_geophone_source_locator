@@ -486,6 +486,7 @@ static void test_workflow_calibration_json_serializes_values_and_nulls(void)
     const cJSON *height = item(node, "height");
     assert_string(height, "state", "pending");
     assert(cJSON_IsNull(item(height, "relative_z_mm")));
+    assert(cJSON_IsNull(item(height, "pressure_pa")));
     const cJSON *imu = item(node, "imu");
     assert_string(imu, "state", "not_applicable");
     const cJSON *gyro = item(imu, "gyro_bias_mdps");
@@ -525,6 +526,7 @@ static void test_workflow_calibration_json_serializes_values_and_nulls(void)
     (void)snprintf(source->height_state, sizeof(source->height_state), "%s", "valid");
     source->relative_z_mm_valid = true;
     source->relative_z_mm = -23;
+    source->pressure_pa = 100124U;
     (void)snprintf(source->imu_state, sizeof(source->imu_state), "%s", "calibrated");
     source->imu_values_valid = true;
     source->gyro_bias_mdps[0] = -11;
@@ -575,6 +577,7 @@ static void test_workflow_calibration_json_serializes_values_and_nulls(void)
     node = cJSON_GetArrayItem(item(calibration, "per_node"), 0);
     assert_bool(node, "cs_pairs_ok", true);
     assert(item(item(node, "height"), "relative_z_mm")->valuedouble == -23.0);
+    assert_number(item(node, "height"), "pressure_pa", 100124.0);
     assert(cJSON_GetArrayItem(item(item(node, "imu"), "gyro_bias_mdps"), 0)->valuedouble == -11.0);
     assert(cJSON_GetArrayItem(item(item(node, "imu"), "gravity_ref_mg"), 2)->valuedouble == 997.0);
     placement = item(item(root, "workflow"), "placement");

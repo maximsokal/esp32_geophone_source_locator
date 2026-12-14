@@ -214,6 +214,7 @@ typedef struct {
     char height_state[24];
     bool relative_z_mm_valid;
     int32_t relative_z_mm;
+    uint32_t pressure_pa; /* Zero when no valid sample accompanied this reference. */
     char imu_state[24];
     bool imu_command_confirmed;
     int32_t imu_close_error;

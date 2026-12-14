@@ -154,7 +154,7 @@ export type WorkflowSensorSufficiency = 'INSUFFICIENT' | 'PLANAR_2D' | 'CAPABLE_
 
 export interface WorkflowCalibrationNode {
   node: string;
-  height: { state: string; relative_z_mm: number | null };
+  height: { state: string; relative_z_mm: number | null; pressure_pa?: number | null };
   imu: {
     state: string;
     confirmed?: boolean;

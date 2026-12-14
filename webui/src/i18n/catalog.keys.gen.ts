@@ -1794,6 +1794,7 @@ export const i18nKeys = [
   "workflow.calibration.reason.imu_rejected_gravity",
   "workflow.calibration.reason.imu_rejected_moving",
   "workflow.calibration.reason.imu_sensor_invalid",
+  "workflow.calibration.reason.imu_unconfirmed",
   "workflow.calibration.reason.insufficient_nodes",
   "workflow.calibration.reason.timeout",
   "workflow.calibration.reasons",

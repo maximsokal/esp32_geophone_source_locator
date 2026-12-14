@@ -1,5 +1,5 @@
 import type { DeviceStatus, ObjectStoreState } from '../../domain/device';
-import { activeObject, connectedPodCount, formatCoordinate } from '../../domain/device';
+import { activeObject, connectedRelockPods, formatCoordinate } from '../../domain/device';
 import { useT, useLocale } from '../../i18n';
 import { formatDistance, formatNumber } from '../../i18n/format';
 import HardwareInventoryPanel from './HardwareInventoryPanel';
@@ -26,7 +26,8 @@ export default function DeviceDashboard({
   const t = useT();
   const { locale } = useLocale();
   const active = activeObject(objects);
-  const connected = connectedPodCount(status);
+  const connected = status?.topology?.valid && status.pods.every(pod => pod.node_link_status !== undefined)
+    ? connectedRelockPods(status)?.length : undefined;
   const systemState = status?.system.state ?? t('device.connecting');
   const acquisition = status?.acquisition;
   const batteryPercent = status?.power?.battery_percent_valid &&
@@ -47,8 +48,6 @@ export default function DeviceDashboard({
           {t('dashboard.hardware_alert', {
             state: status.system.state,
             acquisition: t(acquisition?.hardware_ready ? 'dashboard.acquisition_verified' : 'dashboard.acquisition_unverified'),
-            ready: formatNumber(locale, status.system.ready_pods),
-            required: formatNumber(locale, status.system.required_pods),
           })}{acquisition?.last_error_name && acquisition.last_error_name !== 'ESP_OK'
             ? `; ${t('dashboard.adc_error', { code: acquisition.last_error_name })}`
             : ''}.
@@ -70,8 +69,9 @@ export default function DeviceDashboard({
         <small>{t('dashboard.mode', { mode: status?.system.mode ?? '—' })}</small>
       </article>
       <article className="console-card metric-card">
-        <span>{t('dashboard.sensor_pods_metric')}</span><strong>{formatNumber(locale, connected)}/4</strong>
-        <small>{status ? t('dashboard.ready_count', { count: formatNumber(locale, status.system.ready_pods) }) : t('dashboard.waiting_status')}</small>
+        <span>{t('dashboard.sensor_pods_metric')}</span>
+        {connected === undefined ? <small>{t('dashboard.waiting_status')}</small>
+          : <strong>{t('dashboard.ready_count', { count: formatNumber(locale, connected) })}</strong>}
       </article>
       <article className="console-card metric-card">
         <span>{t('dashboard.acquisition')}</span>

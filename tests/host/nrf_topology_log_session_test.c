@@ -358,10 +358,15 @@ static void log_test_ina_monitor(TickType_t ticks)
 
 static void log_test_record(const char *line)
 {
-    if (strstr(line, "IMU calibration confirmed") != NULL) ++s_capture_confirmed;
-    if (strstr(line, "IMU calibration confirmed channel=0") != NULL) s_waiting_confirmation = false;
+    if (strstr(line, "IMU_CAPTURE channel=") != NULL) {
+        if (strstr(line, " outcome=confirmed error=0 ") != NULL) {
+            ++s_capture_confirmed;
+            if (strstr(line, "IMU_CAPTURE channel=0 ") != NULL) s_waiting_confirmation = false;
+        } else if (strstr(line, " outcome=rejected ") != NULL) {
+            ++s_capture_failed;
+        }
+    }
     if (strstr(line, "IMU calibration readback pending channel=0") != NULL) ++s_readback_warnings;
-    if (strstr(line, "IMU calibration CAPTURE failed") != NULL) ++s_capture_failed;
     if (strstr(line, "I2C_TIMEOUT_DIAG src=nrf_log") != NULL) ++s_nrf_log_busy_diag_lines;
     if (strstr(line, "TCA_FAULT_SKIPPED reason=mutex_busy") != NULL) ++s_tca_fault_skipped_lines;
     if (strstr(line, "NRF_LOG_RX node=") != NULL || strstr(line, "NRF_FIRMWARE node=") != NULL) {

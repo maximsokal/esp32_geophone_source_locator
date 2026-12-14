@@ -729,6 +729,7 @@ static void workflow_service_calibration_update_main_height(void)
     workflow_calibration_node_t *node = &s_calibration.status.per_node[0];
     if (device->main.height_reference.generation != s_calibration.status.generation) return;
 
+    node->pressure_pa = device->main.bmp280_valid ? device->main.pressure_pa : 0U;
     switch (device->main.height_reference.state) {
         case DEVICE_MAIN_HEIGHT_REFERENCE_VALID:
             workflow_service_copy_string(node->height_state, sizeof(node->height_state), "valid");
@@ -766,6 +767,10 @@ static void workflow_service_calibration_update_remote(
     }
 
     if (cache->sensor.reference_generation == s_calibration.status.generation) {
+        node->pressure_pa = (cache->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
+            (cache->sensor.result == NRF_UPSTREAM_SENSOR_RESULT_OK ||
+             cache->sensor.result == NRF_UPSTREAM_SENSOR_RESULT_PARTIAL)
+            ? cache->sensor.pressure_pa : 0U;
         switch (cache->sensor.reference_state) {
             case NRF_UPSTREAM_REFERENCE_VALID:
                 workflow_service_copy_string(

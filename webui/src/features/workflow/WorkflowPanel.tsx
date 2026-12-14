@@ -86,7 +86,7 @@ const NODE_CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
   height_rejected_moving: 'workflow.calibration.reason.height_rejected_moving',
   height_sensor_invalid: 'workflow.calibration.reason.height_sensor_invalid',
   imu_rejected_moving: 'workflow.calibration.reason.imu_rejected_moving',
-  imu_unconfirmed: 'workflow.state.unconfirmed',
+  imu_unconfirmed: 'workflow.calibration.reason.imu_unconfirmed',
   imu_rejected_gravity: 'workflow.calibration.reason.imu_rejected_gravity',
   imu_sensor_invalid: 'workflow.calibration.reason.imu_sensor_invalid',
 };
