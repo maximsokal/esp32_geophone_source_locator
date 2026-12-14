@@ -339,7 +339,33 @@
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Explicit hardware write: build and flash the canonical NCS v3.4.0 nRF54L15 production image."
+            "detail": "Explicit hardware write: reuse a verified build or rebuild, then flash the canonical NCS v3.4.0 nRF54L15 production image."
+        },
+        {
+            "label": "nRF54L15: Rebuild + Flash firmware",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/nRF54L15/ncs.ps1",
+                "-Action",
+                "flash",
+                "-ForceRebuild"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "detail": "Explicit hardware write: pristine rebuild and flash the canonical NCS v3.4.0 nRF54L15 production image."
         },
         {
             "label": "nRF54L15: Monitor logs",

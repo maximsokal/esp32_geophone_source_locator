@@ -315,8 +315,29 @@ From an ordinary PowerShell at the repository root:
 .\nRF54L15\ncs.ps1 build
 .\nRF54L15\ncs.ps1 clean
 .\nRF54L15\ncs.ps1 flash
+.\nRF54L15\ncs.ps1 flash -ForceRebuild
 .\nRF54L15\ncs.ps1 monitor -Port COM7
 ```
+
+For a batch of boards, run `nRF54L15: Flash firmware` once per board.
+The first cache miss runs a pristine build. A hit skips only compilation.
+Use the rebuild task after editing ignored inputs or replacing SDK files in
+place. The cache identifies the installation and compiler, without hashing the
+entire SDK or ignored source files.
+
+The wrapper keeps one `production-cache.json` in the production directory.
+It requires the same clean Git commit before and after the build, the generated
+commit and clean flag, board, SDK and toolchain identity, build settings,
+checkout and compatible source alias. It verifies SHA-256 for HEX, BIN, ELF,
+resolved Kconfig, build identity header, both CMake caches, sysbuild domains
+and runner metadata. Missing metadata, Git errors, staged, unstaged or untracked
+files prevent a hit. Dirty builds can still be flashed.
+
+`build` and `compare` refresh production from scratch. Each rebuild invalidates
+the old manifest before invoking west and publishes atomically after the probe
+on a matching clean checkout. `clean` removes the cache. A failed flash leaves
+the verified build available for retry. A concurrent wrapper cannot acquire
+the exclusive build lock until the first finishes, including readback.
 
 Before flashing, the wrapper pads every contiguous Intel HEX data segment to a
 16-byte boundary because OpenOCD can leave the last partial RRAM write-buffer
@@ -356,7 +377,8 @@ VS Code canonical tasks are:
 
 - `Build: nRF54L15 production (NCS)`;
 - `Tests: nRF54L15`;
-- `nRF54L15: Flash firmware`;
+- `nRF54L15: Flash firmware` reuses a verified production build when possible.
+- `nRF54L15: Rebuild + Flash firmware` forces a pristine build.
 - `nRF54L15: Monitor logs`.
 
 ## PlatformIO compatibility path

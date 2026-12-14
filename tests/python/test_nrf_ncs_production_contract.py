@@ -48,9 +48,11 @@ def test_production_build_uses_permanent_max51_channel_sounding_config():
     build_case = source[source.index('"build" {'):source.index('"flash" {')]
     proof_case = source[source.index('"cs-proof" {'):source.index('"compare" {')]
 
-    assert "Invoke-WestBuild $productionBuild $false" in build_case
+    assert "Invoke-ProductionBuild" in build_case and "-AllowReuse" not in build_case
     assert "$csConf" not in build_case
-    assert "Probe-ProductionBuild" in build_case
+    production = source[source.index("function Invoke-ProductionBuild"):source.index("function Invoke-WestFlash")]
+    assert production.index("Invoke-WestBuild $productionBuild $false") < production.rindex("Probe-ProductionBuild") < production.index("[IO.File]::Move")
+    assert '$childArgs += "-ForceRebuild"' in source
     assert "Invoke-WestBuild $csProofBuild $true" in proof_case
     assert "Probe-CsBuild" in proof_case
 
@@ -94,8 +96,7 @@ def test_canonical_flash_is_explicit_ncs_hardware_action():
     flash_function_start = source.index("function Invoke-WestFlash")
     flash_function_end = source.index("function Invoke-WestNativeTestBuild", flash_function_start)
     flash_function = source[flash_function_start:flash_function_end]
-    assert "Invoke-WestBuild $productionBuild $false" in flash_case
-    assert "Probe-ProductionBuild" in flash_case
+    assert flash_case.index("Invoke-ProductionBuild -AllowReuse") < flash_case.index("Invoke-WestFlash")
     assert "Invoke-WestFlash $productionBuild" in flash_case
     assert "west flash -d $BuildDir" in source
     assert "Get-ZephyrAppArtifactDir $BuildDir" in flash_function

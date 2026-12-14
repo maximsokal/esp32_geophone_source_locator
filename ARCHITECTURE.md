@@ -254,6 +254,7 @@ pinned NCS wrapper:
 .\nRF54L15\ncs.ps1 build
 .\nRF54L15\ncs.ps1 clean
 .\nRF54L15\ncs.ps1 flash
+.\nRF54L15\ncs.ps1 flash -ForceRebuild
 .\nRF54L15\ncs.ps1 monitor -Port COM7
 ```
 
@@ -263,6 +264,10 @@ without `west`, it relaunches itself through
 exposes the source through a temporary no-space `SUBST` drive and stores NCS
 build output under
 `%USERPROFILE%\.ncs-workspaces\esp32_geophone_source_locator`.
+
+Only `flash` may reuse the single verified production directory. Its
+[cache contract](nRF54L15/README.md) preserves the probe, padding, integrity
+checks, RRAM commit, verification and independent readback on every board.
 
 Canonical `ncs.ps1 build` uses `nRF54L15/zephyr/prj.conf` only. The additive
 `nRF54L15/ncs/channel_sounding.conf` remains the historical MAX-45

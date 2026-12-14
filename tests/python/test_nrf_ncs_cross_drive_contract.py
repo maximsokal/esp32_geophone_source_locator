@@ -31,9 +31,11 @@ def test_ncs_wrapper_uses_no_space_alias_and_anchors_workspace_with_zephyr_base(
 
     zephyr_base_pos = script.index('$env:ZEPHYR_BASE = $zephyrBase')
     checkout_pos = script.index('Push-Location $buildProject')
-    production_build_pos = script.index('Invoke-WestBuild $productionBuild $false', checkout_pos)
+    production_build_pos = script.index('Invoke-ProductionBuild', checkout_pos)
     pop_pos = script.index('Pop-Location', production_build_pos)
     cleanup_pos = script.index('Remove-NoSpaceProjectAlias $sourceAliasDrive', pop_pos)
+    assert "git -C $project status" in script
+    assert "APPLICATION_SOURCE_DIR:PATH=" in script
     assert zephyr_base_pos < checkout_pos < production_build_pos < pop_pos < cleanup_pos
 
     assert 'Remove-Item Env:ZEPHYR_BASE -ErrorAction SilentlyContinue' in script

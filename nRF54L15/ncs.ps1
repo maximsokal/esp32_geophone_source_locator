@@ -5,6 +5,8 @@ param(
 
     [string]$Port,
 
+    [switch]$ForceRebuild,
+
     [ValidateRange(1200, 3000000)]
     [int]$Baud = 115200
 )
@@ -65,6 +67,7 @@ function Invoke-InPinnedToolchain {
         "-Action", $Action
     )
 
+    if ($ForceRebuild) { $childArgs += "-ForceRebuild" }
     if ($Port) {
         $childArgs += @("-Port", $Port)
     }
@@ -325,6 +328,146 @@ function Invoke-WestBuild([string]$BuildDir, [bool]$WithChannelSoundingProof) {
     & west @args
     if ($LASTEXITCODE -ne 0) {
         Exit-ToolFailure $LASTEXITCODE "west build failed: $LASTEXITCODE"
+    }
+}
+
+$cachePath = Join-Path $productionBuild "production-cache.json"
+$header = "zephyr/nrf_build_info/nrf_build_info.h"
+$requiredFiles = @(
+    "domains.yaml", "CMakeCache.txt", "zephyr/CMakeCache.txt", $header,
+    "zephyr/zephyr/runners.yaml", "zephyr/zephyr/.config",
+    "zephyr/zephyr/zephyr.hex", "zephyr/zephyr/zephyr.bin", "zephyr/zephyr/zephyr.elf"
+)
+
+function Get-ProductionGitState {
+    # The temporary drive exposes only nRF54L15, not the repository root.
+    try {
+        $status = @(& git -C $project status --porcelain=v2 --branch --no-ahead-behind --untracked-files=all --ignore-submodules=none 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $status[0] -cnotmatch '^# branch\.oid ([0-9a-f]{40})$') {
+            return $null
+        }
+        $sha = $Matches[1]
+        return @{ commit = $sha; clean = -not ($status -cnotmatch '^# ') }
+    } catch {
+        return $null
+    }
+}
+
+function Get-ProductionInputs {
+    $compiler = Get-Command arm-zephyr-eabi-gcc -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $compiler) { return $null }
+    # Hash environment overrides rather than writing arbitrary flag values to disk.
+    $settings = Get-ChildItem Env: | Where-Object {
+        $_.Name -match '^(BOARD.*|CMAKE_.*|WEST_CONFIG_.*|.*CONF_FILE|.*DTC_OVERLAY_FILE|CFLAGS|CXXFLAGS|LDFLAGS|ZEPHYR_(EXTRA_)?MODULES|SHIELD|SNIPPET|FILE_SUFFIX)$'
+    } | Sort-Object Name | Select-Object Name, Value
+    $bytes = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject @($settings) -Compress))
+    $digest = [Security.Cryptography.SHA256]::Create()
+    try { $overrides = [Convert]::ToBase64String($digest.ComputeHash($bytes)) }
+    finally { $digest.Dispose() }
+    $sdkManifest = Join-Path $topDir "nrf\west.yml"
+    $sdkVersion = if ($env:ZEPHYR_SDK_INSTALL_DIR) { Join-Path $env:ZEPHYR_SDK_INSTALL_DIR "sdk_version" }
+    return [ordered]@{
+        checkout = $project
+        application = $app
+        board = $board
+        ncs = $NcsVersion
+        sdk = $topDir
+        sdkVersionHash = (Get-FileHash -LiteralPath (Join-Path $topDir "nrf\VERSION") -Algorithm SHA256).Hash
+        toolchain = $env:ZEPHYR_SDK_INSTALL_DIR
+        variant = $env:ZEPHYR_TOOLCHAIN_VARIANT
+        compiler = $compiler.Source
+        compilerHash = (Get-FileHash -LiteralPath $compiler.Source -Algorithm SHA256).Hash
+        west = (Get-Command west -CommandType Application).Source
+        overrides = $overrides
+        sdkManifest = $(if (Test-Path -LiteralPath $sdkManifest) { (Get-FileHash -LiteralPath $sdkManifest).Hash })
+        sdkRelease = $(if ($sdkVersion -and (Test-Path -LiteralPath $sdkVersion)) { (Get-FileHash -LiteralPath $sdkVersion).Hash })
+    }
+}
+
+function Get-ProductionHashes {
+    $hashes = [ordered]@{}
+    foreach ($name in $requiredFiles) {
+        $path = Join-Path $productionBuild $name
+        $hashes[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash
+        if (-not $hashes[$name]) { throw "Missing production artifact: $path" }
+    }
+    return $hashes
+}
+
+function Test-ProductionIdentity([string]$Commit) {
+    $lines = Get-Content -LiteralPath (Join-Path $productionBuild $header)
+    $source = Get-Content -LiteralPath (Join-Path $productionBuild "zephyr/CMakeCache.txt")
+    return (
+        ($lines -ccontains ('#define NRF_BUILD_GIT_COMMIT "{0}"' -f $Commit)) -and
+        ($lines -ccontains '#define NRF_BUILD_GIT_DIRTY 0') -and
+        ($source -contains ("APPLICATION_SOURCE_DIR:PATH=" + $app.Replace('\', '/')))
+    )
+}
+
+function Get-ProductionMissReason($State, $Inputs) {
+    if ($ForceRebuild) { return "forced rebuild" }
+    if (-not $State) { return "Git state unavailable" }
+    if (-not $State.clean) { return "dirty checkout" }
+    if (-not $Inputs) { return "toolchain unavailable" }
+    if (-not (Test-Path -LiteralPath $cachePath -PathType Leaf)) { return "no manifest" }
+    try {
+        $manifest = Get-Content -LiteralPath $cachePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (($manifest.schema -isnot [int] -and $manifest.schema -isnot [long]) -or $manifest.schema -ne 1 -or $manifest.clean -isnot [bool] -or -not $manifest.clean) {
+            return "invalid manifest"
+        }
+        if ($State.commit -cne $manifest.commit) { return "new commit" }
+        if (($Inputs | ConvertTo-Json -Compress) -cne ($manifest.inputs | ConvertTo-Json -Compress)) {
+            return "build environment or source path changed"
+        }
+        $actual = Get-ProductionHashes
+        foreach ($name in $requiredFiles) {
+            if ($actual[$name] -cne $manifest.hashes.$name) { return "artifact checksum mismatch" }
+        }
+        if (-not (Test-ProductionIdentity $manifest.commit)) { return "build identity mismatch" }
+    } catch {
+        return "invalid manifest or missing artifact"
+    }
+}
+
+function Invoke-ProductionBuild([switch]$AllowReuse) {
+    $before = Get-ProductionGitState
+    $inputs = Get-ProductionInputs
+    if ($AllowReuse) {
+        $reason = Get-ProductionMissReason $before $inputs
+        if (-not $reason) {
+            Probe-ProductionBuild
+            Write-Host "NRF BUILD CACHE: HIT $([char]0x2014) commit and artifacts verified"
+            return
+        }
+        Write-Host "NRF BUILD CACHE: MISS $([char]0x2014) $reason"
+    }
+
+    # Invalidate before west can truncate anything, even if the process is killed.
+    if (Test-Path -LiteralPath $cachePath) { [IO.File]::Delete($cachePath) }
+    Invoke-WestBuild $productionBuild $false
+    Probe-ProductionBuild
+    $after = Get-ProductionGitState
+    if (-not ($before.clean -and $after.clean -and $before.commit -ceq $after.commit -and $inputs)) {
+        Write-Host "NRF BUILD CACHE: not published (dirty, changed or unknown inputs)"
+        return
+    }
+    if (-not (Test-ProductionIdentity $after.commit)) {
+        Write-Warning "NRF BUILD CACHE: not published (build identity mismatch)"
+        return
+    }
+    $manifest = [ordered]@{
+        schema = 1
+        commit = $after.commit
+        clean = $true
+        inputs = $inputs
+        hashes = Get-ProductionHashes
+    }
+    $temp = "$cachePath.tmp"
+    try {
+        $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $temp -Encoding UTF8
+        [IO.File]::Move($temp, $cachePath)
+    } finally {
+        [IO.File]::Delete($temp)
     }
 }
 
@@ -589,12 +732,29 @@ function Invoke-SerialMonitor {
     }
 }
 
+$buildLock = $null
 $previousEncoding = Get-ToolEncoding
 try {
     . Set-ToolUtf8
+    # Only the pinned child takes the lock. clean must work without west.
+    if ($Action -notin @("clean", "monitor")) {
+        if (-not (Get-Command "west" -ErrorAction SilentlyContinue)) {
+            Invoke-InPinnedToolchain
+        }
+    }
+    if ($Action -ne "monitor") {
+        New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+        $lockPath = Join-Path $buildRoot "ncs.lock"
+        try {
+            $buildLock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+        } catch [IO.IOException] {
+            throw "Cannot acquire exclusive NCS build lock at $lockPath. $($_.Exception.Message)"
+        }
+    }
     if ($Action -eq "clean") {
+        if (Test-Path -LiteralPath $cachePath) { [IO.File]::Delete($cachePath) }
         foreach ($path in @($productionBuild, $csProofBuild, $legacyBaseBuild, $legacyCsBuild, $nativeTestBuild, $targetTestBuild, $targetCsTestBuild)) {
-            Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
         }
         Write-Host "nRF54L15 clean: PASS" -ForegroundColor Green
         exit 0
@@ -605,15 +765,8 @@ try {
         exit 0
     }
 
-    # Build/flash/proof commands are safe to call from an ordinary PowerShell.
-    # If west is absent, re-enter this script through Nordic's pinned toolchain.
-    if (-not (Get-Command "west" -ErrorAction SilentlyContinue)) {
-        Invoke-InPinnedToolchain
-    }
-
     $topDir = Get-NcsTopDir
     Assert-NcsBaseline $topDir
-    New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
 
     # Zephyr does not support application/source paths containing spaces reliably.
     # Keep the checkout untouched and expose nRF54L15 through a temporary SUBST
@@ -639,13 +792,12 @@ try {
     try {
         switch ($Action) {
             "build" {
-                Invoke-WestBuild $productionBuild $false
-                Probe-ProductionBuild
+                Invoke-ProductionBuild
                 Write-Host "nRF54L15 production build: PASS" -ForegroundColor Green
             }
             "flash" {
-                Invoke-WestBuild $productionBuild $false
-                Probe-ProductionBuild
+                Invoke-ProductionBuild -AllowReuse
+                Write-Host "NRF FLASH: using verified production image"
                 Invoke-WestFlash $productionBuild
                 Write-Host "nRF54L15 production flash: PASS" -ForegroundColor Green
             }
@@ -655,8 +807,7 @@ try {
                 Write-Host "MAX-45 cs-proof: PASS" -ForegroundColor Green
             }
             "compare" {
-                Invoke-WestBuild $productionBuild $false
-                Probe-ProductionBuild
+                Invoke-ProductionBuild
                 Invoke-WestBuild $csProofBuild $true
                 Probe-CsBuild
                 Show-Size "PRODUCTION" $productionBuild
@@ -695,5 +846,6 @@ try {
         }
     }
 } finally {
+    if ($buildLock) { $buildLock.Dispose() }
     . Restore-ToolEncoding $previousEncoding
 }

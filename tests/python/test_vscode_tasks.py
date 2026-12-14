@@ -66,6 +66,12 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert nrf_flash["args"][nrf_flash["args"].index("-Action") + 1] == "flash"
     assert "pio.ps1" not in json.dumps(nrf_flash["args"]).lower()
 
+    forced = next(task for task in tasks if task["label"] == "nRF54L15: Rebuild + Flash firmware")
+    assert "-ForceRebuild" not in nrf_flash["args"]
+    assert forced["args"] == [*nrf_flash["args"], "-ForceRebuild"]
+    assert forced["command"] == nrf_flash["command"]
+    assert not any(task.get("dependsOn") for task in (forced, nrf_flash))
+
     nrf_monitor = next(task for task in tasks if task["label"] == "nRF54L15: Monitor logs")
     assert nrf_monitor["args"][nrf_monitor["args"].index("-Action") + 1] == "monitor"
     assert "${input:nrfMonitorPort}" in nrf_monitor["args"]
