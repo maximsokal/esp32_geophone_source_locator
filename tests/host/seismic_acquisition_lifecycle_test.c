@@ -732,6 +732,16 @@ int main(void)
     /* PB2 owns the ADC. Local RESET is I2C1 SDA on the split harness. */
     extern bool host_pb2_owns_adc;
     host_pb2_owns_adc = true;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    assert(seismic_acquisition_get_sample_rate() == 500U);
+    assert(seismic_acquisition_set_sample_rate(200000U) == ESP_OK);
+    assert(seismic_acquisition_get_sample_rate() == 200000U);
+    assert(seismic_acquisition_set_sample_rate(200001U) == ESP_ERR_INVALID_ARG);
+    assert(seismic_acquisition_get_sample_rate() == 200000U);
+    assert(seismic_acquisition_set_sample_rate(500U) == ESP_OK);
+#else
+    assert(!seismic_acquisition_sample_rate_supported(200000U));
+#endif
     assert(seismic_acquisition_probe() == ESP_ERR_INVALID_STATE);
     assert(seismic_acquisition_start() == ESP_ERR_INVALID_STATE);
     assert(seismic_acquisition_set_preview(SEISMIC_PREVIEW_TFT, true) == ESP_OK);

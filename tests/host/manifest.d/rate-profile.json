@@ -2,6 +2,13 @@
   "version": 1,
   "tests": [
     {
+      "name": "pb2_rate_profile",
+      "defines": ["CONFIG_PB2_REMOTE_STORAGE=1", "CONFIG_PB2_ADC_OWNER_BEAGLE=1"],
+      "sources": ["components/seismic_acquisition/seismic_rate_profile.c",
+                  "components/seismic_acquisition/tests/pb2_rate_profile_test.c"],
+      "include_dirs": ["components/seismic_acquisition/include"]
+    },
+    {
       "name": "seismic_rate_profile",
       "sources": [
         "components/seismic_acquisition/seismic_rate_profile.c",

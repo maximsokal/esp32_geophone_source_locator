@@ -27,6 +27,50 @@
 
 namespace {
 
+void test_full_rate_recording() {
+    // One logical second, not a wall-clock throughput measurement.
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+    cfg.sample_rate_hz = 200000;
+    cfg.max_frames = 200000;
+    cfg.enable_chunking = false;
+    cfg.enable_dsp = false;
+    cfg.record_base_path = "/tmp/pb2-full-rate-" + std::to_string(getpid());
+    std::vector<pb2::acquisition::SampleFrame> source;
+    source.reserve(cfg.max_frames);
+    cfg.record_preview = [&](const auto& batch) {
+        source.insert(source.end(), batch.begin(), batch.end());
+    };
+    std::atomic<bool> stop{false};
+    const auto report = pb2::runtime::RuntimePipeline(cfg).run(stop);
+    P_CHECK(report.ok && !report.writer_queue_dropped && !report.dropped_frames);
+    P_CHECK(source.size() == 200000 && report.frames_written == source.size());
+    std::ifstream file(cfg.record_base_path, std::ios::binary);
+    auto read_le = [&](unsigned bytes) {
+        std::uint64_t value = 0;
+        for (unsigned i = 0; i < bytes; ++i) {
+            const int byte = file.get();
+            P_CHECK(byte != EOF);
+            value |= std::uint64_t(byte) << (8 * i);
+        }
+        return value;
+    };
+    file.seekg(8);
+    P_CHECK(read_le(2) == 2 && read_le(2) == 4 && read_le(4) == 200000);
+    file.seekg(68);
+    for (std::size_t i = 0; i < source.size();) {
+        P_CHECK(read_le(8) == i && read_le(8) == i * 5);
+        const auto n = read_le(2);
+        P_CHECK(n && n <= 256 && i + n <= source.size() && read_le(2) == 0);
+        for (std::size_t j = 0; j < n; ++j, ++i) {
+            P_CHECK(source[i].source_sample_index == i && source[i].timestamp_us == 5 * i);
+            for (auto code : source[i].channels) P_CHECK(read_le(2) == std::uint16_t(code));
+        }
+    }
+    P_CHECK(file.peek() == EOF);
+    P_CHECK(::unlink(cfg.record_base_path.c_str()) == 0);
+}
+
 void test_mock_pipeline_records_geoseis_and_uart() {
     int master_fd = -1;
     int slave_fd = -1;
@@ -970,6 +1014,7 @@ int main() {
     adc.observe({1, 1, 0, 0});
     adc.observe({1, 1, 0, 0});
     P_CHECK(adc.summary().find("DOUTA=flat DOUTB=0000") != std::string::npos);
+    test_full_rate_recording();
     test_mock_pipeline_records_geoseis_and_uart();
     test_pru_file_dump_pipeline_and_signal_stop();
     test_live_pru_lifecycle_with_empty_ring_wait();

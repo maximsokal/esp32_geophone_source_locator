@@ -311,7 +311,7 @@ std::uint64_t record_frames(const std::vector<std::uint8_t>& record, pb2_record_
     return pb2_storage_get_u64(record.data() + 16);
 }
 
-void check_adc_contract(const PipelineConfig& cfg) {
+void check_adc_contract(const PipelineConfig& cfg, std::uint32_t rate = 0U) {
     make_session(cfg.storage_root, kSessionA);
     Daemon node;
     node.start(cfg);
@@ -331,11 +331,13 @@ void check_adc_contract(const PipelineConfig& cfg) {
         CHECK(!fs::exists(samples_path(cfg.storage_root, kSessionA)));
     }
     auto start = path_request(kSessionA, true);
+    pb2_storage_put_u32(start.data(), rate);
     pb2_storage_put_u32(start.data() + 4, 1U);
     pb2_storage_put_u32(start.data() + 8, 5000U);
     auto active = peer.rpc(PB2_MSG_START_ACQUISITION, start);
     record_frames(active, PB2_RECORD_ACTIVE);
-    record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionA, true)), PB2_RECORD_ACTIVE);
+    CHECK(pb2_storage_get_u32(active.data() + 12) == (rate ? rate : cfg.sample_rate_hz));
+    record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, rate ? start : path_request(kSessionA, true)), PB2_RECORD_ACTIVE);
     CHECK(record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED) > 0U);
 
     std::ifstream raw(samples_path(cfg.storage_root, kSessionA), std::ios::binary);
@@ -343,6 +345,7 @@ void check_adc_contract(const PipelineConfig& cfg) {
     raw.read(reinterpret_cast<char*>(header.data()), header.size());
     CHECK(raw.gcount() == static_cast<std::streamsize>(header.size()));
     float scale = 0.0F;
+    CHECK(pb2_storage_get_u32(header.data() + 12) == (rate ? rate : cfg.sample_rate_hz));
     const auto stored_scale = pb2_storage_get_u32(header.data() + 24);
     std::memcpy(&scale, &stored_scale, sizeof(scale));
     CHECK(scale == static_cast<float>(5000000.0 / 32768.0));
@@ -546,6 +549,7 @@ int main(int argc, char* argv[]) {
         cfg.enable_dsp = false;
         const std::string test = argv[1];
         if (test == "adc-contract") check_adc_contract(cfg);
+        else if (test == "rate-200k") check_adc_contract(cfg, 200000U);
         else if (test == "first-block") check_first_pru_block(cfg, base);
         else if (test == "slow-disk") check_slow_disk_rx(cfg, base);
         else if (test == "link-open") check_link_open(cfg);

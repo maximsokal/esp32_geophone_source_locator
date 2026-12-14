@@ -162,12 +162,13 @@ int main(int argc, char **argv) {
     const int16_t codes[] = {1024, -2048, 4096, -8192};
     uint64_t now = 100;
     pb2_preview_status_t status{};
-    for (int dual = 0; dual < 2; ++dual) {
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        const int dual = scenario != 0;
         pb2_preview_block_t block{};
         block.first_sample_index = 100;
         block.first_timestamp_us = 123000;
-        block.source_sample_rate_hz = 500;
-        block.decimation_factor = 5;
+        block.source_sample_rate_hz = scenario == 2 ? 200000 : 500;
+        block.decimation_factor = scenario == 2 ? 2000 : 5;
         block.frame_count = 32;
         block.block_flags = PB2_PREVIEW_FLAG_GAP_BEFORE;
         block.clock_domain = PB2_CLOCK_PB2_PRU_US;
@@ -193,7 +194,7 @@ int main(int argc, char **argv) {
             &count, &dropped, &info) == ESP_OK);
         CHECK(count == 32 && dropped == 0 && info.total_frames == 32 && info.sample_rate_hz == 100);
         for (int i = 0; i < 32; ++i) {
-            CHECK(indices[i] == uint64_t(100 + 5*i));
+            CHECK(indices[i] == uint64_t(100 + block.decimation_factor*i));
             CHECK(frames[i].timestamp_us == 123000 + 10000*i);
             for (int ch = 0; ch < 4; ++ch) {
                 const double expected = i == ch ? codes[ch] * 5000000.0 / 32768 : 0;
@@ -202,6 +203,7 @@ int main(int argc, char **argv) {
         }
         check_charts(frames, count);
         pb2_preview_get_status(&status);
+        CHECK(status.source_rate_hz == block.source_sample_rate_hz);
         CHECK(status.state == PB2_PREVIEW_LIVE && status.samples == 32 && status.rate_hz == 100);
         for (int ch = 0; ch < 4; ++ch) {
             const auto &c = status.channels[ch];
@@ -213,7 +215,7 @@ int main(int argc, char **argv) {
         const auto generation = status.generation;
         CHECK(status.published_frames == count);
         // Model the first frame of an interrupted publication in the real ring.
-        CHECK(seismic_buffer_push_indexed(443000, 260, frames[0].channel_uv) == ESP_OK);
+        CHECK(seismic_buffer_push_indexed(443000, 100 + 32 * block.decimation_factor, frames[0].channel_uv) == ESP_OK);
         char partial[16384]{};
         CHECK(test_request_preview_json(partial, sizeof(partial)) != ESP_OK);
         for (int age = 999; age <= 1001; ++age) {
@@ -228,7 +230,7 @@ int main(int argc, char **argv) {
             frame[0] = -32768; frame[1] = 32767; frame[2] = 101; frame[3] = -102;
         }
         auto next = [&]() {
-            block.first_sample_index += 160;
+            block.first_sample_index += block.frame_count * block.decimation_factor;
             block.first_timestamp_us += 320000;
             CHECK(pb2_encode_preview_block(&block, payload, sizeof(payload), &size) == PB2_PROTO_OK);
             deliver(PB2_MSG_PREVIEW_BLOCK, 42, payload, size);

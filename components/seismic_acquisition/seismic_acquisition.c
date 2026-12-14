@@ -19,6 +19,10 @@
 static const char *TAG = "SEISMIC_ACQ";
 
 static SemaphoreHandle_t s_lifecycle_mutex = NULL;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+#include "seismic_rate_profile.h"
+static _Atomic uint32_t s_next_record_hz = SEISMIC_RATE_PROFILE_PREVIEW_HZ;
+#endif
 static atomic_bool s_running = false;
 static atomic_int s_last_error = ESP_OK;
 /* Protected by s_lifecycle_mutex; no consumer reference counts. */
@@ -290,20 +294,33 @@ void seismic_acquisition_stop(void)
 
 uint32_t seismic_acquisition_get_sample_rate(void)
 {
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    return atomic_load(&s_next_record_hz);
+#else
     return seismic_driver_rate(seismic_driver());
+#endif
 }
 
 
 bool seismic_acquisition_sample_rate_supported(uint32_t sample_rate_hz)
 {
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    return seismic_rate_profile_find(sample_rate_hz) != NULL;
+#else
     const seismic_source_driver_t *driver = seismic_driver();
     if (driver->sample_rate_supported != NULL) return driver->sample_rate_supported(sample_rate_hz);
     return sample_rate_hz == driver->sample_rate_hz;
+#endif
 }
 
 
 esp_err_t seismic_acquisition_set_sample_rate(uint32_t sample_rate_hz)
 {
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (!seismic_acquisition_sample_rate_supported(sample_rate_hz)) return ESP_ERR_INVALID_ARG;
+    atomic_store(&s_next_record_hz, sample_rate_hz);
+    return ESP_OK;
+#else
     const seismic_source_driver_t *driver = seismic_driver();
     if (driver->set_sample_rate == NULL) {
         return sample_rate_hz == driver->sample_rate_hz ? ESP_OK : ESP_ERR_INVALID_ARG;
@@ -317,6 +334,7 @@ esp_err_t seismic_acquisition_set_sample_rate(uint32_t sample_rate_hz)
     }
     seismic_acquisition_lifecycle_unlock();
     return err;
+#endif
 }
 
 

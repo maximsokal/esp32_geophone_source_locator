@@ -365,11 +365,12 @@ static bool web_status_json_add_sample_rate_options(cJSON *object)
 
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
-static bool add_preview(cJSON *object)
+static bool add_preview(cJSON *object, uint32_t *source_rate)
 {
     static const char *const states[] = { "offline", "waiting", "live", "stale" };
     pb2_preview_status_t p;
     pb2_preview_get_status(&p);
+    *source_rate = p.state == PB2_PREVIEW_LIVE ? p.source_rate_hz : 0U;
     cJSON *preview = cJSON_AddObjectToObject(object, "preview");
     if (!preview ||
         !cJSON_AddStringToObject(preview, "source", "PB2") ||
@@ -413,7 +414,10 @@ static bool web_status_json_add_acquisition(
     if (object == NULL) return false;
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
-    if (!add_preview(object)) return false;
+    uint32_t adc_rate = 0U;
+    if (!add_preview(object, &adc_rate)) return false;
+#else
+    const uint32_t adc_rate = running ? acquisition->sample_rate_hz : 0U;
 #endif
     const bool base_ok =
         cJSON_AddBoolToObject(object, "running", running) != NULL &&
@@ -422,7 +426,7 @@ static bool web_status_json_add_acquisition(
         cJSON_AddStringToObject(object, "source", seismic_acquisition_source_name()) != NULL &&
         cJSON_AddNumberToObject(object, "last_error", last_error) != NULL &&
         cJSON_AddStringToObject(object, "last_error_name", esp_err_to_name(last_error)) != NULL &&
-        cJSON_AddNumberToObject(object, "sample_rate_hz", running ? acquisition->sample_rate_hz : 0) != NULL &&
+        cJSON_AddNumberToObject(object, "sample_rate_hz", adc_rate) != NULL &&
         cJSON_AddNumberToObject(
             object,
             "os_ratio_configured",

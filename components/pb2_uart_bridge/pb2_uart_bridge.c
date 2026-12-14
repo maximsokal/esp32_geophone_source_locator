@@ -587,6 +587,7 @@ static void preview_publish(const pb2_preview_block_t *b)
     s_window.published_frames += b->frame_count;
     s_window.state = PB2_PREVIEW_LIVE;
     s_window.rate_hz = s_configured_preview_rate_hz;
+    s_window.source_rate_hz = b->source_sample_rate_hz;
     const uint32_t n = s_window.samples;
     for (size_t ch = 0; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
         pb2_preview_channel_t *c = &s_window.channels[ch];

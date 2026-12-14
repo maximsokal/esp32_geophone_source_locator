@@ -783,8 +783,7 @@ static esp_err_t web_control_measurement_start(
 }
 
 /*
- * Chooses the sample rate of the next run from the offered presets. Refused while the source runs (live preview or a
- * recording): the rate is fixed from start to stop, so the live view has to be stopped first.
+ * PB2 snapshots this selection at START. Local ADC changes require an idle source.
  */
 static esp_err_t web_control_set_sample_rate(cJSON *root)
 {
@@ -797,7 +796,12 @@ static esp_err_t web_control_set_sample_rate(cJSON *root)
     if (seismic_rate_profile_find(sample_rate_hz) == NULL) {
         return ESP_ERR_INVALID_ARG;   /* not one of the offered presets: 400 */
     }
-    /* ESP_ERR_INVALID_STATE (409): the source runs, stop the live view first. */
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    measurement_service_snapshot_t measurement;
+    esp_err_t err = measurement_service_get_snapshot(&measurement);
+    if (err != ESP_OK) return err;
+    if (measurement_service_snapshot_blocks_acquisition_stop(&measurement)) return ESP_ERR_INVALID_STATE;
+#endif
     return seismic_acquisition_set_sample_rate(sample_rate_hz);
 }
 

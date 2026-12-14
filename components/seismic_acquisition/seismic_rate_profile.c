@@ -1,5 +1,17 @@
 #include "seismic_rate_profile.h"
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+/* PB2 records directly to its own storage. No ESP32 cache timeout. */
+static const seismic_rate_profile_t s_profiles[] = {
+    {500U, 0U}, {2000U, 0U}, {4000U, 0U}, {5000U, 0U},
+    {10000U, 0U}, {15000U, 0U}, {20000U, 0U}, {40000U, 0U},
+    {80000U, 0U}, {100000U, 0U}, {125000U, 0U}, {200000U, 0U},
+};
+#else
 /* 500 Hz is the original profile and has no limit: the SD path uses ~10 % of its time. */
 static const seismic_rate_profile_t s_profiles[] = {
     { 500U, 0U },
@@ -10,6 +22,7 @@ static const seismic_rate_profile_t s_profiles[] = {
     { 10000U, 5U },
     { 15000U, 3U },
 };
+#endif
 
 /* Frames the write-behind cache holds (CONFIG_SEISMIC_RECORDER_PSRAM_CACHE_KB = 1024 / 40-byte slots). */
 #define CACHE_FRAMES 26214U

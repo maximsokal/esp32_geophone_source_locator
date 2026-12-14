@@ -66,5 +66,11 @@ int main(void)
     assert(calls == 2U);
     assert(pb2_record_command(PB2_MSG_START_ACQUISITION, &session, NULL, &result) == ESP_ERR_INVALID_ARG);
     assert(calls == 2U);
+    const pb2_record_start_settings_t fast = {.rate = 200000, .oversampling = 1, .full_scale_mv = 5000};
+    expected_rate = fast.rate;
+    expected_oversampling = fast.oversampling;
+    expected_full_scale = fast.full_scale_mv;
+    assert(pb2_record_command(PB2_MSG_START_ACQUISITION, &session, &fast, &result) == ESP_OK);
+    assert(result.rate == 200000 && calls == 3U);
     return 0;
 }

@@ -1812,6 +1812,10 @@ esp_err_t seismic_recorder_start(
     if (err != ESP_OK) return err;
     if (remote.status != PB2_FS_OK) return pb2_record_status(remote.status);
     if (remote.state == PB2_RECORD_ACTIVE) return ESP_ERR_INVALID_STATE;
+#if CONFIG_PB2_ADC_OWNER_BEAGLE
+    /* Latch the next recording rate once, including retries and metadata. */
+    acquisition.sample_rate_hz = seismic_acquisition_get_sample_rate();
+#endif
     if ((acquisition.input_range_v != 5.0f && acquisition.input_range_v != 10.0f) ||
         acquisition.sample_rate_hz == 0U || acquisition.oversampling_ratio == 0U) {
         return ESP_ERR_INVALID_STATE;

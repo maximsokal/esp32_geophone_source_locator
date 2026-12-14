@@ -2,6 +2,29 @@
   "version": 1,
   "tests": [
     {
+      "name": "pb2_rate_selection",
+      "sources": [
+        "components/seismic_acquisition/seismic_acquisition.c",
+        "tests/host/seismic_acquisition_lifecycle_test.c",
+        "tests/host/stubs/seismic_acquisition_lifecycle/pb2_adc_owner_fake.c",
+        "components/seismic_acquisition/seismic_rate_profile.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/seismic_acquisition_lifecycle",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include",
+        "components/seismic_acquisition/include",
+        "components/seismic_acquisition"
+      ],
+      "libraries": [
+        "pthread"
+      ],
+      "defines": [
+        "CONFIG_PB2_REMOTE_STORAGE=1",
+        "CONFIG_PB2_ADC_OWNER_BEAGLE=1"
+      ]
+    },
+    {
       "name": "seismic_acquisition_lifecycle",
       "sources": [
         "components/seismic_acquisition/seismic_acquisition.c",
