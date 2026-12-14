@@ -838,7 +838,7 @@ export function sendWorkflowCommand(
   options: ApiRequestOptions = {},
   location?: PhoneLocationInput,
   distance?: ManualDistanceInput | {
-    layout_object: string; layout_source: 'MANUAL_CAL' | 'APRILTAG_LAYOUT'; layout_mm: number[];
+    layout_object: string; layout_revision?: number; layout_source: 'MANUAL_CAL' | 'APRILTAG_LAYOUT'; layout_mm: number[];
     ranging_started_at_ms: number; ranging_updated_at_ms: number;
   },
 ): Promise<WorkflowCommandResult> {

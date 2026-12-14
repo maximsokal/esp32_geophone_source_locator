@@ -1460,6 +1460,30 @@ static void test_workflow_command_success_and_conflict_responses(void)
     cJSON_Delete(body);
 }
 
+static void test_layout_requires_integral_revision(void)
+{
+    const char *revisions[] = {"0", "42", "-1", "1.5", "4294967296", "null"};
+    for (unsigned i = 0; i < 6; ++i) {
+        reset_fakes();
+        char body[512], response[1024] = {0};
+        snprintf(body, sizeof(body),
+            "{\"action\":\"workflow_command\",\"command\":\"SAVE_LAYOUT\",\"generation\":12,"
+            "\"layout_object\":\"OBJ_0001\",\"layout_source\":\"MANUAL_CAL\",\"layout_revision\":%s,"
+            "\"layout_mm\":[-101,200,1,300,400,2,500,600,3,700,800,4],"
+            "\"ranging_started_at_ms\":0,\"ranging_updated_at_ms\":0}", revisions[i]);
+        httpd_req_t request = make_request(body, response, sizeof(response));
+        assert(web_api_control_handler(&request) == ESP_OK);
+        if (i < 2) {
+            assert(s_workflow_command_calls == 1 && s_workflow_command == WORKFLOW_COMMAND_SAVE_LAYOUT);
+            assert(s_workflow_params.layout_revision == (i ? 42U : 0U));
+            assert(s_workflow_params.layout_xyz[0][0] == -101 && s_workflow_params.layout_xyz[3][2] == 4);
+        } else {
+            assert(!s_workflow_command_calls && request.response_status &&
+                   !strcmp(request.response_status, "400 Bad Request"));
+        }
+    }
+}
+
 static void test_manual_distance_payload_is_strict_and_generation_scoped(void)
 {
     reset_fakes();
@@ -1672,6 +1696,7 @@ int main(void)
     test_calculate_source_time_budget();
     test_external_workflow_commands_require_generation();
     test_workflow_command_success_and_conflict_responses();
+    test_layout_requires_integral_revision();
     test_manual_distance_payload_is_strict_and_generation_scoped();
     test_workflow_gps_accept_parses_fix_and_optional_altitude();
     test_workflow_gps_accept_rejects_malformed_payload_before_dispatch();

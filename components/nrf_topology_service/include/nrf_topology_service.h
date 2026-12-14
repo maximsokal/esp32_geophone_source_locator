@@ -289,7 +289,7 @@ esp_err_t nrf_topology_service_get_reusable_frozen_ranging_result(
 esp_err_t nrf_topology_service_accept_layout(
     const char *object_id, const nrf_topology_snapshot_t *topology,
     const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
-    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint16_t reference_generation, uint64_t revision_ms, uint64_t accepted_at_ms, bool from_tags,
     uint64_t started_at_ms, uint64_t updated_at_ms);
 
 esp_err_t nrf_topology_service_accept_ranging_result(

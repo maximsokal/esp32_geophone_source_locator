@@ -41,3 +41,36 @@ it('uses base heights, not raw tag centres, and rejects provisional or ambiguous
   }
   expect(fromTags(tags.slice(1), [5000,5000,5000,5000])).toBeNull();
 });
+
+import { rebuildDraft } from '../../src/domain/geometryDraft';
+import type { RangingPairStatus } from '../../src/domain/device';
+
+const range = (node_a: number, node_b: number, distance_mm: number, state = 'valid') =>
+  ({ node_a, node_b, distance_mm, state, spread_mm: 40 }) as RangingPairStatus;
+
+it('keeps manual anchors and derives unpinned receivers including height and indirect links', () => {
+  const points = [[3000,0,0],[0,4000,0],[3000,4000,1200],[6000,4000,0]].map(([x,y,z],i) =>
+    ({id:i+1, x:i<2?x:null, y:i<2?y:null, z, cable:8000}));
+  const ranges = [range(0,3,5142), range(1,3,4176), range(2,3,3231), range(3,4,3231), range(2,4,6000), range(0,4,7211)];
+  const result = rebuildDraft(points, new Set([1,2]), ranges).stations;
+  expect(result.slice(0,2)).toEqual(points.slice(0,2));
+  expect(result[2].x).toBeCloseTo(3000,-1);
+  expect(result[2].y).toBeCloseTo(4000,-1);
+  expect(result[3].x).toBeCloseTo(6000,-1);
+  expect(result[3].y).toBeCloseTo(4000,-1);
+  const rotated = points.map(p=>({...p,x:p.y===null?null:-p.y,y:p.x}));
+  expect(rebuildDraft(rotated, new Set([1,2]), ranges).stations[2].x).toBeCloseTo(-4000,-1);
+  expect(points[2].x).toBeNull();
+});
+
+it('shows reflections after moving one anchor and never silently accepts speculative positions', () => {
+  const points = square.map((p,i) => ({...p,x:i===0?3000:null,y:i===0?0:null,cable:6000}));
+  const ranges = [range(0,2,5000),range(1,2,4000),range(3,2,900,'missing')];
+  const result = rebuildDraft(points,new Set([1]),ranges);
+  expect(result.options[2].map(p=>p.y).sort((a,b)=>a-b)).toEqual([-4000,4000]);
+  expect(result.stations[1].x).toBeNull();
+  expect(result.options[3]).toEqual([]);
+  expect(rebuildDraft(points,new Set([1]),[range(0,2,NaN),range(1,2,Infinity)]).options[2]).toEqual([]);
+  expect(rebuildDraft(points.map(p=>p.id===2?{...p,z:null}:p),new Set([1]),ranges).options[2]).toEqual([]);
+  expect(rebuildDraft(points.map(p=>p.id===2?{...p,cable:4000}:p),new Set([1]),ranges).options[2]).toEqual([]);
+});

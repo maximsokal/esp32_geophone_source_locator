@@ -301,6 +301,13 @@ static workflow_command_result_t model_apply(
                 state->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
             }
             break;
+        case WORKFLOW_COMMAND_SAVE_LAYOUT:
+            if (state->step == WORKFLOW_STEP_RANGING_RESULT || state->step == WORKFLOW_STEP_SCAN_REVIEW ||
+                state->step == WORKFLOW_STEP_LAYOUT_READY) {
+                model_advance_generation(state);
+                return WORKFLOW_COMMAND_RESULT_OK;
+            }
+            break;
         case WORKFLOW_COMMAND_CONFIRM_LAYOUT:
             if (next == WORKFLOW_STEP_RECORD_READY) {
                 state->layout_result_valid = true;
@@ -575,7 +582,7 @@ static void assert_sequence_matches(action_t *actions, size_t count, uint32_t se
 static void test_all_state_command_pairs(void)
 {
     assert(WORKFLOW_STEP_COUNT == 23);
-    assert(WORKFLOW_COMMAND_COUNT == 28);
+    assert(WORKFLOW_COMMAND_COUNT == 29);
     for (int state = 0; state < WORKFLOW_STEP_COUNT; ++state) {
         for (int command = 0; command < WORKFLOW_COMMAND_COUNT; ++command) {
             workflow_core_t core;

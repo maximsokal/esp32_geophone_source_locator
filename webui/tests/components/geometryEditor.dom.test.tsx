@@ -36,3 +36,59 @@ for (const count of [0, 10]) it('edits all four nodes with ' + count + ' failed 
     layout_mm: [-3000,4000,0,3000,4000,0,-3000,-4000,0,3000,-4000,0]});
   expect((screen.getByLabelText('Y (m)') as HTMLInputElement).value).toBe('-4');
 });
+
+for (const restored of [false,true]) it('separates save and confirm, restored=' + restored, async () => {
+  await ensureLazyI18nCatalog();
+  const workflow = readyStatus().workflow!;
+  const mm = [1001,2000,10,3000,4000,0,0,4000,0,3000,0,0];
+  Object.assign(workflow, { step:'LAYOUT_READY', object_id:'OBJ_0001', generation:7,
+    allowed_actions:['SAVE_LAYOUT','CONFIRM_LAYOUT'], layout: {confirmed:false,tags:false,
+      saved:restored,saved_tags:false,saved_revision:restored?19:0,saved_mm:restored?mm:undefined,
+      nodes:[1,2,3,4].map(id=>({id,cable:6000,baro:id===1?10:0}))}});
+  const requests: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch',vi.fn(async (_url: unknown, init?: RequestInit)=>{
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json({ok:false,reason:'stale'});
+  }));
+  renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
+  const submit = (name:string) => screen.getByRole('button',{ name }) as HTMLButtonElement;
+  if (restored) {
+    expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
+    expect(submit('Save layout').disabled).toBe(true);
+    fireEvent.focus(screen.getByLabelText('X (m)'));
+    fireEvent.change(screen.getByLabelText('X (m)'),{target:{value:'1.2'}});
+    expect(submit('Confirm geometry').disabled).toBe(true);
+    fireEvent.click(submit('Undo'));
+    fireEvent.click(submit('Confirm geometry'));
+  } else {
+    for (const id of [1,2,3,4]) {
+      fireEvent.click(submit('G'+id));
+      fireEvent.change(screen.getByLabelText('X (m)'),{target:{value:String(mm[3*(id-1)]/1000)}});
+      fireEvent.change(screen.getByLabelText('Y (m)'),{target:{value:String(mm[3*(id-1)+1]/1000)}});
+    }
+    expect(submit('Confirm geometry').disabled).toBe(true);
+    fireEvent.click(submit('Save layout'));
+  }
+  await waitFor(()=>expect(requests).toHaveLength(1));
+  expect(requests[0]).toMatchObject({layout_revision:restored?19:0,command:restored?'CONFIRM_LAYOUT':'SAVE_LAYOUT',layout_mm:mm});
+});
+
+it('restores a manual save in SCAN_REVIEW even while the original tags remain available', async ()=>{
+  await ensureLazyI18nCatalog();
+  const workflow=readyStatus().workflow!;
+  const mm=[1001,2000,10,3000,4000,0,0,4000,0,3000,0,0];
+  Object.assign(workflow,{step:'SCAN_REVIEW',object_id:'OBJ_0001',generation:7,
+    allowed_actions:['SAVE_LAYOUT','CONFIRM_LAYOUT'],layout:{confirmed:false,tags:true,
+      saved:true,saved_tags:false,saved_revision:18,saved_mm:mm,
+      nodes:[1,2,3,4].map(id=>({id,cable:6000,baro:id===1?10:0,x:mm[(id-1)*3]-1,y:mm[(id-1)*3+1],z:75}))}});
+  const requests: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch',vi.fn(async (_url:unknown,init?:RequestInit)=>{
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json({ok:false,reason:'stale'});
+  }));
+  renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
+  expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
+  fireEvent.click(screen.getByRole('button',{name:'Confirm geometry'}));
+  await waitFor(()=>expect(requests).toHaveLength(1));
+  expect(requests[0]).toMatchObject({layout_revision:18,layout_source:'MANUAL_CAL',command:'CONFIRM_LAYOUT',layout_mm:mm});
+});

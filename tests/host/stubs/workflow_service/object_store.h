@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../../components/object_store/include/object_store_layout.h"
 
 #include <stdbool.h>
 #include <stdint.h>

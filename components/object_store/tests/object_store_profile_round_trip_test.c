@@ -10,6 +10,7 @@
 #include "storage_manager.h"
 
 static char persisted_json[8192];
+static bool reject_metadata_write;
 static int64_t fake_time_us;
 static unsigned s_metadata_read_calls;
 static unsigned s_object_exists_calls;
@@ -86,6 +87,7 @@ esp_err_t storage_manager_atomic_write_text(const char *path, const char *text)
         return ESP_OK;
     }
     if (!storage_manager_path_exists(path)) return ESP_ERR_NOT_FOUND;
+    if (reject_metadata_write) return ESP_ERR_INVALID_STATE;
     if (strlen(text) + 1U > sizeof(persisted_json)) return ESP_ERR_INVALID_SIZE;
     memcpy(persisted_json, text, strlen(text) + 1U);
     return ESP_OK;
@@ -340,6 +342,25 @@ static void test_geometry_write_close_reopen_round_trip(void)
     assert(strstr(persisted_json, "\"geometry\"") != NULL);
 
     object_store_profile_t reopened;
+    assert(object_store_get_profile("OBJ_0001", &reopened) == ESP_OK);
+    assert_geometry_equal(&expected, &reopened.geometry);
+    object_store_layout_t proposal = {.xyz = {{-301, 799, -42}}, .tags = true, .frame = "frame-7"};
+    proposal.identity[1][0] = 8;
+    object_store_layout_t loaded = {0};
+    assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && !loaded.revision);
+    assert(object_store_layout_save("OBJ_0001", &proposal) == ESP_OK && proposal.revision == 1);
+    assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK);
+    assert(loaded.revision == 1 && loaded.tags && loaded.identity[1][0] == 8);
+    assert(!strcmp(loaded.frame, "frame-7") && !memcmp(proposal.xyz, loaded.xyz, sizeof(loaded.xyz)));
+    reject_metadata_write = true;
+    assert(object_store_layout_save("OBJ_0001", &proposal) != ESP_OK && proposal.revision == 1);
+    reject_metadata_write = false;
+    assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && loaded.revision == 1);
+    proposal.tags = false;
+    proposal.frame[0] = 0;
+    assert(object_store_layout_save("OBJ_0001", &proposal) == ESP_OK && proposal.revision == 2);
+    assert(object_store_layout_save("OBJ_0001", &loaded) == ESP_ERR_INVALID_STATE);
+    assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && !loaded.tags && loaded.revision == 2);
     assert(object_store_get_profile("OBJ_0001", &reopened) == ESP_OK);
     assert_geometry_equal(&expected, &reopened.geometry);
 }

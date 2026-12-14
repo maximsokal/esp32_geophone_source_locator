@@ -650,9 +650,13 @@ static void reset_fakes(bool active_object, measurement_service_state_t state, s
     (void)snprintf(s_object.id, sizeof(s_object.id), "%s", active_object ? s_fake_object_id : "");
     s_object_result = ESP_OK;
     memset(&s_topology, 0, sizeof(s_topology));
+    s_topology.main.hardware_id_length = 1;
+    s_topology.main.hardware_id[0] = 42;
     for (size_t i = 0U; i < assigned && i < NRF_TOPOLOGY_REMOTE_COUNT; ++i) {
         s_topology.remotes[i].state = NRF_TOPOLOGY_NODE_ASSIGNED;
         s_topology.remotes[i].node_id = (uint8_t)(i + 1U);
+        s_topology.remotes[i].hardware_id_length = 1;
+        s_topology.remotes[i].hardware_id[0] = (uint8_t)(i + 1U);
     }
     s_topology_result = ESP_OK;
     memset(s_cache, 0, sizeof(s_cache));
@@ -951,7 +955,7 @@ static void test_explicit_layout_without_ble(void)
                     .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
                     .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
                     .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
-                    .z_mm = i ? -58 : 0, .uncertainty_mm = i ? 20 : 0};
+                    .z_mm = i ? 100 * i - 58 + 20 : 0, .uncertainty_mm = i ? 20 : 0};
             }
             assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         } else {
@@ -966,13 +970,42 @@ static void test_explicit_layout_without_ble(void)
         for (unsigned i = 0; i < 4; ++i) {
             params.layout_xyz[i][0] = (i & 1) ? 1000 : -1000;
             params.layout_xyz[i][1] = i >= 2 ? -1500 : 1500;
-            params.layout_xyz[i][2] = tags ? 0 : snap.layout.baro_mm[i];
+            params.layout_xyz[i][2] = tags ? (int32_t)(100 * (i + 1) + 20) : snap.layout.baro_mm[i];
         }
+        params.layout_revision = snap.layout.saved_revision;
         ++params.layout_xyz[0][2];
         assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
         --params.layout_xyz[0][2];
+        ++s_topology.remotes[1].hardware_id[0];
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        --s_topology.remotes[1].hardware_id[0];
+        assert(try_snapshot().layout.saved_revision == snap.layout.saved_revision);
+        params.layout_revision = try_snapshot().layout.saved_revision;
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(!try_snapshot().layout.confirmed);
+        assert(try_snapshot().layout.saved_revision == params.layout_revision + 1);
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
+        params.expected_generation = try_snapshot().generation;
+        ++params.layout_revision;
+        if (!tags) {
+            /* New service instance and calibration, no recording was started. */
+            workflow_service_shutdown();
+            reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+            s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+            enter_geometry_choice();
+            assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            const workflow_snapshot_t reopened = try_snapshot();
+            assert(reopened.layout.saved && !reopened.layout.confirmed && !s_start_calls);
+            assert(reopened.layout.saved_revision == params.layout_revision);
+            assert(!memcmp(params.layout_xyz, reopened.layout.saved_xyz, sizeof(params.layout_xyz)));
+            params.expected_generation = reopened.generation;
+        }
+        ++params.layout_xyz[0][0];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        --params.layout_xyz[0][0];
         assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
         assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY && try_snapshot().layout.confirmed);
+        assert(try_snapshot().layout.revision_ms == params.layout_revision);
         assert(workflow_test_confirmed.nodes[1].x_mm == -1000);
         assert(workflow_test_confirmed.nodes[1].z_mm == params.layout_xyz[0][2]);
         assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_OK);
@@ -1302,6 +1335,130 @@ static void enter_confirmed_record_ready(void)
     assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
     s_accepted_main_generation = s_height_generation;
     s_invalidate_ranging_calls = 0U;   /* count only what happens after the setup is confirmed */
+}
+
+static void test_layout_invalidation_refreshes_editable_heights(void)
+{
+    for (int direct_start = 1; direct_start >= 0; --direct_start) {
+        reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+        s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+        enter_geometry_choice();
+        assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        const workflow_snapshot_t before = try_snapshot();
+        assert(before.layout.available && before.layout.height_mask == 15U);
+        workflow_command_params_t params = {.has_generation = true, .expected_generation = before.generation,
+            .has_layout = true};
+        snprintf(params.layout_object, sizeof(params.layout_object), "%s", before.object_id);
+        for (unsigned i = 0; i < 4; ++i) {
+            params.layout_xyz[i][0] = (i & 1) ? 1000 : -1000;
+            params.layout_xyz[i][1] = i >= 2 ? -1500 : 1500;
+            params.layout_xyz[i][2] = before.layout.baro_mm[i];
+        }
+        params.layout_revision = try_snapshot().layout.saved_revision;
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(!try_snapshot().layout.confirmed);
+        assert(try_snapshot().layout.saved_revision == params.layout_revision + 1);
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
+        params.expected_generation = try_snapshot().generation;
+        ++params.layout_revision;
+        ++params.layout_xyz[0][0];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        --params.layout_xyz[0][0];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(try_snapshot().layout.confirmed);
+        s_now_ms += 2000U;
+        set_remote_orientation_frame(NRF_UPSTREAM_ORIENTATION_STATE_MOVING, s_now_ms);
+        assert(workflow_service_poll() == ESP_OK);
+        assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
+        s_now_ms += 3000U;
+        set_remote_orientation_frame(NRF_UPSTREAM_ORIENTATION_STATE_MOVING, s_now_ms);
+        if (direct_start) {
+            assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        } else {
+            assert(workflow_service_poll() == ESP_OK);
+        }
+        const workflow_snapshot_t invalid = try_snapshot();
+        assert(invalid.step == WORKFLOW_STEP_LAYOUT_READY && s_start_calls == 0U);
+        assert(!s_placed_heights.valid);
+        assert(!invalid.layout.confirmed && !invalid.layout.available && !invalid.placement.all_stable);
+        assert(!(invalid.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT)));
+        assert(!(invalid.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
+        s_cache[0].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED;
+        s_cache[0].sensor.relative_z_mm += 500;
+        refresh_placement_gate();
+        const workflow_snapshot_t ready = try_snapshot();
+        assert(ready.step == WORKFLOW_STEP_LAYOUT_READY && ready.placement.all_stable);
+        assert(ready.layout.available && !ready.layout.confirmed && ready.layout.height_mask == 15U);
+        assert(ready.layout.baro_mm[0] == before.layout.baro_mm[0] + 500);
+        assert(s_placed_heights.valid && s_placed_heights.height_rel_main_mm[0] == ready.layout.baro_mm[0]);
+        assert(ready.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT));
+        assert(ready.layout.saved && ready.layout.saved_revision == params.layout_revision);
+        assert(!memcmp(ready.layout.saved_xyz, params.layout_xyz, sizeof(params.layout_xyz)));
+        params.expected_generation = ready.generation;
+        params.layout_xyz[0][2] = ready.layout.baro_mm[0];
+        params.layout_revision = try_snapshot().layout.saved_revision;
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(!try_snapshot().layout.confirmed);
+        assert(try_snapshot().layout.saved_revision == params.layout_revision + 1);
+        assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
+        params.expected_generation = try_snapshot().generation;
+        ++params.layout_revision;
+        ++params.layout_xyz[0][0];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        --params.layout_xyz[0][0];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(try_snapshot().layout.confirmed && try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
+        workflow_service_shutdown();
+    }
+}
+
+static void test_tag_height_intervals(void)
+{
+    /* The synthetic placement has zero spread. The G2 tag's 20 mm uncertainty
+     * admits +/-40 mm (two sigma), but not a millimetre more. */
+    const int32_t differences[] = {-41, 41, -40, 40, 60, 61};
+    for (unsigned trial = 0; trial < sizeof(differences) / sizeof(differences[0]); ++trial) {
+        reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+        s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+        const int32_t height = trial < 4U ? 200 : 210;
+        if (trial < 4U) {
+            enter_scan_choice();
+        } else {
+            /* Eight 200 mm readings and one 290 mm reading yield mean 210,
+             * sample SD 30 and 95% half-width 20. Tag tolerance now reaches 60. */
+            enter_stable_placement();
+            s_now_ms += 2000U;
+            for (unsigned ch = 0; ch < 4U; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+            s_cache[1].sensor.relative_z_mm = 290;
+            assert(workflow_service_poll() == ESP_OK);
+            assert(try_snapshot().placement.per_node[2].range_mm == 20);
+            assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        }
+        workflow_test_staged_scan_present = true;
+        assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        workflow_test_tags = (seismic_recorder_tag_layout_t){
+            .available = true, .node_count = 5, .weakest_main_triangle_height_mm = 500,
+            .scan_frame_id = "scan-crc32:12345678",
+        };
+        for (uint8_t i = 0; i < 5; ++i) {
+            workflow_test_tags.nodes[i] = (seismic_recorder_tag_node_t){
+                .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
+                .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
+                .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
+                .z_mm = i ? 100 * i - 58 : 0, .uncertainty_mm = i ? 20 : 0};
+        }
+        workflow_test_tags.nodes[2].z_mm = height - 58 + differences[trial];
+        assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        const workflow_snapshot_t snap = try_snapshot();
+        assert(snap.step == WORKFLOW_STEP_SCAN_REVIEW && snap.layout.available);
+        assert(snap.layout.tags == (trial >= 2U && trial <= 4U));
+        if (snap.layout.tags) assert(snap.layout.xyz[1][2] == height + differences[trial]);
+        assert(snap.layout.baro_mm[1] == height);
+        workflow_service_shutdown();
+        memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+    }
 }
 
 /* A node that keeps moving for 3 s or more is a real change; the nRF shows MOVING 750 ms after a stop, so less is not. */
@@ -3648,6 +3805,8 @@ int main(void)
     test_phone_gps_validates_and_persists_only_accepted_fixes();
     test_gps_failure_back_skip_and_late_callback_generation();
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
+    test_layout_invalidation_refreshes_editable_heights();
+    test_tag_height_intervals();
     test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();
     test_service_fsm_illegal_events_and_single_recording_lifecycle();

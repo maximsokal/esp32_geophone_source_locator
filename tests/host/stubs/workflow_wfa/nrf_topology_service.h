@@ -24,6 +24,8 @@ typedef enum {
 typedef struct {
     nrf_topology_node_state_t state;
     uint8_t node_id;
+    uint8_t hardware_id_length;
+    uint8_t hardware_id[8];
 } nrf_topology_node_snapshot_t;
 typedef nrf_topology_node_snapshot_t nrf_topology_remote_snapshot_t;
 
@@ -207,7 +209,7 @@ esp_err_t nrf_topology_service_invalidate_ranging(void);
 esp_err_t nrf_topology_service_accept_layout(
     const char *object_id, const nrf_topology_snapshot_t *topology,
     const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
-    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint16_t reference_generation, uint64_t revision_ms, uint64_t accepted_at_ms, bool from_tags,
     uint64_t started_at_ms, uint64_t updated_at_ms);
 
 esp_err_t nrf_topology_service_accept_ranging_result(

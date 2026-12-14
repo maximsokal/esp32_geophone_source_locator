@@ -1,4 +1,5 @@
 #pragma once
+#include "object_store_layout.h"
 
 #include <stdbool.h>
 #include <stddef.h>

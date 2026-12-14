@@ -5513,7 +5513,7 @@ esp_err_t nrf_topology_service_ranging_set_manual(
 esp_err_t nrf_topology_service_accept_layout(
     const char *object_id, const nrf_topology_snapshot_t *topology,
     const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
-    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint16_t reference_generation, uint64_t revision_ms, uint64_t accepted_at_ms, bool from_tags,
     uint64_t started_at_ms, uint64_t updated_at_ms)
 {
     if (!object_id || !object_id[0] || strlen(object_id) >= sizeof(s_accepted_ranging_object) ||
@@ -5548,7 +5548,9 @@ esp_err_t nrf_topology_service_accept_layout(
     candidate->main_height_reference_generation = reference_generation;
     candidate->geometry = *geometry;
     candidate->layout_source = from_tags ? NRF_LAYOUT_APRILTAG : NRF_LAYOUT_MANUAL;
-    candidate->timestamp_ms = candidate->accepted_revision_ms = revision_ms;
+    /* A persisted revision can outlive the uptime clock. */
+    candidate->timestamp_ms = accepted_at_ms;
+    candidate->accepted_revision_ms = revision_ms;
     candidate->membership_identity_valid = service_ranging_capture_membership(
         topology, candidate->membership, &candidate->membership_count);
     memcpy(candidate->cable_mm, limits_mm, sizeof(candidate->cable_mm));

@@ -37,6 +37,13 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              // Share a single lazy Three scene asset across both placement views.
+              name: 'placement-scene',
+              test: /src[\\/](?:components[\\/](?:SceneViewport|useOrbitControls)|features[\\/]workflow[\\/]GeometryViewport)\.tsx?$/,
+              includeDependenciesRecursively: false,
+              priority: 16,
+            },
+            {
               /*
                * Keep the core third-party runtime in one initial vendor file.
                * A maxSize here previously split it into several independent

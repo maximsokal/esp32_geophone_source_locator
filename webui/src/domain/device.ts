@@ -206,6 +206,10 @@ export interface DeviceWorkflowStatus {
   calibration: WorkflowCalibrationStatus;
   placement: WorkflowPlacementStatus;
   layout?: {
+    saved?: boolean;
+    saved_tags?: boolean;
+    saved_revision?: number;
+    saved_mm?: number[];
     confirmed: boolean;
     tags: boolean;
     revision_ms: number;

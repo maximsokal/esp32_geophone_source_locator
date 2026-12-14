@@ -682,7 +682,7 @@ export default function WorkflowPanel({
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
         {workflow?.layout && (workflow.layout.confirmed || workflow.allowed_actions.includes('CONFIRM_LAYOUT')) && (
           <Suspense fallback={null}>
-            <GeometryEditor key={workflow.object_id + '/' + workflow.generation + '/' + (status?.ranging?.progress?.started_at_ms ?? '')}
+            <GeometryEditor key={workflow.object_id + '/' + (workflow.layout.saved_revision ?? 0) + '/' + workflow.generation + '/' + (status?.ranging?.progress?.started_at_ms ?? '')}
               workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
               onSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
           </Suspense>

@@ -119,6 +119,7 @@ typedef enum {
     /* Same as CALCULATE_POSITIONS, but the Wi-Fi radio stays on during the measurement (the user chose so on the page). */
     WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI,
     WORKFLOW_COMMAND_CONFIRM_LAYOUT,
+    WORKFLOW_COMMAND_SAVE_LAYOUT,
     WORKFLOW_COMMAND_COUNT
 } workflow_command_t;
 
@@ -171,6 +172,10 @@ typedef struct {
     int32_t xyz[4][3];
     int32_t baro_mm[4];
     uint32_t cable_mm[4];
+    uint32_t saved_revision;
+    int32_t saved_xyz[4][3];
+    bool saved;
+    bool saved_tags;
     uint64_t revision_ms;
     uint8_t height_mask;
     bool available;
@@ -185,6 +190,7 @@ typedef struct {
     bool ok;
     bool has_layout;
     bool use_tags;
+    uint32_t layout_revision;
     char layout_object[32];
     int32_t layout_xyz[4][3];
     bool has_distance;

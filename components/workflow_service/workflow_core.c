@@ -100,6 +100,7 @@ static uint32_t workflow_core_actions(
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_LAYOUT_READY:
+            ADD_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
             if (placement_ready) {
                 ADD_ACTION(WORKFLOW_COMMAND_CALCULATE_POSITIONS);               /* Wi-Fi off during the measurement */
@@ -113,10 +114,12 @@ static uint32_t workflow_core_actions(
         case WORKFLOW_STEP_RANGING_RESULT:
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             ADD_ACTION(ranging_ok ? WORKFLOW_COMMAND_CONFIRM : WORKFLOW_COMMAND_RETRY);
+            ADD_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_SET_DISTANCE);
             break;
         case WORKFLOW_STEP_SCAN_REVIEW:
+            ADD_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_SCAN_START);
             ADD_ACTION(WORKFLOW_COMMAND_SCAN_SKIP);
@@ -400,6 +403,13 @@ workflow_command_result_t workflow_core_apply(
                 next = WORKFLOW_STEP_RECORD_READY;
             }
             break;
+        case WORKFLOW_COMMAND_SAVE_LAYOUT:
+            if (core->step == WORKFLOW_STEP_RANGING_RESULT || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
+                core->step == WORKFLOW_STEP_LAYOUT_READY) {
+                workflow_core_advance_generation(core);
+                return WORKFLOW_COMMAND_RESULT_OK;
+            }
+            break;
         case WORKFLOW_COMMAND_CONFIRM_LAYOUT:
             if (core->step == WORKFLOW_STEP_RANGING_RESULT || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
                 core->step == WORKFLOW_STEP_LAYOUT_READY) {
@@ -641,7 +651,7 @@ const char *workflow_core_command_name(workflow_command_t command)
         "CALCULATE_POSITIONS", "RANGING_DONE", "CONFIRM", "START_RECORDING", "STOP_RECORDING",
         "MOVE_SENSORS", "CALCULATE_SOURCES", "CALCULATION_DONE",
         "DELETE_RECORDING", "RECORD_AGAIN", "SCAN_START", "SCAN_SKIP",
-        "SCAN_COMPLETE", "BACK", "SET_DISTANCE", "CALCULATE_POSITIONS_KEEP_WIFI", "CONFIRM_LAYOUT"
+        "SCAN_COMPLETE", "BACK", "SET_DISTANCE", "CALCULATE_POSITIONS_KEEP_WIFI", "CONFIRM_LAYOUT", "SAVE_LAYOUT"
     };
     return command >= 0 && command < WORKFLOW_COMMAND_COUNT ? names[command] : "UNKNOWN";
 }

@@ -62,3 +62,97 @@ export function fromTags(tags: readonly TagLayoutNode[], cables: readonly number
   }));
   return deriveLayout(stations).issue === null ? stations : null;
 }
+
+import type { RangingPairStatus } from './device';
+import { solveLinear } from './solveLinear';
+
+type XY = { x: number; y: number };
+type Link = XY & { dz: number; range: number; radius: number; sigma: number };
+
+// Match nrf_geometry_solver.c refine_solution (Huber IRLS, fixed height).
+// Here the user can lock BOTH axes of any number of stations. The normal
+// equations have just two variables per trilateration, no anchor columns.
+function refine(start: XY, links: Link[], limit: number): XY | null {
+  let { x, y } = start;
+  for (let step = 0; step < 12; step++) {
+    let a = 0, b = 0, c = 0, u = 0, v = 0;
+    for (const p of links) {
+      const distance = Math.hypot(x-p.x, y-p.y, p.dz);
+      if (distance < 1) continue;
+      const r = distance - p.range;
+      const w = Math.min(1, 1.5 * p.sigma / Math.abs(r)) / (p.sigma ** 2);
+      const gx = (x-p.x) / distance, gy = (y-p.y) / distance;
+      a += w * gx * gx; b += w * gx * gy; c += w * gy * gy;
+      u -= w * gx * r; v -= w * gy * r;
+    }
+    const delta = solveLinear([[a,b],[b,c]], [u,v]);
+    if (!delta || !(a*c > b*b) || (a+c)/(a*c-b*b) > 750**2) return null;
+    x += delta[0]; y += delta[1];
+    if (Math.hypot(...delta) < 0.1) break;
+    if (step === 11) return null;
+  }
+  x = Math.round(x); y = Math.round(y);
+  if (!integer(x) || !integer(y) || Math.hypot(x,y) > limit) return null;
+  if (links.some(p => Math.abs(Math.hypot(x-p.x, y-p.y, p.dz)-p.range) > 750)) return null;
+  return { x,y };
+}
+
+function candidates(links: Link[], limit: number): XY[] {
+  const result: XY[] = [];
+  for (let i=0; i<links.length; ++i) for (const b of links.slice(i+1)) {
+    const a = links[i];
+    const dx = b.x-a.x, dy = b.y-a.y;
+    const d = Math.hypot(dx,dy);
+    if (d < 1) continue;
+    const along = (d*d + a.radius**2 - b.radius**2) / (2*d);
+    const height = Math.sqrt(Math.max(0,a.radius**2 - along**2));
+    for (const side of [-height, height]) {
+      const seed = {x:a.x + (along*dx-side*dy)/d, y:a.y + (along*dy+side*dx)/d};
+      const p = refine(seed,links,limit);
+      if (p && !result.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<2)) result.push(p);
+    }
+  }
+  return result;
+}
+
+export function rebuildDraft(input: readonly Station[], pinned: ReadonlySet<number>, pairs: readonly RangingPairStatus[]) {
+  const stations = input.map(p=>pinned.has(p.id) ? {...p} : {...p,x:null,y:null});
+  const options: XY[][] = Array.from({length:5},()=>[]);
+  const regions: Link[][] = Array.from({length:5},()=>[]);
+  const main: Station = {id:0,x:0,y:0,z:0,cable:0};
+  const fixed = new Set([0,...pinned]);
+  for (let pass=0; pass<4; pass++) {
+    let changed = false;
+    for (const target of stations) {
+      const limit = cableRadius(target.cable,target.z);
+      if (fixed.has(target.id) || limit===null || target.z===null) continue;
+      const links: Link[] = [];
+      for (const anchor of [main,...stations]) {
+        if (!fixed.has(anchor.id) || !integer(anchor.x) || !integer(anchor.y) || !integer(anchor.z)) continue;
+        const pair = pairs.find(p=>(p.node_a===target.id && p.node_b===anchor.id) ||
+          (p.node_b===target.id && p.node_a===anchor.id));
+        if (!pair || pair.state!=='valid' || !Number.isSafeInteger(pair.distance_mm) ||
+            pair.distance_mm<=0 || pair.distance_mm>200000) continue;
+        const dz = target.z-anchor.z;
+        const sigma = Math.max(150,pair.spread_mm ?? 0);
+        if (!Number.isFinite(sigma) || Math.abs(dz)>pair.distance_mm+750) continue;
+        links.push({x:anchor.x,y:anchor.y,dz,range:pair.distance_mm,sigma,
+          radius:Math.sqrt(Math.max(0,pair.distance_mm**2-dz**2))});
+      }
+      regions[target.id] = links;
+      const choices = candidates(links,limit);
+      options[target.id] = choices;
+      // Two circles may fit either side of the baseline. Never choose the
+      // orientation implicitly, even if rounding leaves only one candidate.
+      const [a,...rest] = links;
+      if (choices.length === 1 && rest.some(b=>rest.some(c=>
+        (b.x-a.x)*(c.y-a.y)!==(c.x-a.x)*(b.y-a.y)))) {
+        Object.assign(target, choices[0]);
+        fixed.add(target.id);
+        changed=true;
+      }
+    }
+    if (!changed) break;
+  }
+  return { stations, options, regions };
+}

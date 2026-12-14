@@ -178,6 +178,7 @@ typedef struct {
     workflow_layout_t layout;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
+    int32_t layout_height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT]; /* indexed by node ID minus one */
     seismic_recorder_tag_layout_t tags;
     device_status_snapshot_t device;
     localization_job_status_t job_status;
@@ -1501,6 +1502,8 @@ static void workflow_service_placement_publish_mean(
     }
 }
 
+static void workflow_prepare_layout(void);
+
 static void workflow_service_placement_poll(bool collect_samples)
 {
     workflow_placement_snapshot_t *status = &s_placement.status;
@@ -1599,6 +1602,7 @@ static void workflow_service_placement_poll(bool collect_samples)
     nrf_topology_snapshot_t *topology = &s_poll_scratch.topology;
     const bool topology_valid = nrf_topology_service_get_snapshot(topology) == ESP_OK;
     bool assigned[NRF_TOPOLOGY_REMOTE_COUNT] = { false };
+    int32_t height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
     nrf_topology_placement_heights_t placed = { .valid = main_height_valid, .generation = main_generation };
     bool all_stable = topology_valid && tracks_placement && main_node->stable;
     if (topology_valid) {
@@ -1683,6 +1687,8 @@ static void workflow_service_placement_poll(bool collect_samples)
             node->sample_count = (uint8_t)history->sample_count;
             workflow_service_placement_publish_mean(history, node);
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
+            if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
+                height_bound_mm[remote->node_id - 1U] = node->range_mm;
             placed.node_id[channel] = remote->node_id;
             placed.height_rel_main_mm[channel] = (int32_t)node->height_rel_main_mm;
             if (take_samples) {
@@ -1710,11 +1716,15 @@ static void workflow_service_placement_poll(bool collect_samples)
      */
     if (tracks_placement) {
         placed.all_stable = status->all_stable;
-        if (topology_valid && placed.all_stable && !s_poll_scratch.layout.available) {
+        if (!s_poll_scratch.layout.available &&
+            nrf_topology_service_set_placement_heights(&placed) == ESP_OK &&
+            topology_valid && placed.all_stable) {
             s_poll_scratch.layout_members = *topology;
             s_poll_scratch.layout_heights = placed;
+            memcpy(s_poll_scratch.layout_height_bound_mm, height_bound_mm, sizeof(height_bound_mm));
+            /* A moved sensor returns here without another PLACEMENT_CONFIRMED command. */
+            if (s_core.step == WORKFLOW_STEP_LAYOUT_READY) workflow_prepare_layout();
         }
-        if (!s_poll_scratch.layout.available) (void)nrf_topology_service_set_placement_heights(&placed);
     } else if (s_core.step < WORKFLOW_STEP_PLACEMENT) {
         (void)nrf_topology_service_set_placement_heights(NULL);
     }
@@ -2190,6 +2200,23 @@ static esp_err_t workflow_service_confirmed_setup_status(void)
         ? ESP_ERR_TIMEOUT : ESP_ERR_INVALID_STATE;
 }
 
+static void workflow_service_invalidate_geometry(void)
+{
+    const workflow_step_t previous = s_core.step;
+    (void)nrf_topology_service_invalidate_ranging();
+    (void)nrf_topology_service_set_placement_heights(NULL);
+    workflow_service_confirmed_motion_reset();
+    /* Never mix pre-move samples with the next settled placement window. */
+    memset(&s_placement, 0, sizeof(s_placement));
+    s_placement_ready = false;
+    memset(&s_poll_scratch.layout, 0, sizeof(s_poll_scratch.layout));
+    memset(&s_poll_scratch.layout_members, 0, sizeof(s_poll_scratch.layout_members));
+    memset(&s_poll_scratch.layout_heights, 0, sizeof(s_poll_scratch.layout_heights));
+    memset(&s_poll_scratch.layout_height_bound_mm, 0, sizeof(s_poll_scratch.layout_height_bound_mm));
+    workflow_core_reconcile(&s_core, WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
+    workflow_service_step_changed(previous, s_core.step);
+}
+
 static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
 {
     workflow_core_snapshot(
@@ -2211,7 +2238,7 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
     snapshot->calibration = s_calibration.status;
     snapshot->placement = s_placement.status;
     snapshot->layout = s_poll_scratch.layout;
-    if (!snapshot->layout.available) snapshot->allowed_actions &= ~WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
+    if (!snapshot->layout.available) snapshot->allowed_actions &= ~(WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT) | WORKFLOW_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT));
     snapshot->channel_health = s_channel_health;
 }
 
@@ -2233,8 +2260,7 @@ esp_err_t workflow_service_poll(void)
     workflow_service_placement_poll(true);
     if (s_core.step == WORKFLOW_STEP_RECORD_READY &&
         workflow_service_confirmed_setup_status() == ESP_ERR_INVALID_STATE) {
-        (void)nrf_topology_service_invalidate_ranging();
-        workflow_core_reconcile(&s_core, WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
+        workflow_service_invalidate_geometry();
     }
     s_placement_ready = workflow_service_placement_ready();
     workflow_service_refresh_presence_locked();
@@ -2308,6 +2334,31 @@ static void workflow_service_release_review_locked(
 }
 
 
+/* A stored proposal is never a recording gate. Recheck channel identities,
+ * observed heights and scan data before publishing a saved revision. */
+static bool workflow_members(uint8_t ids[5][10], const nrf_topology_snapshot_t *members)
+{
+    memset(ids, 0, 5 * sizeof(*ids));
+    for (unsigned i = 0; i < 5; ++i) {
+        const nrf_topology_node_snapshot_t *n = i ? &members->remotes[i-1] : &members->main;
+        if (n->state != NRF_TOPOLOGY_NODE_ASSIGNED || !n->hardware_id_length || n->hardware_id_length > 8U) return false;
+        ids[i][0] = n->node_id;
+        ids[i][1] = n->hardware_id_length;
+        memcpy(&ids[i][2], n->hardware_id, n->hardware_id_length);
+    }
+    return true;
+}
+
+static void workflow_saved_layout(workflow_layout_t *map, const object_store_layout_t *saved)
+{
+    uint8_t ids[5][10];
+    map->saved_revision = saved->revision;
+    map->saved = saved->revision && workflow_members(ids, &s_poll_scratch.layout_members) &&
+        !memcmp(ids, saved->identity, sizeof(ids));
+    map->saved_tags = map->saved && saved->tags;
+    if (map->saved) memcpy(map->saved_xyz, saved->xyz, sizeof(map->saved_xyz));
+}
+
 static void workflow_prepare_layout(void)
 {
     workflow_layout_t *layout = &s_poll_scratch.layout;
@@ -2331,6 +2382,9 @@ static void workflow_prepare_layout(void)
         }
     }
     layout->available = seen == 15U;
+    object_store_layout_t saved;
+    if (layout->available && object_store_layout_read(s_active_object_id, &saved) == ESP_OK)
+        workflow_saved_layout(layout, &saved);
 }
 
 static void workflow_review_tags(void)
@@ -2347,6 +2401,16 @@ static void workflow_review_tags(void)
             n->observations < 5U || n->views < 3U || n->views > n->observations ||
             n->uncertainty_mm < 0 || n->uncertainty_mm > 750) return;
         if (n->z_mm > INT32_MAX - 58) return;
+        if (id != 0U && (layout->height_mask & (1U << (id - 1U)))) {
+            /* Both estimates are MAIN-relative. Tag 1-sigma already includes MAIN.
+             * Require overlap of the two-sigma tag interval and the settled
+             * barometer's 95%/drift interval. Keep the measured scan Z. */
+            const unsigned i = id - 1U;
+            const int64_t delta = (int64_t)n->z_mm + 58 - layout->baro_mm[i];
+            const int32_t bound = s_poll_scratch.layout_height_bound_mm[i];
+            const int64_t tolerance = 2LL * n->uncertainty_mm + bound;
+            if (bound < 0 || delta < -tolerance || delta > tolerance) return;
+        }
     }
     for (unsigned id = 1; id < 5U; ++id) {
         const seismic_recorder_tag_node_t *n = &tags->nodes[id];
@@ -2356,10 +2420,16 @@ static void workflow_review_tags(void)
         /* Tag centres are 100 mm above MAIN's base and 42 mm above each remote base. */
         layout->xyz[i][2] = n->z_mm + 58;
     }
+    if (layout->saved_tags) {
+        object_store_layout_t saved;
+        if (object_store_layout_read(s_active_object_id, &saved) != ESP_OK ||
+            saved.revision != layout->saved_revision || strcmp(saved.frame, tags->scan_frame_id))
+            layout->saved = false;
+    }
     layout->tags = true;
 }
 
-static bool workflow_publish_layout(workflow_step_t step, const workflow_command_params_t *params)
+static bool workflow_publish_layout(workflow_step_t step, const workflow_command_params_t *params, bool save)
 {
     workflow_layout_t *layout = &s_poll_scratch.layout;
     const bool tags = params->use_tags;
@@ -2384,6 +2454,12 @@ static bool workflow_publish_layout(workflow_step_t step, const workflow_command
     }
     const bool after_ble = step == WORKFLOW_STEP_RANGING_RESULT;
     if (after_ble != (params->ranging_updated_at_ms != 0U)) return false;
+    if (after_ble) {
+        nrf_topology_ranging_progress_t *p = &s_poll_scratch.ranging_progress;
+        if (nrf_topology_service_ranging_get_progress(p) != ESP_OK || !p->complete || p->active ||
+            p->started_at_ms != params->ranging_started_at_ms ||
+            p->updated_at_ms != params->ranging_updated_at_ms) return false;
+    } else if (params->ranging_started_at_ms) return false;
     uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT];
     if (workflow_service_ranging_load_limits(limits) != ESP_OK ||
         memcmp(limits, layout->cable_mm, sizeof(layout->cable_mm)) != 0) return false;
@@ -2397,14 +2473,36 @@ static bool workflow_publish_layout(workflow_step_t step, const workflow_command
             .uncertainty_mm = tags ? s_poll_scratch.tags.nodes[i+1].uncertainty_mm : 50,
         };
     }
-    const uint64_t now = workflow_service_now_ms();
+    object_store_layout_t stored;
+    if (object_store_layout_read(s_active_object_id, &stored) != ESP_OK ||
+        stored.revision != params->layout_revision) return false;
+    uint8_t ids[5][10];
+    uint8_t current_ids[5][10];
+    if (!workflow_members(ids, &s_poll_scratch.layout_members) ||
+        nrf_topology_service_get_snapshot(&s_poll_scratch.topology) != ESP_OK ||
+        !workflow_members(current_ids, &s_poll_scratch.topology) ||
+        memcmp(ids, current_ids, sizeof(ids))) return false;
+    const char *frame = tags ? s_poll_scratch.tags.scan_frame_id : "";
+    if (save) {
+        memcpy(stored.identity, ids, sizeof(ids));
+        memcpy(stored.xyz, params->layout_xyz, sizeof(stored.xyz));
+        stored.tags = tags;
+        snprintf(stored.frame, sizeof(stored.frame), "%s", frame);
+        if (object_store_layout_save(s_active_object_id, &stored) != ESP_OK) return false;
+        workflow_saved_layout(layout, &stored);
+        return true;
+    }
+    if (!stored.revision || stored.tags != tags || strcmp(stored.frame, frame) ||
+        memcmp(stored.identity, ids, sizeof(ids)) || memcmp(stored.xyz, params->layout_xyz, sizeof(stored.xyz)))
+        return false;
+    const uint64_t revision = stored.revision;
     if (nrf_topology_service_accept_layout(s_active_object_id, &s_poll_scratch.layout_members,
-        &candidate, limits, s_poll_scratch.layout_heights.generation, now, tags,
+        &candidate, limits, s_poll_scratch.layout_heights.generation, revision, workflow_service_now_ms(), tags,
         params->ranging_started_at_ms, params->ranging_updated_at_ms) != ESP_OK) return false;
     memcpy(layout->xyz, params->layout_xyz, sizeof(layout->xyz));
     layout->tags = tags;
     layout->confirmed = true;
-    layout->revision_ms = now;
+    layout->revision_ms = revision;
     return true;
 }
 
@@ -2418,9 +2516,12 @@ static workflow_command_result_t workflow_service_command_locked(
     s_placement_ready = workflow_service_placement_ready();
 
     workflow_command_params_t applied_params = *params;
-    if (command == WORKFLOW_COMMAND_CONFIRM_LAYOUT && (!params->has_generation || !params->has_layout ||
+    const bool layout_command = command == WORKFLOW_COMMAND_CONFIRM_LAYOUT || command == WORKFLOW_COMMAND_SAVE_LAYOUT;
+    if (layout_command && (!params->has_generation || !params->has_layout ||
         !s_poll_scratch.layout.available || strcmp(s_active_object_id, params->layout_object) != 0))
         return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
+    if (layout_command && params->layout_revision != s_poll_scratch.layout.saved_revision)
+        return WORKFLOW_COMMAND_RESULT_STALE;
     if (command == WORKFLOW_COMMAND_SET_DISTANCE) {
         if (!params->has_generation || !params->has_distance || params->distance_mm <= 0 || params->distance_mm % 100 != 0 ||
             params->node_a == params->node_b) return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
@@ -2485,8 +2586,7 @@ static workflow_command_result_t workflow_service_command_locked(
         const esp_err_t setup_status = workflow_service_confirmed_setup_status();
         if (setup_status != ESP_OK) {
             if (setup_status == ESP_ERR_INVALID_STATE) {
-                (void)nrf_topology_service_invalidate_ranging();
-                workflow_core_reconcile(&s_core, WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
+                workflow_service_invalidate_geometry();
             }
             return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
         }
@@ -2501,11 +2601,12 @@ static workflow_command_result_t workflow_service_command_locked(
 
 
     if (command == WORKFLOW_COMMAND_SCAN_COMPLETE) workflow_review_tags();
-    if (command == WORKFLOW_COMMAND_CONFIRM_LAYOUT) {
-        if (!workflow_publish_layout(previous.step, params)) {
+    if (layout_command) {
+        if (!workflow_publish_layout(previous.step, params, command == WORKFLOW_COMMAND_SAVE_LAYOUT)) {
             s_core = previous;
             return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
         }
+        if (command == WORKFLOW_COMMAND_SAVE_LAYOUT) return WORKFLOW_COMMAND_RESULT_OK;
         workflow_service_confirmed_motion_reset();
     }
     if (command == WORKFLOW_COMMAND_CONFIRM && previous.step == WORKFLOW_STEP_RANGING_RESULT) {

@@ -163,6 +163,23 @@ void localization_job_get_status(localization_job_status_t *status_out)
     *status_out = workflow_test_job_status;
 }
 
+static object_store_layout_t stored_proposal;
+esp_err_t object_store_layout_read(const char *id, object_store_layout_t *out)
+{
+    assert(id && *id);
+    *out = stored_proposal;
+    return ESP_OK;
+}
+
+esp_err_t object_store_layout_save(const char *id, object_store_layout_t *in)
+{
+    assert(id && *id);
+    if (in->revision != stored_proposal.revision) return ESP_ERR_INVALID_STATE;
+    ++in->revision;
+    stored_proposal = *in;
+    return ESP_OK;
+}
+
 esp_err_t object_store_get_profile_cached(const char *object_id, object_store_profile_t *profile)
 {
     (void)object_id;
@@ -199,11 +216,12 @@ esp_err_t seismic_recorder_read_session_tag_layout(const char *object_id, const 
 esp_err_t nrf_topology_service_accept_layout(
     const char *object_id, const nrf_topology_snapshot_t *topology,
     const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
-    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint16_t reference_generation, uint64_t revision_ms, uint64_t accepted_at_ms, bool from_tags,
     uint64_t started_at_ms, uint64_t updated_at_ms)
 {
     (void)reference_generation;
     (void)revision_ms;
+    (void)accepted_at_ms;
     (void)from_tags;
     (void)started_at_ms;
     (void)updated_at_ms;

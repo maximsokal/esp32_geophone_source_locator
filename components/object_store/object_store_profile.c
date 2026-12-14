@@ -13,7 +13,7 @@
 #include "object_store_internal.h"
 #include "storage_manager.h"
 
-#define OBJECT_STORE_JSON_BUFFER_SIZE 4096
+#define OBJECT_STORE_JSON_BUFFER_SIZE 5120
 #define OBJECT_STORE_SETTINGS_BUFFER_SIZE 1024U
 #define OBJECT_STORE_SETTINGS_PATH STORAGE_MANAGER_ROOT_PATH "/settings.json"
 #define OBJECT_STORE_MIN_CABLE_LENGTH_M 0.1f
@@ -262,6 +262,7 @@ static esp_err_t object_store_write_metadata_locked(const char *object_id, cJSON
 
     char path[OBJECT_STORE_FS_PATH_SIZE];
     esp_err_t err = object_store_fs_metadata_path(object_id, path, sizeof(path));
+    if (err == ESP_OK && strlen(json) >= OBJECT_STORE_JSON_BUFFER_SIZE) err = ESP_ERR_INVALID_SIZE;
     if (err == ESP_OK) {
         err = storage_manager_atomic_write_text(path, json);
     }
@@ -1280,6 +1281,100 @@ esp_err_t object_store_set_cable_length(
         return ESP_ERR_NO_MEM;
     }
     return object_store_mutation_finish(object_id, root);
+}
+
+static esp_err_t layout_decode(const cJSON *root, object_store_layout_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "placement_v1");
+    if (!item) return ESP_OK;
+    const cJSON *rev = cJSON_GetObjectItemCaseSensitive(item, "revision");
+    const cJSON *frame = cJSON_GetObjectItemCaseSensitive(item, "scan_frame");
+    const cJSON *source = cJSON_GetObjectItemCaseSensitive(item, "source");
+    const cJSON *values = cJSON_GetObjectItemCaseSensitive(item, "xyz_mm");
+    const cJSON *ids = cJSON_GetObjectItemCaseSensitive(item, "members");
+    if (!cJSON_IsNumber(rev) || !isfinite(rev->valuedouble) || rev->valuedouble < 1 ||
+        rev->valuedouble > UINT32_MAX || floor(rev->valuedouble) != rev->valuedouble ||
+        !cJSON_IsString(frame) || strlen(frame->valuestring) >= sizeof(out->frame) ||
+        !cJSON_IsString(source) || !cJSON_IsArray(values) || cJSON_GetArraySize(values) != 12 ||
+        !cJSON_IsArray(ids) || cJSON_GetArraySize(ids) != (int)sizeof(out->identity))
+        return ESP_ERR_INVALID_STATE;
+    out->tags = frame->valuestring[0] != 0;
+    if (strcmp(source->valuestring, out->tags ? "APRILTAG_LAYOUT" : "MANUAL_CAL")) return ESP_ERR_INVALID_STATE;
+    strcpy(out->frame, frame->valuestring);
+    for (int i = 0; i < 12; ++i) {
+        const cJSON *v = cJSON_GetArrayItem(values, i);
+        if (!cJSON_IsNumber(v) || !isfinite(v->valuedouble) || fabs(v->valuedouble) > 100000 ||
+            floor(v->valuedouble) != v->valuedouble) return ESP_ERR_INVALID_STATE;
+        out->xyz[i/3][i%3] = (int32_t)v->valuedouble;
+    }
+    for (int i = 0; i < (int)sizeof(out->identity); ++i) {
+        const cJSON *v = cJSON_GetArrayItem(ids, i);
+        if (!cJSON_IsNumber(v) || !isfinite(v->valuedouble) || v->valuedouble < 0 ||
+            v->valuedouble > 255 || floor(v->valuedouble) != v->valuedouble) return ESP_ERR_INVALID_STATE;
+        out->identity[i/10][i%10] = (uint8_t)v->valuedouble;
+    }
+    out->revision = (uint32_t)rev->valuedouble;
+    return ESP_OK;
+}
+
+esp_err_t object_store_layout_read(const char *id, object_store_layout_t *out)
+{
+    if (!out) return ESP_ERR_INVALID_ARG;
+    cJSON *root = NULL;
+    esp_err_t err = object_store_mutation_begin(id, &root);
+    if (err != ESP_OK) return err;
+    err = layout_decode(root, out);
+    cJSON_Delete(root);
+    object_store_internal_end_file_operation();
+    return err;
+}
+
+static bool layout_append(cJSON *array, int32_t value)
+{
+    cJSON *n = cJSON_CreateNumber(value);
+    if (!n) return false;
+    if (cJSON_AddItemToArray(array, n)) return true;
+    cJSON_Delete(n);
+    return false;
+}
+
+esp_err_t object_store_layout_save(const char *id, object_store_layout_t *layout)
+{
+    if (!layout || layout->revision == UINT32_MAX ||
+        !memchr(layout->frame, 0, sizeof(layout->frame)) ||
+        layout->tags != (layout->frame[0] != 0)) return ESP_ERR_INVALID_ARG;
+    for (int i = 0; i < 12; ++i)
+        if (layout->xyz[i/3][i%3] < -100000 || layout->xyz[i/3][i%3] > 100000) return ESP_ERR_INVALID_ARG;
+    cJSON *root = NULL;
+    esp_err_t err = object_store_mutation_begin(id, &root);
+    if (err != ESP_OK) return err;
+    object_store_layout_t old;
+    err = layout_decode(root, &old);
+    if (err != ESP_OK || old.revision != layout->revision) {
+        cJSON_Delete(root);
+        object_store_internal_end_file_operation();
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    cJSON_DeleteItemFromObjectCaseSensitive(root, "placement_v1");
+    cJSON *item = cJSON_AddObjectToObject(root, "placement_v1");
+    cJSON *values = item ? cJSON_AddArrayToObject(item, "xyz_mm") : NULL;
+    cJSON *ids = item ? cJSON_AddArrayToObject(item, "members") : NULL;
+    bool ok = values && ids && cJSON_AddNumberToObject(item, "revision", old.revision + 1U) &&
+        cJSON_AddStringToObject(item, "scan_frame", layout->frame) &&
+        cJSON_AddStringToObject(item, "source", layout->tags ? "APRILTAG_LAYOUT" : "MANUAL_CAL");
+    for (int i = 0; ok && i < 12; ++i) ok = layout_append(values, layout->xyz[i/3][i%3]);
+    for (int i = 0; ok && i < (int)sizeof(layout->identity); ++i)
+        ok = layout_append(ids, layout->identity[i/10][i%10]);
+    if (!ok) {
+        cJSON_Delete(root);
+        object_store_internal_end_file_operation();
+        return ESP_ERR_NO_MEM;
+    }
+    err = object_store_mutation_finish(id, root);
+    if (err == ESP_OK) ++layout->revision;
+    return err;
 }
 
 esp_err_t object_store_set_geometry(

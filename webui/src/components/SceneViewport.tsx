@@ -22,12 +22,12 @@ interface SceneViewportProps {
   onSelect: (sensorId: string) => void;
 }
 
-function toThree(position: Vec3): [number, number, number] {
+export function toThree(position: Vec3): [number, number, number] {
   const [x, y, z] = position;
   return [x, z, -y];
 }
 
-function makeLabelTexture(label: string): THREE.CanvasTexture {
+export function makeLabelTexture(label: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 96;

@@ -342,7 +342,12 @@ static workflow_command_result_t web_control_workflow_command(
         return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
     }
 
-    if (command == WORKFLOW_COMMAND_CONFIRM_LAYOUT) {
+    if (command == WORKFLOW_COMMAND_CONFIRM_LAYOUT || command == WORKFLOW_COMMAND_SAVE_LAYOUT) {
+        double revision;
+        if (!web_control_number(root, "layout_revision", &revision) || !isfinite(revision) ||
+            revision < 0 || revision > UINT32_MAX || floor(revision) != revision)
+            return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
+        params.layout_revision = (uint32_t)revision;
         const char *id = web_control_string(root, "layout_object");
         const char *source = web_control_string(root, "layout_source");
         const cJSON *points = cJSON_GetObjectItemCaseSensitive(root, "layout_mm");
