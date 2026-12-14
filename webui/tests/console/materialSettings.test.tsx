@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import {
+  loadLazyI18nCatalog,
   loadUkrainianCatalog,
   translate,
 } from '../../src/i18n';
@@ -100,7 +101,8 @@ function button(renderer: ReactTestRenderer, key: string) {
     .find((node) => node.children.join('') === translate('en', key))!;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await loadLazyI18nCatalog();
   api.getCalcSettings.mockReset().mockResolvedValue(settingsResponse());
   api.saveCalcSettings.mockReset().mockResolvedValue({ ok: true });
   api.fetchLocalizationRuns.mockReset().mockResolvedValue(runListing());

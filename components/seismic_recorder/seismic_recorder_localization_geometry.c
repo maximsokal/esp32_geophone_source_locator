@@ -110,7 +110,11 @@ esp_err_t seismic_recorder_read_session_tag_layout(const char *object_id, const 
     memset(layout, 0, sizeof(*layout));
     /* The file may have moved from staging into the shared scan of this placement: resolve it like every other scan artifact. */
     char path[288];
-    if (scan_artifact_resolve(STORAGE_MANAGER_OBJECTS_PATH, object_id, session_id, SEISMIC_RECORDER_TAG_POSITIONS_FILE, path, sizeof(path)) != 0) {
+    if (session_id[0] == '\0') {
+        const int n = snprintf(path, sizeof(path), "%s/%s/staging/%s", STORAGE_MANAGER_OBJECTS_PATH, object_id,
+            SEISMIC_RECORDER_TAG_POSITIONS_FILE);
+        if (n < 0 || (size_t)n >= sizeof(path)) return ESP_ERR_INVALID_SIZE;
+    } else if (scan_artifact_resolve(STORAGE_MANAGER_OBJECTS_PATH, object_id, session_id, SEISMIC_RECORDER_TAG_POSITIONS_FILE, path, sizeof(path)) != 0) {
         return ESP_ERR_INVALID_SIZE;
     }
     esp_err_t err = ESP_OK;
@@ -185,6 +189,18 @@ esp_err_t seismic_recorder_read_session_localization_geometry(
         note_status(registered_status, err);
         return ESP_OK;
     }
+
+    /* A new recording is bound to its accepted coordinates. Only legacy files use auto-selection. */
+    const char *selected = participation.geometry_provenance.ranging_source;
+    if (strcmp(selected, "MANUAL_CAL") == 0) {
+        if (source) *source = SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL;
+        return ESP_OK;
+    }
+    if (strcmp(selected, "APRILTAG_LAYOUT") == 0) {
+        if (source) *source = SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT;
+        return ESP_OK;
+    }
+    if (strcmp(selected, "CHANNEL_SOUNDING") == 0) return ESP_OK;
 
     /*
      * The phone's tag layout, if it has one for this session and it can be used in full (MAIN, at least three tagged remotes, not fewer than the

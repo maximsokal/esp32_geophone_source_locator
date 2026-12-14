@@ -342,6 +342,32 @@ static workflow_command_result_t web_control_workflow_command(
         return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
     }
 
+    if (command == WORKFLOW_COMMAND_CONFIRM_LAYOUT) {
+        const char *id = web_control_string(root, "layout_object");
+        const char *source = web_control_string(root, "layout_source");
+        const cJSON *points = cJSON_GetObjectItemCaseSensitive(root, "layout_mm");
+        double started, updated;
+        if (!id || !id[0] || strlen(id) >= sizeof(params.layout_object) ||
+            !source || (strcmp(source, "MANUAL_CAL") != 0 && strcmp(source, "APRILTAG_LAYOUT") != 0) ||
+            !cJSON_IsArray(points) || cJSON_GetArraySize(points) != 12 ||
+            !web_control_number(root, "ranging_started_at_ms", &started) ||
+            !web_control_number(root, "ranging_updated_at_ms", &updated) ||
+            started < 0 || updated < 0 || started > 9007199254740991.0 || updated > 9007199254740991.0 ||
+            floor(started) != started || floor(updated) != updated) return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
+        for (int k = 0; k < 12; ++k) {
+            const cJSON *coordinate = cJSON_GetArrayItem(points, k);
+            if (!cJSON_IsNumber(coordinate) || !isfinite(coordinate->valuedouble) ||
+                fabs(coordinate->valuedouble) > 100000 || floor(coordinate->valuedouble) != coordinate->valuedouble)
+                return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
+            params.layout_xyz[k / 3][k % 3] = (int32_t)coordinate->valuedouble;
+        }
+        params.has_layout = true;
+        params.use_tags = strcmp(source, "APRILTAG_LAYOUT") == 0;
+        memcpy(params.layout_object, id, strlen(id) + 1U);
+        params.ranging_started_at_ms = (uint64_t)started;
+        params.ranging_updated_at_ms = (uint64_t)updated;
+    }
+
     if (command == WORKFLOW_COMMAND_SET_DISTANCE) {
         double a, b, distance, started, updated;
         if (!web_control_number(root, "node_a", &a) || !web_control_number(root, "node_b", &b) ||

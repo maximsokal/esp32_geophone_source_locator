@@ -438,6 +438,16 @@ static void the_tag_layout_is_read_from_the_session_directory(void)
     set_good_tag_file();
     assert(seismic_recorder_read_session_tag_layout("OBJ_0001", "S000001", &layout) == ESP_OK && layout.available && layout.node_count == 5U);
     assert(strcmp(s_tag_path, STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001/tag-positions-v1.json") == 0);
+    assert(seismic_recorder_read_session_tag_layout("OBJ_0001", "", &layout) == ESP_OK);
+    assert(strcmp(s_tag_path, STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/staging/tag-positions-v1.json") == 0);
+    object_store_geometry_t actual;
+    seismic_recorder_localization_geometry_source_t source;
+    strcpy(s_participation.geometry_provenance.ranging_source, "MANUAL_CAL");
+    assert(seismic_recorder_read_session_localization_geometry("OBJ_0001", "S000001", &actual, &source, NULL) == ESP_OK);
+    assert(source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL);
+    strcpy(s_participation.geometry_provenance.ranging_source, "CHANNEL_SOUNDING");
+    assert(seismic_recorder_read_session_localization_geometry("OBJ_0001", "S000001", &actual, &source, NULL) == ESP_OK);
+    assert(source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING);
     set_tag_file_text("{\"schema\":1}");
     assert(seismic_recorder_read_session_tag_layout("OBJ_0001", "S000001", &layout) == ESP_ERR_INVALID_RESPONSE && !layout.available);
     s_tag_error = ESP_ERR_INVALID_SIZE;

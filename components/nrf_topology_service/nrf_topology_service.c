@@ -3454,7 +3454,7 @@ static void service_ranging_finish(
     worker->ranging_active = false;
     service_ranging_clear_cancel_request();
 
-    if (progress->pair_count > 0U) {
+    if (progress->pair_count <= NRF_CS_MAX_PAIRS) {
         nrf_topology_ranging_result_t result = {0};
         result.available = true;
         result.success = success;
@@ -5510,6 +5510,87 @@ esp_err_t nrf_topology_service_ranging_set_manual(
 #endif
 }
 
+esp_err_t nrf_topology_service_accept_layout(
+    const char *object_id, const nrf_topology_snapshot_t *topology,
+    const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
+    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint64_t started_at_ms, uint64_t updated_at_ms)
+{
+    if (!object_id || !object_id[0] || strlen(object_id) >= sizeof(s_accepted_ranging_object) ||
+        !topology || topology->stale || topology->main.state != NRF_TOPOLOGY_NODE_ASSIGNED ||
+        topology->main.node_id != 0 || !geometry || geometry->node_count != 5U || !limits_mm ||
+        !revision_ms || (!from_tags && !reference_generation)) return ESP_ERR_INVALID_ARG;
+
+    const nrf_topology_ranging_node_t *nodes = geometry->nodes;
+    if (nodes[0].x_mm || nodes[0].y_mm || nodes[0].z_mm) return ESP_ERR_INVALID_ARG;
+    bool spans_plane = false;
+    for (size_t i = 0; i < 5; ++i) {
+        const nrf_topology_ranging_node_t *n = &nodes[i];
+        if (!n->solved || n->node_id != i || !nrf_geometry_position_uncertainty_acceptable(n->uncertainty_mm))
+            return ESP_ERR_INVALID_ARG;
+        if (!i) continue;
+        const int64_t x = n->x_mm, y = n->y_mm, z = n->z_mm, l = limits_mm[i - 1];
+        if (l < 100 || l > 100000 || x < -l || x > l || y < -l || y > l || z < -l || z > l ||
+            x*x + y*y + z*z > l*l) return ESP_ERR_INVALID_ARG;
+        for (size_t j = 0; j < i; ++j) {
+            const int64_t dx = x - nodes[j].x_mm, dy = y - nodes[j].y_mm, dz = z - nodes[j].z_mm;
+            if (dx*dx + dy*dy + dz*dz < 100) return ESP_ERR_INVALID_ARG;
+            if (j > 1U && dx * (nodes[1].y_mm - nodes[j].y_mm) != dy * (nodes[1].x_mm - nodes[j].x_mm))
+                spans_plane = true;
+        }
+    }
+    if (!spans_plane) return ESP_ERR_INVALID_ARG;
+    nrf_topology_ranging_result_t *candidate = calloc(1, sizeof(*candidate));
+    if (!candidate) return ESP_ERR_NO_MEM;
+    candidate->available = true;
+    candidate->topology_mode = NRF_TOPOLOGY_MODE_MAIN_PRESENT;
+    candidate->topology_generation = topology->generation;
+    candidate->main_height_reference_generation = reference_generation;
+    candidate->geometry = *geometry;
+    candidate->layout_source = from_tags ? NRF_LAYOUT_APRILTAG : NRF_LAYOUT_MANUAL;
+    candidate->timestamp_ms = candidate->accepted_revision_ms = revision_ms;
+    candidate->membership_identity_valid = service_ranging_capture_membership(
+        topology, candidate->membership, &candidate->membership_count);
+    memcpy(candidate->cable_mm, limits_mm, sizeof(candidate->cable_mm));
+    const size_t length = strlen(object_id);
+    portENTER_CRITICAL(&s_state_lock);
+    bool ok = s_snapshot_valid && !s_snapshot.stale && !s_ranging_active && !s_cs_request_pending &&
+        candidate->membership_count == 5 && service_ranging_membership_matches(candidate, &s_snapshot);
+    if (!from_tags) ok = ok && s_placement_heights.valid && s_placement_heights.all_stable &&
+        s_placement_heights.generation == reference_generation;
+    unsigned seen = 0U;
+    for (size_t ch = 0; ok && ch < NRF_TOPOLOGY_REMOTE_COUNT; ++ch) {
+        const nrf_topology_node_snapshot_t *remote = &s_snapshot.remotes[ch];
+        if (remote->state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
+        const unsigned id = remote->node_id;
+        ok = id >= 1U && id <= 4U && !(seen & (1U << id));
+        if (!ok) break;
+        seen |= 1U << id;
+        if (!from_tags) ok = s_placement_heights.node_valid[ch] && s_placement_heights.node_id[ch] == id &&
+            s_placement_heights.height_rel_main_mm[ch] == nodes[id].z_mm;
+    }
+    if (ok && (started_at_ms || updated_at_ms)) {
+        ok = s_ranging_progress_valid && s_ranging_progress.complete && !s_ranging_progress.active &&
+             s_ranging_progress.started_at_ms == started_at_ms && s_ranging_progress.updated_at_ms == updated_at_ms &&
+             s_ranging_progress.pair_count <= NRF_CS_MAX_PAIRS && s_frozen_ranging_result_valid &&
+             !s_frozen_ranging_result.invalidated && service_ranging_membership_matches(&s_frozen_ranging_result, topology);
+        if (ok) {
+            candidate->membership_generation = s_ranging_progress.membership_generation;
+            candidate->pair_count = s_ranging_progress.pair_count;
+            memcpy(candidate->pairs, s_ranging_progress.pairs, candidate->pair_count * sizeof(candidate->pairs[0]));
+        }
+    }
+    if (ok && seen == 0x1EU) {
+        s_frozen_ranging_result = *candidate;
+        s_frozen_ranging_result_valid = true;
+        memcpy(s_accepted_ranging_object, object_id, length + 1U);
+        s_accepted_ranging_revision = revision_ms;
+    } else ok = false;
+    portEXIT_CRITICAL(&s_state_lock);
+    free(candidate);
+    return ok ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+
 esp_err_t nrf_topology_service_get_reusable_frozen_ranging_result(
     const nrf_topology_snapshot_t *current_topology,
     uint64_t now_ms,
@@ -5524,7 +5605,8 @@ esp_err_t nrf_topology_service_get_reusable_frozen_ranging_result(
     }
 
     portENTER_CRITICAL(&s_state_lock);
-    bool valid = s_frozen_ranging_result_valid && s_frozen_ranging_result.success &&
+    bool valid = s_frozen_ranging_result_valid && s_frozen_ranging_result.layout_source == NRF_LAYOUT_CHANNEL_SOUNDING &&
+        s_frozen_ranging_result.success &&
         !s_frozen_ranging_result.invalidated &&
         now_ms >= s_frozen_ranging_result.timestamp_ms &&
         now_ms - s_frozen_ranging_result.timestamp_ms < max_age_ms &&
@@ -5552,7 +5634,8 @@ esp_err_t nrf_topology_service_accept_ranging_result(
     }
     const size_t object_id_length = strlen(object_id);
     portENTER_CRITICAL(&s_state_lock);
-    bool valid = s_frozen_ranging_result_valid && s_frozen_ranging_result.success &&
+    bool valid = s_frozen_ranging_result_valid && s_frozen_ranging_result.layout_source == NRF_LAYOUT_CHANNEL_SOUNDING &&
+        s_frozen_ranging_result.success &&
         !s_frozen_ranging_result.invalidated && s_ranging_progress_valid &&
         s_ranging_progress.complete && s_ranging_progress.success && !s_ranging_active &&
         !s_cs_request_pending && s_ranging_progress.updated_at_ms == expected_updated_at_ms &&
@@ -5579,15 +5662,19 @@ esp_err_t nrf_topology_service_get_accepted_ranging_result(
 {
     if (object_id == NULL || current_topology == NULL || result == NULL) return ESP_ERR_INVALID_ARG;
     portENTER_CRITICAL(&s_state_lock);
+    const bool independent = s_frozen_ranging_result.layout_source == NRF_LAYOUT_MANUAL ||
+        s_frozen_ranging_result.layout_source == NRF_LAYOUT_APRILTAG;
+    const bool approved = independent
+        ? s_frozen_ranging_result.accepted_revision_ms == s_accepted_ranging_revision
+        : s_frozen_ranging_result.success && s_ranging_progress_valid && s_ranging_progress.complete &&
+          s_ranging_progress.success && s_ranging_progress.updated_at_ms == s_accepted_ranging_revision;
     bool valid = s_accepted_ranging_object[0] != '\0' && strcmp(s_accepted_ranging_object, object_id) == 0 &&
-        s_frozen_ranging_result_valid && s_frozen_ranging_result.success && !s_frozen_ranging_result.invalidated &&
-        s_ranging_progress_valid && s_ranging_progress.complete && s_ranging_progress.success &&
-        s_ranging_progress.updated_at_ms == s_accepted_ranging_revision && !s_ranging_active &&
+        s_frozen_ranging_result_valid && approved && !s_frozen_ranging_result.invalidated && !s_ranging_active &&
         !s_cs_request_pending && now_ms >= s_frozen_ranging_result.timestamp_ms &&
         s_frozen_ranging_result.pair_count <= NRF_CS_MAX_PAIRS && s_snapshot_valid &&
         service_ranging_membership_matches(&s_frozen_ranging_result, current_topology) &&
         service_ranging_membership_matches(&s_frozen_ranging_result, &s_snapshot);
-    for (size_t i = 0U; valid && i < s_frozen_ranging_result.pair_count; ++i) {
+    for (size_t i = 0U; valid && !independent && i < s_frozen_ranging_result.pair_count; ++i) {
         const nrf_cs_pair_result_t *pair = &s_frozen_ranging_result.pairs[i];
         if (pair->state == NRF_CS_PAIR_VALID && pair->single_direction &&
             (pair->scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) == 0U) valid = false;
@@ -5596,6 +5683,7 @@ esp_err_t nrf_topology_service_get_accepted_ranging_result(
     const bool stale = s_snapshot.stale || current_topology->stale;
     if (valid && !stale) {
         *result = s_frozen_ranging_result;
+        if (!independent) result->layout_source = NRF_LAYOUT_CONFIRMED_CS;
         result->accepted_revision_ms = s_accepted_ranging_revision;
     }
     const bool object_ok = s_accepted_ranging_object[0] != '\0' && strcmp(s_accepted_ranging_object, object_id) == 0;

@@ -466,6 +466,8 @@ static void publish_all_pass_results(void)
         s_cache[channel].sensor.relative_z_mm = (int32_t)(100U * (channel + 1U));
         s_cache[channel].sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
         s_cache[channel].sensor.imu_cal_generation = generation;
+        s_cache[channel].imu_command_generation = generation;
+        s_cache[channel].imu_command_confirmed = true;
         s_cache[channel].sensor.gyro_bias_mdps[0] = (int16_t)(-10 - channel);
         s_cache[channel].sensor.gyro_bias_mdps[1] = (int16_t)(20 + channel);
         s_cache[channel].sensor.gyro_bias_mdps[2] = 3;
@@ -748,8 +750,8 @@ static void start_ranging_with(workflow_command_t choice)
 {
     clear_ranging_calls();
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(get_workflow_snapshot().step == WORKFLOW_STEP_GPS_CHOICE);
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(get_workflow_snapshot().step == WORKFLOW_STEP_GEOMETRY_CHOICE);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
     assert(get_workflow_snapshot().step == WORKFLOW_STEP_LAYOUT_READY);
     assert(command(choice) == WORKFLOW_COMMAND_RESULT_OK);
 }
@@ -921,8 +923,8 @@ static void test_ranging_success_and_confirm_preserve_frozen_result(void)
     assert(get_workflow_snapshot().layout_ok);
     assert(s_ranging_invalidate_calls == 1U);
     assert(command(WORKFLOW_COMMAND_CONFIRM) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(get_workflow_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
-    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(get_workflow_snapshot().step == WORKFLOW_STEP_RECORD_READY);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
     assert(get_workflow_snapshot().step == WORKFLOW_STEP_RECORD_READY);
     assert(s_ranging_invalidate_calls == 1U);
     workflow_service_shutdown();
@@ -1303,7 +1305,7 @@ static void test_placement_entry_invalidates_back_and_move_sensors(void)
     s_ranging_progress.success = true;
     assert(workflow_service_poll() == ESP_OK);
     assert(command(WORKFLOW_COMMAND_CONFIRM) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
     clear_ranging_calls();
     assert(command(WORKFLOW_COMMAND_MOVE_SENSORS) == WORKFLOW_COMMAND_RESULT_OK);
     assert(get_workflow_snapshot().step == WORKFLOW_STEP_PLACEMENT);
@@ -1376,7 +1378,7 @@ static void test_placement_needs_a_full_window_of_samples_and_reports_their_mean
     assert(snapshot.placement.per_node[1].range_mm == 0);
     assert(snapshot.placement.per_node[1].altitude_asl_m == 12.0);
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS) == WORKFLOW_COMMAND_RESULT_OK);
     workflow_service_shutdown();
 }
@@ -1777,11 +1779,11 @@ static void test_layout_rechecks_placement_after_gps_choice(void)
     const uint8_t upright[3] = { 2U, 2U, 2U };
     publish_steady_placement(moved, upright, 4U);
     workflow_snapshot_t snapshot = get_workflow_snapshot();
-    assert(snapshot.step == WORKFLOW_STEP_GPS_CHOICE);
+    assert(snapshot.step == WORKFLOW_STEP_GEOMETRY_CHOICE);
     assert(!snapshot.placement.all_stable);
     assert(snapshot.placement.per_node[2].reason == WORKFLOW_PLACEMENT_REASON_RANGE_EXCEEDED);
 
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP) == WORKFLOW_COMMAND_RESULT_OK);
     snapshot = get_workflow_snapshot();
     assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
     assert(!snapshot.placement.all_stable);

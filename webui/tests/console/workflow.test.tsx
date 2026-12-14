@@ -54,6 +54,8 @@ const ACTIONS_BY_STEP: Record<WorkflowStep, readonly string[]> = {
   LAYOUT_READY: ['CALCULATE_POSITIONS', 'CALCULATE_POSITIONS_KEEP_WIFI', 'BACK'],
   RANGING: ['BACK'],
   RANGING_RESULT: ['RETRY', 'BACK'],
+  GEOMETRY_CHOICE: ['REQUEST_GPS', 'SCAN_SKIP', 'BACK'],
+  SCAN_REVIEW: ['SCAN_START', 'SCAN_SKIP', 'BACK'],
   SCAN_CHOICE: ['SCAN_START', 'SCAN_SKIP', 'BACK'],
   SCANNING: ['BACK'],
   RECORD_READY: ['START_RECORDING', 'MOVE_SENSORS', 'BACK'],
@@ -426,7 +428,9 @@ describe('workflow view model (MAX-296)', () => {
       const buttons = actionButtons.map((button) => button.children.join(''));
       const expectedLabels = allowedActions.map((command) => translate(
         'en',
-        `workflow.action.${command.toLowerCase()}` as Parameters<typeof translate>[1],
+        step === 'GEOMETRY_CHOICE' && command === 'REQUEST_GPS' ? 'workflow.action.choose_scan'
+          : step === 'GEOMETRY_CHOICE' && command === 'SCAN_SKIP' ? 'workflow.action.choose_ble'
+          : `workflow.action.${command.toLowerCase()}` as Parameters<typeof translate>[1],
       ));
       if (step === 'PLACEMENT' && !(allowedActions as readonly string[]).includes('PLACEMENT_CONFIRMED')) {
         // Continue stays visible but disabled until the firmware allows it; it names why in the section above.
@@ -959,6 +963,7 @@ it('keeps manual distance outcome unknown after a dropped reply and refreshes wi
     }));
   });
   await act(async () => { renderer.root.findByType('button').props.onClick(); });
+  await act(async () => { await import('../../src/features/workflow/DistanceFields'); });
   await act(async () => { renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }); });
   expect(renderer.root.findByProps({ role: 'alert' }).children.join(''))
     .toBe(translate('en', 'api.error_control_outcome_unknown'));

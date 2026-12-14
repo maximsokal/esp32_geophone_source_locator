@@ -564,6 +564,7 @@ typedef enum
     SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED,
     /* The tag layout of the session: MAIN-origin sensor frame, tagged remotes only, translated to the scan by `main_scan_mm`. */
     SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT,
+    SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL,
 } seismic_recorder_localization_geometry_source_t;
 
 /*

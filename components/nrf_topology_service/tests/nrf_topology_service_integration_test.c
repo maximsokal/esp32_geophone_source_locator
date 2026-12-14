@@ -6305,6 +6305,53 @@ static void test_legacy_profile(void)
     test_main_timeout_without_a_previous_topology();
 }
 
+static void test_independent_layout(void)
+{
+    nrf_topology_snapshot_t t = {0};
+    t.generation = 17U;
+    t.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    t.main.hardware_id_length = 1;
+    nrf_topology_placement_heights_t levels = { .valid = true, .all_stable = true, .generation = 3U };
+    nrf_topology_ranging_geometry_t map = { .node_count = 5U };
+    map.nodes[0].solved = true;
+    uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT] = {5000U,5000U,5000U,5000U};
+    for (unsigned i = 0; i < 4; ++i) {
+        t.remotes[i].state = NRF_TOPOLOGY_NODE_ASSIGNED;
+        t.remotes[i].node_id = (uint8_t)(i + 1U);
+        t.remotes[i].hardware_id_length = 1U;
+        t.remotes[i].hardware_id[0] = t.remotes[i].node_id;
+        levels.node_id[i] = t.remotes[i].node_id;
+        levels.node_valid[i] = true;
+        map.nodes[i + 1] = (nrf_topology_ranging_node_t){
+            .node_id = levels.node_id[i], .solved = true, .x_mm = i % 2U ? 3000 : -3000,
+            .y_mm = i >= 2U ? 4000 : -4000, .uncertainty_mm = 50,
+        };
+    }
+    assert(nrf_topology_service_test_publish_state(true, &t, false, NULL) == ESP_OK);
+    assert(nrf_topology_service_set_placement_heights(&levels) == ESP_OK);
+    nrf_topology_ranging_result_t out;
+    assert(nrf_topology_service_accept_layout("OBJ_0001", &t, &map, limits, 3U, 10U, false, 0, 0) == ESP_OK);
+    assert(nrf_topology_service_get_accepted_ranging_result("OBJ_0001", &t, 11U, &out) == ESP_OK);
+    assert(out.layout_source == NRF_LAYOUT_MANUAL && !out.success && out.pair_count == 0U);
+    assert(out.geometry.nodes[1].x_mm == -3000 && out.accepted_revision_ms == 10U);
+    assert(nrf_topology_service_get_reusable_frozen_ranging_result(&t, 11U, 100U, &out) == ESP_ERR_NOT_FOUND);
+    map.nodes[1].x_mm--;
+    assert(nrf_topology_service_accept_layout("OBJ_0001", &t, &map, limits, 3U, 12U, false, 0, 0) != ESP_OK);
+    assert(nrf_topology_service_get_accepted_ranging_result("OBJ_0001", &t, 12U, &out) == ESP_OK);
+    assert(out.geometry.nodes[1].x_mm == -3000 && out.accepted_revision_ms == 10U);
+    map.nodes[1].x_mm = -2999;
+    map.nodes[1].z_mm = -1;
+    assert(nrf_topology_service_accept_layout("OBJ_0001", &t, &map, limits, 3U, 13U, false, 0, 0) != ESP_OK);
+    assert(nrf_topology_service_accept_layout("OBJ_0001", &t, &map, limits, 3U, 13U, true, 0, 0) == ESP_OK);
+    assert(nrf_topology_service_get_accepted_ranging_result("OBJ_0001", &t, 14U, &out) == ESP_OK);
+    assert(out.layout_source == NRF_LAYOUT_APRILTAG && out.geometry.nodes[1].z_mm == -1);
+    t.remotes[2].hardware_id[0] = 7;
+    assert(nrf_topology_service_get_accepted_ranging_result("OBJ_0001", &t, 14U, &out) != ESP_OK);
+    assert(nrf_topology_service_invalidate_ranging() == ESP_OK);
+    assert(nrf_topology_service_set_placement_heights(NULL) == ESP_OK);
+    assert(nrf_topology_service_test_publish_state(false, NULL, false, NULL) == ESP_OK);
+}
+
 int main(int argc, char **argv)
 {
 #if SENSOR_BUS_HAS_TCA_RESET
@@ -6328,5 +6375,6 @@ int main(int argc, char **argv)
 #endif
     test_legacy_profile();
 #endif
+    test_independent_layout();
     return 0;
 }

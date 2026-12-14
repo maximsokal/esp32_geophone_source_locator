@@ -1182,6 +1182,36 @@ int main(void)
     assert(final_metadata_written && strcmp(last_metadata_status, "complete") == 0);
     fake_placement_valid[2] = true;
 
+    /* A confirmed survey does not need a CS solve. The raw graph can be empty or wholly unusable. */
+    const nrf_topology_ranging_result_t prior = fake_frozen_ranging;
+    for (unsigned pass = 0U; pass < 2; ++pass) {
+        fake_frozen_ranging = prior;
+        fake_frozen_ranging.layout_source = pass ? NRF_LAYOUT_APRILTAG : NRF_LAYOUT_MANUAL;
+        fake_frozen_ranging.success = false;
+        fake_frozen_ranging.pair_count = pass ? 10U : 0U;
+        for (size_t i = 0; i < 4; ++i) fake_frozen_ranging.cable_mm[i] = 5000;
+        for (size_t i = 0; i < fake_frozen_ranging.pair_count; ++i)
+            fake_frozen_ranging.pairs[i].state = NRF_CS_PAIR_RETRY_EXHAUSTED;
+        for (size_t i = 0; i < fake_frozen_ranging.geometry.node_count; ++i) {
+            nrf_topology_ranging_node_t *node = &fake_frozen_ranging.geometry.nodes[i];
+            if (node->node_id) {
+                node->x_mm = node->node_id & 1 ? -1000 : 1000;
+                node->y_mm = node->node_id > 2 ? -1500 : 1500;
+                node->z_mm = -600;
+            }
+        }
+        assert(seismic_recorder_start("OBJ_0010") == ESP_OK);
+        assert(seismic_recorder_read_session_geometry("OBJ_0010", "S000001", &final_geometry) == ESP_OK);
+        assert(final_geometry.pods[0].x_mm == -1000 && final_geometry.pods[0].z_mm == -600);
+        assert(seismic_recorder_read_session_participation("OBJ_0010", "S000001", &reused_participation) == ESP_OK);
+        assert(strcmp(reused_participation.geometry_provenance.ranging_source, pass ? "APRILTAG_LAYOUT" : "MANUAL_CAL") == 0);
+        assert(seismic_recorder_stop() == ESP_OK);
+        final_metadata_written = false;
+        if (setjmp(worker_finished) == 0) { fake_recorder_task(NULL); assert(false); }
+        assert(final_metadata_written && strcmp(last_metadata_status, "complete") == 0);
+    }
+    fake_frozen_ranging = prior;
+
     /* A reused partial graph may predate the current cable limits: MAIN--node1 is missing. */
     for (size_t channel = 0U; channel < 4U; ++channel) fake_placement_height_mm[channel + 1U] = 0;
     const int32_t beyond_cable_distances[10] = {0,3000,4243,3000,6708,4243,3000,3000,4243,3000};

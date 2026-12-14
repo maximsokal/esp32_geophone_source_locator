@@ -101,6 +101,9 @@ typedef struct {
     nrf_cs_node_id_t anchor_node_id;
     uint64_t timestamp_ms;
     uint64_t accepted_revision_ms;
+    /* success is exclusively a BLE observation. A confirmed layout can be independent of it. */
+    enum { NRF_LAYOUT_CHANNEL_SOUNDING, NRF_LAYOUT_MANUAL, NRF_LAYOUT_APRILTAG, NRF_LAYOUT_CONFIRMED_CS } layout_source;
+    uint32_t cable_mm[4];
 } nrf_topology_ranging_result_t;
 
 /*
@@ -283,6 +286,12 @@ esp_err_t nrf_topology_service_get_reusable_frozen_ranging_result(
     uint64_t max_age_ms,
     nrf_topology_ranging_result_t *result);
 /* Bind the current completed ranging revision to the operator-confirmed object. */
+esp_err_t nrf_topology_service_accept_layout(
+    const char *object_id, const nrf_topology_snapshot_t *topology,
+    const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
+    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint64_t started_at_ms, uint64_t updated_at_ms);
+
 esp_err_t nrf_topology_service_accept_ranging_result(
     const char *object_id, const nrf_topology_snapshot_t *current_topology, uint64_t expected_updated_at_ms);
 /*

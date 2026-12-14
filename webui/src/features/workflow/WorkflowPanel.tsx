@@ -11,7 +11,7 @@ import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
 import MaterialSettingsForm from '../objects/MaterialSettingsForm';
 import WorkflowResultViewer from './WorkflowResultViewer';
 import PhoneCalculation from './PhoneCalculation';
-import ManualDistanceForm from './ManualDistanceForm';
+
 import SampleRateSelect from '../objects/SampleRateSelect';
 import {
   cmText,
@@ -30,6 +30,10 @@ import {
   type WorkflowViewAction,
 } from './workflowViewModel';
 
+import './geometryEditor.css';
+import ManualDistanceForm from './ManualDistanceForm';
+const GeometryEditor = lazy(() =>
+  Promise.all([ensureLazyI18nCatalog(), import('./GeometryEditor')]).then(([, module]) => module));
 const CalibrationSection = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./CalibrationSection')]).then(([, module]) => module));
 const LiveSeismicPanel = lazy(() =>
@@ -40,9 +44,9 @@ const WorkflowScanView = lazy(() =>
 /**
  * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
  */
-const SCAN_VIEW_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RECORD_READY', 'STOPPED', 'RESULT']);
+const SCAN_VIEW_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY', 'STOPPED', 'RESULT']);
 /** Until a recording exists the scan lives in staging, which the viewer reads with no session id. */
-const STAGED_SCAN_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
+const STAGED_SCAN_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
 
 /**
  * The live geophone signals are offered once the BLE Channel Sounding positions have been calculated, not
@@ -463,6 +467,7 @@ function WorkflowSection({ section, status, onRangingSaved, onRefresh }: {
         )}
       </div>
     );
+    case 'geometry': return null;
     case 'idle': return <p>{t('workflow.idle.instruction')}</p>;
     case 'unknown': return <p>{WORKFLOW_UNKNOWN}</p>;
   }
@@ -615,14 +620,14 @@ export default function WorkflowPanel({
     }
     if (workflow === undefined || !Number.isSafeInteger(workflow.generation)) return;
     /* Back from "ready to record" with a scan saved goes to the scan (its result and Continue), not to the question "start a 3D scan?" (phone run 2026-11-22). */
-    if (action.command.toUpperCase() === 'BACK' && workflow.step === 'RECORD_READY' && workflow.has_scan === true && workflow.object_id) {
+    if (action.command.toUpperCase() === 'BACK' && workflow.step === 'RECORD_READY' && !workflow.layout && workflow.has_scan === true && workflow.object_id) {
       onOpenScanner(workflow.object_id, null);
       return;
     }
 
     if (action.command.toUpperCase() === 'SCAN_START') {
       if (workflow.object_id) {
-        if (workflow.has_scan === true) onOpenScanner(workflow.object_id, null);
+        if (!workflow.layout && workflow.has_scan === true) onOpenScanner(workflow.object_id, null);
         else onStartFreshScan?.(workflow.object_id, null, workflow.generation);
       }
       return;
@@ -675,6 +680,13 @@ export default function WorkflowPanel({
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
+        {workflow?.layout && (workflow.layout.confirmed || workflow.allowed_actions.includes('CONFIRM_LAYOUT')) && (
+          <Suspense fallback={null}>
+            <GeometryEditor key={workflow.object_id + '/' + workflow.generation + '/' + (status?.ranging?.progress?.started_at_ms ?? '')}
+              workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
+              onSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
+          </Suspense>
+        )}
         {model.sections.map((section, index) => (
           <WorkflowSection key={`${section.kind}-${index}`} section={section} status={status}
             onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
@@ -730,7 +742,7 @@ export default function WorkflowPanel({
             <ActionButton
               key={action.command}
               action={action}
-              pending={pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && workflow?.has_scan !== true && (scanLaunchLoading || onStartFreshScan === undefined))}
+              pending={pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

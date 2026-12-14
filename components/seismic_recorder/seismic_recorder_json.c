@@ -23,6 +23,13 @@
 #include "storage_manager.h"
 
 
+static bool geometry_source_matches_solver(const char *source, const char *solver)
+{
+    if (!strcmp(source, "MANUAL_CAL") || !strcmp(source, "APRILTAG_LAYOUT")) return !strcmp(solver, "confirmed_xyz");
+    return (!strcmp(source, "workflow_ranging") || !strcmp(source, "start_cycle") || !strcmp(source, "CHANNEL_SOUNDING")) &&
+           !strcmp(solver, "nrf_geometry_solver");
+}
+
 static const char *TAG = "SEISMIC_RECORDER_JSON";
 
 static seismic_recorder_recovery_request_callback_t s_recovery_request_callback = NULL;
@@ -390,9 +397,7 @@ static bool seismic_recorder_json_add_geometry(
             strnlen(solver->setup_id, sizeof(solver->setup_id)) >= sizeof(solver->setup_id) ||
             strnlen(ranging_source, SEISMIC_RECORDER_RANGING_SOURCE_SIZE) >=
                 SEISMIC_RECORDER_RANGING_SOURCE_SIZE ||
-            (strcmp(ranging_source, "workflow_ranging") != 0 &&
-             strcmp(ranging_source, "start_cycle") != 0) ||
-            strcmp(solver->solver, "nrf_geometry_solver") != 0 ||
+            !geometry_source_matches_solver(ranging_source, solver->solver) ||
             (!solver->range_offset_manual && solver->range_offset_mm != 0) ||
             solver->solver_version[0] == '\0' ||
             solver->setup_id[0] == '\0'
@@ -1333,7 +1338,6 @@ static bool seismic_recorder_json_parse_geometry_provenance(
         !cJSON_IsString(solver) || solver->valuestring == NULL ||
         strnlen(solver->valuestring, SEISMIC_RECORDER_SOLVER_NAME_SIZE) >=
             SEISMIC_RECORDER_SOLVER_NAME_SIZE ||
-        strcmp(solver->valuestring, "nrf_geometry_solver") != 0 ||
         !cJSON_IsString(solver_version) || solver_version->valuestring == NULL ||
         solver_version->valuestring[0] == '\0' ||
         strnlen(solver_version->valuestring, SEISMIC_RECORDER_SOLVER_VERSION_SIZE) >=
@@ -1364,12 +1368,12 @@ static bool seismic_recorder_json_parse_geometry_provenance(
     ) {
         return false;
     }
+    if (!ranging_source && !geometry_source_matches_solver("start_cycle", solver->valuestring)) return false;
     if (ranging_source != NULL &&
         (!cJSON_IsString(ranging_source) || ranging_source->valuestring == NULL ||
          strnlen(ranging_source->valuestring, SEISMIC_RECORDER_RANGING_SOURCE_SIZE) >=
              SEISMIC_RECORDER_RANGING_SOURCE_SIZE ||
-         (strcmp(ranging_source->valuestring, "workflow_ranging") != 0 &&
-          strcmp(ranging_source->valuestring, "start_cycle") != 0))) {
+         !geometry_source_matches_solver(ranging_source->valuestring, solver->valuestring))) {
         return false;
     }
 

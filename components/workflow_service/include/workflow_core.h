@@ -84,6 +84,8 @@ typedef enum {
     WORKFLOW_STEP_RESULT,
     WORKFLOW_STEP_STOPPING,
     WORKFLOW_STEP_RECORD_ERROR,
+    WORKFLOW_STEP_GEOMETRY_CHOICE,
+    WORKFLOW_STEP_SCAN_REVIEW,
     WORKFLOW_STEP_COUNT
 } workflow_step_t;
 
@@ -116,6 +118,7 @@ typedef enum {
     WORKFLOW_COMMAND_SET_DISTANCE,
     /* Same as CALCULATE_POSITIONS, but the Wi-Fi radio stays on during the measurement (the user chose so on the page). */
     WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI,
+    WORKFLOW_COMMAND_CONFIRM_LAYOUT,
     WORKFLOW_COMMAND_COUNT
 } workflow_command_t;
 
@@ -164,10 +167,26 @@ typedef enum {
 #define WORKFLOW_ACTION(command) (UINT32_C(1) << (unsigned)(command))
 
 typedef struct {
+    /* Fixed order G1..G4. MAIN is always the origin. */
+    int32_t xyz[4][3];
+    int32_t baro_mm[4];
+    uint32_t cable_mm[4];
+    uint64_t revision_ms;
+    uint8_t height_mask;
+    bool available;
+    bool tags;
+    bool confirmed;
+} workflow_layout_t;
+
+typedef struct {
     bool has_generation;
     uint32_t expected_generation;
     bool has_ok;
     bool ok;
+    bool has_layout;
+    bool use_tags;
+    char layout_object[32];
+    int32_t layout_xyz[4][3];
     bool has_distance;
     uint8_t node_a, node_b;
     int32_t distance_mm;
@@ -310,6 +329,7 @@ typedef struct {
     workflow_command_t recommended_action;
     workflow_calibration_snapshot_t calibration;
     workflow_placement_snapshot_t placement;
+    workflow_layout_t layout;
     workflow_channel_health_t channel_health;
 } workflow_snapshot_t;
 

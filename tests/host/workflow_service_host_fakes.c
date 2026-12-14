@@ -183,3 +183,31 @@ esp_err_t object_store_set_ranging_pairs(const char *object_id, const object_sto
     workflow_test_saved_pairs = *pairs;
     return ESP_OK;
 }
+
+#include "seismic_recorder_tag_layout.h"
+#include "nrf_topology_service.h"
+seismic_recorder_tag_layout_t workflow_test_tags;
+nrf_topology_ranging_geometry_t workflow_test_confirmed;
+esp_err_t seismic_recorder_read_session_tag_layout(const char *object_id, const char *session_id,
+    seismic_recorder_tag_layout_t *layout)
+{
+    assert(object_id && session_id && !session_id[0]);
+    *layout = workflow_test_tags;
+    return layout->available ? ESP_OK : ESP_ERR_NOT_FOUND;
+}
+
+esp_err_t nrf_topology_service_accept_layout(
+    const char *object_id, const nrf_topology_snapshot_t *topology,
+    const nrf_topology_ranging_geometry_t *geometry, const uint32_t *limits_mm,
+    uint16_t reference_generation, uint64_t revision_ms, bool from_tags,
+    uint64_t started_at_ms, uint64_t updated_at_ms)
+{
+    (void)reference_generation;
+    (void)revision_ms;
+    (void)from_tags;
+    (void)started_at_ms;
+    (void)updated_at_ms;
+    assert(object_id && topology && geometry && limits_mm);
+    workflow_test_confirmed = *geometry;
+    return ESP_OK;
+}

@@ -1,68 +1,14 @@
-import { useId, useState } from 'react';
-import { sendWorkflowCommand } from '../../api/deviceApi';
-import type { DeviceWorkflowStatus, RangingPairStatus } from '../../domain/device';
-import { useLocale, useT } from '../../i18n';
-import { lengthInput, metresText } from '../../domain/lengthInput';
+import { lazy, Suspense, useState } from 'react';
+import { useT } from '../../i18n';
+import type { Props } from './DistanceFields';
 
-interface Props {
-  pair: RangingPairStatus;
-  generation: number;
-  startedAtMs: number;
-  updatedAtMs: number;
-  onSaved: (workflow: DeviceWorkflowStatus) => void;
-  onRefresh: () => Promise<boolean>;
-}
+const DistanceFields = lazy(() => import('./DistanceFields'));
 
-export default function ManualDistanceForm({ pair, generation, startedAtMs, updatedAtMs, onSaved, onRefresh }: Props) {
-  const t = useT();
-  const id = useId();
+export default function ManualDistanceForm(props: Omit<Props, 'close'>) {
   const [open, setOpen] = useState(false);
-  const [base, setBase] = useState({ updatedAtMs, distance: pair.distance_mm });
-  const { locale } = useLocale();
-  const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? (base.distance > 0 ? metresText(base.distance / 1000, locale) : '');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const label = t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b });
-  if (!open) return <button type="button" className="secondary" onClick={() => { setDraft(null); setBase({ updatedAtMs, distance: pair.distance_mm }); setError(null); setOpen(true); }}
-    aria-label={`${t('workflow.distance.edit')}: ${label}`}>{t('workflow.distance.edit')}</button>;
-
-  const save = async (): Promise<void> => {
-    const distance = draft === null ? base.distance : lengthInput(draft, 'distance');
-    if (distance == null || !Number.isSafeInteger(distance) || distance <= 0 || distance > 2147483647) {
-      setError(t('workflow.distance.invalid'));
-      return;
-    }
-    setPending(true);
-    setError(null);
-    try {
-      const result = await sendWorkflowCommand('SET_DISTANCE', generation, {}, undefined, {
-        node_a: pair.node_a, node_b: pair.node_b, distance_mm: distance,
-        ranging_started_at_ms: startedAtMs, ranging_updated_at_ms: base.updatedAtMs,
-      });
-      if (result.ok) {
-        onSaved(result.workflow);
-        setOpen(false);
-      } else {
-        const stale = result.reason === 'stale';
-        setError(t(result.reason === 'unknown_outcome' ? 'api.error_control_outcome_unknown'
-          : stale ? 'workflow.state_changed' : 'workflow.distance.rejected'));
-      }
-      await onRefresh();
-    } catch {
-      setError(t('workflow.distance.rejected'));
-    } finally {
-      setPending(false);
-    }
-  };
-  return <form className="console-form" onSubmit={event => { event.preventDefault(); void save(); }}>
-    <label htmlFor={id}>{t('workflow.distance.value')} — {label}</label>
-    <input id={id} type="text" inputMode="decimal" aria-invalid={error !== null}
-      value={value} disabled={pending} onChange={event => { setDraft(event.target.value); setError(null); }}
-      onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }} />
-    <p>{t('workflow.distance.hint')}</p>
-    {error !== null && <p role="alert">{error}</p>}
-    <button type="submit" disabled={pending}>{t(pending ? 'workflow.distance.saving' : 'workflow.distance.save')}</button>
-    <button type="button" className="secondary" disabled={pending} onClick={() => setOpen(false)}>{t('workflow.distance.cancel')}</button>
-  </form>;
+  const t = useT();
+  const label = t('workflow.ranging.pair_distance', { a: props.pair.node_a, b: props.pair.node_b });
+  if (!open) return <button type="button" className="secondary" onClick={() => setOpen(true)}
+    aria-label={t('workflow.distance.edit') + ': ' + label}>{t('workflow.distance.edit')}</button>;
+  return <Suspense fallback={null}><DistanceFields {...props} close={() => setOpen(false)} /></Suspense>;
 }

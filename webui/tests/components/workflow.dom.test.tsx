@@ -40,7 +40,7 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     }));
     const view = renderUi(<ManualDistanceForm {...props} />, locale);
     await user.click(screen.getByRole('button'));
-    const field = screen.getByRole('textbox') as HTMLInputElement;
+    const field = await screen.findByRole('textbox') as HTMLInputElement;
     expect(field.value).toBe(locale === 'uk' ? '2,298' : '2.298');
     await user.click(screen.getByRole('button', { name: t('workflow.distance.save') }));
     expect(writes).toHaveLength(1);

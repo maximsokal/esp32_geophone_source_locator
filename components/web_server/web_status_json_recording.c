@@ -560,6 +560,30 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
     if (!web_status_json_add_workflow_calibration(workflow, &snapshot->calibration)) {
         return false;
     }
+    if (snapshot->layout.available && (snapshot->step == WORKFLOW_STEP_LAYOUT_READY ||
+        snapshot->step == WORKFLOW_STEP_SCAN_CHOICE || snapshot->step == WORKFLOW_STEP_SCANNING ||
+        snapshot->step == WORKFLOW_STEP_RANGING_RESULT || snapshot->step == WORKFLOW_STEP_SCAN_REVIEW ||
+        snapshot->layout.confirmed)) {
+        const workflow_layout_t *map = &snapshot->layout;
+        cJSON *layout = cJSON_AddObjectToObject(workflow, "layout");
+        if (!layout || !cJSON_AddBoolToObject(layout, "confirmed", map->confirmed) ||
+            !cJSON_AddBoolToObject(layout, "tags", map->tags) ||
+            !cJSON_AddNumberToObject(layout, "revision_ms", (double)map->revision_ms)) return false;
+        cJSON *nodes = cJSON_AddArrayToObject(layout, "nodes");
+        if (!nodes) return false;
+        for (unsigned i = 0; i < 4; ++i) {
+            cJSON *node = cJSON_CreateObject();
+            if (!node || !cJSON_AddItemToArray(nodes, node)) { cJSON_Delete(node); return false; }
+            if (!cJSON_AddNumberToObject(node, "id", i + 1U) ||
+                !cJSON_AddNumberToObject(node, "cable", map->cable_mm[i])) return false;
+            if (map->height_mask & (1U << i)) {
+                if (!cJSON_AddNumberToObject(node, "baro", map->baro_mm[i])) return false;
+            } else if (!cJSON_AddNullToObject(node, "baro")) return false;
+            if ((map->tags || map->confirmed) && (!cJSON_AddNumberToObject(node, "x", map->xyz[i][0]) ||
+                !cJSON_AddNumberToObject(node, "y", map->xyz[i][1]) ||
+                !cJSON_AddNumberToObject(node, "z", map->xyz[i][2]))) return false;
+        }
+    }
     if (!web_status_json_add_workflow_placement(workflow, &snapshot->placement)) {
         return false;
     }

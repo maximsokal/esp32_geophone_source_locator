@@ -74,7 +74,6 @@ const char *nrf_topology_leveling_node_state_name(nrf_topology_leveling_node_sta
 #undef ESP_FAIL
 #define ESP_FAIL (-1)
 
-
 /* Air in which the linear 12 Pa/m altitude model is exact at 101325 Pa (T = p g / (12 R_d) = 15.32 C):
  * these tests exercise placement statistics, not the barometric density correction. */
 #define WORKFLOW_TEST_LINEAR_MODEL_AIR_MC 15319
@@ -741,27 +740,26 @@ static void enter_stable_placement(void)
     assert(placement.placement.all_stable);
 }
 
-static void enter_gps_choice(void)
+static void enter_geometry_choice(void)
 {
     enter_stable_placement();
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(try_snapshot().step == WORKFLOW_STEP_GPS_CHOICE);
+    assert(try_snapshot().step == WORKFLOW_STEP_GEOMETRY_CHOICE);
 }
 
 static void enter_scan_choice(void)
 {
-    enter_gps_choice();
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_RANGING_DONE, true, true) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+
     assert(try_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
 }
 
 static void test_phone_gps_validates_and_persists_only_accepted_fixes(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
-    enter_gps_choice();
+    enter_geometry_choice();
     workflow_snapshot_t snapshot = try_snapshot();
     const workflow_command_params_t request = {
         .has_generation = true,
@@ -835,7 +833,7 @@ static void test_phone_gps_validates_and_persists_only_accepted_fixes(void)
     gps.expected_generation = snapshot.generation;
     assert(command_with_params(WORKFLOW_COMMAND_GPS_ACCEPT, &gps) == WORKFLOW_COMMAND_RESULT_OK);
     snapshot = try_snapshot();
-    assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
+    assert(snapshot.step == WORKFLOW_STEP_SCAN_CHOICE);
     assert(snapshot.gps_status == WORKFLOW_GPS_STATUS_ACCEPTED);
     assert(workflow_test_location_save_calls == 2U);
     assert(strcmp(workflow_test_saved_location_object_id, "object-a") == 0);
@@ -863,7 +861,7 @@ static void test_gps_failure_back_skip_and_late_callback_generation(void)
     (void)snprintf(workflow_test_saved_location.source,
         sizeof(workflow_test_saved_location.source), "%s", "MANUAL");
     const object_store_location_t stored_before_skip = workflow_test_saved_location;
-    enter_gps_choice();
+    enter_geometry_choice();
     workflow_snapshot_t snapshot = try_snapshot();
     workflow_command_params_t params = {
         .has_generation = true,
@@ -898,7 +896,7 @@ static void test_gps_failure_back_skip_and_late_callback_generation(void)
     params.expected_generation = snapshot.generation;
     assert(command_with_params(WORKFLOW_COMMAND_GPS_SKIP, &params) == WORKFLOW_COMMAND_RESULT_OK);
     snapshot = try_snapshot();
-    assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
+    assert(snapshot.step == WORKFLOW_STEP_SCAN_CHOICE);
     assert(snapshot.gps_status == WORKFLOW_GPS_STATUS_SKIPPED);
     assert(workflow_test_location_save_calls == 0U);
     assert(memcmp(&workflow_test_saved_location, &stored_before_skip,
@@ -920,15 +918,67 @@ static void test_gps_skip_keeps_existing_location_and_marks_run_skipped(void)
         sizeof(workflow_test_saved_location.source), "%s", "MANUAL");
     const object_store_location_t stored_before_skip = workflow_test_saved_location;
 
-    enter_gps_choice();
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     const workflow_snapshot_t snapshot = try_snapshot();
-    assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
+    assert(snapshot.step == WORKFLOW_STEP_SCAN_CHOICE);
     assert(snapshot.gps_status == WORKFLOW_GPS_STATUS_SKIPPED);
     assert(workflow_test_location_save_calls == 0U);
     assert(memcmp(&workflow_test_saved_location, &stored_before_skip,
         sizeof(stored_before_skip)) == 0);
     workflow_service_shutdown();
+}
+
+#include "seismic_recorder_tag_layout.h"
+extern seismic_recorder_tag_layout_t workflow_test_tags;
+extern nrf_topology_ranging_geometry_t workflow_test_confirmed;
+static void test_explicit_layout_without_ble(void)
+{
+    for (int tags = 0; tags < 2; ++tags) {
+        reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+        s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+        if (tags) {
+            enter_scan_choice();
+            workflow_test_staged_scan_present = true;
+            assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            workflow_test_tags = (seismic_recorder_tag_layout_t){
+                .available = true, .node_count = 5, .weakest_main_triangle_height_mm = 500,
+                .scan_frame_id = "scan-crc32:12345678",
+            };
+            for (uint8_t i = 0; i < 5; ++i) {
+                workflow_test_tags.nodes[i] = (seismic_recorder_tag_node_t){
+                    .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
+                    .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
+                    .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
+                    .z_mm = i ? -58 : 0, .uncertainty_mm = i ? 20 : 0};
+            }
+            assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        } else {
+            enter_geometry_choice();
+            assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        }
+        const workflow_snapshot_t snap = try_snapshot();
+        assert(snap.layout.available && snap.layout.tags == (tags != 0));
+        workflow_command_params_t params = {.has_generation = true, .expected_generation = snap.generation,
+            .has_layout = true, .use_tags = tags != 0};
+        snprintf(params.layout_object, sizeof(params.layout_object), "%s", snap.object_id);
+        for (unsigned i = 0; i < 4; ++i) {
+            params.layout_xyz[i][0] = (i & 1) ? 1000 : -1000;
+            params.layout_xyz[i][1] = i >= 2 ? -1500 : 1500;
+            params.layout_xyz[i][2] = tags ? 0 : snap.layout.baro_mm[i];
+        }
+        ++params.layout_xyz[0][2];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        --params.layout_xyz[0][2];
+        assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY && try_snapshot().layout.confirmed);
+        assert(workflow_test_confirmed.nodes[1].x_mm == -1000);
+        assert(workflow_test_confirmed.nodes[1].z_mm == params.layout_xyz[0][2]);
+        assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        workflow_service_shutdown();
+        memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+    }
 }
 
 static void test_scan_choice_requires_explicit_skip_before_recording(void)
@@ -943,7 +993,7 @@ static void test_scan_choice_requires_explicit_skip_before_recording(void)
     assert(try_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
     assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     snapshot = try_snapshot();
-    assert(snapshot.step == WORKFLOW_STEP_RECORD_READY);
+    assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
     assert(snapshot.scan_choice == WORKFLOW_SCAN_CHOICE_NO);
     workflow_service_shutdown();
 }
@@ -1015,11 +1065,17 @@ static void refresh_placement_gate(void)
 static void test_new_workflow_steps_wait_for_explicit_commands(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
-    enter_gps_choice();
-    wait_workflow_without_command(WORKFLOW_STEP_GPS_CHOICE);
+    enter_geometry_choice();
+    wait_workflow_without_command(WORKFLOW_STEP_GEOMETRY_CHOICE);
     assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     wait_workflow_without_command(WORKFLOW_STEP_GPS_PENDING);
     assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    wait_workflow_without_command(WORKFLOW_STEP_SCAN_CHOICE);
+    workflow_test_staged_scan_present = true;
+    assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    wait_workflow_without_command(WORKFLOW_STEP_SCANNING);
+    assert(command(WORKFLOW_COMMAND_BACK, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     wait_workflow_without_command(WORKFLOW_STEP_LAYOUT_READY);
     refresh_placement_gate();
     assert(try_snapshot().placement.all_stable);
@@ -1029,10 +1085,8 @@ static void test_new_workflow_steps_wait_for_explicit_commands(void)
     s_ranging_progress.success = true;
     assert(workflow_service_poll() == ESP_OK);
     assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    wait_workflow_without_command(WORKFLOW_STEP_SCAN_CHOICE);
-    workflow_test_staged_scan_present = true;
-    assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    wait_workflow_without_command(WORKFLOW_STEP_SCANNING);
+    wait_workflow_without_command(WORKFLOW_STEP_RECORD_READY);
+
     workflow_service_shutdown();
 }
 
@@ -1052,11 +1106,16 @@ static void prepare_max460_wait_step(workflow_step_t step)
         case WORKFLOW_STEP_PLACEMENT:
             enter_stable_placement();
             break;
+        case WORKFLOW_STEP_GEOMETRY_CHOICE:
+            enter_geometry_choice();
+            break;
         case WORKFLOW_STEP_GPS_CHOICE:
-            enter_gps_choice();
+            enter_geometry_choice();
+            assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            assert(command(WORKFLOW_COMMAND_BACK, false, false) == WORKFLOW_COMMAND_RESULT_OK);
             break;
         case WORKFLOW_STEP_GPS_PENDING:
-            enter_gps_choice();
+            enter_geometry_choice();
             workflow_test_saved_location = (object_store_location_t){
                 .valid = true,
                 .latitude = 48.25,
@@ -1066,8 +1125,8 @@ static void prepare_max460_wait_step(workflow_step_t step)
             assert(command(WORKFLOW_COMMAND_REQUEST_GPS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
             break;
         case WORKFLOW_STEP_LAYOUT_READY:
-            enter_gps_choice();
-            assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            enter_geometry_choice();
+            assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
             break;
         case WORKFLOW_STEP_SCAN_CHOICE:
             enter_scan_choice();
@@ -1111,11 +1170,12 @@ static void test_no_step_advances_without_a_command_fake_clock(void)
         workflow_command_t explicit_command;
         workflow_step_t next_step;
     } cases[] = {
-        { WORKFLOW_STEP_PLACEMENT, WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, WORKFLOW_STEP_GPS_CHOICE },
-        { WORKFLOW_STEP_GPS_CHOICE, WORKFLOW_COMMAND_GPS_SKIP, WORKFLOW_STEP_LAYOUT_READY },
-        { WORKFLOW_STEP_GPS_PENDING, WORKFLOW_COMMAND_GPS_SKIP, WORKFLOW_STEP_LAYOUT_READY },
+        { WORKFLOW_STEP_PLACEMENT, WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, WORKFLOW_STEP_GEOMETRY_CHOICE },
+        { WORKFLOW_STEP_GEOMETRY_CHOICE, WORKFLOW_COMMAND_SCAN_SKIP, WORKFLOW_STEP_LAYOUT_READY },
+        { WORKFLOW_STEP_GPS_CHOICE, WORKFLOW_COMMAND_GPS_SKIP, WORKFLOW_STEP_SCAN_CHOICE },
+        { WORKFLOW_STEP_GPS_PENDING, WORKFLOW_COMMAND_GPS_SKIP, WORKFLOW_STEP_SCAN_CHOICE },
         { WORKFLOW_STEP_LAYOUT_READY, WORKFLOW_COMMAND_CALCULATE_POSITIONS, WORKFLOW_STEP_RANGING },
-        { WORKFLOW_STEP_SCAN_CHOICE, WORKFLOW_COMMAND_SCAN_SKIP, WORKFLOW_STEP_RECORD_READY },
+        { WORKFLOW_STEP_SCAN_CHOICE, WORKFLOW_COMMAND_SCAN_SKIP, WORKFLOW_STEP_LAYOUT_READY },
         { WORKFLOW_STEP_SCANNING, WORKFLOW_COMMAND_BACK, WORKFLOW_STEP_SCAN_CHOICE },
     };
     static const uint64_t waits_ms[] = { UINT64_C(1000), UINT64_C(60000), UINT64_C(3600000) };
@@ -1152,10 +1212,17 @@ static void test_staged_scan_remains_visible_across_session_creation(void)
         assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         workflow_snapshot_t completed = try_snapshot();
-        assert(completed.step == WORKFLOW_STEP_RECORD_READY);
+        assert(completed.step == WORKFLOW_STEP_SCAN_REVIEW);
         assert(completed.scan_choice == WORKFLOW_SCAN_CHOICE_YES);
         assert(completed.scan_upload_status == WORKFLOW_SCAN_UPLOAD_VERIFIED);
         assert(completed.has_scan);
+        assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+        /* File presence alone cannot authorize recording. Retry over BLE while keeping the staged scan. */
+        assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        refresh_placement_gate();
+        assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(command(WORKFLOW_COMMAND_RANGING_DONE, true, true) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         assert(command(WORKFLOW_COMMAND_START_RECORDING, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         workflow_test_session_scan_present = promotion_succeeded != 0U;
         workflow_test_staged_scan_present = promotion_succeeded == 0U;
@@ -1210,11 +1277,11 @@ static void enter_record_ready(void)
     }
     assert(placement_snapshot.placement.all_stable);
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_RANGING_DONE, true, true) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+
 }
 
 static void set_remote_orientation_frame(uint8_t orientation_state, uint64_t receipt_ms)
@@ -2016,7 +2083,6 @@ static void test_periodic_poll_alone_advances_calibration_timeout(void)
     workflow_service_shutdown();
 }
 
-
 static bool snapshot_has_calibration_reason(
     const workflow_snapshot_t *snapshot,
     const char *expected)
@@ -2026,7 +2092,6 @@ static bool snapshot_has_calibration_reason(
     }
     return false;
 }
-
 
 static void test_low_remote_calibration_timeout_and_pair_counts(void)
 {
@@ -2061,7 +2126,6 @@ static void test_low_remote_calibration_timeout_and_pair_counts(void)
         workflow_service_shutdown();
     }
 }
-
 
 static void test_one_and_two_connected_remotes_complete_initialization(void)
 {
@@ -2256,7 +2320,7 @@ static void test_low_remote_placement_and_ranging_finish(void)
         workflow_snapshot_t snapshot = try_snapshot();
         assert(snapshot.placement.all_stable);
         assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-        assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
 
         snapshot = try_snapshot();
@@ -2639,8 +2703,8 @@ static unsigned count_log_matches(const char *needle)
 static void test_ranging_result_is_logged_with_every_pair_and_node(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
-    enter_gps_choice();
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     refresh_placement_gate();
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     workflow_test_log_clear();
@@ -2692,8 +2756,8 @@ static void test_ranging_result_is_logged_with_every_pair_and_node(void)
 static void prepare_partial_ranging_outcome(bool usable)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
-    enter_gps_choice();
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     refresh_placement_gate();
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     s_ranging_progress.complete = true;
@@ -2725,7 +2789,7 @@ static void test_partial_ranging_uses_geometry_success_and_preserves_evidence(vo
         assert(strcmp(workflow_test_saved_pairs.pairs[1].state, "retry_exhausted") == 0);
         if (usable) {
             assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-            assert(try_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
+            assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
         }
         workflow_service_shutdown();
     }
@@ -2831,7 +2895,7 @@ static void test_e1_remote_gap_recovers_and_ranging_starts(void)
     assert(snapshot.placement.all_stable);
 
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_RANGING_DONE, true, true) == WORKFLOW_COMMAND_RESULT_OK);
     assert(try_snapshot().step == WORKFLOW_STEP_RANGING_RESULT);
@@ -3048,7 +3112,7 @@ static void test_the_sd_card_is_left_alone_from_calibration_to_the_ranging_resul
     assert(try_snapshot().placement.all_stable);
 
     assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
-    assert(command(WORKFLOW_COMMAND_GPS_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     assert(command(WORKFLOW_COMMAND_RANGING_DONE, true, true) == WORKFLOW_COMMAND_RESULT_OK);
     assert(try_snapshot().step == WORKFLOW_STEP_RANGING_RESULT);
@@ -3058,11 +3122,11 @@ static void test_the_sd_card_is_left_alone_from_calibration_to_the_ranging_resul
     }
     assert(workflow_test_scan_calls == reads_on_entry);             /* the live preview polls are quiet too */
 
-    /* The scan choice is where the card is read again: the first poll on the new step does it. */
+    /* BLE confirmation moves straight to recording readiness and refreshes the card. */
     assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
     s_now_ms += 100U;
     assert(workflow_service_poll() == ESP_OK);
-    assert(try_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
+    assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
     assert(workflow_test_scan_calls > reads_on_entry);
     workflow_service_shutdown();
 }
@@ -3408,9 +3472,7 @@ static void test_tft_custom_range_is_persisted_and_auto_omits_it(void)
     workflow_service_shutdown();
 }
 
-
 static void test_material_is_carried_into_run_provenance(void);
-
 
 static void test_material_is_carried_into_run_provenance(void)
 {
@@ -3586,6 +3648,7 @@ int main(void)
     test_phone_gps_validates_and_persists_only_accepted_fixes();
     test_gps_failure_back_skip_and_late_callback_generation();
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
+    test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();
     test_service_fsm_illegal_events_and_single_recording_lifecycle();
     test_new_workflow_steps_wait_for_explicit_commands();

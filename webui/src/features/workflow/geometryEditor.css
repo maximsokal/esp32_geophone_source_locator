@@ -1,0 +1,12 @@
+.geo-map { display: grid; gap: .75rem; min-width: 0; }
+.geo-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; align-items: center; }
+.geo-map svg { display:block; width:100%; max-width: 32rem; aspect-ratio:1; touch-action:none; background:#648f9910; border-radius:.8rem; user-select:none; }
+.geo-map text { fill:currentColor; font:600 10px system-ui,sans-serif; }
+.geo-map label { display:grid; grid-template-columns:4rem 1fr; align-items:center; margin-block:.6rem; }
+.geo-map input { min-width:0; width:100%; }
+.geo-map table { font-size:.83rem; text-align:right; font-variant-numeric:tabular-nums; border-collapse:collapse; }
+.geo-map td,.geo-map th { padding:.35rem .15rem; border-bottom:1px solid #7896a448; }
+.geo-map th:first-child { text-align:left; }
+.geo-tools { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
+.geo-map .geo-tools button { flex:1; min-width:2.5rem; width:auto; padding:.6rem .3rem; }
+.geo-map button[aria-pressed=true] { outline:2px solid #dc7514; outline-offset:1px; }

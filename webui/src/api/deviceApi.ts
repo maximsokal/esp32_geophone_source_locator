@@ -837,7 +837,10 @@ export function sendWorkflowCommand(
   generation: number,
   options: ApiRequestOptions = {},
   location?: PhoneLocationInput,
-  distance?: ManualDistanceInput,
+  distance?: ManualDistanceInput | {
+    layout_object: string; layout_source: 'MANUAL_CAL' | 'APRILTAG_LAYOUT'; layout_mm: number[];
+    ranging_started_at_ms: number; ranging_updated_at_ms: number;
+  },
 ): Promise<WorkflowCommandResult> {
   const request = queuedApiRequest<WorkflowCommandResult>(async (context) => {
     const gpsPayload = location === undefined ? {} : {

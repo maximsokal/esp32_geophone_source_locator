@@ -85,6 +85,11 @@ static uint32_t workflow_core_actions(
             if (placement_ready) ADD_ACTION(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED);
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
+        case WORKFLOW_STEP_GEOMETRY_CHOICE:
+            ADD_ACTION(WORKFLOW_COMMAND_REQUEST_GPS);
+            ADD_ACTION(WORKFLOW_COMMAND_SCAN_SKIP);
+            ADD_ACTION(WORKFLOW_COMMAND_BACK);
+            break;
         case WORKFLOW_STEP_GPS_CHOICE:
             ADD_ACTION(WORKFLOW_COMMAND_REQUEST_GPS);
             ADD_ACTION(WORKFLOW_COMMAND_GPS_SKIP);
@@ -95,6 +100,7 @@ static uint32_t workflow_core_actions(
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_LAYOUT_READY:
+            ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
             if (placement_ready) {
                 ADD_ACTION(WORKFLOW_COMMAND_CALCULATE_POSITIONS);               /* Wi-Fi off during the measurement */
                 ADD_ACTION(WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI);     /* Wi-Fi stays on */
@@ -107,7 +113,14 @@ static uint32_t workflow_core_actions(
         case WORKFLOW_STEP_RANGING_RESULT:
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             ADD_ACTION(ranging_ok ? WORKFLOW_COMMAND_CONFIRM : WORKFLOW_COMMAND_RETRY);
+            ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
             ADD_ACTION(WORKFLOW_COMMAND_SET_DISTANCE);
+            break;
+        case WORKFLOW_STEP_SCAN_REVIEW:
+            ADD_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
+            ADD_ACTION(WORKFLOW_COMMAND_SCAN_START);
+            ADD_ACTION(WORKFLOW_COMMAND_SCAN_SKIP);
+            ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_SCAN_CHOICE:
             ADD_ACTION(WORKFLOW_COMMAND_SCAN_START);
@@ -202,15 +215,17 @@ static workflow_step_t workflow_core_back_step(workflow_step_t step)
         case WORKFLOW_STEP_CALIB_PREP: return WORKFLOW_STEP_SENSOR_CHECK;
         case WORKFLOW_STEP_CALIBRATING: return WORKFLOW_STEP_CALIB_PREP;
         case WORKFLOW_STEP_CALIB_RESULT: return WORKFLOW_STEP_CALIB_PREP;
+        case WORKFLOW_STEP_GEOMETRY_CHOICE: return WORKFLOW_STEP_PLACEMENT;
+        case WORKFLOW_STEP_SCAN_REVIEW: return WORKFLOW_STEP_SCAN_CHOICE;
         case WORKFLOW_STEP_PLACEMENT: return WORKFLOW_STEP_CALIB_RESULT;
-        case WORKFLOW_STEP_GPS_CHOICE: return WORKFLOW_STEP_PLACEMENT;
+        case WORKFLOW_STEP_GPS_CHOICE: return WORKFLOW_STEP_GEOMETRY_CHOICE;
         case WORKFLOW_STEP_GPS_PENDING: return WORKFLOW_STEP_GPS_CHOICE;
-        case WORKFLOW_STEP_LAYOUT_READY: return WORKFLOW_STEP_GPS_CHOICE;
+        case WORKFLOW_STEP_LAYOUT_READY: return WORKFLOW_STEP_GEOMETRY_CHOICE;
         case WORKFLOW_STEP_RANGING: return WORKFLOW_STEP_LAYOUT_READY;
         case WORKFLOW_STEP_RANGING_RESULT: return WORKFLOW_STEP_LAYOUT_READY;
-        case WORKFLOW_STEP_SCAN_CHOICE: return WORKFLOW_STEP_RANGING_RESULT;
+        case WORKFLOW_STEP_SCAN_CHOICE: return WORKFLOW_STEP_GEOMETRY_CHOICE;
         case WORKFLOW_STEP_SCANNING: return WORKFLOW_STEP_SCAN_CHOICE;
-        case WORKFLOW_STEP_RECORD_READY: return WORKFLOW_STEP_SCAN_CHOICE;
+        case WORKFLOW_STEP_RECORD_READY: return WORKFLOW_STEP_GEOMETRY_CHOICE;
         case WORKFLOW_STEP_STOPPED: return WORKFLOW_STEP_RECORD_READY;
         case WORKFLOW_STEP_CALCULATING: return WORKFLOW_STEP_STOPPED;
         case WORKFLOW_STEP_RESULT: return WORKFLOW_STEP_STOPPED;
@@ -315,11 +330,11 @@ workflow_command_result_t workflow_core_apply(
                 core->gps_status = WORKFLOW_GPS_STATUS_NONE;
                 workflow_core_clear_layout_result(core);
                 workflow_core_clear_scan_choice(core);
-                next = WORKFLOW_STEP_GPS_CHOICE;
+                next = WORKFLOW_STEP_GEOMETRY_CHOICE;
             }
             break;
         case WORKFLOW_COMMAND_REQUEST_GPS:
-            if (core->step == WORKFLOW_STEP_GPS_CHOICE) {
+            if (core->step == WORKFLOW_STEP_GPS_CHOICE || core->step == WORKFLOW_STEP_GEOMETRY_CHOICE) {
                 core->gps_status = WORKFLOW_GPS_STATUS_PENDING;
                 next = WORKFLOW_STEP_GPS_PENDING;
             }
@@ -332,7 +347,7 @@ workflow_command_result_t workflow_core_apply(
                 core->gps_status = WORKFLOW_GPS_STATUS_ACCEPTED;
                 workflow_core_clear_layout_result(core);
                 workflow_core_clear_scan_choice(core);
-                next = WORKFLOW_STEP_LAYOUT_READY;
+                next = WORKFLOW_STEP_SCAN_CHOICE;
             }
             break;
         case WORKFLOW_COMMAND_GPS_CAPTURE_FAILED:
@@ -350,7 +365,7 @@ workflow_command_result_t workflow_core_apply(
                 core->gps_status = WORKFLOW_GPS_STATUS_SKIPPED;
                 workflow_core_clear_layout_result(core);
                 workflow_core_clear_scan_choice(core);
-                next = WORKFLOW_STEP_LAYOUT_READY;
+                next = WORKFLOW_STEP_SCAN_CHOICE;
             }
             break;
         case WORKFLOW_COMMAND_CALCULATE_POSITIONS:
@@ -382,7 +397,15 @@ workflow_command_result_t workflow_core_apply(
         case WORKFLOW_COMMAND_CONFIRM:
             if (core->step == WORKFLOW_STEP_RANGING_RESULT && core->ranging_ok) {
                 workflow_core_clear_scan_choice(core);
-                next = WORKFLOW_STEP_SCAN_CHOICE;
+                next = WORKFLOW_STEP_RECORD_READY;
+            }
+            break;
+        case WORKFLOW_COMMAND_CONFIRM_LAYOUT:
+            if (core->step == WORKFLOW_STEP_RANGING_RESULT || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
+                core->step == WORKFLOW_STEP_LAYOUT_READY) {
+                core->layout_ok = true;
+                core->layout_result_valid = true;
+                next = WORKFLOW_STEP_RECORD_READY;
             }
             break;
         case WORKFLOW_COMMAND_SET_DISTANCE:
@@ -398,17 +421,18 @@ workflow_command_result_t workflow_core_apply(
             }
             break;
         case WORKFLOW_COMMAND_SCAN_START:
-            if (core->step == WORKFLOW_STEP_SCAN_CHOICE) {
+            if (core->step == WORKFLOW_STEP_SCAN_CHOICE || core->step == WORKFLOW_STEP_SCAN_REVIEW) {
                 core->scan_choice = WORKFLOW_SCAN_CHOICE_YES;
                 core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_PENDING;
                 next = WORKFLOW_STEP_SCANNING;
             }
             break;
         case WORKFLOW_COMMAND_SCAN_SKIP:
-            if (core->step == WORKFLOW_STEP_SCAN_CHOICE) {
+            if (core->step == WORKFLOW_STEP_SCAN_CHOICE || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
+                core->step == WORKFLOW_STEP_GEOMETRY_CHOICE) {
                 core->scan_choice = WORKFLOW_SCAN_CHOICE_NO;
                 core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
-                next = WORKFLOW_STEP_RECORD_READY;
+                next = WORKFLOW_STEP_LAYOUT_READY;
             }
             break;
         case WORKFLOW_COMMAND_SCAN_COMPLETE:
@@ -417,7 +441,7 @@ workflow_command_result_t workflow_core_apply(
                     return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
                 }
                 core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_VERIFIED;
-                next = WORKFLOW_STEP_RECORD_READY;
+                next = WORKFLOW_STEP_SCAN_REVIEW;
             }
             break;
         case WORKFLOW_COMMAND_START_RECORDING:
@@ -486,6 +510,8 @@ workflow_command_result_t workflow_core_apply(
             }
             next = workflow_core_back_step(core->step);
             switch (core->step) {
+                case WORKFLOW_STEP_SCAN_CHOICE:
+                case WORKFLOW_STEP_GEOMETRY_CHOICE:
                 case WORKFLOW_STEP_GPS_CHOICE:
                 case WORKFLOW_STEP_GPS_PENDING:
                 case WORKFLOW_STEP_LAYOUT_READY:
@@ -498,7 +524,7 @@ workflow_command_result_t workflow_core_apply(
                     workflow_core_clear_layout_result(core);
                     workflow_core_clear_scan_choice(core);
                     break;
-                case WORKFLOW_STEP_SCAN_CHOICE:
+                case WORKFLOW_STEP_SCAN_REVIEW:
                 case WORKFLOW_STEP_SCANNING:
                 case WORKFLOW_STEP_RECORD_READY:
                     workflow_core_clear_scan_choice(core);
@@ -600,7 +626,8 @@ const char *workflow_core_step_name(workflow_step_t step)
         "IDLE", "OBJECT", "SENSOR_CHECK", "CALIB_PREP", "CALIBRATING",
         "CALIB_RESULT", "PLACEMENT", "GPS_CHOICE", "GPS_PENDING", "LAYOUT_READY",
         "RANGING", "RANGING_RESULT", "SCAN_CHOICE", "SCANNING", "RECORD_READY",
-        "RECORDING", "STOPPED", "CALCULATING", "RESULT", "STOPPING", "RECORD_ERROR"
+        "RECORDING", "STOPPED", "CALCULATING", "RESULT", "STOPPING", "RECORD_ERROR",
+        "GEOMETRY_CHOICE", "SCAN_REVIEW"
     };
     return step >= 0 && step < WORKFLOW_STEP_COUNT ? names[step] : "UNKNOWN";
 }
@@ -614,7 +641,7 @@ const char *workflow_core_command_name(workflow_command_t command)
         "CALCULATE_POSITIONS", "RANGING_DONE", "CONFIRM", "START_RECORDING", "STOP_RECORDING",
         "MOVE_SENSORS", "CALCULATE_SOURCES", "CALCULATION_DONE",
         "DELETE_RECORDING", "RECORD_AGAIN", "SCAN_START", "SCAN_SKIP",
-        "SCAN_COMPLETE", "BACK", "SET_DISTANCE", "CALCULATE_POSITIONS_KEEP_WIFI"
+        "SCAN_COMPLETE", "BACK", "SET_DISTANCE", "CALCULATE_POSITIONS_KEEP_WIFI", "CONFIRM_LAYOUT"
     };
     return command >= 0 && command < WORKFLOW_COMMAND_COUNT ? names[command] : "UNKNOWN";
 }

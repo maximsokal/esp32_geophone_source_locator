@@ -140,6 +140,8 @@ export type WorkflowStep =
   | 'LAYOUT_READY'
   | 'RANGING'
   | 'RANGING_RESULT'
+  | 'GEOMETRY_CHOICE'
+  | 'SCAN_REVIEW'
   | 'SCAN_CHOICE'
   | 'SCANNING'
   | 'RECORD_READY'
@@ -203,6 +205,12 @@ export interface DeviceWorkflowStatus {
   progress: number | null;
   calibration: WorkflowCalibrationStatus;
   placement: WorkflowPlacementStatus;
+  layout?: {
+    confirmed: boolean;
+    tags: boolean;
+    revision_ms: number;
+    nodes: { id: number; cable: number; baro: number | null; x?: number; y?: number; z?: number }[];
+  };
   object_id?: string | null;
   session_id?: string | null;
   has_scan?: boolean;

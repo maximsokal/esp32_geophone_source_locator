@@ -322,21 +322,12 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 
 #if CONFIG_PB2_REMOTE_STORAGE
     const uint32_t sess_epoch = rsnap.remote_session_epoch;
-    const uint32_t raw_rev = (uint32_t)max_computed_ms ^ (bstats != NULL ? bstats->boot_epoch : 0U);
+    const uint32_t raw_rev = (uint32_t)max_computed_ms;
 #else
     const uint32_t sess_epoch = pb2_bridge_derive_session_epoch(rsnap.session_id);
     const uint32_t raw_rev = (uint32_t)max_computed_ms;
 #endif
     const uint32_t geom_rev = (raw_rev != 0U) ? raw_rev : 1U;
-    const float speed_mps = pb2_read_object_propagation_speed_mps(rsnap.object_id);
-    const pb2_geometry_source_t wire_src =
-        (gsrc == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING)
-            ? PB2_GEOMETRY_SRC_BLE_CS
-            : PB2_GEOMETRY_SRC_APRILTAG_3D;
-
-    pb2_geometry_update_t g;
-    pb2_bridge_build_geometry_update(sess_epoch, geom_rev, wire_src, pods, speed_mps, &g);
-
     const bool session_changed = strcmp(s_pb2_active_sess_id, rsnap.session_id) != 0 ||
                                  strcmp(s_pb2_active_obj_id, rsnap.object_id) != 0
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -344,6 +335,19 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
 #endif
                                  ;
     const bool geom_changed = (geom_rev != s_pb2_sent_geom_rev);
+    // Retries must reproduce the same payload even if object settings change.
+    static float published_speed_mps;
+    const float speed_mps = session_changed || geom_changed || !s_pb2_had_valid_geom
+        ? pb2_read_object_propagation_speed_mps(rsnap.object_id) : published_speed_mps;
+    const pb2_geometry_source_t wire_src =
+        (gsrc == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING)
+            ? PB2_GEOMETRY_SRC_BLE_CS
+            : gsrc == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL ? PB2_GEOMETRY_SRC_MANUAL_CAL
+            : PB2_GEOMETRY_SRC_APRILTAG_3D;
+
+    pb2_geometry_update_t g;
+    pb2_bridge_build_geometry_update(sess_epoch, geom_rev, wire_src, pods, speed_mps, &g);
+
     const bool acked = (bstats != NULL && bstats->geometry_acked &&
                         bstats->active_geometry_revision == geom_rev);
     const bool pending = (bstats != NULL && bstats->geometry_pending);
@@ -383,6 +387,7 @@ static void pb2_bridge_publish_active_geometry(const pb2_uart_bridge_stats_t *bs
     s_pb2_last_geom_attempt_ms = now_ms;
 
     if (pb2_app_send_geometry(&g) == ESP_OK) {
+        published_speed_mps = speed_mps;
         s_pb2_sent_geom_rev = geom_rev;
         s_pb2_active_geom_rev = geom_rev;
         s_pb2_had_valid_geom = true;

@@ -787,7 +787,7 @@ export default function DeviceConsoleApp() {
           }
           setStatus((current) => current === null ? current : { ...current, workflow: confirmed });
           clientDiagnostics.info('XR_SCAN_START_CONFIRMED', { objectId, generation: confirmed!.generation });
-          if (confirmed!.has_scan === true) {
+          if (!confirmed!.layout && confirmed!.has_scan === true) {
             await disposedLaunch(launch);
             openScanner(objectId, sessionId);
             return;

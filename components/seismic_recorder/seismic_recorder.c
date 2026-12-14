@@ -1494,12 +1494,19 @@ static esp_err_t seismic_recorder_prepare_geometry(
         return ESP_ERR_INVALID_STATE;
     }
     if (frozen_ranging.pair_count > NRF_CS_MAX_PAIRS) return ESP_ERR_INVALID_STATE;
+    const bool independent = frozen_ranging.layout_source == NRF_LAYOUT_MANUAL ||
+        frozen_ranging.layout_source == NRF_LAYOUT_APRILTAG;
+    if (independent && memcmp(frozen_ranging.cable_mm, limits, sizeof(frozen_ranging.cable_mm)) != 0)
+        return ESP_ERR_INVALID_STATE;
     cycle.complete = true;
     cycle.result = NRF_CS_AUTHORITY_COMPLETE;
     cycle.membership_generation = frozen_ranging.membership_generation;
     cycle.pair_count = frozen_ranging.pair_count;
     seismic_recorder_geometry_apply_cs_pairs(frozen_ranging.pairs, cycle.pair_count, session_cs_pairs);
-    if (frozen_ranging.geometry.range_offset_manual) {
+    if (independent) {
+        /* Keep raw observations in session_cs_pairs. They are not constraints on the accepted survey. */
+        cycle.pair_count = 0U;
+    } else if (frozen_ranging.geometry.range_offset_manual) {
         if (frozen_ranging.geometry.node_count == 0U || frozen_ranging.geometry.node_count > NRF_CS_MAX_NODES)
             return ESP_ERR_INVALID_STATE;
         nrf_geometry_node_input_t offset_nodes[NRF_CS_MAX_NODES];
@@ -1522,7 +1529,7 @@ static esp_err_t seismic_recorder_prepare_geometry(
     }
 
     /* With MAIN: every MAIN edge within its cable. Without MAIN (REMOTE_ONLY): every pair within the sum of its two cables. */
-    err = seismic_recorder_geometry_check_cable_pairs(&topology, cycle.pairs, cycle.pair_count, limits);
+    if (!independent) err = seismic_recorder_geometry_check_cable_pairs(&topology, cycle.pairs, cycle.pair_count, limits);
     if (err != ESP_OK) return err;
 
     seismic_recorder_geometry_channel_status_t channels[NRF_TOPOLOGY_REMOTE_COUNT];
@@ -1691,12 +1698,13 @@ static esp_err_t seismic_recorder_prepare_geometry(
     solver_provenance->available = true;
     solver_provenance->range_offset_mm = frozen_ranging.geometry.range_offset_mm;
     solver_provenance->range_offset_manual = frozen_ranging.geometry.range_offset_manual;
-    snprintf(solver_provenance->solver, sizeof(solver_provenance->solver), "nrf_geometry_solver");
+    snprintf(solver_provenance->solver, sizeof(solver_provenance->solver), "%s",
+        independent ? "confirmed_xyz" : "nrf_geometry_solver");
     snprintf(
         solver_provenance->solver_version,
         sizeof(solver_provenance->solver_version),
         "%s",
-        NRF_GEOMETRY_SOLVER_VERSION
+        independent ? "1" : NRF_GEOMETRY_SOLVER_VERSION
     );
     solver_provenance->refined = solution.refined;
     solver_provenance->refine_iterations = solution.refine_iterations;
@@ -1708,7 +1716,9 @@ static esp_err_t seismic_recorder_prepare_geometry(
     snprintf(
         solver_provenance->ranging_source,
         sizeof(solver_provenance->ranging_source),
-        "workflow_ranging"
+        "%s", frozen_ranging.layout_source == NRF_LAYOUT_MANUAL ? "MANUAL_CAL" :
+             frozen_ranging.layout_source == NRF_LAYOUT_APRILTAG ? "APRILTAG_LAYOUT" :
+             frozen_ranging.layout_source == NRF_LAYOUT_CONFIRMED_CS ? "CHANNEL_SOUNDING" : "workflow_ranging"
     );
     /* Kept only for REMOTE_ONLY: a MAIN session is written exactly as before and reads as the old MAIN-origin geometry. */
     if (frozen_ranging.topology_mode == NRF_TOPOLOGY_MODE_REMOTE_ONLY) {

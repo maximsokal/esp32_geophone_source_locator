@@ -136,6 +136,7 @@ export type WorkflowBodySection =
     /** "G1 G4": channels that stayed silent while another moved. Empty when none. */
     silentChannels: string;
   }
+  | { kind: 'geometry' }
   | { kind: 'idle' }
   | { kind: 'unknown' };
 
@@ -245,6 +246,8 @@ const STEP_TITLES: Record<string, I18nKey> = {
   LAYOUT_READY: 'workflow.title.layout_ready',
   RANGING: 'workflow.title.ranging',
   RANGING_RESULT: 'workflow.title.ranging_result',
+  GEOMETRY_CHOICE: 'workflow.title.geometry_choice',
+  SCAN_REVIEW: 'workflow.title.scan_review',
   SCAN_CHOICE: 'workflow.title.scan_choice',
   SCANNING: 'workflow.title.scanning',
   RECORD_READY: 'workflow.title.record_ready',
@@ -309,7 +312,7 @@ function sensorMessageKey(count: number | null, allowedActions: readonly string[
 function workflowActions(allowed: readonly string[]): WorkflowViewAction[] {
   const rank = new Map(ACTION_ORDER.map((command, index) => [command, index]));
   const sorted = allowed
-    .filter(command => command.toUpperCase() !== 'SET_DISTANCE')
+    .filter(command => command.toUpperCase() !== 'SET_DISTANCE' && command.toUpperCase() !== 'CONFIRM_LAYOUT')
     .map((command, originalIndex) => ({ command, originalIndex, canonical: command.toUpperCase() }))
     .sort((a, b) => (rank.get(a.canonical) ?? ACTION_ORDER.length) - (rank.get(b.canonical) ?? ACTION_ORDER.length)
       || a.canonical.localeCompare(b.canonical)
@@ -338,6 +341,8 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
   const sections: WorkflowBodySection[] = [];
   switch (workflow.step) {
     case 'IDLE': sections.push({ kind: 'idle' }); break;
+    case 'GEOMETRY_CHOICE':
+    case 'SCAN_REVIEW': sections.push({ kind: 'geometry' }); break;
     case 'OBJECT': sections.push({ kind: 'object', name: objectName?.trim() || '—' }); break;
     case 'SENSOR_CHECK': {
       const count = connectedRemotes(status, workflow);
@@ -387,6 +392,12 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
     .map((action) => placementBlocked && action.command === 'PLACEMENT_CONFIRMED'
       ? { ...action, disabled: true }
       : action);
+  if (workflow.step === 'GEOMETRY_CHOICE') {
+    for (const action of actions) {
+      if (action.command === 'REQUEST_GPS') action.labelKey = 'workflow.action.choose_scan';
+      if (action.command === 'SCAN_SKIP') action.labelKey = 'workflow.action.choose_ble';
+    }
+  }
   return { titleKey, sections, actions };
 }
 
