@@ -316,6 +316,9 @@ void check_adc_contract(const PipelineConfig& cfg) {
     Daemon node;
     node.start(cfg);
     Peer peer(cfg.uart_device, 71U);
+    // Before the storage service opens the slave in raw mode a PTY can
+    // echo or discard binary HELLO bytes. Require the real startup frame.
+    CHECK(peer.diagnostics(PB2_STORAGE_LINK_OPEN) == PB2_STORAGE_LINK_OPEN);
     peer.hello();
     for (const auto& incompatible : std::array<std::array<std::uint32_t, 3>, 3>{{
              {500U, 4U, 5000U}, {500U, 1U, 10000U}, {400U, 1U, 5000U}}}) {
