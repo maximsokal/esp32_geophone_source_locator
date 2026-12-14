@@ -47,6 +47,7 @@ public:
     void close() noexcept;
 
     bool is_open() const noexcept { return shm_ != nullptr; }
+    bool has_probe_space() const noexcept { return map_len_ >= sizeof(pb2_pru_shared_t); }
     pb2_pru_shared_t* get() const noexcept { return shm_; }
 
 private:
@@ -75,7 +76,8 @@ public:
                            std::uint32_t iep_clock_hz = 200000000U,
                            std::uint32_t session_epoch = 1U,
                            std::uint32_t timeout_ms = 1000U,
-                           std::uint32_t pru_clock_hz = 200000000U);
+                           std::uint32_t pru_clock_hz = 200000000U,
+                           bool probe = false);
 
     /// Send STOP and wait for DRAINING -> STOPPED.
     bool stop_acquisition(std::uint32_t timeout_ms = 1000U);

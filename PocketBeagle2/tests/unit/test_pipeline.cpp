@@ -942,6 +942,34 @@ void test_preview_gap_closes_block_and_session_change_clears_buffer() {
 } // namespace
 
 int main() {
+    pb2::runtime::AdcDiagnostics adc;
+    P_CHECK(adc.summary().empty());
+    adc.observe({-1, -1, -32768, 0});
+    P_CHECK(adc.summary().find("DOUTA=short") != std::string::npos);
+    adc.observe({-1, -1, 32767, 42});
+    P_CHECK(adc.summary() == " adc_n=2 raw1256=-1,-1,32767,42 DOUTA=FFFF DOUTB=vary span1256=0,0,65535,42");
+    pb2_pru_shared_t probe{};
+    adc.requested = true;
+    probe.probe_seq = 1;
+    adc.read_probe(probe);
+    P_CHECK(adc.summary().find("probe128=unavailable") != std::string::npos);
+    probe.probe_first = 1;
+    probe.probe_words[12] = -321;
+    probe.probe_seq = 2;
+    adc.read_probe(probe);
+    P_CHECK(adc.summary().find("probe128=1 frst_mask=1 A12345678=0,0,0,0,0,0,0,0 B56781234=0,0,0,0,-321,0,0,0") != std::string::npos);
+    probe.probe_seq = 3;
+    probe.probe_words[12] = 42;
+    adc.read_probe(probe);
+    P_CHECK(adc.probes == 1 && adc.words[12] == -321);
+    probe.probe_seq = 4;
+    probe.probe_first = 0;
+    adc.read_probe(probe);
+    P_CHECK(adc.summary().find("probe_n=2 frst_bad=1 Bspan12=363,0") != std::string::npos);
+    adc.count = 0;
+    adc.observe({1, 1, 0, 0});
+    adc.observe({1, 1, 0, 0});
+    P_CHECK(adc.summary().find("DOUTA=flat DOUTB=0000") != std::string::npos);
     test_mock_pipeline_records_geoseis_and_uart();
     test_pru_file_dump_pipeline_and_signal_stop();
     test_live_pru_lifecycle_with_empty_ring_wait();

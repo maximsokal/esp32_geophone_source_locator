@@ -162,13 +162,48 @@ static uint8_t config_is_valid(volatile pb2_pru_shared_t *shm) {
     return 1U;
 }
 
+/* Preview only. Sample both lanes together in the low phase, after BUSY.
+ * One uninterrupted CS, eight MSB-first words per lane. */
+static void read_probe(volatile pb2_pru_shared_t *shm, int16_t *ch) {
+    uint32_t word, bit, first = 0U;
+    const uint32_t seq = shm->probe_seq;
+    shm->probe_seq = seq + 1U;
+    __R30 &= ~PIN_CS_N;
+    __delay_cycles(110);
+    for (word = 0U; word < 8U; ++word) {
+        uint16_t a = 0U, b = 0U;
+        for (bit = 0U; bit < 16U; ++bit) {
+            __R30 &= ~PIN_SCLK;
+            __delay_cycles(110);
+            const uint32_t pins = __R31;
+            __R30 |= PIN_SCLK;
+            __delay_cycles(110);
+            a = (uint16_t)((a << 1U) | ((pins >> 6U) & 1U));
+            b = (uint16_t)((b << 1U) | ((pins >> 7U) & 1U));
+            if (bit == 7U && (pins & (1U << 15U))) first |= 1U << word;
+        }
+        shm->probe_words[word] = (int16_t)a;
+        shm->probe_words[word + 8U] = (int16_t)b;
+    }
+    __R30 |= PIN_CS_N;
+    ch[0] = shm->probe_words[0];
+    ch[1] = shm->probe_words[1];
+    ch[2] = shm->probe_words[8];
+    ch[3] = shm->probe_words[9];
+    shm->probe_first = first;
+    shm->probe_seq = seq + 2U;
+}
+
 static void run_acquisition(volatile pb2_pru_shared_t *shm) {
     const uint32_t iep_hz = (shm->iep_clock_hz != 0U) ? shm->iep_clock_hz : 200000000U;
     const uint64_t period_ticks = (uint64_t)iep_hz / (uint64_t)shm->sample_rate_hz;
     const uint32_t rem_ticks = iep_hz % shm->sample_rate_hz;
     /* Timing contract: only DUAL_DOUT (32 SCLK <= 2.56 us) fits inside tCONV_min (3.45 us)
      * for Read During Conversion; SINGLE_DOUT (64 SCLK >= 5.12 us) MUST use Read After Conversion. */
-    const uint8_t use_read_during_conv = (shm->profile == PB2_PRU_PROFILE_DUAL_DOUT) ? 1U : 0U;
+    const uint8_t dual = shm->profile == PB2_PRU_PROFILE_DUAL_DOUT;
+    const uint8_t probe = dual && shm->sample_rate_hz == 500U && shm->probe_request == PB2_PRU_PROBE_128;
+    shm->probe_request = 0U;
+    const uint8_t use_read_during_conv = dual && !probe;
     const uint8_t clock_250 = shm->pru_clock_hz == 250000000U;
     void (*const read_adc)(int16_t*) = use_read_during_conv
         ? (clock_250 ? read_dual_dout_32_250_asm : read_dual_dout_32_asm)
@@ -301,7 +336,8 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
                 }
             }
             int16_t ch[PB2_PRU_CHANNEL_COUNT];
-            read_adc(ch);
+            if (probe) read_probe(shm, ch);
+            else read_adc(ch);
             push_sample(shm, &acc, conv_idx, convst_tick, ch);
         }
 
@@ -349,6 +385,8 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
     shm->overrun_count = 0ULL;
     shm->missed_deadlines = 0ULL;
     shm->adc_read_errors = 0U;
+    shm->probe_request = 0U;
+    shm->probe_seq = 0U;
     shm->pru_clock_hz = 200000000U;
     shm->max_jitter_ticks = 0U;
     shm->hw_error_flags = 0U;
@@ -390,6 +428,7 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
                 }
                 shm->last_cmd_ack = seq;
             } else if (cmd == PB2_PRU_CMD_ARM && shm->state == PB2_PRU_STATE_CONFIGURED) {
+                shm->probe_seq = 0U;
                 ad7606_hw_reset();
                 shm->write_block_idx = 0U;
                 shm->read_block_idx = 0U;

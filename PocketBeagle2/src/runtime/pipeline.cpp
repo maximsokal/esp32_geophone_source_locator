@@ -564,6 +564,41 @@ void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uar
     }
 }
 
+void AdcDiagnostics::observe(const std::array<std::int16_t, 4>& sample) {
+    raw = sample;
+    if (count++ == 0U) minimum = maximum = sample;
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        minimum[i] = std::min(minimum[i], raw[i]);
+        maximum[i] = std::max(maximum[i], raw[i]);
+    }
+}
+
+void AdcDiagnostics::read_probe(const volatile pb2_pru_shared_t& shared) {
+    // One latest coherent conversion per drained batch, independent of Web decimation.
+    for (unsigned attempt = 0; attempt < 3; ++attempt) {
+        const auto seq = __atomic_load_n(&shared.probe_seq, __ATOMIC_ACQUIRE);
+        if (!seq || seq == sequence || (seq & 1U)) continue;
+        const auto mask = shared.probe_first;
+        decltype(words) candidate{};
+        for (std::size_t i = 0; i < candidate.size(); ++i) candidate[i] = shared.probe_words[i];
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (seq == __atomic_load_n(&shared.probe_seq, __ATOMIC_RELAXED)) {
+            sequence = seq;
+            first_mask = mask;
+            words = candidate;
+            if (mask != 1U) ++bad_first;
+            for (std::size_t i = 0; i < b_min.size(); ++i) {
+                const auto value = words[12 + i]; // V1 and V2 via DOUTB
+                if (!probes) b_min[i] = b_max[i] = value;
+                b_min[i] = std::min(b_min[i], value);
+                b_max[i] = std::max(b_max[i], value);
+            }
+            ++probes;
+            break;
+        }
+    }
+}
+
 PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
     PipelineReport report{};
     pb2::power::ShutdownFsm shutdown_fsm;
@@ -773,12 +808,15 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 report.error_message = "Could not stop the previous PRU acquisition";
                 return report;
             }
+            report.adc.requested = cfg_.preview_probe && shm.has_probe_space() && cfg_.record_preview &&
+                !cfg_.durable_recording && cfg_.record_base_path.empty() && cfg_.sample_rate_hz == 500U &&
+                cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout;
             if (!consumer.start_acquisition(cfg_.sample_rate_hz,
                                             cfg_.profile,
                                             validated_iep_clock_hz,
                                             active_session_epoch_,
                                             cfg_.pru_cmd_timeout_ms,
-                                            validated_pru_clock_hz)) {
+                                            validated_pru_clock_hz, report.adc.requested)) {
                 report.pru_state = consumer.state();
                 report.pru_error_flags = consumer.hw_error_flags();
                 report.error_message = "PRU lifecycle CONFIGURE->ARM->START failed";
@@ -813,11 +851,17 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                     next_progress = now + std::chrono::seconds(1);
                     update_pru_report();
                     cfg_.capture_progress(report);
+                    report.adc.count = report.adc.probes = report.adc.bad_first = 0;
                 }
             }
             batch.clear();
             const std::size_t got = consumer.drain(16U, batch);
             if (got > 0U) {
+                if (is_live && cfg_.record_preview && !cfg_.durable_recording &&
+                    cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
+                    for (const auto& frame : batch) report.adc.observe(frame.channels);
+                    if (report.adc.requested) report.adc.read_probe(*shm.get());
+                }
                 if (!process_batch(batch)) {
                     break;
                 }

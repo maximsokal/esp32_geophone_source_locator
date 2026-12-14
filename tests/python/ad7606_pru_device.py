@@ -32,6 +32,7 @@ PIN_CS_N = 12
 PIN_BUSY = 4
 PIN_DOUTA = 6
 PIN_DOUTB = 7
+PIN_FRSTDATA = 15
 
 
 class Ad7606DeviceModel(DeviceModel):
@@ -41,6 +42,7 @@ class Ad7606DeviceModel(DeviceModel):
         PIN_BUSY: PUSH_PULL,
         PIN_DOUTA: PUSH_PULL,
         PIN_DOUTB: PUSH_PULL,
+        PIN_FRSTDATA: PUSH_PULL,
     }
 
     def __init__(
@@ -133,8 +135,8 @@ class Ad7606DeviceModel(DeviceModel):
         for i in range(4):
             a = (a << 16) | (self.out_regs[i] & 0xFFFF)
             b = (b << 16) | (self.out_regs[4 + i] & 0xFFFF)
-        self.shift_a = a
-        self.shift_b = b
+        self.shift_a = (a << 64) | b
+        self.shift_b = (b << 64) | a
         self.sclk_edges_in_cs = 0
         self.shift_at = None
 
@@ -236,8 +238,8 @@ class Ad7606DeviceModel(DeviceModel):
 
         if cs_n == 0:
             if self.shift_at is not None and cycle >= self.shift_at:
-                self.shift_a = (self.shift_a << 1) & ((1 << 64) - 1)
-                self.shift_b = (self.shift_b << 1) & ((1 << 64) - 1)
+                self.shift_a = (self.shift_a << 1) & ((1 << 128) - 1)
+                self.shift_b = (self.shift_b << 1) & ((1 << 128) - 1)
                 self.shift_at = None
             if sclk == 0 and self.prev_sclk == 1:
                 if self.sclk_edges_in_cs == 0 and (cycle - self.cs_fall_cycle) < self.t18_cs_setup_cycles:
@@ -276,11 +278,14 @@ class Ad7606DeviceModel(DeviceModel):
         self.prev_sclk = sclk
 
         driving = cs_n == 0 and cycle - self.cs_fall_cycle >= self.t18_cs_setup_cycles
-        douta = (self.shift_a >> 63) & 1 if driving else 0
-        doutb = (self.shift_b >> 63) & 1 if driving else 0
+        douta = (self.shift_a >> 127) & 1 if driving else 0
+        doutb = (self.shift_b >> 127) & 1 if driving else 0
 
         mask = (1 << PIN_BUSY) | (1 << PIN_DOUTA) | (1 << PIN_DOUTB)
         vals = (self.busy << PIN_BUSY) | (douta << PIN_DOUTA) | (doutb << PIN_DOUTB)
+        mask |= 1 << PIN_FRSTDATA
+        if driving and self.sclk_edges_in_cs < 16:
+            vals |= 1 << PIN_FRSTDATA
         return mask, vals
 
     @staticmethod

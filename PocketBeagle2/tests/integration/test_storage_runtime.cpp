@@ -355,6 +355,7 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
     make_session(cfg.storage_root, kSessionC);
     cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
     cfg.pru_path = base + "/shared-pru";
+    CHECK(::setenv("PB2_ADC_PROBE", "1", 1) == 0);
     cfg.pru_cmd_timeout_ms = 250U;
     auto initial = std::make_unique<pb2_pru_shared_t>();
     initial->magic = PB2_PRU_RING_MAGIC;
@@ -393,6 +394,13 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
                 if (cmd == PB2_PRU_CMD_START) {
                     state = PB2_PRU_STATE_ACQUIRING;
                     acquiring = true;
+                    if (starts.load() == 0U) {
+                        CHECK(shm->probe_request == PB2_PRU_PROBE_128);
+                        shm->probe_first = 1;
+                        shm->probe_words[12] = 123;
+                        shm->probe_words[13] = -456;
+                        __atomic_store_n(&shm->probe_seq, 2U, __ATOMIC_RELEASE);
+                    }
                     starts.fetch_add(1U);
                 }
                 if (cmd == PB2_PRU_CMD_STOP) {
@@ -403,10 +411,16 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
                 __atomic_store_n(&shm->last_cmd_ack, command, __ATOMIC_RELEASE);
                 acknowledged = command;
             }
-            if (acquiring && !published && allow_block.load()) {
+            if (acquiring && !published && (starts.load() == 1U || allow_block.load())) {
                 auto& block = shm->blocks[0];
                 block.frame_count = PB2_PRU_BLOCK_FRAMES;
-                block.channels[0][0] = 42;
+                for (auto& frame : block.channels) for (auto& value : frame) value = 0;
+                if (starts.load() == 1U) {
+                    for (auto& frame : block.channels) frame[0] = frame[1] = -1;
+                    block.channels[0][2] = 42;
+                } else {
+                    block.channels[0][0] = 42;
+                }
                 __atomic_store_n(&shm->total_frames, PB2_PRU_BLOCK_FRAMES, __ATOMIC_RELAXED);
                 __atomic_store_n(&shm->write_block_idx, 1U, __ATOMIC_RELEASE);
                 published = true;
@@ -415,7 +429,6 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
         }
     });
     Peer peer(cfg.uart_device, 72U);
-    peer.hello(true);
     const auto wait_for_starts = [&](unsigned wanted) {
         for (unsigned attempt = 0; starts.load() < wanted && attempt < 300U; ++attempt) {
             std::this_thread::sleep_for(2ms);
@@ -423,11 +436,17 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
         CHECK(starts.load() >= wanted);
     };
     wait_for_starts(1U);
+    std::this_thread::sleep_for(1200ms); // first one-second progress window
+    peer.hello(true);
+    const auto summary = peer.diagnostics("SUMMARY ");
+    CHECK(summary.find("raw1256=-1,-1,0,0 DOUTA=FFFF DOUTB=vary") != std::string::npos);
+    CHECK(summary.find("B56781234=0,0,0,0,123,-456,0,0") != std::string::npos);
     auto data = path_request(kSessionA, true);
     const auto start = peer.header(PB2_MSG_START_ACQUISITION, data.size());
     CHECK(peer.wire.enqueue_frame(start, data.data()));
     CHECK(peer.wire.drain_tx(100U));
     wait_for_starts(2U);
+    CHECK(shm->probe_request == 0U);
     CHECK(peer.receive_record(start.sequence, 50ms).empty());
     allow_block.store(true);
     const auto active = peer.receive_record(start.sequence, 1000ms);
@@ -551,6 +570,7 @@ int main(int argc, char* argv[]) {
         Peer peer(device, 11U);
         peer.hello(true);
         const auto diagnostic = peer.diagnostics("SUMMARY ");
+        CHECK(diagnostic.find("raw1256=") == std::string::npos);
         CHECK(diagnostic.find("pru=unavailable") != std::string::npos);
         CHECK(diagnostic.find("pb2_crc=") != std::string::npos);
         CHECK(diagnostic.find("ram_kib=") != std::string::npos);

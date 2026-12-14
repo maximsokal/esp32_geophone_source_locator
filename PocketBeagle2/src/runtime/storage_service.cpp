@@ -460,6 +460,43 @@ bool pb2_check_recordings_for_maintenance(const std::string& root) {
 
 namespace pb2::runtime {
 
+std::string AdcDiagnostics::summary() const {
+    if (!count) return {};
+    std::ostringstream out;
+    out << " adc_n=" << count << " raw1256=";
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        if (i) out << ',';
+        out << raw[i];
+    }
+    for (unsigned i : {0U, 2U}) {
+        const auto j = i + 1;
+        const bool flat = minimum[i] == maximum[i] && minimum[j] == maximum[j];
+        const char* state = count < 2 ? "short" : !flat ? "vary" :
+            raw[i] == -1 && raw[j] == -1 ? "FFFF" :
+            raw[i] == 0 && raw[j] == 0 ? "0000" : "flat";
+        out << (i ? " DOUTB=" : " DOUTA=") << state;
+    }
+    out << " span1256=";
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        if (i) out << ',';
+        out << maximum[i] - minimum[i];
+    }
+    if (requested && !probes) out << " probe128=unavailable";
+    if (requested && probes) {
+        out << " probe128=" << sequence / 2 << " frst_mask=" << first_mask;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (i == 0) out << " A12345678=";
+            else if (i == 8) out << " B56781234=";
+            else out << ',';
+            out << words[i];
+        }
+        out << " probe_n=" << probes << " frst_bad=" << bad_first
+            << " Bspan12=" << b_max[0] - b_min[0] << ',' << b_max[1] - b_min[1];
+    }
+    return out.str();
+}
+
+
 bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requested) {
     if (cfg_.storage_root.empty() || (cfg_.uart_device.empty() && cfg_.uart_fd < 0)) {
         std::cerr << "pb2 storage service requires --storage-root and --uart\n";
@@ -920,7 +957,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 << loc.source_y_m << ',' << loc.source_z_m << " rms_us=" << loc.rms_residual_us;
         }
         out << ' ' << diagnostics::linux_load_summary(cpu_ticks);
-        const std::string line = out.str();
+        std::string line = out.str();
+        const auto adc = capture.adc.summary();
+        if (line.size() + adc.size() <= PB2_PROTO_MAX_PAYLOAD) line += adc;
         if (line.size() > PB2_PROTO_MAX_PAYLOAD) return;
         auto hdr = new_reply(PB2_MSG_STORAGE_STATUS, static_cast<std::uint16_t>(line.size()));
         hdr.flags = PB2_STORAGE_DIAGNOSTICS_V1;
@@ -1007,6 +1046,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             cfg_.sample_rate_hz = preview_rate;
             reset_dsp_windows();
             auto source = source_configuration();
+            const char* probe = std::getenv("PB2_ADC_PROBE");
+            source.preview_probe = probe && std::strcmp(probe, "1") == 0;
             preview_source = std::async(std::launch::async, [source, &source_stop] {
                 return RuntimePipeline(source).run(source_stop);
             });

@@ -95,7 +95,15 @@ typedef struct {
 
     pb2_pru_block_t blocks[PB2_PRU_BLOCK_CAPACITY];
     uint32_t pru_clock_hz; /* v4: selected timing routine, set by Linux from the measured clock */
+    /* Optional live-only extension. All v4 ring offsets and snapshots stay unchanged. */
+    volatile uint32_t probe_request;
+    volatile uint32_t probe_seq; /* odd during publication, zero until first result */
+    volatile uint32_t probe_first;
+    volatile int16_t probe_words[16]; /* A then B, in shift order */
 } pb2_pru_shared_t;
+
+#define PB2_PRU_PROBE_128 0x41444338U
+typedef char pb2_assert_probe_offset[(offsetof(pb2_pru_shared_t, probe_seq) == 9840U) ? 1 : -1];
 
 #if defined(__cplusplus)
 static_assert(sizeof(pb2_pru_block_t) == 152U, "pb2_pru_block_t size mismatch");

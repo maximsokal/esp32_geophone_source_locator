@@ -68,6 +68,7 @@ struct PipelineConfig {
     pb2::storage::GeoseisV2Metadata record_metadata{};
     std::uint64_t record_reserve_bytes = 64ULL * 1024ULL * 1024ULL;
     bool durable_recording = false;
+    bool preview_probe = false;
     std::function<void(const std::vector<pb2::acquisition::SampleFrame>&)> record_preview;
     std::atomic<std::uint64_t>* committed_frames = nullptr;
     std::atomic<std::uint64_t>* record_bytes = nullptr;
@@ -91,7 +92,22 @@ struct PipelineConfig {
     std::uint32_t session_epoch = 0U;
 };
 
+struct AdcDiagnostics {
+    std::uint32_t count = 0;
+    std::array<std::int16_t, 4> raw{}, minimum{}, maximum{};
+    bool requested = false;
+    std::uint32_t sequence = 0, first_mask = 0;
+    std::array<std::int16_t, 16> words{};
+    std::uint32_t probes = 0, bad_first = 0;
+    std::array<std::int16_t, 2> b_min{}, b_max{};
+
+    void observe(const std::array<std::int16_t, 4>& sample);
+    void read_probe(const volatile pb2_pru_shared_t& shared);
+    std::string summary() const;
+};
+
 struct PipelineReport {
+    AdcDiagnostics adc;
     bool ok = false;
     bool degraded = false;
     bool shutdown_ready_sent = false;

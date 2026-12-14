@@ -84,7 +84,7 @@ bool PruSharedMemory::open_file(const std::string& path, bool writable) {
     }
 
     struct stat st{};
-    const std::size_t minimum = writable ? sizeof(pb2_pru_shared_t) : offsetof(pb2_pru_shared_t, pru_clock_hz);
+    const std::size_t minimum = writable ? offsetof(pb2_pru_shared_t, probe_seq) : offsetof(pb2_pru_shared_t, pru_clock_hz);
     if (::fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(minimum)) {
         ::close(fd);
         return false;
@@ -303,7 +303,8 @@ bool PruRingConsumer::start_acquisition(std::uint32_t sample_rate_hz,
                                         std::uint32_t iep_clock_hz,
                                         std::uint32_t session_epoch,
                                         std::uint32_t timeout_ms,
-                                        std::uint32_t pru_clock_hz) {
+                                        std::uint32_t pru_clock_hz,
+                                        bool probe) {
     if (!is_valid() || shm_->version != PB2_PRU_RING_VERSION ||
         (pru_clock_hz != 200000000U && pru_clock_hz != 250000000U)) {
         return false;
@@ -314,6 +315,9 @@ bool PruRingConsumer::start_acquisition(std::uint32_t sample_rate_hz,
             return false;
         }
     }
+    if (cur == PB2_PRU_STATE_ACQUIRING || cur == PB2_PRU_STATE_DRAINING) return false;
+    shm_->probe_request = probe ? PB2_PRU_PROBE_128 : 0U;
+    if (probe) shm_->probe_seq = 0U;
     shm_->profile = static_cast<std::uint8_t>(profile);
     shm_->adc_owner = PB2_PRU_OWNER_BEAGLE;
     shm_->sample_rate_hz = sample_rate_hz;

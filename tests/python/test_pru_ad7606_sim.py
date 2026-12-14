@@ -199,6 +199,35 @@ def test_pru1_elf_fsm_iep_and_pipeline(
 
 
 
+@pytest.mark.parametrize("forced", [0, 64, 128])
+def test_dual_probe_128(forced: int) -> None:
+    class Device(Ad7606DeviceModel):
+        def tick(self, cycle, bus):
+            mask, value = super().tick(cycle, bus)
+            return mask, value | forced
+
+    words = [101, -302, 32767, -32768, -701, 400, 0, 9]
+    sim = _make_sim_with_pru1(PRU_ELF)
+    adc = Device(sample_generator=lambda i: words, core_clock_hz=200_000_000, expected_sclk_edges=128)
+    sim.attach_device("pru1", adc)
+    _wait_for_boot(sim)
+    sim.memory.write(SHM_ADDR + OFF_PROFILE, bytes([1]))
+    for offset, value in [(OFF_OWNER, 2), (OFF_RATE, 500), (OFF_IEP_HZ, 200_000_000),
+                          (OFF_PRU_HZ + 4, 0x41444338)]:
+        sim.memory.write(SHM_ADDR + offset, struct.pack("<I", value))
+    for cmd in (1, 2, 3):
+        assert _send_cmd(sim, cmd, cmd) == cmd
+    sim.step("pru1", count=50_000)
+    seq, first, *data = struct.unpack("<II16h", _mem_read(sim, SHM_ADDR + OFF_PRU_HZ + 8, 40))
+    assert seq == 2 and first == 1
+    a = [-1] * 8 if forced == 64 else words
+    b = [-1] * 8 if forced == 128 else words[4:] + words[:4]
+    assert data == a + b
+    assert not adc.faults()
+    assert _send_cmd(sim, 4, 4, max_steps=450_000) == 5
+    assert _read_all_blocks(sim)[0][2][0] == (a[0], a[1], b[0], b[1])
+
+
 def test_pru1_elf_fault_injection_busy_stuck_high() -> None:
     sim = _make_sim_with_pru1(PRU_ELF)
     adc = Ad7606DeviceModel(core_clock_hz=200_000_000, stuck_busy_high=True)
