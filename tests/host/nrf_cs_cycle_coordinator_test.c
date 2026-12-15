@@ -951,6 +951,62 @@ static void test_five_nodes_all_pairs(void)
     }
 }
 
+static const nrf_cs_cycle_report_t *progress_report;
+static unsigned finished_reports;
+
+static void check_progress(void *context, uint8_t done, uint8_t total)
+{
+    (void)context;
+    assert(total == 20U && done <= total);
+    if (done == total) {
+        assert(progress_report->collected_mask == 0x1FU);
+        ++finished_reports;
+    }
+}
+
+static void test_field_policy_progress(void)
+{
+    const nrf_cs_policy_t policy = {
+        .pair_timeout_ms = 2400U, .max_attempts = 2U, .min_confidence = 500U,
+        .samples_per_pair = 9U, .full_rotation = true, .relay_order = true,
+        .require_both_directions = true,
+    };
+    for (unsigned cancel = 0; cancel <= 1; ++cancel) {
+        nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+        nrf_cs_scheduler_t scheduler;
+        nrf_cs_cycle_collected_t out;
+        nrf_cs_cycle_report_t report;
+        setup(5U, ids);
+        g_bus_hz = 100000U;
+        g_ble_latency_ms = 500U;
+        g_relay_releases = true;
+        g_main_complete_after_12 = true;
+        if (cancel) g_abort_after_polls = 41U;
+        start_scheduler(&scheduler, ids, 5U, &policy);
+        nrf_cs_cycle_coordinator_ops_t ops = g_ops;
+        ops.progress = check_progress;
+        progress_report = &report;
+        finished_reports = 0;
+        int result = nrf_cs_cycle_coordinate(&ops, &scheduler, g_main, 100U, &out, &report);
+        assert(report.run_ms == 516000U);
+        printf("field policy cancel=%u result=%d wait=%u polls=%u collected=%u\n",
+               cancel, result, (unsigned)report.waited_ms, (unsigned)report.polls, (unsigned)report.collected_mask);
+        assert(result == (cancel ? NRF_CS_COORD_ERR_ABORTED : NRF_CS_COORD_OK));
+        assert(finished_reports == (cancel ? 0U : 1U));
+        if (cancel) {
+            assert(report.main_complete && !report.collected_mask && report.abort_release_mask == 0x1FU);
+            assert(report.waiting_mask && report.waiting_state == NRF_CS_CYCLE_STATE_RUNNING);
+        } else {
+            assert(report.relay_early && !report.waiting_mask);
+            assert(nrf_cs_cycle_replay(&scheduler, out.nodes, out.node_count) == 0);
+            assert(nrf_cs_scheduler_pair_count(&scheduler) == 10U);
+            for (size_t i = 0; i < 10; ++i)
+                assert(nrf_cs_scheduler_pair_at(&scheduler, i)->state == NRF_CS_PAIR_VALID);
+        }
+        progress_report = NULL;
+    }
+}
+
 static void test_workflow_policy_with_phase_latency(void)
 {
     const uint32_t rates[] = {25000U, 50000U, 100000U};
@@ -1063,6 +1119,7 @@ int main(void)
 {
     test_budget_and_arguments();
     test_workflow_policy_with_phase_latency();
+    test_field_policy_progress();
     const uint32_t rates[] = {25000U, 50000U, 100000U};
     for (size_t i = 0U; i < sizeof(rates) / sizeof(rates[0]); ++i) {
         g_bus_hz = rates[i];

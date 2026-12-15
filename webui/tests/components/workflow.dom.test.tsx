@@ -291,6 +291,24 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     });
   }
 
+  it.each(['RANGING_RESULT','RECORD_READY'])('starts a staged scan from %s after BLE', async step => {
+    const props = panelProps(step,['SCAN_START','BACK']);
+    Object.assign(props.status!.workflow!,{object_id:'OBJ_0001',has_scan:false});
+    const start = vi.fn();
+    const view = renderUi(<WorkflowPanel {...props} onStartFreshScan={start}/>,locale);
+    await userEvent.click(view.container.querySelector('[data-command="SCAN_START"]')!);
+    expect(start).toHaveBeenCalledWith('OBJ_0001',null,7);
+  });
+
+  it('shows elapsed recording time with a workflow session even without recorder id', () => {
+    const props = panelProps('RECORDING',['STOP_RECORDING']);
+    Object.assign(props.status!.workflow!,{object_id:'OBJ_0001',session_id:'S000002',has_scan:false});
+    props.status!.recording = {available:true,running:true,state:'RECORDING',recording_ms:119846,samples_written:59923,sample_rate_hz:500};
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(document.body.textContent).toContain('1:59');
+    expect(document.body.textContent).toContain('S000002');
+  });
+
   it('leads from STOPPED to the recordings of this object', async () => {
     const user = userEvent.setup();
     modelStoppedSettings();

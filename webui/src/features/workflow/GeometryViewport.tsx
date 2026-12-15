@@ -40,7 +40,8 @@ function Coordinates({text, selected}:{text:string;selected:boolean}) {
     const ctx = (texture.image as HTMLCanvasElement).getContext('2d');
     if (!ctx) return;
     const [id,x,y,z] = text.split('  ');
-    ctx.fillStyle='#102237'; ctx.fillRect(0,0,384,144);
+    ctx.clearRect(0,0,384,144);
+    ctx.fillStyle='#10223780'; ctx.fillRect(0,0,384,144);
     ctx.fillStyle=selected?'#ffb55e':'#7cf4db';
     ctx.font='bold 42px monospace'; ctx.fillText(id,12,44);
     ctx.fillStyle='#fff';

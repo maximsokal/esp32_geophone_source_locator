@@ -44,7 +44,7 @@ const WorkflowScanView = lazy(() =>
 /**
  * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
  */
-const SCAN_VIEW_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY', 'STOPPED', 'RESULT']);
+const SCAN_VIEW_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RESULT']);
 /** Until a recording exists the scan lives in staging, which the viewer reads with no session id. */
 const STAGED_SCAN_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
 
@@ -184,7 +184,9 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const progressLabel = coverage
     ? t('workflow.ranging.pairs_valid', {valid: workflowNumberText(done, locale), total: workflowNumberText(total, locale)})
     : t('workflow.ranging.pairs');
-  const percent = typeof done === 'number' && typeof total === 'number' && total > 0
+  // The radio reports all windows done before the results have been collected.
+  const percent = typeof done === 'number' && typeof total === 'number' && total > 0 &&
+    (coverage || (!progress?.complete && done < total))
     ? Math.max(0, Math.min(100, (done / total) * 100))
     : null;
   const geometry = progress?.geometry ?? lastResult?.geometry;
@@ -197,7 +199,7 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
       {value?.radio === 'resuming' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_back')}</p>}
       {progress?.complete === true && <p role="status">{t(progress.partial
         ? 'workflow.ranging.partial' : progress.success ? 'workflow.ranging.success' : 'workflow.ranging.failed')}</p>}
-      <p>{progressLabel}{!coverage && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}
+      <p>{progressLabel}{!coverage && percent !== null && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}
         {percent !== null && ` (${formatPercent(locale, percent / 100)})`}</p>
       <progress max={100} value={percent ?? undefined} aria-label={progressLabel} />
       <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>
@@ -290,13 +292,14 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
   };
   const stateKey = state === undefined ? undefined : stateKeys[state];
   const objectId = value?.workflow?.object_id || null;
-  const sessionId = value?.workflow?.session_id || null;
-  const key = objectId !== null && sessionId !== null ? `${objectId}/${sessionId}` : null;
+  const sessionId = value?.workflow?.session_id || recording?.session_id;
+  const seconds = Math.floor((recording?.recording_ms || value?.measurement?.recording_ms || 0) / 1000);
+  const key = objectId && sessionId && value?.workflow?.has_scan && value.workflow.step === 'RECORDING' ? `${objectId}/${sessionId}` : null;
   const [volumeRead, setVolumeRead] = useState<{ key: string; state: SearchVolumeState } | null>(null);
   const volumeState: SearchVolumeState = volumeRead !== null && volumeRead.key === key ? volumeRead.state : { kind: 'loading' };
 
   useEffect(() => {
-    if (key === null || objectId === null || sessionId === null) return undefined;
+    if (!key || !objectId || !sessionId) return undefined;
     let cancelled = false;
     void retryPreemptedRead(() => fetchSessionSearchVolume(objectId, sessionId)).then((volume) => {
       if (!cancelled) setVolumeRead({ key, state: { kind: 'read', volume } });
@@ -310,7 +313,8 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
     <div>
       <p>{t('workflow.recording.live_status')}: {stateKey === undefined ? WORKFLOW_UNKNOWN : t(stateKey)}</p>
       <p>{t('workflow.recording.samples')}: {workflowNumberText(recording?.samples_written, locale)}</p>
-      {recording?.session_id && <p>{t('workflow.recording.session')}: {recording.session_id}</p>}
+      {sessionId && <p>{t('workflow.recording.session')}: {sessionId}</p>}
+      <p>{t('objects.elapsed')}: {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}{recording?.sample_rate_hz ? ' / '+recording.sample_rate_hz+' Hz' : ''}</p>
       {key !== null && (
         <section aria-label={t('scan.search.heading')}>
           <p><strong>{t('scan.search.heading')}</strong></p>
@@ -433,6 +437,7 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
     case 'recording': return <RecordingSection value={section.value} />;
     case 'stopped': return (
       <div>
+        <RecordingSection value={status} />
         <p>{t('workflow.stopped.instruction')}</p>
         <PhoneCalculation
           objectId={status?.workflow?.object_id ?? null}
@@ -659,8 +664,8 @@ export default function WorkflowPanel({
     }
   };
 
-  const showScanButton = workflow?.has_scan === true && (
-    workflow.step === 'SCAN_CHOICE' || workflow.step === 'RECORD_READY' || workflow.step === 'RECORDING' ||
+  const showScanButton = workflow?.has_scan === true && !scannerStorageActionsDisabled(status) && (
+    workflow.step === 'SCAN_CHOICE' || workflow.step === 'RECORD_READY' || workflow.step === 'STOPPED' ||
     (workflow.step === 'RESULT' && model.sections.some((section) => section.kind === 'result' && section.success))
   );
   const scanObjectId = workflow?.object_id ?? null;
@@ -686,7 +691,16 @@ export default function WorkflowPanel({
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
-        {workflow?.layout && (workflow.layout.confirmed || workflow.allowed_actions.includes('CONFIRM_LAYOUT')) && (
+          {onOpenRecordings !== undefined && workflow?.object_id &&
+            (workflow.step === 'STOPPED' || workflow.step === 'RESULT') && (
+            <button
+              type="button"
+              className="secondary"
+              data-command="OPEN_RECORDINGS"
+              onClick={() => { onOpenRecordings(workflow.object_id!, workflow.session_id ?? null); }}
+            >{t('workflow.open_recordings')}</button>
+          )}
+        {workflow?.layout && workflow.allowed_actions.includes('CONFIRM_LAYOUT') && (
           <Suspense fallback={null}>
             <GeometryEditor key={scope}
               onPairs={setDraftPairs} workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
@@ -760,15 +774,6 @@ export default function WorkflowPanel({
               data-command="LIVE_SIGNALS"
               onClick={() => { void toggleLive(); }}
             >{t(showLive ? 'workflow.live.hide' : 'workflow.live.show')}</button>
-          )}
-          {onOpenRecordings !== undefined && workflow?.object_id &&
-            (workflow.step === 'STOPPED' || workflow.step === 'RESULT') && (
-            <button
-              type="button"
-              className="secondary"
-              data-command="OPEN_RECORDINGS"
-              onClick={() => { onOpenRecordings(workflow.object_id!, workflow.session_id ?? null); }}
-            >{t('workflow.open_recordings')}</button>
           )}
           {showScanButton && (
             <button

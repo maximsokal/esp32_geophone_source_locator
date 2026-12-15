@@ -233,7 +233,9 @@ describe('workflow view model (MAX-296)', () => {
     };
     expect(panelHtml(rangingStatus(15, 30))).toContain('15 / 30 (50%)');
     expect(panelHtml(rangingStatus(0, 20))).toContain('0 / 20 (0%)');
-    expect(panelHtml(rangingStatus(20, 20))).toContain('20 / 20 (100%)');
+    const collecting = panelHtml(rangingStatus(20, 20));
+    expect(collecting).not.toContain('100%');
+    expect(collecting).toMatch(/<progress max="100" aria-label=/);
     // Without a total there is nothing to divide by.
     expect(panelHtml(rangingStatus(0, 0))).not.toContain('%)');
   });
@@ -373,6 +375,11 @@ describe('workflow view model (MAX-296)', () => {
       expect(withScan).toEqual({ question: false, have: true, viewer: true, button: true });
       const without = sections(panelHtml(statusFor('SCAN_CHOICE', ACTIONS_BY_STEP.SCAN_CHOICE, 4, { has_scan: false })));
       expect(without).toEqual({ question: true, have: false, viewer: false, button: false });
+    });
+
+    it.each(['RECORD_READY', 'STOPPED'] as const)('loads a saved scan only on request at %s', step => {
+      const html = panelHtml(statusFor(step, ACTIONS_BY_STEP[step], 4, { has_scan: true, session_id: 'S000002' }));
+      expect(sections(html)).toMatchObject({ viewer: false, button: true });
     });
 
     it('shows the staged scan while scanning is still the step', () => {

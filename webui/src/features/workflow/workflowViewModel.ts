@@ -211,31 +211,31 @@ const ACTION_ORDER = [
 type ActionLabel = `workflow.action.${Lowercase<typeof ACTION_ORDER[number]>}`;
 const actionRank = new Map<string, number>(ACTION_ORDER.map((command, index) => [command, index]));
 
-const STEP_TITLES: Record<string, I18nKey> = {
-  IDLE: 'workflow.title.idle',
-  OBJECT: 'workflow.title.object',
-  SENSOR_CHECK: 'workflow.title.sensor_check',
-  CALIB_PREP: 'workflow.title.calib_prep',
-  CALIBRATING: 'workflow.title.calibrating',
-  CALIB_RESULT: 'workflow.title.calib_result',
-  PLACEMENT: 'workflow.title.placement',
-  GPS_CHOICE: 'workflow.title.gps_choice',
-  GPS_PENDING: 'workflow.title.gps_pending',
-  LAYOUT_READY: 'workflow.title.layout_ready',
-  RANGING: 'workflow.title.ranging',
-  RANGING_RESULT: 'workflow.title.ranging_result',
-  GEOMETRY_CHOICE: 'workflow.title.geometry_choice',
-  SCAN_REVIEW: 'workflow.title.scan_review',
-  SCAN_CHOICE: 'workflow.title.scan_choice',
-  SCANNING: 'workflow.title.scanning',
-  RECORD_READY: 'workflow.title.record_ready',
-  RECORDING: 'workflow.title.recording',
-  STOPPING: 'workflow.title.stopping',
-  RECORD_ERROR: 'workflow.title.record_error',
-  STOPPED: 'workflow.title.stopped',
-  CALCULATING: 'workflow.title.calculating',
-  RESULT: 'workflow.title.result',
-};
+const STEP_NAMES = [
+  'IDLE',
+  'OBJECT',
+  'SENSOR_CHECK',
+  'CALIB_PREP',
+  'CALIBRATING',
+  'CALIB_RESULT',
+  'PLACEMENT',
+  'GPS_CHOICE',
+  'GPS_PENDING',
+  'LAYOUT_READY',
+  'RANGING',
+  'RANGING_RESULT',
+  'GEOMETRY_CHOICE',
+  'SCAN_REVIEW',
+  'SCAN_CHOICE',
+  'SCANNING',
+  'RECORD_READY',
+  'RECORDING',
+  'STOPPING',
+  'RECORD_ERROR',
+  'STOPPED',
+  'CALCULATING',
+  'RESULT',
+] as const;
 
 /** The channel lists of the result screen, spelled like the TFT: G2=G3 for a pair, G1 G4 for silent channels. */
 export function channelHealthLabels(health: DeviceWorkflowStatus['channel_health']): {
@@ -314,7 +314,10 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
     return { titleKey: 'workflow.title.unknown', sections: [{ kind: 'unknown' }], actions: [] };
   }
 
-  const titleKey = STEP_TITLES[workflow.step] ?? 'workflow.title.unknown';
+  const stepName = STEP_NAMES.find(name => name === workflow.step);
+  const titleKey: I18nKey = stepName
+    ? `workflow.title.${stepName.toLowerCase()}` as `workflow.title.${Lowercase<typeof stepName>}`
+    : 'workflow.title.unknown';
   const sections: WorkflowBodySection[] = [];
   switch (workflow.step) {
     case 'IDLE': sections.push({ kind: 'idle' }); break;

@@ -79,6 +79,34 @@ private:
     std::vector<std::uint8_t> response;
 };
 
+void test_read_across_metadata_publish() {
+    Scratch scratch;
+    const auto root = scratch.root / "geolocator";
+    Client c(root);
+    const auto path = path_bytes("/geolocator/session.json");
+    std::ofstream(root / "session.json") << "recording";
+    c.call(PB2_FS_OPEN, PB2_FS_OK, 0, 0, 0, path, PB2_FS_OPEN_READ | PB2_FS_OPEN_WRITE);
+    const auto fd = c.id();
+    c.call(PB2_FS_READ, PB2_FS_OK, fd, 0, 3);
+    CHECK(c.payload() == "rec");
+    std::filesystem::create_hard_link(root / "session.json", root / "alias");
+    c.call(PB2_FS_READ_AT, PB2_FS_ACCES, fd, 0, 3);
+    std::filesystem::remove(root / "alias");
+    std::ofstream(root / "session.tmp") << "complete";
+    std::filesystem::rename(root / "session.tmp", root / "session.json");
+    c.call(PB2_FS_READ_AT, PB2_FS_OK, fd, 0, 3);
+    CHECK(c.payload() == "rec");
+    c.call(PB2_FS_READ, PB2_FS_OK, fd, 0, 32);
+    CHECK(c.payload() == "ording");
+    c.call(PB2_FS_WRITE, PB2_FS_ACCES, fd, 0, 0, {'x'});
+    c.call(PB2_FS_CLOSE, PB2_FS_OK, fd);
+    c.call(PB2_FS_OPEN, PB2_FS_OK, 0, 0, 0, path, PB2_FS_OPEN_READ);
+    const auto current = c.id();
+    c.call(PB2_FS_READ, PB2_FS_OK, current, 0, 32);
+    CHECK(c.payload() == "complete");
+    c.call(PB2_FS_CLOSE, PB2_FS_OK, current);
+}
+
 void test_io_and_reconnect(const std::filesystem::path& root) {
     Client c(root);
     c.call(PB2_FS_INFO, PB2_FS_OK);
@@ -345,6 +373,7 @@ int main() {
             status = 1;
         }
     };
+    run(test_read_across_metadata_publish, "PB2 atomic metadata replacement");
     run(test_erase_recordings, "PB2 erase recordings");
     run(test_active_record_localization, "PB2 active-record localization");
     run(test_storage_floors, "PB2 storage floors");

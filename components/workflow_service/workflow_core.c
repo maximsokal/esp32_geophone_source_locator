@@ -112,6 +112,7 @@ static uint32_t workflow_core_actions(
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_RANGING_RESULT:
+            ADD_ACTION(WORKFLOW_COMMAND_SCAN_START);
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             ADD_ACTION(ranging_ok ? WORKFLOW_COMMAND_CONFIRM : WORKFLOW_COMMAND_RETRY);
             ADD_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT);
@@ -134,6 +135,7 @@ static uint32_t workflow_core_actions(
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_RECORD_READY:
+            ADD_ACTION(WORKFLOW_COMMAND_SCAN_START);
             ADD_ACTION(WORKFLOW_COMMAND_START_RECORDING);
             ADD_ACTION(WORKFLOW_COMMAND_MOVE_SENSORS);
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
@@ -431,7 +433,8 @@ workflow_command_result_t workflow_core_apply(
             }
             break;
         case WORKFLOW_COMMAND_SCAN_START:
-            if (core->step == WORKFLOW_STEP_SCAN_CHOICE || core->step == WORKFLOW_STEP_SCAN_REVIEW) {
+            if (core->step == WORKFLOW_STEP_SCAN_CHOICE || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
+                core->step == WORKFLOW_STEP_RANGING_RESULT || core->step == WORKFLOW_STEP_RECORD_READY) {
                 core->scan_choice = WORKFLOW_SCAN_CHOICE_YES;
                 core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_PENDING;
                 next = WORKFLOW_STEP_SCANNING;

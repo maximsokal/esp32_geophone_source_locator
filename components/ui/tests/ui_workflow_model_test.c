@@ -51,11 +51,13 @@ static void test_all_steps(void)
         UI_I18N_KEY_TFT_WORKFLOW_TITLE_RESULT,
         UI_I18N_KEY_MEASUREMENT_STATE_STOPPING,
         UI_I18N_KEY_MEASUREMENT_STATE_ERROR,
+        UI_I18N_KEY_TFT_WORKFLOW_TITLE_SCAN_CHOICE,
+        UI_I18N_KEY_TFT_WORKFLOW_TITLE_SCANNING,
     };
     ui_workflow_model_state_t state = {0};
     ui_workflow_ranging_t ranging = {0};
     ui_workflow_model_t model;
-    assert(WORKFLOW_STEP_COUNT == 21);
+    assert(WORKFLOW_STEP_COUNT == 23);
     for (workflow_step_t step = WORKFLOW_STEP_IDLE; step < WORKFLOW_STEP_COUNT; ++step) {
         workflow_snapshot_t snapshot = make_snapshot(step);
         build(&snapshot, &state, &ranging, &model);
@@ -226,6 +228,8 @@ static void test_max460_tft_action_set_matches_core_for_guided_steps(void)
         WORKFLOW_STEP_GPS_CHOICE,
         WORKFLOW_STEP_GPS_PENDING,
         WORKFLOW_STEP_LAYOUT_READY,
+        WORKFLOW_STEP_GEOMETRY_CHOICE,
+        WORKFLOW_STEP_SCAN_REVIEW,
         WORKFLOW_STEP_SCAN_CHOICE,
         WORKFLOW_STEP_SCANNING,
     };
@@ -245,11 +249,17 @@ static void test_max460_tft_action_set_matches_core_for_guided_steps(void)
         ui_workflow_model_state_t state = {0};
         ui_workflow_model_t model;
         build(&snapshot, &state, &ranging, &model);
-        assert(model.actions_mask == snapshot.allowed_actions);
+        /* The phone supplies coordinates and revision. The TFT has no XYZ editor. */
+        const uint32_t editor = WORKFLOW_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT) |
+                                WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT);
+        const bool edit_step = core.step == WORKFLOW_STEP_LAYOUT_READY || core.step == WORKFLOW_STEP_SCAN_REVIEW;
+        assert((snapshot.allowed_actions & editor) == (edit_step ? editor : 0U));
+        const uint32_t tft_commands = snapshot.allowed_actions & ~editor;
+        assert(model.actions_mask == tft_commands);
 
         size_t expected_count = 0U;
         for (workflow_command_t command = 0; command < WORKFLOW_COMMAND_COUNT; ++command) {
-            const bool allowed = (snapshot.allowed_actions & WORKFLOW_ACTION(command)) != 0U;
+            const bool allowed = (tft_commands & WORKFLOW_ACTION(command)) != 0U;
             bool offered = false;
             for (size_t action = 0U; action < model.action_count; ++action) {
                 if (model.actions[action] == command) offered = true;

@@ -155,7 +155,11 @@ static void poll_main(coord_t *coord, nrf_cs_node_id_t main_node)
     if (status.state == NRF_CS_CYCLE_STATE_COMPLETE || status.state == NRF_CS_CYCLE_STATE_FAILED) {
         coord->report->main_complete = true;
     }
-    if (coord->ops->progress != NULL) coord->ops->progress(coord->ops->context, status.pairs_done, status.pairs_total);
+    // COMPLETE only describes this participant. Other initiators may still be running.
+    if (coord->ops->progress != NULL && status.state == NRF_CS_CYCLE_STATE_RUNNING &&
+        status.pairs_done < status.pairs_total) {
+        coord->ops->progress(coord->ops->context, status.pairs_done, status.pairs_total);
+    }
 }
 
 /*
@@ -180,11 +184,17 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
         const nrf_cs_node_id_t node = coord->scheduler->nodes[i];
         if (node == main_node || !(coord->report->go_mask & (1U << i))) continue;
         nrf_cs_cycle_status_t status;
-        if (should_abort(coord) || !read_status(coord, node, &status) ||
-            (status.state != NRF_CS_CYCLE_STATE_COMPLETE && status.state != NRF_CS_CYCLE_STATE_FAILED)) {
+        if (should_abort(coord)) return false;
+        const bool readable = read_status(coord, node, &status);
+        if (!readable || (status.state != NRF_CS_CYCLE_STATE_COMPLETE && status.state != NRF_CS_CYCLE_STATE_FAILED)) {
+            coord->report->waiting_mask = (uint8_t)(1U << i);
+            coord->report->waiting_node = node;
+            coord->report->waiting_state = readable ? status.state : UINT8_MAX;
+            coord->report->waiting_window = readable ? status.pairs_done : 0U;
             return false;
         }
     }
+    coord->report->waiting_mask = 0U;
     return true;
 }
 
@@ -451,6 +461,10 @@ static int coordinate_cycle(
     }
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
         if (release_node(&coord, scheduler->nodes[i])) report->release_mask |= (uint8_t)(1U << i);
+    }
+    if (!partial && ops->progress != NULL) {
+        const uint8_t total = (uint8_t)scheduler->execution_count;
+        ops->progress(ops->context, total, total);
     }
     return partial ? NRF_CS_COORD_PARTIAL : NRF_CS_COORD_OK;
 }

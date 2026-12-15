@@ -3889,6 +3889,11 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         (unsigned)report.main_state,
         report.relay_early ? 1U : 0U);
 
+    if (report.waiting_mask != 0U) {
+        ESP_LOGI(TAG, "RANGING_LAST_WAIT node=%u state=%u window=%u run_ms=%u",
+                 (unsigned)report.waiting_node, (unsigned)report.waiting_state,
+                 (unsigned)report.waiting_window, (unsigned)report.run_ms);
+    }
     if (result >= 0) {
         /* CS-ESTIMATOR-01: every attempt with the library estimate its distance came from. */
         for (size_t n = 0U; n < s_cycle_collected.node_count; ++n) {

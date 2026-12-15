@@ -25,6 +25,7 @@ param(
         "clean",
         "flash-sd",
         "test-virtual-pru",
+        "test-virtual-record",
         "test-virtual-pipeline",
         "test-virtual-uart",
         "test-virtual-dual-board",
@@ -465,6 +466,34 @@ echo "Compiled & staged /lib/firmware/overlays/pb2-a1-ad7606-uart2.dtbo (require
         } finally {
             Pop-Location
         }
+    }
+    "test-virtual-record" {
+        Build-LocalPru
+        Push-Location $repoRootWin
+        try {
+            python tests/python/capture_pru_preview.py .test-build/pru-record --record
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } finally {
+            Pop-Location
+        }
+        Invoke-WslBash "cmake --preset host-debug && cmake --build --preset host-debug --target pb2_node pb2_usb_record_replay && build/host-debug/pb2_usb_record_replay ../.test-build/pru-record 500 && build/host-debug/pb2_usb_record_replay ../.test-build/pru-record 200000"
+
+        # The test entry point is only permitted in this build, never a flash profile.
+        $build = Join-Path $repoRootWin ".test-build/pb2-record-emu"
+        New-Item -ItemType Directory -Force -Path $build | Out-Null
+        $config = Join-Path $build "sdkconfig"
+        $defaults = Get-Content -LiteralPath (Join-Path $repoRootWin "sdkconfig.pb2-split.defaults")
+        ($defaults + "# CONFIG_APP_KEYPAD_ENABLED is not set") | Set-Content -LiteralPath $config -Encoding ascii
+        $previousRecordEmu = $env:GEOLOCATOR_PB2_RECORD_EMU
+        try {
+            $env:GEOLOCATOR_PB2_RECORD_EMU = "1"
+            powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRootWin "tools/run_idf.ps1") `
+                -Action build -BuildDir $build -Sdkconfig $config -Jobs 10
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } finally {
+            $env:GEOLOCATOR_PB2_RECORD_EMU = $previousRecordEmu
+        }
+        Invoke-WslBash "cd .. && python3 tools/run_pb2_record_emu.py"
     }
     "test-virtual-pipeline" {
         Invoke-WslBash "cmake --preset host-debug && cmake --build --preset host-debug && ctest --preset host-debug -R 'pb2_phase3_4_tests|pb2_pipeline_tests|pb2_geoseis_v2_tests|pb2_unit_tests|pb2_shared_math_tests'"

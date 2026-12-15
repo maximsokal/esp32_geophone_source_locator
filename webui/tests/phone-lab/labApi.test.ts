@@ -95,10 +95,11 @@ describe('phone lab fake device API', () => {
     const done = await command('SCAN_COMPLETE');
     expect(done.ok).toBe(true);
     expect(done.workflow.step).toBe('RECORD_READY');
-    expect(done.workflow.allowed_actions).toEqual(['START_RECORDING', 'MOVE_SENSORS', 'BACK']);
+    expect(done.workflow.allowed_actions).toEqual(['START_RECORDING', 'MOVE_SENSORS', 'SCAN_START', 'BACK']);
     expect((await (await call('/api/status')).json()).workflow.step).toBe('RECORD_READY');
     expect((await command('BACK')).workflow.step).toBe('SCAN_CHOICE');
     expect((await command('SCAN_SKIP')).workflow.step).toBe('RECORD_READY');
+    expect((await command('SCAN_START')).workflow.step).toBe('SCANNING');
     expect(readFileSync(join(runDir, 'problems.log'), 'utf8')).toContain('SCAN_COMPLETE in step SCANNING (no saved scan)');
   });
 

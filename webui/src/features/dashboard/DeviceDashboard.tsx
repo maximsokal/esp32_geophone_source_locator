@@ -29,7 +29,10 @@ export default function DeviceDashboard({
   const active = activeObject(objects);
   const connected = status?.topology?.valid && status.pods.every(pod => pod.node_link_status !== undefined)
     ? connectedRelockPods(status)?.length : undefined;
-  const systemState = status?.system.state ?? t('device.connecting');
+  const idle = status?.system.state === 'DEGRADED' && status.system.mode === 'IDLE' &&
+    !status.acquisition.running && status.system.required_pods > 0 &&
+    status.system.ready_pods >= status.system.required_pods && !status.acquisition.last_error;
+  const systemState = idle ? 'IDLE' : status?.system.state ?? t('device.connecting');
   const acquisition = status?.acquisition;
   const ups = liveUpsOutput(status?.power);
   const batteryPercent = status?.power?.battery_percent_valid &&
@@ -37,9 +40,9 @@ export default function DeviceDashboard({
     Number.isFinite(status.power.battery_percent_estimate)
     ? `${formatNumber(locale, status.power.battery_percent_estimate, { maximumFractionDigits: 0 })}%`
     : t('power.state_unknown');
-  const hardwareProblem = status !== null && status.system.state !== 'READY';
+  const hardwareProblem = status !== null && !idle && status.system.state !== 'READY';
   const semanticStatus = status === null ? 'unavailable'
-    : status.system.state === 'READY' ? 'normal'
+    : idle || status.system.state === 'READY' ? 'normal'
       : status.system.state === 'FAULT' ? 'error' : 'warning';
 
   return (

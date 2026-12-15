@@ -16,9 +16,17 @@ if(CONFIG_APP_TEST_STARTUP_HEAP_PRESSURE)
     list(APPEND APP_TEST_STARTUP_HEAP_SOURCES app_test_startup_heap.c)
 endif()
 
+set(APP_ENTRY main.c)
+if("$ENV{GEOLOCATOR_PB2_RECORD_EMU}" STREQUAL "1")
+    if(NOT CMAKE_SCRIPT_MODE_FILE AND NOT "${CMAKE_BINARY_DIR}" STREQUAL "${CMAKE_SOURCE_DIR}/.test-build/pb2-record-emu")
+        message(FATAL_ERROR "PB2 record emulator requires its isolated .test-build/pb2-record-emu directory")
+    endif()
+    set(APP_ENTRY ../tests/esp_emu/pb2_record_main.c)
+endif()
+
 idf_component_register(
     SRCS
-        main.c
+        ${APP_ENTRY}
         app_pb2_live_localization.c
         app_build_config_guard.c
         app_startup.c

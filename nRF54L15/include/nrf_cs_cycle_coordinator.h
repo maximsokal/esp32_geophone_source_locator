@@ -74,7 +74,7 @@ typedef struct {
     int (*read_node)(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_t length);
     /* Optional: true ends the wait early. */
     bool (*should_abort)(void *context);
-    /* Optional: MAIN reported progress (windows finished of total). */
+    /* Optional: MAIN window progress, total only after full collection. */
     void (*progress)(void *context, uint8_t done, uint8_t total);
 } nrf_cs_cycle_coordinator_ops_t;
 
@@ -110,6 +110,11 @@ typedef struct {
     uint8_t main_failure;
     uint32_t polls;
     uint32_t waited_ms;
+    /* First blocker at last relay preflight. UINT8_MAX state means unreadable. */
+    uint8_t waiting_mask;
+    uint8_t waiting_node;
+    uint8_t waiting_state;
+    uint8_t waiting_window;
 } nrf_cs_cycle_report_t;
 
 /* Longest time a cycle for this policy can take, plan to release: use it as the bus lease length. */

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -265,6 +265,16 @@ describe('MAX-189 WebUI/report semantic fixture matrix', () => {
       onOpenActiveObject: () => undefined, onRefresh: () => undefined,
     }), locale);
     expect(dashboard()).not.toContain('3/4');
+    const idleStatus = deviceStatus('DEGRADED')!;
+    Object.assign(idleStatus.system,{mode:'IDLE',acquisition_ready:false});
+    Object.assign(idleStatus.acquisition,{running:false,hardware_ready:false,last_error:0});
+    const idleDashboard = () => renderInLocale(createElement(DeviceDashboard, {
+      status:idleStatus, objects:null,error:null,onOpenObjects:vi.fn(),onOpenSensors:vi.fn(),
+      onOpenActiveObject:vi.fn(),onRefresh:vi.fn(),
+    }),locale);
+    expect(idleDashboard()).not.toContain('DEGRADED');
+    idleStatus.system.ready_pods = 3;
+    expect(idleDashboard()).toContain('DEGRADED');
     status.topology = { valid: true, age_ms: 10, stale: false };
     expect(dashboard()).toContain(translate(locale, 'dashboard.ready_count', { count: '2' }));
     expect(dashboard()).not.toContain('3/4');

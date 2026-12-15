@@ -625,7 +625,14 @@ private:
         struct stat st {};
         if (::fstat(fd, &st) != 0) return syscall_error();
         const auto type = file_type(st);
-        if (type != PB2_FS_REGULAR) return Reply(type == PB2_FS_DIRECTORY ? PB2_FS_ISDIR : PB2_FS_ACCES);
+        // publish_metadata atomically replaces session.json while the ESP may be
+        // between USB reads. The already validated fd still owns the old snapshot.
+        // Never relax pathname validation, writes or the multiple-link rejection.
+        const bool snapshot_read = (op == PB2_FS_READ || op == PB2_FS_READ_AT) &&
+                                   S_ISREG(st.st_mode) && st.st_nlink == 0;
+        if (type != PB2_FS_REGULAR && !snapshot_read) {
+            return Reply(type == PB2_FS_DIRECTORY ? PB2_FS_ISDIR : PB2_FS_ACCES);
+        }
         static_assert(sizeof(off_t) >= sizeof(std::int64_t), "PB2 host needs 64-bit file offsets");
         if (op == PB2_FS_SEEK) {
             if (arg > 2) return Reply(PB2_FS_INVAL);
