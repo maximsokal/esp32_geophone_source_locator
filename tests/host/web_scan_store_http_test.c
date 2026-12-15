@@ -2381,6 +2381,44 @@ static size_t make_tags_json_for(unsigned char *buffer, size_t capacity, const c
     return make_tags_json(buffer, capacity, quoted, NULL);
 }
 
+static void test_browser_identifier_matrix(void)
+{
+    make_layout();
+    /* Independent zlib.crc32 and hashlib.sha256 vector shared with phone-lab. */
+    const unsigned char scan[] = {1, 3, 5, 7};
+    const char *sha = "e6e8cb429864b8e8d7fe95e53360dbd00756316813fb1e4a03a778d4632dbde6";
+    const char *id = "scan-crc32:78ad67c6";
+    unsigned char data[4][1024];
+    const size_t sizes[] = {
+        make_occupancy_header(data[0], sizeof(data[0]), id),
+        make_preview_header(data[1], sizeof(data[1]), 0x78ad67c6U),
+        make_registration_json(data[2], sizeof(data[2]), id),
+        make_tags_json_for(data[3], sizeof(data[3]), id),
+    };
+    const char *kinds[] = {"occupancy", "preview", "registration", "tags"};
+    const char *sessions[] = {"staging", "S000001"};
+    for (size_t s = 0; s < 2; ++s) {
+        char base[96], query[256];
+        snprintf(base, sizeof(base), "scan=save&object_id=OBJ_0001&session_id=%s", sessions[s]);
+        assert(save_kind(base, scan, sizeof(scan)));
+        for (size_t i = 0; i < 4; ++i) {
+            const char *crc = i < 2 ? "&scan_id=scan-crc32%3A78ad67c6" : "";
+            snprintf(query, sizeof(query), "%s&kind=%s%s&scan_sha=%s", base, kinds[i], crc, sha);
+            assert(save_kind(query, data[i], sizes[i]));
+            query[strlen(query)-1] = '0';
+            assert(!save_kind(query, data[i], sizes[i]));
+            if (i >= 2) continue;
+            const char *bad[] = {"%253A78ad67c6", "%3Adeadbeef", "%3A78ad67c6x", "%0078ad67c6", "%3"};
+            for (size_t j = 0; j < sizeof(bad)/sizeof(bad[0]); ++j) {
+                snprintf(query, sizeof(query), "%s&kind=%s&scan_id=scan-crc32%s&scan_sha=%s",
+                    base, kinds[i], bad[j], sha);
+                assert(!save_kind(query, data[i], sizes[i]));
+            }
+        }
+    }
+    remove_layout();
+}
+
 static void test_tags_round_trip_is_json_bound_and_removed_with_its_scan(void)
 {
     make_layout();
@@ -3049,6 +3087,7 @@ int main(void)
     test_registration_unbound_is_rejected();
     test_registration_round_trip_bounds_and_session_validation();
     test_registration_admission_parses_the_root_object();
+    test_browser_identifier_matrix();
     test_tags_round_trip_is_json_bound_and_removed_with_its_scan();
     test_tags_must_name_the_current_scan_and_keep_the_contract();
     test_a_replaced_scan_takes_its_tag_positions_with_it();

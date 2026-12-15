@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ManualDistanceForm from '../../src/features/workflow/ManualDistanceForm';
 import type { RangingPairStatus } from '../../src/domain/device';
 import WorkflowPanel from '../../src/features/workflow/WorkflowPanel';
-import type { WorkflowCommandResult } from '../../src/api/deviceApi';
+import { sendWorkflowCommand, type WorkflowCommandResult } from '../../src/api/deviceApi';
 import { translate } from '../../src/i18n';
 import { formatPercent } from '../../src/i18n/format';
 import { readyStatus, renderUi, respondJson } from './setup';
@@ -406,6 +406,52 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
       expect(screen.getByRole('progressbar', { name: t('workflow.ranging.pairs') }).getAttribute('value'))
         .toBe(String((3 / total) * 100));
     });
+
+  it.each(['web','esp'] as const)('runs %s GPS through the HTTP serializer', async origin => {
+    for (const denied of [false,true]) {
+      const props = panelProps(origin === 'web' ? 'GEOMETRY_CHOICE' : 'GPS_PENDING',
+        origin === 'web' ? ['REQUEST_GPS','SCAN_SKIP'] : ['GPS_SKIP','BACK']);
+      const initial = props.status!.workflow!;
+      Object.assign(initial, {object_id:'OBJ_0001', gps_status:origin === 'web' ? 'none' : 'pending'});
+      const generation = origin === 'web' ? 8 : 7;
+      const calls: Record<string,unknown>[] = [];
+      const capture = vi.fn((ok:PositionCallback, fail:PositionErrorCallback) => {
+        if (denied) fail({code:1,message:'denied'} as GeolocationPositionError);
+        else ok({coords:{latitude:50.25,longitude:-30.125,accuracy:3.5,altitude:null,altitudeAccuracy:null},
+          timestamp:1797336000123.8} as GeolocationPosition);
+      });
+      const original = Object.getOwnPropertyDescriptor(navigator,'geolocation');
+      Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:capture}});
+      vi.mocked(fetch).mockImplementation(async (url,init) => {
+        const body = JSON.parse(String(init?.body));
+        calls.push({url:String(url),method:init?.method,...body});
+        const pending = body.command === 'REQUEST_GPS';
+        return Response.json({ok:true,workflow:{...initial,generation:pending ? generation : generation+1,
+          step:pending ? 'GPS_PENDING' : denied ? 'GPS_CHOICE' : 'SCAN_CHOICE',
+          gps_status:pending ? 'pending' : denied ? 'failed' : 'accepted',allowed_actions:['BACK']}});
+      });
+      props.sendCommand = (cmd,gen,fix)=>sendWorkflowCommand(cmd,gen,{},fix);
+      const view = renderUi(<WorkflowPanel {...props}/>,locale);
+      try {
+        if (origin === 'web') await userEvent.click(view.container.querySelector('[data-command="REQUEST_GPS"]')!);
+        else view.rerender(<WorkflowPanel {...props}/>);
+        await waitFor(()=>expect(props.onWorkflowUpdate).toHaveBeenCalledWith(expect.objectContaining({
+          step:denied ? 'GPS_CHOICE' : 'SCAN_CHOICE', gps_status:denied ? 'failed' : 'accepted',
+        })));
+        const base = {url:'/api/control',method:'POST',action:'workflow_command'};
+        expect(calls).toEqual([
+          ...(origin === 'web' ? [{...base,command:'REQUEST_GPS',generation:7}] : []),
+          denied ? {...base,command:'GPS_CAPTURE_FAILED',generation} :
+            {...base,command:'GPS_ACCEPT',generation,latitude:50.25,longitude:-30.125,accuracy_m:3.5,captured_at_ms:1797336000123},
+        ]);
+        expect(capture).toHaveBeenCalledTimes(1);
+      } finally {
+        view.unmount();
+        if (original) Object.defineProperty(navigator,'geolocation',original);
+        else Reflect.deleteProperty(navigator,'geolocation');
+      }
+    }
+  });
 
   it('allows retrying the same GPS fix when persistence is refused', async () => {
     const props = panelProps('GPS_PENDING', ['GPS_SKIP','BACK']);

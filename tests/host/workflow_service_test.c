@@ -760,6 +760,51 @@ static void enter_scan_choice(void)
     assert(try_snapshot().step == WORKFLOW_STEP_SCAN_CHOICE);
 }
 
+static void test_tft_gps_request_and_phone_reply(void)
+{
+    for (unsigned skip = 0; skip <= 1; ++skip) {
+        reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+        enter_geometry_choice();
+        const uint32_t initial = try_snapshot().generation;
+        uint32_t seq = 0;
+        assert(workflow_service_command_async(WORKFLOW_COMMAND_REQUEST_GPS,
+            true, initial, &seq) == ESP_OK);
+        assert(workflow_service_poll() == ESP_OK);
+        const workflow_snapshot_t pending = try_snapshot();
+        assert(pending.last_async.seq == seq && pending.last_async.result == WORKFLOW_COMMAND_RESULT_OK);
+        assert(pending.step == WORKFLOW_STEP_GPS_PENDING && pending.generation != initial);
+        assert(pending.gps_status == WORKFLOW_GPS_STATUS_PENDING);
+        assert(workflow_test_location_save_calls == 0U);
+        workflow_command_params_t fix = {
+            .has_generation = true, .expected_generation = pending.generation,
+            .has_location = true, .latitude = 50.25, .longitude = -30.125,
+            .accuracy_m = 3.5, .captured_at_ms = 1797336000123ULL,
+        };
+        if (skip) {
+            assert(workflow_service_command_async(WORKFLOW_COMMAND_GPS_SKIP,
+                true, pending.generation, &seq) == ESP_OK);
+            assert(workflow_service_poll() == ESP_OK);
+        } else {
+            workflow_test_location_save_result = ESP_ERR_TIMEOUT;
+            assert(command_with_params(WORKFLOW_COMMAND_GPS_ACCEPT, &fix) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+            assert(try_snapshot().generation == pending.generation);
+            assert(try_snapshot().step == WORKFLOW_STEP_GPS_PENDING);
+            workflow_test_location_save_result = ESP_OK;
+            assert(command_with_params(WORKFLOW_COMMAND_GPS_ACCEPT, &fix) == WORKFLOW_COMMAND_RESULT_OK);
+            assert(workflow_test_saved_location.latitude == fix.latitude);
+            assert(workflow_test_saved_location.longitude == fix.longitude);
+            assert(workflow_test_saved_location.captured_at_ms == fix.captured_at_ms);
+            assert(!workflow_test_saved_location.altitude_valid);
+        }
+        assert(command_with_params(WORKFLOW_COMMAND_GPS_ACCEPT, &fix) == WORKFLOW_COMMAND_RESULT_STALE);
+        assert(workflow_test_location_save_calls == (skip ? 0U : 2U));
+        const workflow_snapshot_t done = try_snapshot();
+        assert(done.step == WORKFLOW_STEP_SCAN_CHOICE);
+        assert(done.gps_status == (skip ? WORKFLOW_GPS_STATUS_SKIPPED : WORKFLOW_GPS_STATUS_ACCEPTED));
+        workflow_service_shutdown();
+    }
+}
+
 static void test_phone_gps_validates_and_persists_only_accepted_fixes(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
@@ -3861,6 +3906,7 @@ int main(void)
     test_async_fifo_stale_generation_full_queue_and_monotonic_sequence();
     test_async_rejects_internal_completion_commands();
     test_periodic_poll_alone_advances_calibration_timeout();
+    test_tft_gps_request_and_phone_reply();
     test_phone_gps_validates_and_persists_only_accepted_fixes();
     test_gps_failure_back_skip_and_late_callback_generation();
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();

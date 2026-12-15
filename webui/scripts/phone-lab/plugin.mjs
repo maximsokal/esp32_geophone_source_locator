@@ -126,11 +126,13 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
   }
 
   /** The identity check of web_scan_store.c: a derivative that names a scan must name the scan that is stored NOW for the same object and session. */
-  async function scanIdentityMismatch(objectId, sessionId, requestedScanId) {
-    if (requestedScanId === null) return false;
+  async function scanIdentityMismatch(objectId, sessionId, requestedScanId, sha = null) {
+    if (requestedScanId === null && sha === null) return false;
     const scanPath = artifactPath(objectId, sessionId, 'scan', null);
     if (scanPath === null || !existsSync(scanPath)) return true;
-    return (await scanIdOf(readFileSync(scanPath))) !== requestedScanId;
+    const bytes = readFileSync(scanPath);
+    if (sha !== null && createHash('sha256').update(bytes).digest('hex') !== sha) return true;
+    return requestedScanId !== null && (await scanIdOf(bytes)) !== requestedScanId;
   }
 
   async function handleScan(req, res, url, send) {
@@ -143,7 +145,7 @@ export function createPhoneLab({ runDir, runId, storeDir, loadModule, now = () =
     const requestedScanId = derived ? q.get('scan_id') : null;
     if (action === 'save') {
       const body = await readBody(req, MAX_ARTIFACT_BYTES);
-      if (derived && await scanIdentityMismatch(q.get('object_id'), q.get('session_id'), requestedScanId)) return send(409, { ok: false, error: 'ESP_ERR_INVALID_STATE' });
+      if (kind !== 'scan' && await scanIdentityMismatch(q.get('object_id'), q.get('session_id'), requestedScanId, q.get('scan_sha'))) return send(409, { ok: false, error: 'ESP_ERR_INVALID_STATE' });
       writeFileSync(path, body);
       const copy = `${stamp().replace(/[:.]/g, '-')}_${kind}_${body.length}.bin`;
       writeFileSync(join(runDir, 'saves', copy), body);

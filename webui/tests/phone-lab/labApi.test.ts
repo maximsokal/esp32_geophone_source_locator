@@ -164,6 +164,30 @@ describe('phone lab fake device API', () => {
     const idOf = async (call: (path: string, init?: RequestInit) => Promise<Response>, q = scanQuery): Promise<string> => (await (await call(`/api/control?scan=info&${q}`, { method: 'POST' })).json()).id as string;
     const bytes = (seed: number, length = 600): Buffer => Buffer.from(Array.from({ length }, (_, i) => (i * 7 + seed) & 0xff));
 
+    it.each(['staging', 'S000001'])('checks every derivative binding in %s', async session => {
+      const { call } = await start();
+      const target = 'object_id=OBJ_0001&session_id=' + session;
+      const save = (query:string, body:Buffer) => call('/api/control?scan=save&'+target+query, {method:'POST',body});
+      await save('', Buffer.from([1,3,5,7]));
+      expect(await idOf(call,target)).toBe('scan-crc32:78ad67c6');
+      const sha = 'e6e8cb429864b8e8d7fe95e53360dbd00756316813fb1e4a03a778d4632dbde6';
+      for (const kind of ['occupancy','preview','registration','tags']) {
+        const base = '&kind='+kind;
+        const crc = ['occupancy','preview'].includes(kind) ? '&scan_id=scan-crc32%3A78ad67c6' : '';
+        expect((await save(base+crc+'&scan_sha='+sha,bytes(2))).status).toBe(200);
+        for (const bad of ['',sha.slice(1),sha+'0',sha.toUpperCase(),'0'.repeat(64)]) {
+          expect((await save(base+crc+'&scan_sha='+bad,bytes(3))).status,kind).toBe(409);
+        }
+        if (crc) {
+          for (const id of ['scan-crc32%253A78ad67c6','scan-crc32%3Adeadbeef','scan-crc32%3A78ad67c6x']) {
+            expect((await save(base+'&scan_id='+id+'&scan_sha='+sha,bytes(3))).ok).toBe(false);
+          }
+        }
+        const loaded = await call('/api/control?scan=load&'+target+base,{method:'POST'});
+        expect(Buffer.from(await loaded.arrayBuffer())).toEqual(bytes(2));
+      }
+    });
+
     it('VOX-01/02: occupancy and preview saved with the real scan id load back byte for byte WITHOUT a scan id (the phone-lab 404 of 2026-11-26)', async () => {
       const { call, storeDir } = await start();
       await call(`/api/control?scan=save&${scanQuery}`, { method: 'POST', body: bytes(1, 4000) });

@@ -106,6 +106,25 @@ describe('session-owned 3D scan transport (MAX-167)', () => {
     ]);
   });
 
+  it.each(['staging','S000001'])('encodes browser bindings exactly once for %s', async session => {
+    const post = vi.fn(async (_url:string, _init?:RequestInit) => jsonResponse({ok:true,bytes:1}));
+    vi.stubGlobal('fetch',post);
+    const id = 'scan-crc32:78ad67c6';
+    const sha = 'e6e8cb429864b8e8d7fe95e53360dbd00756316813fb1e4a03a778d4632dbde6';
+    const object = 'OBJ_0001';
+    const json = JSON.stringify({frame_id:id});
+    await saveSessionOccupancyArtifact(object,session,new Uint8Array([2]),id,sha);
+    await saveSessionPreviewArtifact(object,session,new Uint8Array([3]),id,sha);
+    await saveSessionRegistration(object,session,json,sha);
+    await saveSessionTagPositions(object,session,json,sha);
+    const prefix = '/api/control?scan=save&object_id=OBJ_0001&session_id='+session+'&kind=';
+    expect(post.mock.calls.map(([url])=>url)).toEqual(['occupancy','preview','registration','tags'].map(
+      (kind,i)=>prefix+kind+(i<2?'&scan_id=scan-crc32%3A78ad67c6':'')+'&scan_sha='+sha));
+    for (const [,init] of post.mock.calls.slice(2)) {
+      expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe(json);
+    }
+  });
+
   it('names the SHA-256 of the scan in derivative saves (occupancy, preview, registration, tags) and never in the scan save itself (issue #34)', async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse({ ok: true, bytes: 1 }));
     vi.stubGlobal('fetch', fetchMock);
