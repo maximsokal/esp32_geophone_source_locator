@@ -104,7 +104,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "console.error.gps_unavailable": "Дані GPS телефона недоступні: {detail}",
   "console.error.measurement_failed": "Служба вимірювань повідомила про помилку.",
   "console.error.object_store_unavailable": "База даних об’єктів недоступна: {detail}",
-  "console.error.phone_gps_not_saved": "ESP не зберіг координати телефона. Перегляньте помилку API вище.",
+  "console.error.phone_gps_not_saved": "ESP32 не прийняв координати GPS.",
   "console.error.recorder_failed": "Реєстратор повідомив про помилку.",
   "console.error.status_unavailable": "Стан служби вимірювань недоступний.",
   "console.error.transition_failed": "Помилка ESP під час дії {action}: {transitionError}",

@@ -104,7 +104,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "console.error.gps_unavailable": "Phone GPS is unavailable: {detail}",
   "console.error.measurement_failed": "The measurement service reported an error.",
   "console.error.object_store_unavailable": "Object database unavailable: {detail}",
-  "console.error.phone_gps_not_saved": "ESP did not save the phone GPS position. See the API error above.",
+  "console.error.phone_gps_not_saved": "ESP32 did not accept the GPS fix.",
   "console.error.recorder_failed": "The recorder reported an error.",
   "console.error.status_unavailable": "Measurement service status is unavailable.",
   "console.error.transition_failed": "ESP {action} failed: {transitionError}",

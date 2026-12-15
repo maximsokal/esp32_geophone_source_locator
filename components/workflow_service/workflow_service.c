@@ -2685,7 +2685,10 @@ static workflow_command_result_t workflow_service_command_locked(
         location.altitude_accuracy_m = (float)params->altitude_accuracy_m;
         location.captured_at_ms = params->captured_at_ms;
         workflow_service_copy_string(location.source, sizeof(location.source), "PHONE_GPS");
-        if (object_store_set_location(s_active_object_id, &location) != ESP_OK) {
+        const esp_err_t save_result = object_store_set_location(s_active_object_id, &location);
+        if (save_result != ESP_OK) {
+            ESP_LOGW(TAG, "GPS_SAVE_FAILED generation=%lu err=%d",
+                (unsigned long)previous.generation, (int)save_result);
             s_core = previous;
             return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
         }
@@ -2840,6 +2843,12 @@ workflow_command_result_t workflow_service_command(
     if (params == NULL) return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
     if (!s_initialized || !workflow_service_lock()) return WORKFLOW_COMMAND_RESULT_UNAVAILABLE;
     const workflow_command_result_t result = workflow_service_command_locked(command, params);
+    if (command == WORKFLOW_COMMAND_REQUEST_GPS || command == WORKFLOW_COMMAND_GPS_ACCEPT ||
+        command == WORKFLOW_COMMAND_GPS_CAPTURE_FAILED) {
+        ESP_LOGI(TAG, "GPS_COMMAND command=%s result=%d expected=%lu current=%lu step=%s",
+            workflow_core_command_name(command), (int)result, (unsigned long)params->expected_generation,
+            (unsigned long)s_core.generation, workflow_core_step_name(s_core.step));
+    }
     workflow_service_unlock();
     return result;
 }

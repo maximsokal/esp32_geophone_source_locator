@@ -79,7 +79,8 @@ if (!sourceIndex.includes(originalJsPath) || !sourceIndex.includes(originalCssPa
   throw new Error('Vite index.html does not reference the expected entry JS/CSS assets.');
 }
 
-let espIndex = sourceIndex.replaceAll(originalCssPath, './assets/app.css');
+// Match Vite's lazy preload URL exactly so it finds the existing stylesheet.
+let espIndex = sourceIndex;
 
 const digest = createHash('sha256');
 const digestSeparator = Uint8Array.of(0);
@@ -99,7 +100,6 @@ const buildId = digest.digest('hex').slice(0, 20);
 
 espIndex = espIndex
   .replaceAll('./assets/app.js', `./assets/app.js?v=${buildId}`)
-  .replaceAll('./assets/app.css', `./assets/app.css?v=${buildId}`)
   .replace('</head>', `<meta name="geolocator-webui-build" content="${buildId}"></head>`);
 
 const gzipOptions = { level: 9, mtime: 0 };
@@ -124,7 +124,7 @@ function embeddedSymbolBase(fileName) {
 const declarations = [];
 /*
  * Vite's dynamic-preload helper keeps the original hashed initial-CSS URL in
- * lazy JS even though index.html is rewritten to the stable /assets/app.css.
+ * lazy JS. Keep the same URL on the initial stylesheet link.
  * Serve that hashed URL as a zero-copy alias of the SAME embedded app.css gzip
  * symbols. Do not embed the stylesheet twice just to satisfy the preload helper.
  */

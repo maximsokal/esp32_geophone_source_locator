@@ -177,10 +177,14 @@ if (generatedChunkTable.includes('_binary_generated_webui_chunks_')) {
 
 /*
  * Vite's dynamic preload runtime may request the original hashed initial CSS
- * name even though index.html is rewritten to /assets/app.css. The ESP table
+ * name, so the initial link must use that same name. The ESP table
  * must therefore expose a zero-copy URI alias backed by the same app.css symbols.
  */
 const hashedCssName = initialCssNames[0];
+const embeddedPage = await readFile(join(espDist, 'index.html'), 'utf8');
+if (!embeddedPage.includes(`href="./assets/${hashedCssName}"`)) {
+  throw new Error('Placement would preload a second stylesheet over HTTPS.');
+}
 if (!generatedChunkTable.includes(`"/assets/${hashedCssName}"`)) {
   throw new Error(`Prepared ESP chunk table is missing the hashed initial-CSS alias /assets/${hashedCssName}.`);
 }

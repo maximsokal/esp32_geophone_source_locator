@@ -434,9 +434,8 @@ static esp_err_t web_scan_query_value(
 
     char query[WEB_SCAN_QUERY_SIZE];
     if (httpd_req_get_url_query_str(request, query, sizeof(query)) != ESP_OK) return ESP_ERR_INVALID_ARG;
-    return httpd_query_key_value(query, key, value, value_size) == ESP_OK
-        ? ESP_OK
-        : ESP_ERR_NOT_FOUND;
+    /* A malformed or truncated binding must never become an absent binding. */
+    return httpd_query_key_value(query, key, value, value_size);
 }
 
 
@@ -1230,7 +1229,7 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
         return web_scan_send_registration_conflict(request);
     }
 
-    char requested_scan_id[WEB_SCAN_QUERY_SIZE] = {0};
+    char requested_scan_id[WEB_SCAN_CRC32_ID_SIZE + 2U] = {0};
     const esp_err_t query_err = web_scan_query_value(
         request,
         "scan_id",
@@ -1238,8 +1237,19 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
         sizeof(requested_scan_id)
     );
     const bool query_present = query_err != ESP_ERR_NOT_FOUND;
+    /* httpd_query_key_value copies raw bytes. URLSearchParams escapes the
+     * scan-crc32 separator. Normalize only that separator, exactly once. */
+    static const char encoded_prefix[] = "scan-crc32%3";
+    if (query_err == ESP_OK &&
+        strncmp(requested_scan_id, encoded_prefix, sizeof(encoded_prefix) - 1U) == 0 &&
+        (requested_scan_id[sizeof(encoded_prefix) - 1U] == 'A' ||
+         requested_scan_id[sizeof(encoded_prefix) - 1U] == 'a')) {
+        char *separator = requested_scan_id + sizeof("scan-crc32") - 1U;
+        *separator = ':';
+        memmove(separator + 1, separator + 3, strlen(separator + 3) + 1U);
+    }
     const bool query_valid = query_err == ESP_OK;
-    char requested_sha_hex[WEB_SCAN_QUERY_SIZE] = {0};
+    char requested_sha_hex[2U * SCAN_SHA256_BYTES + 1U] = {0};
     const esp_err_t sha_query_err = web_scan_query_value(request, "scan_sha", requested_sha_hex, sizeof(requested_sha_hex));
     const bool sha_query_present = sha_query_err != ESP_ERR_NOT_FOUND;
     unsigned char requested_sha[SCAN_SHA256_BYTES] = {0};

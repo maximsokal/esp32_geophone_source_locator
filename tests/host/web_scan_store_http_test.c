@@ -1782,6 +1782,18 @@ static void test_derivative_compare_and_commit_rejects_stale_uploads(void)
     );
     assert(written > 0 && (size_t)written < sizeof(query));
     assert(save_kind(query, preview_b, preview_b_size));
+
+    /* URLSearchParams encodes the colon. ESP-IDF returns raw query bytes. */
+    written = snprintf(query, sizeof(query),
+        "scan=save&object_id=OBJ_0001&session_id=S000001&kind=occupancy&scan_id=scan-crc32%%3A%s",
+        strchr(scan_b_id, ':') + 1);
+    assert(written > 0 && (size_t)written < sizeof(query));
+    assert(save_kind(query, occupancy_b, occupancy_b_size));
+    written = snprintf(query, sizeof(query),
+        "scan=save&object_id=OBJ_0001&session_id=S000001&kind=preview&scan_id=scan-crc32%%3a%s",
+        strchr(scan_b_id, ':') + 1);
+    assert(written > 0 && (size_t)written < sizeof(query));
+    assert(save_kind(query, preview_b, preview_b_size));
     written = snprintf(
         query,
         sizeof(query),
@@ -2028,7 +2040,12 @@ static void test_derivative_is_bound_to_the_scan_by_sha256_not_only_by_crc32(voi
     /* 2. Malformed digests never pass. */
     assert(!save_occupancy_bound(occupancy, occupancy_size, id, "not-a-digest", response, sizeof(response), &request));
     assert(strstr(response, "\"error\":\"scan_generation_mismatch\"") != NULL);
-    /* (an empty scan_sha= is not modelled here: the host query stub reports an empty value as absent, the device httpd returns it as an invalid digest) */
+    assert(!save_occupancy_bound(occupancy, occupancy_size, id, "", response, sizeof(response), &request));
+    char too_long[66];
+    snprintf(too_long, sizeof(too_long), "%.64sx", sha_a);
+    assert(!save_occupancy_bound(occupancy, occupancy_size, id, too_long, response, sizeof(response), &request));
+    assert(!save_occupancy_bound(occupancy, occupancy_size, "scan-crc32%253A252fe91e", sha_a,
+                                 response, sizeof(response), &request));
 
     /* 3. Scan B replaces A (same CRC32, same length): A's derivative is dropped with the replacement and A's SHA-256 is refused for B. */
     assert(save_kind("scan=save&object_id=OBJ_0001&session_id=S000001", scan_b, size_b));

@@ -205,33 +205,11 @@ const ACTION_ORDER = [
   'MOVE_SENSORS',
   'CALCULATION_DONE',
   'BACK',
-];
+] as const;
 
-const ACTION_LABELS: Record<string, I18nKey> = {
-  START_MEASUREMENT: 'workflow.action.start_measurement',
-  GO_CALIBRATION: 'workflow.action.go_calibration',
-  SENSORS_PLACED: 'workflow.action.sensors_placed',
-  CALIBRATION_DONE: 'workflow.action.calibration_done',
-  RETRY: 'workflow.action.retry',
-  PLACE_SENSORS: 'workflow.action.place_sensors',
-  PLACEMENT_CONFIRMED: 'workflow.action.placement_confirmed',
-  REQUEST_GPS: 'workflow.action.request_gps',
-  GPS_SKIP: 'workflow.action.gps_skip',
-  CALCULATE_POSITIONS: 'workflow.action.calculate_positions',
-  CALCULATE_POSITIONS_KEEP_WIFI: 'workflow.action.calculate_positions_keep_wifi',
-  RANGING_DONE: 'workflow.action.ranging_done',
-  CONFIRM: 'workflow.action.confirm',
-  START_RECORDING: 'workflow.action.start_recording',
-  STOP_RECORDING: 'workflow.action.stop_recording',
-  CALCULATE_SOURCES: 'workflow.action.calculate_sources',
-  DELETE_RECORDING: 'workflow.action.delete_recording',
-  RECORD_AGAIN: 'workflow.action.record_again',
-  SCAN_START: 'workflow.action.scan_start',
-  SCAN_SKIP: 'workflow.action.scan_skip',
-  MOVE_SENSORS: 'workflow.action.move_sensors',
-  CALCULATION_DONE: 'workflow.action.calculation_done',
-  BACK: 'workflow.action.back',
-};
+// Every command in the ordering has a matching catalog key.
+type ActionLabel = `workflow.action.${Lowercase<typeof ACTION_ORDER[number]>}`;
+const actionRank = new Map<string, number>(ACTION_ORDER.map((command, index) => [command, index]));
 
 const STEP_TITLES: Record<string, I18nKey> = {
   IDLE: 'workflow.title.idle',
@@ -310,11 +288,10 @@ function sensorMessageKey(count: number | null, allowedActions: readonly string[
 }
 
 function workflowActions(allowed: readonly string[]): WorkflowViewAction[] {
-  const rank = new Map(ACTION_ORDER.map((command, index) => [command, index]));
   const sorted = allowed
     .filter(command => command.toUpperCase() !== 'SET_DISTANCE' && command.toUpperCase() !== 'SAVE_LAYOUT' && command.toUpperCase() !== 'CONFIRM_LAYOUT')
     .map((command, originalIndex) => ({ command, originalIndex, canonical: command.toUpperCase() }))
-    .sort((a, b) => (rank.get(a.canonical) ?? ACTION_ORDER.length) - (rank.get(b.canonical) ?? ACTION_ORDER.length)
+    .sort((a, b) => (actionRank.get(a.canonical) ?? ACTION_ORDER.length) - (actionRank.get(b.canonical) ?? ACTION_ORDER.length)
       || a.canonical.localeCompare(b.canonical)
       || a.originalIndex - b.originalIndex);
   let primaryAssigned = false;
@@ -324,7 +301,7 @@ function workflowActions(allowed: readonly string[]): WorkflowViewAction[] {
     if (primary) primaryAssigned = true;
     return {
       command,
-      labelKey: ACTION_LABELS[canonical] ?? 'workflow.action.unknown',
+      labelKey: actionRank.has(canonical) ? `workflow.action.${canonical.toLowerCase()}` as ActionLabel : 'workflow.action.unknown',
       primary,
       back,
     };

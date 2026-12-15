@@ -407,6 +407,40 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
         .toBe(String((3 / total) * 100));
     });
 
+  it('allows retrying the same GPS fix when persistence is refused', async () => {
+    const props = panelProps('GPS_PENDING', ['GPS_SKIP','BACK']);
+    Object.assign(props.status!.workflow!, {gps_status:'pending', object_id:'OBJ_0001'});
+    const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+    const getCurrentPosition = vi.fn((success: PositionCallback) => success({
+      coords: { latitude:1, longitude:2, accuracy:3, altitude:null, altitudeAccuracy:null }, timestamp:123,
+    } as GeolocationPosition));
+    Object.defineProperty(navigator, 'geolocation', {configurable:true, value:{getCurrentPosition}});
+    try {
+      vi.mocked(props.sendCommand).mockResolvedValueOnce({ok:false,reason:'not_allowed'});
+      renderUi(<WorkflowPanel {...props} />, locale);
+      await waitFor(()=>expect(props.onRefreshStatus).toHaveBeenCalled());
+      await userEvent.click(screen.getByRole('button',{name:t('workflow.action.retry')}));
+      expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+      expect(props.sendCommand).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(props.sendCommand).mock.calls[1]).toEqual(vi.mocked(props.sendCommand).mock.calls[0]);
+    } finally {
+      if (original) Object.defineProperty(navigator,'geolocation',original);
+      else Reflect.deleteProperty(navigator,'geolocation');
+    }
+  });
+
+  it('shows usable pairs after partial ranging instead of 100% success', () => {
+    const props = panelProps('RANGING_RESULT', ['BACK']);
+    (props.status as unknown as { ranging: unknown }).ranging = {
+      available: true, progress: { complete:true, partial:true, pairs_done:20, pairs_total:20,
+        pairs: [[0,1],[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4]].map(([node_a,node_b],i)=>({
+          node_a, node_b, state: i===1 || i===2 ? 'valid' : 'retry_exhausted', distance_mm: i===1 || i===2 ? 3000 : 0,
+        })) },
+    };
+    renderUi(<WorkflowPanel {...props} />, locale);
+    expect(screen.getByRole('progressbar').getAttribute('value')).toBe('20');
+  });
+
   it('requires a second delete confirmation and Back cancels the armed action', async () => {
     const user = userEvent.setup();
     const props = panelProps('STOPPED', ['DELETE_RECORDING', 'BACK']);

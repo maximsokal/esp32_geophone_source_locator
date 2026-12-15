@@ -28,7 +28,7 @@
   font-weight: 700;
 }
 
-.xr-runtime-controls-compact { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.xr-runtime-controls.xr-runtime-controls-compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .xr-live-mesh-setting {
   display: grid;
@@ -439,7 +439,7 @@
 }
 
 @media (max-width: 640px) {
-  .xr-runtime-controls-compact { grid-template-columns: 1fr; }
+  .xr-runtime-controls.xr-runtime-controls-compact { grid-template-columns: minmax(0, 1fr); }
   .xr-overlay-scan-grid, .xr-overlay-scan-grid-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .xr-coverage-legend { gap: 6px 9px; }
   .xr-manual-status { display: grid; }

@@ -176,8 +176,14 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const t = useT();
   const progress = value?.available === true ? value.progress : undefined;
   const lastResult = value?.last_result?.available === true ? value.last_result : undefined;
-  const done = progress?.pairs_done;
-  const total = progress?.pairs_total;
+  const pairs = progress?.pairs ?? lastResult?.pairs ?? [];
+  const summary = rangingPairsSummary(pairs);
+  const coverage = summary.total > 0 && (progress?.complete || (!progress && lastResult));
+  const done = coverage ? summary.valid : progress?.pairs_done;
+  const total = coverage ? summary.total : progress?.pairs_total;
+  const progressLabel = coverage
+    ? t('workflow.ranging.pairs_valid', {valid: workflowNumberText(done, locale), total: workflowNumberText(total, locale)})
+    : t('workflow.ranging.pairs');
   const percent = typeof done === 'number' && typeof total === 'number' && total > 0
     ? Math.max(0, Math.min(100, (done / total) * 100))
     : null;
@@ -191,20 +197,16 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
       {value?.radio === 'resuming' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_back')}</p>}
       {progress?.complete === true && <p role="status">{t(progress.partial
         ? 'workflow.ranging.partial' : progress.success ? 'workflow.ranging.success' : 'workflow.ranging.failed')}</p>}
-      <p>{t('workflow.ranging.pairs')}: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}
+      <p>{progressLabel}{!coverage && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}
         {percent !== null && ` (${formatPercent(locale, percent / 100)})`}</p>
-      <progress max={100} value={percent ?? undefined} aria-label={t('workflow.ranging.pairs')} />
+      <progress max={100} value={percent ?? undefined} aria-label={progressLabel} />
       <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>
-      {(() => {
-        const summary = rangingPairsSummary(progress?.pairs ?? lastResult?.pairs ?? []);
-        return summary.total > 0 && summary.failed.length > 0 && (progress?.complete === true || lastResult !== undefined) && (
+      {coverage && summary.failed.length > 0 && (
           <p role="status" className="workflow-ranging-summary" data-valid-pairs={summary.valid} data-total-pairs={summary.total}>
-            {t('workflow.ranging.pairs_valid', { valid: workflowNumberText(summary.valid, locale), total: workflowNumberText(summary.total, locale) })}
-            {' '}{t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${pair.a}\u2013${pair.b}`).join(', ') })}
+            {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${pair.a}\u2013${pair.b}`).join(', ') })}
           </p>
-        );
-      })()}
-      {(progress?.pairs ?? lastResult?.pairs ?? []).map((pair, index) => {
+      )}
+      {pairs.map((pair, index) => {
         const layoutMm = layoutPairs[pair.node_a*10+pair.node_b];
         return <div key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
           {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}:{' '}
@@ -523,6 +525,7 @@ export default function WorkflowPanel({
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gpsRetry, setGpsRetry] = useState<{generation:number; objectId?:string|null; location:PhoneLocationInput} | null>(null);
   const gpsCaptureGenerationRef = useRef<number | null>(null);
   const [showLive, setShowLive] = useState(false);
   const pb2 = status?.acquisition?.preview?.source === 'PB2';
@@ -589,26 +592,22 @@ export default function WorkflowPanel({
   };
 
   const captureAndAcceptGps = async (generation: number, fix: Promise<PhoneLocationInput>): Promise<void> => {
-    let location: PhoneLocationInput;
+    const location = await fix.catch(() => undefined);
     try {
-      location = await fix;
-    } catch {
-      try {
-        const failed = await sendCommand('GPS_CAPTURE_FAILED', generation);
-        if (handleCommandResult(failed)) setNotice(t('workflow.gps.failed'));
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      }
-      return;
-    }
-    try {
-      handleCommandResult(await sendCommand('GPS_ACCEPT', generation, location));
+      const result = location ? await sendCommand('GPS_ACCEPT', generation, location)
+        : await sendCommand('GPS_CAPTURE_FAILED', generation);
+      if (location && !result.ok && result.reason === 'not_allowed') {
+        setGpsRetry({generation, objectId:workflow?.object_id, location});
+        setError(t('console.error.phone_gps_not_saved'));
+        void onRefreshStatus();
+      } else if (handleCommandResult(result) && !location) setNotice(t('workflow.gps.failed'));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
   };
 
   useEffect(() => {
+    if (pendingCommand === 'REQUEST_GPS') return;
     if (workflow?.step !== 'GPS_PENDING' || workflow.gps_status !== 'pending' ||
         !Number.isSafeInteger(workflow.generation) || gpsCaptureGenerationRef.current === workflow.generation) {
       return;
@@ -616,7 +615,7 @@ export default function WorkflowPanel({
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
     gpsCaptureGenerationRef.current = workflow.generation;
     void captureAndAcceptGps(workflow.generation, capturePhoneLocation());
-  }, [workflow?.generation, workflow?.gps_status, workflow?.step]);
+  }, [workflow?.generation, workflow?.gps_status, workflow?.step, pendingCommand]);
 
   const runAction = async (action: WorkflowViewAction): Promise<void> => {
     if (action.command.toUpperCase() === 'DELETE_RECORDING' && !deleteArmed) {
@@ -648,14 +647,9 @@ export default function WorkflowPanel({
     if (gpsFix !== undefined) void gpsFix.catch(() => undefined);
     try {
       const result = await sendCommand(action.command, workflow.generation);
-      if (requestsGps && result.ok && result.workflow.step === 'GPS_PENDING') {
-        const pendingGeneration = result.workflow.generation;
-        gpsCaptureGenerationRef.current = pendingGeneration;
-      }
-      if (handleCommandResult(result) && requestsGps && result.ok && result.workflow.step === 'GPS_PENDING') {
-        const pendingGeneration = result.workflow.generation;
-        setPendingCommand(null);
-        if (gpsFix !== undefined) void captureAndAcceptGps(pendingGeneration, gpsFix);
+      if (handleCommandResult(result) && gpsFix && result.ok && result.workflow.step === 'GPS_PENDING') {
+        gpsCaptureGenerationRef.current = result.workflow.generation;
+        void captureAndAcceptGps(result.workflow.generation, gpsFix);
       }
     } catch (reason) {
       setDeleteArmed(false);
@@ -681,6 +675,13 @@ export default function WorkflowPanel({
           </div>
           <h2>{t(model.titleKey)}</h2>
         </div>
+        {gpsRetry && workflow?.step === 'GPS_PENDING' && workflow.gps_status === 'pending' &&
+          workflow.generation === gpsRetry.generation && workflow.object_id === gpsRetry.objectId &&
+          <button type="button" disabled={pendingCommand !== null} onClick={() => {
+            setGpsRetry(null);
+            setError(null);
+            void captureAndAcceptGps(gpsRetry.generation, Promise.resolve(gpsRetry.location));
+          }}>{t('workflow.action.retry')}</button>}
         {notice !== null && <p className="console-alert" role="status">{notice}</p>}
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
