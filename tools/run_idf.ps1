@@ -9,6 +9,8 @@ param(
     [string]$Sdkconfig,
     [string]$Port,
     [switch]$NoReset,
+    [switch]$AutoBuild,
+    [switch]$ForceRebuild,
     [string]$Target,
     [ValidateSet("default", "debug", "performance", "emulator", "emulator-wdt", "emulator-rec", "pb2-split", "pb2-split-bench")]
     [string]$Profile = "default",
@@ -302,11 +304,38 @@ try {
         Write-Host ("ESP-IDF 5.5.4 | Python: {0}" -f $pythonPath)
         Write-Host ("Project: {0} | Build: {1}" -f $project, $build)
 
-        switch ($Action) {
+        $steps = @($Action)
+        if ($AutoBuild -or $ForceRebuild) {
+            if ($Action -ne "flash" -or $Profile -ne "pb2-split" -or $HardwareRevision -ne "pb2-split") {
+                throw "Automatic build requires production flash with the pb2-split harness."
+            }
+            $rebuild = $ForceRebuild.IsPresent
+            if (-not $rebuild) {
+                $checkArgs = @($resolveArgs)
+                $checkArgs[1] = "verify-flash"
+                & $pythonPath @checkArgs --check-inputs
+                $rebuild = $LASTEXITCODE -ne 0
+            }
+            if ($rebuild) {
+                Write-Host "ESP32: building pb2-split before flash."
+                $steps = @("build", "flash")
+            } else {
+                Write-Host "ESP32: reusing verified pb2-split image. Skipping build."
+            }
+        }
+        switch ($steps) {
             "build" {
                 $previousSdkconfig = $env:SDKCONFIG
                 try {
                     if ($profileResolution) {
+                        if ($Profile -eq "pb2-split") {
+                            $inputArgs = @($resolveArgs)
+                            $inputArgs[1] = "inputs"
+                            $beforeBuild = & $pythonPath @inputArgs
+                            if ($LASTEXITCODE -ne 0) { throw "Could not fingerprint ESP32 inputs." }
+                            $proof = $profileResolution.evidence_json
+                            if (Test-Path -LiteralPath $proof) { Remove-Item -LiteralPath $proof }
+                        }
                         $prepareArgs = @(
                             $profileHelperPath,
                             "prepare-cmake",
@@ -376,6 +405,9 @@ try {
                         )
                         if (-not [string]::IsNullOrWhiteSpace($profileInheritedDefaults)) {
                             $evidenceArgs += @("--inherited-defaults", $profileInheritedDefaults)
+                        }
+                        if ($Profile -eq "pb2-split") {
+                            $evidenceArgs += @("--expected-inputs", $beforeBuild)
                         }
                         $evidencePath = & $pythonPath @evidenceArgs
                         if ($LASTEXITCODE -ne 0) {

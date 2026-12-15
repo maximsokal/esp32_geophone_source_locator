@@ -684,19 +684,54 @@
                 "-HardwareRevision",
                 "pb2-split",
                 "-Port",
-                "auto"
+                "auto",
+                "-AutoBuild"
             ],
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": "Build: ESP production (pb2-split)",
             "presentation": {
                 "reveal": "always",
                 "panel": "dedicated",
                 "clear": true
             },
             "problemMatcher": [],
-            "detail": "Build and verify pb2-split, then flash through the automatically detected CH343 programming adapter."
+            "detail": "Reuse verified pb2-split if unchanged or build it, then flash through the automatically detected CH343 programming adapter."
+        },
+        {
+            "label": "ESP32-S3: Rebuild + Flash production",
+            "type": "process",
+            "command": "powershell",
+            "args": [
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}/tools/run_idf.ps1",
+                "-Action",
+                "flash",
+                "-ProjectPath",
+                ".",
+                "-Profile",
+                "pb2-split",
+                "-HardwareRevision",
+                "pb2-split",
+                "-Port",
+                "auto",
+                "-AutoBuild",
+                "-ForceRebuild"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "clear": true
+            },
+            "problemMatcher": [],
+            "detail": "Always build and verify pb2-split, then flash through the automatically detected CH343 programming adapter."
         },
         {
             "label": "ESP: Flash Unity app (COM4)",

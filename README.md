@@ -355,7 +355,10 @@ For repeatable local verification, use the tasks in `.vscode/tasks.json`:
   acquisition/recorder/API gate with explicit COM4 flash and COM6 logging.
 * `Build: ESP production (pb2-split)` builds the firmware for the PocketBeagle 2
   split-I2C harness in its isolated directory. `ESP32-S3: Flash production` uses
-  that build and verifies the image and hardware profile. It automatically selects
+  that build when its input and image hashes match. It rebuilds if required,
+  including for uncommitted firmware or embedded WebUI changes. Logs and Git
+  staging do not invalidate it. Use `ESP32-S3: Rebuild + Flash production`
+  to force the build step. Both tasks verify the hardware profile and select
   the connected CH343 programming adapter (`1A86:55D3`) regardless of COM number.
   With zero or multiple matches it stops before writing. For manual selection use
   `tools/run_idf.ps1 -Action flash -Profile pb2-split -HardwareRevision pb2-split -Port COM8`

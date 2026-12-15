@@ -259,10 +259,47 @@ def _find_firmware(build_dir: Path) -> Path:
     return candidates[0]
 
 
+def split_inputs(resolved: dict[str, object]) -> str:
+    """Hash actual working files, independent of Git index, HEAD and timestamps."""
+    root = Path(str(resolved["project_root"]))
+    files = {Path(name) for name in resolved["sdkconfig_defaults"]}
+    files.update(root / name for name in (
+        "CMakeLists.txt", "partitions.csv", "dependencies.lock", "version.txt",
+        "tools/run_idf.ps1", "tools/idf_profile.py", "webui/index.html",
+        "webui/package.json", "webui/package-lock.json", "webui/tsconfig.json",
+        "webui/vite.config.ts",
+    ))
+    for folder in ("main", "components", "managed_components", "nRF54L15/include",
+                   "webui/src", "webui/public", "webui/scripts", "webui/stress"):
+        for parent, dirs, names in os.walk(root / folder, onerror=_raise_walk_error):
+            if Path(parent) == root / "components/web_server":
+                dirs[:] = [d for d in dirs if d != "generated_webui_chunks"]
+                names = [n for n in names if not n.startswith("generated_webui_")]
+            files.update(Path(parent) / n for n in names)
+    # Only the nRF translation units included by ESP-IDF are shared.
+    for cmake in (root / "components").glob("*/CMakeLists.txt"):
+        for name in re.findall(r'\$\{NRF\w*\}/src/([\w.]+)', cmake.read_text(encoding="utf-8")):
+            files.add(root / "nRF54L15/src" / name)
+    options = {k: v for k, v in os.environ.items() if k.startswith("GEOLOCATOR_")}
+    digest = hashlib.sha256(json.dumps(
+        [resolved["profile"], resolved["sdkconfig_defaults"], options], sort_keys=True
+    ).encode())
+    for path in sorted(files):
+        digest.update(str(path).encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else bytes(32))
+    return digest.hexdigest()
+
+
+def _raise_walk_error(error: OSError) -> None:
+    if not isinstance(error, FileNotFoundError):
+        raise error
+
+
 def write_build_evidence(
     profile: str,
     project_root: str | Path,
     firmware: str | Path | None = None,
+    expected_inputs: str | None = None,
     *,
     inherited_defaults: str | Iterable[str | Path] | None = None,
 ) -> Path:
@@ -288,6 +325,11 @@ def write_build_evidence(
         "firmware_sha256": digest,
     }
     if profile in ("pb2-split", "pb2-split-bench"):
+        if profile == "pb2-split":
+            current = split_inputs(resolved)
+            if expected_inputs and current != expected_inputs:
+                raise ValueError("ESP inputs changed during build, run build again before flashing")
+            evidence["inputs_sha256"] = current
         evidence.update(_split_artifact_identity(build_dir, firmware_path, profile == "pb2-split-bench"))
     evidence_path.parent.mkdir(parents=True, exist_ok=True)
     evidence_path.write_text(
@@ -335,14 +377,17 @@ def _split_artifact_identity(build_dir: Path, firmware: Path, bench: bool = Fals
     }
 
 
-def verify_split_flash(project_root: str | Path, profile: str = "pb2-split") -> None:
-    resolved = resolve_profile(profile, project_root)
+def verify_split_flash(project_root: str | Path, profile: str = "pb2-split", *,
+                       check_inputs: bool = False, inherited_defaults: str | None = None) -> None:
+    resolved = resolve_profile(profile, project_root, inherited_defaults=inherited_defaults)
     build_dir = Path(str(resolved["build_dir"]))
     evidence = json.loads(Path(str(resolved["evidence_json"])).read_text(encoding="utf-8"))
     firmware = _find_firmware(build_dir)
     actual = _split_artifact_identity(build_dir, firmware, profile == "pb2-split-bench")
     actual.update(profile=profile, firmware=firmware.name,
                   firmware_sha256=hashlib.sha256(firmware.read_bytes()).hexdigest())
+    if check_inputs:
+        actual["inputs_sha256"] = split_inputs(resolved)
     if any(evidence.get(key) != value for key, value in actual.items()):
         raise ValueError("PB2 split build evidence is missing, out of date or belongs to another image")
 
@@ -353,7 +398,9 @@ def _cli() -> int:
     commands.add_parser("resolve")
     commands.add_parser("prepare-cmake")
     record_parser = commands.add_parser("record-evidence")
-    commands.add_parser("verify-flash")
+    commands.add_parser("inputs")
+    commands.add_parser("verify-flash").add_argument("--check-inputs", action="store_true")
+    record_parser.add_argument("--expected-inputs")
     for command in commands.choices.values():
         command.add_argument("--profile", choices=PROFILE_NAMES, required=True)
         command.add_argument("--project", type=Path, required=True)
@@ -362,25 +409,29 @@ def _cli() -> int:
     args = parser.parse_args()
 
     try:
-        if args.command in {"resolve", "prepare-cmake"}:
+        if args.command in {"resolve", "prepare-cmake", "inputs"}:
             result = resolve_profile(
                 args.profile,
                 args.project,
                 inherited_defaults=args.inherited_defaults,
             )
-            if args.command == "prepare-cmake":
+            if args.command == "inputs":
+                print(split_inputs(result))
+            elif args.command == "prepare-cmake":
                 print(write_profile_cmake_include(result))
             else:
                 print(json.dumps(result, sort_keys=True))
         elif args.command == "verify-flash":
             if args.profile not in ("pb2-split", "pb2-split-bench"):
                 raise ValueError("flash verification requires the PB2 split profile")
-            verify_split_flash(args.project, args.profile)
+            verify_split_flash(args.project, args.profile, check_inputs=args.check_inputs,
+                               inherited_defaults=args.inherited_defaults)
         else:
             path = write_build_evidence(
                 args.profile,
                 args.project,
                 args.firmware,
+                expected_inputs=args.expected_inputs,
                 inherited_defaults=args.inherited_defaults,
             )
             print(path)

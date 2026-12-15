@@ -741,7 +741,27 @@ def test_pb2_split_profile_verifies_the_entire_flash_write_set(tmp_path, mutatio
     argv.write_text("--flash_mode dio\n" + "".join(
         f"{offset} {path}\n" for offset, path in flash_files.items()
     ), encoding="utf-8")
+    shared = Path("components/nrf_cs_shared/CMakeLists.txt")
+    (tmp_path / shared).parent.mkdir(parents=True)
+    copyfile(REPO_ROOT / shared, tmp_path / shared)
+    src = tmp_path / "main" / "app.c"
+    src.parent.mkdir()
+    src.write_text("dirty")
     write_build_evidence("pb2-split", tmp_path)
+    (tmp_path / "notes.md").write_text("irrelevant")
+    verify_split_flash(tmp_path, check_inputs=True)
+    for name in ("webui/src/new.ts", "components/new/test.c", "nRF54L15/src/nrf_cs_scheduler.c"):
+        extra = tmp_path / name
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        extra.write_text("new")
+        with pytest.raises(ValueError):
+            verify_split_flash(tmp_path, check_inputs=True)
+        extra.unlink()
+    src.write_text("other")
+    with pytest.raises(ValueError):
+        verify_split_flash(tmp_path, check_inputs=True)
+    src.write_text("dirty")
+    verify_split_flash(tmp_path, check_inputs=True)
     verify_split_flash(tmp_path)
 
     if mutation == "partition":

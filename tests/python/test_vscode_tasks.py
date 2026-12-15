@@ -120,7 +120,10 @@ def test_vscode_tasks_cover_local_web_esp_and_canonical_nrf_surfaces_without_hid
     assert flash_args[flash_args.index("-HardwareRevision") + 1] == "pb2-split"
     assert flash_args[flash_args.index("-Port") + 1] == "auto"
     assert not any("${input:" in arg for arg in flash_args)
-    assert production_flash["dependsOn"] == build_split["label"]
+    forced_esp = next(task for task in tasks if task["label"] == "ESP32-S3: Rebuild + Flash production")
+    assert "-AutoBuild" in flash_args and "-ForceRebuild" not in flash_args
+    assert forced_esp["args"] == [*flash_args, "-ForceRebuild"]
+    assert not any(task.get("dependsOn") for task in (forced_esp, production_flash))
     assert production_flash["label"] not in all_tests.get("dependsOn", [])
     wrapper = (REPO_ROOT / "tools" / "run_idf.ps1").read_text(encoding="utf-8")
     flash_branch = wrapper[wrapper.index('        "flash" {'):]
@@ -190,3 +193,38 @@ Write-Output "All selection cases passed"
 """
     subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                     "-Command", script], cwd=REPO_ROOT, check=True, timeout=15)
+
+def test_esp_flash_steps_without_hardware(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+
+    import pytest
+
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not shell:
+        pytest.skip("Windows task requires PowerShell")
+    wrapper = (REPO_ROOT / "tools/run_idf.ps1").read_text(encoding="utf-8")
+    # Execute only the routing logic. Never load the build or serial branches.
+    routing = wrapper[wrapper.index("        $steps = @($Action)"):wrapper.index("        switch ($steps)")]
+    helper = tmp_path / "check.py"
+    helper.write_text(
+        "import sys\n"
+        "assert sys.argv[1:] == ['verify-flash', '--profile', 'pb2-split', '--check-inputs']\n"
+        "sys.exit(int(open('status').read()))\n"
+    )
+    script = tmp_path / "route.ps1"
+    script.write_text("""
+param($pythonPath, [switch]$ForceRebuild)
+$ErrorActionPreference = "Stop"
+$AutoBuild = $true
+$Profile = $HardwareRevision = "pb2-split"
+$Action = "flash"
+$resolveArgs = @("check.py", "resolve", "--profile", $Profile)
+""" + routing + 'Write-Output ($steps -join ",")')
+    for status, force, expected in [(0, False, "flash"), (2, False, "build,flash"), (0, True, "build,flash")]:
+        (tmp_path / "status").write_text(str(status))
+        args = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), sys.executable]
+        result = subprocess.run(args + (["-ForceRebuild"] if force else []), cwd=tmp_path,
+                                capture_output=True, text=True, check=True)
+        assert result.stdout.strip().splitlines()[-1] == expected
