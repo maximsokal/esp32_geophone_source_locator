@@ -126,6 +126,7 @@ describe.each(['en', 'uk'] as const)('guided workflow sample rate %s', (locale) 
   const label = () => translate(locale, 'objects.rate_label');
 
   function workflowProps(step: string, running: boolean) {
+    if (step === 'RECORD_READY') modelStoppedSettings();
     const status = readyStatus();
     Object.assign(status.workflow!, { step, allowed_actions: ['START_RECORDING', 'BACK'], generation: 3 });
     status.acquisition = { ...status.acquisition, ...acquisition({ running, sample_rate_hz: running ? 500 : 0 }) };

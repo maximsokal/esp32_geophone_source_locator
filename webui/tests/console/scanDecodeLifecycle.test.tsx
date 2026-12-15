@@ -1,3 +1,4 @@
+import { createScanIdentity } from '../../src/xr/scanIdentity';
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -161,7 +162,23 @@ describe('App off-thread saved scan decode lifecycle (MAX-392)', () => {
 
     expect(worker.terminated).toBe(true);
     expect(h.viewportProps.snapshot.pointCount).toBe(1);
+    // The default fixture has no generation ID, so it must never allow acceptance.
+    expect(h.viewportProps.transfer.props.saved).toBe(false);
     expect(h.info).toHaveBeenCalledTimes(3);
+    expect(h.saveScan).not.toHaveBeenCalled();
+  });
+
+  it('offers continue without uploading again for a verified reopened scan',async()=>{
+    device.scan = encodeScanArtifact(makeValidScanSnapshot());
+    const {frameId,byteLength} = createScanIdentity(device.scan);
+    h.info.mockImplementation(async (_object:string,_session:string,kind:string)=> kind === 'scan'
+      ? {present:true,bytes:byteLength,id:frameId} : {present:true,bytes:100,sourceId:frameId});
+    await mount();
+    const worker = h.decodeWorkers[0];
+    await act(async()=>{worker.send(workerResult(worker));});
+    await flush();
+    expect(h.viewportProps.transfer.props.saved).toBe(true);
+    expect(h.viewportProps.transfer.props.retryAvailable).toBe(false);
     expect(h.saveScan).not.toHaveBeenCalled();
   });
 

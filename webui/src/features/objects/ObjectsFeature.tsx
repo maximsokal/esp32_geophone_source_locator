@@ -10,7 +10,7 @@ import type {
 import CableField from './CableField';
 import { activeObject, recordingWorkflowStepAllowed } from '../../domain/device';
 import { ensureLazyI18nCatalog, formatErrorText, useLocale, useT } from '../../i18n';
-import { formatNumber } from '../../i18n/format';
+import { formatDuration, formatNumber } from '../../i18n/format';
 import {
   measurementControlLocked,
   measurementOwnsRecorder,
@@ -65,12 +65,6 @@ interface Props {
 
 type GpsMessage = { kind: 'requesting' } | { kind: 'saved'; accuracy: number } | { kind: 'error'; message: unknown };
 
-function formatDuration(milliseconds: number | undefined): string {
-  const seconds = Math.max(0, Math.floor((milliseconds ?? 0) / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return `${minutes}:${remainder.toString().padStart(2, '0')}`;
-}
 
 export default function ObjectsFeature(props: Props) {
   const { locale, selectedLocale } = useLocale();
@@ -445,6 +439,14 @@ export default function ObjectsFeature(props: Props) {
 
             {openSession !== null && (
               <>
+                <Suspense fallback={<div className="console-card">{t('objects.loading_saved_waveform')}</div>}>
+                  <SavedSeismicViewer remote={pb2}
+                    objectId={selected.id}
+                    sessionId={openSession.session_id}
+                    summary={openSession}
+                    onClose={() => setOpenSessionId(null)}
+                  />
+                </Suspense>
                 <RecordingEvidenceCard
                   objectId={selected.id}
                   sessionId={openSession.session_id}
@@ -493,14 +495,6 @@ export default function ObjectsFeature(props: Props) {
                     />
                   </Suspense>
                 )}
-                <Suspense fallback={<div className="console-card">{t('objects.loading_saved_waveform')}</div>}>
-                  <SavedSeismicViewer
-                    objectId={selected.id}
-                    sessionId={openSession.session_id}
-                    summary={openSession}
-                    onClose={() => setOpenSessionId(null)}
-                  />
-                </Suspense>
               </>
             )}
 

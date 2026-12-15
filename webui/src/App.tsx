@@ -34,6 +34,7 @@ import {
   type RegistrationExpectation,
 } from './xr/registrationApplicability';
 import { bindRegistrationToScan, decideContinuationRegistration, type RegistrationAgreement } from './xr/registrationCompose';
+import { rememberStagedScan } from './xr/workflowScanHandoff';
 import { ScanTransfer } from './components/ScanTransfer';
 import { ScanPersistenceController, SCAN_STORAGE_BLOCKED_MESSAGE, scanPersistenceSessionId, type PreparedDerivatives, type ScanPersistenceState } from './xr/scanPersistence';
 import { esp32SolverState, esp32VoxelPreviewState } from './xr/esp32VoxelStatus';
@@ -1591,6 +1592,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           void clientDiagnostics.flush();
           return;
         }
+        if (sessionId === null) rememberStagedScan(objectId, candidateId, artifact);
         clientDiagnostics.endOperation(uploadOpId, 'COMPLETE', { scanId: candidateId, bytes: identity.byteLength });
         setScanStoragePhase('saved');
         setScanStorageError(null);
@@ -2097,17 +2099,17 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const transferId = objectId + '/' + scanSessionId + '/' + scanDurability.durableId;
   const tagState = tagAnchorsOwned
     ? (savedTagWrite?.key === transferId ? savedTagWrite.status : 'loading') : undefined;
-  const transferSaved = scanStoragePhase === 'saved' && scanPersistence !== null &&
+  const transferSaved = (scanStoragePhase === 'saved' || scanStoragePhase === 'loaded') && durableViewport && scanPersistence !== null &&
     scanPersistence.scanId === scanDurability.durableId && workflowScanSettled(scanPersistence) &&
     scanPersistence.preview !== 'pending' && scanPersistence.preview !== 'saving';
   // SCAN_COMPLETE is a critical request and would cancel an active tag or preview upload.
   useEffect(()=>{
-    if (!transferSaved || sessionId !== null || !onScanSaved || tagState === 'loading' || tagState === 'error') return;
+    if (scanStoragePhase !== 'saved' || !transferSaved || sessionId !== null || !onScanSaved || tagState === 'loading' || tagState === 'error') return;
     const event = transferId + '/' + storageGeneration.current;
     if (notifiedScan.current === event) return;
     notifiedScan.current = event;
     void onScanSaved();
-  },[transferSaved,sessionId,onScanSaved,transferId,tagState]);
+  },[scanStoragePhase,transferSaved,sessionId,onScanSaved,transferId,tagState]);
   const storageGood = savedScanAvailable(scanDurability);
   const storageBusy = storageActionsDisabled || scanStoragePhase === 'loading' || scanStoragePhase === 'preparing' || scanStoragePhase === 'saving' || scanStoragePhase === 'deleting';
   const localizationDataReady = localizationReady(scanDurability) &&
@@ -2344,7 +2346,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
                 scanIdentityKey={viewportScanIdentityKey}
                 objectId={objectId}
                 sessionId={sessionId}
-                transfer={objectId && scanStoragePhase !== 'loaded' && <ScanTransfer
+                transfer={objectId && <ScanTransfer
+                  stage={scanPersistence?.scan !== 'saved' ? 1 :
+                    scanPersistence.occupancy === 'saving' || scanPersistence.occupancy === 'pending' ? 2 :
+                    scanPersistence.preview === 'saving' || scanPersistence.preview === 'pending' ? 3 : 4}
                   saved={transferSaved} tagState={tagState}
                   busy={storageBusy || scanPersistence?.scan==='verifying' || scanPersistence?.scan==='saving' ||
                     scanPersistence?.occupancy==='saving' || scanPersistence?.preview==='saving' ||

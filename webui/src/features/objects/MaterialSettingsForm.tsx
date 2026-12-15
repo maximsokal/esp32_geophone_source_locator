@@ -117,6 +117,7 @@ export default function MaterialSettingsForm({
   const [speed, setSpeed] = useState('');
   const [uncertainty, setUncertainty] = useState('');
   const [advanced, setAdvanced] = useState<Record<string, string>>({});
+  const [attempt, retry] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -155,7 +156,7 @@ export default function MaterialSettingsForm({
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [objectId]);
+  }, [objectId, attempt]);
 
   const selectMaterial = (event: ChangeEvent<HTMLSelectElement>): void => {
     const nextMaterial = event.target.value;
@@ -293,7 +294,7 @@ export default function MaterialSettingsForm({
     <section className="workflow-material-settings">
       <h3>{t('workflow.material.title')}</h3>
       {loading && <p role="status">{t('workflow.result.loading')}</p>}
-      {loadError !== null && <p className="console-error" role="alert">{loadError}</p>}
+      {loadError !== null && <p className="console-error" role="alert">{loadError} {!response && <button type="button" onClick={()=>retry(n=>n+1)}>{t('workflow.action.retry')}</button>}</p>}
       {response !== null && (
         <>
           <label>

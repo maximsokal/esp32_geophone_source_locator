@@ -259,6 +259,7 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
 
   // The live signals come only after the BLE Channel Sounding positions: never during calibration, placing or ranging.
   it.each(['SENSOR_CHECK', 'CALIB_PREP', 'CALIBRATING', 'CALIB_RESULT', 'PLACEMENT', 'RANGING', 'RECORD_READY'] as const)('offers no live signals at %s', (step) => {
+    if (step === 'RECORD_READY') modelStoppedSettings();
     const props = panelProps(step, ['BACK']);
     renderUi(<WorkflowPanel {...props} onAcquisition={vi.fn()} />, locale);
     expect(screen.queryByRole('button', { name: t('workflow.live.show') })).toBeNull();
@@ -277,7 +278,7 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     expect(screen.queryByText(t('workflow.calib_result.next'))).toBeNull();
   });
 
-  // STOPPED loads the material settings of the object; the other steps in these tests make no HTTP request.
+  // Material settings are available both before capture and after stopping.
   function modelStoppedSettings() {
     respondJson('/api/localization/runs?job=settings&object_id=OBJ_0001', {
       ok: true, settings: null, presets: [],
@@ -292,12 +293,52 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   }
 
   it.each(['RANGING_RESULT','RECORD_READY'])('starts a staged scan from %s after BLE', async step => {
+    if (step === 'RECORD_READY') modelStoppedSettings();
     const props = panelProps(step,['SCAN_START','BACK']);
     Object.assign(props.status!.workflow!,{object_id:'OBJ_0001',has_scan:false});
     const start = vi.fn();
     const view = renderUi(<WorkflowPanel {...props} onStartFreshScan={start}/>,locale);
     await userEvent.click(view.container.querySelector('[data-command="SCAN_START"]')!);
     expect(start).toHaveBeenCalledWith('OBJ_0001',null,7);
+  });
+
+  it('allows choosing the propagation material before capture', async () => {
+    modelStoppedSettings();
+    const props = panelProps('RECORD_READY',['START_RECORDING']);
+    Object.assign(props.status!.workflow!,{object_id:'OBJ_0001'});
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(await screen.findByLabelText(t('workflow.material.label'))).toBeTruthy();
+  });
+
+  it('can retry material loading after a network error without leaving STOPPED', async () => {
+    const props = panelProps('STOPPED',['BACK']);
+    Object.assign(props.status!.workflow!,{object_id:'OBJ_0001',session_id:'S000003'});
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    const retry = await screen.findByRole('button',{name:t('workflow.action.retry')});
+    modelStoppedSettings();
+    await userEvent.click(retry);
+    expect(await screen.findByLabelText(t('workflow.material.label'))).toBeTruthy();
+  });
+
+  it.each([false,true])('distinguishes recording setup from confirmed samples, previous=%s', previous => {
+    const props = panelProps('RECORDING',['STOP_RECORDING']);
+    props.status!.recording = {available:true,running:false,state:'IDLE',recording_ms:0,samples_written:0};
+    if (previous) {
+      props.status!.measurement = {available:true,state:'STARTING'};
+      Object.assign(props.status!.recording,{session_id:'S000002',samples_written:59923,recording_ms:119846});
+    }
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(document.body.textContent).not.toContain('S000002');
+    expect(document.body.textContent).toContain(t('calc.job_starting'));
+    expect(document.body.textContent).not.toContain('0:00');
+  });
+
+  it('hides an uncomputed BLE residual', () => {
+    const props = panelProps('RANGING',['BACK']);
+    Object.assign(props.status!,{ranging:{available:true,progress:{pairs_done:6,pairs_total:20,solution_residual_mm:2147483647}}});
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(document.body.textContent?.replace(/[^0-9]/g,'')).not.toContain('214748365');
   });
 
   it('shows elapsed recording time with a workflow session even without recorder id', () => {

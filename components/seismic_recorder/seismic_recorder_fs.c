@@ -519,6 +519,9 @@ static unsigned seismic_recorder_fs_attach_staged_artifacts(
                 (void)storage_manager_remove_tree(shared_dir);
                 return 0U;
             }
+        } else {
+            ESP_LOGI(TAG, "SCAN_REF_WRITTEN object=%s session=%s scan=%s mask=0x%x",
+                     object_id, session_id, scan_id, staged);
         }
         return staged;
     }

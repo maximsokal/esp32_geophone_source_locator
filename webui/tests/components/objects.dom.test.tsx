@@ -180,6 +180,16 @@ describe('one-tap scan entry from the objects list (issue #21)', () => {
     };
   }
 
+  it('starts a PB2 waveform with a bounded window', async () => {
+    const props = propsWithSession();
+    Object.assign(props.status!.acquisition,{preview:{source:'PB2'}});
+    const path = '/api/seismic/session?object_id=OBJ_0001&session_id=S000001&start_frame=0&frame_count=4096&points=240';
+    respondJson(path, {});
+    renderUi(<ObjectsFeature {...props} />, 'en');
+    await userEvent.click(screen.getByRole('button', { name: /S000001/ }));
+    await waitFor(()=>expect(vi.mocked(fetch).mock.calls.map(([url])=>String(url))).toContain(path));
+  });
+
   it.each([true, false])('opens a saved viewer or invokes the first-tap launcher (%s present)', async (present) => {
     vi.spyOn(deviceApi, 'fetchScanInfo').mockResolvedValue({ present, bytes: present ? 100 : 0 });
     respondJson('/api/localization/runs?object_id=OBJ_0001&session_id=S000001', { object_id: 'OBJ_0001', session_id: 'S000001', runs: [], geometry: { available: false, pods: [] } });

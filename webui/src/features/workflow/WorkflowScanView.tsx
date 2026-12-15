@@ -1,6 +1,9 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import '../../scan.css';
 import {
+  ApiRequestPreemptedError,
+  BulkTransferPreemptedError,
+  fetchScanInfo,
   fetchLocalizationRuns,
   isRequestCancellation,
   loadObjectScanArtifact,
@@ -11,6 +14,7 @@ import {
   type LocalizationRun,
   type LocalizationRunListing,
 } from '../../api/deviceApi';
+import { takeStagedScan } from '../../xr/workflowScanHandoff';
 import type { ViewCommand } from '../../components/SceneViewport';
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
 import { clientDiagnostics } from '../../data/clientDiagnostics';
@@ -138,7 +142,26 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
     setRepresentation('mesh');
     void (async () => {
       try {
-        const artifact = await loadObjectScanArtifact(objectId, effectiveSession);
+        const local = effectiveSession === STAGING_SESSION_ID ? takeStagedScan(objectId) : undefined;
+        let artifact: Uint8Array | null = null;
+        for (let retries = 0; !cancelled; retries++) {
+          try {
+            if (local) {
+              const info = await fetchScanInfo(objectId, effectiveSession);
+              if (cancelled || !info.present) break;
+              if (info.id === local.id && info.bytes === local.bytes.byteLength) {
+                artifact = local.bytes;
+                break;
+              }
+            }
+            artifact = await loadObjectScanArtifact(objectId, effectiveSession);
+            break;
+          } catch (reason) {
+            // The API queue runs the critical command first. Requeue reads only.
+            if (retries >= 2 || !(reason instanceof BulkTransferPreemptedError ||
+              reason instanceof ApiRequestPreemptedError)) throw reason;
+          }
+        }
         if (cancelled) return;
         if (artifact === null) { setState({ phase: 'none' }); return; }
         const decoded = await decoder.decode(artifact, { transferInput: true, budgetLimitBytes: SCAN_DECODE_TRANSIENT_BUDGET_BYTES });
@@ -153,7 +176,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
           tags: companions.tags?.nodes.length ?? 0, source: companions.registration !== null, finished,
         });
       } catch (reason) {
-        if (cancelled || reason instanceof ScanDecodeCancelledError || isRequestCancellation(reason)) return;
+        if (cancelled || reason instanceof ScanDecodeCancelledError) return;
         clientDiagnostics.warn('WORKFLOW_SCAN_VIEW_FAILED', { objectId, sessionId: effectiveSession, error: reason instanceof Error ? reason.message : String(reason) });
         setState({ phase: 'failed' });
       } finally {

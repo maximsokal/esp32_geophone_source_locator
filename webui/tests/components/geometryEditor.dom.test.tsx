@@ -37,6 +37,17 @@ for (const count of [0, 10]) it('edits all four nodes with ' + count + ' failed 
   expect((screen.getByLabelText('Y (m)') as HTMLInputElement).value).toBe('-4');
 });
 
+it('does not pin old manual positions after unsuccessful ranging', async () => {
+  await ensureLazyI18nCatalog();
+  const workflow = readyStatus().workflow!;
+  Object.assign(workflow,{step:'RANGING_RESULT',object_id:'OBJ_0001',generation:8,
+    allowed_actions:['SAVE_LAYOUT'],layout:{confirmed:false,tags:false,saved:true,saved_tags:false,
+    saved_revision:19,saved_mm:[1001,2000,10,3000,4000,0,0,4000,0,3000,0,0],
+    nodes:[1,2,3,4].map(id=>({id,cable:6000,baro:0}))}});
+  renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
+  expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('');
+});
+
 for (const restored of [false,true]) it('separates save and confirm, restored=' + restored, async () => {
   await ensureLazyI18nCatalog();
   const workflow = readyStatus().workflow!;
@@ -53,6 +64,8 @@ for (const restored of [false,true]) it('separates save and confirm, restored=' 
   renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
   const submit = (name:string) => screen.getByRole('button',{ name }) as HTMLButtonElement;
   if (restored) {
+    expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button',{name:/#19/}));
     expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
     expect(submit('Save layout').disabled).toBe(true);
     fireEvent.focus(screen.getByLabelText('X (m)'));

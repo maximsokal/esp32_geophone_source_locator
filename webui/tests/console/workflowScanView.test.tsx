@@ -4,7 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 const h = vi.hoisted(() => ({
   viewport: null as any,
-  loadScan: vi.fn(), loadTags: vi.fn(), loadReg: vi.fn(), fetchRuns: vi.fn(), loadPreview: vi.fn(), loadOccupancy: vi.fn(),
+  info: vi.fn(), loadScan: vi.fn(), loadTags: vi.fn(), loadReg: vi.fn(), fetchRuns: vi.fn(), loadPreview: vi.fn(), loadOccupancy: vi.fn(),
   decodeResult: null as any,
 }));
 
@@ -12,7 +12,7 @@ vi.mock('../../src/api/deviceApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/api/deviceApi')>();
   return {
     ...actual,
-    loadObjectScanArtifact: h.loadScan,
+    fetchScanInfo: h.info, loadObjectScanArtifact: h.loadScan,
     loadSessionTagPositions: h.loadTags,
     loadSessionRegistration: h.loadReg,
     fetchLocalizationRuns: h.fetchRuns,
@@ -41,6 +41,8 @@ vi.mock('../../src/i18n', async (importOriginal) => {
   };
 });
 
+import { BulkTransferPreemptedError, ApiRequestPreemptedError } from '../../src/api/deviceApi';
+import { rememberStagedScan } from '../../src/xr/workflowScanHandoff';
 import WorkflowScanView from '../../src/features/workflow/WorkflowScanView';
 import { encodeVoxelPreviewArtifact } from '../../src/xr/voxelPreview';
 import { encodeOccupancySolverArtifact } from '../../src/xr/occupancySolverArtifact';
@@ -219,4 +221,27 @@ it('allows a new read after the ESP32 interrupted a scan download', async () => 
   await flush();
   expect(h.loadScan).toHaveBeenCalledTimes(2);
   expect(renderer!.toJSON()).toBeNull();
+});
+
+it('requeues a staging download interrupted at 40960 bytes by critical control', async () => {
+  h.loadScan.mockRejectedValueOnce(new BulkTransferPreemptedError());
+  await mount({sessionId:null,finished:false});
+  expect(h.loadScan).toHaveBeenCalledTimes(2);
+  expect(h.viewport).not.toBeNull();
+});
+
+it('offers manual retry after bounded preemptions instead of staying busy', async () => {
+  h.loadScan.mockRejectedValue(new ApiRequestPreemptedError());
+  await mount({sessionId:null,finished:false});
+  expect(h.loadScan).toHaveBeenCalledTimes(3);
+  expect(renderer!.root.findByType('button')).toBeTruthy();
+});
+
+it.each([true,false])('reuses the phone copy only when the ESP32 still names the same scan (%s)',async same=>{
+  rememberStagedScan('OBJ_0001',SCAN_ID,new Uint8Array([1]));
+  h.info.mockResolvedValue({present:true,bytes:1,id:same?SCAN_ID:'scan-crc32:12345678'});
+  await mount({sessionId:null,finished:false});
+  expect(h.info).toHaveBeenCalledWith('OBJ_0001','staging');
+  expect(h.loadScan).toHaveBeenCalledTimes(same?0:1);
+  expect(h.viewport).not.toBeNull();
 });

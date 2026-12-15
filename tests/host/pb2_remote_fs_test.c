@@ -11,7 +11,7 @@
 #include "pb2_storage_wire.h"
 #include "pb2_uart_bridge.h"
 
-static const uint64_t file_size = (UINT64_C(4) << 30) + 123;
+static uint64_t file_size = (UINT64_C(4) << 30) + 123;
 static const uint64_t repair_offset = (UINT64_C(4) << 30) + 31;
 static const char samples_path[] = "/sdcard/geolocator/samples.bin";
 static const esp_vfs_fs_ops_t *fs;
@@ -191,6 +191,13 @@ int main(void)
     struct stat narrow;
     const char *path = samples_path + sizeof("/sdcard") - 1;
     assert(fs->dir->stat(path, &narrow) == -1 && errno == EOVERFLOW);
+#ifndef _WIN32
+    const uint64_t original_size = file_size;
+    file_size = 461597;
+    assert(fs->dir->stat(path, &narrow) == 0);
+    assert(narrow.st_blksize == PB2_FS_DATA_BYTES);
+    file_size = original_size;
+#endif
 
     unsigned char data[PB2_FS_DATA_BYTES + 6];
     const uint64_t offset = (UINT64_C(2) << 30) - 3;

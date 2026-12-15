@@ -544,6 +544,7 @@
 .scan-more-controls > summary { cursor: pointer; padding: 6px 2px; font-weight: 700; color: var(--ui-accent); }
 .scan-more-controls[open] > summary { margin-bottom: 6px; }
 
-.scan-viewport .scan-transfer { pointer-events:auto; align-self:stretch; text-align:center; }
+.scan-transfer progress { display:block; width:100%; margin-top:.35rem; accent-color:#5cddcf; }
+.scan-viewport .scan-transfer { order:1; pointer-events:auto; align-self:stretch; text-align:center; }
 .scan-transfer button, .scan-transfer span { display:block; box-sizing:border-box; width:100%; padding:.55rem; border-radius:.6rem; background:#123445; color:#e7fbff; border:1px solid #5cddcf; font-size:.9rem; }
 .scan-transfer button { min-height:44px; font-weight:650; }

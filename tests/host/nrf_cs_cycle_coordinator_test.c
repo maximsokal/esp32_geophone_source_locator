@@ -952,12 +952,13 @@ static void test_five_nodes_all_pairs(void)
 }
 
 static const nrf_cs_cycle_report_t *progress_report;
-static unsigned finished_reports;
+static unsigned finished_reports, last_progress;
 
 static void check_progress(void *context, uint8_t done, uint8_t total)
 {
     (void)context;
-    assert(total == 20U && done <= total);
+    assert(total == 20U && done <= total && done >= last_progress);
+    if (done < total) last_progress = done;
     if (done == total) {
         assert(progress_report->collected_mask == 0x1FU);
         ++finished_reports;
@@ -986,13 +987,14 @@ static void test_field_policy_progress(void)
         nrf_cs_cycle_coordinator_ops_t ops = g_ops;
         ops.progress = check_progress;
         progress_report = &report;
-        finished_reports = 0;
+        finished_reports = last_progress = 0;
         int result = nrf_cs_cycle_coordinate(&ops, &scheduler, g_main, 100U, &out, &report);
         assert(report.run_ms == 516000U);
         printf("field policy cancel=%u result=%d wait=%u polls=%u collected=%u\n",
                cancel, result, (unsigned)report.waited_ms, (unsigned)report.polls, (unsigned)report.collected_mask);
         assert(result == (cancel ? NRF_CS_COORD_ERR_ABORTED : NRF_CS_COORD_OK));
         assert(finished_reports == (cancel ? 0U : 1U));
+        if (!cancel) assert(last_progress >= 12U);
         if (cancel) {
             assert(report.main_complete && !report.collected_mask && report.abort_release_mask == 0x1FU);
             assert(report.waiting_mask && report.waiting_state == NRF_CS_CYCLE_STATE_RUNNING);

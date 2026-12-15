@@ -1,3 +1,4 @@
+import { takeStagedScan } from '../../src/xr/workflowScanHandoff';
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
@@ -195,6 +196,9 @@ describe('App off-thread scan encoding lifecycle (MAX-392)', () => {
     await flush();
     expect(saved).toHaveBeenCalledOnce();
     expect(h.viewportProps.transfer.props.saved).toBe(true);
+    expect(takeStagedScan('other')).toBeUndefined();
+    expect(takeStagedScan('OBJ')?.bytes).toEqual(device.scan);
+    expect(takeStagedScan('OBJ')).toBeUndefined();
     h.viewportProps.transfer.props.advance();
     expect(saved).toHaveBeenLastCalledWith(true);
     expect(h.saveScan).toHaveBeenCalledOnce();

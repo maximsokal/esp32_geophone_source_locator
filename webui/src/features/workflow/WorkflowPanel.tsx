@@ -7,7 +7,7 @@ import { SearchVolumeProjection } from '../../components/SearchVolumeProjection'
 import { scannerStorageActionsDisabled } from '../objects/measurementTransition';
 import type { PhoneLocationInput } from '../../domain/device';
 import { ensureLazyI18nCatalog, useLocale, useT, type I18nKey } from '../../i18n';
-import { formatDistance, formatNumber, formatPercent } from '../../i18n/format';
+import { formatDuration, formatDistance, formatNumber, formatPercent } from '../../i18n/format';
 import MaterialSettingsForm from '../objects/MaterialSettingsForm';
 import WorkflowResultViewer from './WorkflowResultViewer';
 import PhoneCalculation from './PhoneCalculation';
@@ -47,13 +47,6 @@ const WorkflowScanView = lazy(() =>
 const SCAN_VIEW_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RESULT']);
 /** Until a recording exists the scan lives in staging, which the viewer reads with no session id. */
 const STAGED_SCAN_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
-
-/**
- * The live geophone signals are offered once the BLE Channel Sounding positions have been calculated, not
- * before: until then there are no positions to show, and the AD7606 would load the I2C work of calibration
- * and ranging.
- */
-const LIVE_SIGNAL_STEPS = new Set(['RANGING_RESULT']);
 
 interface Props {
   status: DeviceStatus | null;
@@ -202,7 +195,7 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
       <p>{progressLabel}{!coverage && percent !== null && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}
         {percent !== null && ` (${formatPercent(locale, percent / 100)})`}</p>
       <progress max={100} value={percent ?? undefined} aria-label={progressLabel} />
-      <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>
+      {(residual ?? Infinity) < 2147483647 && <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>}
       {coverage && summary.failed.length > 0 && (
           <p role="status" className="workflow-ranging-summary" data-valid-pairs={summary.valid} data-total-pairs={summary.total}>
             {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${pair.a}\u2013${pair.b}`).join(', ') })}
@@ -283,18 +276,18 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
   const { locale } = useLocale();
   const t = useT();
   const recording = value?.recording;
-  const state = recording?.state?.toLowerCase();
+  const state = recording?.state?.toLowerCase() ?? '';
   const stateKeys: Record<string, I18nKey> = {
     idle: 'workflow.state.idle',
     recording: 'workflow.state.recording',
     stopping: 'workflow.state.stopping',
     error: 'workflow.state.failed',
   };
-  const stateKey = state === undefined ? undefined : stateKeys[state];
+  const stateKey = stateKeys[state];
   const objectId = value?.workflow?.object_id || null;
   const sessionId = value?.workflow?.session_id || recording?.session_id;
-  const seconds = Math.floor((recording?.recording_ms || value?.measurement?.recording_ms || 0) / 1000);
-  const key = objectId && sessionId && value?.workflow?.has_scan && value.workflow.step === 'RECORDING' ? `${objectId}/${sessionId}` : null;
+  const elapsed = formatDuration(recording?.recording_ms || value?.measurement?.recording_ms);
+  const key = recording?.running && objectId && sessionId && value?.workflow?.has_scan ? `${objectId}/${sessionId}` : null;
   const [volumeRead, setVolumeRead] = useState<{ key: string; state: SearchVolumeState } | null>(null);
   const volumeState: SearchVolumeState = volumeRead !== null && volumeRead.key === key ? volumeRead.state : { kind: 'loading' };
 
@@ -309,12 +302,15 @@ function RecordingSection({ value }: { value: Extract<WorkflowBodySection, { kin
     return () => { cancelled = true; };
   }, [key, objectId, sessionId]);
 
+  if (value?.measurement?.state === 'STARTING' || (!recording?.running && (!state || state === 'idle')))
+    return <p role="status">{t('calc.job_starting')}</p>;
+
   return (
     <div>
-      <p>{t('workflow.recording.live_status')}: {stateKey === undefined ? WORKFLOW_UNKNOWN : t(stateKey)}</p>
+      <p>{t('workflow.recording.live_status')}: {stateKey ? t(stateKey) : WORKFLOW_UNKNOWN}</p>
       <p>{t('workflow.recording.samples')}: {workflowNumberText(recording?.samples_written, locale)}</p>
       {sessionId && <p>{t('workflow.recording.session')}: {sessionId}</p>}
-      <p>{t('objects.elapsed')}: {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}{recording?.sample_rate_hz ? ' / '+recording.sample_rate_hz+' Hz' : ''}</p>
+      <p>{t('objects.elapsed')}: {elapsed}{recording?.sample_rate_hz ? ' / '+recording.sample_rate_hz+' Hz' : ''}</p>
       {key !== null && (
         <section aria-label={t('scan.search.heading')}>
           <p><strong>{t('scan.search.heading')}</strong></p>
@@ -534,7 +530,8 @@ export default function WorkflowPanel({
   const gpsCaptureGenerationRef = useRef<number | null>(null);
   const [showLive, setShowLive] = useState(false);
   const pb2 = status?.acquisition?.preview?.source === 'PB2';
-  const liveStep = workflow !== undefined && (LIVE_SIGNAL_STEPS.has(workflow.step)
+  // Live preview is offered after ranging to avoid interference with calibration.
+  const liveStep = workflow !== undefined && (workflow.step === 'RANGING_RESULT'
     || (pb2 && workflow.step === 'SENSOR_CHECK'));
   const showLiveRef = useRef(false);
   const onAcquisitionRef = useRef(onAcquisition);
@@ -573,24 +570,23 @@ export default function WorkflowPanel({
     }
   }, [model.actions]);
 
+  useEffect(() => setNotice(null), [workflow?.step]);
+
   const handleCommandResult = (result: WorkflowCommandResult): boolean => {
+    setDeleteArmed(false);
     if (result.ok) {
       onWorkflowUpdate(result.workflow);
-      setDeleteArmed(false);
       setNotice(null);
       setError(null);
       return true;
     }
     if (result.reason === 'stale' || result.reason === 'not_allowed') {
       void onRefreshStatus();
-      setDeleteArmed(false);
       setNotice(t('workflow.state_changed'));
     } else if (result.reason === 'unknown_outcome') {
       void onRefreshStatus();
-      setDeleteArmed(false);
       setError(t('api.error_control_outcome_unknown'));
     } else if (result.reason === 'error') {
-      setDeleteArmed(false);
       setError(result.message === 'invalid_response' ? t('workflow.command.invalid_response') : result.message);
     }
     return false;
@@ -714,7 +710,7 @@ export default function WorkflowPanel({
         {workflow?.step === 'CALIB_RESULT' && workflow.allowed_actions.some((a) => a.toUpperCase() === 'PLACE_SENSORS') && (
           <p>{t('workflow.calib_result.next')}</p>
         )}
-        {workflow?.step === 'STOPPED' && workflow.object_id && (
+        {(workflow?.step === 'STOPPED' || workflow?.step === 'RECORD_READY') && workflow.object_id && (
           <>
             {workflow.calc_settings_ready !== true && (
               <p>{t('workflow.material.choose_hint')}</p>

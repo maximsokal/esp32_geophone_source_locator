@@ -23,3 +23,10 @@ export function formatDistance(locale: I18nLocale, meters: number, fractionDigit
 export function formatDate(locale: I18nLocale, value: Date | number): string {
   return new Intl.DateTimeFormat(intlLocale[locale], { dateStyle: 'medium', timeStyle: 'short' }).format(value).replace(/\u202f/g, '\u00a0');
 }
+
+export function formatDuration(milliseconds: number | undefined): string {
+  const seconds = Math.max(0, Math.floor((milliseconds ?? 0) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return `${minutes}:${remainder.toString().padStart(2, '0')}`;
+}

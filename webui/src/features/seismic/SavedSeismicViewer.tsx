@@ -5,20 +5,16 @@ import type {
   SavedSeismicSnapshot,
 } from '../../domain/device';
 import { useLazyI18n, useLocale, useT } from '../../i18n';
-import { formatNumber } from '../../i18n/format';
+import { formatDuration, formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
 import './SavedSeismicViewer.css';
 
 interface Props {
+  remote?: boolean;
   objectId: string;
   sessionId: string;
   summary: RecordingSessionSummary;
   onClose: () => void;
-}
-
-function formatDuration(milliseconds: number): string {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-  return `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, '0')}`;
 }
 
 function formatUv(value: number, locale: 'en' | 'uk'): string {
@@ -36,7 +32,7 @@ function terminalLabel(snapshot: SavedSeismicSnapshot, t: (key: 'seismic.status.
   }
 }
 
-export default function SavedSeismicViewer({ objectId, sessionId, summary, onClose }: Props) {
+export default function SavedSeismicViewer({ remote, objectId, sessionId, summary, onClose }: Props) {
   useLazyI18n();
   const { locale } = useLocale();
   const t = useT();
@@ -44,6 +40,7 @@ export default function SavedSeismicViewer({ objectId, sessionId, summary, onClo
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState({ start: 0, count: 0 });
+  const viewer = useRef<HTMLElement>(null);
   const requestOwner = useRef<ApiRequestOwner | null>(null);
 
   const load = (start: number, count: number): void => {
@@ -66,18 +63,22 @@ export default function SavedSeismicViewer({ objectId, sessionId, summary, onClo
   };
 
   useEffect(() => {
+    viewer.current?.scrollIntoView?.({ block: 'center' });
     const owner = createRequestOwner();
     requestOwner.current = owner;
     setSnapshot(null);
-    setRange({ start: 0, count: 0 });
-    load(0, 0);
+    // PB2 has raw GEOSEIS files without the local recorder's overview index.
+    // A full scan over USB can exceed the HTTP deadline even for a short session.
+    const count = remote ? Math.min(4096, summary.samples_written) : 0;
+    setRange({ start: 0, count });
+    load(0, count);
     // Retire this session's reads before another viewer needs the shared transport.
     return () => {
       requestOwner.current = null;
       retireRequestOwner(owner);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [objectId, sessionId]);
+  }, [objectId, sessionId, remote, summary.samples_written]);
 
   const totalFrames = snapshot?.source_frame_count ?? summary.samples_written;
   const windowCount = snapshot?.frame_count ?? range.count;
@@ -115,7 +116,7 @@ export default function SavedSeismicViewer({ objectId, sessionId, summary, onClo
   };
 
   return (
-    <section className="console-card saved-seismic-viewer">
+    <section ref={viewer} className="console-card saved-seismic-viewer">
       <div className="card-heading">
         <div>
           <span className="eyebrow">{t('seismic.saved_heading')}</span>

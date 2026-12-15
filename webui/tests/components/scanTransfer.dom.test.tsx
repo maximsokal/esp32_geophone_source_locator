@@ -9,6 +9,7 @@ it('retries the right transfer, never reuploads a committed scan and waits for t
   const retry = vi.fn(), tags = vi.fn(), next = vi.fn();
   const props = { retry, retryTags:tags, advance:next, retryAvailable:true, busy:false, saved:false };
   const view = renderUi(<ScanTransfer {...props} busy/>, 'en');
+  expect(screen.getByRole('progressbar')).toBeTruthy();
   const press = () => fireEvent.click(screen.getByRole('button'));
   press();
   expect(retry).not.toHaveBeenCalled();
@@ -23,6 +24,8 @@ it('retries the right transfer, never reuploads a committed scan and waits for t
   expect(tags).toHaveBeenCalledOnce();
   view.rerender(<ScanTransfer {...props} saved retryAvailable={false} tagState="ready"/>);
   press();
+  expect(screen.getByRole('button').textContent).toContain('Save and continue');
+  expect(screen.getByRole('status').textContent).toContain('ESP32');
   expect(next).toHaveBeenCalledOnce();
   expect(retry).toHaveBeenCalledOnce();
 });

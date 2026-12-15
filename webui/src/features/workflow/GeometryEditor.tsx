@@ -28,7 +28,7 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   const { locale } = useLocale();
   const revisioned = layout.saved !== undefined;
   const saved = layout.saved && layout.saved_revision && layout.saved_mm?.length === 12 ? layout.saved_mm : null;
-  const restoreManual = !!saved && !layout.saved_tags && !layout.confirmed;
+  const restoreManual = workflow.step === 'SCAN_REVIEW' && !!saved && !layout.saved_tags && !layout.confirmed;
   const [selected, select] = useState(1);
   const [manual, setManual] = useState(restoreManual || !layout.tags);
   const [top, setTop] = useState(false);
@@ -116,6 +116,10 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   return <section className="geo-map">
     {workflow.step === 'SCAN_REVIEW' && !layout.tags && <p role="alert">{t('map.failed')}</p>}
     <h3>{t(manual ? 'map.manual' : 'map.tags')}</h3>
+    {saved && !layout.saved_tags && !locked && !matches && <button type="button" onClick={()=>{
+      remember();
+      setDraft(layout.nodes.map((_,i)=>({...fields(saved[i*3],saved[i*3+1]),pin:true})));
+    }}>{t('common.open')} #{layout.saved_revision}</button>}
     <div className="geo-tools"><strong>MAIN 🔒</strong>{stations.map(p =>
       <button type="button" key={p.id} aria-pressed={selected === p.id} onClick={() => select(p.id)}>{label(p.id)}</button>)}</div>
     <div className="geo-columns">

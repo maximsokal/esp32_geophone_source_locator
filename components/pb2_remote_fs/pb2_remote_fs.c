@@ -327,6 +327,11 @@ static int load_stat(struct stat *st)
     memset(st, 0, sizeof(*st));
     st->st_mode = type == PB2_FS_DIRECTORY ? S_IFDIR | 0755 : S_IFREG | 0644;
     st->st_size = (off_t)size;
+    /* ESP32-S3 newlib falls back to 128 bytes when this hint is zero.
+     * Match one USB filesystem reply for scan and waveform reads. */
+#ifndef _WIN32
+    if (type == PB2_FS_REGULAR) st->st_blksize = PB2_FS_DATA_BYTES;
+#endif
     st->st_nlink = 1;
     if (s_fs->response_size >= sizeof(uint64_t)) st->st_mtime = (time_t)pb2_storage_get_u64(response_data());
     return 0;

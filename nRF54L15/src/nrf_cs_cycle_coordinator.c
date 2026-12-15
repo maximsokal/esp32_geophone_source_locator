@@ -10,6 +10,7 @@ typedef struct {
     const nrf_cs_scheduler_t *scheduler;
     nrf_cs_cycle_report_t *report;
     uint32_t request_id;
+    uint8_t last_progress;
 } coord_t;
 
 static uint8_t normalized_samples(const nrf_cs_policy_t *policy)
@@ -144,6 +145,17 @@ static bool read_status(coord_t *coord, nrf_cs_node_id_t node, nrf_cs_cycle_stat
     return status->cycle_id == coord->scheduler->cycle_id;
 }
 
+static void report_window(coord_t *coord, const nrf_cs_cycle_status_t *status)
+{
+    /* Relay participants can lag each other. Only collection can report 100%. */
+    if (coord->ops->progress && status->state == NRF_CS_CYCLE_STATE_RUNNING &&
+        status->pairs_total == coord->scheduler->execution_count &&
+        status->pairs_done > coord->last_progress && status->pairs_done < status->pairs_total) {
+        coord->last_progress = status->pairs_done;
+        coord->ops->progress(coord->ops->context, status->pairs_done, status->pairs_total);
+    }
+}
+
 static void poll_main(coord_t *coord, nrf_cs_node_id_t main_node)
 {
     nrf_cs_cycle_status_t status;
@@ -155,11 +167,7 @@ static void poll_main(coord_t *coord, nrf_cs_node_id_t main_node)
     if (status.state == NRF_CS_CYCLE_STATE_COMPLETE || status.state == NRF_CS_CYCLE_STATE_FAILED) {
         coord->report->main_complete = true;
     }
-    // COMPLETE only describes this participant. Other initiators may still be running.
-    if (coord->ops->progress != NULL && status.state == NRF_CS_CYCLE_STATE_RUNNING &&
-        status.pairs_done < status.pairs_total) {
-        coord->ops->progress(coord->ops->context, status.pairs_done, status.pairs_total);
-    }
+    report_window(coord, &status);
 }
 
 /*
@@ -186,6 +194,7 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
         nrf_cs_cycle_status_t status;
         if (should_abort(coord)) return false;
         const bool readable = read_status(coord, node, &status);
+        if (readable) report_window(coord, &status);
         if (!readable || (status.state != NRF_CS_CYCLE_STATE_COMPLETE && status.state != NRF_CS_CYCLE_STATE_FAILED)) {
             coord->report->waiting_mask = (uint8_t)(1U << i);
             coord->report->waiting_node = node;

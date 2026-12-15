@@ -403,7 +403,11 @@ for (const locale of ['en', 'uk'] as const) {
       await page.locator('.xr-finish-button').click();
       /* After Finish the operator stays on the result and continues with the button (they are not thrown to the recording page). */
       await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
-      await page.locator('.console-floating-back').click();
+      const transfer = page.locator('.scan-viewport .scan-transfer');
+      await expect(transfer.getByRole('status')).toHaveText(t['scan.transfer.verified']);
+      const advance = transfer.getByRole('button',{name:t['scan.transfer.done']});
+      await expect(advance).toBeEnabled();
+      await advance.click();
       await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
       expect(device.commands).toEqual(['SCAN_START', 'BACK', 'SCAN_START', 'SCAN_COMPLETE']);
       expect(device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(1);
