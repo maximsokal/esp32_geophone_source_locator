@@ -809,12 +809,12 @@ export default function DeviceConsoleApp() {
     })();
   };
 
-  const returnToWorkflowFromScanner = async (): Promise<void> => {
+  const returnToWorkflowFromScanner = async (advance = true, saved = false): Promise<void> => {
     if (scannerSessionId !== null) {
       setScreen('objects');
       return;
     }
-    setScreen('workflow');
+    if (advance) setScreen('workflow');
     const owner = requestOwnerRef.current;
     if (owner === null) return;
     try {
@@ -823,7 +823,7 @@ export default function DeviceConsoleApp() {
       setStatus(latest);
       if (latest.workflow?.step === 'SCANNING' && Number.isSafeInteger(latest.workflow.generation)) {
         /* A scan already saved is accepted, not thrown away: BACK would land on "start a 3D scan?" again (phone run 2026-11-22). Only an empty scanner goes back. */
-        const command = latest.workflow.has_scan === true ? 'SCAN_COMPLETE' : 'BACK';
+        const command = saved || latest.workflow.has_scan === true ? 'SCAN_COMPLETE' : 'BACK';
         const result = await sendWorkflowCommand(command, latest.workflow.generation);
         if (requestOwnerRef.current !== owner) return;
         if (result.ok) setStatus({ ...latest, workflow: result.workflow });
@@ -840,26 +840,7 @@ export default function DeviceConsoleApp() {
 
   /* The device is told the scan is complete as soon as it is saved, but the operator stays on the result: the scan (and the sensors on
      it) is what they want to look at. They continue to the recording page with the button, not by being thrown there. */
-  const completeWorkflowScan = async (): Promise<void> => {
-    const owner = requestOwnerRef.current;
-    if (owner === null) return;
-    try {
-      const latest = await fetchDeviceStatus(false, undefined, { owner, preemptible: false });
-      if (requestOwnerRef.current !== owner) return;
-      setStatus(latest);
-      if (latest.workflow?.step !== 'SCANNING' || !Number.isSafeInteger(latest.workflow.generation)) return;
-      const result = await sendWorkflowCommand('SCAN_COMPLETE', latest.workflow.generation);
-      if (requestOwnerRef.current !== owner) return;
-      if (result.ok) setStatus((current) => current === null ? current : { ...current, workflow: result.workflow });
-      else {
-        if (result.reason === 'unknown_outcome') setWorkspaceError(new ControlOutcomeUnknownError());
-        await refreshStatus();
-      }
-    } catch (reason) {
-      setWorkspaceError(reason);
-      await refreshStatus();
-    }
-  };
+  const completeWorkflowScan = (advance = false) => returnToWorkflowFromScanner(advance, true);
 
   if (screen === 'scanner') {
     const scannerObjectId = selectedId ?? objects?.active_id ?? null;

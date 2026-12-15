@@ -159,8 +159,8 @@ static void poll_main(coord_t *coord, nrf_cs_node_id_t main_node)
 }
 
 /*
- * A relay plan: consecutive executions chain, and the last one ends at MAIN. Then MAIN completes only when the last
- * initiator has let go, i.e. when the whole cycle is over, so its answer can be believed before the last time slot ends.
+ * A relay plan: consecutive executions chain and the last one ends at MAIN.
+ * MAIN completion permits the collection preflight, but another initiator might still be running.
  * Any other plan keeps the rule that nothing is believed before the slots are over.
  */
 static bool main_ends_the_cycle(const nrf_cs_scheduler_t *scheduler, nrf_cs_node_id_t main_node)
@@ -172,7 +172,23 @@ static bool main_ends_the_cycle(const nrf_cs_scheduler_t *scheduler, nrf_cs_node
     return scheduler->executions[scheduler->execution_count - 1U].reflector == main_node;
 }
 
-/* Returns true when MAIN reported the end of the cycle, false at the deadline. */
+/* Only after MAIN reports completion and the link has settled. Reading result
+ * pages from a running node would snapshot an incomplete attempt list. */
+static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
+{
+    for (size_t i = 0U; i < coord->scheduler->node_count; ++i) {
+        const nrf_cs_node_id_t node = coord->scheduler->nodes[i];
+        if (node == main_node || !(coord->report->go_mask & (1U << i))) continue;
+        nrf_cs_cycle_status_t status;
+        if (should_abort(coord) || !read_status(coord, node, &status) ||
+            (status.state != NRF_CS_CYCLE_STATE_COMPLETE && status.state != NRF_CS_CYCLE_STATE_FAILED)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Keep the original slot deadline as the fallback for incomplete or absent status. */
 static int wait_for_cycle(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t go_done_ms, uint32_t run_ms)
 {
     const uint64_t run_end = go_done_ms + run_ms;
@@ -188,8 +204,15 @@ static int wait_for_cycle(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t g
         if (now >= deadline || (coord->report->main_complete && now >= run_end)) return 0;
         if (relay && coord->report->main_complete && main_complete_ms != 0U &&
             now >= main_complete_ms + NRF_CS_COORD_RELAY_SETTLE_MS) {
-            coord->report->relay_early = true;
-            return 0;
+            if (relay_results_ready(coord, main_node)) {
+                coord->report->relay_early = true;
+                return 0;
+            }
+            /* Do not request any result page or release a node yet. */
+            main_complete_ms = 0U;
+            next_poll = now_ms(coord) + poll_period;
+            if (next_poll > run_end) next_poll = run_end;
+            continue;
         }
         if (now >= next_poll) {
             poll_main(coord, main_node);

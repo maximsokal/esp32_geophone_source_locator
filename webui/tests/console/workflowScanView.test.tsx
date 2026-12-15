@@ -210,3 +210,13 @@ describe('ESP32 voxels in the embedded scan view (issue #44)', () => {
     expect(text()).toContain('belong to another scan');
   });
 });
+
+it('allows a new read after the ESP32 interrupted a scan download', async () => {
+  h.loadScan.mockRejectedValueOnce(new Error('Bulk transfer paused')).mockResolvedValueOnce(null);
+  await mount({sessionId:null,finished:false});
+  const retry = renderer!.root.findByType('button');
+  await act(async()=>retry.props.onClick());
+  await flush();
+  expect(h.loadScan).toHaveBeenCalledTimes(2);
+  expect(renderer!.toJSON()).toBeNull();
+});

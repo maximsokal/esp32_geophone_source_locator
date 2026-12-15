@@ -6,6 +6,7 @@ import { lengthInput, metresText } from '../../domain/lengthInput';
 
 export interface Props {
   close: () => void;
+  layoutMm?: number | null;
   pair: RangingPairStatus;
   generation: number;
   startedAtMs: number;
@@ -14,18 +15,20 @@ export interface Props {
   onRefresh: () => Promise<boolean>;
 }
 
-export default function DistanceFields({ close, pair, generation, startedAtMs, updatedAtMs, onSaved, onRefresh }: Props) {
+export default function DistanceFields({ close, layoutMm, pair, generation, startedAtMs, updatedAtMs, onSaved, onRefresh }: Props) {
   const t = useT();
   const id = useId();
   const [base] = useState({ updatedAtMs, distance: pair.distance_mm });
   const { locale } = useLocale();
   const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? (base.distance > 0 ? metresText(base.distance / 1000, locale) : '');
+  // SET_DISTANCE accepts tenths of a metre. SAVE_LAYOUT retains integer XYZ in mm.
+  const initial = layoutMm == null ? base.distance : Math.round(layoutMm/100)*100;
+  const value = draft ?? (initial > 0 ? metresText(initial / 1000, locale) : '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b });
   const save = async (): Promise<void> => {
-    const distance = draft === null ? base.distance : lengthInput(draft, 'distance');
+    const distance = draft === null ? initial : lengthInput(draft, 'distance');
     if (distance == null || !Number.isSafeInteger(distance) || distance <= 0 || distance > 2147483647) {
       setError(t('workflow.distance.invalid'));
       return;
@@ -57,6 +60,8 @@ export default function DistanceFields({ close, pair, generation, startedAtMs, u
     <input id={id} type="text" inputMode="decimal" aria-invalid={error !== null}
       value={value} disabled={pending} onChange={event => { setDraft(event.target.value); setError(null); }}
       onKeyDown={event => { if (event.key === 'Escape') close(); }} />
+    {layoutMm != null && initial !== layoutMm && draft === null &&
+      <p>XYZ {layoutMm} mm {'\u2192'} {value || '?'} m</p>}
     <p>{t('workflow.distance.hint')}</p>
     {error !== null && <p role="alert">{error}</p>}
     <button type="submit" disabled={pending}>{t(pending ? 'workflow.distance.saving' : 'workflow.distance.save')}</button>

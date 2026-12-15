@@ -3198,10 +3198,15 @@ static void test_workflow_scan_promotes_into_recording_session_or_stays_staged(v
         workflow.calibration_ok = true;
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_PLACE_SENSORS, false, false);
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false);
+        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_REQUEST_GPS, false, false);
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_GPS_SKIP, false, false);
-        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false);
-        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_RANGING_DONE, true, true);
-        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_CONFIRM, false, false);
+        assert(workflow.step == WORKFLOW_STEP_SCAN_CHOICE);
+        workflow_core_t without_scan = workflow;
+        apply_scan_workflow_command(&without_scan, WORKFLOW_COMMAND_SCAN_SKIP, false, false);
+        apply_scan_workflow_command(&without_scan, WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false);
+        apply_scan_workflow_command(&without_scan, WORKFLOW_COMMAND_RANGING_DONE, true, true);
+        apply_scan_workflow_command(&without_scan, WORKFLOW_COMMAND_CONFIRM, false, false);
+        assert(without_scan.step == WORKFLOW_STEP_RECORD_READY);
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_SCAN_START, false, false);
         assert(workflow.step == WORKFLOW_STEP_SCANNING);
         assert(workflow.scan_choice == WORKFLOW_SCAN_CHOICE_YES);
@@ -3209,6 +3214,9 @@ static void test_workflow_scan_promotes_into_recording_session_or_stays_staged(v
 
         write_staged_artifacts();
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_SCAN_COMPLETE, true, true);
+        assert(workflow.step == WORKFLOW_STEP_SCAN_REVIEW);
+        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_SAVE_LAYOUT, false, false);
+        apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_CONFIRM_LAYOUT, false, false);
         assert(workflow.step == WORKFLOW_STEP_RECORD_READY);
         assert(workflow.scan_upload_status == WORKFLOW_SCAN_UPLOAD_VERIFIED);
         apply_scan_workflow_command(&workflow, WORKFLOW_COMMAND_START_RECORDING, false, false);

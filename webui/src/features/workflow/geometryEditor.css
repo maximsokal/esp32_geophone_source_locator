@@ -10,3 +10,9 @@
 .geo-tools { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
 .geo-map .geo-tools button { flex:1; min-width:2.5rem; width:auto; padding:.6rem .3rem; }
 .geo-map button[aria-pressed=true] { outline:2px solid #dc7514; outline-offset:1px; }
+
+.geo-coordinates { display:block; font:600 .8rem monospace; padding:.45rem 0; }
+.geo-map tr[data-issue] th { color:#ff8394; }
+.geo-map tr[data-issue="ble"] th { color:#ffbf61; }
+.geo-map th small { display:block; font-weight:400; max-width:10rem; }
+.geo-map .geo-key { font-size:.87rem; }

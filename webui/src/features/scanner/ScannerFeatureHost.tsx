@@ -13,7 +13,7 @@ export interface ScannerFeatureProps {
   status: DeviceStatus | null;
   preparedScan?: ScanLaunch;
   onPreparedScanDiscard?: () => void;
-  onScanSaved?: () => void | Promise<void>;
+  onScanSaved?: (advance?:boolean) => void | Promise<void>;
   /** The terminal state of every Continue scan, whether or not the scanner is still on screen. */
   onContinuationOutcome?: (outcome: ContinuationOutcome) => void;
 }

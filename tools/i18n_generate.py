@@ -324,6 +324,7 @@ LAZY_WEBUI_FILES = {
     "components/LiveTagOverlay.tsx",
     "components/ScanDistanceRefinementCard.tsx",
     "components/ScanPointCloudViewport.tsx",
+    "components/ScanTransfer.tsx",
     "components/ScanRepresentationSelect.tsx",
     "components/StructuralGuideOverlay.tsx",
     "components/XrRuntimePanel.tsx",

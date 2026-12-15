@@ -545,16 +545,25 @@ static esp_err_t web_scan_verify_session(const char *object_id, const char *sess
     if (object_id == NULL || session_id == NULL) return ESP_ERR_INVALID_ARG;
     if (web_scan_session_is_staging(session_id)) return ESP_OK;
 
-    seismic_recorder_session_summary_t sessions[SEISMIC_RECORDER_MAX_SESSIONS];
+    /* The 32 summaries alone consumed 4864 bytes of the 8192-byte HTTPS
+     * stack, before the nested session reader and the request frames. */
+    seismic_recorder_session_summary_t *sessions = heap_caps_malloc(
+        SEISMIC_RECORDER_MAX_SESSIONS * sizeof(*sessions), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (sessions == NULL) return ESP_ERR_NO_MEM;
     size_t session_count = 0U;
-    const esp_err_t err = seismic_recorder_list_sessions(
+    esp_err_t err = seismic_recorder_list_sessions(
         object_id, sessions, SEISMIC_RECORDER_MAX_SESSIONS, &session_count);
-    if (err != ESP_OK) return err;
-
-    for (size_t i = 0U; i < session_count; ++i) {
-        if (strcmp(sessions[i].session_id, session_id) == 0) return ESP_OK;
+    if (err == ESP_OK) {
+        err = ESP_ERR_NOT_FOUND;
+        for (size_t i = 0U; i < session_count; ++i) {
+            if (strcmp(sessions[i].session_id, session_id) == 0) {
+                err = ESP_OK;
+                break;
+            }
+        }
     }
-    return ESP_ERR_NOT_FOUND;
+    free(sessions);
+    return err;
 }
 
 static bool web_scan_registration_session_is_recording(const char *object_id, const char *session_id)
@@ -1016,7 +1025,8 @@ static esp_err_t web_scan_commit_scan_temp(
     const char *temp_path,
     const char *backup_path,
     size_t scan_size,
-    uint32_t scan_crc32
+    uint32_t scan_crc32,
+    const unsigned char digest[SCAN_SHA256_BYTES]
 )
 {
     esp_err_t err = storage_manager_operation_begin();
@@ -1045,6 +1055,13 @@ static esp_err_t web_scan_commit_scan_temp(
     }
     if (err != ESP_OK) {
         web_scan_identity_cache_clear_locked(final_path);
+    } else if (s_scan_identity_cache.valid && strcmp(s_scan_identity_cache.path, final_path) == 0 &&
+               s_scan_identity_cache.crc32 == scan_crc32 && s_scan_identity_cache.size == scan_size) {
+        /* Publish only under the rename lock. A replacement invalidates both caches. */
+        memcpy(s_scan_sha_cache.path, final_path, strlen(final_path) + 1U);
+        s_scan_sha_cache.crc32 = scan_crc32;
+        memcpy(s_scan_sha_cache.sha256, digest, SCAN_SHA256_BYTES);
+        s_scan_sha_cache.valid = true;
     }
     storage_manager_operation_end();
     return err;
@@ -1252,6 +1269,8 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
     size_t received_total = 0U;
     size_t request_bytes_received = 0U;
     uint32_t scan_crc_state = UINT32_C(0xffffffff);
+    scan_sha256_t scan_sha;
+    if (kind == &WEB_SCAN_KIND_SCAN) scan_sha256_init(&scan_sha);
     unsigned timeout_count = 0U;
     bool admission_rejected = false;
     bool generation_rejected = false;
@@ -1315,6 +1334,7 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
             }
             if (err != ESP_OK) break;
             if (kind == &WEB_SCAN_KIND_SCAN) {
+                scan_sha256_update(&scan_sha, buffer, (size_t)received);
                 scan_crc_state = web_scan_crc32_update(scan_crc_state, buffer, (size_t)received);
             }
             received_total += (size_t)received;
@@ -1326,6 +1346,11 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
         if (err == ESP_OK) err = close_err;
     }
 
+    unsigned char digest[SCAN_SHA256_BYTES];
+    if (kind == &WEB_SCAN_KIND_SCAN) {
+        if (err == ESP_OK) scan_sha256_final(&scan_sha, digest);
+        else scan_sha256_abort(&scan_sha);
+    }
     if (err == ESP_OK) {
         if (
             kind == &WEB_SCAN_KIND_OCCUPANCY || kind == &WEB_SCAN_KIND_PREVIEW ||
@@ -1393,7 +1418,8 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
                 temp_path,
                 backup_path,
                 received_total,
-                scan_crc32
+                scan_crc32,
+                digest
             );
         }
     }

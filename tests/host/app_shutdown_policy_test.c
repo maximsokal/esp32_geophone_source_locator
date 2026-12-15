@@ -162,6 +162,10 @@ void power_control_shutdown(void) { g_state.power_cut_calls++; }
 #if CONFIG_PB2_REMOTE_STORAGE
 static esp_err_t assert_power_off(void)
 {
+    assert(g_state.web_mutation_gate_closed && g_state.web_writes_remaining == 0);
+    assert(g_state.remote_storage_stop_calls == 1);
+    assert(g_state.bridge_shutdown_active && g_state.pb2_decision.allow_power_cut);
+    assert(g_state.power_cut_calls == 0);
     g_state.power_cut_calls++;
     return ESP_OK;
 }

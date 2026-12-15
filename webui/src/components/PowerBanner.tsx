@@ -7,6 +7,12 @@ interface Props {
   status: DeviceStatus | null;
 }
 
+export function liveUpsOutput(power: DeviceStatus['power'] | undefined) {
+  if (!power?.valid || power.stale || power.battery_present || power.battery_percent_valid) return undefined;
+  return power.channels?.find(c => c.id === 1 && c.name === 'UPS_5V' && c.valid && !c.stale &&
+    Number.isFinite(c.voltage_v) && c.voltage_v > 0 && Number.isFinite(c.current_a) && Number.isFinite(c.power_w));
+}
+
 /**
  * MAX-179: announce only battery warnings or unavailable power telemetry.
  */
@@ -28,6 +34,7 @@ export function powerBannerText(status: DeviceStatus | null, locale: I18nLocale 
   }
   if (power.state === 'BATTERY_CRITICAL') return translate(locale, 'power.critical_now');
   if (power.state === 'BATTERY_LOW') return translate(locale, 'web.power.low');
+  if (power.state === 'UNKNOWN' && liveUpsOutput(power)) return null;
   if (!power.valid || power.state === 'UNKNOWN' || power.state === undefined) {
     return translate(locale, 'power.status_unavailable');
   }

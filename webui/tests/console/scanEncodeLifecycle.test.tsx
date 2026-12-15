@@ -61,10 +61,10 @@ async function flush(): Promise<void> {
   await act(async () => { for (let index = 0; index < 200; index += 1) await Promise.resolve(); });
 }
 
-async function mount(objectId = 'OBJ', sessionId = 'S'): Promise<ReactTestRenderer> {
+async function mount(objectId = 'OBJ', sessionId: string | null = 'S', onScanSaved?: (advance?:boolean) => void): Promise<ReactTestRenderer> {
   let renderer!: ReactTestRenderer;
   await act(async () => {
-    renderer = create(createElement(LocaleProvider, { initialLocale: 'en' }, createElement(App, { objectId, sessionId, status: null })));
+    renderer = create(createElement(LocaleProvider, { initialLocale: 'en' }, createElement(App, { objectId, sessionId, status: null, onScanSaved })));
   });
   mounted.push(renderer);
   await flush();
@@ -177,6 +177,27 @@ describe('App off-thread scan encoding lifecycle (MAX-392)', () => {
     const rendered = JSON.stringify(renderer.toJSON());
     expect(rendered).toContain('Could not prepare the 3D scan for saving.');
     expect(rendered).toContain('3D storage error · OBJ');
+  });
+
+  it('keeps SCAN_COMPLETE behind the pending preview and continues from the viewer without another upload', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>(resolve=>{release=resolve;});
+    h.savePrev.mockImplementationOnce(async()=>{await hold; return {ok:true,action:'preview'};});
+    const saved = vi.fn();
+    await mount('OBJ',null,saved);
+    await act(async()=>{startFinish(); h.props.onTagRegistrationResult(null,true);});
+    const worker = h.encodeWorkers[0];
+    await act(async()=>worker.send(workerResult(worker)));
+    await flush();
+    expect(h.savePrev).toHaveBeenCalledOnce();
+    expect(saved).not.toHaveBeenCalled();
+    release();
+    await flush();
+    expect(saved).toHaveBeenCalledOnce();
+    expect(h.viewportProps.transfer.props.saved).toBe(true);
+    h.viewportProps.transfer.props.advance();
+    expect(saved).toHaveBeenLastCalledWith(true);
+    expect(h.saveScan).toHaveBeenCalledOnce();
   });
 
   it('uses the worker artifact and identity before starting persistence', async () => {

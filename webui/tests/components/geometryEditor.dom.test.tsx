@@ -92,3 +92,33 @@ it('restores a manual save in SCAN_REVIEW even while the original tags remain av
   await waitFor(()=>expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({layout_revision:18,layout_source:'MANUAL_CAL',command:'CONFIRM_LAYOUT',layout_mm:mm});
 });
+for (const stale of [false,true]) it('saves then confirms only the matching XYZ revision, stale='+stale, async () => {
+  await ensureLazyI18nCatalog();
+  const workflow = readyStatus().workflow!;
+  const nodes = [1,2,3,4].map(id=>({id,cable:6000,baro:0}));
+  const mm = [3000,0,0,0,4000,0,-3000,0,0,0,-4000,0];
+  Object.assign(workflow,{step:'RANGING_RESULT',object_id:'OBJ_0001',generation:7,
+    allowed_actions:['SAVE_LAYOUT','CONFIRM_LAYOUT'],layout:{nodes,tags:false,confirmed:false,saved:false,saved_revision:0}});
+  const requests: Record<string,unknown>[] = [];
+  const pairs = vi.fn();
+  const refresh = vi.fn(async()=>true);
+  vi.stubGlobal('fetch',vi.fn(async (_url:unknown,init?:RequestInit)=>{
+    requests.push(JSON.parse(String(init?.body)));
+    return Response.json({ok:true,workflow:{...workflow,generation:8,layout:{...workflow.layout,
+      saved:true,saved_tags:false,saved_revision:19,saved_mm:stale ? mm.map(x=>x+1) : mm}}});
+  }));
+  renderUi(<GeometryEditor workflow={workflow} progress={{complete:true,started_at_ms:11,updated_at_ms:22} as never}
+    onPairs={pairs} onSaved={vi.fn()} onRefresh={refresh} />, 'en');
+  for (const id of [1,2,3,4]) {
+    fireEvent.click(screen.getByRole('button',{name:'G'+id}));
+    for (const [i,axis] of ['X','Y'].entries())
+      fireEvent.change(screen.getByLabelText(axis+' (m)'),{target:{value:String(mm[3*id-3+i]/1000)}});
+  }
+  expect([1,2,3,4,12,13,14,23,24,34].map(k=>pairs.mock.calls.at(-1)![0][k])).toEqual([3000,4000,3000,4000,5000,6000,5000,5000,8000,5000]);
+  fireEvent.click(screen.getByRole('button',{name:'Save and continue'}));
+  await waitFor(()=>expect(refresh).toHaveBeenCalled());
+  expect(requests).toHaveLength(stale?1:2);
+  expect(requests[0]).toMatchObject({command:'SAVE_LAYOUT',generation:7,layout_mm:mm});
+  if (!stale) expect(requests[1]).toMatchObject({command:'CONFIRM_LAYOUT',generation:8,layout_revision:19,
+    layout_mm:mm,ranging_started_at_ms:11,ranging_updated_at_ms:22});
+});

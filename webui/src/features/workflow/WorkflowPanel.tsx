@@ -107,15 +107,10 @@ function calibrationReasonLabel(reason: string, t: (key: I18nKey, params?: Reado
 
 function rangingReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string): string {
   const normalized = reason.trim();
-  if (normalized === 'timeout') return t('workflow.ranging.reason.timeout');
-  if (normalized === 'geometry_inconsistent') return t('workflow.ranging.reason.geometry_inconsistent');
-  if (normalized === 'insufficient_nodes') return t('workflow.ranging.reason.insufficient_nodes');
-  const pair = normalized.match(/^pair_failed:(.+)$/);
-  if (pair !== null) return t('workflow.ranging.reason.pair_failed', { pair: pair[1] });
-  const cable = normalized.match(/^cable_exceeded:(.+)$/);
-  if (cable !== null) return t('workflow.ranging.reason.cable_exceeded', { pair: cable[1] });
-  const disagree = normalized.match(/^directions_disagree:(.+)$/);
-  if (disagree !== null) return t('workflow.ranging.reason.directions_disagree', { pair: disagree[1] });
+  if (normalized === 'timeout' || normalized === 'geometry_inconsistent' || normalized === 'insufficient_nodes')
+    return t(`workflow.ranging.reason.${normalized}`);
+  const pair = normalized.match(/^(pair_failed|cable_exceeded|directions_disagree):(.+)$/);
+  if (pair) return t(`workflow.ranging.reason.${pair[1]}` as I18nKey, { pair: pair[2] });
   const triangle = normalized.match(/^triangle_inconsistent:(.+)$/);
   if (triangle !== null) return t('workflow.ranging.reason.triangle_inconsistent', { nodes: triangle[1] });
   const node = normalized.match(/^geometry_(?:unsolved|uncertain):(.+)$/);
@@ -167,7 +162,10 @@ function PlacementSection({ value }: { value: Extract<WorkflowBodySection, { kin
   );
 }
 
-function RangingSection({ value, workflowReason, workflow, onSaved, onRefresh }: {
+type LayoutPairs = Record<string, number | null>;
+
+function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved, onRefresh }: {
+  layoutPairs: LayoutPairs;
   value: Extract<WorkflowBodySection, { kind: 'ranging' }>['value'];
   workflowReason: string | null | undefined;
   workflow: DeviceStatus['workflow'];
@@ -206,13 +204,15 @@ function RangingSection({ value, workflowReason, workflow, onSaved, onRefresh }:
           </p>
         );
       })()}
-      {(progress?.pairs ?? lastResult?.pairs ?? []).map((pair, index) => (
-        <div key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
+      {(progress?.pairs ?? lastResult?.pairs ?? []).map((pair, index) => {
+        const layoutMm = layoutPairs[pair.node_a*10+pair.node_b];
+        return <div key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
           {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}:{' '}
           {pair.state === 'cable_exceeded'
             ? `${cmText(pair.distance_mm, locale, 'nearest')} \u2014 ${t('workflow.ranging.cable_exceeded')}`
             : pair.state === 'valid' && pair.distance_mm >= 0
               ? cmText(pair.distance_mm, locale, 'nearest') : t('workflow.ranging.pair_unavailable')}
+          {layoutMm != null && ' XYZ '+layoutMm+' mm'}
           {pair.manual === true && ` (${t('workflow.distance.manual')})`}
         </p>
         {(() => {
@@ -254,12 +254,13 @@ function RangingSection({ value, workflowReason, workflow, onSaved, onRefresh }:
         {workflow?.step === 'RANGING_RESULT' && progress?.complete === true &&
           workflow.allowed_actions.some(action => action.toUpperCase() === 'SET_DISTANCE') &&
           Number.isSafeInteger(progress.started_at_ms) && Number.isSafeInteger(progress.updated_at_ms) && (
-          <ManualDistanceForm key={`${workflow.object_id}-${workflow.generation}-${progress.started_at_ms}-${pair.node_a}-${pair.node_b}`}
+          <ManualDistanceForm
+            layoutMm={layoutMm}
             pair={pair} generation={workflow.generation} startedAtMs={progress.started_at_ms!}
             updatedAtMs={progress.updated_at_ms!} onSaved={onSaved} onRefresh={onRefresh} />
         )}
-        </div>
-      ))}
+        </div>;
+      })}
       {failureReason !== '' && <p role="alert">{t('workflow.ranging.failure_reason')}: {rangingReasonLabel(failureReason, t)}</p>}
       {(geometry?.nodes ?? []).map((node, index) => {
         const uncertainty = rangingUncertaintyMm(node.uncertainty_mm);
@@ -363,7 +364,8 @@ function SensorPreflight({ status }: { status: DeviceStatus | null }) {
   );
 }
 
-function WorkflowSection({ section, status, onRangingSaved, onRefresh }: {
+function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefresh }: {
+  layoutPairs: LayoutPairs;
   section: WorkflowBodySection;
   status: DeviceStatus | null;
   onRangingSaved: (workflow: NonNullable<DeviceStatus['workflow']>) => void;
@@ -416,7 +418,7 @@ function WorkflowSection({ section, status, onRangingSaved, onRefresh }: {
         {status?.workflow?.layout_result !== null && status?.workflow?.layout_result !== undefined && (
           <p role="status">{t(status.workflow.layout_result ? 'workflow.layout.solved' : 'workflow.layout.unsolved')}</p>
         )}
-        <RangingSection value={section.value} workflowReason={status?.workflow?.layout_reason}
+        <RangingSection layoutPairs={layoutPairs} value={section.value} workflowReason={status?.workflow?.layout_reason}
           workflow={status?.workflow} onSaved={onRangingSaved} onRefresh={onRefresh} />
       </>
     );
@@ -513,6 +515,9 @@ export default function WorkflowPanel({
 }: Props) {
   const t = useT();
   const workflow = status?.workflow;
+  const scope = JSON.stringify([workflow?.object_id, workflow?.step, workflow?.generation,
+    workflow?.layout?.saved_revision, status?.ranging?.progress?.started_at_ms]);
+  const [draftPairs, setDraftPairs] = useState<LayoutPairs>({});
   const model = workflowViewModel(status, objectName);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
@@ -682,13 +687,13 @@ export default function WorkflowPanel({
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
         {workflow?.layout && (workflow.layout.confirmed || workflow.allowed_actions.includes('CONFIRM_LAYOUT')) && (
           <Suspense fallback={null}>
-            <GeometryEditor key={workflow.object_id + '/' + (workflow.layout.saved_revision ?? 0) + '/' + workflow.generation + '/' + (status?.ranging?.progress?.started_at_ms ?? '')}
-              workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
+            <GeometryEditor key={scope}
+              onPairs={setDraftPairs} workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
               onSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
           </Suspense>
         )}
         {model.sections.map((section, index) => (
-          <WorkflowSection key={`${section.kind}-${index}`} section={section} status={status}
+          <WorkflowSection layoutPairs={draftPairs} key={section.kind==='ranging' ? scope : section.kind+index} section={section} status={status}
             onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
         ))}
         {workflow?.step === 'CALIB_RESULT' && workflow.allowed_actions.some((a) => a.toUpperCase() === 'PLACE_SENSORS') && (

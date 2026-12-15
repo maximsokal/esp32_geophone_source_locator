@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ManualDistanceForm from '../../src/features/workflow/ManualDistanceForm';
@@ -28,6 +28,32 @@ function panelProps(step: string, actions: string[]): Props {
 
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+
+  it('keeps solved neighbours and fills the reversed pair from the viewport draft', async () => {
+    const props = panelProps('RANGING_RESULT',['SAVE_LAYOUT','CONFIRM_LAYOUT','SET_DISTANCE']);
+    Object.assign(props.status!.workflow!, {object_id:'OBJ_0001',layout:{
+      confirmed:false,tags:false,saved:false,saved_revision:0,
+      nodes:[1,2,3,4].map(id=>({id,cable:7000,baro:0}))}});
+    Object.assign(props.status!,{ranging:{available:true,progress:{complete:true,started_at_ms:40,updated_at_ms:90,
+      pairs:[{node_a:2,node_b:1,distance_mm:0,state:'failed'}],
+      geometry:{nodes:[[2000,0],[0,4000],[-2000,0],[0,-4000]].map(([x_mm,y_mm],i)=>({
+        node_id:i+1,solved:true,x_mm,y_mm}))}}}});
+    renderUi(<WorkflowPanel {...props} />, locale);
+    const x = await screen.findByLabelText('X (m)');
+    fireEvent.change(x,{target:{value:'3'}});
+    expect((screen.getByRole('button',{name:t('map.continue')}) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByText(t('workflow.distance.edit')));
+    const field = await screen.findByLabelText((label)=>label.startsWith(t('workflow.distance.value'))) as HTMLInputElement;
+    expect(field.value).toBe('5');
+    fireEvent.change(x,{target:{value:'3.12'}});
+    expect(field.value).toBe(locale==='uk'?'5,1':'5.1');
+    expect(screen.getByText(/XYZ 5073 mm .* m$/)).toBeDefined();
+    fireEvent.change(x,{target:{value:'0'}});
+    expect(field.value).toBe('4');
+    fireEvent.change(field,{target:{value:'4.2'}});
+    fireEvent.change(x,{target:{value:'3'}});
+    expect(field.value).toBe('4.2');
+  });
 
   it('retains historical millimetres and the original revision until an explicit edit', async () => {
     const user = userEvent.setup();

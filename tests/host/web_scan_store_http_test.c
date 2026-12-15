@@ -41,6 +41,7 @@ static unsigned s_storage_end_calls;
 static unsigned s_priority_changes;
 static size_t s_chunked_response_bytes;
 static unsigned s_session_list_calls;
+static bool s_fail_session_memory;
 static unsigned s_recv_calls;
 static unsigned s_enter_after_recv_call;
 static unsigned s_send_chunk_calls;
@@ -332,7 +333,10 @@ esp_err_t seismic_recorder_get_snapshot(seismic_recorder_snapshot_t *snapshot)
 
 void *heap_caps_malloc(size_t size, unsigned capabilities)
 {
-    (void)capabilities;
+    if (s_fail_session_memory && size == SEISMIC_RECORDER_MAX_SESSIONS * sizeof(seismic_recorder_session_summary_t)) {
+        assert((capabilities & MALLOC_CAP_SPIRAM) != 0);
+        return NULL;
+    }
     return malloc(size);
 }
 
@@ -2010,6 +2014,10 @@ static void test_derivative_is_bound_to_the_scan_by_sha256_not_only_by_crc32(voi
 
     /* 1. Scan A on the card; a derivative bound to A's SHA-256 is accepted, one bound to B's is refused. */
     assert(save_kind("scan=save&object_id=OBJ_0001&session_id=S000001", scan_a, size_a));
+    unsigned char expected_sha[SCAN_SHA256_BYTES];
+    assert(scan_sha256_from_hex(sha_a, expected_sha));
+    assert(s_scan_sha_cache.valid && strcmp(s_scan_sha_cache.path, scan_path) == 0);
+    assert(memcmp(expected_sha, s_scan_sha_cache.sha256, sizeof(expected_sha)) == 0);
     assert(!save_occupancy_bound(occupancy, occupancy_size, id, sha_b, response, sizeof(response), &request));
     assert(request.response_status != NULL && strcmp(request.response_status, "409 Conflict") == 0);
     assert(strstr(response, "\"error\":\"scan_generation_mismatch\"") != NULL);
@@ -2999,6 +3007,14 @@ int main(void)
     assert(storage_bulk_admission_initialize() == ESP_OK);
     test_kind_size_validation_boundaries();
     test_scan_and_occupancy_size_limits();
+    const unsigned checks_before_oom = s_session_list_calls;
+    s_fail_session_memory = true;
+    assert(web_scan_verify_session("OBJ_0001", "staging") == ESP_OK);
+    assert(web_scan_verify_session("OBJ_0001", "S000001") == ESP_ERR_NO_MEM);
+    assert(s_session_list_calls == checks_before_oom);
+    s_fail_session_memory = false;
+    assert(web_scan_verify_session("OBJ_0001", "S000001") == ESP_OK);
+    assert(web_scan_verify_session("OBJ_0001", "S000002") == ESP_ERR_NOT_FOUND);
     test_scan_save_and_chunked_load_round_trip();
     test_scan_rejects_unknown_session_before_file_access();
     test_occupancy_kind_is_stored_beside_the_scan();

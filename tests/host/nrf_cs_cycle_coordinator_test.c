@@ -55,6 +55,7 @@ static bus_log_t g_log[MAX_LOG];
 static size_t g_log_count;
 static bool g_main_unreadable;
 static bool g_main_early_complete;
+static bool g_main_complete_after_12;
 static unsigned g_noise_injected;
 static unsigned g_abort_after_polls;
 static unsigned g_abort_after_plan_writes;
@@ -235,7 +236,8 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
         nrf_cs_cycle_status_t status;
         nrf_cs_cycle_runtime_status(&sim->rt, 0U, &status);
         if (sim->stale_cycle_id) status.cycle_id += 1U;
-        if (node == g_main && g_main_early_complete) {
+        if (node == g_main && (g_main_early_complete ||
+            (g_main_complete_after_12 && (g_nodes[3].rt.closed_mask & (1U << 11)) != 0U))) {
             status.state = NRF_CS_CYCLE_STATE_COMPLETE;
             status.pairs_done = status.pairs_total;
         }
@@ -305,6 +307,7 @@ static void setup(size_t node_count, nrf_cs_node_id_t *ids)
     g_result_latency_ms = 0U;
     g_main_unreadable = false;
     g_main_early_complete = false;
+    g_main_complete_after_12 = false;
     g_abort_after_polls = 0U;
     g_abort_after_plan_writes = 0U;
     g_always_fail_mask = 0U;
@@ -441,6 +444,27 @@ static void test_happy_path_matches_live_scheduler(void)
 }
 
 /* Relay: the same cycle, in the order where each reflector is the next initiator, ends when MAIN says so. */
+static void test_relay_main_early_does_not_truncate_remote_pairs(void)
+{
+    nrf_cs_scheduler_t scheduler, live;
+    nrf_cs_cycle_collected_t out;
+    nrf_cs_cycle_report_t report;
+    nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+    nrf_cs_policy_t policy = k_policy;
+    policy.relay_order = true;
+    setup(5U, ids);
+    g_main_complete_after_12 = true;
+    g_relay_releases = true;
+    g_ble_latency_ms = 300U;
+    start_scheduler(&scheduler, ids, 5U, &policy);
+    start_scheduler(&live, ids, 5U, &policy);
+    assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 100U, &out, &report) == NRF_CS_COORD_OK);
+    assert(report.collected_mask == 0x1FU);
+    assert(nrf_cs_cycle_replay(&scheduler, out.nodes, out.node_count) == 0);
+    run_live(&live);
+    assert_same_pairs(&scheduler, &live);
+}
+
 static void test_relay_cycle_ends_when_main_says_so_and_matches_the_live_scheduler(void)
 {
     nrf_cs_scheduler_t scheduler, live;
@@ -1044,6 +1068,7 @@ int main(void)
         g_bus_hz = rates[i];
         test_happy_path_matches_live_scheduler();
         test_relay_cycle_ends_when_main_says_so_and_matches_the_live_scheduler();
+        test_relay_main_early_does_not_truncate_remote_pairs();
         test_relay_plan_without_releases_waits_for_the_slots();
         test_early_answer_is_not_believed_from_a_node_that_does_not_end_the_cycle();
         test_bus_is_silent_while_nodes_range();

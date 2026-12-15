@@ -136,6 +136,8 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "dashboard.store_unavailable": "сховище об’єктів недоступне",
   "dashboard.stored_sd": "збережено на SD-карті",
   "dashboard.title": "Пульт пошукового геолокатора",
+  "dashboard.ups_no_soc": "Заряд акумулятора не вимірюється",
+  "dashboard.ups_output": "Вихід ДБЖ",
   "dashboard.waiting_status": "очікування стану",
   "device.connecting": "З’ЄДНАННЯ…",
   "evidence.anchor_invalid": "недійсне: {reason}",

@@ -126,6 +126,7 @@ async function loadCompanions(
 export default function WorkflowScanView({ objectId, sessionId, finished }: Props) {
   const t = useT();
   useLazyI18n();
+  const [attempt,retry] = useState(0);
   const [state, setState] = useState<State>({ phase: 'loading' });
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const effectiveSession = sessionId !== null && sessionId !== '' ? sessionId : STAGING_SESSION_ID;
@@ -160,7 +161,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
       }
     })();
     return () => { cancelled = true; decoder.dispose(); };
-  }, [objectId, effectiveSession, finished]);
+  }, [objectId, effectiveSession, finished, attempt]);
 
   const data = state.phase === 'ready' ? state.data : null;
   /* The same representation choice as the scanner result: the voxels are read back from the ESP32 for THIS scan only. */
@@ -173,7 +174,10 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
 
   if (state.phase === 'none') return null;
   if (state.phase === 'loading') return <p role="status">{t('workflow.scan3d.loading')}</p>;
-  if (state.phase === 'failed') return <p role="alert">{t('workflow.scan3d.unavailable')}</p>;
+  if (state.phase === 'failed') return <div>
+    <p role="alert">{t('workflow.scan3d.unavailable')}</p>
+    <button type="button" onClick={()=>retry(n=>n+1)}>{t('scan.retry.load')}</button>
+  </div>;
   const loaded = state.data;
   const sourceNote = !finished ? t('workflow.scan3d.source_pending')
     : loaded.sourceUnplaced ? t('workflow.scan3d.source_unplaced')

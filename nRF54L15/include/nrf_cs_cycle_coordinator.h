@@ -33,8 +33,8 @@ extern "C" {
 /* Time between MAIN status reads once the cycle should be over. */
 #define NRF_CS_COORD_POLL_FAST_MS 500U
 /*
- * Relay plan (the last execution ends at MAIN, see nrf_cs_policy_t.relay_order): the cycle is over as soon as MAIN says
- * so, long before the last time slot. MAIN is polled this often meanwhile, and the other nodes get this long after MAIN's
+ * Relay plan (the last execution ends at MAIN, see nrf_cs_policy_t.relay_order): MAIN completion starts a status check
+ * before collecting early. MAIN is polled this often meanwhile, and the other nodes get this long after MAIN's
  * answer to record the end of their last attempt (the initiator of the last execution lets go a moment before it does).
  */
 #define NRF_CS_COORD_RELAY_POLL_MS 2000U
@@ -105,7 +105,7 @@ typedef struct {
     /* MAIN's last readable cycle status. */
     bool main_status_seen;
     bool main_complete;
-    bool relay_early;       /* the wait ended on MAIN's answer before the last time slot would have */
+    bool relay_early;       /* all responding participants finished before the last slot ended */
     uint8_t main_state;
     uint8_t main_failure;
     uint32_t polls;

@@ -5,7 +5,10 @@ import { makeLabelTexture, toThree } from '../../components/SceneViewport';
 import { useOrbitControlsOwner, useOwnedOrbitControls, type OrbitControlsRef } from '../../components/useOrbitControls';
 import { cableRadius, type rebuildDraft } from '../../domain/geometryDraft';
 
+import { stationText, type classifyLinks } from '../../domain/layoutFeedback';
+
 type Props = ReturnType<typeof rebuildDraft> & {
+  links: ReturnType<typeof classifyLinks>;
   pinned: ReadonlySet<number>;
   selected: number;
   locked: boolean;
@@ -24,11 +27,38 @@ function Label({name}:{name:string}) {
   </sprite>;
 }
 
-function Cable({end}:{end:THREE.Vector3}) {
+function Coordinates({text, selected}:{text:string;selected:boolean}) {
+  const texture = useMemo(()=> {
+    const canvas = document.createElement('canvas');
+    canvas.width=384; canvas.height=144;
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    return map;
+  },[]);
+  const invalidate = useThree(s=>s.invalidate);
+  useLayoutEffect(()=>{
+    const ctx = (texture.image as HTMLCanvasElement).getContext('2d');
+    if (!ctx) return;
+    const [id,x,y,z] = text.split('  ');
+    ctx.fillStyle='#102237'; ctx.fillRect(0,0,384,144);
+    ctx.fillStyle=selected?'#ffb55e':'#7cf4db';
+    ctx.font='bold 42px monospace'; ctx.fillText(id,12,44);
+    ctx.fillStyle='#fff';
+    ctx.font='36px monospace'; ctx.fillText(x,110,44); ctx.fillText(y,12,90); ctx.fillText(z,12,132);
+    texture.needsUpdate=true;
+    invalidate();
+  },[text,selected,texture,invalidate]);
+  useEffect(()=>()=>texture.dispose(),[texture]);
+  return <sprite position={[0,.16,0]} center={[.5,-.08]} scale={[.31,.116,1]} renderOrder={selected?6:4}>
+    <spriteMaterial map={texture} sizeAttenuation={false} transparent depthTest={false} depthWrite={false}/>
+  </sprite>;
+}
+
+function Cable({end,color='#8297aa'}:{end:THREE.Vector3;color?:string}) {
   const length = end.length();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),end.clone().normalize());
   return <mesh position={end.clone().multiplyScalar(.5)} quaternion={q}>
-    <cylinderGeometry args={[.012,.012,length,6]}/><meshBasicMaterial color="#8297aa"/>
+    <cylinderGeometry args={[.012,.012,length,6]}/><meshBasicMaterial color={color}/>
   </mesh>;
 }
 
@@ -141,6 +171,18 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
         <sphereGeometry args={[.145,12,8]}/><meshBasicMaterial wireframe color="#f39339"/>
       </mesh>)}
     </group>}
+    {props.links.map(({a,b,problem})=>{
+      if (!problem || problem==='missing') return null;
+      const left = a===0 ? {x:0,y:0,z:0} : stations[a-1];
+      const right = stations[b-1];
+      const from = world(left.x!,left.y!,left.z!);
+      const diff = world(right.x!,right.y!,right.z!).sub(from);
+      const color = problem==='ble' ? '#ffb641' : '#ff415a';
+      return <group key={a*10+b} position={from}>
+        {problem==='duplicate' ? <mesh><sphereGeometry args={[.24,12,8]}/><meshBasicMaterial color={color} wireframe/></mesh>
+          : <Cable end={diff} color={color}/>}
+      </group>;
+    })}
     {stations.map(p=>{
       if (p.x===null || p.y===null) {
         if (p.id===selected) return null;
@@ -153,14 +195,14 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
       }
       const at = world(p.x,p.y,p.z??0);
       return <group key={p.id}>
-        <Cable end={at}/>
+        {!props.links.some(l=>l.a===0 && l.b===p.id && l.problem) && <Cable end={at}/>}
         {p.z!==null && p.z!==0 && <mesh position={[at.x,at.y/2,at.z]}>
           <cylinderGeometry args={[.009,.009,Math.abs(at.y),5]}/><meshBasicMaterial color="#ffbd48"/>
         </mesh>}
         <mesh position={at}>
           {pinned.has(p.id)?<boxGeometry args={[.24,.24,.24]}/>:<sphereGeometry args={[.145,18,12]}/>}
           <meshStandardMaterial color={p.id===selected?'#ff9237':'#1ab6a2'} wireframe={p.z===null}/>
-          <Label name={'G'+p.id}/>
+          <Coordinates text={stationText(p)} selected={p.id===selected}/>
         </mesh>
       </group>;
     })}

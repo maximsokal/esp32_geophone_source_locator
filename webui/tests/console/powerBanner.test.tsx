@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import DeviceDashboard from '../../src/features/dashboard/DeviceDashboard';
 import PowerBanner, { powerBannerText } from '../../src/components/PowerBanner';
 import type { DeviceStatus } from '../../src/domain/device';
 import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
@@ -16,6 +17,25 @@ function withPower(power: Record<string, unknown> | undefined): DeviceStatus {
 }
 
 describe('PowerBanner', () => {
+  it('distinguishes live UPS output from missing telemetry without masking warnings', () => {
+    const rail = { id: 1, name: 'UPS_5V', valid: true, voltage_v: 4.784, current_a: 0.521, power_w: 2.49 };
+    const power = { valid: true, state: 'UNKNOWN', battery_present: false, battery_percent_valid: false,
+      low_battery: 'normal', channels: [rail] };
+    expect(powerBannerText(withPower(power))).toBeNull();
+    const status = { ...withPower(power), system: { state: 'READY' }, pods: [] } as unknown as DeviceStatus;
+    const noop = () => {};
+    const html = renderToStaticMarkup(createElement(LocaleProvider, { initialLocale: 'en' },
+      createElement(DeviceDashboard, { status, objects: null, error: null, onOpenObjects: noop,
+        onOpenSensors: noop, onOpenActiveObject: noop, onRefresh: noop })));
+    for (const value of ['UPS output', '4.784 V', '0.521 A', '2.49 W', 'Battery charge is not measured']) {
+      expect(html).toContain(value);
+    }
+    for (const patch of [{ valid: false }, { stale: true }, { channels: [{ ...rail, stale: true }] },
+      { channels: [{ ...rail, valid: false }] }, { channels: [{ ...rail, name: 'BATTERY' }] }]) {
+      expect(powerBannerText(withPower({ ...power, ...patch }))).toBe(translate('en', 'power.status_unavailable'));
+    }
+    expect(powerBannerText(withPower({ ...power, low_battery: 'shutdown' }))).toBe(translate('en', 'power.critical_shutdown'));
+  });
   it.each(['en', 'uk'] as const)('renders the low-battery countdown in %s', (locale: I18nLocale) => {
     const status = withPower({ state: 'BATTERY_CRITICAL', low_battery: 'grace', shutdown_in_s: 7 });
     const expected = translate(locale, 'power.critical_grace', { seconds: formatNumber(locale, 7) });

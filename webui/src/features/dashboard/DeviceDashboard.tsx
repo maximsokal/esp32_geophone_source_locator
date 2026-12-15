@@ -2,6 +2,7 @@ import type { DeviceStatus, ObjectStoreState } from '../../domain/device';
 import { activeObject, connectedRelockPods, formatCoordinate } from '../../domain/device';
 import { useT, useLocale } from '../../i18n';
 import { formatDistance, formatNumber } from '../../i18n/format';
+import { liveUpsOutput } from '../../components/PowerBanner';
 import HardwareInventoryPanel from './HardwareInventoryPanel';
 
 interface Props {
@@ -30,6 +31,7 @@ export default function DeviceDashboard({
     ? connectedRelockPods(status)?.length : undefined;
   const systemState = status?.system.state ?? t('device.connecting');
   const acquisition = status?.acquisition;
+  const ups = liveUpsOutput(status?.power);
   const batteryPercent = status?.power?.battery_percent_valid &&
     typeof status.power.battery_percent_estimate === 'number' &&
     Number.isFinite(status.power.battery_percent_estimate)
@@ -81,7 +83,12 @@ export default function DeviceDashboard({
           : acquisition?.sample_rate_hz ? `${formatNumber(locale, acquisition.sample_rate_hz)} Hz · ${acquisition.source}` : t('dashboard.no_verified_source')}</small>
       </article>
       <article className="console-card metric-card">
-        <span>{t('dashboard.battery_percent')}</span><strong>{batteryPercent}</strong>
+        {ups ? <>
+          <span>{t('dashboard.ups_output')}</span>
+          <strong>{formatNumber(locale, ups.voltage_v, { maximumFractionDigits: 3 })} V</strong>
+          <small>{formatNumber(locale, ups.current_a, { maximumFractionDigits: 3 })} A · {formatNumber(locale, ups.power_w, { maximumFractionDigits: 2 })} W</small>
+          <small>{t('dashboard.ups_no_soc')}</small>
+        </> : <><span>{t('dashboard.battery_percent')}</span><strong>{batteryPercent}</strong></>}
       </article>
       <article className="console-card metric-card">
         <span>{t('dashboard.objects_metric')}</span><strong>{objects?.available ? formatNumber(locale, objects.objects.length) : '—'}</strong>

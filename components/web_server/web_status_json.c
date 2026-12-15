@@ -170,7 +170,11 @@ static bool web_status_json_add_system(
 static const char *web_status_power_channel_name(size_t index)
 {
     static const char *const names[DEVICE_STATUS_POWER_CHANNEL_COUNT] = {
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+        "UPS_5V", /* U21 CH1 measures the output of U308 on the split board. */
+#else
         "BATTERY",
+#endif
         "ESP32_5V",
         "AD7606_5V",
     };
@@ -268,9 +272,16 @@ static bool web_status_json_add_power(cJSON *root, const device_power_status_t *
         }
         ina3221_monitor_rail_t rail = {0};
         const bool rail_valid = ina3221_monitor_get_rail(i, &rail) == ESP_OK;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+        /* rail.stale includes any nonzero age. The monitor expires valid
+         * at its freshness deadline, including during a stalled worker. */
+        const bool stale = !rail_valid || !rail.valid;
+#else
+        const bool stale = !rail_valid || rail.stale;
+#endif
         if (
             cJSON_AddNumberToObject(channel_object, "age_ms", rail_valid ? rail.age_ms : 0U) == NULL ||
-            cJSON_AddBoolToObject(channel_object, "stale", !rail_valid || rail.stale) == NULL
+            cJSON_AddBoolToObject(channel_object, "stale", stale) == NULL
         ) {
             return false;
         }

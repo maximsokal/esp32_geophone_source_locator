@@ -150,6 +150,18 @@ switch ($Mode) {
     $start = [datetime]::new(2026, 10, 25, 19, 35, 0)
     $first = Open-UniqueMonitorLog -LogDirectory $logDir -Port "COM3" -StartedAt $start
     $first.Writer.WriteLine("first " + $cyr)
+    $first.Writer.Flush()
+    $other = $null
+    try {
+        $other = [IO.File]::Open($first.Path, 'Open', 'Write', 'ReadWrite')
+    } catch [IO.IOException] {
+        # Expected sharing violation.
+    } finally {
+        if ($other) { $other.Dispose() }
+    }
+    Assert-Check ($null -eq $other) "another writer cannot overwrite an active capture"
+    $reader = [IO.File]::Open($first.Path, 'Open', 'Read', 'ReadWrite')
+    try { Assert-Check ($reader.Length -gt 0) "live capture stays readable" } finally { $reader.Dispose() }
     $first.Writer.Dispose()
     $second = Open-UniqueMonitorLog -LogDirectory $logDir -Port "COM3" -StartedAt $start
     $second.Writer.Dispose()

@@ -34,6 +34,7 @@ import {
   type RegistrationExpectation,
 } from './xr/registrationApplicability';
 import { bindRegistrationToScan, decideContinuationRegistration, type RegistrationAgreement } from './xr/registrationCompose';
+import { ScanTransfer } from './components/ScanTransfer';
 import { ScanPersistenceController, SCAN_STORAGE_BLOCKED_MESSAGE, scanPersistenceSessionId, type PreparedDerivatives, type ScanPersistenceState } from './xr/scanPersistence';
 import { esp32SolverState, esp32VoxelPreviewState } from './xr/esp32VoxelStatus';
 import { useSavedEsp32Voxels } from './xr/esp32SavedVoxels';
@@ -161,7 +162,7 @@ interface AppProps {
   status: DeviceStatus | null;
   preparedScan?: ScanLaunch;
   onPreparedScanDiscard?: () => void;
-  onScanSaved?: () => void | Promise<void>;
+  onScanSaved?: (advance?:boolean) => void | Promise<void>;
   /** Every Continue ends in exactly one observable terminal state; the host shows it wherever the operator is (TASK 05). */
   onContinuationOutcome?: (outcome: ContinuationOutcome) => void;
 }
@@ -363,6 +364,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   /* The saved tag layout of the scan on screen, as state: it draws the sensors when there are no live anchors (a scan restored from the ESP32). */
   const [savedTagView, setSavedTagView] = useState<TagPositionsArtifact | null>(null);
   const [savedTagLoad, setSavedTagLoad] = useState<{ key: string; status: 'ready' | 'error' } | null>(null);
+  const notifiedScan = useRef<string | null>(null);
   const [savedTagWrite, setSavedTagWrite] = useState<{ key: string; status: 'ready' | 'loading' | 'error' } | null>(null);
   /* The mesh the viewer draws (the lighter copy from the reconstruction worker): the scanner draws the same one over the camera. */
   const savedScanMeshRef = useRef<{ snapshot: ScanPointCloudSnapshot; trianglePositions: Float32Array } | null>(null);
@@ -1604,7 +1606,6 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           operatorEdges: snapshot.operatorEdges.length,
         });
         void clientDiagnostics.flush();
-        if (sessionId === null && workflowScanSettled(state)) void onScanSaved?.();
         /* each of the voxel records names the state of BOTH derivatives */
         const voxels = { occupancy: state.occupancy, preview: state.preview };
         if (state.occupancy === 'ready') {
@@ -1807,7 +1808,6 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         setScanStorageError(null);
         scanIntent.current = 'fresh';
         continuationBase.current = null;
-        if (sessionId === null && workflowScanSettled(state)) void onScanSaved?.();
       } else if (state.scan === 'blocked_recording') {
         setScanStorageError(state.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE);
       } else if (state.scan === 'error') {
@@ -2094,6 +2094,20 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     improving: stableBands.improving + tentativeBands.improving,
     stable: stableBands.stable + tentativeBands.stable,
   };
+  const transferId = objectId + '/' + scanSessionId + '/' + scanDurability.durableId;
+  const tagState = tagAnchorsOwned
+    ? (savedTagWrite?.key === transferId ? savedTagWrite.status : 'loading') : undefined;
+  const transferSaved = scanStoragePhase === 'saved' && scanPersistence !== null &&
+    scanPersistence.scanId === scanDurability.durableId && workflowScanSettled(scanPersistence) &&
+    scanPersistence.preview !== 'pending' && scanPersistence.preview !== 'saving';
+  // SCAN_COMPLETE is a critical request and would cancel an active tag or preview upload.
+  useEffect(()=>{
+    if (!transferSaved || sessionId !== null || !onScanSaved || tagState === 'loading' || tagState === 'error') return;
+    const event = transferId + '/' + storageGeneration.current;
+    if (notifiedScan.current === event) return;
+    notifiedScan.current = event;
+    void onScanSaved();
+  },[transferSaved,sessionId,onScanSaved,transferId,tagState]);
   const storageGood = savedScanAvailable(scanDurability);
   const storageBusy = storageActionsDisabled || scanStoragePhase === 'loading' || scanStoragePhase === 'preparing' || scanStoragePhase === 'saving' || scanStoragePhase === 'deleting';
   const localizationDataReady = localizationReady(scanDurability) &&
@@ -2330,6 +2344,21 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
                 scanIdentityKey={viewportScanIdentityKey}
                 objectId={objectId}
                 sessionId={sessionId}
+                transfer={objectId && scanStoragePhase !== 'loaded' && <ScanTransfer
+                  saved={transferSaved} tagState={tagState}
+                  busy={storageBusy || scanPersistence?.scan==='verifying' || scanPersistence?.scan==='saving' ||
+                    scanPersistence?.occupancy==='saving' || scanPersistence?.preview==='saving' ||
+                    (scanPersistence?.scan==='saved' && scanPersistence.preview==='pending' && !persistenceController.retryAvailable)}
+                  retryAvailable={persistenceController.retryAvailable}
+                  retry={retryPersistence}
+                  retryTags={()=>{
+                    if (tagRetryTimer.current !== null) clearTimeout(tagRetryTimer.current);
+                    tagRetryTimer.current = null;
+                    tagRetryAttempts.current = 0;
+                    setTagRetryTick(value=>value+1);
+                  }}
+                  advance={onScanSaved ? ()=>void onScanSaved(true) : undefined}
+                />}
                 persistenceBusy={scanStoragePhase === 'preparing' || scanStoragePhase === 'saving'}
                 postScanGeneration={storageGeneration.current}
                 computeProfile={computeProfile}

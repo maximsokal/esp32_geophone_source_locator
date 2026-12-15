@@ -1,5 +1,6 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { DeviceWorkflowStatus, RangingProgressStatus } from '../../domain/device';
+import { classifyLinks, stationText } from '../../domain/layoutFeedback';
 import { rebuildDraft, deriveLayout, type Station } from '../../domain/geometryDraft';
 import { sendWorkflowCommand } from '../../api/deviceApi';
 import { useLocale, useT } from '../../i18n';
@@ -9,6 +10,7 @@ import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundar
 const GeometryViewport = lazy(() => import('./GeometryViewport'));
 
 interface Props {
+  onPairs?: (pairs: Record<string, number | null>) => void;
   workflow: DeviceWorkflowStatus;
   progress?: RangingProgressStatus;
   onSaved: (workflow: DeviceWorkflowStatus) => void;
@@ -20,7 +22,7 @@ const coord = (text: string) => /^-?\d{1,3}([.,]\d{1,3})?$/.test(text) ? Math.ro
 type Fields = { x: string; y: string };
 const fields = (x?: number | null, y?: number | null) => ({ x: x == null ? '' : String(x / 1000), y: y == null ? '' : String(y / 1000) });
 
-export default function GeometryEditor({ workflow, progress, onSaved, onRefresh }: Props) {
+export default function GeometryEditor({ workflow, progress, onPairs, onSaved, onRefresh }: Props) {
   const layout = workflow.layout!;
   const t = useT();
   const { locale } = useLocale();
@@ -52,6 +54,13 @@ export default function GeometryEditor({ workflow, progress, onSaved, onRefresh 
   const active = stations[selected-1];
   const activeFields = pinned.has(selected) ? draft[selected-1] : fields(active.x,active.y);
   const model = deriveLayout(stations);
+  const links = classifyLinks(stations,progress?.complete ? progress.pairs ?? [] : [],model);
+  const pairSignature = JSON.stringify(Object.fromEntries(model.pairs.flatMap(({a,b,mm}) => [[10*a+b,mm],[10*b+a,mm]])));
+  useEffect(() => {
+    if (manual && pinned.size && !layout.confirmed) onPairs?.(JSON.parse(pairSignature));
+    else onPairs?.({});
+    return () => onPairs?.({});
+  }, [manual, pinned.size, layout.confirmed, pairSignature, onPairs]);
   const xyz = stations.flatMap(p=>[p.x!,p.y!,p.z!]);
   const matches = !!saved && layout.saved_tags === !manual && saved.every((v,i)=>v===xyz[i]);
   const metre = (mm: number | null) => mm === null ? '?' : (mm / 1000).toLocaleString(locale, { maximumFractionDigits: 3 }) + ' m';
@@ -60,19 +69,38 @@ export default function GeometryEditor({ workflow, progress, onSaved, onRefresh 
     if (locked) return;
     const station = stations[id-1];
     setDraft(prev => prev.map((p,i)=>i+1===id ?
-      {...(p.pin ? p : fields(station.x,station.y)),...change,pin:true} : p));
+      {...(p.pin ? p : fields(station.x,station.y)),...change,pin:true} :
+      // A first adjustment must not erase the other solved BLE coordinates.
+      !pinned.size && p.x !== '' && p.y !== '' ? {...p,pin:true} : p));
   }
-  async function save(confirm:boolean) {
+  async function save(confirm:boolean, advance=false) {
     if (busy || layout.confirmed || model.issue || !workflow.object_id || conflict || (revisioned && confirm !== matches)) return;
     setBusy(true);
     setError('');
     try {
-      const result = await sendWorkflowCommand(confirm ? 'CONFIRM_LAYOUT' : 'SAVE_LAYOUT', workflow.generation, {}, undefined, {
+      const payload = {
         layout_source: manual ? 'MANUAL_CAL' : 'APRILTAG_LAYOUT',
         layout_object: workflow.object_id, layout_mm: xyz,
         ...(revisioned ? { layout_revision: layout.saved_revision ?? 0 } : {}),
         ranging_started_at_ms: progress?.started_at_ms ?? 0, ranging_updated_at_ms: progress?.updated_at_ms ?? 0,
-      });
+      } as const;
+      let result = await sendWorkflowCommand(confirm ? 'CONFIRM_LAYOUT' : 'SAVE_LAYOUT', workflow.generation, {}, undefined, payload);
+      if (advance && result.ok && !confirm) {
+        const next = result.workflow;
+        const stored = next.layout;
+        if (next.object_id !== workflow.object_id || next.step !== workflow.step ||
+            !next.allowed_actions.includes('CONFIRM_LAYOUT') || next.generation === workflow.generation ||
+            !stored?.saved || stored.confirmed || stored.saved_tags !== !manual ||
+            !stored.saved_revision || stored.saved_revision === layout.saved_revision ||
+            stored.saved_mm?.length !== 12 || !stored.saved_mm.every((v,i)=>v===xyz[i])) {
+          setConflict(true);
+          setError(t('workflow.state_changed'));
+          await onRefresh();
+          return;
+        }
+        result = await sendWorkflowCommand('CONFIRM_LAYOUT', next.generation, {}, undefined,
+          {...payload, layout_revision:stored.saved_revision});
+      }
       if (result.ok) onSaved(result.workflow);
       else {
         const uncertain = result.reason === 'unknown_outcome' || result.reason === 'stale';
@@ -96,7 +124,7 @@ export default function GeometryEditor({ workflow, progress, onSaved, onRefresh 
           {typeof WebGL2RenderingContext === 'undefined' ? fallback :
             <ViewportFailureBoundary renderFailure={()=>fallback} diagnosticEvent="LAYOUT_VIEW_FAILED">
               <Suspense fallback={<p>{t('console.loading_xr')}</p>}>
-                <GeometryViewport {...solution} stations={stations} pinned={pinned} selected={selected} locked={locked}
+                <GeometryViewport links={links} {...solution} stations={stations} pinned={pinned} selected={selected} locked={locked}
                   top={top} grid={grid} select={select} remember={remember} move={(id,x,y)=>update(id,fields(x,y))}/>
               </Suspense>
             </ViewportFailureBoundary>}
@@ -106,6 +134,7 @@ export default function GeometryEditor({ workflow, progress, onSaved, onRefresh 
           <button type="button" aria-pressed={top} onClick={()=>setTop(true)}>{t('scan.view.top')}</button>
           <span>{t('map.grid')} {metre(grid)}</span>
         </div>
+        <output className="geo-coordinates">{stationText(active)}</output>
         {!locked && <p>{t('map.rotate')}</p>}
       </div>
       <div>
@@ -144,15 +173,24 @@ export default function GeometryEditor({ workflow, progress, onSaved, onRefresh 
     </div>
     {model.issue && <p role="status">{t(({ height: 'map.height', duplicate: 'map.duplicate', collinear: 'map.collinear', position: 'map.position', identity: 'map.identity', cable: 'map.too_far' } as const)[model.issue])}</p>}
     {error && <p role="alert">{error}</p>}
+    {model.issue && <p>{stations.filter(p=>p.z===null || p.x===null || p.y===null ||
+      p.x*p.x+p.y*p.y+p.z*p.z>p.cable*p.cable).map(p=>label(p.id)+' ('+
+      (p.z===null ? 'Z' : p.x===null || p.y===null ? 'XY' : t('map.cable'))+')').join(', ')}</p>}
+    {!layout.confirmed && revisioned && (matches || workflow.allowed_actions.includes('SAVE_LAYOUT')) &&
+      <button type="button" disabled={busy || conflict || !!model.issue}
+        onClick={()=>void save(matches,true)}>{t('map.continue')}</button>}
     {!layout.confirmed && revisioned && <button type="button" disabled={busy || conflict || !!model.issue || matches}
       onClick={()=>void save(false)}>{t('map.save')}</button>}
     {!layout.confirmed && <button type="button" disabled={busy || conflict || !!model.issue || (revisioned && !matches)} onClick={() => void save(true)}>{t('map.confirm')}</button>}
+    {links.some(p=>p.problem) && <p className="geo-key">{t('map.link_help')}</p>}
     <table><thead><tr><th>G</th><th>XYZ</th><th>BLE</th><th>Δ</th></tr></thead>
-      <tbody>{model.pairs.map(({a,b,mm}) => {
+      <tbody>{links.map(({a,b,mm,problem}) => {
         const pair = progress?.pairs?.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
         const raw = pair?.manual ? pair.automatic_distance_mm : pair?.distance_mm;
         const observed = raw && raw > 0 ? raw : null;
-        return <tr key={a*10+b}><th>{label(a)}–{label(b)}</th><td>{metre(mm)}</td><td>{metre(observed)}</td>
+        return <tr key={a*10+b} data-issue={problem ?? undefined}><th>{label(a)}–{label(b)}{problem && <small>{t(({
+            missing:'map.missing', cable:'map.too_far', duplicate:'map.duplicate', collinear:'map.collinear', ble:'map.no_ble',
+          } as const)[problem])}</small>}</th><td>{metre(mm)}</td><td>{metre(observed)}</td>
           <td>{metre(observed && mm !== null ? mm - observed : null)}</td></tr>;
       })}</tbody>
     </table>

@@ -136,6 +136,8 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "dashboard.store_unavailable": "object store unavailable",
   "dashboard.stored_sd": "stored on SD",
   "dashboard.title": "Rescue locator console",
+  "dashboard.ups_no_soc": "Battery charge is not measured",
+  "dashboard.ups_output": "UPS output",
   "dashboard.waiting_status": "waiting for status",
   "device.connecting": "CONNECTING…",
   "evidence.anchor_invalid": "invalid: {reason}",

@@ -150,7 +150,7 @@ function Open-UniqueMonitorLog {
         $path = Join-Path $LogDirectory ("{0}_{1}_{2}{3}.log" -f $Prefix, $Port, $stamp, $extra)
         try {
             $stream = [IO.FileStream]::new(
-                $path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite
+                $path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::Read
             )
             $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
             return [pscustomobject]@{ Path = $path; Writer = $writer }
@@ -410,6 +410,7 @@ function Watch-RawEsp32Uart {
         while ($true) {
             if ($null -eq $serial) {
                 $candidate = [IO.Ports.SerialPort]::new($portName, 115200)
+                $candidate.ReadBufferSize = 65536
                 $candidate.DtrEnable = $false
                 $candidate.RtsEnable = $false
                 $candidate.Encoding = [Text.UTF8Encoding]::new($false)
