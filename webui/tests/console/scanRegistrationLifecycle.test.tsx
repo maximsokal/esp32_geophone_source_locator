@@ -24,7 +24,7 @@ vi.mock('../../src/api/deviceApi', async (importOriginal) => {
     saveSessionTagPositions: h.saveTags, deleteSessionTagPositions: h.delTags, loadSessionTagPositions: h.loadTags,
   };
 });
-vi.mock('../../src/components/XrRuntimePanel', () => ({ XrRuntimePanel: (props: unknown) => { h.props = props; return null; } }));
+vi.mock('../../src/components/XrRuntimePanel', () => ({ XrRuntimePanel: (props: { saveControl?: React.ReactNode }) => { h.props = props; return props.saveControl ?? null; } }));
 vi.mock('../../src/components/ScanPointCloudViewport', () => ({ ScanPointCloudViewport: (props: unknown) => { h.viewportProps = props; return null; } }));
 vi.mock('../../src/xr/deviceComputeProfile', () => ({ deviceComputeProfilePromise: new Promise(() => undefined) }));
 
@@ -119,7 +119,9 @@ function variantSnapshot() {
 
 async function retryOccupancy(renderer: ReactTestRenderer): Promise<void> {
   const label = translate('en', 'scan.retry.occupancy');
-  const button = renderer.root.findAllByType('button').find((candidate) => candidate.children.join('') === label);
+  const retries = renderer.root.findAllByType('button').filter((candidate) => candidate.children.join('') === label);
+  expect(retries).toHaveLength(1);
+  const button = retries[0];
   if (button === undefined) throw new Error('Missing occupancy retry button.');
   await act(async () => { button.props.onClick(); });
   await flush();

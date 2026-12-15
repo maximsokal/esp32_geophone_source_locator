@@ -11,6 +11,16 @@ import { decodeTagPositions } from '../../src/xr/fiducial/tagPositionsArtifact';
 import { tagSizeMmForId } from '../../src/xr/fiducial/tagBindings.gen';
 import type { WorkflowStep } from '../../src/domain/device';
 
+function installScanLocalization(api: DeviceApi) {
+  api.overrides.set('GET /api/localization/runs', route => {
+    const job = new URL(route.request().url()).searchParams.get('job');
+    return route.fulfill({ json: job === 'settings'
+      ? { ok: true, settings: null, presets: [], standard_processing: {} }
+      : { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
+    });
+  });
+}
+
 /*
  * The operator paths around the 3D scan of the measurement workflow that the primary journey does not take: leaving a
  * scan half way and starting over, scanning again over a saved scan, and Wi-Fi dropping while the occupancy (the FREE /
@@ -160,9 +170,7 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   });
   const device = scanDevice(api);
   api.expectedHttpErrors.add('/api/control');
-  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
-    json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
-  }));
+  installScanLocalization(api);
   await page.goto('/');
   await page.locator('[data-command="SCAN_START"]').click();
   await expect.poll(() => journeyXrState(page)).toEqual({ requests: 1, active: true });
@@ -181,7 +189,8 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   const points = decodeScanArtifact(scan);
   expect(points.pointCount).toBeGreaterThan(100);
   expect(points.positions[1]).toBeCloseTo(1.5, 2);
-  await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
+  await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
 
   Object.assign(device.workflow, { step: 'SCAN_CHOICE', allowed_actions: ['SCAN_START'] });
   await page.reload();
@@ -246,9 +255,7 @@ test('tracking loss seals depth, offers no separate-fragment flow and hands the 
   await installJourneyXr(page,'alpha-blend',true,undefined,[]);
   const device=scanDevice(api);
   api.expectedHttpErrors.add('/api/control');
-  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
-    json: { geometry:{available:false,pods:[]}, cs_pairs:{available:false,pairs:[]},picks:[],runs:[] },
-  }));
+  installScanLocalization(api);
   type Controls = { setTracking(state:string):void; depthCounters():{depthReads:number;depthSubmissions:number} };
   const state = (tracking:string) => page.evaluate(value=>
     (window as unknown as {__journeyXr:Controls}).__journeyXr.setTracking(value),tracking);
@@ -290,9 +297,7 @@ test('tracking recovers twice in the same map after changed raw coordinates and 
   await installJourneyXr(page,'alpha-blend',true,undefined,positions.map((position,id)=>({position,size:tagSizeMmForId(id)/1000})));
   const device=scanDevice(api);
   api.expectedHttpErrors.add('/api/control');
-  api.overrides.set('GET /api/localization/runs',route=>route.fulfill({
-    json:{geometry:{available:false,pods:[]},cs_pairs:{available:false,pairs:[]},picks:[],runs:[]},
-  }));
+  installScanLocalization(api);
   type Controls={setTracking(value:string):void;setTrackingOffset(value:number):void;resetReference():void;depthCounters():{depthReads:number;depthSubmissions:number}};
   const control=<K extends keyof Controls>(action:K,...args:Parameters<Controls[K]>)=>page.evaluate(({action,args})=>{
     const bridge=(window as unknown as {__journeyXr:Record<string,(...args:unknown[])=>unknown>}).__journeyXr;
@@ -337,9 +342,7 @@ test('Finish freezes depth before waiting for the last detector frame', async ({
   await installJourneyXr(page, 'alpha-blend', true, undefined, positions.map((position, id) => ({ position, size: tagSizeMmForId(id) / 1000 })));
   const device = scanDevice(api);
   api.expectedHttpErrors.add('/api/control');
-  api.overrides.set('GET /api/localization/runs', route => route.fulfill({
-    json: { geometry: { available: false, pods: [] }, cs_pairs: { available: false, pairs: [] }, picks: [], runs: [] },
-  }));
+  installScanLocalization(api);
   type Controls = {
     holdDetector(): void; detectorIsHeld(): boolean; releaseDetector(): void;
     depthCounters(): {depthReads: number; depthSubmissions: number};
@@ -402,8 +405,12 @@ for (const locale of ['en', 'uk'] as const) {
       await driveJourneyXr(page);
       await page.locator('.xr-finish-button').click();
       /* After Finish the operator stays on the result and continues with the button (they are not thrown to the recording page). */
-      await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
-      const transfer = page.locator('.scan-viewport .scan-transfer');
+      await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
+      await expect(page.locator('.scan-viewport .scan-transfer')).toHaveCount(0);
+      const transfer = page.locator('.xr-runtime-controls .scan-transfer');
+      await expect(page.getByRole('button',{name:t['scan.transfer.done'],exact:true})).toHaveCount(1);
+      await expect(page.locator('.xr-runtime-controls').getByRole('button',{name:t['xr.delete_saved_scan']})).toBeVisible();
       await expect(transfer.getByRole('status')).toHaveText(t['scan.transfer.verified']);
       const advance = transfer.getByRole('button',{name:t['scan.transfer.done']});
       await expect(advance).toBeEnabled();
@@ -425,7 +432,8 @@ for (const locale of ['en', 'uk'] as const) {
       await driveJourneyXr(page);
       await page.locator('.xr-finish-button').click();
       /* After Finish the operator stays on the result and continues with the button (they are not thrown to the recording page). */
-      await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
+      await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
       await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
       const first = expectOccupancyOfLastScan(device.uploads);
@@ -438,7 +446,8 @@ for (const locale of ['en', 'uk'] as const) {
       await page.locator('.xr-finish-button').click();
       await expect.poll(() => device.uploads.filter(upload=>upload.kind==='occupancy')).toHaveLength(2);
       /* After Finish the operator stays on the result and continues with the button (they are not thrown to the recording page). */
-      await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
+      await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
       await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
       const second = expectOccupancyOfLastScan(device.uploads);
@@ -461,6 +470,8 @@ for (const locale of ['en', 'uk'] as const) {
       await page.locator('.xr-finish-button').click();
 
       const retry = page.getByRole('button', { name: t['scan.retry.occupancy'], exact: true });
+      await expect(retry).toHaveCount(1);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.retry.occupancy']);
       await expect(retry, 'the failed voxel upload offers a retry').toBeVisible();
       await expect(page.getByText(t['scan.volume.occupancy_not_ready'], { exact: true })).toBeVisible();
       expect(device.occupancyAttempts).toBeGreaterThan(0);
@@ -472,7 +483,8 @@ for (const locale of ['en', 'uk'] as const) {
       device.wifiDownForOccupancy = false;
       await retry.click();
       /* The device is told as soon as the voxels are saved; the operator stays on the result and continues with the button. */
-      await expect(page.locator('.console-floating-back')).toHaveText(t['console.continue_recording']);
+      await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
+      await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
       await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
       expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE']);

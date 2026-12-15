@@ -24,7 +24,7 @@ it('retries the right transfer, never reuploads a committed scan and waits for t
   expect(tags).toHaveBeenCalledOnce();
   view.rerender(<ScanTransfer {...props} saved retryAvailable={false} tagState="ready"/>);
   press();
-  expect(screen.getByRole('button').textContent).toContain('Save and continue');
+  expect(screen.getByRole('button').textContent).toBe('Save scan');
   expect(screen.getByRole('status').textContent).toContain('ESP32');
   expect(next).toHaveBeenCalledOnce();
   expect(retry).toHaveBeenCalledOnce();

@@ -2263,6 +2263,26 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         deviceStatus={status}
         sessionId={sessionId}
         savedScanAvailable={storageGood && durableViewport && hasMeasuredScan}
+        saveControl={!xrSessionActive && hasMeasuredScan && objectId && <ScanTransfer
+          stage={scanPersistence?.scan !== 'saved' ? 1 :
+            scanPersistence.occupancy === 'saving' || scanPersistence.occupancy === 'pending' ? 2 :
+            scanPersistence.preview === 'saving' || scanPersistence.preview === 'pending' ? 3 : 4}
+          saved={transferSaved} tagState={tagState}
+          busy={storageBusy || scanPersistence?.scan==='verifying' || scanPersistence?.scan==='saving' ||
+            scanPersistence?.occupancy==='saving' || scanPersistence?.preview==='saving' ||
+            (scanPersistence?.scan==='saved' && scanPersistence.preview==='pending' && !persistenceController.retryAvailable)}
+          retryAvailable={persistenceController.retryAvailable}
+          retryLabel={scanPersistence?.scan !== 'saved' ? 'scan.retry.scan' :
+            scanPersistence.occupancy === 'failed' || scanPersistence.occupancy === 'stale' ? 'scan.retry.occupancy' : 'scan.retry.preview'}
+          retry={retryPersistence}
+          retryTags={()=>{
+            if (tagRetryTimer.current !== null) clearTimeout(tagRetryTimer.current);
+            tagRetryTimer.current = null;
+            tagRetryAttempts.current = 0;
+            setTagRetryTick(value=>value+1);
+          }}
+          advance={onScanSaved ? ()=>void onScanSaved(true) : undefined}
+        />}
         savedScanBusy={storageBusy}
         preparedScan={preparedScan}
         onPreparedScanDiscard={onPreparedScanDiscard}
@@ -2346,24 +2366,6 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
                 scanIdentityKey={viewportScanIdentityKey}
                 objectId={objectId}
                 sessionId={sessionId}
-                transfer={objectId && <ScanTransfer
-                  stage={scanPersistence?.scan !== 'saved' ? 1 :
-                    scanPersistence.occupancy === 'saving' || scanPersistence.occupancy === 'pending' ? 2 :
-                    scanPersistence.preview === 'saving' || scanPersistence.preview === 'pending' ? 3 : 4}
-                  saved={transferSaved} tagState={tagState}
-                  busy={storageBusy || scanPersistence?.scan==='verifying' || scanPersistence?.scan==='saving' ||
-                    scanPersistence?.occupancy==='saving' || scanPersistence?.preview==='saving' ||
-                    (scanPersistence?.scan==='saved' && scanPersistence.preview==='pending' && !persistenceController.retryAvailable)}
-                  retryAvailable={persistenceController.retryAvailable}
-                  retry={retryPersistence}
-                  retryTags={()=>{
-                    if (tagRetryTimer.current !== null) clearTimeout(tagRetryTimer.current);
-                    tagRetryTimer.current = null;
-                    tagRetryAttempts.current = 0;
-                    setTagRetryTick(value=>value+1);
-                  }}
-                  advance={onScanSaved ? ()=>void onScanSaved(true) : undefined}
-                />}
                 persistenceBusy={scanStoragePhase === 'preparing' || scanStoragePhase === 'saving'}
                 postScanGeneration={storageGeneration.current}
                 computeProfile={computeProfile}
@@ -2432,12 +2434,6 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
                 </p>
               )}
 
-              {persistenceController.retryAvailable && (
-                <button type="button" className="scan-clear-button" disabled={storageActionsDisabled || scanPersistence?.scan === 'saving' || scanPersistence?.scan === 'verifying' || scanPersistence?.occupancy === 'saving' || scanPersistence?.preview === 'saving'} onClick={retryPersistence}>
-                  {scanPersistence?.scan === 'blocked_recording' || scanPersistence?.scan === 'error' || scanPersistence?.scan === 'unknown' ? t('scan.retry.scan') : scanPersistence?.occupancy === 'failed' || scanPersistence?.occupancy === 'stale' ? t('scan.retry.occupancy') : t('scan.retry.preview')}
-                </button>
-              )}
-
               {scanSnapshot.occupancyBridgeRescanComponentCount > 0 && (
                 <p className="scan-volume-note">
                   {t('scan.volume.bridge_note', { count: formatNumber(locale, scanSnapshot.occupancyBridgeRescanComponentCount) })}
@@ -2479,9 +2475,6 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
                 </dl>
               </details>
 
-              <button type="button" className="scan-clear-button" disabled={storageBusy} onClick={deleteSavedScan}>
-                {scanStoragePhase === 'deleting' ? t('scan.deleting') : t('scan.delete_saved')}
-              </button>
             </section>
             <ScanDistanceRefinementCard refinement={distanceRefinement} locale={locale} />
           </aside>

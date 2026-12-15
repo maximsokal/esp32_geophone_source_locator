@@ -524,7 +524,7 @@ export default function WorkflowPanel({
   const model = workflowViewModel(status, objectName);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
   const [deleteArmed, setDeleteArmed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<'workflow.state_changed' | 'workflow.gps.failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gpsRetry, setGpsRetry] = useState<{generation:number; objectId?:string|null; location:PhoneLocationInput} | null>(null);
   const gpsCaptureGenerationRef = useRef<number | null>(null);
@@ -570,7 +570,11 @@ export default function WorkflowPanel({
     }
   }, [model.actions]);
 
-  useEffect(() => setNotice(null), [workflow?.step]);
+  // A 409 refresh changes the step before the operator can read the notice.
+  useEffect(() => setNotice(null), [workflow?.object_id]);
+  useEffect(() => {
+    setNotice(current => current === 'workflow.gps.failed' ? null : current);
+  }, [workflow?.step]);
 
   const handleCommandResult = (result: WorkflowCommandResult): boolean => {
     setDeleteArmed(false);
@@ -582,7 +586,7 @@ export default function WorkflowPanel({
     }
     if (result.reason === 'stale' || result.reason === 'not_allowed') {
       void onRefreshStatus();
-      setNotice(t('workflow.state_changed'));
+      setNotice('workflow.state_changed');
     } else if (result.reason === 'unknown_outcome') {
       void onRefreshStatus();
       setError(t('api.error_control_outcome_unknown'));
@@ -601,7 +605,7 @@ export default function WorkflowPanel({
         setGpsRetry({generation, objectId:workflow?.object_id, location});
         setError(t('console.error.phone_gps_not_saved'));
         void onRefreshStatus();
-      } else if (handleCommandResult(result) && !location) setNotice(t('workflow.gps.failed'));
+      } else if (handleCommandResult(result) && !location) setNotice('workflow.gps.failed');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
@@ -683,7 +687,7 @@ export default function WorkflowPanel({
             setError(null);
             void captureAndAcceptGps(gpsRetry.generation, Promise.resolve(gpsRetry.location));
           }}>{t('workflow.action.retry')}</button>}
-        {notice !== null && <p className="console-alert" role="status">{notice}</p>}
+        {notice !== null && <p className="console-alert" role="status">{t(notice)}</p>}
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}

@@ -101,6 +101,7 @@ interface XrRuntimePanelProps {
   objectId?: string | null;
   sessionId?: string | null;
   savedScanAvailable?: boolean;
+  saveControl?: React.ReactNode;
   savedScanBusy?: boolean;
   /** The saved-scan restore finished and found no scan: a pending one-tap intent may start a Fresh scan now (issue #21). */
   preparedScan?: ScanLaunch;
@@ -194,6 +195,7 @@ export function XrRuntimePanel({
   objectId=null,
   sessionId=null,
   savedScanAvailable=false,
+  saveControl,
   savedScanBusy=false,
   preparedScan,
   preparedScanDecision = 'waiting',
@@ -1451,6 +1453,7 @@ export function XrRuntimePanel({
       <div className="xr-runtime-heading"><div><div className="panel-title">{t('xr.heading')}</div></div><span className={`xr-phase ${qualityClass(runtimeState)}`}>{phaseLabel(runtimeState,locale)}</span></div>
       <div className="xr-compact-status"><span className={capabilities?.immersiveAr?'good-text':'bad-text'}>WebXR {capabilities?.immersiveAr?'✓':capabilities===null?t('xr.value.checking'):'—'}</span><span className={runtimeState.depthAvailable?'good-text':''}>{t('xr.label.depth')} {runtimeState.depthAvailable?'✓':runtimeState.phase==='idle'?t('xr.value.on_start'):'—'}</span><span className={runtimeState.rgbGuidanceAvailable?'good-text':''}>{t('xr.label.rgb')} {runtimeState.rgbGuidanceAvailable?'✓':capabilities?.rawXrRgbApi?t('xr.value.on_start'):'—'}</span><span className={runtimeState.wakeLockActive?'good-text':''}>{t('xr.label.screen')} {runtimeState.wakeLockActive?t('xr.value.awake'):capabilities?.wakeLockApi?t('xr.value.wake_ready'):t('xr.value.wake_lock_off')}</span></div>
       <div className="xr-runtime-controls xr-runtime-controls-compact">
+        {!usingPreparedScan && saveControl && <div className="scan-transfer">{saveControl}</div>}
         {usingPreparedScan ? <span role="status">{t('xr.starting_ar')}</span> : savedScanAvailable ? <>
           <button type="button" className="xr-start-button" disabled={!canStart||savedScanBusy||!continueAvailable} onClick={()=>void startPreparedScan('continue')}>{computePreparing?t('xr.starting_ar'):t('xr.continue_scan')}</button>
           <button type="button" className="xr-undo-button" disabled={!canStart||savedScanBusy} onClick={()=>void startPreparedScan('fresh')}>{t('xr.scan_again')}</button>

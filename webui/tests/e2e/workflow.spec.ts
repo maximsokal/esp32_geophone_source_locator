@@ -153,13 +153,29 @@ test('registered Search Volume is visible at recording start, in the scanner, an
   await page.locator('[data-command="START_RECORDING"]').click();
   const projection = page.locator('svg[data-search-volume-projection]');
   await expect(projection).toBeVisible();
+  await expect(page.getByRole('button', { name: catalog.en['workflow.open_3d'] })).toHaveCount(0);
+  expect(api.requests.filter(request => request.includes('/api/control?scan='))).toEqual([]);
+  api.once('POST /api/control', async route => {
+    expect(route.request().postDataJSON().command).toBe('STOP_RECORDING');
+    Object.assign(api.status.workflow!, { step: 'STOPPED', allowed_actions: ['RECORD_AGAIN', 'BACK'] });
+    Object.assign(api.status.recording!, { state: 'IDLE', running: false, stop_stage: 'complete' });
+    if (api.status.measurement) api.status.measurement.state = 'IDLE';
+    await route.fulfill({ json: { ok: true, workflow: api.status.workflow } });
+  });
+  await page.locator('[data-command="STOP_RECORDING"]').click();
   await page.getByRole('button', { name: catalog.en['workflow.open_3d'] }).click();
+  await expect(page.locator('.scanner-feature-shell h1')).toBeVisible();
+  // Another operator starts acquisition while this client is already in the scanner.
+  Object.assign(api.status.workflow!, { step: 'RECORDING', allowed_actions: ['STOP_RECORDING'] });
+  Object.assign(api.status.recording!, { state: 'RECORDING', running: true });
+  if (api.status.measurement) api.status.measurement.state = 'RECORDING';
   await expect(page.locator('.scanner-feature-shell').locator(projection)).toBeVisible();
+  const recordingRequests = api.requests.length;
   const requestsBeforeReload = api.requests.filter((request) => request === volumeRequest).length;
   await page.reload();
   await expect(projection).toBeVisible();
   expect(api.requests.filter((request) => request === volumeRequest)).toHaveLength(requestsBeforeReload + 1);
-  expect(api.requests.filter((request) => request.includes('/api/control?scan=') ||
+  expect(api.requests.slice(recordingRequests).filter((request) => request.includes('/api/control?scan=') ||
     (request.startsWith('GET /api/localization/runs') && request !== volumeRequest))).toEqual([]);
 });
 
@@ -410,7 +426,7 @@ test('calibration, placement and radio ranging show the current stage and receiv
     }
     if (step === 'RANGING_RESULT') {
       await expect(page.getByText(catalog.en['workflow.ranging.wait'])).toHaveCount(0);
-      await expect(page.getByText('2 / 3', { exact: false })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: 'Valid pairs: 1 of 2.' })).toHaveAttribute('value', '50');
       await expect(page.getByText('Nodes 1\u20132: 123 cm')).toBeVisible();
       await expect(page.getByText('Nodes 1\u20133: Not measured')).toBeVisible();
     }
@@ -600,15 +616,23 @@ for (const locale of ['en', 'uk'] as const) {
 
         // Exercise the next /api/status poll without reloading the page.
         api.status.ranging!.progress!.pairs_done = total;
-        await expect(page.getByText(new RegExp(String.raw`${total} / ${total} \(100\s?%\)`))).toBeVisible();
-        await expect(page.getByRole('progressbar', { name: catalog[locale]['workflow.ranging.pairs'] }))
-          .toHaveAttribute('value', '100');
+        const bar = page.getByRole('progressbar', { name: catalog[locale]['workflow.ranging.pairs'] });
+        await expect(bar).toBeVisible();
+        await expect(bar).not.toHaveAttribute('value');
+        await expect(page.getByText(/100\s?%/)).toHaveCount(0);
         await expect(page.getByText(catalog[locale]['workflow.ranging.success'], { exact: true })).toHaveCount(0);
 
         Object.assign(api.status.workflow!, { step: 'RANGING_RESULT', allowed_actions: ['RETRY', 'BACK'] });
-        Object.assign(api.status.ranging!.progress!, { active: false, complete: true, success: true });
+        const pairs = [];
+        for (let a = 0; a < nodes; a++) for (let b = a + 1; b < nodes; b++) {
+          pairs.push({ node_a: a, node_b: b, state: 'valid', distance_mm: 1200, spread_mm: 0, confidence: 900,
+            valid_samples: 3, attempts: 3, single_direction: false, direction_disagreement_mm: 0 });
+        }
+        Object.assign(api.status.ranging!.progress!, { active: false, complete: true, success: true, pairs });
         await expect(page.getByText(catalog[locale]['workflow.ranging.success'], { exact: true })).toBeVisible();
-        await expect(page.getByText(new RegExp(String.raw`${total} / ${total} \(100\s?%\)`))).toBeVisible();
+        const count = String(total / 2);
+        const name = catalog[locale]['workflow.ranging.pairs_valid'].replace('{valid}', count).replace('{total}', count);
+        await expect(page.getByRole('progressbar', { name })).toHaveAttribute('value', '100');
         expect(api.controls).toHaveLength(0);
       });
     }

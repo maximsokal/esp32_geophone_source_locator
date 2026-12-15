@@ -195,11 +195,12 @@ describe('App off-thread scan encoding lifecycle (MAX-392)', () => {
     release();
     await flush();
     expect(saved).toHaveBeenCalledOnce();
-    expect(h.viewportProps.transfer.props.saved).toBe(true);
+    expect(h.viewportProps.transfer).toBeUndefined();
+    expect(h.props.saveControl.props.saved).toBe(true);
     expect(takeStagedScan('other')).toBeUndefined();
     expect(takeStagedScan('OBJ')?.bytes).toEqual(device.scan);
     expect(takeStagedScan('OBJ')).toBeUndefined();
-    h.viewportProps.transfer.props.advance();
+    h.props.saveControl.props.advance();
     expect(saved).toHaveBeenLastCalledWith(true);
     expect(h.saveScan).toHaveBeenCalledOnce();
   });

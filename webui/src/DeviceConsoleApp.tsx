@@ -846,7 +846,7 @@ export default function DeviceConsoleApp() {
     const scannerObjectId = selectedId ?? objects?.active_id ?? null;
     return (
       <div className="scanner-feature-shell">
-        <button className="console-floating-back" onClick={() => { void returnToWorkflowFromScanner(); }}>{scannerSessionId === null && status?.workflow?.step === 'RECORD_READY' ? t('console.continue_recording') : t('console.back_object')}</button>
+        <button className="console-floating-back" onClick={() => { void returnToWorkflowFromScanner(); }}>{scannerSessionId === null && status?.workflow?.step === 'RECORD_READY' ? t('workflow.action.back') : t('console.back_object')}</button>
         <StorageUnavailableBanner status={status} />
         <ScannerFeatureHost
           objectId={scannerObjectId}

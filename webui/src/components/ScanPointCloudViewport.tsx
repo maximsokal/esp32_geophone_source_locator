@@ -99,7 +99,6 @@ interface ScanPointCloudViewportProps {
   /** React identity for durable and provisional viewer resources. */
   scanIdentityKey?: string;
   /** True during the Finish-triggered scan/occupancy/preview transaction. */
-  transfer?: React.ReactNode;
   persistenceBusy?: boolean;
   /** Storage generation advanced at the Finish -> persistence handoff. */
   postScanGeneration?: number;
@@ -449,7 +448,6 @@ export function ScanPointCloudViewport({
   localizationRuns = NO_LOCALIZATION_RUNS,
   currentScanId = null,
   scanIdentityKey,
-  transfer,
   persistenceBusy = false,
   postScanGeneration = 0,
   computeProfile = null,
@@ -817,7 +815,6 @@ export function ScanPointCloudViewport({
       )}
     </div>}
     <div className="scan-viewport-bottom">
-      {transfer && <div className="scan-transfer">{transfer}</div>}
       {sensorFrameScene !== null && <ViewportFailureBoundary
         key={viewportIdentityKey}
         resetKeys={overlayResetKeys}

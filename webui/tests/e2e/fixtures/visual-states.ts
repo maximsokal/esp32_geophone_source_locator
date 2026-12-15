@@ -80,13 +80,18 @@ export async function prepareVisualState(page: Page, api: DeviceApi, state: Visu
   if (state.variant === 'wifi-pending' || state.variant === 'wifi-off' || state.variant === 'wifi-back') {
     api.status.ranging!.radio = state.variant === 'wifi-pending' ? 'pending' : state.variant === 'wifi-off' ? 'off' : 'resuming';
   }
-  if (state.variant === 'pair-failed') {
+  if (state.step === 'RANGING_RESULT' && state.variant !== 'partial-usable') {
     const pair = (a: number, b: number, distance: number, ab: number, ba: number, samples: [number, number], accepted: [number, number],
       failed = false) => ({ node_a: a, node_b: b, state: failed ? 'retry_exhausted' : 'valid', distance_mm: distance, spread_mm: 40,
       confidence: failed ? 0 : 900, valid_samples: failed ? 0 : 18, attempts: failed ? 13 : 18, single_direction: false,
       direction_disagreement_mm: 0, cause: failed ? 'low_confidence' : 'none', diag_ab_mm: ab, diag_ba_mm: ba, diag_ab_samples: samples[0],
       diag_ba_samples: samples[1], diag_ab_accepted: accepted[0], diag_ba_accepted: accepted[1] });
-    Object.assign(api.status.ranging!.progress!, { complete: true, success: false, partial: true, pairs_done: 3, pairs_total: 3,
+    if (state.variant !== 'pair-failed') {
+      Object.assign(api.status.ranging!.progress!, { partial: false, pairs: [
+        pair(0, 1, 3000, 3000, 3000, [9,9], [9,9]), pair(0, 2, 4000, 4000, 4000, [9,9], [9,9]),
+        pair(1, 2, 5000, 5000, 5000, [9,9], [9,9]),
+      ] });
+    } else Object.assign(api.status.ranging!.progress!, { complete: true, success: false, partial: true, pairs_done: 3, pairs_total: 3,
       failure_reason: 'pair_failed:0-4',
       pairs: [pair(0, 1, 4977, 4977, 4977, [6, 9], [6, 9]), pair(0, 4, 0, 8845, 6421, [3, 10], [1, 9], true), pair(3, 4, 4099, 4099, 4099, [9, 9], [9, 9])] });
   }
@@ -166,18 +171,41 @@ export async function prepareVisualState(page: Page, api: DeviceApi, state: Visu
     await page.getByText(t['workflow.delete_confirm.prompt'], { exact: true }).waitFor();
   }
   await page.evaluate(() => document.fonts.ready);
-  if (state.step === 'RANGING' || state.step === 'RANGING_RESULT') {
-    const total = state.variant === 'partial-usable' ? 20 : 3;
-    const done = state.step === 'RANGING_RESULT' ? total : 1;
-    const percent = state.step === 'RANGING_RESULT' ? 100 : 33;
-    await expect(page.getByText(new RegExp(String.raw`${done} / ${total} \(${percent}\s?%\)`))).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: t['workflow.ranging.pairs'] }))
-      .toHaveAttribute('value', String(done / total * 100));
+  if (state.step === 'RANGING_RESULT') {
+    const total = state.variant === 'partial-usable' ? 10 : 3;
+    const valid = state.variant === 'partial-usable' ? 9 : state.variant === 'pair-failed' ? 2 : 3;
+    const name = t['workflow.ranging.pairs_valid'].replace('{valid}', String(valid)).replace('{total}', String(total));
+    await expect(page.getByRole('progressbar', { name })).toHaveAttribute('value', String(valid / total * 100));
+    await expect(page.getByText(name, { exact: false }).first()).toBeVisible();
+  } else if (state.step === 'RANGING') {
+    await expect(page.getByText(/1 \/ 3 \(33\s?%\)/)).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: t['workflow.ranging.pairs'] })).toHaveAttribute('value', String(1 / 3 * 100));
   }
   if (state.variant === 'wifi-pending' || state.variant === 'wifi-off' || state.variant === 'wifi-back') {
     const key = state.variant === 'wifi-pending' ? 'workflow.ranging.wifi_pending' : state.variant === 'wifi-off' ? 'workflow.ranging.wifi_off' : 'workflow.ranging.wifi_back';
     await expect(page.locator('.workflow-ranging-wifi')).toHaveText(t[key]);
   }
   await expect(page.getByText(t['workflow.result.loading'], { exact: true })).toHaveCount(0);
+  // Force a fresh paint at the original viewport size. Chromium otherwise
+  // reuses partially rasterized tiles for rounded borders after navigation.
+  if (state.section === 'objects' || (state.section === 'workflow' && state.step !== 'SCANNING')) {
+    await page.evaluate(async () => {
+      const root = document.documentElement;
+      const previous = root.style.visibility;
+      try {
+        root.style.visibility = 'hidden';
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      } finally {
+        root.style.visibility = previous;
+      }
+    });
+    await expect(page.getByRole('navigation')).toBeVisible();
+  }
   await page.evaluate(() => window.scrollTo(0, 0));
+  await waitForPaint(page);
+}
+
+async function waitForPaint(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }

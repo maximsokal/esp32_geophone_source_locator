@@ -350,7 +350,7 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     expect(renderer.root.findAllByType(WorkflowPanel)).toHaveLength(0);
     expect(renderer.root.findByType(ScannerFeatureHost).props.status.workflow.step).toBe('RECORD_READY');
     const floating = () => renderer.root.findAll((node) => node.props.className === 'console-floating-back')[0];
-    expect(textOf(floating())).toBe(translate('en', 'console.continue_recording'));
+    expect(textOf(floating())).toBe(translate('en', 'workflow.action.back'));
     /* The device now reports the new step, as it would after SCAN_COMPLETE. */
     api.fetchDeviceStatus.mockResolvedValue({ ...scanning, workflow: { ...scanning.workflow, step: 'RECORD_READY', generation: 62, allowed_actions: ['START_RECORDING', 'MOVE_SENSORS', 'BACK'] } } as DeviceStatus);
     await act(async () => { floating().props.onClick(); await settleReact(); await settleReact(); });

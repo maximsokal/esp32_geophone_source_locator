@@ -60,7 +60,7 @@
     "scan.transfer.busy": {"en":"Saving to ESP32…","uk":"Збереження на ESP32…"},
     "scan.transfer.retry": {"en":"Save and send to ESP32","uk":"Зберегти й передати на ESP32"},
     "scan.transfer.tags": {"en":"Scan saved · Send markers again","uk":"Скан збережено · Передати мітки ще раз"},
-    "scan.transfer.done": {"en":"Save and continue","uk":"Зберегти й продовжити"},
+    "scan.transfer.done": {"en":"Save scan","uk":"Зберегти скан"},
     "scan.transfer.incomplete": {"en":"Scan not verified on ESP32","uk":"Скан не перевірено на ESP32"},
     "map.continue": {"en": "Save and continue", "uk": "Зберегти й продовжити"},
     "map.save": {"en": "Save layout", "uk": "Зберегти розташування"},

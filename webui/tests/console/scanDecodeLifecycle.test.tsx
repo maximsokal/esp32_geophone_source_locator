@@ -163,7 +163,7 @@ describe('App off-thread saved scan decode lifecycle (MAX-392)', () => {
     expect(worker.terminated).toBe(true);
     expect(h.viewportProps.snapshot.pointCount).toBe(1);
     // The default fixture has no generation ID, so it must never allow acceptance.
-    expect(h.viewportProps.transfer.props.saved).toBe(false);
+    expect(h.props.saveControl.props.saved).toBe(false);
     expect(h.info).toHaveBeenCalledTimes(3);
     expect(h.saveScan).not.toHaveBeenCalled();
   });
@@ -177,8 +177,9 @@ describe('App off-thread saved scan decode lifecycle (MAX-392)', () => {
     const worker = h.decodeWorkers[0];
     await act(async()=>{worker.send(workerResult(worker));});
     await flush();
-    expect(h.viewportProps.transfer.props.saved).toBe(true);
-    expect(h.viewportProps.transfer.props.retryAvailable).toBe(false);
+    expect(h.viewportProps.transfer).toBeUndefined();
+    expect(h.props.saveControl.props.saved).toBe(true);
+    expect(h.props.saveControl.props.retryAvailable).toBe(false);
     expect(h.saveScan).not.toHaveBeenCalled();
   });
 
