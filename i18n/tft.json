@@ -1516,7 +1516,7 @@
     "tft.workflow.distance.value_hint": {"en": "UP/DOWN digit L/R move OK save", "uk": "UP/DOWN цифра L/R зсув OK зберегти", "max_len": 40},
     "tft.workflow.distance.manual": {"en": "%s-%s: %s cm (manual)", "uk": "%s-%s: %s см (вручну)", "max_len": 38},
     "tft.workflow.ranging.partial": {"en": "Partially measured", "uk": "\u0427\u0430\u0441\u0442\u043a\u043e\u0432\u043e \u0432\u0438\u043c\u0456\u0440\u044f\u043d\u043e", "max_len": 24},
-    "tft.workflow.ranging.success": {"en": "Distances measured", "uk": "\u0412\u0456\u0434\u0441\u0442\u0430\u043d\u0456 \u0432\u0438\u043c\u0456\u0440\u044f\u043d\u043e", "max_len": 25},
+    "tft.workflow.ranging.success": {"en": "Layout built, unverified", "uk": "\u041f\u043e\u0431\u0443\u0434\u043e\u0432\u0430\u043d\u043e. \u041d\u0435 \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u0435\u043d\u043e", "max_len": 25},
     "tft.workflow.ranging.failed": {"en": "Measurement failed", "uk": "\u0412\u0438\u043c\u0456\u0440\u044e\u0432\u0430\u043d\u043d\u044f \u043d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044f", "max_len": 28},
     "tft.workflow.ranging.cable_exceeded": {"en": "%s-%s: %s cm > cable", "uk": "%s-%s: %s \u0441\u043c > \u043a\u0430\u0431\u0435\u043b\u044c", "max_len": 40},
     "tft.workflow.ranging.pair_diag": {"en": "%s-%s: -- (%s / %s cm)", "uk": "%s-%s: -- (%s / %s см)", "max_len": 40},

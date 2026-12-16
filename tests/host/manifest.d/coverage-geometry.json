@@ -27,6 +27,17 @@
       "libraries": ["m"]
     },
     {
+      "name": "nrf_geometry_redundancy",
+      "sources": [
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
+        "components/nrf_geometry_solver/nrf_geometry_triangles.c",
+        "tests/host/nrf_geometry_redundancy_test.c"
+      ],
+      "include_dirs": ["components/nrf_geometry_solver/include", "nRF54L15/include"],
+      "defines": ["NRF_GEOMETRY_SOLVER_HOST_TEST=1"],
+      "libraries": ["m"]
+    },
+    {
       "name": "nrf_geometry_triangles",
       "sources": [
         "components/nrf_geometry_solver/nrf_geometry_triangles.c",

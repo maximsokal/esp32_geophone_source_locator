@@ -56,6 +56,14 @@ static uint32_t scenario(size_t count,uint32_t rate,bool fail,const nrf_cs_polic
     assert(report.release_mask==(1U<<count)-1U);
     assert(nrf_cs_cycle_replay(&scheduler,result.nodes,result.node_count)==0);
     assert(nrf_cs_scheduler_pair_count(&scheduler)==count*(count-1)/2);
+    /* Execution indices alone would miss a repeated pair replacing another. */
+    bool seen[NRF_CS_MAX_NODES][NRF_CS_MAX_NODES]={0};
+    assert(scheduler.execution_count==count*(count-1));
+    for(size_t i=0;i<scheduler.execution_count;++i){
+        const unsigned a=scheduler.executions[i].initiator, b=scheduler.executions[i].reflector;
+        assert(a<count && b<count && a!=b && !seen[a][b]);
+        seen[a][b]=true;
+    }
     unsigned directed[NRF_CS_CYCLE_MAX_STEPS]={0};
     uint32_t digest=2166136261U;
     for(size_t n=0;n<count;++n){

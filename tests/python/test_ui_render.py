@@ -206,6 +206,17 @@ def test_ranging_progress_percent_grows_with_the_number_of_nodes(screens, locale
 
 
 @pytest.mark.parametrize("locale", ["en", "uk"])
+def test_ranging_success_is_not_independent_verification(screens, locale):
+    expected = {"en": "Layout built, unverified", "uk": "Побудовано. Не перевірено"}[locale]
+    for suffix in ("ranging_result_success_page1", "ranging_manual_saved_page1"):
+        frame, = [f for f in _frames(screens, locale) if f["name"] == f"{locale}_{suffix}"]
+        label, = [w for w in _visible(frame) if w.get("text") == expected]
+        left, top, right, bottom = label["bounds"]
+        assert label["natural"][0] <= right - left + 1
+        assert label["natural"][1] <= bottom - top + 1
+
+
+@pytest.mark.parametrize("locale", ["en", "uk"])
 @pytest.mark.parametrize("outcome", ["success", "partial", "failed", "cable_exceeded"])
 def test_ranging_outcomes_have_reviewed_pages_and_exact_pair_values(screens, locale, outcome):
     entries = json.loads((ROOT / "i18n/tft.json").read_text(encoding="utf-8"))["entries"]

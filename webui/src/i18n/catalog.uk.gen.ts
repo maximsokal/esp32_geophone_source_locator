@@ -678,7 +678,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.reason.triangle_inconsistent": "Відстані між вузлами {nodes} не можуть утворити трикутник, тож принаймні одна з них хибна; виміряйте ще раз.",
   "workflow.ranging.remote_sigma": "REMOTE {number} σ",
   "workflow.ranging.residual": "Нев’язка розв’язку",
-  "workflow.ranging.success": "Відстані виміряно",
+  "workflow.ranging.success": "Геометрію побудовано, але незалежної перевірки ще не було.",
   "workflow.ranging.wait": "Триває вимірювання відстаней по радіо. Не рухайте датчики.",
   "workflow.ranging.wifi_back": "Wi-Fi вмикається знову.",
   "workflow.ranging.wifi_off": "Wi-Fi вимкнено на час вимірювання відстаней, воно ввімкнеться саме. Якщо ця сторінка втратила з’єднання, зачекайте: вона підключиться сама.",

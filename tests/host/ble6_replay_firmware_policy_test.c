@@ -19,8 +19,10 @@ int main(void)
     assert(alt.mm[NRF_CS_DISTANCE_METHOD_IFFT] == NRF_CS_DISTANCE_UNAVAILABLE);
     policy(1.799f, 2.190f, NAN, 1.799f, 60.0f, counts, true, true, out);
     assert(out[4] == 0 && out[0] == NRF_CS_DISTANCE_UNAVAILABLE);
+    controls = stdout; /* Collect the two diagnostic scores without a second IQ pass. */
     const float ifft = 3.676f, phase = 5.0f, rtt = 3.389f, best = ifft;
     policy(ifft, phase, rtt, best, 60.0f, counts, true, true, out);
+    assert(no_disagreement > 500 && no_grid == 400);
     assert(out[0] == 1876 && out[1] == 400 && out[2] == NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE);
     assert(out[3] == NRF_CS_DISTANCE_METHOD_IFFT && out[4] == 1);
     assert(ifft == 3.676f && phase == 5.0f && rtt == 3.389f && best == ifft);
@@ -29,6 +31,10 @@ int main(void)
     const float grid = 10.0f * NRF_CS_IFFT_SPEED_OF_LIGHT_MPS / (2.0f * 512.0f * NRF_CS_IFFT_TONE_SPACING_HZ);
     policy(grid, grid, grid, grid, 60.0f, counts, true, true, out);
     assert(out[4] == 1 && out[1] == 400 && out[2] == NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED);
+    assert(no_grid > 500 && no_disagreement == 400);
+    policy(grid, grid + 2.0f, grid, grid, 60.0f, counts, true, true, out);
+    assert(out[1] == 400 && no_disagreement == 400 && no_grid == 400);
+    controls = NULL;
     for (size_t i = 0; i < 30; ++i) counts[i] = 0;
     policy(3.676f, 3.656f, NAN, 3.676f, 60.0f, counts, true, true, out);
     assert(out[4] == 1 && out[1] < 500 && out[2] == NRF_CS_CONFIDENCE_REASON_WIDE_GAP);

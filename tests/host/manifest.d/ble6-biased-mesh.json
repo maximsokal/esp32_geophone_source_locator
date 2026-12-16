@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "ble6_biased_mesh",
+      "sources": [
+        "components/result_view/result_view.c",
+        "components/workflow_service/workflow_core.c",
+        "components/ui/ui_workflow_model.c",
+        "components/ui_i18n/ui_utf8_format.c",
+        "tests/host/ble6_biased_mesh.c",
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
+        "components/nrf_geometry_solver/nrf_geometry_triangles.c",
+        "nRF54L15/src/nrf_cs_scheduler.c"
+      ],
+      "include_dirs": [
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/seismic_recorder/include",
+        "components/seismic_buffer/include",
+        "tests/host/stubs/workflow_service",
+        "components/workflow_service/include",
+        "components/geophone_events/include",
+        "components/ui_i18n/include",
+        "components/result_view/include",
+        "components/ui",
+        "components/nrf_geometry_solver/include",
+        "nRF54L15/include"
+      ],
+      "defines": [
+        "CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0",
+        "NRF_GEOMETRY_SOLVER_HOST_TEST=1"
+      ],
+      "libraries": [
+        "m"
+      ]
+    }
+  ]
+}

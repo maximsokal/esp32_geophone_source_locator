@@ -60,6 +60,10 @@ static uint32_t sys_get_le24(const uint8_t *p)
 #include "accumulate_mean.inc"
 #include "collect_pbr_step.inc"
 
+/* Optional offline controls share the same estimates, calibration and validity. */
+static FILE *controls;
+static uint16_t no_disagreement, no_grid;
+
 /* Post-fill firmware policy; counts supply usable slots with all 75 assumed planned. */
 void ble6_replay_firmware_policy(float ifft, float phase, float rtt, float best, float peak,
                                  const uint16_t counts[75], bool tone_ok, bool quality_ok,
@@ -90,6 +94,13 @@ void ble6_replay_firmware_policy(float ifft, float phase, float rtt, float best,
     out[0] = candidates.mm[method];
     out[1] = nrf_cs_measurement_confidence_with_methods(
         stats.usable, 15U, pbr, rtt_valid, best, rtt, peak, stats.longest_gap, ifft, phase, on_grid);
+    if (controls) {
+        /* Mask phase only for the confidence call. Grid and RTT still apply. */
+        no_disagreement = nrf_cs_measurement_confidence_with_methods(
+            stats.usable, 15U, pbr, rtt_valid, best, rtt, peak, stats.longest_gap, ifft, NAN, on_grid);
+        no_grid = nrf_cs_measurement_confidence_with_methods(
+            stats.usable, 15U, pbr, rtt_valid, best, rtt, peak, stats.longest_gap, ifft, phase, false);
+    }
     out[4] = 1;
 }
 
@@ -116,6 +127,8 @@ int main(void)
     FILE *extra = extra_path != NULL ? fopen(extra_path, "wb") : NULL;
     const char *peak_path = getenv("BLE6_REPLAY_PEAK");
     FILE *peak = peak_path != NULL ? fopen(peak_path, "wb") : NULL;
+    const char *control_path = getenv("BLE6_REPLAY_CONTROLS");
+    if (control_path && !(controls = fopen(control_path, "w"))) return 3;
     const char *firmware_path = getenv("BLE6_REPLAY_FIRMWARE");
     FILE *firmware = firmware_path != NULL ? fopen(firmware_path, "wb") : NULL;
     if (in == NULL || out == NULL || (extra_path != NULL && extra == NULL) ||
@@ -222,6 +235,8 @@ int main(void)
                 const bool quality_ok = isfinite(rtt) || (good >= 15U && (isfinite(raw_ifft) || isfinite(result[2])));
                 ble6_replay_firmware_policy(post_ifft, result[2], rtt, result[1], sharp, counts,
                                             good >= 15U, quality_ok, CONFIG_BT_CS_DE_NFFT_SIZE, fields);
+                if (controls && fprintf(controls, "%u,%u\n", fields[4] ? (unsigned)no_disagreement : 0U,
+                                        fields[4] ? (unsigned)no_grid : 0U) < 0) return 5;
                 if (!write_firmware_record(firmware, fields)) return 5;
             }
         }
@@ -230,6 +245,7 @@ int main(void)
     fclose(in); fclose(out);
     if (extra != NULL) fclose(extra);
     if (peak != NULL) fclose(peak);
+    if (controls && fclose(controls) != 0) return 5;
     if (firmware != NULL && fclose(firmware) != 0) return 5;
     printf("replayed=%zu\n", procedures);
     return 0;

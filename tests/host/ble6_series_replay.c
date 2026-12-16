@@ -4,6 +4,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "nrf_cs_scheduler.h"
+#ifdef BLE6_FULL_WINDOW
+/* Access the production finalizer at the end of the observed window.
+ * No fictitious failure or eleventh attempt is added. */
+#include "../../nRF54L15/src/nrf_cs_scheduler.c"
+#define FAILURE_BUDGET 10U
+#else
+#define FAILURE_BUDGET 2U
+#endif
 
 static uint32_t read_u32(const uint8_t *p)
 {
@@ -24,7 +32,7 @@ int main(void)
         uint8_t raw[60];
         if (fread(raw, 1U, sizeof(raw), in) != sizeof(raw)) return 3;
         for (uint8_t target = 3U; target <= 9U; target += 6U) {
-            const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U,.max_attempts=2U,
+            const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U,.max_attempts=FAILURE_BUDGET,
                 .min_confidence=500U,.samples_per_pair=target};
             const nrf_cs_node_id_t nodes[] = {0U, 1U, 2U};
             nrf_cs_scheduler_t scheduler;
@@ -42,6 +50,16 @@ int main(void)
                 const nrf_cs_measurement_t m = {.outcome=distance <= INT32_MAX ? NRF_CS_OUTCOME_SUCCESS : NRF_CS_OUTCOME_OUTLIER,
                     .distance_mm=distance <= INT32_MAX ? (int32_t)distance : 0,.confidence=confidence};
                 assert(nrf_cs_scheduler_complete_step(&scheduler, &step, &m) == NRF_CS_OK);
+#ifdef BLE6_FULL_WINDOW
+                if (used == 10U && scheduler.pairs[0].state == NRF_CS_PAIR_PENDING) {
+                    nrf_cs_execution_t *execution = &scheduler.executions[scheduler.active_execution_index];
+                    assert(execution->pair_index == 0 && !execution->terminal);
+                    execution->terminal = true;
+                    execution->succeeded = execution->successes > 0;
+                    nrf_cs_finalize_pair(&scheduler, 0);
+                    assert(scheduler.pairs[0].state != NRF_CS_PAIR_PENDING);
+                }
+#endif
             }
             const nrf_cs_pair_result_t *p = nrf_cs_scheduler_pair_at(&scheduler, 0U);
             fprintf(out, "%u,%u,%u,%d,%d,%u,%u,%u,%u\n", window, (unsigned)target,

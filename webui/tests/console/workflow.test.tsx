@@ -999,6 +999,24 @@ it.each([
   expect(html).not.toContain(reason);
 });
 
+it('reports measured distances without certifying a biased six-edge layout', () => {
+  // Output of tests/host/ble6_biased_mesh.c, including +600 mm on edge 0-3.
+  const status = statusFor('RANGING_RESULT', ['CONFIRM'], 3);
+  const pairs = [[0,1,3000],[0,2,4000],[0,3,5742],[1,2,5000],[1,3,4176],[2,3,3231]]
+    .map(([node_a,node_b,distance_mm]) => ({node_a,node_b,distance_mm,state:'valid',
+      confidence:900,spread_mm:33,attempts:18,valid_samples:18,single_direction:false,direction_disagreement_mm:0}));
+  const nodes = [[0,0,0,165,0],[3091,0,0,143,143],[478,4094,0,143,278],[3583,4102,1200,165,295]]
+    .map(([x_mm,y_mm,z_mm,node_residual_mm,uncertainty_mm],node_id) =>
+      ({node_id,solved:true,x_mm,y_mm,z_mm,node_residual_mm,uncertainty_mm}));
+  status.ranging = {available:true, progress:{complete:true, success:true, pairs_done:6, pairs_total:6,
+    pairs, geometry:{residual_mm:165,max_residual_mm:165,nodes}}};
+  const text = panelHtml(status).replace(/<[^>]*>/g, ' ');
+  expect(text).toContain('Geometry built but not independently verified.');
+  expect(uk['workflow.ranging.success']).toBe('Геометрію побудовано, але незалежної перевірки ще не було.');
+  expect(text).toContain('Solution residual');
+  expect(text).not.toMatch(/geometry (confirmed|verified|certified)/i);
+});
+
 it('shows a radio timeout instead of stale successful pair progress', () => {
   const status = statusFor('RANGING_RESULT');
   status.workflow!.reason = 'wifi_stop_timeout';

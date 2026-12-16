@@ -678,7 +678,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.reason.triangle_inconsistent": "Distances between nodes {nodes} cannot form a triangle, so at least one of them is wrong; measure again.",
   "workflow.ranging.remote_sigma": "REMOTE {number} σ",
   "workflow.ranging.residual": "Solution residual",
-  "workflow.ranging.success": "Distances measured",
+  "workflow.ranging.success": "Geometry built but not independently verified.",
   "workflow.ranging.wait": "Measuring distances by radio. Please keep the sensors still.",
   "workflow.ranging.wifi_back": "Wi-Fi is turning back on.",
   "workflow.ranging.wifi_off": "Wi-Fi is switched off while the distances are measured and comes back by itself. If this page lost the connection, wait: it reconnects on its own.",

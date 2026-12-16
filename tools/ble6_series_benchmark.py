@@ -61,7 +61,7 @@ def windows(rows):
     return result, dropped + len(pending)
 
 
-def native_windows(samples, workdir):
+def native_windows(samples, workdir, *, full_window=False):
     workdir.mkdir(parents=True, exist_ok=True)
     input_path, output_path = workdir / 'input.bin', workdir / 'output.csv'
     with input_path.open('wb') as stream:
@@ -76,6 +76,10 @@ def native_windows(samples, workdir):
     manifest = {'version': 1, 'tests': [{'name': 'ble6_series_replay',
         'sources': ['tests/host/ble6_series_replay.c', 'nRF54L15/src/nrf_cs_scheduler.c'],
         'include_dirs': ['nRF54L15/include']}]}
+    if full_window:
+        entry = manifest['tests'][0]
+        entry['sources'].remove('nRF54L15/src/nrf_cs_scheduler.c')
+        entry['defines'] = ['BLE6_FULL_WINDOW']
     manifest_path = workdir / 'manifest.json'
     manifest_path.write_text(json.dumps(manifest), encoding='utf-8')
     env = {**os.environ, 'BLE6_SERIES_INPUT': str(input_path), 'BLE6_SERIES_OUTPUT': str(output_path)}

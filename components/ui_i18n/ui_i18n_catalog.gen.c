@@ -385,7 +385,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Measurements %s/%s residual %s cm", /* tft.workflow.ranging.pairs */
     "Partially measured", /* tft.workflow.ranging.partial */
     "%s sigma:%s cm", /* tft.workflow.ranging.sigma */
-    "Distances measured", /* tft.workflow.ranging.success */
+    "Layout built, unverified", /* tft.workflow.ranging.success */
     "Ranging by radio, keep still", /* tft.workflow.ranging.wait */
     "Ranging %s%%, keep still", /* tft.workflow.ranging.wait_percent */
     "Wi-Fi is turning back on", /* tft.workflow.ranging.wifi_back */
@@ -905,7 +905,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Виміри %s/%s нев’язка %s см", /* tft.workflow.ranging.pairs */
     "Частково виміряно", /* tft.workflow.ranging.partial */
     "%s сигма:%s см", /* tft.workflow.ranging.sigma */
-    "Відстані виміряно", /* tft.workflow.ranging.success */
+    "Побудовано. Не перевірено", /* tft.workflow.ranging.success */
     "Вимірювання по радіо, не чіпати", /* tft.workflow.ranging.wait */
     "Вимірювання %s%%, не чіпати", /* tft.workflow.ranging.wait_percent */
     "Wi-Fi вмикається знову", /* tft.workflow.ranging.wifi_back */
