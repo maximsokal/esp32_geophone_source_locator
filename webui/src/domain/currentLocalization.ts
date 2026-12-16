@@ -1,0 +1,44 @@
+import type { LocalizationPickRecord, LocalizationRun, LocalizationRunListing } from '../api/deviceApi';
+
+export function latestAttempt(runs: readonly LocalizationRun[], picks: readonly LocalizationPickRecord[] = []) {
+  let timestamp = -1;
+  for (const record of [...runs, ...picks]) {
+    if (Number.isSafeInteger(record.computed_at_ms)) timestamp = Math.max(timestamp, record.computed_at_ms);
+  }
+  return {
+    runs: runs.filter((run) => timestamp >= 0 && run.computed_at_ms === timestamp),
+    picks: picks.filter((pick) => timestamp >= 0 && pick.computed_at_ms === timestamp),
+  };
+}
+
+export function currentAttempt(listing: LocalizationRunListing, objectId: string, sessionId: string) {
+  const belongs = (item: LocalizationRun | LocalizationPickRecord) =>
+    item.object_id === objectId && item.session_id === sessionId;
+  const attempt = latestAttempt(listing.runs.filter(belongs), (listing.picks ?? []).filter(belongs));
+  // Compare only after selecting the generation. A geometry change must
+  // never reactivate an older attempt. Legacy pods may lack timestamps.
+  const versions = listing.geometry.pods.filter(pod => pod.computed).map(pod => pod.computed_at_ms);
+  if (versions.length && versions.every((v): v is number => v !== undefined && Number.isSafeInteger(v))) {
+    const latest = Math.max(...versions);
+    attempt.runs = attempt.runs.filter(run => run.geometry_computed_at_ms === latest);
+  }
+  return attempt;
+}
+
+export function primaryCandidate(run: LocalizationRun): boolean {
+  const confidence = run.confidence_score === undefined ? 0 : run.confidence_score;
+  return run.solved && run.velocity_status !== 'inconsistent' && !run.uncertainty_too_high &&
+    run.dimensionality !== 'insufficient' && Number.isFinite(confidence) &&
+    confidence >= 0 && confidence <= 1 && run.source_position != null &&
+    [run.source_position.x_m, run.source_position.y_m, run.source_position.z_m].every(Number.isFinite);
+}
+
+export function compareQuality(a: LocalizationRun, b: LocalizationRun): number {
+  return Number(b.kind === 'joint_fusion') - Number(a.kind === 'joint_fusion') ||
+    (b.confidence_score ?? 0) - (a.confidence_score ?? 0) ||
+    (a.method_name < b.method_name ? -1 : a.method_name > b.method_name ? 1 : 0);
+}
+
+export function primaryResult(runs: readonly LocalizationRun[]) {
+  return latestAttempt(runs).runs.filter(primaryCandidate).sort(compareQuality)[0];
+}

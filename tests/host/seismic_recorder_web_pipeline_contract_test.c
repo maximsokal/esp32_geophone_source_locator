@@ -268,10 +268,9 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t server, const httpd_uri_t *u
     return ESP_OK;
 }
 
-/* Expose the production handler for this translation unit only. */
-#define static
+/* The handler is visible in this translation unit. Keep static inline
+ * linkage intact for the same header-only heap adapter as the reader. */
 #include "../../components/web_server/web_seismic_api.c"
-#undef static
 
 #include "../../components/web_server/web_json_writer.c"
 #include "../../components/seismic_recorder/seismic_recorder_fs.c"

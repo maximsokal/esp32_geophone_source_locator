@@ -1,3 +1,4 @@
+import { compareQuality, latestAttempt, primaryCandidate } from '../domain/currentLocalization';
 import type { LocalizationRun, LocalizationRunPosition } from '../api/deviceApi';
 import { classifyRunCurrency } from '../domain/localizationOverlay';
 import type { RegistrationArtifact } from './fiducial/registrationArtifact';
@@ -59,36 +60,22 @@ function finitePosition(position: LocalizationRunPosition | undefined): position
     Number.isFinite(position.x_m) && Number.isFinite(position.y_m) && Number.isFinite(position.z_m);
 }
 
-function compareSourceQuality(left: LocalizationRun, right: LocalizationRun): number {
-  return sourceConfidence(right) - sourceConfidence(left) ||
-    right.computed_at_ms - left.computed_at_ms ||
-    left.method_name.localeCompare(right.method_name);
-}
-
-function sourceConfidence(run: LocalizationRun): number {
-  return run.confidence_score === undefined ? 0 : run.confidence_score;
-}
-
 function belongsToIdentity(run: LocalizationRun, identity: SourceSessionIdentity): boolean {
   return run.object_id === identity.objectId && run.session_id === identity.sessionId &&
     Number.isFinite(run.computed_at_ms) && typeof run.method_name === 'string' && run.method_name.length > 0;
 }
 
-function latestPerMethod(
+function currentSources(
   runs: readonly LocalizationRun[],
   identity: SourceSessionIdentity,
   currentScanId: string | null,
 ): LocalizationRun[] {
-  const latest = new Map<string, LocalizationRun>();
-  for (const run of runs) {
-    if (!belongsToIdentity(run, identity) || classifyRunCurrency(run, currentScanId) === 'history_previous_scan' ||
-        classifyRunCurrency(run, currentScanId) === 'history_scan_unknown') continue;
-    const key = `${run.kind}/${run.method_name}`;
-    const current = latest.get(key);
-    if (current === undefined || run.computed_at_ms > current.computed_at_ms) latest.set(key, run);
-  }
-  return [...latest.values()].filter((run) => run.solved && finitePosition(run.source_position) &&
-    Number.isFinite(sourceConfidence(run)) && sourceConfidence(run) >= 0 && sourceConfidence(run) <= 1);
+  const owned = runs.filter((run) => belongsToIdentity(run, identity));
+  const current = latestAttempt(owned).runs;
+  return current.filter((run) => {
+    const currency = classifyRunCurrency(run, currentScanId);
+    return currency !== 'history_previous_scan' && currency !== 'history_scan_unknown' && primaryCandidate(run);
+  });
 }
 
 /** Selects the current source per method; historical reruns never become extra markers. */
@@ -97,17 +84,8 @@ export function selectLocalizationSources(
   identity: SourceSessionIdentity,
   currentScanId: string | null = null,
 ): SelectedLocalizationSource[] {
-  const solved = latestPerMethod(runs, identity, currentScanId);
-  const joint = solved.filter((run) => run.kind === 'joint_fusion' && run.uncertainty_too_high !== true)
-    .sort((left, right) => right.computed_at_ms - left.computed_at_ms || compareSourceQuality(left, right))[0] ?? null;
-  const method = solved.filter((run) => run.kind === 'individual_method')
-    .sort(compareSourceQuality)[0] ?? null;
-  const primary = joint ?? method;
-  const ordered = [...solved].filter((run) => run !== primary).sort(compareSourceQuality);
-  return [
-    ...(primary === null ? [] : [{ run: primary, primary: true }]),
-    ...ordered.map((run) => ({ run, primary: false })),
-  ].slice(0, MAX_SOURCE_MARKERS);
+  const solved = currentSources(runs, identity, currentScanId);
+  return solved.sort(compareQuality).slice(0, MAX_SOURCE_MARKERS).map((run, index) => ({ run, primary: index === 0 }));
 }
 
 function usableTransform(registration: RegistrationArtifact | null): number[] | null {

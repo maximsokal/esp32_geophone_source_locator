@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 #define P_CHECK(cond)                                                       \
@@ -477,7 +478,8 @@ void test_geometry_required_and_golden_localization_fixture() {
     }
 
     /* 2. Golden 3D fixture: known non-coplanar geometry + source -> TDOA + coords + residual */
-    {
+    for (const auto &scenario : {std::pair<int, unsigned>{1000, 1U}, {0, 1U}, {1000, 2U}}) {
+        const auto [dc, events] = scenario;
         int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
         P_CHECK(pty_master >= 0);
         P_CHECK(::grantpt(pty_master) == 0);
@@ -534,8 +536,9 @@ void test_geometry_required_and_golden_localization_fixture() {
                 const std::size_t idx = blk.first_sample_index + f;
                 for (int ch = 0; ch < 4; ++ch) {
                     const std::int16_t baseline = static_cast<std::int16_t>((idx % 2 == 0) ? 5 : -5);
-                    const bool in_burst = (idx >= trig_sample[ch] && idx < trig_sample[ch] + 16U);
-                    blk.channels[f][ch] = in_burst ? static_cast<std::int16_t>(8000) : baseline;
+                    const bool in_burst = (idx >= trig_sample[ch] && idx < trig_sample[ch] + 16U) ||
+                        (events == 2U && idx >= trig_sample[ch] + 320U && idx < trig_sample[ch] + 336U);
+                    blk.channels[f][ch] = static_cast<std::int16_t>(dc + (in_burst ? (dc ? 500 : 8000) : baseline));
                 }
             }
             shm.blocks[b % PB2_PRU_BLOCK_CAPACITY] = blk;
@@ -569,7 +572,7 @@ void test_geometry_required_and_golden_localization_fixture() {
         const auto rep = pipe.run(stop);
         P_CHECK(rep.ok);
         P_CHECK(rep.dsp_window_samples > 256U);
-        P_CHECK(rep.dsp_localizations >= 1U);
+        P_CHECK(rep.dsp_localizations == events);
         P_CHECK(rep.last_localization.valid);
         P_CHECK(rep.last_localization.geometry_source == PB2_GEOMETRY_SRC_APRILTAG_3D);
         P_CHECK(std::fabs(rep.last_localization.source_x_m - src[0]) < 0.25);
@@ -578,11 +581,11 @@ void test_geometry_required_and_golden_localization_fixture() {
         P_CHECK(rep.last_localization.rms_residual_us < 25.0);
 
         /* Verify PB2_MSG_LOCALIZATION_RESULT was transmitted over UART */
-        bool saw_loc_msg = false;
+        unsigned received_events = 0U;
         pb2_stream_decoder_t dec{};
         pb2_stream_decoder_init(&dec);
         std::uint8_t ubuf[2048]{};
-        for (int i = 0; i < 10 && !saw_loc_msg; ++i) {
+        for (int i = 0; i < 10 && received_events < events; ++i) {
             const ssize_t n = ::read(pty_master, ubuf, sizeof(ubuf));
             if (n > 0) {
                 pb2_stream_decoder_feed(
@@ -593,14 +596,14 @@ void test_geometry_required_and_golden_localization_fixture() {
                             P_CHECK(pb2_decode_localization_result(p, h->payload_len, &lr) == PB2_PROTO_OK);
                             P_CHECK(lr.valid == 1U);
                             P_CHECK(h->session_epoch == 42U);
-                            *static_cast<bool*>(ctx) = true;
+                            ++*static_cast<unsigned*>(ctx);
                         }
                     },
-                    &saw_loc_msg);
+                    &received_events);
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        P_CHECK(saw_loc_msg);
+        P_CHECK(received_events == events);
         ::close(pty_master);
         std::remove(dump_path.c_str());
     }

@@ -56,6 +56,8 @@ struct Record {
     std::uint32_t dropped = 0;
     std::uint64_t recording_ms = 0;
     std::uint64_t gap_samples = 0;
+    std::uint64_t missing_samples = 0;
+    bool loss_total_known = false;
     std::uint64_t file_bytes = 0;  // Runtime only. Recovered records may lack this value.
     bool recovered = false;
     bool pru_stop_failed = false;
@@ -281,7 +283,13 @@ bool publish_metadata(const std::string& dir, const Record& record, bool check_o
     }
     if (!seen_status || at == std::string::npos || old[at] != '}' ||
         whitespace(at + 1U) != std::string::npos) return false;
-    updated.append(old, copied, old.size() - copied);
+    // Terminal publication only. Reconciliation of a PBR1 journal preserves the original
+    // measured total; the journal alone cannot recover the missed-deadline counter.
+    updated.append(old, copied, at - copied);
+    if (record.loss_total_known && old.find("\"missing_samples\"") == std::string::npos) {
+        updated += ",\"missing_samples\":" + std::to_string(record.missing_samples);
+    }
+    updated.append(old, at, std::string::npos);
     if (check_only) return seen_stop_stage;
     return old == updated || atomic_write(path, updated.data(), updated.size(), dir + "/.pb2-record.metadata");
 }
@@ -616,12 +624,20 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         diagnostics_enabled = false;
         invalidate_localization();
     };
+    std::atomic<std::uint64_t> preview_dropped{0};
     auto keep_samples = [&](const std::vector<acquisition::SampleFrame>& incoming) {
         std::unique_lock<std::mutex> guard(samples_mutex, std::try_to_lock);
-        if (!guard.owns_lock()) return;
+        if (!guard.owns_lock()) {
+            preview_dropped.fetch_add(incoming.size(), std::memory_order_relaxed);
+            return;
+        }
         constexpr std::size_t limit = 4096U;
         auto first = incoming.begin() + static_cast<std::ptrdiff_t>(incoming.size() > limit ? incoming.size() - limit : 0U);
-        if (samples.size() + static_cast<std::size_t>(incoming.end() - first) > limit) samples.clear();
+        if (first != incoming.begin()) preview_dropped.fetch_add(first - incoming.begin(), std::memory_order_relaxed);
+        if (samples.size() + static_cast<std::size_t>(incoming.end() - first) > limit) {
+            preview_dropped.fetch_add(samples.size(), std::memory_order_relaxed);
+            samples.clear();
+        }
         samples.insert(samples.end(), first, incoming.end());
     };
     auto source_configuration = [&] {
@@ -645,6 +661,11 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         recording_started = Clock::now();
         cfg_.sample_rate_hz = wanted.rate;
         dsp_report = {};
+        {
+            std::lock_guard<std::mutex> guard(samples_mutex);
+            samples.clear();
+            preview_dropped.store(0, std::memory_order_relaxed);
+        }
         capture_report = {};
         reset_dsp_windows();
         auto source = source_configuration();
@@ -684,6 +705,11 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             result.frames = report.error_message.empty() ? report.frames_written : committed.load();
             result.dropped = static_cast<std::uint32_t>(std::min<std::uint64_t>(UINT32_MAX, report.dropped_frames));
             result.gap_samples = report.source_gap_samples;
+            // Disjoint loss stages include the leading/trailing samples. Index gaps overlap
+            // these counters, so they are diagnostics only, never another term in the sum.
+            result.missing_samples = report.dropped_frames + report.pru_missed_deadlines;
+            result.loss_total_known = result.state == PB2_RECORD_COMPLETED &&
+                                      result.missing_samples >= result.gap_samples;
             if (report.error_message.empty()) result.file_bytes = record_bytes.load();
             result.pru_stop_failed = report.pru_stop_failed;
             result.recording_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started_at).count();
@@ -939,6 +965,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         out << " sd_errors=" << sd_errors << " record_status=" << record.status
             << " source_error=" << !capture.error_message.empty()
             << " dsp=" << (!cfg_.enable_dsp ? "off" : can_localize() ? "active" : "idle")
+            << " dsp_preview_dropped=" << preview_dropped.load(std::memory_order_relaxed)
+            << " dsp_resets=" << dsp_reset_count()
             << " dsp_channel_triggers=" << dsp_report.dsp_triggers << " loc_count=" << dsp_report.dsp_localizations
             << " geom=" << (active_geometry_.valid ? active_geometry_.geometry_revision : 0U)
             << " geom_src=" << unsigned(active_geometry_.geometry_source);

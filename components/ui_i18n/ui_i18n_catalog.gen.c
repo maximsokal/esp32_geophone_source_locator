@@ -199,6 +199,8 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "screen allocation failed", /* scan.reason_screen_memory */
     "stale scan CRC", /* scan.reason_stale_crc */
     "SENSOR FRAME, NO SCAN", /* scan.sensor_estimates_frame */
+    "Source hidden. Scan or geometry changed", /* scan.source_stale */
+    "Source hidden. Register scan", /* scan.source_unregistered */
     "3D PREVIEW", /* scan.title */
     "VOXELS %u  COARSEN %u%s%s", /* scan.voxels */
     "CHECKING STORAGE...", /* shared.checking_storage */
@@ -274,6 +276,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Start measurement", /* tft.workflow.action.start_measurement */
     "Start recording", /* tft.workflow.action.start_recording */
     "Stop recording", /* tft.workflow.action.stop_recording */
+    "ESP32 search unavailable at this rate", /* tft.workflow.archive_rate_unavailable */
     "Progress %s%%", /* tft.workflow.calculating.progress */
     "Next: place the geophones", /* tft.workflow.calib_result.next */
     "Phase %s", /* tft.workflow.calibration.header */
@@ -404,7 +407,9 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Internal error", /* tft.workflow.result.internal */
     "Result details unavailable", /* tft.workflow.result.load_failed */
     "Loading...", /* tft.workflow.result.loading */
+    "Method %s", /* tft.workflow.result.method */
     "Move sensors", /* tft.workflow.result.move_sensors */
+    "No valid source for this calculation", /* tft.workflow.result.no_source */
     "Details: %s", /* tft.workflow.result.reason */
     "Record again", /* tft.workflow.result.record_again */
     "Source X%s Y%s m, 2D, no Z", /* tft.workflow.result.source_2d */
@@ -711,6 +716,8 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "НЕ ВДАЛОСЯ СТВОРИТИ ЕКРАН", /* scan.reason_screen_memory */
     "СКАН CRC ЗАСТАРІВ", /* scan.reason_stale_crc */
     "РАМКА, БЕЗ СКАНА", /* scan.sensor_estimates_frame */
+    "Джерело приховано. Скан або геометрія змінилися", /* scan.source_stale */
+    "Джерело приховано. Сумістіть скан", /* scan.source_unregistered */
     "3D ОГЛЯД", /* scan.title */
     "ВОКСЕЛІ %u  СПРОЩЕННЯ %u%s%s", /* scan.voxels */
     "ПЕРЕВІРКА СХОВИЩА...", /* shared.checking_storage */
@@ -786,6 +793,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Почати вимірювання", /* tft.workflow.action.start_measurement */
     "Почати запис", /* tft.workflow.action.start_recording */
     "Зупинити запис", /* tft.workflow.action.stop_recording */
+    "Пошук ESP32 недоступний на цій частоті", /* tft.workflow.archive_rate_unavailable */
     "Виконано %s%%", /* tft.workflow.calculating.progress */
     "Далі: розставте геофони", /* tft.workflow.calib_result.next */
     "Етап %s", /* tft.workflow.calibration.header */
@@ -916,7 +924,9 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Внутрішня помилка", /* tft.workflow.result.internal */
     "Деталі результату недоступні", /* tft.workflow.result.load_failed */
     "Завантаження...", /* tft.workflow.result.loading */
+    "Метод %s", /* tft.workflow.result.method */
     "Перемістіть датчики", /* tft.workflow.result.move_sensors */
+    "Немає достовірного джерела для цього розрахунку", /* tft.workflow.result.no_source */
     "Деталі: %s", /* tft.workflow.result.reason */
     "Запишіть ще раз", /* tft.workflow.result.record_again */
     "Джерело X%s Y%s м, 2D, без Z", /* tft.workflow.result.source_2d */

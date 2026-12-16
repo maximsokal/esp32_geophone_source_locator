@@ -1799,6 +1799,8 @@ static esp_err_t seismic_recorder_json_read_summary_impl(
     uint64_t dropped_frames = 0U;
     uint64_t ring_dropped_frames = 0U;
     uint64_t source_gap_samples = 0U;
+    uint64_t missing_samples = 0U;
+    const bool has_total = cJSON_GetObjectItemCaseSensitive(root, "missing_samples") != NULL;
     uint64_t recording_ms = 0U;
     bool dropped_frames_available = true;
     bool recording_ms_available = true;
@@ -1815,6 +1817,8 @@ static esp_err_t seismic_recorder_json_read_summary_impl(
         seismic_recorder_json_optional_uint64(
             root, "source_gap_samples", &source_gap_samples
         ) &&
+        (!has_total || (seismic_recorder_json_uint64(root, "missing_samples", &missing_samples) &&
+                        missing_samples >= dropped_frames && missing_samples >= source_gap_samples)) &&
         seismic_recorder_json_optional_bool(root, "has_gaps", false, &has_gaps) &&
         seismic_recorder_json_uint64(root, "recording_ms", &recording_ms) &&
         seismic_recorder_json_optional_bool(
@@ -1893,11 +1897,11 @@ static esp_err_t seismic_recorder_json_read_summary_impl(
     summary->recording_ms = recording_ms;
     summary->cadence = cadence;
     summary->format_version = format_version;
-    summary->has_gaps = has_gaps || dropped_frames > 0U ||
-        source_gap_samples > 0U || !samples_consistent;
-    summary->missing_samples = source_gap_samples > UINT64_MAX - dropped_frames
-        ? UINT64_MAX
-        : dropped_frames + source_gap_samples;
+    // PB2 measures the union at acquisition. Standalone/legacy metadata has
+    // no union and retains its original accounting contract.
+    summary->missing_samples = has_total ? missing_samples :
+        (source_gap_samples > UINT64_MAX - dropped_frames ? UINT64_MAX : dropped_frames + source_gap_samples);
+    summary->has_gaps = has_gaps || summary->missing_samples > 0U || !samples_consistent;
 
     cJSON_Delete(root);
     free(path);

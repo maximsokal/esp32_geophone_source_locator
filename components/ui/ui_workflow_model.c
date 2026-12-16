@@ -146,12 +146,19 @@ static bool live_signals_offered(const workflow_snapshot_t *snapshot)
     return ui_live_step(snapshot->step);
 }
 
+static bool archive_rate_unavailable(const workflow_snapshot_t *snapshot)
+{
+    return snapshot->esp32_analysis_max_rate_hz != 0U &&
+        snapshot->session_sample_rate_hz > snapshot->esp32_analysis_max_rate_hz;
+}
+
 /* What one s_action_order entry puts on the screen: the command, a stand-in for it, or extra entries before it. */
 static size_t expand_action(
     const workflow_snapshot_t *snapshot,
     workflow_command_t command,
     workflow_command_t out[2])
 {
+    if (command == WORKFLOW_COMMAND_CALCULATE_SOURCES && archive_rate_unavailable(snapshot)) return 0U;
     size_t count = 0U;
     if (command == WORKFLOW_COMMAND_BACK && live_signals_offered(snapshot)) {
         out[count++] = UI_WORKFLOW_ACTION_LIVE_SIGNALS;
@@ -518,18 +525,9 @@ static void build_result_lines(
         return;
     }
 
-    /*
-     * A known source is named by its coordinates (metres, local axes of the saved geometry). With fewer than 4 computed
-     * geophones the depth is not determined, so the line says 2D and shows no Z; the success line stays when no source
-     * is known.
-     */
     {
-        size_t computed_pods = 0U;
-        for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) {
-            if (state->result_geometry.pods[i].computed) ++computed_pods;
-        }
         if (state->result_data_ready && !state->result_load_failed && state->result_source_valid) {
-            const bool depth_known = computed_pods >= OBJECT_STORE_POD_COUNT;
+            const bool depth_known = state->result_source_3d;
             ui_workflow_model_line_t *line = add_line(
                 model, depth_known ? UI_I18N_KEY_TFT_WORKFLOW_RESULT_SOURCE_XYZ : UI_I18N_KEY_TFT_WORKFLOW_RESULT_SOURCE_2D);
             char coordinate[UI_WORKFLOW_MODEL_ARG_SIZE];
@@ -537,6 +535,12 @@ static void build_result_lines(
                 (void)snprintf(coordinate, sizeof(coordinate), "%.1f", state->result_source_m[axis]);
                 set_arg(line, axis, coordinate);
             }
+            if (state->result_method[0] != '\0') {
+                set_arg(add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_METHOD), 0U, state->result_method);
+            }
+        } else if (state->result_data_ready) {
+            (void)add_line(model, state->result_source_stale ? UI_I18N_KEY_SCAN_SOURCE_STALE :
+                UI_I18N_KEY_TFT_WORKFLOW_RESULT_NO_SOURCE);
         } else {
             (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_SUCCESS);
         }
@@ -549,13 +553,24 @@ static void build_result_lines(
     if (state->result_load_failed) {
         (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_LOAD_FAILED);
     } else if (!state->result_waveform_available) {
+        /* Coordinates and method already occupy both result lines above the charts. */
+        if (state->result_source_valid) model->hint_key = UI_I18N_KEY_TFT_WORKFLOW_RESULT_WAVEFORM_UNAVAILABLE;
         (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_WAVEFORM_UNAVAILABLE);
     }
 
     result_view_distance_t distances[OBJECT_STORE_POD_COUNT] = {0};
+    object_store_geometry_t projected;
+    const object_store_geometry_t *geometry = &state->result_geometry;
+    double source[3] = {state->result_source_m[0], state->result_source_m[1], state->result_source_m[2]};
+    if (state->result_source_valid && !state->result_source_3d) {
+        projected = state->result_geometry;
+        for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) projected.pods[i].z_mm = 0;
+        source[2] = 0.0;
+        geometry = &projected;
+    }
     if (state->result_source_valid && result_view_source_distances(
-            state->result_source_m,
-            state->result_geometry.pods,
+            source,
+            geometry->pods,
             OBJECT_STORE_POD_COUNT,
             distances) != RESULT_VIEW_OK) memset(distances, 0, sizeof(distances));
     for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) {
@@ -1147,7 +1162,8 @@ void ui_workflow_model_build(
             break;
         }
         case WORKFLOW_STEP_STOPPED:
-            (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_STOPPED_INSTRUCTION);
+            (void)add_line(model, archive_rate_unavailable(snapshot) ?
+                UI_I18N_KEY_TFT_WORKFLOW_ARCHIVE_RATE_UNAVAILABLE : UI_I18N_KEY_TFT_WORKFLOW_STOPPED_INSTRUCTION);
             if (!snapshot->calc_settings_ready) (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_STOPPED_SETTINGS_MISSING);
             if (snapshot->calc_velocity_range_set) {
                 char min[16], max[16];

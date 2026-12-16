@@ -1010,6 +1010,18 @@ static void test_primary_selection_prefers_a_usable_joint_fusion(void)
     assert(localization_run_record_select_primary(runs, 3U, true, 5U) == NULL);
     assert(localization_run_record_select_primary(runs, 3U, true, 99U) == &runs[2]);
     assert(localization_run_record_select_primary(NULL, 0U, false, 0U) == NULL);
+    runs[0] = solved_record();
+    runs[0].computed_at_ms = 100U;
+    runs[1] = runs[0];
+    runs[1].computed_at_ms = 200U;
+    runs[1].solved = false;
+    assert(localization_run_record_select_primary(runs, 2U, false, 0U) == NULL);
+    runs[1].solved = true;
+    runs[1].uncertainty_too_high = true;
+    assert(localization_run_record_select_primary(runs, 2U, false, 0U) == NULL);
+    runs[1].uncertainty_too_high = false;
+    assert(localization_run_record_select_primary(runs, 2U, false, 0U) == &runs[1]);
+    assert(localization_archive_max_rate_hz() == 64198U);
 }
 
 

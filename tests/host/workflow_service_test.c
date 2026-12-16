@@ -1474,7 +1474,7 @@ static void test_layout_invalidation_refreshes_editable_heights(void)
         }
         const workflow_snapshot_t invalid = try_snapshot();
         assert(invalid.step == WORKFLOW_STEP_LAYOUT_READY && s_start_calls == 0U);
-        assert(!s_placed_heights.valid);
+        assert(s_placed_heights_clears > 0 && !s_placed_heights.valid);
         assert(!invalid.layout.confirmed && !invalid.layout.available && !invalid.placement.all_stable);
         assert(!(invalid.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT)));
         assert(!(invalid.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
@@ -1485,7 +1485,7 @@ static void test_layout_invalidation_refreshes_editable_heights(void)
         assert(ready.step == WORKFLOW_STEP_LAYOUT_READY && ready.placement.all_stable);
         assert(ready.layout.available && !ready.layout.confirmed && ready.layout.height_mask == 15U);
         assert(ready.layout.baro_mm[0] == before.layout.baro_mm[0] + 500);
-        assert(s_placed_heights.valid && s_placed_heights.height_rel_main_mm[0] == ready.layout.baro_mm[0]);
+        assert(s_placed_heights_sets > 0 && s_placed_heights.valid && s_placed_heights.height_rel_main_mm[0] == ready.layout.baro_mm[0]);
         assert(ready.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT));
         assert(ready.layout.saved && ready.layout.saved_revision == params.layout_revision);
         assert(!memcmp(ready.layout.saved_xyz, params.layout_xyz, sizeof(params.layout_xyz)));
@@ -2727,7 +2727,6 @@ static cadence_result_t run_remote_cadence(
     uint64_t next_refresh = s_now_ms + gaps[0];
     size_t gap_index = 0U;
     unsigned previous_count = 0U;
-    const uint64_t origin = s_now_ms;
     int32_t offset_mm = 0;
     for (unsigned elapsed = 0U; elapsed < duration_ms; elapsed += 100U) {
         s_now_ms += 100U;
@@ -3473,6 +3472,15 @@ static void test_calc_settings_readiness_gates_calculate_and_save_invalidates_ca
 static void test_calculation_success_progress_failure_classes_and_submit_errors(void)
 {
     enter_stopped();
+    s_measurement.session_sample_rate_hz = 80000;
+    assert(workflow_service_poll() == ESP_OK);
+    const workflow_snapshot_t high_rate = try_snapshot();
+    assert(high_rate.session_sample_rate_hz == 80000U && high_rate.esp32_analysis_max_rate_hz == 64198U);
+    assert(!(high_rate.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CALCULATE_SOURCES)));
+    assert(command(WORKFLOW_COMMAND_CALCULATE_SOURCES, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    assert(workflow_test_job_submit_calls == 0U);
+    s_measurement.session_sample_rate_hz = 40000;
+    assert(workflow_service_poll() == ESP_OK);
     uint32_t job_id = begin_calculation();
     workflow_test_job_status.state = LOCALIZATION_JOB_RUNNING;
     workflow_test_job_status.progress_percent = 37U;
@@ -3881,6 +3889,9 @@ int main(void)
 #error "unknown MAX449_CASE for workflow_service_test"
 #endif
 #else
+    test_low_remote_calibration_timeout_and_pair_counts();
+    test_low_remote_placement_and_ranging_finish();
+    test_placement_with_noisy_barometers_settles_and_reports_the_true_height();
     test_stop_flush_gate(1U);
     test_stop_flush_gate(2U);
     test_stop_flush_gate(3U);

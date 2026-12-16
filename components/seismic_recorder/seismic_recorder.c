@@ -831,6 +831,13 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
             return err;
         }
     }
+    // RECORD_RESULT carries written frames only. Before releasing the recording
+    // lifetime, reconcile the completed session with PB2's elapsed clock and gaps.
+    seismic_recorder_session_summary_t terminal;
+    const bool have_terminal = !running && err == ESP_OK && result.state == PB2_RECORD_COMPLETED &&
+        seismic_recorder_json_read_summary_known_present(result.object_id, result.session_id, &terminal) == ESP_OK &&
+        terminal.complete && terminal.samples_written == result.frames && terminal.sample_rate_hz == result.rate &&
+        terminal.dropped_frames == result.dropped && pb2_remote_fs_generation() == generation;
     if (!running) {
         if (err == ESP_OK && result.state != PB2_RECORD_COMPLETED) err = ESP_FAIL;
         const esp_err_t release_err = seismic_recorder_lifetime_release();
@@ -847,8 +854,10 @@ esp_err_t pb2_remote_record_recover_state(bool *active)
         s_snapshot.sample_rate_hz = result.rate;
         s_snapshot.samples_written = result.frames;
         s_snapshot.dropped_frames = result.dropped;
-        s_snapshot.recording_ms = result.frames / result.rate * 1000U +
-                                  result.frames % result.rate * 1000U / result.rate;
+        s_snapshot.source_gap_samples = have_terminal ? terminal.source_gap_samples : 0U;
+        s_snapshot.recording_ms = have_terminal && terminal.recording_ms_available
+            ? terminal.recording_ms
+            : result.frames / result.rate * 1000U + result.frames % result.rate * 1000U / result.rate;
     }
     s_snapshot.running = running;
     s_snapshot.remote_session_epoch = running ? result.epoch : 0U;

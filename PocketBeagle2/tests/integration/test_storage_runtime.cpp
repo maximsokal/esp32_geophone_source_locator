@@ -80,6 +80,7 @@ void check_metadata(const std::string& root, const std::string& path, const char
     const std::string json((std::istreambuf_iterator<char>(metadata)), {});
     CHECK(json.find("\"status\":\"" + std::string(status) + "\"") != std::string::npos);
     CHECK(json.find("\"samples_written\":" + std::to_string(frames) + ",") != std::string::npos);
+    if (std::string(status) == "complete") CHECK(json.find("\"missing_samples\":") != std::string::npos);
     CHECK(json.find(kGeometry) != std::string::npos);
 }
 

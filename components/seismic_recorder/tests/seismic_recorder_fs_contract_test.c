@@ -337,11 +337,11 @@ static void remove_layout(void)
             if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
                 continue;
             }
-            char session_path[256];
-            char samples_path[256];
-            char marker_path[256];
-            char metadata_path[256];
-            char backup_path[256];
+            char session_path[sizeof(sessions_path) + 256U];
+            char samples_path[sizeof(session_path) + sizeof("/samples.bin")];
+            char marker_path[sizeof(session_path) + sizeof("/marker")];
+            char metadata_path[sizeof(session_path) + sizeof("/session.json")];
+            char backup_path[sizeof(session_path) + sizeof("/session.json.bak")];
             static const char *const artifact_names[] = {
                 "scan-v1.bin", "occupancy-v1.bin", "preview-v1.bin", "registration-v1.json", "tag-positions-v1.json",
             };
@@ -354,11 +354,11 @@ static void remove_layout(void)
             (void)remove(marker_path);
             (void)remove(metadata_path);
             (void)remove(backup_path);
-            char ref_path[256];
+            char ref_path[sizeof(session_path) + sizeof("/scan-ref")];
             (void)snprintf(ref_path, sizeof(ref_path), "%s/scan-ref", session_path);
             (void)remove(ref_path);
             for (size_t artifact_index = 0U; artifact_index < sizeof(artifact_names) / sizeof(artifact_names[0]); ++artifact_index) {
-                char artifact_path[256];
+                char artifact_path[sizeof(session_path) + 64U];
                 (void)snprintf(artifact_path, sizeof(artifact_path), "%s/%s", session_path, artifact_names[artifact_index]);
                 (void)remove(artifact_path);
             }
@@ -1113,6 +1113,18 @@ static void test_scan_session_reads_ahead_so_storage_operations_follow_the_file_
     /* 6000 frames are 24 blocks: 48 reads without a read-ahead. The file is ~50 KB, so a few 32 KB fetches serve it. */
     const size_t operations = storage_begin_calls - begins_before;
     assert(operations <= 8U);
+
+    // A cold request for the last 16 samples must not open one transaction per preceding block.
+    seismic_recorder_waveform_point_t points[16];
+    seismic_recorder_waveform_info_t info;
+    const size_t before_late = storage_begin_calls;
+    assert(seismic_recorder_read_session(
+        "OBJ_0001", session, total - 16U, 16U, 16U, points, 16U, &info
+    ) == ESP_OK);
+    assert(info.point_count == 16U);
+    assert(points[0].timestamp_us == readahead_written[total - 16U].timestamp_us);
+    assert(points[15].timestamp_us == readahead_written[total - 1U].timestamp_us);
+    assert(storage_begin_calls - before_late <= 8U);
 
     /* A recording admitted between the chunks stops the scan at the first read that needs the card again. */
     storage_bulk_run_chunk_calls = 0U;

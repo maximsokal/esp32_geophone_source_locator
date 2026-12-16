@@ -1,11 +1,15 @@
+import { currentAttempt, primaryResult } from '../../domain/currentLocalization';
+import { watchLocalization } from '../../domain/localizationUpdate';
+import { classifyRunCurrency, isConstrainedMethod, dimensionalityLabel } from '../../domain/localizationOverlay';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchDeviceStatus,
+  fetchScanInfo,
   fetchLocalizationRuns,
   isRequestCancellation,
   retryPreemptedRead,
 } from '../../api/deviceApi';
-import { runIsPrimaryCandidate, type LocalizationSessionPodGeometry } from '../../api/deviceApi';
+import { type LocalizationSessionPodGeometry } from '../../api/deviceApi';
 import type { SavedSeismicSnapshot } from '../../domain/device';
 import { fetchResultSegment, resultViewSourceDistances } from '../../domain/resultSegment';
 import { useLocale, useT } from '../../i18n';
@@ -19,6 +23,7 @@ interface ResultData {
   pods: LocalizationSessionPodGeometry[];
   distances: (number | null)[];
   material: string | null;
+  method?: string;
 }
 
 interface Props {
@@ -33,6 +38,8 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  const [revision, refresh] = useState(0);
+  useEffect(() => watchLocalization(objectId, sessionId, () => refresh((value) => value + 1)), [objectId, sessionId]);
   useEffect(() => {
     let cancelled = false;
     setData(null);
@@ -46,22 +53,21 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
           return;
         }
         const [status, listing] = await Promise.all([
-          retryPreemptedRead(() => fetchDeviceStatus(false, objectId)),
+          retryPreemptedRead(() => fetchDeviceStatus(false, objectId)).catch(() => null),
           retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId)),
         ]);
-        const summary = status.recording_sessions?.sessions.find((item) => item.session_id === sessionId);
-        const pick = listing.picks
-          .slice()
-          .sort((a, b) => a.computed_at_ms - b.computed_at_ms)
-          .at(-1);
-        const run = listing.runs
-          .filter((item) => runIsPrimaryCandidate(item) && item.source_position !== undefined)
-          .slice()
-          .sort((a, b) => a.computed_at_ms - b.computed_at_ms)
-          .at(-1);
+        const summary = status?.recording_sessions?.sessions.find((item) => item.session_id === sessionId);
+        const attempt = currentAttempt(listing, objectId, sessionId);
+        const pick = attempt.picks[0];
+        const scan = attempt.runs.some((item) => isConstrainedMethod(item.method_name))
+          ? await fetchScanInfo(objectId, sessionId).catch(() => null) : null;
+        const run = primaryResult(attempt.runs.filter((item) => {
+          const currency = classifyRunCurrency(item, scan?.present ? scan.id ?? null : null);
+          return currency === 'current' || currency === 'unconstrained';
+        }));
         const distances = run?.source_position === undefined
           ? []
-          : resultViewSourceDistances(run.source_position, listing.geometry.pods);
+          : resultViewSourceDistances(run.source_position, listing.geometry.pods, run.dimensionality === 'planar_2d');
         const segment = summary === undefined || pick === undefined
           ? null
           : await fetchResultSegment(
@@ -70,13 +76,14 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
             pick.channels,
             summary.sample_rate_hz,
             summary.samples_written,
-          );
+          ).catch(() => null);
         if (!cancelled) {
           setData({
             snapshot: segment?.session ?? null,
             pods: listing.geometry.pods,
             distances,
             material: run?.material ?? null,
+            ...(run ? { method: run.method_name + ' · ' + dimensionalityLabel(run.dimensionality, locale) } : {}),
           });
         }
       } catch (reason) {
@@ -88,7 +95,7 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
 
     void load();
     return () => { cancelled = true; };
-  }, [objectId, sessionId]);
+  }, [objectId, sessionId, revision, locale]);
 
   const lines = useMemo(() => data?.snapshot === null || data?.snapshot === undefined
     ? []
@@ -107,6 +114,7 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
 
   return (
     <div className="workflow-result-viewer">
+      {data.method && <p>{data.method}</p>}
       {data.material !== null && (
         <p>{t('workflow.material.run', { name: t(materialNameKey(data.material)) })}</p>
       )}

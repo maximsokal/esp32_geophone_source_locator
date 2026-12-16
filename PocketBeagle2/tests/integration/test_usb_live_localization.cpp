@@ -161,6 +161,29 @@ extern "C" esp_err_t seismic_recorder_get_snapshot(seismic_recorder_snapshot_t* 
     return ESP_OK;
 }
 
+// Route the ESP directory API to the same USB-backed filesystem as file writes.
+// PB2 core itself is built against Linux dirent, so preserve native directories.
+extern "C" DIR *__real_opendir(const char *);
+extern "C" struct dirent *__real_readdir(DIR *);
+extern "C" int __real_closedir(DIR *);
+static thread_local DIR *remote_dir;
+extern "C" DIR *__wrap_opendir(const char *path) {
+    if (std::strncmp(path, STORAGE_MANAGER_MOUNT_POINT "/", sizeof(STORAGE_MANAGER_MOUNT_POINT)) != 0)
+        return __real_opendir(path);
+    return remote_dir = test_usb_vfs()->dir->opendir(vfs_path(path));
+}
+extern "C" struct dirent *__wrap_readdir(DIR *d) {
+    return d == remote_dir ? test_usb_vfs()->dir->readdir(d) : __real_readdir(d);
+}
+extern "C" int __wrap_closedir(DIR *d) {
+    if (d != remote_dir) return __real_closedir(d);
+    remote_dir = nullptr;
+    return test_usb_vfs()->dir->closedir(d);
+}
+static std::recursive_mutex storage_lock;
+extern "C" esp_err_t storage_manager_operation_begin() { storage_lock.lock(); return ESP_OK; }
+extern "C" void storage_manager_operation_end() { storage_lock.unlock(); }
+
 extern "C" esp_err_t storage_manager_path_status(const char* path, bool* exists) {
     struct stat info{};
     const int result = test_usb_vfs()->dir->stat(vfs_path(path), &info);
@@ -298,6 +321,9 @@ int main()
     run.computed_at_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
     const auto generation = pb2_uart_bridge_rpc_generation();
     const auto now_ms = run.computed_at_ms;
+    // An earlier boot has already persisted a higher time than this boot.
+    std::ofstream(session / ("localization_run_individual_legacy_" + std::to_string(now_ms - 1) + ".json")) << "{}";
+    run.computed_at_ms = 100U;
     CHECK(pb2_store_live_localization(&run, first_epoch, generation) == ESP_OK && run.computed_at_ms == now_ms);
     CHECK(pb2_store_live_localization(&run, first_epoch, generation) == ESP_OK && run.computed_at_ms == now_ms + 1);
     for (const auto timestamp : {now_ms, now_ms + 1}) {

@@ -462,8 +462,66 @@ static void test_rejects_invalid_arguments(void)
 }
 
 
+static void test_history_cap_keeps_newest(void)
+{
+    const char *obj = "OBJ_0092", *sid = "S000092";
+    prepare_session_directory(obj, sid);
+    const size_t cap = LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION;
+    char path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    for (size_t i = 0; i < cap + 2U; ++i) {
+        localization_run_record_t r = make_record(obj, sid, i == cap ? "zzz" : "aaa", 1000U + i, true);
+        assert(localization_run_store_build_path(obj, sid, &r, path, sizeof(path)) == ESP_OK);
+        (void)remove(path);
+        assert(localization_run_store_write(obj, sid, &r) == ESP_OK);
+    }
+    static localization_run_record_t result[LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION];
+    size_t count = 0;
+    assert(localization_run_store_list(obj, sid, result, cap, &count) == ESP_OK && count == cap);
+    bool seen[LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION] = {false};
+    for (size_t i = 0; i < count; ++i) {
+        const uint64_t n = result[i].computed_at_ms - 1002U;
+        assert(n < cap && !seen[n]);
+        seen[n] = true;
+    }
+    for (size_t i = 0; i < cap + 2U; ++i) {
+        localization_run_record_t r = make_record(obj, sid, i == cap ? "zzz" : "aaa", 1000U + i, true);
+        assert(localization_run_store_build_path(obj, sid, &r, path, sizeof(path)) == ESP_OK);
+        assert(remove(path) == 0);
+    }
+}
+
+static void test_newest_and_incomplete_attempts(void)
+{
+    const char *obj = "OBJ_0091", *sid = "S000091";
+    prepare_session_directory(obj, sid);
+    localization_run_record_t first = make_record(obj, sid, "tdoa", 300000U, true);
+    char path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    assert(localization_run_store_build_path(obj, sid, &first, path, sizeof(path)) == ESP_OK);
+    (void)remove(path);
+    assert(localization_run_store_write(obj, sid, &first) == ESP_OK);
+    first = make_record(obj, sid, "tdoa", 300000U, false);
+    assert(localization_run_store_write(obj, sid, &first) != ESP_OK);
+    uint64_t id = 10000U;
+    assert(localization_run_store_begin_attempt(obj, sid, &id) == ESP_OK && id > 300000U);
+    localization_run_record_t second = make_record(obj, sid, "tdoa", id, true);
+    assert(localization_run_store_write(obj, sid, &second) == ESP_OK);
+    localization_run_record_t result;
+    size_t count = 0;
+    assert(localization_run_store_list(obj, sid, &result, 1, &count) == ESP_OK);
+    assert(count == 1 && result.computed_at_ms == 300000U && result.solved);
+    assert(localization_run_store_publish_attempt(obj, sid, id) == ESP_OK);
+    assert(localization_run_store_list(obj, sid, &result, 1, &count) == ESP_OK);
+    assert(count == 1 && result.computed_at_ms == id);
+    assert(localization_run_store_build_path(obj, sid, &first, path, sizeof(path)) == ESP_OK);
+    assert(remove(path) == 0);
+    assert(localization_run_store_build_path(obj, sid, &second, path, sizeof(path)) == ESP_OK);
+    assert(remove(path) == 0);
+}
+
 int main(void)
 {
+    test_history_cap_keeps_newest();
+    test_newest_and_incomplete_attempts();
     test_max_v7_run_record_fits_store_buffer();
     test_lists_every_persisted_run_including_unsolved();
     test_a_later_run_never_overwrites_an_earlier_one();

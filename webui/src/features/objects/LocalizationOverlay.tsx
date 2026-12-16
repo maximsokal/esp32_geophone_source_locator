@@ -163,7 +163,9 @@ export default function LocalizationOverlay({ runs, geometry, hasScan = null, re
           {model.sectors.map((sector) => (
             <tr key={sector.method} {...localizationMachineAttributes(sector)} className={sector.emphasis === 'selected' ? 'selected' : 'dim'} data-state={sector.velocityStatus === 'inconsistent' ? 'velocity_inconsistent' : sector.velocityStatus === 'at_bound' ? 'velocity_at_bound' : 'solved'} data-severity={sector.velocityStatus === 'inconsistent' || sector.velocityStatus === 'at_bound' ? 'warning' : 'normal'}>
               <td><span className="method-swatch" style={{ background: sector.color }} />{sector.method}{velocityNote(runs, sector.method, locale)}</td>
-              <td>{formatPosition(sector.position.x_m, sector.position.y_m, sector.position.z_m, locale)}</td>
+              <td>{sector.dimensionality === 'planar_2d'
+                ? formatDistance(locale, sector.position.x_m) + ', ' + formatDistance(locale, sector.position.y_m)
+                : formatPosition(sector.position.x_m, sector.position.y_m, sector.position.z_m, locale)}</td>
               <td>{formatDistance(locale, sector.radiusM)}{sector.radiusSource === 'nominal' ? ` (${t('overlay.nominal')})` : sector.radiusSource === 'posterior' ? ` (${t('overlay.two_sd')})` : ''}</td>
               <td>{formatNumber(locale, sector.confidence, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
               <td>{sector.rmsResidualUs === null ? '—' : `${formatNumber(locale, sector.rmsResidualUs)} µs`}</td>

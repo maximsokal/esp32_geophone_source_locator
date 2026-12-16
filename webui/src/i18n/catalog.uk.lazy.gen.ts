@@ -19,6 +19,7 @@ export const ukLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "calc.diagnostic_only": "лише для діагностики, не об’єднано",
   "calc.error.request_failed": "Не вдалося надіслати запит на визначення джерела.",
   "calc.geometry": "Геометрія сенсорів (зафіксована для цього сеансу)",
+  "calc.history": "Попередній розрахунок",
   "calc.invalid": "недійсні",
   "calc.job_unknown": "невідомо",
   "calc.joint_fusion": "спільне об’єднання",

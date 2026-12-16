@@ -284,6 +284,7 @@ static void measurement_service_clear_session_identity_locked(void)
     s_snapshot.object_id[0] = '\0';
     s_snapshot.object_name[0] = '\0';
     s_snapshot.session_id[0] = '\0';
+    s_snapshot.session_sample_rate_hz = 0U;
 }
 
 
@@ -341,6 +342,7 @@ static void measurement_service_copy_recorder_snapshot(
         recorder->session_id
     );
 
+    s_snapshot.session_sample_rate_hz = recorder->sample_rate_hz;
     s_snapshot.stop_stage = recorder->stop_stage;
     s_snapshot.stop_error_stage = recorder->stop_error_stage;
     s_snapshot.samples_written = recorder->samples_written;
@@ -1603,6 +1605,7 @@ esp_err_t measurement_service_get_snapshot(
                     "%s",
                     recorder.session_id
                 );
+                snapshot->session_sample_rate_hz = recorder.sample_rate_hz;
                 snapshot->samples_written = recorder.samples_written;
                 snapshot->dropped_frames = recorder.dropped_frames;
                 snapshot->recording_ms = recorder.recording_ms;

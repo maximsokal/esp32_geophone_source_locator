@@ -1,4 +1,5 @@
 #include "localization_job.h"
+#include "localization_attempt.h"
 
 #include <string.h>
 
@@ -64,7 +65,7 @@ static void localization_job_task(void *argument)
         char session_id[LOCALIZATION_JOB_ID_SIZE];
         memcpy(object_id, s_state.status.object_id, sizeof(object_id));
         memcpy(session_id, s_state.status.session_id, sizeof(session_id));
-        const uint64_t computed_at_ms = s_state.status.computed_at_ms;
+        uint64_t computed_at_ms = s_state.status.computed_at_ms;
         const uint32_t job_id = s_state.status.job_id;
         xSemaphoreGive(s_mutex);
         if (!started) {
@@ -93,9 +94,19 @@ static void localization_job_task(void *argument)
         ESP_LOGI(TAG, "LOC_SEARCH horizontal_m=%.1f below_m=%.1f", s_config.search_horizontal_m, s_config.search_below_m);
         memset(&s_summary, 0, sizeof(s_summary));
         ESP_LOGI(TAG, "job %u: %s/%s started", (unsigned)job_id, object_id, session_id);
-        const esp_err_t result = localization_calculate_run(
-            object_id, session_id, &s_config, computed_at_ms, &s_summary
-        );
+        esp_err_t result = localization_run_store_begin_attempt(object_id, session_id, &computed_at_ms);
+        if (result == ESP_OK) {
+            xSemaphoreTake(s_mutex, portMAX_DELAY);
+            s_state.status.computed_at_ms = computed_at_ms;
+            xSemaphoreGive(s_mutex);
+            result = localization_calculate_run(object_id, session_id, &s_config, computed_at_ms, &s_summary);
+            /* Memory rejection persists one complete unsolved diagnostic, without picks. */
+            if (result == ESP_OK || (result == ESP_ERR_NO_MEM && s_summary.methods_total == 1U &&
+                                     s_summary.methods_persisted == 1U)) {
+                const esp_err_t published = localization_run_store_publish_attempt(object_id, session_id, computed_at_ms);
+                if (published != ESP_OK) result = published;
+            }
+        }
 
         /* ESP-IDF reports the high-water mark in bytes. */
         const uint32_t stack_free = (uint32_t)uxTaskGetStackHighWaterMark(NULL);

@@ -25,6 +25,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "ble.visual_anchor": "visual anchor ✓",
   "ble.walk_to_localize": "~{minimum}–{maximum} m · walk to localize",
   "calc.close": "Close",
+  "calc.esp32_rate_limit": "ESP32 archive search unavailable at {rate} Hz. Maximum {limit} Hz.",
   "calc.job_aria": "Calculation on the device",
   "calc.job_done": "Done in {elapsed}: {solved} of {attempted} methods solved",
   "calc.job_failed": "Failed after {elapsed}: {error}",

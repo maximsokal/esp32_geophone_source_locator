@@ -37,9 +37,22 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              // Shared lazy result helpers, without pulling in the scanner or Three.
+              name: 'result-helpers',
+              test: /src[\\/](?:domain[\\/]localizationOverlay|features[\\/]seismic[\\/]savedWaveform|components[\\/]ViewportFailureBoundary)\.tsx?$/,
+              includeDependenciesRecursively: false,
+              priority: 16,
+            },
+            {
+              name: 'scan-math',
+              test: /src[\\/](?:xr[\\/](?:operatorEdges|xrSpatialPose|manualPlacementSurface|manualControlPoints|webxrFusionQuality|fiducial[\\/](?:tagObservationFusion|tagOrientation))|domain[\\/]solveLinear)\.ts$/,
+              includeDependenciesRecursively: false,
+              priority: 16,
+            },
+            {
               // Share a single lazy Three scene asset across both placement views.
               name: 'placement-scene',
-              test: /src[\\/](?:components[\\/](?:SceneViewport|useOrbitControls)|features[\\/]workflow[\\/]GeometryViewport)\.tsx?$/,
+              test: /src[\\/](?:components[\\/](?:SceneViewport|useOrbitControls|SourceMethodLabel)|features[\\/]workflow[\\/]GeometryViewport)\.tsx?$/,
               includeDependenciesRecursively: false,
               priority: 16,
             },
@@ -56,9 +69,11 @@ export default defineConfig({
               priority: 20,
             },
             {
-              /* Keep the English catalog in its own cacheable chunk so app.js stays under the 250 KB entry budget. */
-              name: 'i18n-en',
-              test: /src[\\/]i18n[\\/]catalog\.en\.gen/,
+              // Shared eager console code and English strings use one TLS request.
+              name: 'console-shared',
+              tags: ['$initial'],
+              test: /src[\\/](?:i18n[\\/]|api[\\/]|domain[\\/]|xr[\\/]|generated[\\/])/,
+              includeDependenciesRecursively: false,
               priority: 15,
             },
             {

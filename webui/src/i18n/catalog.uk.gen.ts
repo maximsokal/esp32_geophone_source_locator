@@ -25,6 +25,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "ble.visual_anchor": "візуальна опорна точка ✓",
   "ble.walk_to_localize": "~{minimum}–{maximum} м · пройдіться для локалізації",
   "calc.close": "Закрити",
+  "calc.esp32_rate_limit": "Архівний пошук ESP32 недоступний на {rate} Гц. Максимум {limit} Гц.",
   "calc.job_aria": "Обчислення на пристрої",
   "calc.job_done": "Завершено за {elapsed}: розв’язано {solved} із {attempted} методів",
   "calc.job_failed": "Помилка після {elapsed}: {error}",

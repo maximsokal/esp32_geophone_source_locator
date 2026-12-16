@@ -588,14 +588,15 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     }
     esp_err_t storage_response = ESP_OK;
     if (web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) return storage_response;
-    if (request->content_len == 0U || request->content_len > WEB_LOCALIZATION_IMPORT_MAX_BYTES) {
+    const size_t body_size = (size_t)request->content_len;
+    if (body_size == 0U || body_size > WEB_LOCALIZATION_IMPORT_MAX_BYTES) {
         return httpd_resp_send_err(request, 413, "Result size is not accepted");
     }
-    char *body = malloc(request->content_len + 1U);
+    char *body = malloc(body_size + 1U);
     if (body == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
     size_t received = 0U;
-    while (received < request->content_len) {
-        const int count = httpd_req_recv(request, body + received, request->content_len - received);
+    while (received < body_size) {
+        const int count = httpd_req_recv(request, body + received, body_size - received);
         if (count <= 0) {
             free(body);
             return httpd_resp_send_err(request, 400, "Result upload interrupted");
@@ -659,12 +660,24 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
             err = ESP_ERR_INVALID_ARG;
         }
     }
+    /* One upload represents one calculation. Reject mixed attempts and
+     * duplicate output keys before reserving or writing any files. */
+    for (int i = 1; err == ESP_OK && i < run_count; ++i) {
+        if (records[i].computed_at_ms != records[0].computed_at_ms ||
+            records[i].geometry_computed_at_ms != records[0].geometry_computed_at_ms) err = ESP_ERR_INVALID_ARG;
+        for (int j = 0; j < i; ++j) {
+            if (records[i].kind == records[j].kind &&
+                strcmp(records[i].method_name, records[j].method_name) == 0) err = ESP_ERR_INVALID_ARG;
+        }
+    }
     const bool has_picks = cJSON_IsObject(picks_item);
+    if (picks_item != NULL && !has_picks && !cJSON_IsNull(picks_item)) err = ESP_ERR_INVALID_ARG;
     if (err == ESP_OK && has_picks) {
         char *text = cJSON_PrintUnformatted(picks_item);
         err = text != NULL ? localization_pick_record_from_json(text, picks) : ESP_ERR_NO_MEM;
         cJSON_free(text);
-        if (err == ESP_OK && (strcmp(picks->object_id, object_id) != 0 || strcmp(picks->session_id, session_id) != 0)) {
+        if (err == ESP_OK && (picks->computed_at_ms != records[0].computed_at_ms ||
+            strcmp(picks->object_id, object_id) != 0 || strcmp(picks->session_id, session_id) != 0)) {
             err = ESP_ERR_INVALID_ARG;
         }
     }
@@ -675,10 +688,17 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
         free(picks);
         return httpd_resp_send_custom_err(request, "409 Conflict", "Device is shutting down");
     }
+    uint64_t generation = records[0].computed_at_ms;
+    if (err == ESP_OK) err = localization_run_store_begin_attempt(object_id, session_id, &generation);
     for (int i = 0; err == ESP_OK && i < run_count; ++i) {
+        records[i].computed_at_ms = generation;
         err = localization_run_store_write(object_id, session_id, &records[i]);
     }
-    if (err == ESP_OK && has_picks) err = localization_run_store_write_picks(object_id, session_id, picks);
+    if (err == ESP_OK && has_picks) {
+        picks->computed_at_ms = generation;
+        err = localization_run_store_write_picks(object_id, session_id, picks);
+    }
+    if (err == ESP_OK) err = localization_run_store_publish_attempt(object_id, session_id, generation);
     web_server_end_mutation();
     free(records);
     free(picks);
@@ -686,7 +706,7 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
         return httpd_resp_send_err(request, err == ESP_ERR_NO_MEM ? 500 : 422, "Result was not accepted");
     }
     char reply[96];
-    (void)snprintf(reply, sizeof(reply), "{\"ok\":true,\"runs\":%d,\"picks\":%s}", run_count, has_picks ? "true" : "false");
+    (void)snprintf(reply, sizeof(reply), "{\"ok\":true,\"runs\":%d,\"picks\":%s,\"computed_at_ms\":%" PRIu64 "}", run_count, has_picks ? "true" : "false", generation);
     httpd_resp_set_type(request, "application/json; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     return httpd_resp_send(request, reply, HTTPD_RESP_USE_STRLEN);
@@ -914,7 +934,7 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
         partial_error ? "true" : "false"
     );
     web_localization_write_partial_errors(&writer, partial_error_codes);
-    web_json_writer_write(&writer, ",");
+    web_json_writer_printf(&writer, ",\"esp32_analysis_max_rate_hz\":%u,", (unsigned)localization_archive_max_rate_hz());
 
     web_json_writer_printf(
         &writer, "\"geometry\":{\"available\":%s", geometry_available ? "true" : "false"

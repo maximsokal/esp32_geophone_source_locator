@@ -1,7 +1,9 @@
+import type { LocalizationRun } from '../../api/deviceApi';
+import { primaryCandidate, compareQuality } from '../../domain/currentLocalization';
 import { useState } from 'react';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
-import { calculateOnPhone, PhoneCalculationError, type KernelRunner, type PhoneCalculationOutcome, type PhoneCalculationStage } from '../../wasm/phoneCalculation';
+import type { KernelRunner, PhoneCalculationOutcome, PhoneCalculationStage } from '../../wasm/phoneCalculation';
 import { channelHealthLabels } from './workflowViewModel';
 
 /**
@@ -36,16 +38,6 @@ async function defaultRunner(): Promise<KernelRunner> {
   return (await import('../../wasm/kernelClient')).runKernelInWorker;
 }
 
-/** The first solved method that is not rejected for its uncertainty, in the order the firmware ranks them. */
-function bestSource(outcome: PhoneCalculationOutcome): { x: number; y: number; z: number; method: string } | null {
-  for (const run of outcome.result.runs as Array<Record<string, any>>) {
-    if (run.solved === true && run.uncertainty_too_high !== true && run.source_position !== undefined) {
-      return { x: run.source_position.x_m, y: run.source_position.y_m, z: run.source_position.z_m, method: String(run.method_name) };
-    }
-  }
-  return null;
-}
-
 export default function PhoneCalculation({ objectId, sessionId, settingsReady = true, loadRunner = defaultRunner }: Props) {
   const t = useT();
   const { locale } = useLocale();
@@ -57,13 +49,15 @@ export default function PhoneCalculation({ objectId, sessionId, settingsReady = 
     setState({ kind: 'running', stage: 'meta', progress: null });
     try {
       const runner = await loadRunner();
+      const { calculateOnPhone } = await import('../../wasm/phoneCalculation');
       const outcome = await calculateOnPhone(objectId, sessionId, runner, {
         onStage: (stage) => setState({ kind: 'running', stage, progress: null }),
         onDownloadProgress: (received, total) => setState({ kind: 'running', stage: 'download', progress: total > 0 ? received / total : null }),
       });
       setState({ kind: 'done', outcome });
     } catch (reason) {
-      const stage = reason instanceof PhoneCalculationError ? reason.stage : 'calculate';
+      const stage = reason instanceof Error && 'stage' in reason && typeof reason.stage === 'string' && Object.hasOwn(STAGE_KEYS, reason.stage)
+        ? reason.stage as PhoneCalculationStage : 'calculate';
       setState({ kind: 'failed', stage, message: reason instanceof Error ? reason.message : String(reason) });
     }
   }
@@ -86,8 +80,9 @@ export default function PhoneCalculation({ objectId, sessionId, settingsReady = 
         </p>
       )}
       {state.kind === 'done' && (() => {
-        const source = bestSource(state.outcome);
-        const runs = state.outcome.result.runs as Array<Record<string, any>>;
+        const runs = state.outcome.result.runs as LocalizationRun[];
+        const primary = runs.filter(primaryCandidate).sort(compareQuality)[0];
+        const source = primary?.source_position;
         const solved = runs.filter((run) => run.solved === true).length;
         const health = channelHealthLabels({
           flat_channels: bitsToChannels(state.outcome.result.channelHealth.flatChannelMask),
@@ -96,9 +91,11 @@ export default function PhoneCalculation({ objectId, sessionId, settingsReady = 
         return (
           <div data-testid="phone-calculation-done">
             <p role="status">{t('workflow.phone.done', { solved: formatNumber(locale, solved), total: formatNumber(locale, runs.length) })}</p>
-            <p>{source === null
+            <p>{source === undefined
               ? t('workflow.phone.no_source')
-              : t('workflow.phone.source', { x: number(source.x), y: number(source.y), z: number(source.z), method: source.method })}</p>
+              : primary?.dimensionality === 'planar_2d'
+                ? primary.method_name + ' · 2D · X ' + number(source.x_m) + ' m, Y ' + number(source.y_m) + ' m'
+                : t('workflow.phone.source', { x: number(source.x_m), y: number(source.y_m), z: number(source.z_m), method: primary?.method_name + ' · 3D' })}</p>
             {health.identicalChannels && <p role="alert">{t('workflow.result.channels_identical', { channels: health.identicalChannels })}</p>}
             {health.silentChannels && <p role="alert">{t('workflow.result.channels_silent', { channels: health.silentChannels })}</p>}
           </div>

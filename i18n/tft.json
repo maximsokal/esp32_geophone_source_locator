@@ -1268,6 +1268,11 @@
       "uk": "НЕМАЄ ЗБЕРЕЖЕНОГО СЕАНСУ ДЛЯ 3D ОГЛЯДУ",
       "max_len": 38
     },
+    "scan.source_unregistered": { "en": "Source hidden. Register scan", "uk": "Джерело приховано. Сумістіть скан", "max_len": 38 },
+    "scan.source_stale": { "en": "Source hidden. Scan or geometry changed", "uk": "Джерело приховано. Скан або геометрія змінилися", "max_len": 50 },
+    "tft.workflow.result.no_source": { "en": "No valid source for this calculation", "uk": "Немає достовірного джерела для цього розрахунку", "max_len": 50 },
+    "tft.workflow.result.method": { "en": "Method %s", "uk": "Метод %s", "max_len": 48 },
+    "tft.workflow.archive_rate_unavailable": { "en": "ESP32 search unavailable at this rate", "uk": "Пошук ESP32 недоступний на цій частоті", "max_len": 44 },
     "scan.title": {
       "en": "3D PREVIEW",
       "uk": "3D ОГЛЯД",

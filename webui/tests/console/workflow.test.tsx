@@ -490,8 +490,13 @@ describe('workflow view model (MAX-296)', () => {
     const steps = ['PLACEMENT', 'GPS_CHOICE', 'GPS_PENDING', 'LAYOUT_READY', 'SCAN_CHOICE', 'SCANNING'] as const;
 
     for (const step of steps) {
-      const expected = max460AllowedActions[step];
-      const status = statusFor(step, [...expected], 4, {
+      // The geometry editor owns the draft actions. Keep the complete
+      // firmware action set in the input, including its two editor commands.
+      const allowed = max460AllowedActions[step];
+      const editorActions = step === 'LAYOUT_READY' ? ['SAVE_LAYOUT', 'CONFIRM_LAYOUT'] : [];
+      const expected = allowed.filter(command => !editorActions.includes(command));
+      expect([...expected, ...editorActions].sort()).toEqual([...allowed].sort());
+      const status = statusFor(step, [...allowed], 4, {
         generation: 460,
         placement: { per_node: [], all_stable: true, max_range_mm: 100, min_samples: 8 },
       });
@@ -503,7 +508,7 @@ describe('workflow view model (MAX-296)', () => {
         renderer = create(createElement(WorkflowPanel, {
           status,
           objectName: 'Quarry',
-          sendCommand: vi.fn().mockResolvedValue({ ok: true, workflow: workflow(step, [...expected], { generation: 461 }) }),
+          sendCommand: vi.fn().mockResolvedValue({ ok: true, workflow: workflow(step, [...allowed], { generation: 461 }) }),
           onRefreshStatus: async () => true,
           onWorkflowUpdate: () => undefined,
           onOpenScanner: () => undefined,
@@ -1034,4 +1039,28 @@ it('explains the geometry consistency rejection instead of an unknown reason', (
   (status as unknown as { ranging: unknown }).ranging = { available: true, progress: { failure_reason: 'geometry_inconsistent' } };
   const html = panelHtml(status);
   expect(html).toContain('Measured distances disagree with the solved geometry.');
+});
+
+it('blocks only ESP32 archive search above the configured frame budget', () => {
+  const render = (rate: number) => panelHtml(statusFor('STOPPED', ['CALCULATE_SOURCES'], 4, {
+    object_id: 'OBJ_0001', session_id: 'S000001', calc_settings_ready: true,
+    session_sample_rate_hz: rate, esp32_analysis_max_rate_hz: 64198,
+  }));
+  expect(render(64198)).not.toMatch(/data-command="CALCULATE_SOURCES"[^>]*disabled/);
+  for (const rate of [80000, 200000]) {
+    const html = render(rate);
+    expect(html).toMatch(/data-command="CALCULATE_SOURCES"[^>]*disabled/);
+    expect(html).toContain('64198');
+    expect(html).toMatch(/workflow-phone-calculation.*?<button type="button">/);
+  }
+});
+
+it('explains a high-rate session even when firmware omits the ESP32 search action', () => {
+  const html = panelHtml(statusFor('STOPPED', ['BACK'], 4, {
+    object_id: 'OBJ_0001', session_id: 'S000001', calc_settings_ready: true,
+    session_sample_rate_hz: 200000, esp32_analysis_max_rate_hz: 64198,
+  }));
+  expect(html).not.toContain('data-command="CALCULATE_SOURCES"');
+  expect(html).toContain(translate('en', 'calc.esp32_rate_limit', { rate: 200000, limit: 64198 }));
+  expect(html).toMatch(/workflow-phone-calculation.*?<button type="button">/);
 });

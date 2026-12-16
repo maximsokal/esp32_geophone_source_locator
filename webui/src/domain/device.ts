@@ -196,6 +196,8 @@ export interface WorkflowPlacementStatus {
 }
 
 export interface DeviceWorkflowStatus {
+  session_sample_rate_hz?: number;
+  esp32_analysis_max_rate_hz?: number;
   step: WorkflowStep | (string & {});
   generation: number;
   allowed_actions: string[];
@@ -325,6 +327,9 @@ export type RecordingSessionStatus =
   | (string & {});
 
 export interface RecordingSessionSummary {
+  esp32_analysis_max_rate_hz?: number;
+  missing_samples?: number;
+  source_gap_samples?: number;
   session_id: string;
   status?: RecordingSessionStatus;
   complete: boolean;

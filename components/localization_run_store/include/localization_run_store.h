@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "localization_attempt.h"
 #include "localization_pick_record.h"
 #include "localization_run_record.h"
 

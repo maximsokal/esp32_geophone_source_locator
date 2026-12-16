@@ -1,3 +1,5 @@
+import { currentAttempt } from '../../domain/currentLocalization';
+import { notifyLocalizationChanged } from '../../domain/localizationUpdate';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchLocalizationJob,
@@ -16,7 +18,7 @@ import {
   waitForLocalizationJob,
   type LocalizationJobStatus,
 } from '../../domain/localizationJob';
-import { uncertaintyText } from '../../domain/localizationOverlay';
+import { classifyRunCurrency, uncertaintyText } from '../../domain/localizationOverlay';
 import { searchStatusTexts } from '../../domain/localizationSearch';
 import type {
   LocalizationPickRecord,
@@ -32,6 +34,7 @@ import { formatErrorText, TranslatedError, useLazyI18n, useLocale, useT, transla
 import { formatDistance, formatNumber } from '../../i18n/format';
 
 interface Props {
+  sampleRateHz?: number;
   objectId: string;
   sessionId: string;
   busy: boolean;
@@ -254,6 +257,7 @@ export function estimatedVelocityText(run: Pick<LocalizationRun, 'estimated_p_ve
 function formatPosition(run: LocalizationRun, locale: I18nLocale): string {
   if (run.source_position === undefined) return '—';
   const { x_m, y_m, z_m } = run.source_position;
+  if (run.dimensionality === 'planar_2d') return formatDistance(locale, x_m) + ', ' + formatDistance(locale, y_m) + ' (2D)';
   const options = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return `${formatNumber(locale, x_m, options)}, ${formatNumber(locale, y_m, options)}, ${formatNumber(locale, z_m, options)} m`;
 }
@@ -347,15 +351,18 @@ function latestPickRecord(picks: LocalizationPickRecord[]): LocalizationPickReco
   );
 }
 
-export default function LocalizationCalculatePanel({ objectId, sessionId, busy, onClose }: Props) {
+export default function LocalizationCalculatePanel({ objectId, sessionId, sampleRateHz, busy, onClose }: Props) {
   const { locale } = useLocale();
   const t = useT();
   useLazyI18n();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const formTouched = useRef(false);
   const [error, setError] = useState<unknown | null>(null);
+  const [limit, setLimit] = useState<number>();
+  const blocked = limit !== undefined && sampleRateHz !== undefined && sampleRateHz > limit;
   const [running, setRunning] = useState(false);
   const [job, setJob] = useState<LocalizationJobStatus | null>(null);
+  const [history, setHistory] = useState<LocalizationRun[]>([]);
   const [runs, setRuns] = useState<LocalizationRun[] | null>(null);
   const [geometry, setGeometry] = useState<LocalizationSessionGeometry | null>(null);
   const [csPairs, setCsPairs] = useState<LocalizationSessionCsPairs | null>(null);
@@ -364,6 +371,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
   const [geometryError, setGeometryError] = useState<unknown | null>(null);
   const [geometryLoadPending, setGeometryLoadPending] = useState(true);
   /* MAX-148: drives the unconstrained/scan-constrained toggle; null = still checking. */
+  const [scanId, setScanId] = useState<string | null>(null);
   const [hasScan, setHasScan] = useState<boolean | null>(null);
   const [calcSettings, setCalcSettings] = useState<CalcSettingsProfile | null>(null);
   const prefillFromSettings = useCallback((settings: CalcSettingsProfile | null) => {
@@ -386,6 +394,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
     setListingPartialError(false);
     setGeometryError(null);
     setGeometryLoadPending(true);
+    setScanId(null);
     setHasScan(null);
     retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId))
       .then((listing) => {
@@ -393,9 +402,12 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
         setGeometryLoadPending(false);
         setGeometry(listing.geometry);
         setCsPairs(listing.cs_pairs);
-        setPicks(listing.picks);
+        const attempt = currentAttempt(listing, objectId, sessionId);
+        setHistory(listing.runs.filter((run) => run.object_id === objectId && run.session_id === sessionId && !attempt.runs.includes(run)));
+        setLimit(listing.esp32_analysis_max_rate_hz);
+        setPicks(attempt.picks);
         setListingPartialError(listing.partial_error);
-        setRuns(listing.runs.length > 0 ? listing.runs : null);
+        setRuns(attempt.runs.length > 0 ? attempt.runs : null);
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
@@ -404,7 +416,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
         setGeometryError(reason);
       });
     fetchScanInfo(objectId, sessionId)
-      .then((info) => { if (!cancelled) setHasScan(info.present); })
+      .then((info) => { if (!cancelled) { setHasScan(info.present); setScanId(info.present ? info.id ?? null : null); } })
       /* Best-effort: an unreachable scan-info endpoint just keeps the toggle disabled, never blocks the panel. */
       .catch(() => { if (!cancelled) setHasScan(false); });
     return () => { cancelled = true; };
@@ -450,11 +462,17 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
     staLtaIssue === null &&
     sWave.state !== 'invalid';
 
+  const currentRuns = (runs ?? []).filter((run) => {
+    const currency = classifyRunCurrency(run, scanId);
+    return currency === 'current' || currency === 'unconstrained';
+  });
   const runCalculate = (): void => {
-    if (!formValid) return;
+    if (!formValid || blocked || geometryLoadPending) return;
     setRunning(true);
     setError(null);
+    setHistory([]);
     setRuns(null);
+    setPicks(null);
     setJob(null);
 
     // Matching the saved speed/sigma pair restores its preset id after edits; custom stays custom.
@@ -508,6 +526,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
         });
       })
       .then((finished) => {
+        notifyLocalizationChanged(objectId, sessionId);
         if (finished.state === 'failed') {
           throw TranslatedError.fromKey('calc.job_failed', {
             elapsed: (locale) => `${formatNumber(locale, finished.elapsed_ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`,
@@ -517,8 +536,11 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
         return retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId));
       })
       .then((listing) => {
-        setRuns(listing.runs);
-        setPicks(listing.picks);
+        const attempt = currentAttempt(listing, objectId, sessionId);
+        setHistory(listing.runs.filter((run) => run.object_id === objectId && run.session_id === sessionId && !attempt.runs.includes(run)));
+        setRuns(attempt.runs);
+        setPicks(attempt.picks);
+        setGeometry(listing.geometry);
         setListingPartialError(listing.partial_error);
       })
       .catch((reason: unknown) => { if (!isRequestCancellation(reason)) setError(reason); })
@@ -773,30 +795,32 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, busy, 
       {error !== null && <div className="console-alert" role="alert">{formatErrorText(locale, error)}</div>}
 
       <div className="console-actions">
-        <button disabled={busy || running || !formValid} onClick={runCalculate}>
+        {blocked && <p role="status">{t('calc.esp32_rate_limit', { rate: sampleRateHz, limit })}</p>}
+        <button disabled={busy || running || !formValid || blocked || geometryLoadPending} onClick={runCalculate}>
           {running ? t('calc.loading') : t('calc.calculate')}
         </button>
       </div>
 
       {job !== null && <LocalizationJobReport status={job} />}
 
-      {runs !== null && runs.some((run) => run.solved) && (
+      {currentRuns.some((run) => run.solved) && (
         <p className="overlay-note">{t('overlay.method_estimates_one_source')}</p>
       )}
-      {runs !== null && runs.length > 0 && (
-        <LocalizationOverlay runs={runs} geometry={geometry} hasScan={hasScan} showMethodEstimateNote={false} />
+      {currentRuns.length > 0 && (
+        <LocalizationOverlay runs={currentRuns} geometry={geometry} hasScan={hasScan} showMethodEstimateNote={false} />
       )}
 
-      {runs !== null && (
+      {(runs !== null || history.length > 0) && (
         <>
         <h3>{t('calc.runs')}</h3>
         <div className="session-list">
-          {runs.length === 0 ? (
+          {!runs?.length && history.length === 0 ? (
             <p>{t('calc.no_runs')}</p>
-          ) : runs.map((run) => (
+          ) : [...(runs ?? []), ...history].map((run) => (
             <div className="session-row" key={`${run.method_name}-${run.computed_at_ms}`}>
               <span>
                 <strong>{run.method_name}</strong>
+                {!currentRuns.includes(run) && <small>{t('calc.history')} #{run.computed_at_ms}</small>}
                 <small>{run.kind === 'joint_fusion' ? t('calc.joint_fusion') : run.dimensionality}</small>
                 {run.terminal_status !== 'none' && <small>{terminalStatusLabel(run.terminal_status, t)}</small>}
               </span>

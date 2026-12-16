@@ -5,6 +5,20 @@
 #include <stdlib.h>
 
 #include "localization_job.h"
+#include "localization_attempt.h"
+
+esp_err_t localization_run_store_begin_attempt(const char *obj, const char *sid, uint64_t *id)
+{
+    (void)obj; (void)sid; (void)id;
+    assert(false);
+    return ESP_FAIL;
+}
+esp_err_t localization_run_store_publish_attempt(const char *obj, const char *sid, uint64_t id)
+{
+    (void)obj; (void)sid; (void)id;
+    assert(false);
+    return ESP_FAIL;
+}
 #include "seismic_recorder_search_volume.h"
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"

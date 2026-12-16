@@ -12,6 +12,7 @@
         "tests/host/stubs/workflow_service",
         "components/seismic_recorder/include",
         "components/localization_job/include",
+        "components/localization_run_store/include",
         "components/localization_calculate/include",
         "components/geophone_events/include",
         "components/localization/include",

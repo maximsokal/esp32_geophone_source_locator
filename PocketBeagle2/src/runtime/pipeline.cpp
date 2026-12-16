@@ -200,6 +200,7 @@ void RuntimePipeline::push_preview(const pb2::acquisition::SampleFrame* frames, 
 
 void RuntimePipeline::reset_dsp_windows() noexcept {
     ++dsp_reset_count_;
+    next_trigger_index_.fill(0);
     for (auto& w : dsp_windows_) {
         w.clear();
     }
@@ -244,6 +245,18 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
     if (!cfg_.enable_dsp || count == 0U) {
         return;
     }
+    // A storage-service poll may deliver several complete windows at once.
+    // Advance at most half the minimum window so arrivals survive batch boundaries.
+    while (count) {
+        const auto step = std::min<std::size_t>(count, 128U);
+        analyze_dsp_batch(frames, step, uart, report);
+        frames += step;
+        count -= step;
+    }
+}
+
+void RuntimePipeline::analyze_dsp_batch(const pb2::acquisition::SampleFrame* frames, std::size_t count,
+                                        pb2::transport::UartTransport& uart, PipelineReport& report) {
     const std::size_t max_dsp_window = compute_dsp_window_samples();
     report.dsp_window_samples = max_dsp_window;
     for (std::size_t i = 0; i < count; ++i) {
@@ -275,16 +288,28 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
         std::size_t trigger_idx[4]{};
         for (std::size_t ch = 0; ch < 4U; ++ch) {
             geophone_energy_trigger_result_t eres{};
+            // Estimate the baseline only on the detector's noise prefix.
+            // Raw ADC counts and overlapping windows remain untouched.
+            const auto& samples = dsp_windows_[ch];
+            float baseline = 0;
+            for (std::size_t i = 0; i < ecfg.noise_window_samples; ++i) baseline += samples[i];
+            baseline /= static_cast<float>(ecfg.noise_window_samples);
+            centered_samples_.resize(samples.size());
+            std::transform(samples.begin(), samples.end(), centered_samples_.begin(),
+                           [baseline](float value) { return value - baseline; });
             if (geophone_event_energy_trigger_detect(
-                    dsp_windows_[ch].data(), dsp_windows_[ch].size(), &ecfg, &eres) &&
+                    centered_samples_.data(), samples.size(), &ecfg, &eres) &&
                 eres.found) {
+                const auto absolute = expected_next_sample_idx_ - samples.size() + eres.trigger_index;
+                if (absolute >= next_trigger_index_[ch]) {
+                    ++report.dsp_triggers;
+                    next_trigger_index_[ch] = absolute + ecfg.trigger_window_samples;
+                }
                 ++triggered_channels;
                 trigger_idx[ch] = eres.trigger_index;
             }
         }
-        if (triggered_channels > 0U) {
-            report.dsp_triggers += triggered_channels;
-        }
+
         /* Never emit synthetic localization without valid session geometry */
         if (triggered_channels == 4U && cfg_.sample_rate_hz > 0U && is_valid_geometry(active_geometry_)) {
             localization_observation_t obs[4]{};
@@ -313,6 +338,11 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
             }
             localization_result_t lres{};
             if (localization_tdoa_solve(obs, 4U, &lcfg, &centroid, &lres) == ESP_OK && lres.converged) {
+                // Consume the shared event once, retaining later samples for the next noise prefix.
+                const auto used = *std::max_element(trigger_idx, trigger_idx + 4) + ecfg.trigger_window_samples;
+                for (auto& window : dsp_windows_) {
+                    window.erase(window.begin(), window.begin() + static_cast<std::ptrdiff_t>(used));
+                }
                 report.dsp_localizations++;
                 report.last_localization.valid = true;
                 report.last_localization.geometry_source = active_geometry_.geometry_source;

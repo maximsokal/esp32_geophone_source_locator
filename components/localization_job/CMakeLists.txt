@@ -15,6 +15,7 @@ idf_component_register(
         heap
         json
         localization_calculate
+        localization_run_store
         log
         seismic_recorder
         seismic_test_generator

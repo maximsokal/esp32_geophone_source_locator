@@ -22,9 +22,9 @@ vi.mock('../../src/features/objects/LocalizationOverlayScene', () => ({ default:
 
 import type { LocalizationRunListing } from '../../src/api/deviceApi';
 import LocalizationCalculatePanel from '../../src/features/objects/LocalizationCalculatePanel';
-import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
+import { loadLazyI18nCatalog, loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
 
-beforeAll(async () => { await loadUkrainianCatalog(); });
+beforeAll(async () => { await loadLazyI18nCatalog(); await loadUkrainianCatalog(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
 function jsonResponse(body: unknown): Response {

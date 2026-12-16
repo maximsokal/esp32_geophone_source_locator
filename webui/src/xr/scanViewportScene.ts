@@ -323,7 +323,7 @@ export interface SourceHighlightLayerSpec extends LayerBase {
   primaryVoxel: Vec3Tuple | null;
   uncertaintyVoxels: ReadonlyArray<Vec3Tuple>;
   voxelSizeMeters: number;
-  markers: ReadonlyArray<{ positionViewport: Vec3Tuple; primary: boolean; edge: boolean }>;
+  markers: ReadonlyArray<{ positionViewport: Vec3Tuple; primary: boolean; edge: boolean; method: string; planar: boolean }>;
 }
 
 export type ScanLayerSpec = PointLayerSpec | MeshLayerSpec | LineLayerSpec | PinLayerSpec | SensorMarkerLayerSpec | SourceHighlightLayerSpec;
@@ -408,23 +408,18 @@ export function scanLayerPlan(
     const primaryVoxel = sourceHighlights.primary?.voxel === null || sourceHighlights.primary === null
       ? null
       : toViewport(...sourceHighlights.primary.voxel.center, prepared.centerX, prepared.centerY, prepared.centerZ);
-    const markers = [
-      ...(sourceHighlights.primary?.edgeMarker === null || sourceHighlights.primary?.edgeMarker === undefined ? [] : [{
-        positionViewport: toViewport(...sourceHighlights.primary.edgeMarker, prepared.centerX, prepared.centerY, prepared.centerZ),
-        primary: true,
-        edge: true,
-      }]),
-      ...sourceHighlights.secondary.map((source) => ({
-        positionViewport: toViewport(...(source.edgeMarker ?? source.positionProjectM), prepared.centerX, prepared.centerY, prepared.centerZ),
-        primary: false,
-        edge: source.edgeMarker !== null,
-      })),
-    ];
+    const markers = [sourceHighlights.primary, ...sourceHighlights.secondary].flatMap((source) => source === null ? [] : [{
+      positionViewport: toViewport(...(source.edgeMarker ?? source.positionProjectM), prepared.centerX, prepared.centerY, prepared.centerZ),
+      primary: source.primary,
+      edge: source.edgeMarker !== null,
+      method: source.run.method_name,
+      planar: source.run.dimensionality === 'planar_2d',
+    }]);
     if (primaryVoxel !== null || sourceHighlights.uncertaintyVoxels.length > 0 || markers.length > 0) {
       layers.push({
         kind: 'source-highlights', id: 'source-highlight', dataType: 'source-highlight', renderOrder: 80,
-        primaryVoxel,
-        uncertaintyVoxels: sourceHighlights.uncertaintyVoxels.map((cell) =>
+        primaryVoxel: sourceHighlights.primary?.run.dimensionality === 'planar_2d' ? null : primaryVoxel,
+        uncertaintyVoxels: sourceHighlights.primary?.run.dimensionality === 'planar_2d' ? [] : sourceHighlights.uncertaintyVoxels.map((cell) =>
           toViewport(...cell.center, prepared.centerX, prepared.centerY, prepared.centerZ)),
         voxelSizeMeters: sourceHighlights.voxelSizeMeters,
         markers,

@@ -425,8 +425,8 @@ export default function ObjectsFeature(props: Props) {
                           <small>
                             {session.dropped_frames_available === false
                               ? t('objects.drops_unknown', { status: statusLabel })
-                              : session.dropped_frames > 0
-                                ? t('objects.dropped', { status: statusLabel, count: formatNumber(locale, session.dropped_frames) })
+                              : (session.missing_samples ?? session.dropped_frames) > 0
+                                ? t('objects.dropped', { status: statusLabel, count: formatNumber(locale, session.missing_samples ?? session.dropped_frames) })
                                 : statusLabel}
                           </small>
                         </span>
@@ -488,6 +488,8 @@ export default function ObjectsFeature(props: Props) {
                 {showCalculate && (
                   <Suspense fallback={<div className="console-card">{t('objects.loading_localization')}</div>}>
                     <LocalizationCalculatePanel
+                      key={selected.id + openSession.session_id}
+                      sampleRateHz={openSession.sample_rate_hz}
                       objectId={selected.id}
                       sessionId={openSession.session_id}
                       busy={busy}

@@ -111,6 +111,7 @@ export function resultViewArrivalMarkerOffset(
 export function resultViewSourceDistances(
   source: LocalizationRunPosition,
   pods: readonly LocalizationSessionPodGeometry[],
+  planar = false,
 ): (number | null)[] {
   if (pods.length > 4 || ![source.x_m, source.y_m, source.z_m].every(Number.isFinite)) {
     throw new RangeError('Invalid source geometry.');
@@ -123,14 +124,14 @@ export function resultViewSourceDistances(
     if (
       typeof xMm !== 'number' || !Number.isFinite(xMm) ||
       typeof yMm !== 'number' || !Number.isFinite(yMm) ||
-      typeof zMm !== 'number' || !Number.isFinite(zMm)
+      (!planar && (typeof zMm !== 'number' || !Number.isFinite(zMm)))
     ) {
       throw new RangeError('Computed pod geometry is incomplete.');
     }
     return Math.hypot(
       source.x_m - xMm / 1000,
       source.y_m - yMm / 1000,
-      source.z_m - zMm / 1000,
+      planar ? 0 : source.z_m - (zMm ?? 0) / 1000,
     );
   });
 }

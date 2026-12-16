@@ -1,3 +1,5 @@
+import { currentAttempt } from './domain/currentLocalization';
+import { watchLocalization } from './domain/localizationUpdate';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import './scan.css';
@@ -387,6 +389,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const [esp32Prepared, setEsp32Prepared] = useState<PreparedDerivatives | null>(null);
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const [localizationGeometry, setLocalizationGeometry] = useState<LocalizationSessionGeometry | null>(null);
+  const [evidenceRevision, refreshEvidence] = useState(0);
   const [localizationRunListing, setLocalizationRunListing] = useState<LocalizationRunListing | null>(null);
   const [registrationArtifact, setRegistrationArtifact] = useState<RegistrationArtifact | null>(null);
   const [display, setDisplay] = useState<ScanDisplayOptions>(() => displayForScanMode('quality'));
@@ -854,6 +857,12 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     return abandonScannerOwner;
   }, [objectId, sessionId, persistenceController, updateScanDurability, applyGeometry, publishRegistration, cancelContinuation, cancelScanEncode, cancelScanDecode]);
 
+  useEffect(() => watchLocalization(objectId, scanSessionId, () => {
+    sessionEvidenceLoad.current = null;
+    setLocalizationRunListing(null);
+    refreshEvidence((value) => value + 1);
+  }), [objectId, scanSessionId]);
+
   useEffect(() => {
     if (objectId === null || storageActionsDisabled) return undefined;      /* a staged scan (no recording yet) is restored from 'staging' like any other */
     const key = `${objectId}/${scanSessionId}`;
@@ -902,7 +911,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         if (geometryResult.ok && registrationResult.ok) sessionEvidenceLoad.current = key;
         if (geometryResult.ok) {
           applyGeometry(geometryResult.listing.geometry);
-          setLocalizationRunListing(geometryResult.listing);
+          setLocalizationRunListing({ ...geometryResult.listing, ...currentAttempt(geometryResult.listing, objectId, scanSessionId) });
         }
         else if (!isRequestCancellation(geometryResult.reason)) {
           const message = geometryResult.reason instanceof Error ? geometryResult.reason.message : String(geometryResult.reason);
@@ -1058,7 +1067,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       cancelled = true;
       cancelScanDecode('Saved scan load effect ended.');
     };
-  }, [objectId, scanSessionId, scanLoadAttempt, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, applyGeometry, publishRegistration, cancelScanDecode]);
+  }, [objectId, scanSessionId, evidenceRevision, scanLoadAttempt, persistenceController, selectMode, storageActionsDisabled, updateScanDurability, applyGeometry, publishRegistration, cancelScanDecode]);
 
   /* Retry loading the saved scan (and any sensor evidence that failed) without leaving the scanner screen. */
   const retryScanLoad = useCallback((): void => {

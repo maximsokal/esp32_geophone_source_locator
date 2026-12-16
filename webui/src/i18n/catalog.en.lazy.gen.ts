@@ -19,6 +19,7 @@ export const enLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "calc.diagnostic_only": "diagnostic only, not fused",
   "calc.error.request_failed": "The source calculation request failed.",
   "calc.geometry": "Sensor geometry (frozen for this session)",
+  "calc.history": "Previous calculation",
   "calc.invalid": "invalid",
   "calc.job_unknown": "unknown",
   "calc.joint_fusion": "joint fusion",

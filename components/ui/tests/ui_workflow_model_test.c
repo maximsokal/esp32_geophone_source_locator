@@ -467,6 +467,26 @@ static void test_right_preview_matrix(void)
     }
 }
 
+static void test_unavailable_archive_rate(void)
+{
+    workflow_snapshot_t snapshot = make_snapshot(WORKFLOW_STEP_STOPPED);
+    snapshot.allowed_actions = WORKFLOW_ACTION(WORKFLOW_COMMAND_CALCULATE_SOURCES) | WORKFLOW_ACTION(WORKFLOW_COMMAND_BACK);
+    snapshot.session_sample_rate_hz = 80000U;
+    snapshot.esp32_analysis_max_rate_hz = 64198U;
+    ui_workflow_model_state_t state = {0};
+    ui_workflow_ranging_t ranging = {0};
+    ui_workflow_model_t model;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_ARCHIVE_RATE_UNAVAILABLE);
+    assert(model.action_count == 2U && model.actions[1] == WORKFLOW_COMMAND_BACK);
+    (void)ui_workflow_model_handle_key(&snapshot, &state, UI_WORKFLOW_KEY_DOWN, 10U);
+    ui_workflow_event_t event = ui_workflow_model_handle_key(&snapshot, &state, UI_WORKFLOW_KEY_OK, 20U);
+    assert(event.type == UI_WORKFLOW_EVENT_SEND_COMMAND && event.command == WORKFLOW_COMMAND_BACK);
+    snapshot.session_sample_rate_hz = 40000U;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.action_count == 3U && model.actions[1] == WORKFLOW_COMMAND_CALCULATE_SOURCES);
+}
+
 static void test_delete_confirmation(void)
 {
     workflow_snapshot_t snapshot = make_snapshot(WORKFLOW_STEP_STOPPED);
@@ -835,6 +855,12 @@ static void test_result_routing_and_distances(void)
         full.result_source_m[1] = -0.7;
         full.result_source_m[2] = -2.5;
         build(&snapshot, &full, &ranging, &model);
+        assert(model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RESULT_SOURCE_2D);
+        full.result_source_3d = true;
+        strcpy(full.result_method, "semblance");
+        build(&snapshot, &full, &ranging, &model);
+        assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RESULT_METHOD);
+        assert(strcmp(model.lines[1].args[0], "semblance") == 0);
         assert(model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RESULT_SOURCE_XYZ);
         assert(strcmp(model.lines[0].args[0], "1.2") == 0 && strcmp(model.lines[0].args[1], "-0.7") == 0 &&
             strcmp(model.lines[0].args[2], "-2.5") == 0);
@@ -853,7 +879,8 @@ static void test_result_routing_and_distances(void)
     char expected_distance[20];
     (void)snprintf(expected_distance, sizeof(expected_distance), "%.1f", distances[0].distance_m);
     assert(strcmp(first->args[1], expected_distance) == 0);
-    (void)snprintf(expected_distance, sizeof(expected_distance), "%.1f", distances[1].distance_m);
+    assert(distances[1].distance_m == 2.0);
+    (void)snprintf(expected_distance, sizeof(expected_distance), "%.1f", 0.0); /* XY distance */
     assert(strcmp(second->args[1], expected_distance) == 0);
     assert(first->arg_keys[1] == UI_I18N_KEY_COUNT);
     assert(third->arg_keys[1] == UI_I18N_KEY_COUNT);
@@ -1588,6 +1615,7 @@ int main(void)
     test_remote_slot_layout_is_fixed();
     test_left_behavior_each_step();
     test_right_preview_matrix();
+    test_unavailable_archive_rate();
     test_delete_confirmation();
     test_pending_notices();
     test_unknown_values_and_ranging_sigma();

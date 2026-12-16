@@ -1,3 +1,4 @@
+import { SourceMethodLabel } from '../../components/SourceMethodLabel';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import * as THREE from 'three';
@@ -61,7 +62,7 @@ export default function LocalizationOverlayScene({ model }: Props) {
         </mesh>
       ))}
 
-      {model.sectors.map((sector) => {
+      {model.sectors.map((sector, index) => {
         const selected = sector.emphasis === 'selected';
         const planar = isPlanarSector(sector);
         /*
@@ -93,6 +94,7 @@ export default function LocalizationOverlayScene({ model }: Props) {
                 <meshBasicMaterial color={sector.color} transparent opacity={selected ? 0.9 : 0.3} side={THREE.DoubleSide} />
               </mesh>
             )}
+            <SourceMethodLabel method={sector.method} planar={planar} height={0.09} row={index} />
             {/* Centre marker keeps overlapping sectors distinguishable. */}
             <mesh>
               <sphereGeometry args={[Math.min(0.06, sector.radiusM / 3), 12, 8]} />

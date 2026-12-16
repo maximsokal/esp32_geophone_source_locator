@@ -1,3 +1,4 @@
+import { compareQuality, primaryCandidate } from './currentLocalization';
 import type {
   LocalizationRun,
   LocalizationRunPosition,
@@ -60,6 +61,7 @@ export interface OverlaySector {
   variant: ResultVariant;
   /** MAX-301: the method found the arrivals inconsistent with the velocity range. */
   velocityInconsistent: boolean;
+  primaryEligible?: boolean;
   velocityStatus: LocalizationRun['velocity_status'];
   estimatedPVelocityMps: LocalizationRun['estimated_p_velocity_mps'];
   velocityRange: LocalizationRun['velocity_range'];
@@ -241,7 +243,7 @@ export function filterOverlayByVariant(model: LocalizationOverlayModel, variant:
   const unavailable = model.unavailable.filter((entry) => entry.variant === variant);
   const selected = sectors.some((sector) => sector.method === model.selectedMethod)
     ? model.selectedMethod
-    : sectors.find((sector) => !sector.velocityInconsistent)?.method ?? null;
+    : sectors.find((sector) => !sector.velocityInconsistent && sector.primaryEligible !== false)?.method ?? null;
   return {
     ...model,
     sectors: sectors.map((sector) => ({ ...sector, emphasis: sector.method === selected ? 'selected' : 'dim' })),
@@ -375,6 +377,7 @@ export function buildLocalizationOverlay(
       color: methodColor(run.method_name, index),
       emphasis: 'dim',
       variant: resultVariant(run.method_name),
+      primaryEligible: primaryCandidate(run),
       velocityInconsistent: run.velocity_status === 'inconsistent',
       velocityStatus: run.velocity_status,
       estimatedPVelocityMps: run.estimated_p_velocity_mps,
@@ -384,9 +387,10 @@ export function buildLocalizationOverlay(
 
   /* MAX-301 decision C: an operator may still pick an inconsistent sector
    * explicitly, but it is never chosen as the default primary result. */
+  const preferred = latestPerMethod(runs).filter(primaryCandidate).sort(compareQuality)[0];
   const selected = sectors.some((sector) => sector.method === selectedMethod)
     ? selectedMethod
-    : sectors.find((sector) => !sector.velocityInconsistent)?.method ?? null;
+    : preferred?.method_name ?? null;
 
   return {
     sectors: sectors.map((sector) => ({ ...sector, emphasis: sector.method === selected ? 'selected' : 'dim' })),

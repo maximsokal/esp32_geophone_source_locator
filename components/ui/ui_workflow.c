@@ -1,4 +1,6 @@
 #include "ui_internal.h"
+#include "ui_scan_preview_policy.h"
+#include "localization_calculate_policy.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -138,6 +140,9 @@ typedef struct {
     bool failed;
     bool waveform_available;
     bool source_valid;
+    bool source_3d;
+    bool source_stale;
+    char method[LOCALIZATION_RUN_METHOD_NAME_SIZE];
     double source_m[3];
     object_store_geometry_t geometry;
     size_t point_count;
@@ -350,20 +355,44 @@ static esp_err_t ui_workflow_load_session_result(
             latest_picks = &pick_records[i];
         }
     }
-    /* The same rule the 3D preview uses (a usable joint fusion first), so both screens show one source. */
-    const localization_run_record_t *source = localization_run_record_select_primary(
-        run_records, run_count, latest_picks != NULL, latest_picks != NULL ? latest_picks->computed_at_ms : 0U);
-    if (source == NULL && latest_picks != NULL) {
-        source = localization_run_record_select_primary(run_records, run_count, false, 0U);
+    uint64_t latest = latest_picks != NULL ? latest_picks->computed_at_ms : 0U;
+    for (size_t i = 0U; i < run_count; ++i) {
+        if (run_records[i].computed_at_ms > latest) latest = run_records[i].computed_at_ms;
     }
+    if (latest_picks != NULL && latest_picks->computed_at_ms != latest) latest_picks = NULL;
+
+    const esp_err_t geometry_err = seismic_recorder_read_session_geometry(
+        request->object_id, request->session_id, &result->geometry);
+    const uint64_t geometry_id = localization_calculate_geometry_computed_at_ms(&result->geometry);
+    char scan_id[UI_SCAN_PREVIEW_IDENTITY_SIZE] = "";
+    bool checked_scan = false;
+    for (size_t i = 0U; i < run_count; ++i) {
+        localization_run_record_t *run = &run_records[i];
+        if (run->computed_at_ms != latest || !localization_run_record_is_primary_candidate(run)) continue;
+        const ui_scan_preview_run_binding_t binding = {
+            .method_name = run->method_name, .scan_provenance_present = run->scan_provenance_present,
+            .scan_constraint_applied = run->scan_constraint_applied, .scan_frame_id = run->scan_frame_id,
+        };
+        if (!checked_scan && ui_scan_preview_run_eligibility(&binding, NULL) != UI_SCAN_PREVIEW_RUN_ELIGIBLE) {
+            ui_scan_preview_read_identity(request->object_id, request->session_id, scan_id, sizeof(scan_id));
+            checked_scan = true;
+        }
+        if (geometry_err != ESP_OK || run->geometry_computed_at_ms != geometry_id ||
+            ui_scan_preview_run_eligibility(&binding, scan_id) != UI_SCAN_PREVIEW_RUN_ELIGIBLE) {
+            run->solved = false;
+            result->source_stale = true;
+        }
+    }
+    const localization_run_record_t *source = localization_run_record_select_primary(
+        run_records, run_count, true, latest);
     if (source != NULL) {
+        result->source_3d = source->dimensionality == LOCALIZATION_DIMENSIONALITY_CAPABLE_3D;
+        (void)snprintf(result->method, sizeof(result->method), "%s", source->method_name);
         result->source_valid = true;
         result->source_m[0] = source->source_position.x_m;
         result->source_m[1] = source->source_position.y_m;
         result->source_m[2] = source->source_position.z_m;
     }
-    (void)seismic_recorder_read_session_geometry(
-        request->object_id, request->session_id, &result->geometry);
 
     if (latest_picks != NULL) {
         geophone_channel_pick_t picks[LOCALIZATION_PICK_RECORD_CHANNEL_COUNT];
@@ -380,7 +409,7 @@ static esp_err_t ui_workflow_load_session_result(
                 request->object_id, request->session_id, window.start_frame,
                 window.frame_count, UI_WORKFLOW_RESULT_POINTS, result->points,
                 UI_WORKFLOW_RESULT_POINTS, &info);
-            if (waveform_err == ESP_OK && info.point_count <= UI_WORKFLOW_RESULT_POINTS) {
+            if (waveform_err == ESP_OK && info.point_count > 0U && info.point_count <= UI_WORKFLOW_RESULT_POINTS) {
                 result->waveform_available = true;
                 result->point_count = info.point_count;
                 for (size_t channel = 0U; channel < LOCALIZATION_PICK_RECORD_CHANNEL_COUNT; ++channel) {
@@ -433,6 +462,10 @@ static void ui_workflow_result_loader_task(void *unused)
                     state->model_state.result_load_failed = result == NULL || result->failed;
                     state->model_state.result_waveform_available = result != NULL && result->waveform_available;
                     state->model_state.result_source_valid = result != NULL && result->source_valid;
+                    state->model_state.result_source_3d = result != NULL && result->source_3d;
+                    state->model_state.result_source_stale = result != NULL && result->source_stale;
+                    (void)snprintf(state->model_state.result_method, sizeof(state->model_state.result_method),
+                                   "%s", result != NULL ? result->method : "");
                     state->result_source_valid = result != NULL && result->source_valid;
                     state->result_waveform_available = result != NULL && result->waveform_available;
                     if (result != NULL) {
@@ -1060,6 +1093,7 @@ static void ui_workflow_refresh_snapshot(ui_workflow_screen_state_t *state, uint
     workflow_snapshot_t *snapshot = &state->snapshot;
     const bool first = !state->snapshot_valid;
     const workflow_step_t old_step = snapshot->step;
+    const uint32_t old_generation = snapshot->generation;
     if (workflow_service_try_get_snapshot(snapshot) != ESP_OK) return;
     state->last_snapshot_ms = now_ms;
     state->snapshot_valid = true;
@@ -1082,7 +1116,9 @@ static void ui_workflow_refresh_snapshot(ui_workflow_screen_state_t *state, uint
     state->model_state.sample_rate_hz = seismic_acquisition_get_sample_rate();
     state->model_state.record_limit_s = seismic_rate_profile_record_limit_ms(state->model_state.sample_rate_hz) / 1000U;
 
-    if (first || snapshot->step != old_step) {
+    if (first || snapshot->step != old_step ||
+        (snapshot->step == WORKFLOW_STEP_RESULT && snapshot->generation != old_generation)) {
+        state->result_generation = 0U;
         if (snapshot->step == WORKFLOW_STEP_RESULT &&
             snapshot->calculation_class == WORKFLOW_CALCULATION_CLASS_NONE) {
             state->model_state.result_data_ready = false;

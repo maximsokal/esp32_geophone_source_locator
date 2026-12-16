@@ -294,6 +294,14 @@ esp_err_t localization_run_store_list_picks_ex(
     return s_picks_list_result;
 }
 
+bool web_server_try_begin_mutation(void) { return !power_control_is_shutdown_requested(); }
+void web_server_end_mutation(void) {}
+esp_err_t httpd_resp_send_custom_err(httpd_req_t *request, const char *status, const char *message)
+{
+    (void)message;
+    return httpd_resp_set_status(request, status);
+}
+
 bool power_control_is_shutdown_requested(void)
 {
     return false;
@@ -573,13 +581,31 @@ bool storage_bulk_admission_is_protected(void) { return s_bulk_protected; }
 esp_err_t storage_bulk_admission_run_chunk(esp_err_t (*fn)(void *), void *ctx) { return fn(ctx); }
 void localization_job_get_status(localization_job_status_t *status_out) { *status_out = s_export_job; }
 
+static unsigned s_published;
+static unsigned s_fail_write_at;
+esp_err_t localization_run_store_begin_attempt(const char *obj, const char *sid, uint64_t *id)
+{
+    (void)obj; (void)sid;
+    *id = 400000U;
+    return ESP_OK;
+}
+esp_err_t localization_run_store_publish_attempt(const char *obj, const char *sid, uint64_t id)
+{
+    (void)obj; (void)sid;
+    assert(id == 400000U);
+    ++s_published;
+    return ESP_OK;
+}
+
 esp_err_t localization_run_store_write(
     const char *object_id, const char *session_id, const localization_run_record_t *record)
 {
     if (s_store_run_writes < 8U) {
         snprintf(s_store_written_methods[s_store_run_writes], sizeof(s_store_written_methods[0]), "%s", record->method_name);
     }
+    assert(record->computed_at_ms == 400000U);
     ++s_store_run_writes;
+    if (s_store_run_writes == s_fail_write_at) return ESP_FAIL;
     snprintf(s_store_object_id, sizeof(s_store_object_id), "%s", object_id);
     snprintf(s_store_session_id, sizeof(s_store_session_id), "%s", session_id);
     return ESP_OK;
@@ -1458,11 +1484,25 @@ static void test_import_stores_the_phones_records_through_the_run_store(void)
     assert(web_localization_import_handler(&request) == ESP_OK);
     assert(status_code(&request) == 200);
     assert(strstr(response, "\"ok\":true") != NULL && strstr(response, "\"runs\":2") != NULL);
+    assert(strstr(response, "\"computed_at_ms\":400000") != NULL && s_published == 1U);
     assert(s_store_run_writes == 2U);
     assert(strcmp(s_store_written_methods[0], "tdoa_gauss_newton") == 0);
     assert(strcmp(s_store_written_methods[1], "semblance") == 0);
     assert(strcmp(s_store_object_id, "OBJ_0001") == 0 && strcmp(s_store_session_id, "S000001") == 0);
     assert(s_store_pick_writes == 0U);
+    reset_export_fakes();
+    s_fail_write_at = 2U;
+    post_result(body, &request, response, sizeof(response));
+    assert(web_localization_import_handler(&request) == ESP_OK);
+    assert(status_code(&request) == 422 && s_store_run_writes == 2U && s_published == 1U);
+    s_fail_write_at = 0U;
+    reset_export_fakes();
+    char *stamp = strstr(body, "123456");
+    assert(stamp);
+    stamp[5] = '7';
+    post_result(body, &request, response, sizeof(response));
+    assert(web_localization_import_handler(&request) == ESP_OK);
+    assert(status_code(&request) == 422 && s_store_run_writes == 0U && s_published == 1U);
 }
 
 static void test_import_writes_nothing_when_any_record_is_malformed_or_the_session_is_wrong(void)

@@ -555,10 +555,12 @@ static esp_err_t web_seismic_saved_handler(
         &writer,
         "\"channel_count\":%u,"
         "\"samples_written\":%" PRIu64 ","
+        "\"missing_samples\":%" PRIu64 ","
         "\"dropped_frames_available\":%s,"
         "\"dropped_frames\":%" PRIu64 ",",
         (unsigned)info.channel_count,
         info.samples_written,
+        info.missing_samples,
         info.dropped_frames_available ? "true" : "false",
         info.dropped_frames
     );

@@ -101,7 +101,7 @@ bool pb2_bridge_adapt_localization_result(
     memset(out_rec, 0, sizeof(*out_rec));
     (void)snprintf(out_rec->object_id, sizeof(out_rec->object_id), "%s", object_id);
     (void)snprintf(out_rec->session_id, sizeof(out_rec->session_id), "%s", session_id);
-    (void)snprintf(out_rec->method_name, sizeof(out_rec->method_name), "%s", "pb2_pru1_tdoa");
+    (void)snprintf(out_rec->method_name, sizeof(out_rec->method_name), "%s", "pb2_linux_tdoa");
     out_rec->geometry_revision = res->geometry_revision;
     out_rec->solved = true;
     out_rec->converged = true;

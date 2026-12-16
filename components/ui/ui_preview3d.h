@@ -96,6 +96,8 @@ typedef struct
     float vertical_std_m;
     /* Frozen geometry version the run was solved against (MAX-412). */
     uint64_t geometry_computed_at_ms;
+    char method_name[32];
+    bool planar;
 } ui_preview3d_source_t;
 
 typedef struct
@@ -114,6 +116,7 @@ typedef struct
     bool solved;
     bool uncertainty_too_high;
     bool uncertainty_valid;
+    bool planar;
 } ui_preview3d_source_candidate_t;
 
 typedef enum
@@ -170,6 +173,9 @@ typedef struct
     /* Scan and sensors both present but no registration: not overlaid. */
     bool overlay_suppressed_unregistered;
     ui_preview3d_source_reason_t source_reason;
+    bool primary_visible;
+    int primary_x;
+    int primary_y;
     bool empty;
     uint32_t points_drawn;
     uint32_t voxels_drawn;
@@ -182,7 +188,7 @@ typedef struct
 
 void ui_preview3d_view_preset(ui_preview3d_view_t *view, ui_preview3d_preset_t preset);
 
-/* Selects the latest run per method, then returns primary followed by the
+/* Selects only runs of the latest calculation, then returns primary followed by the
  * highest-confidence solved alternatives. Joint fusion is primary only when
  * solved and below the uncertainty threshold. */
 size_t ui_preview3d_select_sources(

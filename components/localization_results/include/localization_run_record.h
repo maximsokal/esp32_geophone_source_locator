@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <math.h>
+#include "localization_archive_capacity.h"
 
 #include "esp_err.h"
 #include "localization.h"
@@ -341,16 +344,18 @@ static inline bool localization_run_record_is_primary_candidate(
     const localization_run_record_t *record
 )
 {
-    return record != NULL && record->solved &&
+    return record != NULL && record->solved && !record->uncertainty_too_high &&
+        record->dimensionality != LOCALIZATION_DIMENSIONALITY_INSUFFICIENT &&
+        isfinite(record->confidence_score) && record->confidence_score >= 0.0 && record->confidence_score <= 1.0 &&
+        isfinite(record->source_position.x_m) && isfinite(record->source_position.y_m) &&
+        isfinite(record->source_position.z_m) &&
         record->velocity_status != LOCALIZATION_RUN_VELOCITY_STATUS_INCONSISTENT;
 }
 
 
 /*
  * The one rule for "the" primary run of a calculation, shared by the TFT RESULT screen and the 3D preview so that both
- * show the same source: among the primary candidates (optionally only those of one calculation, computed_at_ms ==
- * generation_ms) the latest joint fusion that is not too uncertain wins; without one, the most confident single method
- * (the later run on a tie). NULL when nothing qualifies: no source is invented.
+ * show the same source. Choose the requested or newest attempt before filtering, then fusion, confidence and ASCII name.
  */
 static inline const localization_run_record_t *localization_run_record_select_primary(
     const localization_run_record_t *runs,
@@ -359,22 +364,23 @@ static inline const localization_run_record_t *localization_run_record_select_pr
     uint64_t generation_ms
 )
 {
-    const localization_run_record_t *joint = NULL;
-    const localization_run_record_t *method = NULL;
-    for (size_t i = 0U; runs != NULL && i < count; ++i) {
-        const localization_run_record_t *candidate = &runs[i];
-        if (!localization_run_record_is_primary_candidate(candidate) ||
-            (only_generation && candidate->computed_at_ms != generation_ms)) continue;
-        if (candidate->kind == LOCALIZATION_RUN_KIND_JOINT_FUSION) {
-            if (!candidate->uncertainty_too_high &&
-                (joint == NULL || candidate->computed_at_ms > joint->computed_at_ms ||
-                 (candidate->computed_at_ms == joint->computed_at_ms &&
-                  candidate->confidence_score > joint->confidence_score))) joint = candidate;
-        } else if (method == NULL || candidate->confidence_score > method->confidence_score ||
-                   (candidate->confidence_score == method->confidence_score &&
-                    candidate->computed_at_ms > method->computed_at_ms)) {
-            method = candidate;
+    if (runs == NULL) return NULL;
+    if (!only_generation) {
+        generation_ms = 0U;
+        for (size_t i = 0; i < count; ++i) {
+            if (runs[i].computed_at_ms > generation_ms) generation_ms = runs[i].computed_at_ms;
         }
     }
-    return joint != NULL ? joint : method;
+    const localization_run_record_t *best = NULL;
+    for (size_t i = 0; i < count; ++i) {
+        const localization_run_record_t *candidate = &runs[i];
+        if (candidate->computed_at_ms != generation_ms ||
+            !localization_run_record_is_primary_candidate(candidate)) continue;
+        if (best == NULL || (candidate->kind != best->kind
+                ? candidate->kind == LOCALIZATION_RUN_KIND_JOINT_FUSION
+                : candidate->confidence_score > best->confidence_score ||
+                  (candidate->confidence_score == best->confidence_score &&
+                   strcmp(candidate->method_name, best->method_name) < 0))) best = candidate;
+    }
+    return best;
 }

@@ -13,6 +13,7 @@ idf_component_register(
         freertos
         heap
         json
+        localization
         localization_job
         main_barometer
         measurement_service

@@ -1041,6 +1041,7 @@
     },
     {
       "name": "localization_run_record",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
         "components/localization_results/localization_run_record_json.c",
         "tests/host/stubs/object_store_profile/cJSON.c",
@@ -1099,6 +1100,7 @@
     },
     {
       "name": "localization_run_store",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
         "components/object_format/object_format.c",
         "components/localization_results/localization_run_record_json.c",
@@ -1125,6 +1127,7 @@
     },
     {
       "name": "localization_run_store_picks",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
         "components/object_format/object_format.c",
         "components/localization_results/localization_run_record_json.c",
@@ -1135,7 +1138,7 @@
       ],
       "include_dirs": [
         "components/json_number/include",
-        "tests/host/stubs/localization_run_store",
+        "components/localization_run_store/tests/stubs/list",
         "components/seismic_recorder/tests/stubs",
         "components/localization/tests/stubs",
         "components/localization/include",
@@ -1151,6 +1154,7 @@
     },
     {
       "name": "localization_run_store_list",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
         "components/object_format/object_format.c",
         "components/localization_results/localization_run_record_json.c",
@@ -1363,6 +1367,7 @@
     },
     {
       "name": "localization_calculate_policy",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
         "components/localization_calculate/localization_calculate_policy.c",
         "components/geophone_events/geophone_event_cross_correlation.c",
@@ -1444,6 +1449,7 @@
       "name": "localization_calculate_run",
       "timeout_seconds": 120,
       "defines": [
+        "_POSIX_C_SOURCE=200809L",
         "CONFIG_LOCALIZATION_ANALYSIS_PSRAM_BUDGET_KB=3072"
       ],
       "sources": [
@@ -1847,6 +1853,7 @@
     },
     {
       "name": "seismic_recorder_web_pipeline_contract",
+      "libraries": ["m"],
       "sources": [
         "components/seismic_buffer/seismic_buffer.c",
         "components/seismic_buffer/seismic_envelope.c",
@@ -2255,6 +2262,7 @@
     },
     {
       "name": "seismic_recorder_waveform_raw",
+      "libraries": ["m"],
       "sources": [
         "components/seismic_recorder/seismic_recorder_waveform.c",
         "components/seismic_recorder/tests/seismic_recorder_waveform_raw_test.c"

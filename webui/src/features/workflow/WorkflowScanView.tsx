@@ -1,3 +1,6 @@
+import { currentAttempt } from '../../domain/currentLocalization';
+import { watchLocalization } from '../../domain/localizationUpdate';
+import { selectLocalizationSources } from '../../xr/sourceHighlight';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import '../../scan.css';
 import {
@@ -10,7 +13,6 @@ import {
   loadSessionRegistration,
   loadSessionTagPositions,
   retryPreemptedRead,
-  runIsPrimaryCandidate,
   type LocalizationRun,
   type LocalizationRunListing,
 } from '../../api/deviceApi';
@@ -70,14 +72,6 @@ type State =
   | { phase: 'failed' }
   | { phase: 'ready'; data: Loaded };
 
-function latestSolvedRun(runs: readonly LocalizationRun[]): LocalizationRun | null {
-  return runs
-    .filter((run) => runIsPrimaryCandidate(run) && run.source_position !== undefined)
-    .slice()
-    .sort((left, right) => left.computed_at_ms - right.computed_at_ms)
-    .at(-1) ?? null;
-}
-
 function geometryIsFromTagLayout(listing: LocalizationRunListing): boolean {
   const computed = listing.geometry.pods.filter((pod) => pod.computed);
   return computed.length > 0 && computed.every((pod) => pod.position_source === 'apriltag_layout');
@@ -104,8 +98,9 @@ async function loadCompanions(
   } catch (reason) {
     if (!isRequestCancellation(reason)) clientDiagnostics.warn('WORKFLOW_SCAN_RUNS_UNREADABLE', { objectId, sessionId, error: reason instanceof Error ? reason.message : String(reason) });
   }
-  const run = listing === null ? null : latestSolvedRun(listing.runs);
-  if (listing === null || run === null) return { tags, runs: listing?.runs ?? [], registration: null, sourceUnplaced: false };
+  const runs = listing === null ? [] : currentAttempt(listing, objectId, sessionId).runs;
+  const run = selectLocalizationSources(runs, { objectId, sessionId }, scanId)[0]?.run ?? null;
+  if (listing === null || run === null) return { tags, runs, registration: null, sourceUnplaced: false };
 
   /* Positions the calculation used: the tag layout's, carried by the translation to MAIN, or the Channel Sounding ones, carried by the saved registration. */
   let registration: RegistrationArtifact | null = null;
@@ -120,7 +115,7 @@ async function loadCompanions(
       registration = null;
     }
   }
-  return { tags, runs: listing.runs, registration, sourceUnplaced: registration === null };
+  return { tags, runs, registration, sourceUnplaced: registration === null };
 }
 
 /**
@@ -135,6 +130,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const effectiveSession = sessionId !== null && sessionId !== '' ? sessionId : STAGING_SESSION_ID;
 
+  useEffect(() => watchLocalization(objectId, effectiveSession, () => retry((n) => n + 1)), [objectId, effectiveSession]);
   useEffect(() => {
     let cancelled = false;
     const decoder = new ScanDecodeClient();

@@ -11,6 +11,8 @@
 #include "storage_manager.h"
 
 static uint64_t s_last_result_ms;
+static uint32_t s_last_epoch;
+static uint32_t s_last_generation;
 
 bool pb2_live_session_active(const seismic_recorder_snapshot_t *snapshot)
 {
@@ -38,8 +40,15 @@ esp_err_t pb2_store_live_localization(localization_run_record_t *record, uint32_
     if (!may_store_result(record, epoch, generation)) return ESP_ERR_INVALID_STATE;
     /* A resumed recording can encounter results from the preceding ESP boot.
      * Resolve a millisecond collision without replacing a persisted result. */
-    if (record->computed_at_ms <= s_last_result_ms) record->computed_at_ms = s_last_result_ms + 1U;
+    if (s_last_result_ms == 0U || epoch != s_last_epoch || generation != s_last_generation) {
+        const esp_err_t resume = localization_run_store_resume_live(
+            record->object_id, record->session_id, &record->computed_at_ms);
+        if (resume != ESP_OK) return resume;
+    } else if (record->computed_at_ms <= s_last_result_ms) {
+        record->computed_at_ms = s_last_result_ms + 1U;
+    }
     for (size_t attempt = 0U; attempt < LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION; ++attempt) {
+        if (record->computed_at_ms > UINT64_C(9007199254740991)) return ESP_ERR_INVALID_SIZE;
         char path[LOCALIZATION_RUN_STORE_PATH_MAX];
         esp_err_t err = localization_run_store_build_path(record->object_id, record->session_id, record,
                                                           path, sizeof(path));
@@ -53,6 +62,8 @@ esp_err_t pb2_store_live_localization(localization_run_record_t *record, uint32_
         }
         /* The path probe crosses USB, so STOP may have arrived while waiting. */
         if (!may_store_result(record, epoch, generation)) return ESP_ERR_INVALID_STATE;
+        s_last_epoch = epoch;
+        s_last_generation = generation;
         s_last_result_ms = record->computed_at_ms;
         return localization_run_store_write(record->object_id, record->session_id, record);
     }

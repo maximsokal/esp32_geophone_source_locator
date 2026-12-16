@@ -85,6 +85,8 @@ typedef struct
     uint32_t *draw_order;
     ui_preview3d_source_t sources[UI_PREVIEW3D_MAX_SOURCES];
     size_t source_count;
+    bool geometry_loaded;
+    bool source_stale;
     bool sensor_estimates_fallback;
     char fallback_reason[40];
 } preview_result_t;
@@ -114,6 +116,7 @@ typedef struct
     const preview_request_t *request;
     localization_run_record_t *records;
     size_t record_count;
+    uint64_t latest;
 } source_runs_read_t;
 
 static scan_preview_state_t s_state;
@@ -138,6 +141,7 @@ static object_store_geometry_t s_geometry;
 static uint64_t s_geometry_computed_at_ms;
 static ui_preview3d_source_t s_sources[UI_PREVIEW3D_MAX_SOURCES];
 static size_t s_source_count;
+static bool s_source_stale;
 static bool s_sensor_estimates_fallback;
 static bool s_from_workflow;
 static bool s_workflow_recording;
@@ -239,13 +243,28 @@ static esp_err_t source_runs_callback(void *context)
 {
     source_runs_read_t *read = context;
     if (!request_is_current(read->request)) return ESP_ERR_INVALID_STATE;
-    return localization_run_store_list(
+    const esp_err_t status = localization_run_store_list(
         read->request->object_id,
         read->request->session_id,
         read->records,
         LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION,
         &read->record_count
     );
+    if (status != ESP_OK || read->record_count == 0U) return status;
+    for (size_t i = 0; i < read->record_count; ++i) {
+        if (read->records[i].computed_at_ms > read->latest) read->latest = read->records[i].computed_at_ms;
+    }
+    const size_t capacity = LOCALIZATION_RUN_STORE_MAX_PICK_RECORDS_PER_SESSION;
+    localization_pick_record_t *picks = heap_caps_calloc(capacity, sizeof(*picks), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (picks == NULL) return ESP_ERR_NO_MEM;
+    size_t count = 0U;
+    const esp_err_t err = localization_run_store_list_picks(
+        read->request->object_id, read->request->session_id, picks, capacity, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (picks[i].computed_at_ms > read->latest) read->latest = picks[i].computed_at_ms;
+    }
+    heap_caps_free(picks);
+    return err == ESP_ERR_NOT_FOUND ? ESP_OK : err;
 }
 
 /* `scan_identity` is "scan-crc32:%08x" of the validated current scan, or NULL
@@ -265,6 +284,7 @@ static void load_sources(const preview_request_t *request, preview_result_t *res
             size_t history_only = 0U;
             for (size_t i = 0U; i < read.record_count; ++i) {
                 const localization_run_record_t *run = &records[i];
+                if (run->computed_at_ms != read.latest || !localization_run_record_is_primary_candidate(run)) continue;
                 /* MAX-414: constrained runs are current only for the scan they were solved against.
                  * Others stay in storage as history and never become the overlaid source. */
                 const ui_scan_preview_run_binding_t binding = {
@@ -274,7 +294,9 @@ static void load_sources(const preview_request_t *request, preview_result_t *res
                     .scan_frame_id = memchr(run->scan_frame_id, '\0', sizeof(run->scan_frame_id)) != NULL ?
                         run->scan_frame_id : NULL,
                 };
-                if (ui_scan_preview_run_eligibility(&binding, scan_identity) != UI_SCAN_PREVIEW_RUN_ELIGIBLE) {
+                if (!result->geometry_loaded || run->geometry_computed_at_ms != result->geometry_computed_at_ms ||
+                    ui_scan_preview_run_eligibility(&binding, scan_identity) != UI_SCAN_PREVIEW_RUN_ELIGIBLE) {
+                    result->source_stale = true;
                     ++history_only;
                     continue;
                 }
@@ -287,6 +309,7 @@ static void load_sources(const preview_request_t *request, preview_result_t *res
                     .horizontal_std_y_m = run->uncertainty.std_m.y_m,
                     .vertical_std_m = run->uncertainty.std_m.z_m,
                     .geometry_computed_at_ms = run->geometry_computed_at_ms,
+                    .planar = run->dimensionality != LOCALIZATION_DIMENSIONALITY_CAPABLE_3D,
                     .joint_fusion = run->kind == LOCALIZATION_RUN_KIND_JOINT_FUSION,
                     /* The same eligibility as the TFT: a run whose arrivals contradict the velocity range is never shown as a source. */
                     .solved = localization_run_record_is_primary_candidate(run),
@@ -295,7 +318,7 @@ static void load_sources(const preview_request_t *request, preview_result_t *res
                 };
             }
             if (history_only > 0U) {
-                ESP_LOGI(TAG, "PREVIEW_SOURCES history_only=%u of %u (scan-constrained, not bound to the current scan)",
+                ESP_LOGI(TAG, "PREVIEW_SOURCES history_only=%u of %u (scan or geometry mismatch)",
                          (unsigned)history_only, (unsigned)read.record_count);
             }
             result->source_count = ui_preview3d_select_sources(
@@ -398,6 +421,16 @@ static esp_err_t read_scan_crc(const preview_request_t *request, uint32_t *crc_o
     return ESP_OK;
 }
 
+/* Called only by the background result loader. Use the same resolved scan and CRC as the preview. */
+void ui_scan_preview_read_identity(const char *object_id, const char *session_id, char *out, size_t capacity)
+{
+    preview_request_t request = {.generation = atomic_load_explicit(&s_active_generation, memory_order_acquire)};
+    copy_string(request.object_id, sizeof(request.object_id), object_id);
+    copy_string(request.session_id, sizeof(request.session_id), session_id);
+    uint32_t crc = 0U;
+    if (read_scan_crc(&request, &crc) == ESP_OK) (void)ui_scan_preview_format_identity(crc, out, capacity);
+}
+
 static void set_reason(preview_result_t *result, const char *reason)
 {
     if (reason == NULL) reason = "preview unavailable";
@@ -431,6 +464,7 @@ static void load_session(const preview_request_t *request, preview_result_t *res
     geometry_read_t geometry_read = {.request = request, .geometry = &result->geometry};
     /* A staged scan has no session, so no session geometry and no source runs: the voxels are shown alone. */
     if (!ui_scan_preview_session_is_staged(request->session_id) && storage_chunk(request, session_geometry_callback, &geometry_read) == ESP_OK) {
+        result->geometry_loaded = true;
         result->geometry_computed_at_ms = localization_calculate_geometry_computed_at_ms(&result->geometry);
     }
 
@@ -561,7 +595,7 @@ static void show_status_locked(scan_preview_screen_status_t status, const char *
     }
 }
 
-static void show_ready_locked(void)
+static void show_ready_locked(const ui_preview3d_stats_t *stats)
 {
     if (s_status_label != NULL) lv_obj_set_hidden(s_status_label, true);
     if (s_info_label == NULL) return;
@@ -582,7 +616,26 @@ static void show_ready_locked(void)
         lv_label_set_text(s_info_label, text);
     }
     if (s_legend_label != NULL) {
-        lv_obj_set_hidden(s_legend_label, s_source_count == 0U);
+        const bool stale = (s_source_stale && s_source_count == 0U) ||
+            stats->source_reason == UI_PREVIEW3D_SOURCE_REASON_STALE_GEOMETRY;
+        const bool unregistered = stats->source_reason == UI_PREVIEW3D_SOURCE_REASON_UNREGISTERED;
+        const bool visible = stats->primary_visible && s_source_count > 0U;
+        lv_obj_set_hidden(s_legend_label, !visible && !stale && !unregistered);
+        if (visible) {
+            char label[48];
+            ui_utf8_format(label, sizeof(label), "%s %s", s_sources[0].planar ? "2D" : "3D", s_sources[0].method_name);
+            lv_label_set_text(s_legend_label, label);
+            const int y = stats->primary_y + 34;
+            const int top = y > 84 ? y - 26 : y + 9;
+            lv_obj_set_pos(s_legend_label, 8, top > 195 ? 195 : top);
+            lv_obj_set_style_text_align(s_legend_label, stats->primary_x < 110 ? LV_TEXT_ALIGN_LEFT :
+                stats->primary_x > 210 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_CENTER, 0);
+        } else {
+            lv_obj_set_pos(s_legend_label, 8, 195);
+            lv_obj_set_style_text_align(s_legend_label, LV_TEXT_ALIGN_LEFT, 0);
+            lv_label_set_text(s_legend_label, ui_tr(stale ? UI_I18N_KEY_SCAN_SOURCE_STALE :
+                UI_I18N_KEY_SCAN_SOURCE_UNREGISTERED));
+        }
     }
 }
 
@@ -622,7 +675,7 @@ static void render_ready_locked(void)
                         s_canvas_pixels, PREVIEW_WIDTH, PREVIEW_HEIGHT, &stats);
     const int64_t render_elapsed = esp_timer_get_time() - render_started;
     const uint64_t render_us = render_elapsed > 0 ? (uint64_t)render_elapsed : 0U;
-    show_ready_locked();
+    show_ready_locked(&stats);
     uint64_t flush_us = 0U;
     refresh_now(&flush_us);
     ESP_LOGI(TAG,
@@ -678,6 +731,7 @@ static void accept_result_locked(const preview_request_t *request, preview_resul
     }
     s_draw_order = result->draw_order;
     result->draw_order = NULL;
+    s_source_stale = result->source_stale;
     s_source_count = result->source_count;
     memcpy(s_sources, result->sources, s_source_count * sizeof(*s_sources));
     s_sensor_estimates_fallback = result->sensor_estimates_fallback;

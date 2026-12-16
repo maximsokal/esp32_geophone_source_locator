@@ -12,12 +12,13 @@ bool ui_scan_preview_session_is_staged(const char *session_id)
 
 bool ui_scan_preview_id_is_safe(const char *value, size_t capacity)
 {
-    if (value == NULL || value[0] == '\0' || capacity == 0U) return false;
-    for (size_t i = 0U; i < capacity && value[i] != '\0'; ++i) {
+    if (value == NULL || capacity == 0U) return false;
+    for (size_t i = 0U; i < capacity; ++i) {
+        if (value[i] == '\0') return i > 0U;
         const char c = value[i];
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
     }
-    return strnlen(value, capacity) < capacity;
+    return false;
 }
 
 bool ui_scan_preview_request_ids_valid(const char *object_id, size_t object_capacity, const char *session_id, size_t session_capacity)

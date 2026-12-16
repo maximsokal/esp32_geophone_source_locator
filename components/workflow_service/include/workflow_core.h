@@ -320,6 +320,8 @@ typedef struct {
     workflow_calculation_class_t calculation_class;
     char object_id[OBJECT_STORE_ID_SIZE];
     char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
+    uint32_t session_sample_rate_hz;
+    uint32_t esp32_analysis_max_rate_hz;
     bool has_scan;
     workflow_gps_status_t gps_status;
     bool layout_result_valid;

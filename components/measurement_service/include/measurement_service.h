@@ -32,6 +32,7 @@ typedef struct
     char object_id[OBJECT_SERVICE_OBJECT_ID_SIZE];
     char object_name[OBJECT_FORMAT_NAME_SIZE];
     char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
+    uint32_t session_sample_rate_hz;
 
     seismic_recorder_stop_stage_t stop_stage;
     seismic_recorder_stop_stage_t stop_error_stage;

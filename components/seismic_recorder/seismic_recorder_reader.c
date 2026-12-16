@@ -921,9 +921,17 @@ esp_err_t seismic_recorder_read_session(
         const seismic_recorder_reader_priority_guard_t priority_guard =
             seismic_recorder_reader_priority_enter();
 #endif
+        // Late V2 windows walk preceding block headers. Batch the remote reads
+        // as in range_ex. Keep V1 direct seeks and small initial windows cheap.
+        seismic_recorder_readahead_t prefetch = {0};
+        if (summary.format_version == SEISMIC_RECORDER_BINARY_VERSION_V2 &&
+            start_frame >= SEISMIC_RECORDER_V2_BLOCK_MAX_FRAMES) {
+            seismic_recorder_readahead_init(&prefetch, seismic_recorder_reader_read_at,
+                                           &raw_reader, contract_raw_file_size);
+        }
         err = seismic_recorder_waveform_read_source(
-            seismic_recorder_reader_read_at,
-            &raw_reader,
+            prefetch.buffer ? seismic_recorder_readahead_read_at : seismic_recorder_reader_read_at,
+            prefetch.buffer ? (void *)&prefetch : (void *)&raw_reader,
             contract_raw_file_size,
             &summary,
             start_frame,
@@ -935,6 +943,7 @@ esp_err_t seismic_recorder_read_session(
             point_capacity,
             info
         );
+        if (prefetch.buffer) seismic_recorder_readahead_deinit(&prefetch);
 #ifdef ESP_PLATFORM
         seismic_recorder_reader_priority_leave(priority_guard);
         if (err == ESP_OK) {

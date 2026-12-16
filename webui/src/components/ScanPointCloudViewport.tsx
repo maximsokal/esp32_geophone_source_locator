@@ -1,3 +1,4 @@
+import { SourceMethodLabel } from './SourceMethodLabel';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -278,11 +279,13 @@ function SourceHighlightLayer({ layer }: { layer: SourceHighlightLayerSpec }) {
       <boxGeometry args={[size * 0.98, size * 0.98, size * 0.98]} />
       <meshBasicMaterial color={uiTheme.error} transparent opacity={0.78} depthTest={false} depthWrite={false} />
     </mesh>}
-    {layer.markers.map(({ positionViewport, primary, edge }, index) => <group key={`source-${index}`} position={positionViewport} renderOrder={82}>
+    {layer.markers.map(({ positionViewport, primary, edge, method, planar }, index) => <group key={`source-${index}`} position={positionViewport} renderOrder={82}>
       <mesh renderOrder={82}>
-        <sphereGeometry args={[markerSize * (primary ? 1.35 : 0.7), 12, 8]} />
+        {planar ? <cylinderGeometry args={[markerSize, markerSize, markerSize * 0.12, 24]} />
+          : <sphereGeometry args={[markerSize * (primary ? 1.35 : 0.7), 12, 8]} />}
         <meshBasicMaterial color={edge ? uiTheme.warning : uiTheme.text} depthTest={false} />
       </mesh>
+      <SourceMethodLabel method={method} planar={planar} height={markerSize * 1.5} row={index} />
       {edge && <mesh rotation={[Math.PI / 2, 0, 0]} renderOrder={83}>
         <torusGeometry args={[markerSize * 2, markerSize * 0.18, 6, 16]} />
         <meshBasicMaterial color={uiTheme.warning} depthTest={false} />

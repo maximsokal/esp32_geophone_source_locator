@@ -24,6 +24,7 @@
 #include "app_test_recording_scenario.h"
 #endif
 #include "localization_job.h"
+#include "localization_archive_capacity.h"
 #include "localization_material_presets.h"
 #include "main_barometer.h"
 #include "measurement_service.h"
@@ -209,6 +210,7 @@ static bool s_initialized;
 static bool s_recorder_reconciliation_armed;
 static uint8_t s_assigned_remotes;
 static char s_active_object_id[OBJECT_STORE_ID_SIZE];
+static uint32_t s_session_sample_rate_hz;
 static char s_session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
 static uint32_t s_async_next_seq;
 static size_t s_async_queue_occupancy;
@@ -443,6 +445,7 @@ static void workflow_service_update_session_locked(
             s_scan_cache_valid = false;
             s_has_scan = false;
         }
+        s_session_sample_rate_hz = measurement->session_sample_rate_hz;
         workflow_service_copy_string(s_session_id, sizeof(s_session_id), measurement->session_id);
     }
 }
@@ -2267,6 +2270,11 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
     }
     workflow_service_copy_string(snapshot->object_id, sizeof(snapshot->object_id), s_active_object_id);
     workflow_service_copy_string(snapshot->session_id, sizeof(snapshot->session_id), s_session_id);
+    snapshot->esp32_analysis_max_rate_hz = localization_archive_max_rate_hz();
+    snapshot->session_sample_rate_hz = s_session_id[0] ? s_session_sample_rate_hz : 0U;
+    if (snapshot->session_sample_rate_hz > snapshot->esp32_analysis_max_rate_hz) {
+        snapshot->allowed_actions &= ~WORKFLOW_ACTION(WORKFLOW_COMMAND_CALCULATE_SOURCES);
+    }
     snapshot->has_scan = s_has_scan;
     snapshot->calc_settings_ready = s_calc_settings_ready;
     workflow_service_copy_string(snapshot->calc_material, sizeof(snapshot->calc_material), s_calc_material);
@@ -2631,6 +2639,12 @@ static workflow_command_result_t workflow_service_command_locked(
         return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
     }
     if (command == WORKFLOW_COMMAND_GPS_ACCEPT && s_active_object_id[0] == '\0') {
+        return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
+    }
+    if (command == WORKFLOW_COMMAND_CALCULATE_SOURCES && s_session_id[0] &&
+        s_session_sample_rate_hz > localization_archive_max_rate_hz()) {
+        if (params->has_generation && params->expected_generation != s_core.generation)
+            return WORKFLOW_COMMAND_RESULT_STALE;
         return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
     }
     if (command == WORKFLOW_COMMAND_START_RECORDING && s_core.step == WORKFLOW_STEP_RECORD_READY) {

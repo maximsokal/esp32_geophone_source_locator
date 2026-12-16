@@ -170,6 +170,8 @@ private:
     void push_preview(const pb2::acquisition::SampleFrame* frames, std::size_t count);
     void reset_dsp_windows() noexcept;
     std::size_t compute_dsp_window_samples() const noexcept;
+    void analyze_dsp_batch(const pb2::acquisition::SampleFrame* frames, std::size_t count,
+                           pb2::transport::UartTransport& uart, PipelineReport& report);
     void run_dsp_window(const pb2::acquisition::SampleFrame* frames,
                         std::size_t count,
                         pb2::transport::UartTransport& uart,
@@ -196,6 +198,8 @@ private:
     std::vector<pb2::acquisition::SampleFrame> pending_preview_frames_;
     std::deque<pb2::acquisition::SampleFrame> preview_ring_;
     std::array<std::vector<float>, 4> dsp_windows_;
+    std::vector<float> centered_samples_;
+    std::array<std::uint64_t, 4> next_trigger_index_{};
     std::uint32_t uart_seq_ = 1U;
 };
 

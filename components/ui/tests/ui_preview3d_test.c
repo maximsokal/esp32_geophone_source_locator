@@ -257,7 +257,7 @@ static void layout_scene(void)
     s_scene.sensors[1] = (ui_preview3d_vec3_t){4, 0, 0};
     s_scene.sensors[2] = (ui_preview3d_vec3_t){0, 3, 0};
     s_scene.sensor_valid[0] = s_scene.sensor_valid[1] = s_scene.sensor_valid[2] = true;
-    s_scene.sources[0] = (ui_preview3d_source_t){{2.0f, 1.0f, -0.5f}, 0.6f, true};
+    s_scene.sources[0] = (ui_preview3d_source_t){.position = {2.0f, 1.0f, -0.5f}, .radius_m = 0.6f, .selected = true};
     s_scene.source_count = 1;
 }
 
@@ -606,7 +606,7 @@ static void test_v2_preview_sensor_origin_uses_project_z_up(void)
     frame_reset();
     ui_preview3d_render(&s_scene, &view, UI_PREVIEW3D_LAYER_AUTO, frame_pixels(), 100, 100, &stats);
     assert(stats.drew_scan && stats.drew_sensors && !stats.overlay_suppressed_unregistered);
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_MAIN) > 0U);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_MAIN) > 0);
     /* The sole voxel is centered at the converted sensor origin [0,-3,2]. */
     assert(frame_pixels()[50U * 100U + 50U] == UI_PREVIEW3D_PX_MAIN);
     frame_assert_guards(100, 100);
@@ -662,20 +662,29 @@ static void test_localization_source_selection(void)
          .position = {2.0f, 0.0f, 0.0f}, .joint_fusion = true, .solved = true},
     };
     size_t count = ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES);
+    assert(count == 1U && selected[0].selected && selected[0].position.x == 2.0f);
+    assert(strcmp(selected[0].method_name, "joint_fusion") == 0);
+    candidates[0].computed_at_ms = 11U;
+    count = ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES);
     assert(count == 2U && selected[0].selected && selected[0].position.x == 2.0f);
     assert(!selected[1].selected && selected[1].position.x == 1.0f);
 
     candidates[1].uncertainty_too_high = true;
     candidates[1].confidence_score = 1.0;
     count = ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES);
-    assert(count == 2U && selected[0].selected && selected[0].position.x == 1.0f);
-    assert(!selected[1].selected && selected[1].position.x == 2.0f);
+    assert(count == 1U && selected[0].selected && selected[0].position.x == 1.0f);
+    candidates[0].uncertainty_too_high = true;
+    assert(ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES) == 0U);
+    candidates[0].uncertainty_too_high = false;
+    candidates[0].planar = true;
+    candidates[0].position.z = 123.0f;
 
     candidates[0].computed_at_ms = 12U;
     candidates[1].solved = false;
     count = ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES);
     assert(count == 1U && selected[0].selected && selected[0].position.x == 1.0f);
 
+    assert(selected[0].planar && selected[0].position.z == 0.0f);
     candidates[0].solved = false;
     count = ui_preview3d_select_sources(candidates, 2U, selected, UI_PREVIEW3D_MAX_SOURCES);
     assert(count == 0U);
@@ -782,14 +791,20 @@ static void test_primary_source_highlights_voxel_faces(void)
     assert(stats.source_reason == UI_PREVIEW3D_SOURCE_REASON_NONE);
     /* Source cell 1 is absent from the scan's sparse surface list and must
      * still render as a synthetic highlight voxel. */
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) > 0U);
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_TOP) > 0U);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) > 0);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_TOP) > 0);
 
+    assert(stats.primary_visible);
+    s_scene.sources[0].planar = true;
+    frame_reset();
+    ui_preview3d_render(&s_scene, &view, UI_PREVIEW3D_LAYER_AUTO, frame_pixels(), 100, 100, &stats);
+    assert(stats.primary_visible && count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) == 0);
+    s_scene.sources[0].planar = false;
     s_scene.sources[0].position.x = 3.0f;
     frame_reset();
     ui_preview3d_render(&s_scene, &view, UI_PREVIEW3D_LAYER_AUTO, frame_pixels(), 100, 100, &stats);
     assert(stats.source_reason == UI_PREVIEW3D_SOURCE_REASON_OUTSIDE_GRID);
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_SOURCE_OUTSIDE_GRID) > 0U);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_SOURCE_OUTSIDE_GRID) > 0);
     assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) == 0U);
 
     static uint32_t neighborhood_indices[] = {4U};
@@ -806,8 +821,8 @@ static void test_primary_source_highlights_voxel_faces(void)
     s_scene.source_count = 1U;
     frame_reset();
     ui_preview3d_render(&s_scene, &view, UI_PREVIEW3D_LAYER_AUTO, frame_pixels(), 100, 100, &stats);
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) > 0U);
-    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_UNCERTAINTY) > 0U);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_HIGHLIGHT) > 0);
+    assert(count_colour(100, 100, UI_PREVIEW3D_PX_VOXEL_UNCERTAINTY) > 0);
 }
 
 static void colour_extent(int width, int height, uint8_t colour, int *extent_x, int *extent_y)
@@ -1191,7 +1206,7 @@ static void test_sensor_frame_fallback_with_method_estimate_marker_limits(void)
     for (size_t i = 0U; i < 18U; ++i) {
         (void)snprintf(methods[i], sizeof(methods[i]), "method_%u", (unsigned)i);
         candidates[i].method_name = methods[i];
-        candidates[i].computed_at_ms = i + 1U;
+        candidates[i].computed_at_ms = 1U;
         candidates[i].position = (ui_preview3d_vec3_t){(float)i, (float)(i % 5U), 0.0f};
         candidates[i].solved = true;
     }

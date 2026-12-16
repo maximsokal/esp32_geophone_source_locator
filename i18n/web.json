@@ -926,6 +926,8 @@
     "calc.velocity_p": { "en": "estimated v {p} m/s", "uk": "оцінена швидкість v {p} м/с" },
     "calc.loading": { "en": "Calculating…", "uk": "Обчислення…" },
     "calc.calculate": { "en": "Calculate source", "uk": "Обчислити джерело" },
+    "calc.esp32_rate_limit": { "en": "ESP32 archive search unavailable at {rate} Hz. Maximum {limit} Hz.", "uk": "Архівний пошук ESP32 недоступний на {rate} Гц. Максимум {limit} Гц." },
+    "calc.history": { "en": "Previous calculation", "uk": "Попередній розрахунок" },
     "calc.runs": { "en": "Localization runs", "uk": "Обчислення локалізації" },
     "calc.no_runs": { "en": "No localization runs persisted for this session.", "uk": "Для цього сеансу не збережено результатів локалізації." },
     "calc.partial_listing_warning": { "en": "Some localization records could not be read. The entries shown may be incomplete.", "uk": "Не вдалося прочитати частину записів локалізації. Показані дані можуть бути неповними." },

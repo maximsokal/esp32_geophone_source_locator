@@ -591,18 +591,12 @@ static void samples_fixture_path(char *path, size_t path_size)
 
 static void write_samples_fixture(uint64_t frames_written, uint64_t extra_frames)
 {
-    char object_directory[SEISMIC_RECORDER_PATH_SIZE];
-    char sessions_directory[SEISMIC_RECORDER_PATH_SIZE];
-    char directory[SEISMIC_RECORDER_PATH_SIZE];
     make_directory(STORAGE_MANAGER_MOUNT_POINT);
     make_directory(STORAGE_MANAGER_ROOT_PATH);
     make_directory(STORAGE_MANAGER_OBJECTS_PATH);
-    (void)snprintf(object_directory, sizeof(object_directory), "%s/OBJ_0001", STORAGE_MANAGER_OBJECTS_PATH);
-    make_directory(object_directory);
-    (void)snprintf(sessions_directory, sizeof(sessions_directory), "%s/sessions", object_directory);
-    make_directory(sessions_directory);
-    (void)snprintf(directory, sizeof(directory), "%s/S000001", sessions_directory);
-    make_directory(directory);
+    make_directory(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001");
+    make_directory(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions");
+    make_directory(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000001");
 
     char path[SEISMIC_RECORDER_PATH_SIZE];
     samples_fixture_path(path, sizeof(path));
@@ -739,6 +733,7 @@ static void test_summary_gap_classes_round_trip(void)
         {3U, 0U, true},
         {0U, 2U, true},
         {3U, 2U, true},
+        {2U, 2U, true},
     };
     write_samples_fixture(2U, 0U);
 
@@ -779,6 +774,16 @@ static void test_summary_gap_classes_round_trip(void)
         assert(summary.has_gaps == cases[index].has_gaps);
         assert(summary.missing_samples ==
             cases[index].ring_dropped_frames + cases[index].source_gap_samples);
+        if (summary.dropped_frames == 2U && summary.source_gap_samples == 2U) {
+            // PB2 queue drops are also gaps between the surviving source indices.
+            char *end = strrchr(s_persisted_json, '}');
+            assert(end != NULL && sizeof(s_persisted_json) - (size_t)(end - s_persisted_json) > 32U);
+            strcpy(end, ",\"missing_samples\":2}");
+            assert(seismic_recorder_json_read_summary("OBJ_0001", "S000001", &summary) == ESP_OK);
+            assert(summary.missing_samples == 2U);
+            strcpy(end, ",\"missing_samples\":1}");
+            assert(seismic_recorder_json_read_summary("OBJ_0001", "S000001", &summary) == ESP_ERR_INVALID_RESPONSE);
+        }
     }
 
     remove_samples_fixture();

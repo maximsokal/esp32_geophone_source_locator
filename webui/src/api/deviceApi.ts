@@ -1,3 +1,4 @@
+import { notifyLocalizationChanged } from '../domain/localizationUpdate';
 import type { LocalizationJobStatus } from '../domain/localizationJob';
 import { normalizeDeviceStatus, normalizeWorkflowStatus } from './deviceStatusSchema';
 import { recordApiBoundaryCopy } from '../xr/scanIdentity';
@@ -1155,9 +1156,7 @@ export interface LocalizationVelocityRange {
  * the velocity range is never the primary result. It stays listed with a
  * warning. Every place that picks "the" result must use this predicate.
  */
-export function runIsPrimaryCandidate(run: LocalizationRun): boolean {
-  return run.solved && run.velocity_status !== 'inconsistent';
-}
+export { primaryCandidate as runIsPrimaryCandidate } from '../domain/currentLocalization';
 
 export interface LocalizationRun {
   schema_version: number;
@@ -1496,6 +1495,7 @@ export interface LocalizationSessionDiagnostic {
 }
 
 export interface LocalizationRunListing {
+  esp32_analysis_max_rate_hz?: number;
   object_id: string;
   session_id: string;
   geometry: LocalizationSessionGeometry;
@@ -1677,7 +1677,10 @@ export function uploadPhoneCalculation(result: PhoneCalculationUpload): Promise<
   return jsonRequest<{ ok: boolean; runs: number; picks: boolean }>('/api/localization/runs', {
     method: 'POST',
     body: JSON.stringify({ object_id: result.objectId, session_id: result.sessionId, picks: result.picks, runs: result.runs }),
-  }, DEVICE_API_EXTENDED_TIMEOUT_MS, 'bulk');
+  }, DEVICE_API_EXTENDED_TIMEOUT_MS, 'bulk').then((response) => {
+    if (response.ok) notifyLocalizationChanged(result.objectId, result.sessionId);
+    return response;
+  });
 }
 
 /** The background "Calculate source" job: progress, measured timings and stack. */

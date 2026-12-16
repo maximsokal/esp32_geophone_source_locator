@@ -9,7 +9,6 @@ import type { PhoneLocationInput } from '../../domain/device';
 import { ensureLazyI18nCatalog, useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDuration, formatDistance, formatNumber, formatPercent } from '../../i18n/format';
 import MaterialSettingsForm from '../objects/MaterialSettingsForm';
-import WorkflowResultViewer from './WorkflowResultViewer';
 import PhoneCalculation from './PhoneCalculation';
 
 import SampleRateSelect from '../objects/SampleRateSelect';
@@ -38,6 +37,7 @@ const CalibrationSection = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./CalibrationSection')]).then(([, module]) => module));
 const LiveSeismicPanel = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
+const WorkflowResultViewer = lazy(() => import('./WorkflowResultViewer'));
 const WorkflowScanView = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./WorkflowScanView')]).then(([, module]) => module));
 
@@ -435,7 +435,7 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
       <div>
         <RecordingSection value={status} />
         <p>{t('workflow.stopped.instruction')}</p>
-        <PhoneCalculation
+        <PhoneCalculation key={status?.workflow?.session_id}
           objectId={status?.workflow?.object_id ?? null}
           sessionId={status?.workflow?.session_id ?? null}
           settingsReady={status?.workflow?.calc_settings_ready !== false}
@@ -465,10 +465,12 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
         )}
         {section.reason?.trim() && <p>{t('workflow.result.reason')}: {section.reason}</p>}
         {section.success && (
-          <WorkflowResultViewer
+          <Suspense fallback={<p role="status">{t('workflow.result.loading')}</p>}>
+            <WorkflowResultViewer key={status?.workflow?.generation}
             objectId={status?.workflow?.object_id ?? null}
             sessionId={status?.workflow?.session_id ?? null}
-          />
+            />
+          </Suspense>
         )}
       </div>
     );
@@ -622,7 +624,14 @@ export default function WorkflowPanel({
     void captureAndAcceptGps(workflow.generation, capturePhoneLocation());
   }, [workflow?.generation, workflow?.gps_status, workflow?.step, pendingCommand]);
 
+  const session = status?.recording_sessions?.sessions.find((entry) => entry.session_id === workflow?.session_id);
+  const rate = workflow?.session_sample_rate_hz || session?.sample_rate_hz;
+  const limit = workflow?.esp32_analysis_max_rate_hz ?? session?.esp32_analysis_max_rate_hz;
+  const rateBlocked = rate !== undefined && limit !== undefined && rate > limit;
+  const cannotCalculate = (action: WorkflowViewAction) => rateBlocked && action.command.toUpperCase() === 'CALCULATE_SOURCES';
+
   const runAction = async (action: WorkflowViewAction): Promise<void> => {
+    if (cannotCalculate(action)) return;
     if (action.command.toUpperCase() === 'DELETE_RECORDING' && !deleteArmed) {
       setDeleteArmed(true);
       return;
@@ -728,7 +737,7 @@ export default function WorkflowPanel({
         )}
         {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && !scannerStorageActionsDisabled(status) && (
           <Suspense fallback={<p role="status">{t('workflow.scan3d.loading')}</p>}>
-            <WorkflowScanView
+            <WorkflowScanView key={workflow.generation}
               objectId={workflow.object_id}
               sessionId={STAGED_SCAN_STEPS.has(workflow.step) ? null : workflow.session_id ?? null}
               finished={workflow.step === 'STOPPED' || workflow.step === 'RESULT'}
@@ -757,12 +766,15 @@ export default function WorkflowPanel({
         {workflow?.step === 'STOPPED' && status?.measurement?.stopped_by_limit === true && (
           <p className="console-alert warning" role="status">{t('objects.rate_stopped_by_limit')}</p>
         )}
+        {rateBlocked && (workflow?.step === 'STOPPED' || model.actions.some(cannotCalculate)) && (
+          <p role="status">{t('calc.esp32_rate_limit', { rate, limit })}</p>
+        )}
         <div className="console-actions" aria-busy={pendingCommand !== null}>
           {model.actions.map((action) => (
             <ActionButton
               key={action.command}
               action={action}
-              pending={pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
+              pending={cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

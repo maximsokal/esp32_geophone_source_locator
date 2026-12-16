@@ -102,32 +102,6 @@ esp_err_t localization_run_store_build_path(
 }
 
 
-esp_err_t localization_run_store_write(
-    const char *object_id,
-    const char *session_id,
-    const localization_run_record_t *record
-)
-{
-    char path[LOCALIZATION_RUN_STORE_PATH_MAX];
-    const esp_err_t path_err = localization_run_store_build_path(
-        object_id, session_id, record, path, sizeof(path)
-    );
-    if (path_err != ESP_OK) {
-        return path_err;
-    }
-
-    char *json = NULL;
-    const esp_err_t json_err = localization_run_record_to_json(record, &json);
-    if (json_err != ESP_OK) {
-        return json_err;
-    }
-
-    const esp_err_t write_err = storage_manager_atomic_write_text(path, json);
-    free(json);
-    return write_err;
-}
-
-
 static esp_err_t build_session_directory_path(
     const char *object_id,
     const char *session_id,
@@ -152,6 +126,148 @@ static esp_err_t build_session_directory_path(
         written < 0 || written >= (int)path_out_size
             ? ESP_ERR_INVALID_SIZE
             : ESP_OK;
+}
+
+
+/* The guard serializes allocation with writers, including phone imports.
+ * A marker survives an interrupted write. Never expose its partial records. */
+static esp_err_t pending_path(const char *directory, uint64_t id, char *path, size_t capacity)
+{
+    const int n = snprintf(path, capacity, "%s/loc_pending_%llu.json", directory, (unsigned long long)id);
+    return n > 0 && (size_t)n < capacity ? ESP_OK : ESP_ERR_INVALID_SIZE;
+}
+
+static esp_err_t file_absent(const char *path, bool *absent)
+{
+    struct stat info;
+    errno = 0;
+    if (stat(path, &info) == 0) {
+        *absent = false;
+        return ESP_OK;
+    }
+    if (errno != ENOENT) return ESP_FAIL;
+    *absent = true;
+    return ESP_OK;
+}
+
+static esp_err_t write_new_record(const char *path, const char *json)
+{
+    esp_err_t err = storage_manager_operation_begin();
+    if (err != ESP_OK) return err;
+    bool absent = false;
+    err = file_absent(path, &absent);
+    if (err == ESP_OK) err = absent ? storage_manager_atomic_write_text(path, json) : ESP_FAIL;
+    storage_manager_operation_end();
+    return err;
+}
+
+static bool attempt_number(const char *name, uint64_t *value)
+{
+    if (strncmp(name, "localization_run_", 17) != 0 &&
+        strncmp(name, "localization_picks_", 19) != 0 &&
+        strncmp(name, "loc_pending_", 12) != 0) return false;
+    const char *digits = strrchr(name, '_') + 1;
+    if (!isdigit((unsigned char)*digits)) return false;
+    char *end = NULL;
+    errno = 0;
+    unsigned long long parsed = strtoull(digits, &end, 10);
+    if (errno || strcmp(end, ".json") != 0) return false;
+    *value = (uint64_t)parsed;
+    return true;
+}
+
+static esp_err_t next_generation(const char *object_id, const char *session_id, uint64_t *id, bool reserve)
+{
+    if (id == NULL) return ESP_ERR_INVALID_ARG;
+    char directory[LOCALIZATION_RUN_STORE_PATH_MAX], path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    esp_err_t err = build_session_directory_path(object_id, session_id, directory, sizeof(directory));
+    if (err != ESP_OK) return err;
+    err = storage_manager_operation_begin();
+    if (err != ESP_OK) return err;
+    DIR *dir = opendir(directory);
+    uint64_t latest = 0;
+    if (dir == NULL) err = errno == ENOENT ? ESP_ERR_NOT_FOUND : ESP_FAIL;
+    else {
+        for (;;) {
+            errno = 0;
+            struct dirent *entry = readdir(dir);
+            if (entry == NULL) {
+                if (errno) err = ESP_FAIL;
+                break;
+            }
+            uint64_t number;
+            if (attempt_number(entry->d_name, &number) && number > latest) latest = number;
+        }
+        if (closedir(dir) != 0) err = ESP_FAIL;
+    }
+    /* JSON numbers and WebUI use exact integer milliseconds up to 2^53-1. */
+    const uint64_t max_safe = UINT64_C(9007199254740991);
+    if (latest >= max_safe || *id > max_safe) err = ESP_ERR_INVALID_SIZE;
+    if (err == ESP_OK) {
+        const uint64_t next = *id > latest ? *id : latest + 1U;
+        if (reserve) {
+            err = pending_path(directory, next, path, sizeof(path));
+            if (err == ESP_OK) err = storage_manager_atomic_write_text(path, "{}");
+        }
+        if (err == ESP_OK) *id = next;
+    }
+    storage_manager_operation_end();
+    return err;
+}
+
+esp_err_t localization_run_store_begin_attempt(const char *object_id, const char *session_id, uint64_t *id)
+{
+    return next_generation(object_id, session_id, id, true);
+}
+
+esp_err_t localization_run_store_resume_live(const char *object_id, const char *session_id, uint64_t *id)
+{
+    return next_generation(object_id, session_id, id, false);
+}
+
+esp_err_t localization_run_store_publish_attempt(const char *object_id, const char *session_id, uint64_t id)
+{
+    char directory[LOCALIZATION_RUN_STORE_PATH_MAX], path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    esp_err_t err = build_session_directory_path(object_id, session_id, directory, sizeof(directory));
+    if (err == ESP_OK) err = pending_path(directory, id, path, sizeof(path));
+    if (err != ESP_OK) return err;
+    err = storage_manager_operation_begin();
+    if (err != ESP_OK) return err;
+    if (remove(path) != 0) err = ESP_FAIL;
+    storage_manager_operation_end();
+    return err;
+}
+
+static esp_err_t attempt_visible(const char *directory, uint64_t id, bool *visible)
+{
+    char path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    esp_err_t err = pending_path(directory, id, path, sizeof(path));
+    return err == ESP_OK ? file_absent(path, visible) : err;
+}
+
+esp_err_t localization_run_store_write(
+    const char *object_id,
+    const char *session_id,
+    const localization_run_record_t *record
+)
+{
+    char path[LOCALIZATION_RUN_STORE_PATH_MAX];
+    const esp_err_t path_err = localization_run_store_build_path(
+        object_id, session_id, record, path, sizeof(path)
+    );
+    if (path_err != ESP_OK) {
+        return path_err;
+    }
+
+    char *json = NULL;
+    const esp_err_t json_err = localization_run_record_to_json(record, &json);
+    if (json_err != ESP_OK) {
+        return json_err;
+    }
+
+    const esp_err_t write_err = write_new_record(path, json);
+    free(json);
+    return write_err;
 }
 
 
@@ -264,7 +380,13 @@ static esp_err_t localization_run_store_list_locked(
         max_count = LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION;
     }
     esp_err_t result = ESP_OK;
-    while (count < max_count) {
+    localization_run_record_t *extra = malloc(sizeof(*extra));
+    if (extra == NULL) {
+        free(json);
+        closedir(directory);
+        return ESP_ERR_NO_MEM;
+    }
+    while (true) {
         errno = 0;
         entry = readdir(directory);
         if (entry == NULL) {
@@ -301,7 +423,9 @@ static esp_err_t localization_run_store_list_locked(
             continue;
         }
 
-        if (localization_run_record_from_json(json, &records[count]) != ESP_OK) {
+        localization_run_record_t *item = count < max_count ? &records[count] : extra;
+        if (localization_run_record_from_json(json, item) != ESP_OK ||
+            strcmp(item->object_id, object_id) || strcmp(item->session_id, session_id)) {
             set_partial_error(
                 status_out,
                 LOCALIZATION_RUN_STORE_PARTIAL_ERROR_RUN_RECORD_PARSE_FAILED
@@ -309,9 +433,22 @@ static esp_err_t localization_run_store_list_locked(
             continue;
         }
 
-        ++count;
+        bool visible = false;
+        result = attempt_visible(directory_path, item->computed_at_ms, &visible);
+        if (result != ESP_OK) break;
+        if (!visible) continue;
+        if (count < max_count) {
+            ++count;
+        } else {
+            size_t oldest = 0;
+            for (size_t k = 1; k < count; ++k) {
+                if (records[k].computed_at_ms < records[oldest].computed_at_ms) oldest = k;
+            }
+            if (item->computed_at_ms > records[oldest].computed_at_ms) records[oldest] = *item;
+        }
     }
 
+    free(extra);
     free(json);
     if (closedir(directory) != 0) {
         set_partial_error(
@@ -454,7 +591,7 @@ esp_err_t localization_run_store_write_picks(
         return json_err;
     }
 
-    const esp_err_t write_err = storage_manager_atomic_write_text(path, json);
+    const esp_err_t write_err = write_new_record(path, json);
     free(json);
     return write_err;
 }
@@ -553,7 +690,13 @@ static esp_err_t localization_run_store_list_picks_locked(
         max_count = LOCALIZATION_RUN_STORE_MAX_PICK_RECORDS_PER_SESSION;
     }
     esp_err_t result = ESP_OK;
-    while (count < max_count) {
+    localization_pick_record_t *extra = malloc(sizeof(*extra));
+    if (extra == NULL) {
+        free(json);
+        closedir(directory);
+        return ESP_ERR_NO_MEM;
+    }
+    while (true) {
         errno = 0;
         entry = readdir(directory);
         if (entry == NULL) {
@@ -590,7 +733,9 @@ static esp_err_t localization_run_store_list_picks_locked(
             continue;
         }
 
-        if (localization_pick_record_from_json(json, &records[count]) != ESP_OK) {
+        localization_pick_record_t *item = count < max_count ? &records[count] : extra;
+        if (localization_pick_record_from_json(json, item) != ESP_OK ||
+            strcmp(item->object_id, object_id) || strcmp(item->session_id, session_id)) {
             set_partial_error(
                 status_out,
                 LOCALIZATION_RUN_STORE_PARTIAL_ERROR_PICKS_RECORD_PARSE_FAILED
@@ -598,9 +743,22 @@ static esp_err_t localization_run_store_list_picks_locked(
             continue;
         }
 
-        ++count;
+        bool visible = false;
+        result = attempt_visible(directory_path, item->computed_at_ms, &visible);
+        if (result != ESP_OK) break;
+        if (!visible) continue;
+        if (count < max_count) {
+            ++count;
+        } else {
+            size_t oldest = 0;
+            for (size_t k = 1; k < count; ++k) {
+                if (records[k].computed_at_ms < records[oldest].computed_at_ms) oldest = k;
+            }
+            if (item->computed_at_ms > records[oldest].computed_at_ms) records[oldest] = *item;
+        }
     }
 
+    free(extra);
     free(json);
     if (closedir(directory) != 0) {
         set_partial_error(

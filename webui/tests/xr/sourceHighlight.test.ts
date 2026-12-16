@@ -93,18 +93,36 @@ describe('source voxel indexing', () => {
 describe('persisted run selection and source layer', () => {
   it('prefers an accepted joint result, falls back from an uncertain joint, and drops old reruns', () => {
     const method = run({ method_name: 'method_a', confidence_score: 0.9, computed_at_ms: 1 });
-    const second = run({ method_name: 'method_b', confidence_score: 0.7, computed_at_ms: 2 });
-    const joint = run({ kind: 'joint_fusion', method_name: 'joint_fusion', confidence_score: 0.2, computed_at_ms: 3 });
-    const selected = selectLocalizationSources([method, second, joint, run({ ...method, computed_at_ms: 4, solved: false })], IDENTITY);
+    const second = run({ method_name: 'method_b', confidence_score: 0.7, computed_at_ms: 1 });
+    const joint = run({ kind: 'joint_fusion', method_name: 'joint_fusion', confidence_score: 0.2, computed_at_ms: 1 });
+    expect(selectLocalizationSources([method, second, joint, run({ ...method, computed_at_ms: 4, solved: false })], IDENTITY)).toEqual([]);
+    const selected = selectLocalizationSources([method, second, joint], IDENTITY);
     expect(selected.map((item) => [item.run.method_name, item.primary])).toEqual([
-      ['joint_fusion', true], ['method_b', false],
+      ['joint_fusion', true], ['method_a', false], ['method_b', false],
     ]);
 
     const uncertain = { ...joint, uncertainty_too_high: true };
     const fallback = selectLocalizationSources([method, second, uncertain], IDENTITY);
     expect(fallback.map((item) => [item.run.method_name, item.primary])).toEqual([
-      ['method_a', true], ['method_b', false], ['joint_fusion', false],
+      ['method_a', true], ['method_b', false],
     ]);
+  });
+
+  it('rejects a higher score with incompatible speed or excess uncertainty', () => {
+    const valid = run({ confidence_score: 0.8 });
+    for (const invalid of [run({ velocity_status: 'inconsistent' }), run({ uncertainty_too_high: true })]) {
+      const challenger = { ...invalid, method_name: 'challenger', confidence_score: 0.98 };
+      expect(selectLocalizationSources([challenger, valid], IDENTITY)).toEqual([{ run: valid, primary: true }]);
+    }
+  });
+
+  it('carries the planar method to a disk without a depth voxel', () => {
+    const scene = buildSourceHighlightScene([run({ dimensionality: 'planar_2d' })], IDENTITY, registration(), GRID,
+      { currentScanId: 'scan-crc32:current' });
+    const plan = scanLayerPlan(prepareScanScene(sceneSource()), displayForScanMode('quality'), new Float32Array(0), false, [], scene);
+    expect(plan.find((layer) => layer.kind === 'source-highlights')).toMatchObject({
+      primaryVoxel: null, uncertaintyVoxels: [], markers: [{ method: 'method_a', planar: true, primary: true }],
+    });
   });
 
   it('handles a single method, no solved run, mismatched session, and multiple sources', () => {
@@ -228,10 +246,10 @@ describe('persisted run selection and source layer', () => {
     });
     const legacy = run({ method_name: 'bayesian_scan_voids', computed_at_ms: 2 });
     const current = run({
-      method_name: 'eikonal_scan_voids', computed_at_ms: 3,
+      method_name: 'eikonal_scan_voids', computed_at_ms: 4,
       scan_constraint_applied: true, scan_frame_id: 'scan-crc32:current',
     });
-    const unconstrained = run({ method_name: 'method_a', computed_at_ms: 4 });
+    const unconstrained = run({ method_name: 'method_a', confidence_score: 0.8, computed_at_ms: 4 });
     const result = buildSourceHighlightScene(
       [previous, legacy, current, unconstrained], IDENTITY, registration(), GRID,
       { currentScanId: 'scan-crc32:current' },

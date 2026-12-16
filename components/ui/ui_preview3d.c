@@ -92,7 +92,7 @@ bool ui_preview3d_view_apply_key(ui_preview3d_view_t *view, ui_preview3d_key_t k
 static bool source_candidate_valid(const ui_preview3d_source_candidate_t *candidate)
 {
     return candidate != NULL && candidate->method_name != NULL && candidate->method_name[0] != '\0' &&
-        candidate->solved && isfinite(candidate->confidence_score) && candidate->confidence_score >= 0.0 &&
+        candidate->solved && !candidate->uncertainty_too_high && isfinite(candidate->confidence_score) && candidate->confidence_score >= 0.0 &&
         candidate->confidence_score <= 1.0 && isfinite(candidate->position.x) &&
         isfinite(candidate->position.y) && isfinite(candidate->position.z);
 }
@@ -108,10 +108,10 @@ static bool source_candidate_latest(
     for (size_t other = 0U; other < candidate_count; ++other) {
         if (other == index) continue;
         const ui_preview3d_source_candidate_t *next = &candidates[other];
+        if (next->computed_at_ms > candidate->computed_at_ms) return false;
         if (next->joint_fusion == candidate->joint_fusion && next->method_name != NULL &&
             strcmp(next->method_name, candidate->method_name) == 0 &&
-            (next->computed_at_ms > candidate->computed_at_ms ||
-             (next->computed_at_ms == candidate->computed_at_ms && other > index))) return false;
+            next->computed_at_ms == candidate->computed_at_ms && other > index) return false;
     }
     return true;
 }
@@ -129,6 +129,13 @@ static bool source_candidate_better(
 static void copy_source_candidate(ui_preview3d_source_t *source, const ui_preview3d_source_candidate_t *candidate, bool primary)
 {
     source->position = candidate->position;
+    source->planar = candidate->planar;
+    /* A planar estimate is an XY projection on the sensor datum, never a depth voxel. */
+    if (source->planar) source->position.z = 0.0f;
+    size_t length = strlen(candidate->method_name);
+    if (length >= sizeof(source->method_name)) length = sizeof(source->method_name) - 1U;
+    memcpy(source->method_name, candidate->method_name, length);
+    source->method_name[length] = '\0';
     source->radius_m = 0.0f;
     source->selected = primary;
     source->uncertainty_valid = candidate->uncertainty_valid &&
@@ -1019,7 +1026,7 @@ void ui_preview3d_render(
             uint32_t index = 0U;
             if (source_stale[i]) continue;
             if (ui_preview3d_source_to_voxel_index(&grid, &sources[i], &index)) {
-                if (scene->sources[i].selected) {
+                if (scene->sources[i].selected && !scene->sources[i].planar) {
                     /* The sigmas are sensor-frame axes; rotate their support into the scan frame. */
                     double scan_sigma_x = 0.0, scan_sigma_y = 0.0;
                     const bool sigma_valid = scene->sources[i].uncertainty_valid &&
@@ -1154,7 +1161,14 @@ void ui_preview3d_render(
         const float r = fmaxf(MIN_SOURCE_PIXELS, scene->sources[i].radius_m * scale);
         ui_preview3d_project(view, &centre, scale, width, height, &sources[i], &x, &y);
         if (draw_circle(pixels, width, height, x, y, r, colour)) {
-            (void)ui_preview3d_plot(pixels, width, height, (int)lroundf(x), (int)lroundf(y), colour);
+            if (scene->sources[i].selected) {
+                stats->primary_visible = true;
+                stats->primary_x = (int)lroundf(x);
+                stats->primary_y = (int)lroundf(y);
+            }
+            if (!scene->sources[i].planar) {
+                (void)ui_preview3d_plot(pixels, width, height, (int)lroundf(x), (int)lroundf(y), colour);
+            }
         } else {
             stats->primitives_clipped++;
         }

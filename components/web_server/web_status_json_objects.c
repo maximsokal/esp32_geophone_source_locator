@@ -1,4 +1,5 @@
 #include "web_server.h"
+#include "localization_archive_capacity.h"
 #include "web_server_internal.h"
 
 #include <stdint.h>
@@ -884,6 +885,9 @@ esp_err_t web_status_json_add_sessions(cJSON *root, const char *object_id)
             cJSON_AddBoolToObject(session, "recovered", summary->recovered) == NULL ||
             cJSON_AddStringToObject(session, "source", summary->source_name) == NULL ||
             cJSON_AddNumberToObject(session, "sample_rate_hz", summary->sample_rate_hz) == NULL ||
+            cJSON_AddNumberToObject(session, "esp32_analysis_max_rate_hz", localization_archive_max_rate_hz()) == NULL ||
+            cJSON_AddNumberToObject(session, "missing_samples", (double)summary->missing_samples) == NULL ||
+            cJSON_AddNumberToObject(session, "source_gap_samples", (double)summary->source_gap_samples) == NULL ||
             cJSON_AddNumberToObject(session, "channel_count", summary->channel_count) == NULL ||
             cJSON_AddNumberToObject(session, "samples_written", (double)summary->samples_written) == NULL ||
             cJSON_AddBoolToObject(

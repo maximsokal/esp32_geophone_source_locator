@@ -134,6 +134,9 @@ typedef struct {
     char device_address[16];
     bool result_waveform_available;
     bool result_source_valid;
+    bool result_source_3d;
+    bool result_source_stale;
+    char result_method[32];
     double result_source_m[3];
     object_store_geometry_t result_geometry;
 } ui_workflow_model_state_t;

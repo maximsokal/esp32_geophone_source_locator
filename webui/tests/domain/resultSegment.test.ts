@@ -138,3 +138,10 @@ describe('saved result segment fetch', () => {
     expect(fetchSavedSeismicSession).not.toHaveBeenCalled();
   });
 });
+
+it('uses horizontal range for planar fits regardless of nominal depth', () => {
+  const pods = [{ pod: 1, computed: true, leveled: true, x_mm: 0, y_mm: 0, z_mm: 0 }];
+  const source = { x_m: 3, y_m: 4, z_m: 12 };
+  expect(resultViewSourceDistances(source, pods, true)).toEqual([5]);
+  expect(resultViewSourceDistances(source, pods, false)).toEqual([13]);
+});
