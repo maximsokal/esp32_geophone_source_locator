@@ -22,12 +22,20 @@ BUILD = ROOT / '.test-build/ble6-series'
 
 def firmware_rows(cases, results, firmware):
     """Map current calibrated replay outcomes to scheduler input rows."""
-    if len(cases) != len(results) or len(cases) != len(firmware):
+    if sum(not c.get('failed') for c in cases) != len(results) or len(results) != len(firmware):
         raise ValueError('Replay and firmware record counts do not match')
-    return [{k: v for k, v in case.items() if k in
-             ('dataset', 'file', 'row', 'env', 'setup', 'run_idx', 'truth_m', 'reference')} |
-            {'mm': distance if valid else -1, 'confidence': confidence if valid else 0}
-            for case, (distance, confidence, _reason, _method, valid) in zip(cases, firmware, strict=True)]
+    records = iter(firmware)
+    rows = []
+    for case in cases:
+        row = {k: case[k] for k in ('dataset', 'file', 'row', 'env', 'setup', 'run_idx',
+               'angle', 'angle_idx', 'position_idx', 'truth_m', 'reference') if k in case}
+        row.update(mm=-1, confidence=0)
+        if not case.get('failed'):
+            distance, confidence, _, _, valid = next(records)
+            if valid:
+                row.update(mm=distance, confidence=confidence)
+        rows.append(row)
+    return rows
 
 
 def windows(rows):
@@ -38,7 +46,10 @@ def windows(rows):
         index = row['row']
         if key in last and index <= last[key]:
             raise ValueError(f'Non-increasing source order: {key}/{index}')
-        contiguous = key == previous and index == last.get(key, index - 1) + 1
+        if 'truth_m' in row and not math.isfinite(row['truth_m']):
+            raise ValueError('Nonfinite distance reference')
+        station = key + tuple(row.get(k) for k in ('position_idx', 'angle_idx', 'angle', 'truth_m'))
+        contiguous = station == previous and index == last.get(key, index - 1) + 1
         if not contiguous:
             dropped += len(pending)
             pending = []
@@ -46,7 +57,7 @@ def windows(rows):
         if len(pending) == 10:
             result.append(pending)
             pending = []
-        last[key], previous = index, key
+        last[key], previous = index, station
     return result, dropped + len(pending)
 
 
@@ -114,18 +125,42 @@ def native_timing(workdir):
 def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--owl-limit', type=int, default=5000, help='First this many usable original rows per OWL file; zero excludes OWL')
+    parser.add_argument('--owl-limit', type=int, default=5000, help='First this many BLE attempts per OWL file; zero excludes OWL')
+    parser.add_argument('--require-inputs', action='store_true',
+                        help='Exit 2 with BLOCKED on missing SDK, data or complete windows')
     args = parser.parse_args()
     if args.owl_limit < 0:
         parser.error('owl-limit must be nonnegative')
-    cases = list(replay.ocm_cases()) + list(replay.wieme_cases())
+    sdk = replay.resolve_ncs_nrf_root()
+    if args.require_inputs:
+        for path in (sdk / 'subsys/bluetooth/cs_de/cs_de.c',
+                     sdk / 'subsys/bluetooth/services/ras/rreq/ras_rreq.c',
+                     sdk.parent / 'zephyr/subsys/bluetooth/host/cs.c'):
+            if not path.is_file():
+                parser.exit(2, f'BLOCKED missing SDK source {path}\n')
+    sources = {'OCMTEC': replay.ocm_cases(), 'Wieme': replay.wieme_cases()}
     if args.owl_limit:
         for name in ('owl-indoor.parquet', 'owl-outdoor.parquet'):
-            cases.extend(itertools.islice(replay.owl_cases(replay.OWL / name, stride=1), args.owl_limit))
-    results, source = replay.build_and_replay(cases, workdir=BUILD / 'iq-replay')
+            sources[name] = itertools.islice(replay.owl_cases(
+                replay.OWL / name, stride=1, include_failures=True), args.owl_limit)
+    cases = []
+    for name, rows in sources.items():
+        start = len(cases)
+        try:
+            cases.extend(rows)
+        except (FileNotFoundError, ImportError) as exc:
+            if args.require_inputs:
+                parser.exit(2, f'BLOCKED {name} {exc}\n')
+            raise
+        if args.require_inputs and len(cases) == start:
+            parser.exit(2, f'BLOCKED no attempts in {name}\n')
+    inputs = [c for c in cases if not c.get('failed')]
+    results, source = replay.build_and_replay(inputs, workdir=BUILD / 'iq-replay')
     firmware = replay.firmware_results(BUILD / 'iq-replay')
     enriched = firmware_rows(cases, results, firmware)
     matched, dropped = windows(enriched)
+    if args.require_inputs and not matched:
+        parser.exit(2, 'BLOCKED no complete windows\n')
     summaries = native_windows([[(c['mm'], c['confidence']) for c in w] for w in matched], BUILD / 'series')
     grouped = defaultdict(list)
     details = []
@@ -135,13 +170,17 @@ def main():
         group = f"{first['dataset']}:{category}"
         pair = summaries[2*i:2*i+2]
         for s in pair:
-            s['truth_m'] = window[s['attempts'] - 1]['truth_m']
+            s['truth_m'] = first['truth_m']
             s['error_m'] = s['distance_mm'] / 1000 - s['truth_m'] if s['valid'] else None
         row = {'dataset': first['dataset'], 'file': first['file'], 'first_row': first['row'],
             'last_row': window[-1]['row'], 'modes': pair}
         grouped[group].append(row)
         details.append(row)
-    report = {'inputs': len(cases), 'windows': len(matched), 'rows_not_in_complete_windows': dropped,
+    issued = [r for r in enriched if r['mm'] >= 0]
+    report = {'failed_source_rows': len(cases) - len(inputs),
+        'attempt_coverage': len(issued) / len(cases),
+        'attempt_errors': metrics([r['mm']/1000 - r['truth_m'] for r in issued]),
+        'inputs': len(cases), 'windows': len(matched), 'rows_not_in_complete_windows': dropped,
         'owl_limit': args.owl_limit, 'sdk_source': str(source),
         'input_policy': 'firmware with_methods confidence and 1800 mm PBR calibration', 'groups': {}}
     for name, rows in grouped.items():

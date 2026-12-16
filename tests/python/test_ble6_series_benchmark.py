@@ -91,3 +91,32 @@ def test_firmware_rows_use_calibrated_distance_and_current_confidence():
         series.firmware_rows(cases, raw[:1], firmware)
     with pytest.raises(ValueError, match='counts'):
         series.firmware_rows(cases, raw, firmware[:1])
+
+
+@pytest.mark.parametrize('field', ['position_idx', 'angle_idx', 'angle', 'truth_m'])
+def test_stationary_windows(field):
+    cases = [dict(dataset='OWL', file='a', run_idx=1, row=i, truth_m=1) for i in range(10)]
+    for i, case in enumerate(cases):
+        case[field] = 1 if i < 8 else 4
+    rows = series.firmware_rows(cases, [None]*10, [(1000, 900, 0, 1, 1)]*8 + [(4000, 900, 0, 1, 1)]*2)
+    assert series.windows(rows) == ([], 10)
+
+
+def test_failed_attempt_keeps_its_slot():
+    cases = [dict(dataset='OWL', file='a', row=i, truth_m=1, failed=i == 3) for i in range(10)]
+    rows = series.firmware_rows(cases, [None]*9, [(1000, 900, 0, 1, 1)]*9)
+    assert series.windows(rows) == ([rows], 0)
+    assert (rows[3]['mm'], rows[3]['confidence']) == (-1, 0)
+
+
+def test_owl_import_retains_ble_failures_only_when_requested(tmp_path):
+    pa = pytest.importorskip('pyarrow')
+    import pyarrow.parquet as pq
+    path = tmp_path / 'input.parquet'
+    failed = dict(technology='ble-cs', status='failed', true_dist=2.0, position_idx=5,
+                  angle_idx=2, angle=45, setup='a', run_idx=3, env='indoor')
+    pq.write_table(pa.Table.from_pylist([failed, dict(failed, technology='uwb')]), path)
+    assert not list(series.replay.owl_cases(path, stride=1))
+    row, = series.replay.owl_cases(path, stride=1, include_failures=True)
+    assert row['failed'] and row['row'] == 0 and row['truth_m'] == 2
+    assert row['position_idx'] == 5 and row['angle_idx'] == 2 and row['angle'] == 45

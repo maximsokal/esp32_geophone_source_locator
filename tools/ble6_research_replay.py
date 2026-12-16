@@ -118,10 +118,11 @@ def wieme_cases():
                        "raw_steps": wieme_raw_steps(line)}
 
 
-def owl_cases(path, stride=200, include_diagnostics=False):
+def owl_cases(path, stride=200, include_diagnostics=False, include_failures=False):
     import pyarrow.parquet as pq
     fields = ["technology", "status", "iq", "local_iq", "remote_iq", "tqi", "true_dist", "rtt", "ifft", "angle", "setup", "run_idx", "env"]
     file = pq.ParquetFile(path)
+    fields.extend(k for k in ("angle_idx", "position_idx") if k in file.schema_arrow.names)
     diagnostic_fields=('local_rpl','remote_rpl','local_tx','remote_tx','nak','crc','rx_to',
                        'tone_RSSI','remote_tone_RSSI','median_RSSI','de_quality')
     if include_diagnostics:
@@ -130,7 +131,15 @@ def owl_cases(path, stride=200, include_diagnostics=False):
     for batch in file.iter_batches(batch_size=2000, columns=fields):
         selected = [i for i in range(batch.num_rows) if (offset + i) % stride == 0]
         for local_index, row in zip(selected, batch.take(selected).to_pylist()):
-            if row["technology"] != "ble-cs" or row["status"] != "success" or not row["iq"] or not row["tqi"]:
+            if row["technology"] != "ble-cs":
+                continue
+            metadata = {"dataset": "OWL", "file": path.name, "row": offset + local_index,
+                        "truth_m": float(row["true_dist"]), "angle": row["angle"],
+                        "position_idx": row.get("position_idx"), "angle_idx": row.get("angle_idx"),
+                        "setup": row["setup"], "run_idx": row["run_idx"], "env": row["env"]}
+            if row["status"] != "success" or not row["iq"] or not row["tqi"]:
+                if include_failures:
+                    yield metadata | {"failed": True}
                 continue
             if len(row["iq"]) != 75 or len(row["tqi"]) != 75:
                 raise ValueError("OWL tone array is not 75 slots")
@@ -148,9 +157,7 @@ def owl_cases(path, stride=200, include_diagnostics=False):
                         raise ValueError("OWL combined IQ does not match local times remote")
                 counts.append(int(good)); iq.extend(value if good else (0.0, 0.0))
             rtt = row["rtt"] if row["rtt"] is not None and math.isfinite(row["rtt"]) and row["rtt"] > 0 else math.nan
-            case = {"dataset": "OWL", "file": path.name, "row": offset + local_index, "truth_m": float(row["true_dist"]),
-                   "angle": row["angle"], "setup": row["setup"], "run_idx": row["run_idx"], "env": row["env"],
-                   "recorded_ifft": row["ifft"], "iq": iq, "counts": counts, "rtt": rtt}
+            case = metadata | {"recorded_ifft": row["ifft"], "iq": iq, "counts": counts, "rtt": rtt}
             if include_diagnostics:
                 case['diagnostics']={name:row.get(name) for name in diagnostic_fields}
                 case['diagnostics']['tqi']=row['tqi']
@@ -196,7 +203,8 @@ typedef enum {CS_DE_TONE_QUALITY_OK,CS_DE_TONE_QUALITY_BAD} cs_de_tone_quality_t
 typedef struct {float ifft,phase_slope,rtt,best;} cs_de_dist_estimates_t;
 typedef enum {CS_DE_QUALITY_OK,CS_DE_QUALITY_DO_NOT_USE} cs_de_quality_t;
 typedef struct {int role;uint8_t n_ap;cs_de_iq_tones_t iq_tones[1];cs_de_tone_quality_t tone_quality[1];cs_de_dist_estimates_t distance_estimates[1];int32_t rtt_accumulated_half_ns;uint8_t rtt_count;} cs_de_report_t;
-float cs_de_rtt(int32_t,uint8_t);float cs_de_phase_slope(float *);float cs_de_ifft(float *);
+float cs_de_rtt(int32_t,uint8_t);float cs_de_phase_slope(float iq_tones_comb[CS_DE_NUM_CHANNELS * 2]);
+float cs_de_ifft(float iq_tones_comb[2 * CONFIG_BT_CS_DE_NFFT_SIZE]);
 """.replace("#define CONFIG_BT_CS_DE_NFFT_SIZE 512", f"#define CONFIG_BT_CS_DE_NFFT_SIZE {nfft}"))
     (workdir / "ble6_sdk_cs_de.c").write_text(f'#include "{source.as_posix()}"\n')
     # Compile unchanged production aggregation and installed Zephyr PCT decoding.

@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -26,13 +26,17 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
     sources = [p.read_text(encoding="utf-8") for p in parts]
     adapter_ops = sources[1].split("static const nrf_cs_pair_adapter_ops_t s_adapter_ops = {", 1)[1].split("};", 1)[0]
     assert ".now_ms = op_now_ms," in adapter_ops  # The target adapter must actually enable its clock.
-    sdk_ras = mutation in ("sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset")
+    sdk_ras = mutation in ("sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset")
     if sdk_ras:
         sdk = Path(os.environ.get("BLE6_NCS_ROOT", "C:/ncs/v3.4.0/nrf"))
         ras = sdk / "subsys/bluetooth/services/ras/rreq/ras_rreq.c"
         if not ras.is_file():
             pytest.skip("NCS RAS source unavailable")
         sdk_source = ras.read_text(encoding="utf-8")
+        parser_start = sdk_source.index("void bt_ras_rreq_rd_subevent_data_parse(")
+        parser_end = sdk_source.index("\n}", parser_start) + 2
+        parser = sdk_source[parser_start:parser_end]
+        (output / "sdk_parser.inc").write_text(parser + "\n", encoding="utf-8")
         bodies = []
         for name in ("store_ranging_data_segment", "data_receive_finished", "bt_ras_rreq_cp_get_ranging_data", "handle_rsp_code", "ras_rreq_find", "ras_rreq_alloc", "bt_ras_rreq_free", "disconnected"):
             match = re.search(r"(?m)^(?:static\s+)?[\w* \t]+\b" + re.escape(name) + r"\s*\([^;{}]*\)\s*\{", sdk_source)
@@ -55,6 +59,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             compiled_bodies[5] = compiled_bodies[5].replace("memset(rreq, 0, sizeof(struct bt_ras_rreq));", "(void)rreq;")
         (output / "sdk_ras.inc").write_text("\n".join(compiled_bodies), encoding="utf-8")
         (output / "sdk_ras_provenance.json").write_text(json.dumps({
+            "parser_sha256": hashlib.sha256(parser.encode()).hexdigest(),
             "path": str(ras), "source_sha256": hashlib.sha256(ras.read_bytes()).hexdigest(),
             "function_sha256": [hashlib.sha256(b.encode()).hexdigest() for b in bodies],
             "compiled_sha256": [hashlib.sha256(b.encode()).hexdigest() for b in compiled_bodies]}, indent=2))
@@ -271,6 +276,10 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
         if mutation == "missing-rf-summary" and name == "runtime_adapter_complete":
             assert "runtime_emit_rf_diagnostics(step);" in body
             body = body.replace("runtime_emit_rf_diagnostics(step);", "if (step == NULL) runtime_emit_rf_diagnostics(step);")
+        if name == "estimate_measurement" and mutation in ("sdk-ignore-step-count", "sdk-ignore-terminal"):
+            check = "progress.remaining ||" if mutation == "sdk-ignore-step-count" else "!progress.terminal ||"
+            assert check in body
+            body = body.replace(check, "")
         if mutation == "missing-method" and name == "estimate_measurement":
             assert "measurement.outcome = NRF_CS_OUTCOME_SUCCESS;" in body
             body = body.replace("measurement.outcome = NRF_CS_OUTCOME_SUCCESS;",
@@ -353,6 +362,8 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "lost-incoming-new-owner": "s_incoming_conn==NULL && premature.refs==1",
                     "forget-advertising-stop": "result==faults[fault] && s_advertising",
                     "scan-after-stop-error": "result==faults[fault] && s_advertising",
+                    "sdk-ignore-step-count": "s_de_calls==((fault==0 || fault==8) ? 1U : 0U)",
+                    "sdk-ignore-terminal": "s_de_calls==((fault==0 || fault==8) ? 1U : 0U)",
                     "sdk-disconnect-no-free": "slot.conn==NULL && s_connection.refs==0",
                     "sdk-alloc-no-reset": "!slot.on_demand_rd.data_get_in_progress && slot.counter_in_progress==0U",
                     "sdk-ignore-get-error": "s_count==1U && rreq.cp.state==BT_RAS_RREQ_CP_STATE_NONE",

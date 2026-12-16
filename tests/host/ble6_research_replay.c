@@ -85,9 +85,9 @@ void ble6_replay_firmware_policy(float ifft, float phase, float rtt, float best,
         stats.usable, 15U, pbr, rtt_valid, best, rtt, peak, stats.longest_gap, ifft, phase, on_grid);
     out[3] = method;
     out[4] = 0;
-    const double mm = (double)best * 1000.0;
-    if (!quality_ok || !isfinite(best) || mm < 0.0 || mm + 0.5 > INT32_MAX ||
-        !nrf_cs_distance_calibrate_mm((int32_t)(mm + 0.5), method, &out[0])) return;
+    const nrf_cs_candidates_t candidates = nrf_cs_distance_candidates(ifft, phase, rtt);
+    if (!quality_ok || candidates.mm[method] == NRF_CS_DISTANCE_UNAVAILABLE) return;
+    out[0] = candidates.mm[method];
     out[1] = nrf_cs_measurement_confidence_with_methods(
         stats.usable, 15U, pbr, rtt_valid, best, rtt, peak, stats.longest_gap, ifft, phase, on_grid);
     out[4] = 1;

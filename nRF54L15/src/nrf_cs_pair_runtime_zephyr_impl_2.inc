@@ -469,6 +469,8 @@ static uint16_t good_tone_channel_count(void)
     return count;
 }
 
+#include "nrf_cs_ras_completion.inc"
+
 static nrf_cs_measurement_t estimate_measurement(void)
 {
     nrf_cs_measurement_t measurement = {
@@ -479,7 +481,6 @@ static nrf_cs_measurement_t estimate_measurement(void)
     };
     cs_de_quality_t quality;
     float best;
-    double mm;
 
     memset(&s_de_report, 0, sizeof(s_de_report));
     memset(s_iq_counts, 0, sizeof(s_iq_counts));
@@ -490,14 +491,16 @@ static nrf_cs_measurement_t estimate_measurement(void)
     s_de_report.distance_estimates[0].rtt = NAN;
     s_de_report.distance_estimates[0].best = NAN;
 
-    bt_ras_rreq_rd_subevent_data_parse(
-        &s_peer_owned,
-        &s_local_steps,
-        BT_CONN_LE_CS_ROLE_INITIATOR,
-        report_ranging_header,
-        NULL,
-        report_step_data,
-        &s_de_report);
+    struct ras_progress progress = {0};
+    if (s_peer_owned.len >= sizeof(struct ras_ranging_header)) {
+        bt_ras_rreq_rd_subevent_data_parse(
+            &s_peer_owned, &s_local_steps, BT_CONN_LE_CS_ROLE_INITIATOR,
+            checked_ranging_header, checked_subevent, checked_step, &progress);
+    }
+    if (!progress.terminal || progress.failed || !progress.saw_step ||
+        progress.remaining || s_peer_owned.len || s_local_steps.len) {
+        s_rf_diagnostics.flags |= NRF_CS_RF_MALFORMED;
+    }
 
     const uint16_t good_tones = good_tone_channel_count();
     s_rf_diagnostics.good_channels = (uint8_t)good_tones;
@@ -586,17 +589,14 @@ static nrf_cs_measurement_t estimate_measurement(void)
     }
 
     best = s_de_report.distance_estimates[0].best;
-    mm = (double)best * 1000.0;
-    if (quality != CS_DE_QUALITY_OK ||
-        !isfinite(best) ||
-        mm < 0.0 ||
-        mm > (double)INT32_MAX) {
-        return measurement;
-    }
-
-    /* Only the reported distance is calibrated; the confidence below and the trace above use the raw estimates. */
-    int32_t calibrated_mm;
-    if (!nrf_cs_distance_calibrate_mm((int32_t)(mm + 0.5), distance_method, &calibrated_mm)) {
+    const nrf_cs_candidates_t candidates = nrf_cs_distance_candidates(
+        s_de_report.distance_estimates[0].ifft, s_de_report.distance_estimates[0].phase_slope,
+        s_de_report.distance_estimates[0].rtt);
+    measurement.provider_quality_flags |= candidates.flags;
+    /* Keep the SDK priority and legacy confidence until paired, independent
+     * calibration exists. An alternate passing its range check is diagnostic only. */
+    const int32_t calibrated_mm = candidates.mm[distance_method];
+    if (quality != CS_DE_QUALITY_OK || !isfinite(best) || calibrated_mm == NRF_CS_DISTANCE_UNAVAILABLE) {
         return measurement;
     }
     measurement.outcome = NRF_CS_OUTCOME_SUCCESS;

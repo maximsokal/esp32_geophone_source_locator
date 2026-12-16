@@ -100,6 +100,33 @@ static inline bool nrf_cs_distance_calibrate_mm(
     }
 }
 
+/* Independent range checks, distinct from the selected method in bits 4..6.
+ * These bits do not imply accuracy, agreement or permission to switch method. */
+#define NRF_CS_CANDIDATE_IFFT  (1U << 7)
+#define NRF_CS_CANDIDATE_PHASE (1U << 8)
+#define NRF_CS_CANDIDATE_RTT   (1U << 9)
+
+typedef struct {
+    int32_t mm[4]; /* indexed by nrf_cs_distance_method_t, NONE stays unavailable */
+    uint16_t flags;
+} nrf_cs_candidates_t;
+
+static inline nrf_cs_candidates_t nrf_cs_distance_candidates(float ifft, float phase, float rtt)
+{
+    const float metres[] = {0, ifft, phase, rtt};
+    const uint16_t bits[] = {0, NRF_CS_CANDIDATE_IFFT, NRF_CS_CANDIDATE_PHASE, NRF_CS_CANDIDATE_RTT};
+    nrf_cs_candidates_t result = {.mm = {NRF_CS_DISTANCE_UNAVAILABLE}};
+    for (unsigned i = NRF_CS_DISTANCE_METHOD_IFFT; i <= NRF_CS_DISTANCE_METHOD_RTT; ++i) {
+        result.mm[i] = NRF_CS_DISTANCE_UNAVAILABLE;
+        const double raw = (double)metres[i] * 1000.0;
+        if (isfinite(raw) && raw >= 0.5 && raw <= 2000000000.0 &&
+            nrf_cs_distance_calibrate_mm((int32_t)(raw + 0.5), (nrf_cs_distance_method_t)i, &result.mm[i])) {
+            result.flags |= bits[i];
+        }
+    }
+    return result;
+}
+
 /* From the flags of an attempt record; NONE also when more than one method bit is set. */
 static inline nrf_cs_distance_method_t nrf_cs_distance_method_from_flags(uint16_t flags)
 {

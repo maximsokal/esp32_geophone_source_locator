@@ -14,6 +14,11 @@ int main(void)
     for (size_t i = 0; i < 75; ++i) counts[i] = 1;
     memcpy(saved, counts, sizeof(counts));
     int32_t out[5];
+    const nrf_cs_candidates_t alt = nrf_cs_distance_candidates(1.799f, 2.190f, NAN);
+    assert(alt.flags == NRF_CS_CANDIDATE_PHASE && alt.mm[NRF_CS_DISTANCE_METHOD_PHASE] == 390);
+    assert(alt.mm[NRF_CS_DISTANCE_METHOD_IFFT] == NRF_CS_DISTANCE_UNAVAILABLE);
+    policy(1.799f, 2.190f, NAN, 1.799f, 60.0f, counts, true, true, out);
+    assert(out[4] == 0 && out[0] == NRF_CS_DISTANCE_UNAVAILABLE);
     const float ifft = 3.676f, phase = 5.0f, rtt = 3.389f, best = ifft;
     policy(ifft, phase, rtt, best, 60.0f, counts, true, true, out);
     assert(out[0] == 1876 && out[1] == 400 && out[2] == NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE);

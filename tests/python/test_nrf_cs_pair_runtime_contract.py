@@ -198,13 +198,13 @@ def test_estimate_measurement_uses_coverage_aware_confidence_with_tone_stats_fir
     assert grid_pos < source.index("nrf_cs_measurement_confidence_with_methods(")
 
 
-def test_estimate_measurement_calibrates_only_the_reported_distance_after_the_raw_trace():
-    """The raw estimates are traced and decide the confidence; the one calibration call only changes the reported value."""
+def test_estimate_measurement_checks_all_candidates_after_the_raw_trace():
+    """The raw estimates are traced and decide the confidence; check candidates independently before publishing."""
     source = text(RUNTIME_PARTS[1])
 
-    assert source.count("nrf_cs_distance_calibrate_mm(") == 1
+    assert source.count("nrf_cs_distance_candidates(") == 1
     assert source.count("nrf_cs_distance_method_of(") == 1
-    assert source.index("nrf_cs_trace_zephyr_estimates(") < source.index("nrf_cs_distance_calibrate_mm(")
+    assert source.index("nrf_cs_trace_zephyr_estimates(") < source.index("nrf_cs_distance_candidates(")
 
 
 def test_common_build_and_host_manifest_include_pair_adapter():

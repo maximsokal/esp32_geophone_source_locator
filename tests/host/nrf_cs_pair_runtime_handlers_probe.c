@@ -378,12 +378,31 @@ static void nrf_cs_trace_zephyr_rf(uint32_t id,uint32_t signal,uint32_t quality)
 #include "report_step_data.inc"
 #include "current_tone_stats.inc"
 #include "good_tone_channel_count.inc"
+struct ras_subevent_header {
+    uint16_t start_acl_conn_event, freq_compensation;
+    uint8_t ranging_done_status:4, subevent_done_status:4;
+    uint8_t ranging_abort_reason:4, subevent_abort_reason:4;
+    int8_t ref_power_level;
+    uint8_t num_steps_reported;
+};
+typedef bool (*probe_sub_cb_t)(struct ras_subevent_header *, void *);
+#if defined(PROBE_SDK_RAS)
+#include "nrf_cs_sdk_parser_probe.h"
+#endif
 static void bt_ras_rreq_rd_subevent_data_parse(struct net_buf_simple *a,struct net_buf_simple *b,
-    unsigned role,bool (*header_cb)(struct ras_ranging_header *,void *),void *sub_cb,
+    unsigned role,bool (*header_cb)(struct ras_ranging_header *,void *),probe_sub_cb_t sub_cb,
     bool (*step_cb)(struct bt_le_cs_subevent_step *,struct bt_le_cs_subevent_step *,void *),void *context)
 {
+#if defined(PROBE_SDK_RAS)
+    if (real_parser) {
+        struct sdk_cursor peer={a->data,a->len}, local={b->data,b->len};
+        sdk_parse(&peer,&local,role,header_cb,sub_cb,step_cb,context);
+        a->len=peer.len;
+        b->len=local.len;
+        return;
+    }
+#endif
     (void)a;(void)b;(void)role;(void)sub_cb;
-    if(s_ras_skip)return;
     struct ras_ranging_header h={.ranging_counter=(uint16_t)(s_local_counter&0xfffU),.selected_tx_power=-8,.antenna_paths_mask=1};
     if(s_ras_identity_from_payload){
         assert(a->len>=2U);const uint16_t raw=(uint16_t)(a->data[0]|((uint16_t)a->data[1]<<8));
@@ -391,7 +410,17 @@ static void bt_ras_rreq_rd_subevent_data_parse(struct net_buf_simple *a,struct n
     }
     if(s_ras_bad_paths)h.antenna_paths_mask=2;
     if(!header_cb(&h,context))return;
+    struct ras_subevent_header sh={.num_steps_reported=s_ras_skip?1:
+        (s_ras_full_coverage?75:16)-(s_de_scenario==8)+s_ras_malformed};
+    if(!sub_cb(&sh,context))return;
+    a->len=b->len=0;
     uint8_t tone[5]={0};
+    if(s_ras_skip){
+        tone[1]=127; /* RSSI unavailable */
+        struct bt_le_cs_subevent_step step={0,2,sizeof(tone),tone};
+        (void)step_cb(&step,&step,context);
+        return;
+    }
     for(uint8_t i=2;i<(s_ras_full_coverage?77:18);++i){
         if(s_de_scenario==8 && i==9)continue;
         struct bt_le_cs_subevent_step step={2,i,sizeof(tone),tone};
@@ -453,6 +482,11 @@ static cs_de_quality_t cs_de_calc(cs_de_report_t *report)
     /* Real bench numbers (2.0 m pair, 2026-11-05): phase-based answers 1.65 m too long. */
     if(s_de_scenario==13){report->distance_estimates[0].ifft=3.650f;report->distance_estimates[0].phase_slope=3.552f;report->distance_estimates[0].rtt=2.996f;report->distance_estimates[0].best=3.650f;}
     /* Phase slope only, raw 1.464 m: not longer than the offset, so not a measurement. */
+    if(s_de_scenario==15){
+        report->distance_estimates[0].ifft=report->distance_estimates[0].best=1.799f;
+        report->distance_estimates[0].phase_slope=2.190f;
+        report->distance_estimates[0].rtt=NAN;
+    }
     if(s_de_scenario==14){report->distance_estimates[0].ifft=NAN;report->distance_estimates[0].phase_slope=1.464f;report->distance_estimates[0].best=1.464f;}
     return CS_DE_QUALITY_OK;
 }
@@ -467,7 +501,19 @@ static float cs_de_ifft(float *iq)
     iq[100]=s_probe_profile_peak;
     return 3.3f;    /* raw, like the estimates of cs_de_calc: 1.5 m after the 1.8 m offset */
 }
+#include "../../nRF54L15/src/nrf_cs_ras_completion.inc"
+#define estimate_measurement parse_measurement
 #include "estimate_measurement.inc"
+#undef estimate_measurement
+static nrf_cs_measurement_t estimate_measurement(void)
+{
+#if defined(PROBE_SDK_RAS)
+    if(real_parser)return parse_measurement();
+#endif
+    /* Callback-only fixtures use a one-byte token for a prepared packet. */
+    if(s_peer_owned.len)s_peer_owned.len=sizeof(struct ras_ranging_header);
+    return parse_measurement();
+}
 static void cleanup_work_handler(struct k_work *work);
 #include "op_cleanup.inc"
 #include "timeout_work_handler.inc"
@@ -1745,8 +1791,57 @@ static void test_measurement_waits_for_accepted_enable(void)
     }
 }
 
+#if defined(PROBE_SDK_RAS)
+static void test_real_ras_parser(void)
+{
+    real_parser=true;
+    for (unsigned fault=0; fault<10; ++fault) {
+        start(0);
+        advance_to_procedure();
+        s_local_counter=7;
+        struct ras_ranging_header h={.ranging_counter=7,.antenna_paths_mask=1};
+        struct ras_subevent_header sub={.num_steps_reported=16};
+        if (fault>=8) {sub.num_steps_reported=8;sub.ranging_done_status=1;}
+        if (fault==3) sub.num_steps_reported=17;
+        if (fault==4) sub.ranging_done_status=1;
+        if (fault==5) sub.subevent_done_status=15;
+        memcpy(s_peer_owned.data,&h,sizeof(h));
+        memcpy(s_peer_owned.data+sizeof(h),&sub,sizeof(sub));
+        s_peer_owned.len=sizeof(h)+sizeof(sub);
+        s_local_steps.len=0;
+        for (unsigned i=0; i<16; ++i) {
+            if (fault>=8 && i==8) {
+                sub.ranging_done_status=0;
+                memcpy(s_peer_owned.data+s_peer_owned.len,&sub,sizeof(sub));
+                s_peer_owned.len+=sizeof(sub);
+            }
+            const uint8_t local[]={2,(uint8_t)(i+2),5,0,1,0,0,0}, peer[]={2,0,1,0,0,0};
+            memcpy(s_local_steps.data+s_local_steps.len,local,sizeof(local));
+            memcpy(s_peer_owned.data+s_peer_owned.len,peer,sizeof(peer));
+            s_local_steps.len+=sizeof(local);
+            s_peer_owned.len+=sizeof(peer);
+        }
+        if (fault==1 || fault==9) --s_peer_owned.len;
+        if (fault==2) --s_local_steps.len;
+        if (fault==6) s_peer_owned.data[s_peer_owned.len++]=1;
+        if (fault==7) s_peer_owned.len=3;
+        sdk_warnings=0;
+        (void)estimate_measurement();
+        printf("sdk parser fault=%u good=%u warnings=%u estimator=%u\n",fault,
+            (unsigned)good_tone_channel_count(),sdk_warnings,s_de_calls);
+        fflush(stdout);
+        if (fault==1) assert(good_tone_channel_count()==15 && sdk_warnings==1);
+        assert(s_de_calls==((fault==0 || fault==8) ? 1U : 0U));
+        if (fault && fault!=8) assert(s_rf_diagnostics.flags & NRF_CS_RF_MALFORMED);
+    }
+    real_parser=false;
+}
+#endif
 int main(void)
 {
+#if defined(PROBE_SDK_RAS)
+    test_real_ras_parser();
+#endif
     test_cs_data_callbacks_require_procedure_ownership();
     test_error_during_dsp_cannot_commit_success();
     test_lost_enable_error_cannot_become_success();
@@ -1980,6 +2075,12 @@ int main(void)
     cleanup_work_handler(NULL);
     assert(s_outcome==NRF_CS_OUTCOME_OUTLIER && s_trace_result_distance==0 && s_confidence==0U);
     assert((s_provider_flags & 0x70U)==NRF_CS_PROVIDER_METHOD_PHASE && s_trace_est[1]==1.464f);
+    start(0);advance_to_procedure();s_de_scenario=15;
+    s_now=100;s_local_steps.len=s_peer_owned.len=1;
+    deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
+    cleanup_work_handler(NULL);
+    assert(s_outcome==NRF_CS_OUTCOME_OUTLIER && s_confidence==0U);
+    assert((s_provider_flags & 0x380U)==0x100U); /* Only phase survived calibration. */
     start(0);advance_to_procedure();s_ras_bad_paths=true;
     s_now=100;s_local_steps.len=s_peer_owned.len=1;
     deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
