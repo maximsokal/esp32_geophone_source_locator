@@ -24,6 +24,40 @@ static double height(point_t p)
     return (p.y - slope*p.x) / hypot(1.0,slope);
 }
 
+/* Independent sufficient conflict witness for this complete fixture only.
+ * Four vectors from MAIN must have Gram rank <= 3. With +/-0.5 mm
+ * rounding, squared lengths change by at most max_d + 0.25 mm^2.
+ * Subtract a row-sum bound on the Gram perturbation before Cholesky.
+ * A positive definite remainder excludes every rank-three realization.
+ * Failure of this certificate alone proves nothing about compatibility. */
+static bool rank_four_witness(const nrf_cs_pair_result_t pairs[10])
+{
+    double squared[5][5] = {0};
+    double longest = 0;
+    for (unsigned k=0; k<10; ++k) {
+        const unsigned a=pairs[k].node_a, b=pairs[k].node_b;
+        const double d=pairs[k].distance_mm;
+        assert(a<b && b<5 && d>0 && squared[a][b]==0);
+        squared[a][b]=squared[b][a]=d*d;
+        if (d>longest) longest=d;
+    }
+    const double margin=4*1.5*(longest+0.25);
+    double l[5][5] = {0};
+    for (unsigned i=1; i<=4; ++i) {
+        for (unsigned j=1; j<=i; ++j) {
+            double t=(squared[0][i]+squared[0][j]-squared[i][j])/2;
+            for (unsigned k=1; k<j; ++k) t-=l[i][k]*l[j][k];
+            if (i==j) {
+                if (!(t>margin)) return false;
+                l[i][j]=sqrt(t-margin);
+            } else {
+                l[i][j]=t/l[j][j];
+            }
+        }
+    }
+    return true;
+}
+
 static void solve(const point_t *points, unsigned count, bool biased, double scale, bool scale_z)
 {
     nrf_geometry_node_input_t nodes[5];
@@ -53,6 +87,11 @@ static void solve(const point_t *points, unsigned count, bool biased, double sca
     const double radius=hypot(hypot(g.x_mm,g.y_mm),g.z_mm);
     printf("nodes=%u biased=%d scale=%.2f scale_z=%d residual=%d inconsistent=%u sigma=%d solved03=%.2f\n",
            count,biased,scale,scale_z,s.max_residual_mm,(unsigned)s.inconsistent_pair_count,sigma,radius);
+    if (count==5) {
+        const bool conflict=rank_four_witness(pairs);
+        printf("rank_four_conflict=%d\n",conflict);
+        assert(conflict==biased);
+    }
     fflush(stdout);
     if ((biased && count==5) || (scale!=1.0 && !scale_z)) {
         /* The residual distinguishes these cases from millimetre rounding.

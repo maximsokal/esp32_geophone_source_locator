@@ -117,7 +117,9 @@ def test_actions_match_main_menu(screens, locale):
             assert row["bounds"][3] - row["bounds"][1] + 1 == height, (frame["name"], row)
             expected = 0x21C7D9 if row["border"] == 2 else 0x1B2D46
             assert row["border_color"] & 0xFFFFFF == expected, (frame["name"], row)
-    assert steps == set(range(21))
+    assert steps == set(range(23))
+    for step, name in [(21, "GEOMETRY_CHOICE"), (22, "SCAN_REVIEW")]:
+        assert any(f["step"] == step and name in f["name"] for f in frames)
 
 
 @pytest.mark.parametrize("locale", ["en", "uk"])
