@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -97,6 +97,10 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             end += 1
         body = source[start:end]
         original_digest = hashlib.sha256(body.encode()).hexdigest()
+        if mutation == "lost-hci-reason" and name == "disconnected_cb":
+            condition = "RUNTIME_EVENT_DISCONNECTED, &step, phase, (int)reason, NULL"
+            assert condition in body
+            body = body.replace(condition, "RUNTIME_EVENT_DISCONNECTED, &step, phase, 0, NULL")
         if name == "runtime_post_event":
             if mutation == "overflow-error-not-saved":
                 condition = "recover_terminal && event.has_step &&"
@@ -313,6 +317,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "payload-config-unchecked": "s_callbacks==1U && s_outcome==(fault==0U?NRF_CS_OUTCOME_SUCCESS:NRF_CS_OUTCOME_OUTLIER)",
                     "local-config-unchecked": "s_count==0U && s_local_steps.len==0U && s_rf_flags==0",
                     "enable-config-unchecked": "s_rf_flags==0 && s_rf_tx_power==NRF_CS_RF_UNAVAILABLE",
+                    "lost-hci-reason": "last->status==received",
                     "missing-rf-summary": "s_rf_signal_events", "missing-method": "s_provider_flags",
                     "missing-queue-timing": "s_trace_result_timing.measured_ms==100",
                     "stale-timing-context": "s_trace_result_timing.cleanup_ms==0",

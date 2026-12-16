@@ -398,6 +398,8 @@ it('refreshes workflow status after saving so CALCULATE_SOURCES appears', async 
 
 it('shows a run material name in the workflow result view', async () => {
   api.fetchLocalizationRuns.mockResolvedValue(runListing([{
+    object_id: 'OBJ_0001', session_id: 'S000001',
+    method_name: 'gauss_newton_tdoa', dimensionality: 'capable_3d',
     material: 'brick_masonry', computed_at_ms: 1, solved: true,
     source_position: { x_m: 1, y_m: 2, z_m: 3 },
   }]));

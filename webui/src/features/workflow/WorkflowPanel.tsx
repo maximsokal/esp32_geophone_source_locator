@@ -167,6 +167,14 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
 }) {
   const { locale } = useLocale();
   const t = useT();
+  const radioReason = workflow?.reason || workflowReason;
+  const stopError = radioReason === 'wifi_stop_timeout' || radioReason === 'wifi_stop_failed' ||
+    (value?.radio_stop_failed && value.radio !== 'idle');
+  if (stopError) {
+    return <div className="workflow-ranging"><p role="alert" className="workflow-ranging-wifi">
+      {t(radioReason === 'wifi_stop_timeout' ? 'workflow.ranging.wifi_timeout' : 'workflow.ranging.wifi_stop_failed')}
+    </p></div>;
+  }
   const progress = value?.available === true ? value.progress : undefined;
   const lastResult = value?.last_result?.available === true ? value.last_result : undefined;
   const pairs = progress?.pairs ?? lastResult?.pairs ?? [];
@@ -189,7 +197,8 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
     <div className="workflow-ranging">
       {value?.radio === 'pending' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_pending')}</p>}
       {value?.radio === 'off' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_off')}</p>}
-      {value?.radio === 'resuming' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_back')}</p>}
+      {value?.radio_resume_failed && <p role="alert" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_resume_failed')}</p>}
+      {!value?.radio_resume_failed && value?.radio === 'resuming' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_back')}</p>}
       {progress?.complete === true && <p role="status">{t(progress.partial
         ? 'workflow.ranging.partial' : progress.success ? 'workflow.ranging.success' : 'workflow.ranging.failed')}</p>}
       <p>{progressLabel}{!coverage && percent !== null && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}

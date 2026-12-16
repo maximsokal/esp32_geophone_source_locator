@@ -170,6 +170,10 @@ export const NRF_LOG_ARG_FORMATS = {
   IMU_CAL_REJECTED: [hex(key('request_id')), enumeration(key('calibration_state'), calibrationStates)],
   CS_EXECUTE_FAILED: [hex(key('attempt_id')), enumeration(key('transport_outcome_error'), csOutcomes)],
   CS_TIMEOUT: [hex(key('attempt_id')), number(key('timeout_ms'))],
+  SENSOR_SESSION_BUSY: [number(key('arg0')), number(key('arg1'))],
+  CS_DISCONNECT_REQUEST: [hex(key('attempt_id')), hex(key('hci_reason'))],
+  CS_DISCONNECTED: [hex(key('attempt_id')), hex(key('hci_reason'))],
+  CS_INCOMING_DISCONNECTED: [number(key('arg0')), hex(key('hci_reason'))],
   CS_PAIR_CONTEXT: [number(key('arg0')), hex(key('arg1'))],
   CS_PAIR_PHASE: [hex(key('attempt_id')), number(key('arg1'))],
   CS_PAIR_COMPLETE: [hex(key('attempt_id')), hex(key('arg1'))],
@@ -342,6 +346,14 @@ export function formatEventArgs(eventNameOrId: string | number, arg0: number, ar
       { labelKey: key('arg0'), valueKey: key('unknown_value'), raw: asUint32(arg0) },
       { labelKey: key('arg1'), valueKey: key('unknown_value'), raw: asUint32(arg1) },
     ];
+  }
+  if (eventName === 'CS_DISCONNECTED' || eventName === 'CS_DISCONNECT_REQUEST') {
+    const fields = [formatArgument(specs[0], arg0), formatArgument(specs[1], arg1 & 255),
+      formatArgument(number(key('cs_phase')), (arg1 >>> 8) & 255)];
+    if (eventName === 'CS_DISCONNECT_REQUEST') {
+      fields.push(formatArgument(number(key('solved_before_disconnect')), (arg1 >>> 16) & 1));
+    }
+    return fields;
   }
   if (eventName === 'TWIS_INVALID_FRAME') {
     return [formatArgument(specs[0], arg0), formatDecoderError(arg0, arg1)];

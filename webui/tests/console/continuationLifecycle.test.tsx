@@ -267,7 +267,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     const geometry={available:true,pods:all.nodes.slice(1).map(node=>({
       pod:node.node_id-1,computed:true,leveled:true,computed_at_ms:1234,x_mm:node.x_mm,y_mm:node.y_mm,z_mm:node.z_mm,
     }))};
-    h.fetchRuns.mockResolvedValue({geometry});
+    h.fetchRuns.mockResolvedValue({object_id: 'OBJ', session_id: 'S', runs: [], picks: [], geometry});
     h.loadTags.mockResolvedValue(encodeTagPositions(historical));
     const fusion=fuseTagObservations(all.nodes.flatMap(node=>Array.from({length:6},(_,i)=>({
       tagId:node.tag_id,positionScan:[(mx+node.x_mm+(node.tag_id===3?150:0))/1000,(mz+node.z_mm)/1000,-(my+node.y_mm)/1000] as const,
@@ -305,14 +305,14 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
       mounted.splice(mounted.indexOf(missingBaseline),1);
     }
     h.loadTags.mockResolvedValue(encodeTagPositions(historical));
-    h.fetchRuns.mockResolvedValue({geometry:{...geometry,pods:geometry.pods.map(pod=>({...pod,computed_at_ms:1235}))}});
+    h.fetchRuns.mockResolvedValue({object_id: 'OBJ', session_id: 'S', runs: [], picks: [], geometry:{...geometry,pods:geometry.pods.map(pod=>({...pod,computed_at_ms:1235}))}});
     const stale=await mount();
     await act(async()=>{stale.root.findByProps({'data-testid':'retry-continuation-draft'}).props.onClick();});
     expect(h.workers.at(-1)).toBe(worker);
     expect(JSON.stringify(stale.toJSON())).toContain('different or unverified sensor geometry');
     act(()=>stale.unmount());
     mounted.splice(mounted.indexOf(stale),1);
-    h.fetchRuns.mockResolvedValue({geometry});
+    h.fetchRuns.mockResolvedValue({object_id: 'OBJ', session_id: 'S', runs: [], picks: [], geometry});
     const reloaded=await mount();
     await act(async()=>{reloaded.root.findByProps({'data-testid':'retry-continuation-draft'}).props.onClick();});
     const retry=h.workers.at(-1);
@@ -467,7 +467,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     };
     const baseRegistration=registrationFor(fusionFor(false),baseId,false);
     expect(baseRegistration.valid).toBe(true);
-    h.fetchRuns.mockResolvedValue({geometry});
+    h.fetchRuns.mockResolvedValue({object_id: 'OBJ', session_id: 'S', runs: [], picks: [], geometry});
     h.loadTags.mockResolvedValue(encodeTagPositions(baseline));
     if (hasBaseRegistration) h.loadReg.mockResolvedValue(encodeRegistrationArtifact(baseRegistration));
     const {renderer}=await openSavedBase();

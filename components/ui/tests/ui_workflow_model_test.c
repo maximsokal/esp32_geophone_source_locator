@@ -1025,6 +1025,14 @@ static void test_ranging_page_says_what_the_wifi_radio_is_doing(void)
     bool saw_back = false;
     for (size_t i = 0U; i < model.line_count; ++i) saw_back = saw_back || model.lines[i].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_BACK;
     assert(saw_back);
+    ranging.radio_resume_failed = true;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_RESUME_FAILED);
+    ranging.radio_resume_failed = false;
+    strcpy(snapshot.reason, "wifi_stop_timeout");
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 2U && model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_TIMEOUT);
+    snapshot.reason[0] = 0;
     ranging.radio_state = UI_WORKFLOW_RADIO_IDLE;
     build(&snapshot, &state, &ranging, &model);
     for (size_t i = 0U; i < model.line_count; ++i) assert(model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_BACK);

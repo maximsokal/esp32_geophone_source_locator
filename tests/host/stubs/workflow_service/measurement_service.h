@@ -20,6 +20,7 @@ typedef struct {
     measurement_service_state_t state;
     char object_id[16];
     char session_id[16];
+    uint32_t session_sample_rate_hz;
     esp_err_t last_error;
     esp_err_t stop_stage_error;
 } measurement_service_snapshot_t;

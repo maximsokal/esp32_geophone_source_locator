@@ -107,8 +107,8 @@ static void test_a_radio_that_was_off_already_is_not_started_afterwards(void)
     assert(core.state == RANGING_RADIO_IDLE && f.start_calls == 0U && !f.running);
 }
 
-/* The stop is refused: the measurement is not held back, the radio stays on, and nothing is started afterwards. */
-static void test_a_refused_stop_does_not_hold_the_measurement_back(void)
+/* The stop is refused: the measurement is blocked, the radio stays on, and nothing is started afterwards. */
+static void test_a_refused_stop_blocks_measurement(void)
 {
     ranging_radio_core_t core;
     fake_t f;
@@ -117,7 +117,7 @@ static void test_a_refused_stop_does_not_hold_the_measurement_back(void)
     f.stop_result = -1;
     ranging_radio_core_request_off(&core);
     advance(&core, &f, 3000U);
-    assert(core.state == RANGING_RADIO_OFF && ranging_radio_core_ready(&core) && core.stop_failed && f.running);
+    assert(core.state != RANGING_RADIO_OFF && !ranging_radio_core_ready(&core) && core.stop_failed && f.running);
     ranging_radio_core_request_on(&core);
     ranging_radio_core_step(&core);
     assert(core.state == RANGING_RADIO_IDLE && f.start_calls == 0U && f.running);
@@ -208,7 +208,7 @@ int main(void)
     test_the_radio_goes_off_after_the_grace_time_and_comes_back_by_itself();
     test_leaving_before_the_radio_went_off_changes_nothing();
     test_a_radio_that_was_off_already_is_not_started_afterwards();
-    test_a_refused_stop_does_not_hold_the_measurement_back();
+    test_a_refused_stop_blocks_measurement();
     test_a_refused_start_is_retried_and_then_reported();
     test_a_new_measurement_during_the_return_waits_for_it();
     test_names_and_bad_arguments();

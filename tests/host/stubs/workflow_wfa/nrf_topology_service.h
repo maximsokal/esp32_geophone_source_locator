@@ -96,6 +96,8 @@ typedef struct {
     nrf_cs_pair_state_t state;
     int32_t distance_mm;
     uint16_t confidence, attempts;
+    uint16_t provider_quality_flags;
+    uint8_t last_failure;
     uint8_t valid_samples;
     int32_t spread_mm;
     uint8_t rejected_samples;

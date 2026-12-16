@@ -87,3 +87,4 @@ webui/tests/realscan/manifest.local.json
 
 #PocketBeagle2
 PocketBeagle2/build_host/
+.atel/

@@ -58,9 +58,11 @@ static void event_work_handler(struct k_work *work)
         /* Which event arrived in which phase, and when: the stage times the time budget of one pair is built from. */
         if (event.type != RUNTIME_EVENT_INCOMING_DISCONNECTED) {
             nrf_cs_trace_zephyr_event(runtime_event_name(event.type), event.has_step ? event.step.attempt_id : 0U,
-                event.status, (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
+                event.status, event.type == RUNTIME_EVENT_DISCONNECTED ? (uint8_t)event.value :
+                    (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
         }
-        if (event.has_step && event.status != 0) {
+        /* A local cleanup also has a nonzero HCI reason. It is not an execution error. */
+        if (event.has_step && event.status != 0 && event.type != RUNTIME_EVENT_DISCONNECTED) {
             nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_PAIR_PHASE,
                 event.step.attempt_id, (uint32_t)nrf_cs_pair_adapter_phase(&s_adapter));
             nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_EXECUTE_FAILED,

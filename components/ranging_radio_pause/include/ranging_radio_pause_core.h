@@ -44,7 +44,7 @@ typedef struct {
     ranging_radio_state_t state;
     bool want_off;
     bool we_stopped;        /* this module stopped the radio, so it owes a start */
-    bool stop_failed;       /* the last stop was refused: the radio stayed on and the measurement goes ahead */
+    bool stop_failed;       /* the last stop was refused: off was not confirmed, block measurement */
     bool resume_failed;     /* the start was refused max_start_tries times in a row */
     uint64_t deadline_ms;
     uint8_t start_tries;

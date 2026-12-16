@@ -1,0 +1,30 @@
+{
+  "atel": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "timeout": 30,
+        "command": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook antigravity SessionStart"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook antigravity PostToolUse"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "timeout": 30,
+        "command": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook antigravity Stop"
+      }
+    ]
+  }
+}

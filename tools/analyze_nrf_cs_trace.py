@@ -46,7 +46,7 @@ TIMING = re.compile(r" measured=(\d+)ms cleanup=(\d+)ms")
 ERROR_REASON = re.compile(r" err=(\w+)")
 MARGIN = 1.5
 METHODS = ("ifft", "phase", "rtt", "best")
-NOT_A_STAGE = ("EXECUTE_WORK_STARTED", "TRANSPORT_ERROR", "DISCONNECTED")
+NOT_A_STAGE = ("EXECUTE_WORK_STARTED", "TRANSPORT_ERROR", "DISCONNECT_REQUEST", "DISCONNECTED")
 
 
 @dataclass
@@ -68,6 +68,7 @@ class Attempt:
     cleanup_ms: int | None = None                                  # the disconnect after it
     over_budget: bool = False
     timeout_in_cleanup: bool = False
+    disconnects: list[tuple[str, int, str]] = field(default_factory=list)
     error_reasons: list[str] = field(default_factory=list)         # names of TRANSPORT_ERROR statuses
 
 
@@ -123,6 +124,9 @@ def parse(text: str) -> tuple[dict[int, Attempt], list[int]]:
                     attempt.edges = (int(tones.group(4)), int(tones.group(5)))
         elif rest.startswith("ev=") and at is not None:
             attempt.events.append((rest.split()[0][3:], at))
+            disconnect = re.match(r"ev=(DISCONNECT_REQUEST|DISCONNECTED) status=(\d+) phase=(\w+)", rest)
+            if disconnect:
+                attempt.disconnects.append((disconnect[1], int(disconnect[2]), disconnect[3]))
             reason = ERROR_REASON.search(rest)
             if reason and rest.startswith("ev=TRANSPORT_ERROR"):
                 attempt.error_reasons.append(reason.group(1))
@@ -320,6 +324,9 @@ def report(path: str, attempts: dict[int, Attempt], links: list[int],
         worst = max((a.cleanup_ms or 0) for a in late)
         lines.append(f"   attempts past their budget: {len(late)} (budget timer fired during cleanup in "
                      f"{sum(1 for a in late if a.timeout_in_cleanup)}), longest cleanup {worst} ms")
+    disconnects = Counter(item for a in attempts.values() for item in a.disconnects)
+    for (event, code, phase), count in sorted(disconnects.items()):
+        lines.append(f"   {event} phase={phase} HCI=0x{code:02X} count={count}")
     reasons = Counter(r for a in attempts.values() for r in a.error_reasons)
     if reasons:
         lines.append("   transport errors by reason: " + ", ".join(f"{k}={v}" for k, v in sorted(reasons.items())))

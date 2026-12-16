@@ -1215,7 +1215,12 @@ static void workflow_service_ranging_poll(void)
         if (s_ranging.orphaned || s_core.step != WORKFLOW_STEP_RANGING) {
             memset(&s_ranging, 0, sizeof(s_ranging));   /* left the page before the radio went off */
             ranging_radio_pause_request_on();
-        } else if (ranging_radio_pause_ready() || workflow_service_now_ms() >= s_ranging.radio_deadline_ms) {
+        } else if (ranging_radio_pause_stop_failed() || workflow_service_now_ms() >= s_ranging.radio_deadline_ms) {
+            const char *reason = ranging_radio_pause_stop_failed() ? "wifi_stop_failed" : "wifi_stop_timeout";
+            memset(&s_ranging, 0, sizeof(s_ranging));
+            ranging_radio_pause_request_on();
+            workflow_service_ranging_done(false, false, reason);
+        } else if (ranging_radio_pause_ready()) {
             memset(&s_ranging, 0, sizeof(s_ranging));
             workflow_service_ranging_start_now();
         }

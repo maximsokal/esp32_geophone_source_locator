@@ -966,7 +966,9 @@ void ui_workflow_model_build(
             break;
         case WORKFLOW_STEP_RANGING: {
             char done[12], total[12], residual[20];
-            if (ranging != NULL && ranging->radio_state == UI_WORKFLOW_RADIO_PENDING) {
+            if (ranging != NULL && ranging->radio_stop_failed && ranging->radio_state != UI_WORKFLOW_RADIO_IDLE) {
+                (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_STOP_FAILED);
+            } else if (ranging != NULL && ranging->radio_state == UI_WORKFLOW_RADIO_PENDING) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_PENDING);
             } else if (ranging != NULL && ranging->radio_state == UI_WORKFLOW_RADIO_OFF) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_OFF);
@@ -1018,6 +1020,12 @@ void ui_workflow_model_build(
             break;
         }
         case WORKFLOW_STEP_RANGING_RESULT: {
+            if (strcmp(snapshot->reason, "wifi_stop_failed") == 0 || strcmp(snapshot->reason, "wifi_stop_timeout") == 0) {
+                (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_FAILED);
+                (void)add_line(model, strcmp(snapshot->reason, "wifi_stop_timeout") == 0 ?
+                    UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_TIMEOUT : UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_STOP_FAILED);
+                break;
+            }
             if (ranging != NULL && ranging->available && ranging->pair_count > 0U)
                 model->hint_key = UI_I18N_KEY_TFT_WORKFLOW_HINT_RANGING_PAGES;
             const bool success = (snapshot->allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM)) != 0U;
@@ -1039,7 +1047,9 @@ void ui_workflow_model_build(
                 ui_workflow_model_line_t *reason = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_REASON);
                 set_arg(reason, 0U, snapshot->reason);
             }
-            if (ranging != NULL && (ranging->radio_state == UI_WORKFLOW_RADIO_RESUMING ||
+            if (ranging != NULL && ranging->radio_resume_failed) {
+                (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_RESUME_FAILED);
+            } else if (ranging != NULL && (ranging->radio_state == UI_WORKFLOW_RADIO_RESUMING ||
                                     ranging->radio_state == UI_WORKFLOW_RADIO_OFF)) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_BACK);
             }

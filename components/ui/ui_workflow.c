@@ -595,6 +595,8 @@ static void ui_workflow_build_ranging_view(ui_workflow_screen_state_t *state)
     memset(&state->ranging, 0, sizeof(state->ranging));
     if (state->snapshot.step != WORKFLOW_STEP_RANGING && state->snapshot.step != WORKFLOW_STEP_RANGING_RESULT) return;
     /* The radio state is shown also while there is no progress yet: the nodes wait for the Wi-Fi radio to go off. */
+    state->ranging.radio_stop_failed = ranging_radio_pause_stop_failed();
+    state->ranging.radio_resume_failed = ranging_radio_pause_resume_failed();
     state->ranging.radio_state = (uint8_t)ranging_radio_pause_state();
     if (nrf_topology_service_ranging_get_progress(&state->ranging_snapshot) != ESP_OK) return;
     const nrf_topology_ranging_progress_t *progress = &state->ranging_snapshot;

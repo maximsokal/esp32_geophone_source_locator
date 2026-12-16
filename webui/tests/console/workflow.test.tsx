@@ -999,6 +999,13 @@ it.each([
   expect(html).not.toContain(reason);
 });
 
+it('shows a radio timeout instead of stale successful pair progress', () => {
+  const status = statusFor('RANGING_RESULT');
+  status.workflow!.reason = 'wifi_stop_timeout';
+  status.ranging = { available: true, radio: 'idle', progress: { complete: true, success: true, pairs_done: 6, pairs_total: 6 } };
+  expect(panelHtml(status)).toContain('Wi-Fi stop timed out');
+});
+
 it('has the Ukrainian text of the new ranging failures', () => {
   expect(uk['workflow.ranging.reason.directions_disagree'])
     .toBe('Пара {pair}: два напрямки виміряли різні відстані; виміряйте ще раз.');
@@ -1026,6 +1033,16 @@ it('says nothing about the Wi-Fi radio when it is idle or when the firmware does
     (status as unknown as { ranging: unknown }).ranging = ranging;
     expect(panelHtml(status)).not.toContain('workflow-ranging-wifi');
   }
+});
+
+it('does not report a failed radio transition as successful', () => {
+  const status = statusFor('RANGING_RESULT');
+  status.ranging = { available: false, radio: 'off', radio_stop_failed: true };
+  expect(panelHtml(status)).toContain('Wi-Fi off not confirmed');
+  expect(panelHtml(status)).not.toContain(en['workflow.ranging.wifi_off']);
+  status.ranging = { available: false, radio: 'resuming', radio_resume_failed: true };
+  expect(panelHtml(status)).toContain('Wi-Fi restart failed');
+  expect(panelHtml(status)).not.toContain(en['workflow.ranging.wifi_back']);
 });
 
 it('has the Ukrainian text of the Wi-Fi notices', () => {

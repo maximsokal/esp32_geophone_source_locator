@@ -47,11 +47,15 @@ static void disconnected_cb(struct bt_conn *conn, uint8_t reason)
 
     if (conn == s_outgoing_conn) {
         bool has_step = runtime_active_step(&step);
+        const uint8_t phase = (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter);
+        /* Keep the callback evidence even when the work queue overflows. */
+        nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_DISCONNECTED,
+            has_step ? step.attempt_id : 0U, reason | ((uint32_t)phase << 8U));
         bt_conn_unref(s_outgoing_conn);
         s_outgoing_conn = NULL;
         s_outgoing_connected = false;
         if (has_step) {
-            runtime_post_event(RUNTIME_EVENT_DISCONNECTED, &step, 0U, 0, NULL);
+            runtime_post_event(RUNTIME_EVENT_DISCONNECTED, &step, phase, (int)reason, NULL);
         } else {
             (void)runtime_start_advertising();
         }
@@ -59,6 +63,7 @@ static void disconnected_cb(struct bt_conn *conn, uint8_t reason)
     }
 
     if (conn == s_incoming_conn) {
+        nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_INCOMING_DISCONNECTED, 0U, reason);
         atomic_set(&s_incoming_disconnect_pending, (atomic_val_t)reason + 1);
         atomic_set(&s_incoming_activity_ms, (atomic_val_t)k_uptime_get_32());
         bt_conn_unref(s_incoming_conn);

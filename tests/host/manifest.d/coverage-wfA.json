@@ -2,6 +2,11 @@
   "version": 1,
   "tests": [
     {
+      "name": "nrf_cs_accuracy_snapshot",
+      "sources": ["tests/host/nrf_cs_accuracy_snapshot_test.c"],
+      "include_dirs": ["tests/host/stubs/workflow_wfa", "tests/host/stubs/workflow_service"]
+    },
+    {
       "name": "workflow_service_wfa",
       "sources": [
         "components/workflow_service/workflow_core.c",
@@ -11,6 +16,14 @@
         "tests/host/stubs/workflow_service/host_rtos.c",
         "tests/host/workflow_service_host_fakes.c",
         "nRF54L15/src/nrf_baro_altitude.c",
+        "nRF54L15/src/nrf_upstream_protocol.c",
+        "nRF54L15/src/nrf_cs_scheduler.c",
+        "nRF54L15/src/nrf_cs_cycle_protocol.c",
+        "nRF54L15/src/nrf_cs_cycle_runtime.c",
+        "nRF54L15/src/nrf_cs_cycle_replay.c",
+        "nRF54L15/src/nrf_cs_cycle_coordinator.c",
+        "tests/host/nrf_cs_cycle_geometry_golden_test.c",
+        "components/nrf_geometry_solver/nrf_geometry_solver.c",
         "tests/host/workflow_service_wfa_test.c"
       ],
       "include_dirs": [
@@ -24,10 +37,11 @@
         "components/localization_velocity_free/include",
         "components/localization/include",
         "components/geophone_events/include",
+        "components/nrf_geometry_solver/include",
         "nRF54L15/include",
         "components/seismic_recorder/include"
       ],
-      "defines": ["CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0", "_POSIX_C_SOURCE=200809L"],
+      "defines": ["WORKFLOW_CYCLE_FIXTURE=1", "NRF_GEOMETRY_SOLVER_HOST_TEST=1", "CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0", "_POSIX_C_SOURCE=200809L"],
       "libraries": ["m"]
     },
     {

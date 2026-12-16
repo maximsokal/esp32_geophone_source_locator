@@ -27,6 +27,9 @@ typedef enum {
  * CS_EXECUTE_FAILED         attempt id                               transport/outcome error code
  * CS_TIMEOUT                attempt id                               timeout in milliseconds
  * CS_PAIR_CONTEXT           cycle id                                 initiator:8, reflector:8, attempt:8, pair:8 (MSB first)
+ * CS_DISCONNECT_REQUEST    attempt id                               requested HCI 0-7, phase 8-15, successful estimate 16
+ * CS_DISCONNECTED           attempt id (0 if unbound)                observed HCI 0-7, callback phase 8-15
+ * CS_INCOMING_DISCONNECTED  0 (reflector)                            observed HCI 0-7
  * CS_PAIR_PHASE             attempt id                               nrf_cs_pair_phase_t before timeout/error cleanup
  * CS_PAIR_COMPLETE          attempt id                               outcome bits 0-7, confidence bits 8-23
  * CS_RF_SIGNAL              attempt id                               signed dBm bytes: local RSSI, peer RSSI,

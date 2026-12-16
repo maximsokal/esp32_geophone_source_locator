@@ -89,7 +89,7 @@ static bool find_two_node_fixture(
     return false;
 }
 
-static bool wait_for_cycle(uint32_t *cycle_id)
+static bool wait_for_cycle(uint32_t previous_id)
 {
     const TickType_t deadline = xTaskGetTickCount() +
         pdMS_TO_TICKS(NRF_CS_ACCURACY_HIL_CYCLE_TIMEOUT_MS);
@@ -97,8 +97,8 @@ static bool wait_for_cycle(uint32_t *cycle_id)
     while (xTaskGetTickCount() < deadline) {
         nrf_cs_cycle_snapshot_t snapshot;
         if (nrf_topology_service_get_cs_cycle(&snapshot) == ESP_OK) {
-            if (snapshot.complete && !snapshot.active) {
-                *cycle_id = snapshot.cycle_id;
+            if (snapshot.complete && !snapshot.active && snapshot.cycle_id != 0U &&
+                snapshot.cycle_id != previous_id && snapshot.pair_count == 1U) {
                 for (size_t pair_index = 0U; pair_index < snapshot.pair_count; ++pair_index) {
                     const nrf_cs_pair_result_t *pair = &snapshot.pairs[pair_index];
                     emit_sample(
@@ -158,42 +158,21 @@ void app_main(void)
     };
 
     for (uint32_t repeat = 0U; repeat < NRF_CS_ACCURACY_HIL_REPEATS; ++repeat) {
-        const esp_err_t request_result = nrf_topology_service_request_cs_cycle(&policy);
-        if (request_result != ESP_OK) {
-            emit_sample(
-                repeat,
-                0U,
-                main_node_id,
-                remote_node_id,
-                NRF_CS_PAIR_MISSING,
-                NRF_CS_FAILURE_TRANSPORT,
-                -1,
-                0U,
-                0U,
-                NRF_CS_QUALITY_TRANSPORT_ERROR,
-                0U,
-                0U,
-                request_result);
-            vTaskDelay(pdMS_TO_TICKS(100U));
-            continue;
+        static nrf_cs_cycle_snapshot_t before;
+        const esp_err_t prior = nrf_topology_service_get_cs_cycle(&before);
+        if ((prior != ESP_OK && prior != ESP_ERR_INVALID_STATE) || (prior == ESP_OK && before.active)) {
+            printf("NRF_CS_ACCURACY_HIL_RESULT: BLOCKED reason=previous_cycle_busy\n");
+            nrf_topology_service_stop();
+            return;
         }
-
-        uint32_t cycle_id = repeat;
-        if (!wait_for_cycle(&cycle_id)) {
-            emit_sample(
-                cycle_id,
-                0U,
-                main_node_id,
-                remote_node_id,
-                NRF_CS_PAIR_MISSING,
-                NRF_CS_FAILURE_TIMEOUT,
-                -1,
-                0U,
-                0U,
-                NRF_CS_QUALITY_TIMEOUT,
-                0U,
-                0U,
-                ESP_ERR_TIMEOUT);
+        const uint32_t previous_id = prior == ESP_OK ? before.cycle_id : 0U;
+        const esp_err_t request_result = nrf_topology_service_request_cs_cycle(&policy);
+        if (request_result != ESP_OK || !wait_for_cycle(previous_id)) {
+            /* No trustworthy cycle ID. Never pass a late completion to the next request. */
+            printf("NRF_CS_ACCURACY_HIL_RESULT: BLOCKED reason=cycle_incomplete repeat=%lu err=%d\n",
+                (unsigned long)repeat, (int)request_result);
+            nrf_topology_service_stop();
+            return;
         }
         vTaskDelay(pdMS_TO_TICKS(100U));
     }

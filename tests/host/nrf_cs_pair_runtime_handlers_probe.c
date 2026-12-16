@@ -1235,7 +1235,14 @@ static void test_release_reason_reaches_reflector_only_for_final_execution(void)
             deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);}
         const uint8_t reason=s_last_disconnect_reason;
         assert(reason==(s_final_hint?NRF_CS_CYCLE_RELEASE_REASON:BT_HCI_ERR_REMOTE_USER_TERM_CONN));
-        s_capture_posts=true;disconnected_cb(&s_connection,reason);s_capture_posts=false;event_work_handler(NULL);
+        const unsigned errors_before=s_error_events;
+        const uint8_t received=0x16U; /* local host termination can differ from the requested peer reason */
+        s_capture_posts=true;disconnected_cb(&s_connection,received);s_capture_posts=false;event_work_handler(NULL);
+        assert(s_trace_event_count>0 && s_trace_event_count<=64);
+        const probe_trace_event_t *last=&s_trace_events[s_trace_event_count-1];
+        assert(!strcmp(last->label,"DISCONNECTED") && last->status==received);
+        assert(last->phase==NRF_CS_PAIR_PHASE_CLEANUP && last->attempt==s_timeout_step.attempt_id);
+        assert(s_error_events==errors_before && !s_outgoing_connected);
         assert(s_callbacks==1 && s_connection.refs==0);
         struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_reflector_procedure_active=1;
         s_relay_released_cb=released_hint;s_release_notifications=0;
@@ -1956,6 +1963,8 @@ int main(void)
     /* All three estimates of the library reach the trace, not only "best": the method is picked from them. */
     assert(s_trace_estimates_count==1 && s_trace_est[0]==2.8f && s_trace_est[1]==3.5f && s_trace_est[2]==1.0f && s_trace_est[3]==2.8f);
     assert(s_trace_result_confidence==s_confidence && s_trace_rf_count==1);
+    assert(s_trace_result_phase==nrf_cs_pair_adapter_phase(&s_adapter));
+    assert(s_trace_rf_signal==s_rf_words[0] && s_trace_rf_quality==s_rf_words[1]);
     assert(s_trace_result_has_timing && s_trace_result_timing.valid);
     assert(s_trace_result_timing.measured_ms==100 && s_trace_result_timing.cleanup_ms==0);
     assert(s_trace_result_timing.total_ms==100 && !s_trace_result_timing.budget_exceeded);

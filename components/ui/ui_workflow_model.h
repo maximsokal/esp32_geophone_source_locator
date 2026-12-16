@@ -41,6 +41,8 @@ typedef struct {
 #define UI_WORKFLOW_RADIO_RESUMING 3U
 
 typedef struct {
+    bool radio_stop_failed;
+    bool radio_resume_failed;
     uint8_t radio_state;    /* meaningful also while `available` is false: the page waits for the radio before the nodes start */
     bool available;
     bool partial;

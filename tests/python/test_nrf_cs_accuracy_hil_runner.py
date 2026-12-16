@@ -22,7 +22,7 @@ def powershell_command() -> str:
 
 def make_log(distances: tuple[int, ...]) -> str:
     lines = [
-        "NRF_CS_ACCURACY_HIL_READY version=1 repeats=20",
+        f"NRF_CS_ACCURACY_HIL_READY version=1 repeats={len(distances)}",
         "NRF_CS_ACCURACY_HIL_TOPOLOGY main=0 remote=1 assigned=2",
     ]
     for cycle_id, distance in enumerate(distances, 1):
@@ -96,6 +96,8 @@ def test_replay_passes_only_with_complete_quality_approved_samples(tmp_path: Pat
     assert result.returncode == 0
     assert "NRF_CS_ACCURACY_HIL_RESULT: PASS" in result.stdout
     summary = json.loads((tmp_path / "pass-artifacts" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["mode"] == "Replay"
+    assert summary["evidence_errors"] == []
     assert summary["sample_count"] == 5
     assert summary["accepted_sample_count"] == 5
     assert summary["p95_abs_error_mm"] == 5
@@ -144,3 +146,19 @@ def test_hil_runner_and_app_are_explicit_non_destructive_two_board_contracts():
     assert "espefuse" not in runner.lower()
     assert "NRF_CS_ACCURACY_HIL_REPEATS 20U" in app
     assert "assigned_remotes == 1U" in app
+
+
+def test_replay_rejects_corrupt_evidence(tmp_path: Path):
+    valid = make_log((1000,) * 20)
+    for index, bad in enumerate((
+        valid.replace('"cycle_id":2,', '"cycle_id":1,'),
+        valid.replace('"node_b":1', '"node_b":2'),
+        valid.replace('NRF_CS_ACCURACY_HIL_END', ''),
+        valid + valid,
+        valid.replace('NRF_CS_ACCURACY_HIL_END', 'NRF_CS_ACCURACY_HIL_SAMPLE {bad}\\nNRF_CS_ACCURACY_HIL_END'),
+        valid.replace('"distance_mm":1000', '"distance_mm":"1000"'),
+    )):
+        path = tmp_path / f"invalid-{index}.log"
+        path.write_text(bad, encoding="utf-8")
+        result = run_replay(path, tmp_path / str(index))
+        assert result.returncode == 2, (index, result.stdout)

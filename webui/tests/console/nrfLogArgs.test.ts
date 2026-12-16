@@ -46,6 +46,8 @@ describe('nRF log event arguments', () => {
     ['CS_EXECUTE_FAILED', 14, 35, 2, 'Attempt ID: 0x00000023, Transport/outcome error: Transport error (2)'],
     ['CS_TIMEOUT', 15, 36, 2500, 'Attempt ID: 0x00000024, Timeout (ms): 2500'],
     ['CS_PAIR_CONTEXT', 31, 77, 0x01020304, 'arg0: 77, arg1: 0x01020304'],
+    ['CS_DISCONNECT_REQUEST', 38, 36, 0x10a13, 'Attempt ID: 0x00000024, HCI reason: 0x00000013, CS phase: 10, Estimate ready: 1'],
+    ['CS_DISCONNECTED', 39, 36, 0xa16, 'Attempt ID: 0x00000024, HCI reason: 0x00000016, CS phase: 10'],
     ['CS_PAIR_PHASE', 32, 36, 3, 'Attempt ID: 0x00000024, arg1: 3'],
     ['CS_PAIR_COMPLETE', 33, 36, 0x38400, 'Attempt ID: 0x00000024, arg1: 0x00038400'],
     ['WATCHDOG_PARTICIPANT_STALE', 16, 1, 5000, 'Participant: System work queue (1), Allowed silence (ms): 5000'],

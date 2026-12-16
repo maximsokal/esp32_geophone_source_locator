@@ -114,21 +114,51 @@ function Read-HilSamples([string]$Path) {
     $parseErrors = [System.Collections.Generic.List[string]]::new()
     $topologyReady = $false
 
+    $cycles = [System.Collections.Generic.HashSet[long]]::new()
+    $phase = 'ready'
+    $declared = 0
     foreach ($line in Get-Content -LiteralPath $Path) {
-        if ($line -match '^NRF_CS_ACCURACY_HIL_TOPOLOGY\s+.*\sassigned=2\s*$') {
-            $topologyReady = $true
-        }
-        if ($line -notmatch '^NRF_CS_ACCURACY_HIL_SAMPLE\s+(\{.*\})\s*$') {
-            continue
-        }
-
-        try {
-            $samples.Add(($matches[1] | ConvertFrom-Json))
-        }
-        catch {
-            $parseErrors.Add($_.Exception.Message)
+        if ($line -notmatch '^NRF_CS_ACCURACY_HIL_') { continue }
+        if ($phase -eq 'ready' -and $line -cmatch '^NRF_CS_ACCURACY_HIL_READY version=1 repeats=(\d+)\s*$') {
+            $declared = [int]$matches[1]
+            $phase = 'topology'
+        } elseif ($phase -eq 'topology' -and $line -cmatch '^NRF_CS_ACCURACY_HIL_TOPOLOGY main=(\d+) remote=(\d+) assigned=2\s*$') {
+            $main = [int]$matches[1]
+            $remote = [int]$matches[2]
+            $topologyReady = $main -ne $remote
+            $phase = 'samples'
+        } elseif ($phase -eq 'samples' -and $line -cmatch '^NRF_CS_ACCURACY_HIL_END\s*$') {
+            $phase = 'done'
+        } elseif ($phase -eq 'samples' -and $line -cmatch '^NRF_CS_ACCURACY_HIL_SAMPLE\s+(\{.*\})\s*$') {
+            try {
+                $row = $matches[1] | ConvertFrom-Json
+                foreach ($field in 'cycle_id','node_a','node_b','pair_count','pair_index','state','distance_mm','confidence',
+                                   'scheduler_quality_flags','provider_quality_flags','attempts','valid_samples','last_failure','error_code') {
+                    if ($row.$field -isnot [long] -and $row.$field -isnot [int]) { throw "Invalid $field" }
+                }
+                if ($row.cycle_id -le 0 -or $row.cycle_id -gt 4294967295 -or !$cycles.Add($row.cycle_id)) {
+                    throw "Invalid or duplicate cycle $($row.cycle_id)"
+                }
+                if ($row.pair_count -ne 1 -or $row.pair_index -ne 0 -or
+                    !(($row.node_a -eq $main -and $row.node_b -eq $remote) -or
+                      ($row.node_a -eq $remote -and $row.node_b -eq $main))) { throw 'Unexpected pair' }
+                if ($row.attempts -lt 0 -or $row.attempts -gt 65535 -or
+                    $row.valid_samples -lt 0 -or $row.valid_samples -gt 255 -or
+                    $row.provider_quality_flags -lt 0 -or $row.provider_quality_flags -gt 65535 -or
+                    $row.distance_mm -lt -2147483648 -or $row.distance_mm -gt 2147483647 -or
+                    $row.error_code -ne 0 -or $row.confidence -lt 0 -or $row.confidence -gt 1000 -or
+                    $row.scheduler_quality_flags -lt 0 -or $row.scheduler_quality_flags -gt 65535 -or
+                    ($row.state -eq 2 -and ($row.valid_samples -lt 1 -or $row.attempts -lt 1))) { throw 'Invalid measurement' }
+                $samples.Add($row)
+            } catch {
+                $parseErrors.Add($_.Exception.Message)
+            }
+        } else {
+            $parseErrors.Add("Unexpected HIL record during $phase")
         }
     }
+    if ($phase -ne 'done') { $parseErrors.Add('Missing END or incomplete run') }
+    if ($samples.Count -ne $declared) { $parseErrors.Add('Declared cycle count mismatch') }
 
     return [pscustomobject]@{
         Samples = $samples.ToArray()
@@ -203,7 +233,7 @@ function Evaluate-HilSamples(
 
     $reasons = [System.Collections.Generic.List[string]]::new()
     if (-not $TopologyReady) { $reasons.Add("missing two-node topology marker") }
-    if ($ParseErrorCount -gt 0) { $reasons.Add("invalid sample JSON") }
+    if ($ParseErrorCount -gt 0) { $reasons.Add("invalid HIL evidence") }
     if ($all.Count -lt $Repeats) { $reasons.Add("sample count $($all.Count) is below requested $Repeats") }
     if ($successRate -lt $MinSuccessRate) { $reasons.Add("success rate $successRate is below $MinSuccessRate") }
     if ($accepted.Count -eq 0) { $reasons.Add("no quality-approved valid pair samples") }
@@ -213,7 +243,7 @@ function Evaluate-HilSamples(
     if ($stddev -gt $stddevLimit) { $reasons.Add("repeatability standard deviation $stddev mm exceeds $stddevLimit mm") }
 
     $evidenceComplete =
-        $TopologyReady -and
+        $TopologyReady -and $ParseErrorCount -eq 0 -and
         $all.Count -ge $Repeats -and
         $accepted.Count -gt 0
     $metricsPass =
@@ -296,12 +326,14 @@ try {
 
     $parsed = Read-HilSamples $inputLog
     $summary = Evaluate-HilSamples $parsed.Samples $parsed.TopologyReady $parsed.ParseErrors.Count
+    $summary | Add-Member -NotePropertyName mode -NotePropertyValue $PSCmdlet.ParameterSetName
+    $summary | Add-Member -NotePropertyName evidence_errors -NotePropertyValue $parsed.ParseErrors
     $summary | Add-Member -NotePropertyName input_log -NotePropertyValue $inputLog
     $summaryPath = Join-Path $resolvedOutputDir "summary.json"
     [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 6))
 
     Write-Host ""
-    Write-Host ("NRF_CS_ACCURACY_HIL_RESULT: {0}" -f $summary.status) -ForegroundColor $(
+    Write-Host ("[{0}] NRF_CS_ACCURACY_HIL_RESULT: {1}" -f $summary.mode, $summary.status) -ForegroundColor $(
         if ($summary.status -eq "PASS") { "Green" } elseif ($summary.status -eq "FAIL") { "Red" } else { "Yellow" }
     )
     Write-Host ($summary | ConvertTo-Json -Depth 6)
@@ -312,7 +344,7 @@ try {
     exit 2
 }
 catch {
-    Write-Host "NRF_CS_ACCURACY_HIL_RESULT: BLOCKED" -ForegroundColor Yellow
+    Write-Host "[$($PSCmdlet.ParameterSetName)] NRF_CS_ACCURACY_HIL_RESULT: BLOCKED" -ForegroundColor Yellow
     Write-Host ("reason={0}" -f $_.Exception.Message)
     exit 2
 }

@@ -391,6 +391,9 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Wi-Fi is turning back on", /* tft.workflow.ranging.wifi_back */
     "Wi-Fi is off, it returns itself", /* tft.workflow.ranging.wifi_off */
     "Wi-Fi turns off for measuring", /* tft.workflow.ranging.wifi_pending */
+    "Wi-Fi restart failed", /* tft.workflow.ranging.wifi_resume_failed */
+    "Wi-Fi off not confirmed", /* tft.workflow.ranging.wifi_stop_failed */
+    "Wi-Fi stop timed out", /* tft.workflow.ranging.wifi_timeout */
     "CS pair failed", /* tft.workflow.reason.cs_pair */
     "CS spread high", /* tft.workflow.reason.cs_spread */
     "operation failed", /* tft.workflow.reason.failed */
@@ -908,6 +911,9 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Wi-Fi вмикається знову", /* tft.workflow.ranging.wifi_back */
     "Wi-Fi вимкнено, увімкнеться саме", /* tft.workflow.ranging.wifi_off */
     "Wi-Fi вимкнеться на час виміру", /* tft.workflow.ranging.wifi_pending */
+    "Wi-Fi не вдалося відновити", /* tft.workflow.ranging.wifi_resume_failed */
+    "Вимкнення Wi-Fi не підтверджено", /* tft.workflow.ranging.wifi_stop_failed */
+    "Час вимкнення Wi-Fi вичерпано", /* tft.workflow.ranging.wifi_timeout */
     "помилка пари CS", /* tft.workflow.reason.cs_pair */
     "великий розкид CS", /* tft.workflow.reason.cs_spread */
     "операція не вдалася", /* tft.workflow.reason.failed */

@@ -282,3 +282,12 @@ def test_the_sharpness_table_compares_sharp_and_other_attempts_against_the_cable
     report = chr(10).join(tool.report("log", attempts, links, None, 5000))
     assert "IFFT peak sharpness" in report
     assert "IFFT peak sharpness" not in chr(10).join(tool.report("log", tool.parse(BOUND_LOG)[0], []))
+
+
+def test_disconnect_reason_and_phase_do_not_count_as_transport_failure():
+    attempts, _ = tool.parse("""cs: t=100 a=7 execute init=0 refl=1 try=1 pair=0 budget=500ms
+cs: t=115 a=7 ev=DISCONNECT_REQUEST status=19 phase=CLEANUP +15ms
+cs: t=120 a=7 ev=DISCONNECTED status=22 phase=CLEANUP +20ms
+""")
+    assert attempts[7].disconnects == [('DISCONNECT_REQUEST', 19, 'CLEANUP'), ('DISCONNECTED', 22, 'CLEANUP')]
+    assert attempts[7].error_reasons == []

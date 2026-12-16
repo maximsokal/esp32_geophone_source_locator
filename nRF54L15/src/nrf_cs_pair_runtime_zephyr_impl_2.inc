@@ -168,6 +168,12 @@ static int op_cleanup(void *context)
         s_relay_final_hint_cb(&s_adapter.terminal_measurement)) {
         reason = NRF_CS_CYCLE_RELEASE_REASON;
     }
+    const uint8_t phase = (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter);
+    const bool solved = s_adapter.terminal_pending &&
+        s_adapter.terminal_measurement.outcome == NRF_CS_OUTCOME_SUCCESS;
+    nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_DISCONNECT_REQUEST, s_adapter.step.attempt_id,
+        reason | ((uint32_t)phase << 8U) | ((uint32_t)solved << 16U));
+    nrf_cs_trace_zephyr_event("DISCONNECT_REQUEST", s_adapter.step.attempt_id, reason, phase);
     err = bt_conn_disconnect(s_outgoing_conn, reason);
     if (err == 0 || err == -EALREADY) {
         atomic_set(&s_disconnect_retry_pending, 0);

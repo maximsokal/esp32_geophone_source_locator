@@ -65,14 +65,15 @@ void ranging_radio_core_step(ranging_radio_core_t *core)
         } else if (core->ops.radio_running != NULL && !core->ops.radio_running(core->ops.context)) {
             core->we_stopped = false;                // it was off already: nothing to give back afterwards
             core->state = RANGING_RADIO_OFF;
-        } else if (core->ops.radio_stop != NULL && core->ops.radio_stop(core->ops.context) == 0) {
+        } else if (core->ops.radio_stop != NULL && core->ops.radio_stop(core->ops.context) == 0 &&
+                   core->ops.radio_running != NULL && !core->ops.radio_running(core->ops.context)) {
             core->we_stopped = true;
             ++core->stops;
             core->state = RANGING_RADIO_OFF;
         } else {
-            core->stop_failed = true;                // still on: the measurement goes ahead rather than waiting for ever
+            core->stop_failed = true;
             core->we_stopped = false;
-            core->state = RANGING_RADIO_OFF;
+            core->state = RANGING_RADIO_IDLE;
         }
     } else if (core->state == RANGING_RADIO_RESUMING && now >= core->deadline_ms) {
         if (!core->we_stopped) {

@@ -36,6 +36,7 @@ def test_event_definition_and_generated_typescript_are_current():
         "LOGGER_LATCH", "SENSOR_SCAN_WORD0", "SENSOR_SCAN_WORD1", "SENSOR_SCAN_WORD2",
         "SENSOR_SCAN_WORD3", "SENSOR_SCAN_DONE", "SENSOR_BUS_FAULT",
         "CS_PAIR_CONTEXT", "CS_PAIR_PHASE", "CS_PAIR_COMPLETE",
+        "SENSOR_SESSION_BUSY", "CS_DISCONNECT_REQUEST", "CS_DISCONNECTED", "CS_INCOMING_DISCONNECTED",
         "CS_RF_SIGNAL", "CS_RF_QUALITY", "CS_RF_STATUS",
     }
     parsed = events()

@@ -8,6 +8,11 @@ static nrf_cs_measurement_t golden_measurement(unsigned execution,unsigned attem
 
 static int32_t coords[5][3];
 static bool all_timeout;
+#ifdef WORKFLOW_CYCLE_FIXTURE
+#include "workflow_cycle_fixture.h"
+static workflow_cycle_pair_t *captured;
+static bool geometry_ok;
+#endif
 
 static int32_t oracle_distance(unsigned a,unsigned b)
 {
@@ -76,6 +81,15 @@ static uint32_t scenario(size_t count,uint32_t rate,bool fail,const nrf_cs_polic
     }
     assert(nrf_geometry_solver_solve(inputs,count,pairs,nrf_cs_scheduler_pair_count(&scheduler),&solution)==NRF_GEOMETRY_OK);
     assert(solution.node_count==count);
+#ifdef WORKFLOW_CYCLE_FIXTURE
+    assert(count == 4 && nrf_cs_scheduler_pair_count(&scheduler) == 6);
+    geometry_ok = solution.inconsistent_pair_count == 0 && solution.max_residual_mm <= 5;
+    for (size_t i = 0; i < count; ++i) geometry_ok &= solution.nodes[i].solved;
+    for (size_t i = 0; i < 6; ++i) {
+        captured[i] = (workflow_cycle_pair_t){pairs[i].node_a, pairs[i].node_b,
+            pairs[i].state == NRF_CS_PAIR_VALID, pairs[i].distance_mm};
+    }
+#endif
     for(size_t i=0;i<count;++i)assert(solution.nodes[i].solved==(!fail || solution.nodes[i].node_id==0));
     if(!fail){
         assert(solution.inconsistent_pair_count==0 && solution.max_residual_mm<=5);
@@ -97,6 +111,19 @@ static uint32_t scenario(size_t count,uint32_t rate,bool fail,const nrf_cs_polic
     return digest;
 }
 
+#ifdef WORKFLOW_CYCLE_FIXTURE
+bool workflow_cycle_fixture(uint32_t timeout_ms, uint8_t attempts, uint16_t min_confidence,
+    uint8_t samples, bool full, bool relay, bool both, bool timeout, workflow_cycle_pair_t pairs[6])
+{
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=timeout_ms, .max_attempts=attempts,
+        .min_confidence=min_confidence, .samples_per_pair=samples, .full_rotation=full,
+        .relay_order=relay, .require_both_directions=both};
+    captured = pairs;
+    (void)scenario(4, 50000, timeout, &policy, 100, !timeout);
+    captured = NULL;
+    return geometry_ok;
+}
+#else
 int main(void)
 {
     const uint32_t rates[]={25000,50000,100000};
@@ -113,3 +140,4 @@ int main(void)
     }
     return 0;
 }
+#endif

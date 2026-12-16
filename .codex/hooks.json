@@ -1,0 +1,172 @@
+{
+  "hooks": {
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 3,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PreModelRequest": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 3,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": ": atel-adapter=1; pending=\nif [ -n \"${ATEL_CAPTURE_STATUS_DIR:-}\" ]; then\n  pending=$(mktemp \"${ATEL_CAPTURE_STATUS_DIR}/codex.XXXXXXXXXX\") || exit 1\nfi\n'/home/maxim/.local/bin/atel' --project '/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator' hook codex\nstatus=$?\nif [ \"$status\" -eq 0 ] && [ -n \"$pending\" ]; then\n  rm -f -- \"$pending\" || exit 1\nfi\nexit \"$status\"",
+            "timeout": 10,
+            "type": "command",
+            "commandWindows": "wsl.exe -e /home/maxim/.local/bin/atel --project \"/mnt/e/Beetroot Academy/Embedded/esp32_geophone_source_locator\" hook codex"
+          }
+        ]
+      }
+    ]
+  }
+}
