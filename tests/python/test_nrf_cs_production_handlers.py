@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -97,6 +97,10 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             end += 1
         body = source[start:end]
         original_digest = hashlib.sha256(body.encode()).hexdigest()
+        if mutation == "lost-connect-status" and name == "connected_cb":
+            condition = "RUNTIME_EVENT_CONNECT_FAILED, &step, phase, (int)err"
+            assert condition in body
+            body = body.replace(condition, "RUNTIME_EVENT_DISCONNECTED, &step, 0U, (int)err")
         if mutation == "lost-hci-reason" and name == "disconnected_cb":
             condition = "RUNTIME_EVENT_DISCONNECTED, &step, phase, (int)reason, NULL"
             assert condition in body
@@ -199,7 +203,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
         if mutation == "lost-incoming-new-owner" and name == "connected_cb":
             condition = "atomic_get(&s_incoming_disconnect_pending) != 0"
             assert condition in body
-            body = body.replace(condition, condition + " && false")
+            body = body.replace(condition, "(" + condition + " && false)")
         if mutation == "lost-disconnect-no-deadline" and name == "timeout_work_handler":
             assert "s_outgoing_conn == NULL" in body
             body = body.replace("s_outgoing_conn == NULL", "s_outgoing_conn == NULL && false")
@@ -317,6 +321,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "payload-config-unchecked": "s_callbacks==1U && s_outcome==(fault==0U?NRF_CS_OUTCOME_SUCCESS:NRF_CS_OUTCOME_OUTLIER)",
                     "local-config-unchecked": "s_count==0U && s_local_steps.len==0U && s_rf_flags==0",
                     "enable-config-unchecked": "s_rf_flags==0 && s_rf_tx_power==NRF_CS_RF_UNAVAILABLE",
+                    "lost-connect-status": 's_trace_events[1].label,"CONNECT_FAILED"',
                     "lost-hci-reason": "last->status==received",
                     "missing-rf-summary": "s_rf_signal_events", "missing-method": "s_provider_flags",
                     "missing-queue-timing": "s_trace_result_timing.measured_ms==100",
@@ -361,6 +366,9 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "local-counter-unchecked": "s_count==0 && s_local_steps.len==0",
                     "peer-counter-unchecked": "s_count==0 && s_local_steps.len==0",
                     "ready-counter-unchecked": "s_count==0 && s_local_steps.len==0"}[mutation]
-        assert result.returncode != 0 and "(run)" in result.stdout and expected in result.stdout, result.stdout
+        # MinGW and glibc put the failed C expression in different wrappers.
+        # Preserve the exact predicate (including a leading logical negation).
+        output_text = re.sub(r"Assertion [\x60'](.+?)' failed\.", r"Assertion failed: \1", result.stdout)
+        assert result.returncode != 0 and "(run)" in output_text and expected in output_text, result.stdout
     else:
         assert result.returncode == 0, f"Production handler probe failed; artifacts: {output}\n{result.stdout}"

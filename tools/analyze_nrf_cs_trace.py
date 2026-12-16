@@ -46,7 +46,7 @@ TIMING = re.compile(r" measured=(\d+)ms cleanup=(\d+)ms")
 ERROR_REASON = re.compile(r" err=(\w+)")
 MARGIN = 1.5
 METHODS = ("ifft", "phase", "rtt", "best")
-NOT_A_STAGE = ("EXECUTE_WORK_STARTED", "TRANSPORT_ERROR", "DISCONNECT_REQUEST", "DISCONNECTED")
+NOT_A_STAGE = ("EXECUTE_WORK_STARTED", "TRANSPORT_ERROR", "CONNECT_FAILED", "DISCONNECT_REQUEST", "DISCONNECTED")
 
 
 @dataclass
@@ -68,6 +68,7 @@ class Attempt:
     cleanup_ms: int | None = None                                  # the disconnect after it
     over_budget: bool = False
     timeout_in_cleanup: bool = False
+    connect_failures: list[tuple[int, str]] = field(default_factory=list)
     disconnects: list[tuple[str, int, str]] = field(default_factory=list)
     error_reasons: list[str] = field(default_factory=list)         # names of TRANSPORT_ERROR statuses
 
@@ -124,6 +125,9 @@ def parse(text: str) -> tuple[dict[int, Attempt], list[int]]:
                     attempt.edges = (int(tones.group(4)), int(tones.group(5)))
         elif rest.startswith("ev=") and at is not None:
             attempt.events.append((rest.split()[0][3:], at))
+            failed = re.match(r"ev=CONNECT_FAILED status=(\d+) phase=(\w+)", rest)
+            if failed:
+                attempt.connect_failures.append((int(failed[1]), failed[2]))
             disconnect = re.match(r"ev=(DISCONNECT_REQUEST|DISCONNECTED) status=(\d+) phase=(\w+)", rest)
             if disconnect:
                 attempt.disconnects.append((disconnect[1], int(disconnect[2]), disconnect[3]))
@@ -324,6 +328,9 @@ def report(path: str, attempts: dict[int, Attempt], links: list[int],
         worst = max((a.cleanup_ms or 0) for a in late)
         lines.append(f"   attempts past their budget: {len(late)} (budget timer fired during cleanup in "
                      f"{sum(1 for a in late if a.timeout_in_cleanup)}), longest cleanup {worst} ms")
+    failures = Counter(item for a in attempts.values() for item in a.connect_failures)
+    for (code, phase), count in sorted(failures.items()):
+        lines.append(f"   CONNECT_FAILED phase={phase} HCI=0x{code:02X} count={count}")
     disconnects = Counter(item for a in attempts.values() for item in a.disconnects)
     for (event, code, phase), count in sorted(disconnects.items()):
         lines.append(f"   {event} phase={phase} HCI=0x{code:02X} count={count}")

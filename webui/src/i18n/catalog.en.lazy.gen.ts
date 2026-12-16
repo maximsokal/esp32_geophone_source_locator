@@ -279,6 +279,7 @@ export const enLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "nrf_log.counters.wire_gaps": "Wire gaps",
   "nrf_log.event.boot": "Device booted",
   "nrf_log.event.boot_failed": "Bluetooth and Channel Sounding runtime failed to start",
+  "nrf_log.event.cs_connect_failed": "CS connection failed",
   "nrf_log.event.cs_disconnect_request": "CS disconnect requested",
   "nrf_log.event.cs_disconnected": "CS initiator disconnected",
   "nrf_log.event.cs_event_queue_overflow": "Channel Sounding event queue overflow",

@@ -142,13 +142,23 @@ function Read-HilSamples([string]$Path) {
                 if ($row.pair_count -ne 1 -or $row.pair_index -ne 0 -or
                     !(($row.node_a -eq $main -and $row.node_b -eq $remote) -or
                       ($row.node_a -eq $remote -and $row.node_b -eq $main))) { throw 'Unexpected pair' }
-                if ($row.attempts -lt 0 -or $row.attempts -gt 65535 -or
-                    $row.valid_samples -lt 0 -or $row.valid_samples -gt 255 -or
-                    $row.provider_quality_flags -lt 0 -or $row.provider_quality_flags -gt 65535 -or
+                # v1 runs both directions even without full_rotation (nrf_cs_scheduler.c).
+                # Each direction stops at the first success or its third failure.
+                # UNKNOWN/PENDING are not completed pairs (nrf_cs_scheduler.h).
+                if ($row.state -notin 2,3,4,5,6 -or $row.last_failure -notin 0,1,2,3,4) {
+                    throw "Invalid terminal state or failure in cycle $($row.cycle_id)"
+                }
+                if ($row.valid_samples -lt 0 -or $row.valid_samples -gt $row.attempts -or $row.valid_samples -gt 2 -or
+                    $row.attempts -lt 1 -or $row.attempts -gt 6) {
+                    throw "Impossible counters in cycle $($row.cycle_id)"
+                }
+                if ($row.state -eq 2 -and ($row.distance_mm -lt 0 -or $row.valid_samples -lt 1)) {
+                    throw "Invalid distance result in cycle $($row.cycle_id)"
+                }
+                if ($row.provider_quality_flags -lt 0 -or $row.provider_quality_flags -gt 65535 -or
                     $row.distance_mm -lt -2147483648 -or $row.distance_mm -gt 2147483647 -or
                     $row.error_code -ne 0 -or $row.confidence -lt 0 -or $row.confidence -gt 1000 -or
-                    $row.scheduler_quality_flags -lt 0 -or $row.scheduler_quality_flags -gt 65535 -or
-                    ($row.state -eq 2 -and ($row.valid_samples -lt 1 -or $row.attempts -lt 1))) { throw 'Invalid measurement' }
+                    $row.scheduler_quality_flags -lt 0 -or $row.scheduler_quality_flags -gt 65535) { throw 'Invalid measurement' }
                 $samples.Add($row)
             } catch {
                 $parseErrors.Add($_.Exception.Message)
@@ -244,23 +254,20 @@ function Evaluate-HilSamples(
 
     $evidenceComplete =
         $TopologyReady -and $ParseErrorCount -eq 0 -and
-        $all.Count -ge $Repeats -and
-        $accepted.Count -gt 0
+        $all.Count -ge $Repeats
     $metricsPass =
-        $evidenceComplete -and
+        $evidenceComplete -and $accepted.Count -gt 0 -and
         $successRate -ge $MinSuccessRate -and
         $null -ne $p95 -and $p95 -le $MaxErrorMm -and
         $null -ne $maxError -and $maxError -le $MaxErrorMm -and
         $null -ne $bias -and [Math]::Abs($bias) -le $MaxErrorMm -and
         $stddev -le $stddevLimit
 
-    $status = if (-not $evidenceComplete) {
+    if (-not $FixtureConfirmed) { $reasons.Add("fixture confirmation was not supplied") }
+    $status = if (-not $evidenceComplete -or -not $FixtureConfirmed) {
         "BLOCKED"
     } elseif (-not $metricsPass) {
         "FAIL"
-    } elseif (-not $FixtureConfirmed) {
-        $reasons.Add("fixture confirmation was not supplied")
-        "BLOCKED"
     } else {
         "PASS"
     }
@@ -279,7 +286,7 @@ function Evaluate-HilSamples(
         bias_mm = if ($null -ne $bias) { [Math]::Round($bias, 3) } else { $null }
         p95_abs_error_mm = if ($null -ne $p95) { [Math]::Round($p95, 3) } else { $null }
         max_abs_error_mm = if ($null -ne $maxError) { [Math]::Round($maxError, 3) } else { $null }
-        repeatability_stddev_mm = [Math]::Round($stddev, 3)
+        repeatability_stddev_mm = if ($accepted.Count -gt 0) { [Math]::Round($stddev, 3) } else { $null }
         topology_ready = $TopologyReady
         fixture_confirmed = [bool]$FixtureConfirmed
         parse_error_count = $ParseErrorCount

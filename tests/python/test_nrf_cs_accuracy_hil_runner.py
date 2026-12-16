@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pytest
 import shutil
 import subprocess
 from pathlib import Path
@@ -38,8 +39,8 @@ def make_log(distances: tuple[int, ...]) -> str:
             "confidence": 900,
             "provider_quality_flags": 0,
             "scheduler_quality_flags": 0,
-            "attempts": 1,
-            "valid_samples": 3,
+            "attempts": 2,
+            "valid_samples": 2,
             "error_code": 0,
         }
         lines.append(f"NRF_CS_ACCURACY_HIL_SAMPLE {json.dumps(sample, separators=(',', ':'))}")
@@ -47,7 +48,7 @@ def make_log(distances: tuple[int, ...]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run_replay(path: Path, output_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+def run_replay(path: Path, output_dir: Path, *extra: str, success_rate: str = "1.0") -> subprocess.CompletedProcess[str]:
     args = [
         powershell_command(),
         "-NoLogo",
@@ -70,7 +71,7 @@ def run_replay(path: Path, output_dir: Path, *extra: str) -> subprocess.Complete
             "-Repeats",
             str(len(path.read_text(encoding="utf-8").splitlines()) - 3),
             "-MinSuccessRate",
-            "1.0",
+            success_rate,
             "-FixtureConfirmed",
             *extra,
         ]
@@ -162,3 +163,44 @@ def test_replay_rejects_corrupt_evidence(tmp_path: Path):
         path.write_text(bad, encoding="utf-8")
         result = run_replay(path, tmp_path / str(index))
         assert result.returncode == 2, (index, result.stdout)
+
+
+@pytest.mark.parametrize("field,value,whole_run", [
+    ("valid_samples", 3, True), ("valid_samples", 2, False), ("state", 999, False), ("state", 1, False), ("last_failure", 999, False),
+])
+def test_impossible_samples_block_evidence(tmp_path: Path, field, value, whole_run):
+    lines = make_log((1000,) * 20).splitlines()
+    for i in range(2, 22 if whole_run else 3):
+        prefix, body = lines[i].split(" ", 1)
+        row = json.loads(body)
+        if field == "valid_samples":
+            row["attempts"] = 1
+        row[field] = value
+        lines[i] = prefix + " " + json.dumps(row)
+    path = tmp_path / "bad.log"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    result = run_replay(path, tmp_path, success_rate="0.9")
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["parse_error_count"] > 0
+
+
+def test_complete_failed_run_is_failure_not_missing_evidence(tmp_path: Path):
+    path = tmp_path / "failed.log"
+    text = make_log((-1,) * 20).replace('"state":2', '"state":4').replace('"valid_samples":2', '"valid_samples":0')
+    text = text.replace('"attempts":2', '"attempts":6')
+    path.write_text(text.replace('"last_failure":0', '"last_failure":2').replace('"confidence":900', '"confidence":0'), encoding="utf-8")
+    result = run_replay(path, tmp_path)
+    assert result.returncode == 1, result.stdout
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["status"] == "FAIL" and summary["parse_error_count"] == 0
+    assert summary["sample_count"] == 20 and summary["accepted_sample_count"] == 0
+    assert summary["mean_distance_mm"] is None and summary["p95_abs_error_mm"] is None
+
+
+def test_both_directions_can_succeed_on_their_last_attempt(tmp_path: Path):
+    path = tmp_path / "retries.log"
+    text = make_log((1000,) * 20).replace('"attempts":2', '"attempts":6')
+    path.write_text(text.replace('"scheduler_quality_flags":0', '"scheduler_quality_flags":1'), encoding="utf-8")
+    result = run_replay(path, tmp_path)
+    assert result.returncode == 0, (result.stdout, result.stderr)

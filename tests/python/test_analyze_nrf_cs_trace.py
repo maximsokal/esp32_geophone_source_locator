@@ -291,3 +291,12 @@ cs: t=120 a=7 ev=DISCONNECTED status=22 phase=CLEANUP +20ms
 """)
     assert attempts[7].disconnects == [('DISCONNECT_REQUEST', 19, 'CLEANUP'), ('DISCONNECTED', 22, 'CLEANUP')]
     assert attempts[7].error_reasons == []
+
+
+def test_failed_create_is_not_a_disconnect():
+    attempts, _ = tool.parse("""cs: t=100 a=7 execute init=0 refl=1 try=1 pair=0 budget=500ms
+cs: t=115 a=7 ev=CONNECT_FAILED status=62 phase=CONNECTING +15ms
+""")
+    assert attempts[7].connect_failures == [(0x3E, 'CONNECTING')]
+    assert attempts[7].disconnects == []
+    assert 'CONNECT_FAILED' not in tool.stage_times(attempts)

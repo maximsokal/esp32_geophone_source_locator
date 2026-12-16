@@ -279,6 +279,7 @@ export const ukLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "nrf_log.counters.wire_gaps": "Розриви в передачі",
   "nrf_log.event.boot": "Пристрій запущено",
   "nrf_log.event.boot_failed": "Не вдалося запустити Bluetooth та Channel Sounding",
+  "nrf_log.event.cs_connect_failed": "Не вдалося встановити з’єднання CS",
   "nrf_log.event.cs_disconnect_request": "Запит роз’єднання CS",
   "nrf_log.event.cs_disconnected": "Ініціатор CS від’єднався",
   "nrf_log.event.cs_event_queue_overflow": "Переповнено чергу подій Channel Sounding",

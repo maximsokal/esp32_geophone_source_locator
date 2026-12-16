@@ -610,6 +610,7 @@ export const i18nKeys = [
   "nrf_log.counters.wire_gaps",
   "nrf_log.event.boot",
   "nrf_log.event.boot_failed",
+  "nrf_log.event.cs_connect_failed",
   "nrf_log.event.cs_disconnect_request",
   "nrf_log.event.cs_disconnected",
   "nrf_log.event.cs_event_queue_overflow",

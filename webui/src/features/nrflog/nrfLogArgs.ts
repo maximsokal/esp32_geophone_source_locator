@@ -172,6 +172,7 @@ export const NRF_LOG_ARG_FORMATS = {
   CS_TIMEOUT: [hex(key('attempt_id')), number(key('timeout_ms'))],
   SENSOR_SESSION_BUSY: [number(key('arg0')), number(key('arg1'))],
   CS_DISCONNECT_REQUEST: [hex(key('attempt_id')), hex(key('hci_reason'))],
+  CS_CONNECT_FAILED: [hex(key('attempt_id')), hex(key('hci_reason'))],
   CS_DISCONNECTED: [hex(key('attempt_id')), hex(key('hci_reason'))],
   CS_INCOMING_DISCONNECTED: [number(key('arg0')), hex(key('hci_reason'))],
   CS_PAIR_CONTEXT: [number(key('arg0')), hex(key('arg1'))],
@@ -347,7 +348,7 @@ export function formatEventArgs(eventNameOrId: string | number, arg0: number, ar
       { labelKey: key('arg1'), valueKey: key('unknown_value'), raw: asUint32(arg1) },
     ];
   }
-  if (eventName === 'CS_DISCONNECTED' || eventName === 'CS_DISCONNECT_REQUEST') {
+  if (eventName === 'CS_CONNECT_FAILED' || eventName === 'CS_DISCONNECTED' || eventName === 'CS_DISCONNECT_REQUEST') {
     const fields = [formatArgument(specs[0], arg0), formatArgument(specs[1], arg1 & 255),
       formatArgument(number(key('cs_phase')), (arg1 >>> 8) & 255)];
     if (eventName === 'CS_DISCONNECT_REQUEST') {

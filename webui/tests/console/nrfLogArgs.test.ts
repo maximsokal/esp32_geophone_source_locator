@@ -47,6 +47,7 @@ describe('nRF log event arguments', () => {
     ['CS_TIMEOUT', 15, 36, 2500, 'Attempt ID: 0x00000024, Timeout (ms): 2500'],
     ['CS_PAIR_CONTEXT', 31, 77, 0x01020304, 'arg0: 77, arg1: 0x01020304'],
     ['CS_DISCONNECT_REQUEST', 38, 36, 0x10a13, 'Attempt ID: 0x00000024, HCI reason: 0x00000013, CS phase: 10, Estimate ready: 1'],
+    ['CS_CONNECT_FAILED', 41, 36, 0x13e, 'Attempt ID: 0x00000024, HCI reason: 0x0000003E, CS phase: 1'],
     ['CS_DISCONNECTED', 39, 36, 0xa16, 'Attempt ID: 0x00000024, HCI reason: 0x00000016, CS phase: 10'],
     ['CS_PAIR_PHASE', 32, 36, 3, 'Attempt ID: 0x00000024, arg1: 3'],
     ['CS_PAIR_COMPLETE', 33, 36, 0x38400, 'Attempt ID: 0x00000024, arg1: 0x00038400'],

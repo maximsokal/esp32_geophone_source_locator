@@ -1470,6 +1470,7 @@
     "nrf_log.event.cs_rf_quality": {"en":"CS radio quality and antenna paths","uk":"Якість радіоканалу та антенні шляхи CS"},
     "nrf_log.event.sensor_session_busy": {"en":"Sensor session busy","uk":"Сеанс датчика зайнято"},
     "nrf_log.event.cs_disconnect_request": {"en":"CS disconnect requested","uk":"Запит роз’єднання CS"},
+    "nrf_log.event.cs_connect_failed": {"en":"CS connection failed","uk":"Не вдалося встановити з’єднання CS"},
     "nrf_log.event.cs_disconnected": {"en":"CS initiator disconnected","uk":"Ініціатор CS від’єднався"},
     "nrf_log.event.cs_incoming_disconnected": {"en":"CS reflector disconnected","uk":"Відбивач CS від’єднався"},
     "nrf_log.arg.hci_reason": {"en":"HCI reason","uk":"Причина HCI"},

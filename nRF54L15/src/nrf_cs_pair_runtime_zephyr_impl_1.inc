@@ -21,6 +21,7 @@ typedef enum {
     RUNTIME_EVENT_CONFIG_READY,
     RUNTIME_EVENT_CS_SECURITY_READY,
     RUNTIME_EVENT_TRANSPORT_ERROR,
+    RUNTIME_EVENT_CONNECT_FAILED,
     RUNTIME_EVENT_DISCONNECTED,
     RUNTIME_EVENT_LOCAL_COMPLETE,
     RUNTIME_EVENT_PEER_COMPLETE,
@@ -60,6 +61,7 @@ static const char *runtime_event_name(runtime_event_type_t type)
         case RUNTIME_EVENT_CONFIG_READY: return "CONFIG_READY";
         case RUNTIME_EVENT_CS_SECURITY_READY: return "CS_SECURITY_READY";
         case RUNTIME_EVENT_TRANSPORT_ERROR: return "TRANSPORT_ERROR";
+        case RUNTIME_EVENT_CONNECT_FAILED: return "CONNECT_FAILED";
         case RUNTIME_EVENT_DISCONNECTED: return "DISCONNECTED";
         case RUNTIME_EVENT_LOCAL_COMPLETE: return "LOCAL_COMPLETE";
         case RUNTIME_EVENT_PEER_COMPLETE: return "PEER_COMPLETE";
@@ -206,7 +208,7 @@ static void runtime_post_event(
     };
     const bool invalidates_result = type == RUNTIME_EVENT_TRANSPORT_ERROR ||
         type == RUNTIME_EVENT_DISCONNECTED || type == RUNTIME_EVENT_PROCEDURE_ABORTED;
-    const bool recover_terminal = type == RUNTIME_EVENT_TRANSPORT_ERROR ||
+    const bool recover_terminal = type == RUNTIME_EVENT_TRANSPORT_ERROR || type == RUNTIME_EVENT_CONNECT_FAILED ||
         (invalidates_result && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_PROCEDURE);
 
     if (step != NULL) {

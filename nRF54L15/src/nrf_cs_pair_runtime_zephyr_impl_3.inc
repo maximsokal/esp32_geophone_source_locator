@@ -55,10 +55,12 @@ static void event_work_handler(struct k_work *work)
             }
             continue;
         }
+        /* Both callbacks release the connection, including a cancelled create during cleanup. */
+        const bool link_ended = event.type == RUNTIME_EVENT_DISCONNECTED || event.type == RUNTIME_EVENT_CONNECT_FAILED;
         /* Which event arrived in which phase, and when: the stage times the time budget of one pair is built from. */
         if (event.type != RUNTIME_EVENT_INCOMING_DISCONNECTED) {
             nrf_cs_trace_zephyr_event(runtime_event_name(event.type), event.has_step ? event.step.attempt_id : 0U,
-                event.status, event.type == RUNTIME_EVENT_DISCONNECTED ? (uint8_t)event.value :
+                event.status, link_ended ? (uint8_t)event.value :
                     (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
         }
         /* A local cleanup also has a nonzero HCI reason. It is not an execution error. */
@@ -73,7 +75,7 @@ static void event_work_handler(struct k_work *work)
             /* A busy HCI worker may receive data before its due timeout work runs. */
             timeout_work_handler(NULL);
         }
-        if (event.has_step && event.type != RUNTIME_EVENT_DISCONNECTED &&
+        if (event.has_step && !link_ended &&
             nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) {
             if (event.conn != NULL) bt_conn_unref(event.conn);
             continue;
@@ -127,6 +129,7 @@ static void event_work_handler(struct k_work *work)
             (void)nrf_cs_pair_runtime_bridge_dispatch(
                 &s_adapter, NRF_CS_PAIR_BRIDGE_TRANSPORT_ERROR, &event.step, false, NULL);
             break;
+        case RUNTIME_EVENT_CONNECT_FAILED:
         case RUNTIME_EVENT_DISCONNECTED:
             (void)nrf_cs_pair_runtime_bridge_dispatch(
                 &s_adapter, NRF_CS_PAIR_BRIDGE_DISCONNECTED, &event.step, false, NULL);
@@ -178,7 +181,7 @@ static void event_work_handler(struct k_work *work)
         if (event.conn != NULL) {
             bt_conn_unref(event.conn);
         }
-        if (event.type != RUNTIME_EVENT_DISCONNECTED &&
+        if (!link_ended &&
             event.type != RUNTIME_EVENT_INCOMING_DISCONNECTED) {
             nrf_watchdog_zephyr_checkin(NRF_WATCHDOG_PARTICIPANT_BT_CS_PROGRESS);
         }

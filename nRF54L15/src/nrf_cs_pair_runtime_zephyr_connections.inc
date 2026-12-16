@@ -7,11 +7,14 @@ static void connected_cb(struct bt_conn *conn, uint8_t err)
             return;
         }
         if (err != 0U) {
+            const uint8_t phase = (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter);
+            nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_CONNECT_FAILED,
+                step.attempt_id, err | ((uint32_t)phase << 8U));
             bt_conn_unref(s_outgoing_conn);
             s_outgoing_conn = NULL;
             s_outgoing_connected = false;
             /* Cancelled creates complete through connected(err), without disconnected(). */
-            runtime_post_event(RUNTIME_EVENT_DISCONNECTED, &step, 0U, (int)err, NULL);
+            runtime_post_event(RUNTIME_EVENT_CONNECT_FAILED, &step, phase, (int)err, NULL);
             return;
         }
 

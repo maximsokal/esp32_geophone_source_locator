@@ -186,6 +186,7 @@ static unsigned s_estimate_delay;
 static bool s_defer_timer, s_schedule_fail;
 static uint32_t s_last_error;
 static unsigned s_error_events;
+static uint32_t s_create_attempt, s_create_detail;
 static bool s_timer_armed;
 static nrf_cs_outcome_t s_outcome;
 static runtime_event_t s_events[24];
@@ -258,6 +259,7 @@ static int k_msgq_put(int *q,const runtime_event_t *e,int wait)
   s_events[s_count++]=*e;return 0; }
 static void nrf_log_runtime_zephyr_append_event(uint16_t id,uint32_t a,uint32_t b)
 { (void)a;if(id==NRF_LOG_EVENT_CS_EXECUTE_FAILED){s_last_error=b;++s_error_events;}
+  if(id==NRF_LOG_EVENT_CS_CONNECT_FAILED){s_create_attempt=a;s_create_detail=b;}
   if(id>=NRF_LOG_EVENT_CS_RF_SIGNAL && id<=NRF_LOG_EVENT_CS_RF_STATUS)s_rf_words[id-NRF_LOG_EVENT_CS_RF_SIGNAL]=b;
   if(id==NRF_LOG_EVENT_CS_RF_SIGNAL)++s_rf_signal_events;
   if(id==NRF_LOG_EVENT_CS_RF_QUALITY)++s_rf_quality_events;
@@ -1225,6 +1227,47 @@ static void test_incoming_link_silence_counts_from_the_last_accepted_link(void)
     s_now=(int64_t)UINT32_MAX+1000;                                                /* the 32-bit clock wraps */
     assert(nrf_cs_pair_runtime_zephyr_incoming_idle_ms(&idle) && idle==(uint32_t)((uint32_t)s_now-6400U));
 }
+static void test_creation_failure_has_own_reason_and_phase(void)
+{
+    for (unsigned full=0; full<2; ++full) {
+        start(0);
+        s_connection.refs=1;
+        s_capture_posts=true;
+        if (full) {
+            nrf_cs_step_t foreign=s_timeout_step;
+            ++foreign.attempt_id;
+            while(s_count<NRF_CS_EVENT_QUEUE_DEPTH) runtime_post_event(RUNTIME_EVENT_CONNECTED,&foreign,0,0,NULL);
+        }
+        s_create_attempt=s_create_detail=0U;
+        connected_cb(&s_connection,0x3eU);
+        assert(s_create_attempt==1 && s_create_detail==(0x3eU | (NRF_CS_PAIR_PHASE_CONNECTING<<8)));
+        s_capture_posts=false;
+        event_work_handler(NULL);
+        assert(s_trace_event_count==2);
+        assert(!strcmp(s_trace_events[1].label,"CONNECT_FAILED"));
+        assert(s_trace_events[1].status==0x3e && s_trace_events[1].phase==NRF_CS_PAIR_PHASE_CONNECTING);
+        assert(s_error_events==1 && s_last_error==0x3e);
+        assert(s_outgoing_conn==NULL && s_connection.refs==0);
+        cleanup_work_handler(NULL);
+        assert(s_callbacks==1 && s_outcome==NRF_CS_OUTCOME_TRANSPORT_ERROR);
+    }
+
+    /* A cancelled create may finish after the adapter has already begun cleanup. */
+    start(0);
+    s_connection.refs=1;
+    s_use_production_cleanup=true;
+    s_disconnect_result=0;
+    nrf_cs_pair_runtime_zephyr_cancel(&s_timeout_step);
+    event_work_handler(NULL);
+    assert(s_adapter.phase==NRF_CS_PAIR_PHASE_CLEANUP && s_callbacks==0);
+    s_capture_posts=true;
+    connected_cb(&s_connection,0x02U);
+    s_capture_posts=false;
+    event_work_handler(NULL);
+    assert(s_create_detail==(0x02U | (NRF_CS_PAIR_PHASE_CLEANUP<<8)));
+    assert(s_callbacks==1 && s_connection.refs==0 && s_outgoing_conn==NULL);
+    s_use_production_cleanup=false;
+}
 static void test_release_reason_reaches_reflector_only_for_final_execution(void)
 {
     for(unsigned scenario=0;scenario<3;++scenario){
@@ -1736,6 +1779,7 @@ int main(void)
     test_permanent_disconnect_failure_costs_one_try_per_rejected_execute();
     test_accepted_disconnect_is_not_retried_by_a_rejected_execute();
     test_incoming_link_silence_counts_from_the_last_accepted_link();
+    test_creation_failure_has_own_reason_and_phase();
     test_release_reason_reaches_reflector_only_for_final_execution();
     test_failed_cancel_submit_retains_request_or_deadline_fallback();
     test_procedure_disabled_is_not_an_enabled_reflector();
