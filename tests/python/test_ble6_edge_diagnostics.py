@@ -28,6 +28,30 @@ def test_conflict_has_no_unique_culprit():
     assert diag.analyze(scaled)["status"] == "compatible"
 
 
+def test_impossible_triangle_overrides_unresolved_height():
+    line = {k: 1000*(int(k[1])-int(k[0])) for k in diag.EDGES}
+    line["03"] = 9000
+    result = diag.analyze(line)
+    assert result["status"] == "conflict"
+    assert result["triangle_conflicts"] == ["013", "023", "034"]
+    assert not any(row["conflict"] for row in result["edges"].values())
+
+
+def test_nearly_flat_valid_mesh_remains_ambiguous():
+    result = diag.analyze(diag.examples()[2])
+    assert result["status"] == "ambiguous"
+    assert result["triangle_conflicts"] == []
+
+
+def test_triangle_equality_includes_uncertainty_on_all_three_sides():
+    line = {k: 1000*(int(k[1])-int(k[0])) for k in diag.EDGES}
+    line["04"] = 4003
+    # At radius 1 the two short sides can grow by 1 each and the long
+    # side can shrink by 1. Equality permits a collinear arrangement.
+    assert diag.analyze(line, 1)["status"] == "ambiguous"
+    assert diag.analyze(line, math.nextafter(1, 0))["status"] == "conflict"
+
+
 def test_excluded_value_cannot_select_a_branch():
     for sample in diag.examples()[:2]:
         baseline = diag.analyze(sample)
@@ -95,6 +119,7 @@ def test_cli_rejects_duplicate_keys_and_exports_both_branches(tmp_path, monkeypa
     rows = list(csv.DictReader((tmp_path/"edges.csv").read_text().splitlines()))
     assert len(rows) == 10
     assert rows[-1]["edge"] == "34" and rows[-1]["mesh"] == "conflict"
-    assert rows[-1]["status"] == "ambiguous" and rows[-1]["conflict_run"] == "1"
+    assert "status" not in rows[-1]
+    assert rows[-1]["branch_status"] == "ambiguous" and rows[-1]["conflict_run"] == "1"
     assert float(rows[-1]["same_error_mm"]) > 600
     assert float(rows[-1]["opposite_error_mm"]) < -3700

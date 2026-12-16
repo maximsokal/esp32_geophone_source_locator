@@ -39,9 +39,11 @@ The supplied radius bounds the absolute error of each input including quantizati
 
 For each missing edge, the three remaining nodes define a triangle. Trilateration locates each endpoint up to reflection in that plane. The two distances use equal and opposite height signs respectively. See [Liberti et al., Euclidean Distance Geometry and Applications, §3](https://www.math.ucdavis.edu/~saito/data/distmat/liberti-etal_euclidean-dist-geom.pdf#page=27).
 The longest base and both predicted distances are independent of the withheld value.
-The CSV reports both nominal lengths, measured minus predicted in mm and the conflict run. JSON also contains interval bounds and per-branch overlap with the measured interval.
+The CSV reports both nominal lengths, measured minus predicted in mm and the conflict run. CSV `branch_status` (formerly `status`) describes the nine-edge prediction. JSON retains each edge's `status` and includes interval bounds and per-branch overlap. The CSV `mesh` column corresponds to the cycle's JSON `status`.
+
+Before prediction, check all ten triangles. For sorted lengths x ≤ y ≤ z and common radius r, a triangle is impossible when z − r > (x + r) + (y + r). Equality permits collinear nodes. JSON `triangle_conflicts` lists impossible node triples, e.g. `013` for MAIN, G1 and G3. These conflicts affect the mesh only. The per-edge `conflict` and `conflict_run` still describe the two-branch test alone.
 
 - A nine-edge prediction is ambiguous. No unmeasured side of the plane is assumed. Empty bounds mean the calculation was infeasible or ill-conditioned. Nominal values alone carry no vote.
 - Interval arithmetic conservatively propagates the supplied bound. Reject a nonpositive squared height lower bound or a height interval whose width reaches its lower endpoint, including for the anchor triangle. This conditioning guard can lose sensitivity.
-- A mesh is `conflict` if any stable prediction excludes the observation on both branches. This contradicts the joint 3D distance model under the supplied bound. The edge is not identified as faulty.
+- A mesh is `conflict` if any triangle is impossible or any stable prediction excludes the observation on both branches. This contradicts the joint 3D distance model under the supplied bound. The edge is not identified as faulty.
 - Otherwise the mesh is `ambiguous` if any holdout lacks reliable bounds or admits both branches. `compatible` means exactly one overlapping interval per edge. Overlap does not prove a simultaneous realization or absolute scale. A uniform rescaling of all lengths preserves embeddability.

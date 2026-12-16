@@ -99,6 +99,16 @@ def analyze(distances, radius=0.5):
         raise ValueError('Distances must be positive integer millimetres')
     if type(radius) not in (float, int) or not math.isfinite(radius) or radius < 0.5:
         raise ValueError('Include at least the 0.5 mm quantization bound')
+    # A triangle is impossible only if the shortest possible long side
+    # exceeds the sum of the two largest possible short sides. Compare
+    # the exact supplied radius without rounding at equality.
+    numerator, denominator = radius.as_integer_ratio()
+    triangle_conflicts = []
+    for a, b, c in combinations("01234", 3):
+        x, y, z = sorted((distances[a+b], distances[a+c], distances[b+c]))
+        if (z-x-y)*denominator > 3*numerator:
+            triangle_conflicts.append(a+b+c)
+
     edges = {}
     for key in EDGES:
         values, bounds = predict(key, distances, radius)
@@ -111,13 +121,14 @@ def analyze(distances, radius=0.5):
         edges[key] = dict(measured_mm=m, predictions_mm=values, bounds_mm=bounds,
                           errors_mm=[m-x for x in values], conflict=conflict, matches=matches,
                           status='ambiguous', reason='two_branches' if bounds else 'unstable_or_infeasible')
-    if any(r['conflict'] for r in edges.values()):
+    if triangle_conflicts or any(r['conflict'] for r in edges.values()):
         status = 'conflict'
     elif any(sum(r['matches']) != 1 for r in edges.values()):
         status = 'ambiguous'
     else:
         status = 'compatible'
-    return dict(status=status, radius_mm=radius, edges=edges)
+    return dict(status=status, radius_mm=radius, edges=edges,
+                triangle_conflicts=triangle_conflicts)
 
 
 def history(cycles, radius=0.5):
@@ -167,7 +178,7 @@ def main():
     (args.out/'edges.json').write_text(json.dumps(results, indent=2, allow_nan=False))
     with (args.out/'edges.csv').open('w', newline='') as stream:
         writer = csv.writer(stream)
-        writer.writerow(['cycle','mesh','edge','status','reason','measured_mm',
+        writer.writerow(['cycle','mesh','edge','branch_status','reason','measured_mm',
                          'same_mm','opposite_mm','same_error_mm','opposite_error_mm',
                          'conflict','conflict_run'])
         for r in results:
