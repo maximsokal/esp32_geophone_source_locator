@@ -1141,7 +1141,7 @@ static void observe_wait(void *context, uint8_t node, uint8_t window, uint8_t in
     g_stalled = true;
 }
 
-static void test_relay_blocked_window17(bool duplicate)
+static void test_relay_blocked_window17(bool duplicate, bool targeted)
 {
     const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
         .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
@@ -1178,11 +1178,37 @@ static void test_relay_blocked_window17(bool duplicate)
     for (size_t i=0; i<scheduler.pair_count; ++i) valid += scheduler.pairs[i].state == NRF_CS_PAIR_VALID;
     assert(valid >= 6U && valid < 10U);
 
-    /* A new full measurement must work on the same five runtimes. Keep
+    /* A new measurement must work on the same five runtimes. Keep
      * their clocks, release state and result buffers across the boundary. */
     const uint32_t prior_cycle = scheduler.cycle_id;
     assert(nrf_cs_scheduler_start_cycle(&scheduler, ids, 5U) == NRF_CS_OK);
     assert(scheduler.cycle_id != prior_cycle);
+    if (targeted) {
+        /* Retry only G4's missing directions, with the original five members.
+         * A duplicate invalidates window 17 too. The retry renumbers from zero. */
+        size_t count = 0;
+        for (size_t i = duplicate ? 17U : 18U; i < scheduler.execution_count; ++i) {
+            if (scheduler.executions[i].initiator == ids[4])
+                scheduler.executions[count++] = scheduler.executions[i];
+        }
+        assert(count == (duplicate ? 2U : 1U));
+        scheduler.execution_count = count;
+        assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 101U, &out, &report) == NRF_CS_COORD_OK);
+        assert(report.go_mask == 0x1FU && report.release_mask == 0x1FU);
+        assert(report.stalled_mask == 0U && report.collected_mask == 0x10U);
+        for (unsigned i = 0; i < 4; ++i) assert(out.nodes[i].count == 0U);
+        for (size_t e = 0; e < count; ++e) {
+            unsigned successes = 0;
+            for (size_t j = 0; j < out.nodes[4].count; ++j) {
+                const nrf_cs_cycle_record_t *r = &out.nodes[4].records[j];
+                assert(r->execution < count);
+                if (r->execution == e && r->outcome == NRF_CS_OUTCOME_SUCCESS &&
+                    r->confidence >= policy.min_confidence) ++successes;
+            }
+            assert(successes == policy.samples_per_pair);
+        }
+        return;
+    }
     assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 101U, &out, &report) == NRF_CS_COORD_OK);
     assert(report.stalled_mask == 0U && report.collected_mask == 0x1FU);
     assert(nrf_cs_cycle_replay(&scheduler, out.nodes, out.node_count) == 0);
@@ -1194,8 +1220,10 @@ static void test_relay_blocked_window17(bool duplicate)
 
 int main(void)
 {
-    test_relay_blocked_window17(false);
-    test_relay_blocked_window17(true);
+    test_relay_blocked_window17(false, false);
+    test_relay_blocked_window17(true, false);
+    test_relay_blocked_window17(false, true);
+    test_relay_blocked_window17(true, true);
     test_budget_and_arguments();
     test_workflow_policy_with_phase_latency();
     test_field_policy_progress();

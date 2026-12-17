@@ -1220,6 +1220,43 @@ static void test_unchecked_pbr_is_recorded_and_retried(void)
     assert(decoded.records[0].distance_mm == 9369 && decoded.records[0].confidence == 400U);
 }
 
+static void test_foreign_completion_cannot_close_current_direction(void)
+{
+    const nrf_cs_node_id_t ids[] = {0U, 1U, 2U, 3U, 4U};
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
+        .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
+    nrf_cs_scheduler_t planner;
+    sim_node_t sim;
+    g_now = 100U;
+    init_sim(&sim, 0U);
+    assert(nrf_cs_scheduler_init(&planner, &policy) == NRF_CS_OK);
+    assert(nrf_cs_scheduler_start_cycle(&planner, ids, 5U) == NRF_CS_OK);
+    (void)send_plan(&sim, 1U, &planner, 1U);
+    const nrf_cs_cycle_go_t go = {.request_id=900U, .cycle_id=planner.cycle_id, .total_timeout_ms=600000U};
+    assert(nrf_cs_cycle_runtime_go(&sim.rt, &go) == 0);
+    g_now += NRF_CS_CYCLE_GO_SKEW_MS;
+    sim_tick(&sim);
+    assert(sim.active);
+    const nrf_cs_measurement_t good = {.outcome=NRF_CS_OUTCOME_SUCCESS, .distance_mm=1234, .confidence=900U};
+    for (unsigned field = 0; field < 7; ++field) {
+        nrf_cs_step_t other = sim.step;
+        switch (field) {
+        case 0: ++other.membership_generation; break;
+        case 1: other.reflector = other.reflector == 4U ? 3U : 4U; break;
+        case 2: other.initiator = other.reflector == 1U ? 2U : 1U; break;
+        case 3: ++other.pair_index; break;
+        case 4: ++other.attempt_number; break;
+        case 5: ++other.cycle_id; break;
+        case 6: ++other.attempt_id; break;
+        }
+        assert(nrf_cs_cycle_runtime_step_done(&sim.rt, &other, &good) == -1);
+        assert(sim.rt.attempt_active && !sim.rt.record_count && !sim.rt.successes);
+    }
+    assert(nrf_cs_cycle_runtime_step_done(&sim.rt, &sim.step, &good) == 0);
+    assert(nrf_cs_cycle_runtime_step_done(&sim.rt, &sim.step, &good) == -1);
+    assert(sim.rt.record_count == 1U && sim.rt.successes == 1U);
+}
+
 static void test_terminal_records_survive_until_global_collection_deadline(void)
 {
     const nrf_cs_node_id_t ids[] = {0U, 1U, 2U, 3U, 4U};
@@ -1279,6 +1316,7 @@ static void test_terminal_records_survive_until_global_collection_deadline(void)
 
 int main(void)
 {
+    test_foreign_completion_cannot_close_current_direction();
     test_terminal_records_survive_until_global_collection_deadline();
     test_unchecked_pbr_is_recorded_and_retried();
     test_relay_hands_the_turn_on_without_waiting_for_the_slot();

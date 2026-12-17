@@ -351,7 +351,12 @@ int nrf_cs_cycle_runtime_step_done(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step
 {
     if (rt == NULL || step == NULL || measurement == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING ||
         !rt->attempt_active || step->attempt_id != rt->active_step.attempt_id ||
-        step->cycle_id != rt->active_step.cycle_id) {
+        step->cycle_id != rt->active_step.cycle_id ||
+        step->membership_generation != rt->active_step.membership_generation ||
+        step->pair_index != rt->active_step.pair_index ||
+        step->attempt_number != rt->active_step.attempt_number ||
+        step->initiator != rt->active_step.initiator ||
+        step->reflector != rt->active_step.reflector) {
         return -1;
     }
     if (measurement->outcome > NRF_CS_OUTCOME_OUTLIER || measurement->confidence > NRF_CS_CONFIDENCE_MAX ||
