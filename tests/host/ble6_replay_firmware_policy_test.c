@@ -5,7 +5,7 @@
 static void policy(float ifft, float phase, float rtt, float best, float peak,
                    const uint16_t counts[75], bool tone_ok, bool quality_ok, int32_t out[5])
 {
-    ble6_replay_firmware_policy(ifft, phase, rtt, best, peak, counts, tone_ok, quality_ok, 512U, out);
+    ble6_legacy_policy(ifft, phase, rtt, best, peak, counts, tone_ok, quality_ok, 512U, out);
 }
 
 /* Exercise the installed Nordic picker and interpolation on the replay
@@ -41,6 +41,16 @@ int main(void)
     const nrf_cs_candidates_t alt = nrf_cs_distance_candidates(1.799f, 2.190f, NAN);
     assert(alt.flags == NRF_CS_CANDIDATE_PHASE && alt.mm[NRF_CS_DISTANCE_METHOD_PHASE] == 390);
     assert(alt.mm[NRF_CS_DISTANCE_METHOD_IFFT] == NRF_CS_DISTANCE_UNAVAILABLE);
+    /* Inject the same post-SDK estimates as handler probe scenario 15.
+     * Full coverage gives the maximum possible single-method confidence. */
+    cs_de_report_t report = {0};
+    report.tone_quality[0] = CS_DE_TONE_QUALITY_OK;
+    report.distance_estimates[0] = (cs_de_dist_estimates_t){1.799f, 2.190f, NAN, 1.799f};
+    float scratch[2 * CONFIG_BT_CS_DE_NFFT_SIZE];
+    replay_estimate(&report, true, counts, scratch, out);
+    assert(out[0] == 390 && out[1] == 400 && out[2] == NRF_CS_CONFIDENCE_REASON_PHASE_FALLBACK);
+    assert(out[3] == NRF_CS_DISTANCE_METHOD_PHASE && out[4] == 1);
+    /* Preserve the previous rejection as a historical control. */
     policy(1.799f, 2.190f, NAN, 1.799f, 60.0f, counts, true, true, out);
     assert(out[4] == 0 && out[0] == NRF_CS_DISTANCE_UNAVAILABLE);
     controls = stdout; /* Collect the two diagnostic scores without a second IQ pass. */

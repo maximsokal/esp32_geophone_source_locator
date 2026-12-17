@@ -291,11 +291,14 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             assert check in body
             body = body.replace(check, "")
         if name == "estimate_measurement":
+            policy = ROOT / "nRF54L15/include/nrf_cs_range_estimator.h"
+            body = policy.read_text(encoding="utf-8") + "\n" + body
+            original_digest = hashlib.sha256(body.encode()).hexdigest()
             mutations = {
-                "accept-raw-rtt": ("!phase_fallback && (measurement.provider_quality_flags", "(measurement.provider_quality_flags"),
-                "global-contrast": ("nrf_cs_ifft_selected_contrast(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE,\n            s_de_report.distance_estimates[0].ifft, &interpolation_skipped)",
-                                    "nrf_cs_ifft_peak_to_floor(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE)"),
-                "drop-phase": ("if (phase_fallback) {", "if (phase_fallback) return measurement; if (phase_fallback) {"),
+                "accept-raw-rtt": ("!phase_fallback && rtt_valid", "rtt_valid"),
+                "global-contrast": ("nrf_cs_ifft_selected_contrast(scratch, CONFIG_BT_CS_DE_NFFT_SIZE,\n            report->distance_estimates[0].ifft, &interpolation_skipped)",
+                                    "nrf_cs_ifft_peak_to_floor(scratch, CONFIG_BT_CS_DE_NFFT_SIZE)"),
+                "drop-phase": ("if (phase_fallback) {", "if (phase_fallback && !quality_ok) {"),
                 "overwrite-stock": ("fabsf(checked_ifft - phase) < fabsf(stock_ifft_m - phase)", "isfinite(checked_ifft)"),
             }
             if mutation in mutations:

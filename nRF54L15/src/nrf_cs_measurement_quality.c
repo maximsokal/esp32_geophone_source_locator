@@ -232,6 +232,7 @@ const char *nrf_cs_confidence_reason_name(nrf_cs_confidence_reason_t reason)
         case NRF_CS_CONFIDENCE_REASON_RTT_ONLY: return "rtt_only";
         case NRF_CS_CONFIDENCE_REASON_WIDE_GAP: return "wide_gap";
         case NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED: return "peak_compensated";
+        case NRF_CS_CONFIDENCE_REASON_PHASE_FALLBACK: return "phase_fallback";
         case NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE: return "methods_disagree";
         case NRF_CS_CONFIDENCE_REASON_UNKNOWN:
         default: return "unknown";

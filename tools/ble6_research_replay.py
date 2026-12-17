@@ -242,6 +242,7 @@ float cs_de_ifft(float iq_tones_comb[2 * CONFIG_BT_CS_DE_NFFT_SIZE]);
     env = os.environ.copy(); env["BLE6_REPLAY_INPUT"] = str(input_path); env["BLE6_REPLAY_OUTPUT"] = str(output_path)
     env["BLE6_REPLAY_EXTRA"] = str(workdir / "extra.bin")
     env["BLE6_REPLAY_PEAK"] = str(workdir / "peak.bin")
+    env["BLE6_REPLAY_LEGACY"] = str(workdir / "legacy.bin")
     env["BLE6_REPLAY_FIRMWARE"] = str(workdir / "firmware.bin")
     run = subprocess.run([sys.executable, "tools/run_host_tests.py", "--manifest", str(manifest_path),
                     "--build-dir", str(workdir / "native")], cwd=ROOT, env=env, check=False,
@@ -263,14 +264,14 @@ def confidence_extra(workdir=BUILD):
     return list(struct.iter_unpack("<4f", (workdir / "extra.bin").read_bytes()))
 
 
-def firmware_results(workdir=BUILD):
+def firmware_results(workdir=BUILD, *, historical=False):
     """Decode CSF1 records: calibrated mm, confidence, reason, method, valid."""
-    data = (workdir / "firmware.bin").read_bytes()
+    data = (workdir / ("legacy.bin" if historical else "firmware.bin")).read_bytes()
     if data[:4] != b"CSF1" or (len(data)-4) % 20:
         raise ValueError("invalid firmware sidecar header or length")
     results = list(struct.iter_unpack("<5i", data[4:]))
     for distance, confidence, reason, method, valid in results:
-        if (not 0 <= confidence <= 1000 or not 0 <= reason <= 11 or not 0 <= method <= 3 or valid not in (0, 1)
+        if (not 0 <= confidence <= 1000 or not 0 <= reason <= 12 or not 0 <= method <= 3 or valid not in (0, 1)
                 or (valid == 0 and (distance != -2147483648 or confidence != 0))
                 or (valid == 1 and (distance < 0 or method == 0))):
             raise ValueError("invalid firmware sidecar record")
@@ -418,20 +419,17 @@ def waves_cases():
         local, remote = initiator[counter], reflector[counter]
         if len(local) != len(remote) or any(a[0] != b[0] for a, b in zip(local, remote)):
             raise ValueError(f"Waves channel sequence mismatch in {counter}")
-        sums = [[0.0] * 4 for _ in range(75)]; counts = [0] * 75
+        sums = [0j] * 75
+        counts = [0] * 75
         for a, b in zip(local, remote):
             channel = a[0] - 2
             if 0 <= channel < 75 and a[3] == b[3] == 0:
                 counts[channel] += 1
-                for i, value in enumerate((a[1], a[2], b[1], b[2])):
-                    sums[channel][i] += value
+                sums[channel] += complex(a[1], a[2]) * complex(b[1], b[2])
         iq = []
-        for count, values in zip(counts, sums):
-            if count:
-                a, b, c, d = (v / count for v in values)
-                iq.extend((a*c - b*d, a*d + b*c))
-            else:
-                iq.extend((0.0, 0.0))
+        for count, total in zip(counts, sums):
+            value = total / count if count else 0j
+            iq.extend((value.real, value.imag))
         yield {"dataset": "Waves", "file": "ini.txt+ref.txt", "row": counter,
                "truth_m": None, "iq": iq, "counts": counts, "rtt": math.nan}
 
@@ -511,7 +509,8 @@ def main():
         cases, results, firmware, args.max_error_m)
     if not reference_errors or max(reference_errors) > 0.00001:
         raise ValueError(f"SDK replay does not match OCMTEC firmware baseline: max={max(reference_errors, default=None)}")
-    sources = [ROOT / "nRF54L15/include/nrf_cs_iq_gap_fill.h", ROOT / "nRF54L15/src/nrf_cs_measurement_quality.c",
+    sources = [ROOT / "nRF54L15/include/nrf_cs_range_estimator.h",
+               ROOT / "nRF54L15/include/nrf_cs_iq_gap_fill.h", ROOT / "nRF54L15/src/nrf_cs_measurement_quality.c",
                ROOT / "nRF54L15/include/nrf_cs_distance_method.h", ROOT / "nRF54L15/include/nrf_cs_measurement_quality.h",
                ROOT / "nRF54L15/include/nrf_cs_tone_stats.h", ROOT / "nRF54L15/include/nrf_cs_ifft_quality.h",
                ROOT / "tests/host/ble6_research_replay.c", Path(__file__),
@@ -522,7 +521,7 @@ def main():
     sources.extend(sorted((XU / "GT").glob("*.csv"))); sources.extend(sorted((XU / "RangingFilter").glob("*.csv")))
     sources.extend(sorted((DATA / "BLE Channel Sounding phase-based ranging analysis tool/waves-main/waves-main/tests").glob("*.txt")))
     report = {"diagnostic_threshold_m": args.max_error_m, "owl_stride": args.owl_stride, "replayed": len(cases),
-              "confidence_policy": "nrf_cs_measurement_confidence_with_methods and 1800 mm PBR calibration (firmware.bin)",
+              "confidence_policy": "nrf_cs_range_estimate (firmware.bin); historical f890063 replay (legacy.bin)",
               "raw_pct_procedures": sum(bool(case.get("raw_steps")) for case in cases),
               "raw_pct_steps": sum(len(case.get("raw_steps", b"")) // 11 for case in cases),
               "collector_provenance": json.loads((BUILD / "collector-provenance.json").read_text(encoding="utf-8")),

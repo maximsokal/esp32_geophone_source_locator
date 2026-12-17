@@ -91,6 +91,7 @@ typedef enum {
     NRF_CS_CONFIDENCE_REASON_WIDE_GAP,
     NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED,
     NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE,
+    NRF_CS_CONFIDENCE_REASON_PHASE_FALLBACK,
 } nrf_cs_confidence_reason_t;
 
 nrf_cs_confidence_reason_t nrf_cs_measurement_confidence_reason(

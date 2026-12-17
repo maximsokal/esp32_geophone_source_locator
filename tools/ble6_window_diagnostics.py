@@ -9,7 +9,7 @@ import ble6_series_benchmark as series
 replay = series.replay
 OUT = series.ROOT / '.test-build/ble-ab'
 REASONS = ('unknown', 'ok', 'no_estimate', 'bad_input', 'tones_low', 'sharp_peak',
-           'rtt_missing', 'rtt_disagrees', 'rtt_only', 'wide_gap', 'peak_compensated', 'methods_disagree')
+           'rtt_missing', 'rtt_disagrees', 'rtt_only', 'wide_gap', 'peak_compensated', 'methods_disagree', 'phase_fallback')
 
 
 def classify(row, record):

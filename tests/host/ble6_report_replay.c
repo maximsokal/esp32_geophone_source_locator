@@ -56,8 +56,7 @@ int main(void)
         if (fwrite(result, sizeof(result), 1, out) != 1U) return 4;
         if (firmware != NULL) {
             int32_t fields[5];
-            ble6_replay_firmware_policy(filled, result[1], result[2], selected, sharp, counts,
-                                        tone_ok != 0U, quality == CS_DE_QUALITY_OK, 512U, fields);
+            replay_estimate(&report, quality == CS_DE_QUALITY_OK, counts, scratch, fields);
             if (!write_firmware_record(firmware, fields)) return 4;
         }
         ++n;

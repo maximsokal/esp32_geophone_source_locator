@@ -3,6 +3,7 @@ import json
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
+ESTIMATOR = ROOT / "nRF54L15/include/nrf_cs_range_estimator.h"
 PAIR_H = ROOT / "nRF54L15" / "include" / "nrf_cs_pair_adapter.h"
 PAIR_C = ROOT / "nRF54L15" / "src" / "nrf_cs_pair_adapter.c"
 RUNTIME_H = ROOT / "nRF54L15" / "include" / "nrf_cs_pair_runtime_zephyr.h"
@@ -162,14 +163,15 @@ def test_distance_confidence_comes_from_measurement_evidence():
     """MAX-206: a success no longer reports a constant 1000; confidence is
     derived from tone coverage and PBR/RTT agreement by a pure, host-tested
     function (nrf_cs_measurement_quality.c)."""
-    runtime = runtime_source()
+    runtime = runtime_source() + text(ESTIMATOR)
     header = text(RUNTIME_H)
 
     assert "CS_DE_QUALITY_OK" in runtime
     assert "distance_estimates[0].best" in runtime
     assert "isfinite(best)" in runtime
     assert "measurement.confidence = 1000U" not in runtime
-    assert "measurement.confidence = nrf_cs_measurement_confidence_with_methods(" in runtime
+    assert "measurement.confidence = range.confidence;" in runtime
+    assert "result.confidence = nrf_cs_measurement_confidence_with_methods(" in runtime
     assert "peak_floor_ratio" in runtime      # the sharpness of the IFFT peak is an input of the confidence (bench 2026-11-03)
     assert "good_tones" in runtime
     assert "distance_estimates[0].rtt" in runtime
@@ -182,14 +184,16 @@ def test_distance_confidence_comes_from_measurement_evidence():
 def test_estimate_measurement_uses_coverage_aware_confidence_with_tone_stats_first():
     """A wide hole in the IFFT input must not get the sharp-peak lift: the runtime passes longest_gap to both functions.
     Both calls must use the selected spectrum before the median operation reorders it."""
-    source = text(RUNTIME_PARTS[1])
+    caller = text(RUNTIME_PARTS[1])
+    assert caller.index("= current_tone_stats();") < caller.index("= nrf_cs_range_estimate(") < caller.index("nrf_cs_trace_zephyr_estimates(")
+    source = text(ESTIMATOR)
 
     assert "nrf_cs_measurement_confidence_with_methods(" in source
     assert "nrf_cs_measurement_confidence_reason_with_methods(" in source
     assert "nrf_cs_measurement_confidence_with_coverage(" not in source
     assert "nrf_cs_measurement_confidence_reason_with_coverage(" not in source
     assert "nrf_cs_measurement_confidence_with_peak(" not in source
-    stats_pos = source.index("= current_tone_stats();")
+    stats_pos = source.index("good_tones = tone_stats.usable")
     assert stats_pos < source.index("nrf_cs_measurement_confidence_reason_with_methods(")
     assert stats_pos < source.index("nrf_cs_measurement_confidence_with_methods(")
     assert source.count("nrf_cs_ifft_selected_contrast(") == 1
@@ -200,11 +204,13 @@ def test_estimate_measurement_uses_coverage_aware_confidence_with_tone_stats_fir
 
 def test_estimate_measurement_checks_all_candidates_before_the_raw_trace():
     """The raw estimates are traced and decide the confidence; check candidates independently before publishing."""
-    source = text(RUNTIME_PARTS[1])
+    caller = text(RUNTIME_PARTS[1])
+    assert caller.index("= current_tone_stats();") < caller.index("= nrf_cs_range_estimate(") < caller.index("nrf_cs_trace_zephyr_estimates(")
+    source = text(ESTIMATOR)
 
     assert source.count("nrf_cs_distance_candidates(") == 3
     assert source.count("nrf_cs_distance_method_of(") == 1
-    assert source.rindex("nrf_cs_distance_candidates(") < source.index("nrf_cs_distance_method_of(") < source.index("nrf_cs_trace_zephyr_estimates(")
+    assert source.rindex("nrf_cs_distance_candidates(") < source.index("nrf_cs_distance_method_of(") < source.index(".method = distance_method")
 
 
 def test_common_build_and_host_manifest_include_pair_adapter():

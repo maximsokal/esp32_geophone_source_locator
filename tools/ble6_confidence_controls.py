@@ -33,9 +33,9 @@ def prepare():
         else:
             os.environ['BLE6_REPLAY_CONTROLS'] = old
     for file in ('input.bin', 'output.bin', 'firmware.bin'):
-        if replay.sha256(work/file) != replay.sha256(SOURCE/'iq-replay'/file):
+        if replay.sha256(work/('legacy.bin' if file == 'firmware.bin' else file)) != replay.sha256(SOURCE/'iq-replay'/file):
             raise ValueError('Changed replay '+file)
-    rows = series.firmware_rows(cases, raw, replay.firmware_results(work))
+    rows = series.firmware_rows(cases, raw, replay.firmware_results(work, historical=True))
     with (OUT/'scores.csv').open() as stream:
         values = csv.reader(stream)
         for c, row in zip(cases, rows, strict=True):
