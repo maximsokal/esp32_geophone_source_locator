@@ -1017,7 +1017,32 @@ static void enter_verified_scan_review(void)
     assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
 }
 
-static void test_scan_height_shift_rebuilds_manual_layout_in_review(void)
+static void test_removed_scan_does_not_keep_review_after_height_shift(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    workflow_test_clear_proposal();
+    enter_verified_scan_review();
+    assert(try_snapshot().has_scan);
+    workflow_test_staged_scan_present = false;
+    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+        const workflow_snapshot_t current = try_snapshot();
+        assert(!current.has_scan);
+        if (current.step == WORKFLOW_STEP_LAYOUT_READY) {
+            assert(!current.layout.confirmed);
+            workflow_service_shutdown();
+            memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+            return;
+        }
+    }
+    assert(0 && "removed scan retained after geometry invalidation");
+}
+
+static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
     s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
@@ -1025,13 +1050,16 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(void)
     enter_verified_scan_review();
     const workflow_snapshot_t before = try_snapshot();
     assert(before.layout.tags && before.has_scan);
+    workflow_test_scan_read_failed = outage;
     for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
         assert(workflow_service_poll() == ESP_OK);
         const workflow_snapshot_t current = try_snapshot();
-        assert(current.step == WORKFLOW_STEP_SCAN_REVIEW && current.has_scan);
+        assert(current.step == WORKFLOW_STEP_SCAN_REVIEW);
+        assert(current.has_scan == !workflow_test_scan_read_failed);
+        if (current.generation != before.generation) workflow_test_scan_read_failed = false;
         assert(!(current.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
     }
     const workflow_snapshot_t rebuilt = try_snapshot();
@@ -4067,7 +4095,9 @@ int main(void)
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
     test_layout_invalidation_refreshes_editable_heights();
     test_tag_height_intervals();
-    test_scan_height_shift_rebuilds_manual_layout_in_review();
+    test_removed_scan_does_not_keep_review_after_height_shift();
+    test_scan_height_shift_rebuilds_manual_layout_in_review(false);
+    test_scan_height_shift_rebuilds_manual_layout_in_review(true);
     test_g2_moved_between_scan_save_and_confirmation();
     test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();

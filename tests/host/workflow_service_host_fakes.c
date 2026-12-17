@@ -8,6 +8,7 @@
 
 unsigned workflow_test_scan_calls;
 bool workflow_test_scan_present;
+bool workflow_test_scan_read_failed;
 unsigned workflow_test_settings_read_calls;
 bool workflow_test_staged_scan_present;
 bool workflow_test_session_scan_present;
@@ -42,6 +43,7 @@ static const char s_valid_settings[] =
 
 void workflow_service_host_fakes_reset(void)
 {
+    workflow_test_scan_read_failed = false;
     workflow_test_scan_calls = 0U;
     workflow_test_scan_present = false;
     workflow_test_staged_scan_present = false;
@@ -75,6 +77,7 @@ esp_err_t object_store_scan_present(const char *object_id, const char *session_i
 {
     assert(object_id != NULL && present_out != NULL);
     ++workflow_test_scan_calls;
+    if (workflow_test_scan_read_failed) return ESP_ERR_INVALID_STATE;
     *present_out = workflow_test_scan_present || (session_id != NULL && session_id[0] == '\0'
         ? workflow_test_staged_scan_present
         : workflow_test_session_scan_present);

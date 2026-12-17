@@ -1177,6 +1177,19 @@ static void test_relay_blocked_window17(bool duplicate)
     unsigned valid = 0;
     for (size_t i=0; i<scheduler.pair_count; ++i) valid += scheduler.pairs[i].state == NRF_CS_PAIR_VALID;
     assert(valid >= 6U && valid < 10U);
+
+    /* A new full measurement must work on the same five runtimes. Keep
+     * their clocks, release state and result buffers across the boundary. */
+    const uint32_t prior_cycle = scheduler.cycle_id;
+    assert(nrf_cs_scheduler_start_cycle(&scheduler, ids, 5U) == NRF_CS_OK);
+    assert(scheduler.cycle_id != prior_cycle);
+    assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 101U, &out, &report) == NRF_CS_COORD_OK);
+    assert(report.stalled_mask == 0U && report.collected_mask == 0x1FU);
+    assert(nrf_cs_cycle_replay(&scheduler, out.nodes, out.node_count) == 0);
+    assert(nrf_cs_scheduler_executions_done(&scheduler) == 20U);
+    assert(scheduler.pair_count == 10U);
+    for (size_t i = 0; i < scheduler.pair_count; ++i)
+        assert(scheduler.pairs[i].state == NRF_CS_PAIR_VALID);
 }
 
 int main(void)

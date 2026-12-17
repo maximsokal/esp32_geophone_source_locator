@@ -2296,7 +2296,9 @@ static void workflow_service_invalidate_geometry(void)
     memset(&s_poll_scratch.layout_height_bound_mm, 0, sizeof(s_poll_scratch.layout_height_bound_mm));
     /* Reacquire heights after a scan without selecting Bluetooth for the user.
      * The old coordinates and tag hints remain invalid even after settling. */
-    const bool review = previous == WORKFLOW_STEP_SCAN_REVIEW && s_has_scan &&
+    /* A failed presence read is not evidence that the selected scan was removed. */
+    const bool review = previous == WORKFLOW_STEP_SCAN_REVIEW &&
+        (s_has_scan || !s_scan_storage_available) &&
         s_poll_scratch.draft_changed && !s_poll_scratch.draft_motion;
     s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
