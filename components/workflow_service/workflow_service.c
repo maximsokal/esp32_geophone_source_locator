@@ -183,6 +183,9 @@ typedef struct {
     bool draft_changed;
     bool draft_motion;
     bool draft_blocked;
+    /* Per remote channel, this step: settled once (first_settle compares it), and left the stable window since. */
+    uint8_t draft_settled_mask;
+    uint8_t draft_disturbed_mask;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
     int32_t layout_height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT]; /* indexed by node ID minus one */
@@ -1103,6 +1106,9 @@ static bool workflow_service_tracks_placement(workflow_step_t step);
 static void workflow_service_step_changed(workflow_step_t previous, workflow_step_t next)
 {
     if (previous == next) return;
+    /* Each step restarts the placement window, so a node settles again before a break in it can count. */
+    s_poll_scratch.draft_settled_mask = 0U;
+    s_poll_scratch.draft_disturbed_mask = 0U;
     if (!(previous == WORKFLOW_STEP_RANGING_RESULT && next == WORKFLOW_STEP_LAYOUT_READY) &&
         !(previous == WORKFLOW_STEP_LAYOUT_READY && next == WORKFLOW_STEP_RANGING))
         s_poll_scratch.retry_updated_ms = 0;
@@ -1760,7 +1766,21 @@ static void workflow_service_placement_poll(bool collect_samples)
                 &node->range_mm);
             node->sample_count = (uint8_t)history->sample_count;
             workflow_service_placement_publish_mean(history, node);
+            const uint8_t channel_bit = (uint8_t)(1U << channel);
+            bool first_settle = false;
+            if (watch && node->stable) {
+                first_settle = (s_poll_scratch.draft_settled_mask & channel_bit) == 0U;
+                s_poll_scratch.draft_settled_mask |= channel_bit;
+            } else if (watch && (node->reason == WORKFLOW_PLACEMENT_REASON_RANGE_EXCEEDED ||
+                                 node->reason == WORKFLOW_PLACEMENT_REASON_NOT_VERTICAL)) {
+                s_poll_scratch.draft_disturbed_mask |= channel_bit;
+            }
+            /* A barometer that drifts while the node stands still keeps it inside the stable window the whole time
+             * (field log 2026-12-17: 1-2 mm/s during Channel Sounding). A move shows as the first settled height of
+             * this step (moved while unwatched) or as a height reached through a break in the window; a slow drift
+             * after that keeps the measured geometry. */
             if (watch && node->stable && node->height_rel_main_mm_valid &&
+                (first_settle || (s_poll_scratch.draft_disturbed_mask & channel_bit)) &&
                 s_poll_scratch.layout_heights.node_valid[channel] &&
                 llabs((int64_t)node->height_rel_main_mm -
                       s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
@@ -2302,6 +2322,8 @@ static void workflow_service_invalidate_geometry(void)
         s_poll_scratch.draft_changed && !s_poll_scratch.draft_motion;
     s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
+    s_poll_scratch.draft_settled_mask = 0U;
+    s_poll_scratch.draft_disturbed_mask = 0U;
     ESP_LOGW(TAG, "GEOMETRY_INVALIDATED step=%u review=%u", (unsigned)previous, (unsigned)review);
     workflow_core_reconcile(&s_core, review ? WORKFLOW_STEP_SCAN_REVIEW : WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
     workflow_service_step_changed(previous, s_core.step);
@@ -2464,6 +2486,8 @@ static void workflow_saved_layout(workflow_layout_t *map, const object_store_lay
     s_poll_scratch.draft_since_ms = workflow_service_now_ms();
     s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
+    s_poll_scratch.draft_settled_mask = 0U;
+    s_poll_scratch.draft_disturbed_mask = 0U;
     workflow_service_confirmed_motion_reset();
     map->saved_revision = saved->revision;
     map->saved = saved->revision && workflow_members(ids, &s_poll_scratch.layout_members) &&

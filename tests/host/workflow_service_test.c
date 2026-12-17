@@ -3252,6 +3252,82 @@ static void test_uncertain_geometry_preserves_ranges_but_blocks_confirmation(voi
     workflow_service_shutdown();
 }
 
+/*
+ * Field log 2026-12-17 (ESP32, runs 2 and 3): the ranging result was shown, then GEOMETRY_INVALIDATED step=11
+ * wiped it 23-33 s later with no command and no motion (every remote stayed vertical=1). The remote barometers
+ * drifted 1-2 mm/s while the boards ran Channel Sounding (G4: -137 mm -> -678 mm in 4.5 min). A slow drift with
+ * the node standing still must not throw away the measured distances; a real move (sustained MOVING) still must.
+ */
+static void feed_ranging_result_drift(uint8_t channel, int32_t step_mm, uint8_t orientation, unsigned samples)
+{
+    for (unsigned sample = 0U; sample < samples; ++sample) {
+        s_now_ms += 2000U;
+        for (uint8_t remote = 0U; remote < NRF_TOPOLOGY_REMOTE_COUNT; ++remote) {
+            if (s_topology.remotes[remote].state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
+            s_cache[remote].esp_receipt_uptime_ms = s_now_ms;
+            s_cache[remote].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED;
+        }
+        s_cache[channel].sensor.relative_z_mm += step_mm;
+        s_cache[channel].sensor.orientation_state = orientation;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+}
+
+/* As in the field: the main node is assigned, so the editable layout and its settled heights exist. */
+static void prepare_ranging_result_with_layout(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    refresh_placement_gate();
+    assert(try_snapshot().layout.available);
+    assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    s_ranging_progress.complete = true;
+    s_ranging_progress.active = false;
+    s_ranging_progress.success = true;
+    s_ranging_progress.partial = true;
+    s_ranging_progress.updated_at_ms = s_ranging_progress.started_at_ms + 100U;
+    s_ranging_progress.pair_count = 2U;
+    s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0U, .node_b=1U,
+        .state=NRF_CS_PAIR_VALID, .distance_mm=2300, .automatic_distance_mm=2300};
+    s_ranging_progress.pairs[1] = (nrf_cs_pair_result_t){.node_a=3U, .node_b=4U,
+        .state=NRF_CS_PAIR_RETRY_EXHAUSTED, .distance_mm=-1};
+    assert(workflow_service_poll() == ESP_OK);
+    refresh_placement_gate();
+    const workflow_snapshot_t result = try_snapshot();
+    assert(result.step == WORKFLOW_STEP_RANGING_RESULT && result.layout.available && !result.layout.confirmed);
+}
+
+static void test_slow_barometer_drift_keeps_the_ranging_result(void)
+{
+    prepare_ranging_result_with_layout();
+    const unsigned invalidations = s_invalidate_ranging_calls;
+    /* 3 mm per 2 s refresh for five minutes: 450 mm in all, never more than noise between two readings. */
+    feed_ranging_result_drift(3U, -3, NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED, 150U);
+    const workflow_snapshot_t drifted = try_snapshot();
+    printf("drift: step=%u invalidations=%u layout=%d confirmed=%d height_mask=%u stable=%d\n", (unsigned)drifted.step,
+        s_invalidate_ranging_calls - invalidations, drifted.layout.available, drifted.layout.confirmed,
+        (unsigned)drifted.layout.height_mask, drifted.placement.all_stable);
+    fflush(stdout);
+    assert(drifted.step == WORKFLOW_STEP_RANGING_RESULT);
+    assert(s_invalidate_ranging_calls == invalidations);
+    assert(drifted.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM));
+    workflow_service_shutdown();
+
+    /* Control: the same node picked up (sustained MOVING) and set down 400 mm lower is a move. */
+    prepare_ranging_result_with_layout();
+    const unsigned before_move = s_invalidate_ranging_calls;
+    feed_ranging_result_drift(3U, 0, NRF_UPSTREAM_ORIENTATION_STATE_MOVING, 3U);
+    s_cache[3].sensor.relative_z_mm -= 400;
+    feed_ranging_result_drift(3U, 0, NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED, 12U);
+    printf("move: step=%u invalidations=%u\n", (unsigned)try_snapshot().step, s_invalidate_ranging_calls - before_move);
+    fflush(stdout);
+    assert(s_invalidate_ranging_calls > before_move);
+    assert(try_snapshot().step == WORKFLOW_STEP_LAYOUT_READY);
+    workflow_service_shutdown();
+}
+
 static void test_manual_distance_async_persists_validated_partial_result(void)
 {
     prepare_partial_ranging_outcome(false);
@@ -4108,6 +4184,7 @@ int main(void)
     test_retry_reuses_only_explicit_partial_run();
     test_partial_ranging_uses_geometry_success_and_preserves_evidence();
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();
+    test_slow_barometer_drift_keeps_the_ranging_result();
     test_main_pressure_instability_blocks_placement();
     test_manual_distance_async_persists_validated_partial_result();
     test_one_and_two_connected_remotes_complete_initialization();
