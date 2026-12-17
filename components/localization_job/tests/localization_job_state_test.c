@@ -199,6 +199,30 @@ static void test_duplicate_finish_is_immutable(void)
 }
 
 
+static void test_publication_controls_success(void)
+{
+    for (int failed = 0; failed <= 1; ++failed) {
+        localization_job_state_t state;
+        localization_job_state_init(&state, LOCALIZATION_JOB_STACK_BYTES);
+        const localization_calculate_config_t c = config();
+        assert(localization_job_state_submit(&state, "OBJ_0001", "S000001", &c, 0U, 42U) == ESP_OK);
+        localization_calculate_config_t run;
+        assert(localization_job_state_start(&state, 1000, &run));
+        localization_calculate_summary_t summary = {0};
+        summary.methods_total = summary.methods_completed = summary.methods_solved = 1;
+        summary.methods_persisted = 1;
+        summary.recommendation.successful = true;
+        localization_job_state_finish(&state, failed ? ESP_ERR_NO_MEM : ESP_OK, &summary, 9000U, 3000);
+        char *json = NULL;
+        assert(localization_job_status_to_json(&state.status, &json) == ESP_OK);
+        assert(strstr(json, failed ? "\"state\":\"failed\"" : "\"state\":\"succeeded\""));
+        assert(strstr(json, failed ? "\"successful\":false" : "\"successful\":true"));
+        assert(state.status.summary.methods_solved == 1);
+        assert(summary.recommendation.successful);
+        free(json);
+    }
+}
+
 static void test_status_json(void)
 {
     localization_job_state_t state;
@@ -251,6 +275,7 @@ int main(void)
     test_submit_validation();
     test_job_id_wrap_skips_zero();
     test_duplicate_finish_is_immutable();
+    test_publication_controls_success();
     test_status_json();
     printf("localization job state tests passed\n");
     return 0;

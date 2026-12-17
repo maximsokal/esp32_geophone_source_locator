@@ -54,6 +54,24 @@ int main(void)
             test == 2 ? 0 : 1);
         assert(length > 0 && (size_t)length < sizeof(text));
         if (test == 4) text[length-1] = 0;
+        if (test == 5) {
+            const char *keys[] = {"{", "\"runs\":[{", "\"source_position\":{", "\"summary\":{", "\"timings\":[{"};
+            const char *fields[] = {"\"attempt\":\"123456789\",", "\"method_name\":\"wrong\",",
+                                    "\"x_m\":99,", "\"methods_solved\":1,", "\"duration_ms\":99,"};
+            for (size_t i = 0; i < sizeof(keys)/sizeof(keys[0]); ++i) {
+                char *at = strstr(text, keys[i]);
+                assert(at);
+                at += strlen(keys[i]);
+                const size_t extra = strlen(fields[i]);
+                assert(strlen(text) + extra < sizeof(text));
+                memmove(at + extra, at, strlen(at) + 1);
+                memcpy(at, fields[i], extra);
+                assert(localization_pb2_import("OBJ_0007", "S000003", 123456789, text, &summary)
+                       == ESP_ERR_INVALID_ARG);
+                assert(writes == 0);
+                memmove(at, at + extra, strlen(at + extra) + 1);
+            }
+        }
         esp_err_t result = localization_pb2_import("OBJ_0007", test == 3 ? "S000004" : "S000003",
                                                   123456789, text, &summary);
         if (test < 5) assert(result != ESP_OK && writes == 0);

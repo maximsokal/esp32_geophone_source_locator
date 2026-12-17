@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import WorkflowResultViewer from '../../src/features/workflow/WorkflowResultViewer';
 import { notifyLocalizationChanged } from '../../src/domain/localizationUpdate';
-import { translate } from '../../src/i18n';
+import { ensureLazyI18nCatalog, translate } from '../../src/i18n';
 import { renderUi } from './setup';
 
 const api = vi.hoisted(() => ({ listing: vi.fn(), waveform: vi.fn() }));
@@ -24,6 +24,33 @@ const run = { ...identity, computed_at_ms: 100, solved: true, method_name: 'tdoa
 const listing = { runs: [run], picks: [{ ...identity, computed_at_ms: 100, channels: [] }],
   geometry: { pods: [{ pod: 1, computed: true, x_mm: 0, y_mm: 0, z_mm: 0 }] } };
 
+it.each([11, 12, 13])('uses the known geometry timestamp as a lower bound with a legacy pod (%i)', async version => {
+  const pod = listing.geometry.pods[0];
+  api.listing.mockResolvedValue({
+    ...listing, geometry: { pods: [pod, { ...pod, pod: 2, x_mm: 2000, computed_at_ms: 12 }] },
+    runs: [{ ...run, method_name: 'older', computed_at_ms: 99, geometry_computed_at_ms: 12 },
+      { ...run, geometry_computed_at_ms: version }],
+  });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  await screen.findByText(translate('en', 'workflow.result.waveform_unavailable'));
+  expect(screen.queryByText(/older/)).toBeNull();
+  expect(screen.queryByText(/tdoa.*2D/) !== null).toBe(version >= 12);
+});
+
+it.each([10, 12, 13])('requires the exact newest geometry when all timestamps are known (%i)', async version => {
+  const pod = listing.geometry.pods[0];
+  api.listing.mockResolvedValue({
+    ...listing, geometry: { pods: [
+      { ...pod, computed_at_ms: 10 }, { ...pod, pod: 2, x_mm: 2000, computed_at_ms: 12 },
+      { ...pod, pod: 3, computed: false, computed_at_ms: 13 },
+    ] },
+    runs: [{ ...run, geometry_computed_at_ms: version }],
+  });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  await screen.findByText(translate('en', 'workflow.result.waveform_unavailable'));
+  expect(screen.queryByText(/tdoa.*2D/) !== null).toBe(version === 12);
+});
+
 it('does not fall back to an older attempt when the latest geometry is stale', async () => {
   api.listing.mockResolvedValue({
     ...listing, geometry: { pods: [{ ...listing.geometry.pods[0], computed_at_ms: 12 }] },
@@ -38,6 +65,19 @@ it('does not fall back to an older attempt when the latest geometry is stale', a
 beforeEach(() => {
   api.listing.mockReset();
   api.waveform.mockReset().mockRejectedValue(new Error('unreadable waveform'));
+});
+
+it.each(['en', 'uk'] as const)('warns on a partial listing until a complete refresh in %s', async locale => {
+  await ensureLazyI18nCatalog();
+  api.listing.mockResolvedValue({ ...listing, partial_error: true, partial_errors: ['run_record_read_failed'] });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, locale);
+  await screen.findByText(/tdoa.*2D/);
+  const warning = translate(locale, 'calc.partial_listing_warning');
+  expect(screen.getByRole('alert').textContent).toBe(warning);
+  api.listing.mockResolvedValue({ ...listing, partial_error: false, partial_errors: [] });
+  act(() => notifyLocalizationChanged('o', 's'));
+  await screen.findByText(/tdoa.*2D/);
+  expect(screen.queryByText(warning)).toBeNull();
 });
 
 it('keeps a planar result when waveform loading fails, then invalidates it on a failed rerun', async () => {

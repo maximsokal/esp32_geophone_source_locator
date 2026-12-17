@@ -38,7 +38,8 @@ const CalibrationSection = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./CalibrationSection')]).then(([, module]) => module));
 const LiveSeismicPanel = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
-const WorkflowResultViewer = lazy(() => import('./WorkflowResultViewer'));
+const WorkflowResultViewer = lazy(() =>
+  Promise.all([ensureLazyI18nCatalog(), import('./WorkflowResultViewer')]).then(([, module]) => module));
 const WorkflowScanView = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./WorkflowScanView')]).then(([, module]) => module));
 

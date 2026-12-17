@@ -18,9 +18,12 @@ export function currentAttempt(listing: LocalizationRunListing, objectId: string
   // Compare only after selecting the generation. A geometry change must
   // never reactivate an older attempt. Legacy pods may lack timestamps.
   const versions = listing.geometry.pods.filter(pod => pod.computed).map(pod => pod.computed_at_ms);
-  if (versions.length && versions.every((v): v is number => v !== undefined && Number.isSafeInteger(v))) {
-    const latest = Math.max(...versions);
-    attempt.runs = attempt.runs.filter(run => run.geometry_computed_at_ms === latest);
+  const known = versions.filter((v): v is number => Number.isSafeInteger(v));
+  if (known.length) {
+    // Missing timestamps can raise the maximum, but cannot lower it.
+    const latest = Math.max(...known);
+    attempt.runs = attempt.runs.filter(run => known.length === versions.length
+      ? run.geometry_computed_at_ms === latest : run.geometry_computed_at_ms >= latest);
   }
   return attempt;
 }

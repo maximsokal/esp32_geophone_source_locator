@@ -3,6 +3,30 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+/* A second value can otherwise disappear in the first-match cJSON lookup.
+ * Walk only the bounded levels of the transfer schema on the ESP task stack. */
+static bool unique_fields(const cJSON *object)
+{
+    for (const cJSON *field = object->child; field; field = field->next) {
+        if (cJSON_GetObjectItemCaseSensitive(object, field->string) != field) return false;
+    }
+    return true;
+}
+
+static bool unambiguous_record(const cJSON *record)
+{
+    if (!cJSON_IsObject(record) || !unique_fields(record)) return false;
+    for (const cJSON *field = record->child; field; field = field->next) {
+        if (cJSON_IsObject(field) && !unique_fields(field)) return false;
+        if (cJSON_IsArray(field)) {
+            for (const cJSON *item = field->child; item; item = item->next)
+                if (cJSON_IsObject(item) && !unique_fields(item)) return false;
+        }
+    }
+    return true;
+}
 
 static bool string_matches(const cJSON *root, const char *name, const char *expected)
 {
@@ -78,6 +102,9 @@ static bool decode_summary(const cJSON *root, int count, int solved, localizatio
 esp_err_t localization_pb2_import(const char *object, const char *session, uint64_t attempt,
                                   const char *text, localization_calculate_summary_t *summary)
 {
+    if (!summary) return ESP_ERR_INVALID_ARG;
+    memset(summary, 0, sizeof(*summary));
+    if (!object || !session || !text || !attempt) return ESP_ERR_INVALID_ARG;
     char id[24];
     snprintf(id, sizeof(id), "%" PRIu64, attempt);
 #ifdef ESP_PLATFORM
@@ -89,11 +116,19 @@ esp_err_t localization_pb2_import(const char *object, const char *session, uint6
     const cJSON *pick = cJSON_GetObjectItemCaseSensitive(root, "picks");
     const bool has_picks = cJSON_IsObject(pick);
     const int count = cJSON_GetArraySize(runs);
+    const cJSON *report = cJSON_GetObjectItemCaseSensitive(root, "summary");
     if (!string_matches(root, "object_id", object) || !string_matches(root, "session_id", session) ||
         !string_matches(root, "attempt", id) || !cJSON_IsArray(runs) || count < 1 ||
-        (size_t)count > LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION || !pick) {
+        (size_t)count > LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION || !pick ||
+        !unique_fields(root) || !unambiguous_record(report) || (has_picks && !unambiguous_record(pick))) {
         cJSON_Delete(root);
         return ESP_ERR_INVALID_ARG;
+    }
+    for (const cJSON *run = runs->child; run; run = run->next) {
+        if (!unambiguous_record(run)) {
+            cJSON_Delete(root);
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     localization_run_record_t *records = calloc((size_t)count, sizeof(*records));
     localization_pick_record_t *picks = calloc(1, sizeof(*picks));
@@ -104,7 +139,7 @@ esp_err_t localization_pb2_import(const char *object, const char *session, uint6
         int solved = 0;
         for (int i = 0; i < count; ++i) solved += records[i].solved ? 1 : 0;
         if (records[0].computed_at_ms != attempt ||
-            !decode_summary(cJSON_GetObjectItemCaseSensitive(root, "summary"), count, solved, summary))
+            !decode_summary(report, count, solved, summary))
             err = ESP_ERR_INVALID_ARG;
     }
     cJSON_Delete(root);
@@ -112,6 +147,7 @@ esp_err_t localization_pb2_import(const char *object, const char *session, uint6
         err = localization_run_store_write(object, session, &records[i]);
     if (err == ESP_OK && has_picks) err = localization_run_store_write_picks(object, session, picks);
     if (err == ESP_OK) summary->methods_persisted = (size_t)count;
+    else summary->recommendation.successful = false;
     free(picks);
     free(records);
     return err;

@@ -19,6 +19,7 @@ import { envelopePolylinePoints } from '../seismic/savedWaveform';
 import { WORKFLOW_UNKNOWN } from './workflowViewModel';
 
 interface ResultData {
+  partial: boolean;
   snapshot: SavedSeismicSnapshot | null;
   pods: LocalizationSessionPodGeometry[];
   distances: (number | null)[];
@@ -49,7 +50,7 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
     const load = async (): Promise<void> => {
       try {
         if (objectId === null || sessionId === null) {
-          if (!cancelled) setData({ snapshot: null, pods: [], distances: [], material: null });
+          if (!cancelled) setData({ partial: false, snapshot: null, pods: [], distances: [], material: null });
           return;
         }
         const [status, listing] = await Promise.all([
@@ -79,6 +80,7 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
           ).catch(() => null);
         if (!cancelled) {
           setData({
+            partial: listing.partial_error,
             snapshot: segment?.session ?? null,
             pods: listing.geometry.pods,
             distances,
@@ -114,6 +116,7 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
 
   return (
     <div className="workflow-result-viewer">
+      {data.partial && <div className="console-alert" role="alert">{t('calc.partial_listing_warning')}</div>}
       {data.method && <p>{data.method}</p>}
       {data.material !== null && (
         <p>{t('workflow.material.run', { name: t(materialNameKey(data.material)) })}</p>

@@ -252,6 +252,9 @@ void localization_job_state_finish(
     const size_t previous_methods_completed = status->summary.methods_completed;
     if (summary != NULL) {
         status->summary = *summary;
+        /* The solver can finish before storage rejects the result. Keep its
+         * diagnostics, but never report a failed job as a successful result. */
+        if (result != ESP_OK) status->summary.recommendation.successful = false;
         if (previous_methods_total != 0U) {
             status->summary.methods_total = previous_methods_total;
             if (status->summary.methods_completed < previous_methods_completed) {
