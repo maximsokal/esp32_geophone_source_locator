@@ -288,8 +288,15 @@ bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const n
 
 void nrf_cs_cycle_runtime_start_result(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step, int result)
 {
-    if (result == 0 || !nrf_cs_cycle_runtime_owns_attempt(rt, step)) {
-        return; /* started, or the outcome already arrived and the attempt is over */
+    if (!nrf_cs_cycle_runtime_owns_attempt(rt, step)) {
+        return; /* the outcome already arrived and the attempt is over */
+    }
+    if (result == 0) {
+        /* The BLE side starts nothing while an incoming link or its disconnect is still owned, so every earlier
+         * reflector duty has had its say: a release that did not come by now will not come, and must not be
+         * credited with a later one. */
+        if (rt->relay) rt->reflector_floor = rt->window;
+        return;
     }
     if (result > 0) {
         rt->attempt_active = false;

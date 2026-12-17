@@ -1382,10 +1382,68 @@ static void test_not_final_prediction_is_followed_by_another_attempt(bool produc
     g_red_failures += missed != 0U;
 }
 
+/*
+ * A release that never came (the initiator's last attempt was cut at its window end, so the disconnect could not carry
+ * the reason) leaves that reflector duty open. If this node's own execution then fails every attempt, the duty stays
+ * open, and the next genuine release is credited to it instead of to the duty it belongs to: the next turn waits for
+ * its slot.
+ */
+static void test_stale_duty_does_not_steal_a_later_release(void)
+{
+    nrf_cs_scheduler_t planner;
+    sim_node_t sims[MAX_SIM_NODES];
+    production_relay_setup(sims, 3U, &planner);
+    const nrf_cs_node_id_t b_id = planner.executions[0].reflector;
+    sim_node_t *b = &sims[node_index_of(sims, 3U, b_id)];
+    const nrf_cs_cycle_go_t go = {.request_id = 5U, .cycle_id = planner.cycle_id, .total_timeout_ms = 600000U};
+    assert(nrf_cs_cycle_runtime_go(&b->rt, &go) == 0);
+    const uint32_t w = b->rt.window_ms;
+    const uint64_t t0 = b->rt.t0_ms;
+    /* e = the next duty of B whose following execution is B's own, after B's first own execution (1). */
+    int duty = -1;
+    for (uint8_t e = 2U; e + 1U < b->rt.step_count; ++e) {
+        if (b->rt.steps[e].reflector == b_id && b->rt.steps[e + 1U].initiator == b_id) { duty = e; break; }
+    }
+    assert(b->rt.steps[1].initiator == b_id && duty > 0);
+    unsigned own_attempts = 0U;
+    /* No release for execution 0. B runs execution 1 from its slot; every attempt fails. Then B waits as reflector. */
+    while (g_now < t0 + (uint64_t)duty * w + 1000U) {
+        nrf_cs_step_t step;
+        nrf_cs_cycle_runtime_tick(&b->rt);
+        if (nrf_cs_cycle_runtime_take_start(&b->rt, &step)) {
+            nrf_cs_cycle_runtime_start_result(&b->rt, &step, 0);
+            g_now += 1500U;
+            const nrf_cs_measurement_t failed = {.outcome = NRF_CS_OUTCOME_TRANSPORT_ERROR};
+            assert(nrf_cs_cycle_runtime_step_done(&b->rt, &step, &failed) == 0);
+            ++own_attempts;
+        }
+        g_now += 25U;
+    }
+    assert(own_attempts == 2U && b->rt.window == (uint8_t)duty);
+    /* The initiator of `duty` finishes after a few seconds and releases B. */
+    g_now = t0 + (uint64_t)duty * w + 5000U;
+    nrf_cs_cycle_runtime_peer_released(&b->rt);
+    const uint64_t released_at = g_now;
+    uint64_t started = 0U;
+    while (started == 0U && g_now < t0 + (uint64_t)(duty + 2) * w) {
+        nrf_cs_step_t step;
+        nrf_cs_cycle_runtime_tick(&b->rt);
+        if (nrf_cs_cycle_runtime_take_start(&b->rt, &step)) started = g_now;
+        g_now += 25U;
+    }
+    const uint64_t slot = t0 + (uint64_t)(duty + 1) * w + NRF_CS_CYCLE_GO_SKEW_MS;
+    printf("stale duty: release at +%llu ms, own turn started at +%llu ms (its slot +%llu ms), released_mask=0x%x\n",
+        (unsigned long long)(released_at - t0), (unsigned long long)(started - t0), (unsigned long long)(slot - t0),
+        (unsigned)b->rt.released_mask);
+    fflush(stdout);
+    if (!(started != 0U && started <= released_at + NRF_CS_CYCLE_RELAY_SETTLE_MS + 50U)) ++g_red_failures;
+}
+
 int main(void)
 {
     test_not_final_prediction_is_followed_by_another_attempt(false);
     test_not_final_prediction_is_followed_by_another_attempt(true);
+    test_stale_duty_does_not_steal_a_later_release();
     test_foreign_completion_cannot_close_current_direction();
     test_terminal_records_survive_until_global_collection_deadline();
     test_unchecked_pbr_is_recorded_and_retried();
