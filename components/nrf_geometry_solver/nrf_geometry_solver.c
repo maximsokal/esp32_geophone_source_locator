@@ -206,6 +206,7 @@ static double place_from_references(
     size_t ref_count,
     size_t already_solved,
     bool check_mirror_ambiguity,
+    const double *anchor_cap, /* {anchor x, anchor y, max horizontal distance} or NULL */
     double *out_x,
     double *out_y)
 {
@@ -264,8 +265,15 @@ static double place_from_references(
          * the consistency tolerance, and the layout's reflection was already
          * fixed by an earlier placement: picking one would be a guess whose
          * possible error exceeds what the solver accepts everywhere else (and
-         * later nodes would be placed relative to it). */
-        return -1.0;
+         * later nodes would be placed relative to it) -- unless the node's
+         * cable leaves only one of them within reach of the anchor. */
+        const bool p1_fits = anchor_cap != NULL && hypot(p1x - anchor_cap[0], p1y - anchor_cap[1]) <= anchor_cap[2];
+        const bool p2_fits = anchor_cap != NULL && hypot(p2x - anchor_cap[0], p2y - anchor_cap[1]) <= anchor_cap[2];
+        if (p1_fits == p2_fits) return -1.0;
+        if (p2_fits) {
+            x = p2x;
+            y = p2y;
+        }
     }
     /* Otherwise (first two-reference placement) p1 -- the candidate on the
      * left of the ref_a -> ref_b baseline -- defines the layout's +Y. */
@@ -338,7 +346,18 @@ static bool solve_node_position(
     double y = 0.0;
     const bool check_mirror = ref_count < already_solved &&
         references_can_be_collinear(solution, refs, ref_count, pairs, pair_count);
-    double error = place_from_references(solution, refs, ref_count, already_solved, check_mirror, &x, &y);
+    double anchor_cap[3];
+    const double *cap = NULL;
+    for (size_t i = 0U; target->max_anchor_distance_mm > 0 && i < solution->node_count; ++i) {
+        if (solution->nodes[i].node_id != solution->anchor_node_id || !solution->nodes[i].solved) continue;
+        const double dz = (double)target->z_mm - (double)solution->nodes[i].z_mm;
+        const double max_mm = (double)target->max_anchor_distance_mm;
+        anchor_cap[0] = (double)solution->nodes[i].x_mm;
+        anchor_cap[1] = (double)solution->nodes[i].y_mm;
+        anchor_cap[2] = max_mm > fabs(dz) ? sqrt(max_mm * max_mm - dz * dz) : 0.0;
+        cap = anchor_cap;
+    }
+    double error = place_from_references(solution, refs, ref_count, already_solved, check_mirror, cap, &x, &y);
 
     if (!(error >= 0.0 && error <= TOLERANCE_MM)) {
         /* MAX-144 outlier policy: with four or more references a single bad
@@ -363,7 +382,7 @@ static bool solve_node_position(
             double cx = 0.0;
             double cy = 0.0;
             const double candidate_error =
-                place_from_references(solution, remaining, remaining_count, already_solved, false, &cx, &cy);
+                place_from_references(solution, remaining, remaining_count, already_solved, false, cap, &cx, &cy);
             if (candidate_error >= 0.0 && (best_error < 0.0 || candidate_error < best_error)) {
                 best_error = candidate_error;
                 x = cx;

@@ -3090,9 +3090,13 @@ static nrf_geometry_result_t service_ranging_solve(
                       device_status.main.pressure_pa,
                       device_status.main.temperature_mc)
                 : 0;
+        /* A device is at most its cable (plus one measurement bin) from MAIN: that picks between two mirror placements. */
+        const int64_t cable_cap = main_is_node ? nrf_topology_edge_cable_cap_mm(true, false, 0U,
+            worker->ranging_cable_limits_mm[channel]) : -1;
         inputs[input_count++] = (nrf_geometry_node_input_t) {
             .node_id = worker->snapshot.remotes[channel].node_id,
             .z_mm = z_mm,
+            .max_anchor_distance_mm = cable_cap > 0 && cable_cap <= INT32_MAX ? (int32_t)cable_cap : 0,
         };
     }
 
