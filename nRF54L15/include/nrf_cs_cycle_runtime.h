@@ -114,6 +114,9 @@ typedef struct {
     uint8_t attempts;
     uint8_t successes;
     uint64_t attempt_ready_ms;
+    /* would_finish() said "more attempts follow": the peer was not released, so the next attempt must start. */
+    bool next_attempt_promised;
+    uint64_t promise_ready_ms;
     uint32_t next_attempt_id;
     nrf_cs_step_t active_step;
 
@@ -179,7 +182,7 @@ void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *rt, uint32_t idle_
  * finish_attempt, plus "no room left in the window for another attempt"). The caller uses it to pick the disconnect
  * reason; it never says true when more attempts will follow.
  */
-bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
+bool nrf_cs_cycle_runtime_would_finish(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
 
 /* Reject callbacks belonging to another plan, direction or retry. */
 bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step);

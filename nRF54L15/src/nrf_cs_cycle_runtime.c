@@ -146,7 +146,7 @@ static void finish_attempt(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_
     }
 }
 
-bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement)
+bool nrf_cs_cycle_runtime_would_finish(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement)
 {
     if (rt == NULL || measurement == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING || !rt->attempt_active) return false;
     const bool accepted = measurement->outcome == NRF_CS_OUTCOME_SUCCESS && measurement->confidence >= rt->min_confidence;
@@ -155,7 +155,11 @@ bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const n
     if (successes >= rt->samples_per_pair || attempts - successes >= rt->max_attempts) return true;
     /* The next attempt cannot start earlier than this, so if it does not fit now it never will. */
     const uint64_t ready = now_ms(rt) + NRF_CS_CYCLE_ATTEMPT_GAP_MS;
-    return rt->window_deadline_ms < ready || rt->window_deadline_ms - ready < rt->pair_timeout_ms;
+    const bool final = rt->window_deadline_ms < ready || rt->window_deadline_ms - ready < rt->pair_timeout_ms;
+    /* The disconnect takes time; the room check in tick must not change its mind after the peer was kept. */
+    rt->next_attempt_promised = !final;
+    rt->promise_ready_ms = ready;
+    return final;
 }
 
 static void close_window(nrf_cs_cycle_runtime_t *rt)
@@ -181,6 +185,7 @@ static void open_window(nrf_cs_cycle_runtime_t *rt, uint8_t window, uint64_t rea
     rt->attempts = 0U;
     rt->successes = 0U;
     rt->attempt_ready_ms = ready_ms;
+    rt->next_attempt_promised = false;
 }
 
 /* All of this node's own executions are over and it has no reflector duty left: nothing more to do in this cycle. */
@@ -247,6 +252,7 @@ static void start_attempt(nrf_cs_cycle_runtime_t *rt)
     const nrf_cs_cycle_step_t *plan_step = &rt->steps[rt->window];
 
     memset(&rt->active_step, 0, sizeof(rt->active_step));
+    rt->next_attempt_promised = false;
     rt->next_attempt_id = rt->next_attempt_id == UINT32_MAX ? 1U : rt->next_attempt_id + 1U;
     rt->active_step.cycle_id = rt->cycle_id;
     rt->active_step.membership_generation = rt->membership_generation;
@@ -351,7 +357,8 @@ void nrf_cs_cycle_runtime_tick(nrf_cs_cycle_runtime_t *rt)
         return;
     }
     if (now < rt->attempt_ready_ms) return;
-    if (rt->window_deadline_ms < now || rt->window_deadline_ms - now < rt->pair_timeout_ms) {
+    const uint64_t room_from = rt->next_attempt_promised ? rt->promise_ready_ms : now;
+    if (rt->window_deadline_ms < room_from || rt->window_deadline_ms - room_from < rt->pair_timeout_ms) {
         rt->window_exhausted = true; /* no room for another full attempt */
         mark_closed(rt);
         return;

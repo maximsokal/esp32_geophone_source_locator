@@ -605,6 +605,7 @@ static void test_late_success_cannot_escape_window_deadline(void)
  */
 /* Inference from silence: what the firmware glue reads from the incoming link of each reflector. */
 static bool g_infer_silence;
+static unsigned g_red_failures;
 static bool g_link_up[MAX_SIM_NODES];
 static uint64_t g_link_end[MAX_SIM_NODES];
 
@@ -1318,8 +1319,73 @@ static void test_terminal_records_survive_until_global_collection_deadline(void)
     }
 }
 
+/*
+ * The converse of test_would_finish_is_never_wrong_about_the_end. The firmware asks would_finish() when the disconnect
+ * starts (op_cleanup), but the attempt is only finished once the disconnect has completed. Whenever the prediction says
+ * "more attempts follow" the initiator disconnects with an ordinary reason; if no further attempt then fits in the window,
+ * the release (NRF_CS_CYCLE_RELEASE_REASON) is never sent and the reflector misses its turn.
+ */
+static void test_not_final_prediction_is_followed_by_another_attempt(bool production)
+{
+    static const unsigned cleanup_ms[] = {0U, 25U, 75U, 150U, 300U};
+    unsigned missed = 0U, checked = 0U, missed_by[5] = {0U};
+    for (size_t c = 0U; c < sizeof(cleanup_ms) / sizeof(cleanup_ms[0]); ++c) {
+        uint32_t seed = 777U + (uint32_t)c;
+        for (unsigned trial = 0U; trial < 200U; ++trial) {
+            nrf_cs_scheduler_t planner;
+            sim_node_t sims[MAX_SIM_NODES];
+            if (production) production_relay_setup(sims, 3U, &planner); else relay_setup(sims, 3U, &planner);
+            const nrf_cs_cycle_go_t go = {.request_id = 7U, .cycle_id = planner.cycle_id, .total_timeout_ms = 600000U};
+            sim_node_t *sim = &sims[0];
+            assert(nrf_cs_cycle_runtime_go(&sim->rt, &go) == 0);
+            for (unsigned step = 0U; step < 6000U && sim->rt.state == NRF_CS_CYCLE_STATE_RUNNING; ++step) {
+                nrf_cs_step_t s;
+                g_now += 25U;
+                nrf_cs_cycle_runtime_tick(&sim->rt);
+                if (!nrf_cs_cycle_runtime_take_start(&sim->rt, &s)) continue;
+                nrf_cs_cycle_runtime_start_result(&sim->rt, &s, 0);
+                seed = seed * 1664525U + 1013904223U;
+                nrf_cs_measurement_t m = {.outcome = NRF_CS_OUTCOME_SUCCESS, .distance_mm = 1000, .confidence = 900U};
+                const unsigned roll = (seed >> 16U) % 10U;
+                if (roll < 3U) m = (nrf_cs_measurement_t){.outcome = NRF_CS_OUTCOME_TRANSPORT_ERROR};
+                else if (roll < 4U) m.confidence = 100U;
+                /* attempt duration up to the full pair timeout */
+                g_now += production ? 1500U + ((seed >> 8U) % 10U) * 100U : 100U + ((seed >> 8U) % 5U) * 100U;
+                const uint8_t window = sim->rt.window;
+                const bool final = nrf_cs_cycle_runtime_would_finish(&sim->rt, &m);   /* op_cleanup: disconnect starts */
+                g_now += cleanup_ms[c];                                                /* LL terminate round trip */
+                if (nrf_cs_cycle_runtime_step_done(&sim->rt, &s, &m) != 0 || final) continue;
+                ++checked;
+                const unsigned done_attempts = sim->rt.attempts, done_successes = sim->rt.successes;
+                const uint64_t room = sim->rt.window_deadline_ms - g_now;
+                bool another = false;
+                for (unsigned wait = 0U; wait < 400U; ++wait) {
+                    g_now += 25U;
+                    nrf_cs_cycle_runtime_tick(&sim->rt);
+                    if (sim->rt.window != window || sim->rt.state != NRF_CS_CYCLE_STATE_RUNNING) break;
+                    if (sim->rt.attempt_active || sim->rt.start_pending) { another = true; break; }
+                }
+                if (!another) {
+                    if (missed == 0U) {
+                        printf("missed release: cleanup=%u ms window=%u attempts=%u successes=%u room_after_cleanup=%llu ms\n",
+                            cleanup_ms[c], (unsigned)window, done_attempts, done_successes, (unsigned long long)room);
+                    }
+                    ++missed;
+                    ++missed_by[c];
+                }
+            }
+        }
+    }
+    printf("%s: not-final predictions checked=%u without a following attempt=%u (cleanup 0/25/75/150/300 ms: %u/%u/%u/%u/%u)\n",
+        production ? "production policy 2400 ms/9 samples" : "test policy 500 ms/3 samples", checked, missed, missed_by[0], missed_by[1], missed_by[2], missed_by[3], missed_by[4]);
+    fflush(stdout);
+    g_red_failures += missed != 0U;
+}
+
 int main(void)
 {
+    test_not_final_prediction_is_followed_by_another_attempt(false);
+    test_not_final_prediction_is_followed_by_another_attempt(true);
     test_foreign_completion_cannot_close_current_direction();
     test_terminal_records_survive_until_global_collection_deadline();
     test_unchecked_pbr_is_recorded_and_retried();
@@ -1344,6 +1410,7 @@ int main(void)
     test_busy_ble_side_delays_but_does_not_fail_an_attempt();
     test_plan_intake_rules();
     test_status_progress_and_result_page_limits();
+    assert(g_red_failures == 0U);
     puts("nRF CS cycle runtime: PASS");
     return 0;
 }
