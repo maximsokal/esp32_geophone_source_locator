@@ -276,6 +276,7 @@ test('tracking loss seals depth, offers no separate-fragment flow and hands the 
   await state('tracked');
   await driveFrames(page,35,10);
   expect(await counters()).toEqual(before);                                   // depth stays sealed after the loss
+  await expect(page.locator('[data-recovery-guide="no-base"]')).toBeVisible();
   await expect(page.getByRole('button',{name:t['xr.capture.fragment_start'],exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true})).toBeVisible();
   await page.getByRole('button',{name:t['xr.capture.fragment_finish'],exact:true}).click();
@@ -286,6 +287,7 @@ test('tracking loss seals depth, offers no separate-fragment flow and hands the 
   // What was scanned before the loss is saved (the message says so); only the data after the loss is not added.
   await expect.poll(()=>device.uploads.filter(upload=>upload.kind==='scan')).toHaveLength(1);
   await expect.poll(()=>device.commands).toContain('SCAN_COMPLETE');
+  await expect(page.locator('[data-scan-placement="manual"]')).toBeVisible();
 });
 
 test('tracking recovers twice in the same map after changed raw coordinates and saves one scan',async({page,api})=>{

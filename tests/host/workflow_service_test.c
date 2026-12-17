@@ -456,6 +456,17 @@ esp_err_t nrf_topology_service_get_cs_cycle(nrf_cs_cycle_snapshot_t *snapshot)
     return ESP_OK;
 }
 
+static unsigned selective_starts;
+esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
+    const nrf_cs_policy_t *policy, const uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT],
+    uint64_t started, uint64_t updated)
+{
+    assert(started == s_ranging_progress.started_at_ms && updated == 123456U);
+    assert(s_ranging_progress.retry_available);
+    ++selective_starts;
+    return nrf_topology_service_ranging_start_autonomous_limited(policy, limits);
+}
+
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(const nrf_cs_policy_t *policy, const uint32_t *limits)
 {
     assert(limits != NULL && limits[0] == 5000U && limits[3] == 5000U && limits[4] == 0U);
@@ -1548,6 +1559,7 @@ static void test_tag_height_intervals(void)
         assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
         const workflow_snapshot_t snap = try_snapshot();
         assert(snap.step == WORKFLOW_STEP_SCAN_REVIEW && snap.layout.available);
+        assert(snap.layout.tag_hint_mask == ((trial >= 2U && trial <= 4U) ? 15U : 13U));
         assert(snap.layout.tags == (trial >= 2U && trial <= 4U));
         if (snap.layout.tags) assert(snap.layout.xyz[1][2] == height + differences[trial]);
         assert(snap.layout.baro_mm[1] == height);
@@ -3033,14 +3045,33 @@ static void prepare_partial_ranging_outcome(bool usable)
         .state=NRF_CS_PAIR_RETRY_EXHAUSTED, .distance_mm=-1};
 }
 
+static void test_retry_reuses_only_explicit_partial_run(void)
+{
+    for (unsigned retry = 0; retry < 2; ++retry) {
+        prepare_partial_ranging_outcome(false);
+        s_ranging_progress.retry_available = true;
+        s_ranging_progress.updated_at_ms = 123456U;
+        assert(workflow_service_poll() == ESP_OK);
+        refresh_placement_gate();
+        selective_starts = 0;
+        assert(command(retry ? WORKFLOW_COMMAND_RETRY : WORKFLOW_COMMAND_BACK, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        refresh_placement_gate();
+        assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        assert(selective_starts == retry);
+        workflow_service_shutdown();
+    }
+}
+
 static void test_partial_ranging_uses_geometry_success_and_preserves_evidence(void)
 {
     for (unsigned usable = 0U; usable < 2U; ++usable) {
         prepare_partial_ranging_outcome(usable != 0U);
+        s_ranging_progress.retry_available = true;
         assert(workflow_service_poll() == ESP_OK);
         const workflow_snapshot_t snapshot = try_snapshot();
         assert(snapshot.step == WORKFLOW_STEP_RANGING_RESULT);
         assert(((snapshot.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM)) != 0U) == (usable != 0U));
+        assert(snapshot.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY));
         assert(workflow_test_saved_pairs_calls == 1U);
         assert(workflow_test_saved_pairs.pair_count == 2U);
         assert(workflow_test_saved_pairs.pairs[0].automatic_distance_mm == 6000);
@@ -3929,6 +3960,7 @@ int main(void)
     test_service_fsm_illegal_events_and_single_recording_lifecycle();
     test_new_workflow_steps_wait_for_explicit_commands();
     test_ranging_result_is_logged_with_every_pair_and_node();
+    test_retry_reuses_only_explicit_partial_run();
     test_partial_ranging_uses_geometry_success_and_preserves_evidence();
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();
     test_main_pressure_instability_blocks_placement();

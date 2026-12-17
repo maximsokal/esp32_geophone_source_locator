@@ -177,6 +177,8 @@ typedef struct {
 
 typedef struct {
     workflow_layout_t layout;
+    uint64_t retry_started_ms;
+    uint64_t retry_updated_ms;
     uint64_t draft_since_ms;
     bool draft_changed;
     bool draft_blocked;
@@ -969,9 +971,9 @@ static void workflow_service_calibration_cancel(void)
         "cancelled");
 }
 
-static void workflow_service_ranging_done(bool success, bool partial, const char *reason)
+static void workflow_service_ranging_done(bool success, bool retry_available, const char *reason)
 {
-    (void)partial; /* Pair coverage is shown through ranging progress; success gates the accepted geometry. */
+    s_core.ranging_retry_available = retry_available;
     const workflow_command_params_t params = {
         .has_ok = true,
         .ok = success,
@@ -1011,7 +1013,9 @@ static void workflow_service_ranging_start_now(void)
         workflow_service_ranging_done(false, false, "insufficient_nodes");
         return;
     }
-    (void)nrf_topology_service_invalidate_ranging();
+    s_poll_scratch.ranging_progress.retry_available = false;
+    const bool retry = s_poll_scratch.retry_updated_ms != 0;
+    if (!retry) (void)nrf_topology_service_invalidate_ranging();
     uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT];
     esp_err_t err = workflow_service_ranging_load_limits(limits);
     if (err == ESP_OK) {
@@ -1022,7 +1026,9 @@ static void workflow_service_ranging_start_now(void)
         ESP_LOGI(TAG, "RANGING_POLICY remotes=%u pair_budget_ms=%u samples=%u max_attempts=%u",
             (unsigned)s_assigned_remotes, (unsigned)policy.pair_timeout_ms,
             (unsigned)policy.samples_per_pair, (unsigned)policy.max_attempts);
-        err = nrf_topology_service_ranging_start_autonomous_limited(&policy, limits);
+        err = retry ? nrf_topology_service_ranging_retry_autonomous_limited(&policy, limits,
+            s_poll_scratch.retry_started_ms, s_poll_scratch.retry_updated_ms)
+            : nrf_topology_service_ranging_start_autonomous_limited(&policy, limits);
         if (err == ESP_ERR_INVALID_STATE && s_ranging.active && s_ranging.orphaned) {
             /* The run cancelled by BACK is still winding down; poll starts this one once it has stopped. */
             s_ranging.restart_pending = true;
@@ -1081,12 +1087,16 @@ static bool workflow_service_tracks_placement(workflow_step_t step);
 static void workflow_service_step_changed(workflow_step_t previous, workflow_step_t next)
 {
     if (previous == next) return;
+    if (!(previous == WORKFLOW_STEP_RANGING_RESULT && next == WORKFLOW_STEP_LAYOUT_READY) &&
+        !(previous == WORKFLOW_STEP_LAYOUT_READY && next == WORKFLOW_STEP_RANGING))
+        s_poll_scratch.retry_updated_ms = 0;
     if (next <= WORKFLOW_STEP_PLACEMENT || next == WORKFLOW_STEP_GEOMETRY_CHOICE ||
         next == WORKFLOW_STEP_LAYOUT_READY || next == WORKFLOW_STEP_SCANNING) {
         if (next <= WORKFLOW_STEP_PLACEMENT || next == WORKFLOW_STEP_GEOMETRY_CHOICE) {
             memset(&s_poll_scratch.layout, 0, sizeof(s_poll_scratch.layout));
             if (next <= WORKFLOW_STEP_PLACEMENT) memset(&s_poll_scratch.layout_heights, 0, sizeof(s_poll_scratch.layout_heights));
         } else {
+            if (next == WORKFLOW_STEP_SCANNING) s_poll_scratch.layout.tag_hint_mask = 0;
             s_poll_scratch.layout.tags = false;
             s_poll_scratch.layout.confirmed = false;
         }
@@ -1247,12 +1257,13 @@ static void workflow_service_ranging_poll(void)
     }
     workflow_service_log_ranging_result(progress);
     if (workflow_service_ranging_save(progress) != ESP_OK) {
+        progress->retry_available = false;
         (void)nrf_topology_service_invalidate_ranging();
         workflow_service_ranging_done(false, false, "ranging_save_failed");
         return;
     }
     if (progress->pair_count == 0U && !progress->success) (void)nrf_topology_service_invalidate_ranging();
-    workflow_service_ranging_done(progress->success, progress->partial, progress->failure_reason);
+    workflow_service_ranging_done(progress->success, progress->retry_available, progress->failure_reason);
 }
 
 static void workflow_service_placement_clear_samples(
@@ -1468,7 +1479,9 @@ static void workflow_service_placement_set_name(
 static bool workflow_service_confirmed_motion_observe(uint8_t channel, uint64_t receipt_ms, uint8_t orientation_state);
 static bool workflow_watching_draft(workflow_step_t step)
 {
-    return s_poll_scratch.layout.saved && !s_poll_scratch.layout.confirmed &&
+    return (s_poll_scratch.layout.saved || s_poll_scratch.layout.tag_hint_mask ||
+            s_poll_scratch.retry_updated_ms || (step == WORKFLOW_STEP_RANGING_RESULT && s_poll_scratch.layout.available)) &&
+        !s_poll_scratch.layout.confirmed &&
         (step == WORKFLOW_STEP_LAYOUT_READY || step == WORKFLOW_STEP_SCAN_REVIEW ||
          step == WORKFLOW_STEP_RANGING_RESULT);
 }
@@ -2254,6 +2267,7 @@ static void workflow_service_invalidate_geometry(void)
     (void)nrf_topology_service_invalidate_ranging();
     (void)nrf_topology_service_set_placement_heights(NULL);
     workflow_service_confirmed_motion_reset();
+    s_poll_scratch.retry_updated_ms = 0;
     /* Never mix pre-move samples with the next settled placement window. */
     memset(&s_placement, 0, sizeof(s_placement));
     s_placement_ready = false;
@@ -2407,6 +2421,15 @@ static bool workflow_members(uint8_t ids[5][10], const nrf_topology_snapshot_t *
     return true;
 }
 
+bool workflow_service_layout_members(const char *object_id, uint8_t ids[5][10])
+{
+    if (!object_id || !ids || !s_initialized || !workflow_service_lock()) return false;
+    const bool ok = s_poll_scratch.layout.available && !strcmp(object_id, s_active_object_id) &&
+        workflow_members(ids, &s_poll_scratch.layout_members);
+    workflow_service_unlock();
+    return ok;
+}
+
 static void workflow_saved_layout(workflow_layout_t *map, const object_store_layout_t *saved)
 {
     uint8_t ids[5][10];
@@ -2453,15 +2476,17 @@ static void workflow_review_tags(void)
     workflow_layout_t *layout = &s_poll_scratch.layout;
     seismic_recorder_tag_layout_t *tags = &s_poll_scratch.tags;
     layout->tags = false;
+    layout->tag_hint_mask = 0;
     if (!layout->available || seismic_recorder_read_session_tag_layout(s_active_object_id, "", tags) != ESP_OK ||
-        !tags->available || !tags->scan_frame_id[0] || tags->node_count != 5U ||
-        tags->weakest_main_triangle_height_mm < SEISMIC_RECORDER_TAG_LAYOUT_MIN_TRIANGLE_HEIGHT_MM) return;
+        !tags->available || !tags->scan_frame_id[0]) return;
     for (unsigned id = 0; id < 5U; ++id) {
         const seismic_recorder_tag_node_t *n = &tags->nodes[id];
         if (!n->valid || n->node_id != id || n->tag_id != id || !n->confirmed ||
             n->observations < 5U || n->views < 3U || n->views > n->observations ||
-            n->uncertainty_mm < 0 || n->uncertainty_mm > 750) return;
-        if (n->z_mm > INT32_MAX - 58) return;
+            n->uncertainty_mm < 0 || n->uncertainty_mm > 750 || n->z_mm > INT32_MAX - 58) {
+            if (id == 0U) return; /* A partial draft still requires a trusted origin. */
+            continue;
+        }
         if (id != 0U && (layout->height_mask & (1U << (id - 1U)))) {
             /* Both estimates are MAIN-relative. Tag 1-sigma already includes MAIN.
              * Require overlap of the two-sigma tag interval and the settled
@@ -2470,9 +2495,16 @@ static void workflow_review_tags(void)
             const int64_t delta = (int64_t)n->z_mm + 58 - layout->baro_mm[i];
             const int32_t bound = s_poll_scratch.layout_height_bound_mm[i];
             const int64_t tolerance = 2LL * n->uncertainty_mm + bound;
-            if (bound < 0 || delta < -tolerance || delta > tolerance) return;
+            if (bound < 0 || delta < -tolerance || delta > tolerance) continue;
+        }
+        if (id) {
+            layout->tag_hint_mask |= (uint8_t)(1U << (id - 1U));
+            layout->tag_hint_xy[id - 1U][0] = n->x_mm;
+            layout->tag_hint_xy[id - 1U][1] = n->y_mm;
         }
     }
+    if (layout->tag_hint_mask != 15U || tags->node_count != 5U ||
+        tags->weakest_main_triangle_height_mm < SEISMIC_RECORDER_TAG_LAYOUT_MIN_TRIANGLE_HEIGHT_MM) return;
     for (unsigned id = 1; id < 5U; ++id) {
         const seismic_recorder_tag_node_t *n = &tags->nodes[id];
         const unsigned i = id - 1U;
@@ -2580,7 +2612,10 @@ static workflow_command_result_t workflow_service_command_locked(
     const bool layout_command = command == WORKFLOW_COMMAND_CONFIRM_LAYOUT || command == WORKFLOW_COMMAND_SAVE_LAYOUT;
     if (layout_command && params->has_generation && params->expected_generation != s_core.generation)
         return WORKFLOW_COMMAND_RESULT_STALE;
-    if (layout_command && workflow_watching_draft(s_core.step)) {
+    const bool retry = command == WORKFLOW_COMMAND_RETRY && s_core.step == WORKFLOW_STEP_RANGING_RESULT;
+    const bool resume = s_poll_scratch.retry_updated_ms && (command == WORKFLOW_COMMAND_CALCULATE_POSITIONS ||
+        command == WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI);
+    if ((layout_command || retry || resume) && workflow_watching_draft(s_core.step)) {
         if (s_poll_scratch.draft_changed) {
             workflow_service_invalidate_geometry();
             return WORKFLOW_COMMAND_RESULT_STALE;
@@ -2677,6 +2712,19 @@ static workflow_command_result_t workflow_service_command_locked(
     if (result != WORKFLOW_COMMAND_RESULT_OK) return result;
 
 
+    if (command == WORKFLOW_COMMAND_SET_DISTANCE)
+        s_core.ranging_retry_available = s_poll_scratch.ranging_progress.retry_available;
+    if (previous.step == WORKFLOW_STEP_RANGING_RESULT && s_core.step == WORKFLOW_STEP_LAYOUT_READY) {
+        /* BACK starts a fresh plan. Only RETRY may reuse this exact completed run,
+         * after placement settles and the operator selects the Wi-Fi mode. */
+        nrf_topology_ranging_progress_t *p = &s_poll_scratch.ranging_progress;
+        s_poll_scratch.retry_updated_ms = 0;
+        if (retry && previous.ranging_retry_available && p->complete &&
+            !p->active && p->retry_available) {
+            s_poll_scratch.retry_started_ms = p->started_at_ms;
+            s_poll_scratch.retry_updated_ms = p->updated_at_ms;
+        }
+    }
     if (command == WORKFLOW_COMMAND_SCAN_COMPLETE) workflow_review_tags();
     if (layout_command) {
         if (!workflow_publish_layout(previous.step, params, command == WORKFLOW_COMMAND_SAVE_LAYOUT)) {

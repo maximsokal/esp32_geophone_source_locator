@@ -245,6 +245,7 @@ static workflow_step_t workflow_core_back_step(workflow_step_t step)
 static void workflow_core_clear_layout_result(workflow_core_t *core)
 {
     core->layout_result_valid = false;
+    core->ranging_retry_available = false;
     core->layout_ok = false;
 }
 
@@ -313,7 +314,7 @@ workflow_command_result_t workflow_core_apply(
             if (core->step == WORKFLOW_STEP_CALIB_RESULT && !core->calibration_ok) {
                 next = WORKFLOW_STEP_CALIBRATING;
             }
-            else if (core->step == WORKFLOW_STEP_RANGING_RESULT && !core->ranging_ok) {
+            else if (core->step == WORKFLOW_STEP_RANGING_RESULT && (!core->ranging_ok || core->ranging_retry_available)) {
                 workflow_core_clear_layout_result(core);
                 next = WORKFLOW_STEP_LAYOUT_READY;
             }
@@ -401,7 +402,8 @@ workflow_command_result_t workflow_core_apply(
             break;
         case WORKFLOW_COMMAND_CONFIRM:
             if (core->step == WORKFLOW_STEP_RANGING_RESULT && core->ranging_ok) {
-                workflow_core_clear_scan_choice(core);
+                if (core->scan_upload_status != WORKFLOW_SCAN_UPLOAD_VERIFIED)
+                    workflow_core_clear_scan_choice(core);
                 next = WORKFLOW_STEP_RECORD_READY;
             }
             break;
@@ -443,8 +445,10 @@ workflow_command_result_t workflow_core_apply(
         case WORKFLOW_COMMAND_SCAN_SKIP:
             if (core->step == WORKFLOW_STEP_SCAN_CHOICE || core->step == WORKFLOW_STEP_SCAN_REVIEW ||
                 core->step == WORKFLOW_STEP_GEOMETRY_CHOICE) {
-                core->scan_choice = WORKFLOW_SCAN_CHOICE_NO;
-                core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
+                if (core->step != WORKFLOW_STEP_SCAN_REVIEW) {
+                    core->scan_choice = WORKFLOW_SCAN_CHOICE_NO;
+                    core->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
+                }
                 next = WORKFLOW_STEP_LAYOUT_READY;
             }
             break;
@@ -622,6 +626,8 @@ void workflow_core_snapshot(
         core->calculation_class,
         core->calc_settings_ready
     );
+    if (core->step == WORKFLOW_STEP_RANGING_RESULT && core->ranging_retry_available)
+        snapshot->allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY);
     snapshot->recommended_action = WORKFLOW_COMMAND_COUNT;
     if (core->step == WORKFLOW_STEP_RESULT) {
         if (core->calculation_class == WORKFLOW_CALCULATION_CLASS_RECORD_AGAIN) {

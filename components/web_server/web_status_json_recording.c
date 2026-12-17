@@ -600,6 +600,9 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
             if (!node || !cJSON_AddItemToArray(nodes, node)) { cJSON_Delete(node); return false; }
             if (!cJSON_AddNumberToObject(node, "id", i + 1U) ||
                 !cJSON_AddNumberToObject(node, "cable", map->cable_mm[i])) return false;
+            if ((map->tag_hint_mask & (1U << i)) &&
+                (!cJSON_AddNumberToObject(node, "hint_x", map->tag_hint_xy[i][0]) ||
+                 !cJSON_AddNumberToObject(node, "hint_y", map->tag_hint_xy[i][1]))) return false;
             if (map->height_mask & (1U << i)) {
                 if (!cJSON_AddNumberToObject(node, "baro", map->baro_mm[i])) return false;
             } else if (!cJSON_AddNullToObject(node, "baro")) return false;

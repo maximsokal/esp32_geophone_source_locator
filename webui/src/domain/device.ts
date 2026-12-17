@@ -217,7 +217,7 @@ export interface DeviceWorkflowStatus {
     confirmed: boolean;
     tags: boolean;
     revision_ms: number;
-    nodes: { id: number; cable: number; baro: number | null; x?: number; y?: number; z?: number }[];
+    nodes: { id: number; cable: number; baro: number | null; hint_x?: number; hint_y?: number; x?: number; y?: number; z?: number }[];
   };
   object_id?: string | null;
   session_id?: string | null;
@@ -279,6 +279,14 @@ export interface RangingGeometryStatus {
 }
 
 export interface RangingProgressStatus {
+  retry_available?: boolean;
+  waiting?: boolean;
+  waiting_node?: number;
+  waiting_window?: number;
+  waiting_initiator?: number;
+  waiting_reflector?: number;
+  waiting_ms?: number;
+  waiting_reason?: string;
   active?: boolean;
   complete?: boolean;
   success?: boolean;

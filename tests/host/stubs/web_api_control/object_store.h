@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "../../../../components/object_store/include/object_store_layout.h"
 
 #define OBJECT_STORE_ID_SIZE 16U
 #define OBJECT_STORE_POD_COUNT 4U

@@ -126,6 +126,15 @@ static bool add_progress(cJSON *root, const nrf_topology_ranging_progress_t *pro
         cJSON_AddBoolToObject(object, "complete", progress->complete) == NULL ||
         cJSON_AddBoolToObject(object, "success", progress->success) == NULL ||
         cJSON_AddBoolToObject(object, "partial", progress->partial) == NULL ||
+        cJSON_AddBoolToObject(object, "retry_available", progress->retry_available) == NULL ||
+        (progress->waiting && (
+            !cJSON_AddBoolToObject(object, "waiting", true) ||
+            !cJSON_AddNumberToObject(object, "waiting_node", progress->waiting_node) ||
+            !cJSON_AddNumberToObject(object, "waiting_window", progress->waiting_window) ||
+            !cJSON_AddNumberToObject(object, "waiting_initiator", progress->waiting_initiator) ||
+            !cJSON_AddNumberToObject(object, "waiting_reflector", progress->waiting_reflector) ||
+            !cJSON_AddNumberToObject(object, "waiting_ms", progress->waiting_ms) ||
+            !cJSON_AddStringToObject(object, "waiting_reason", progress->waiting_reason))) ||
         cJSON_AddNumberToObject(object, "pairs_done", (double)progress->pairs_done) == NULL ||
         cJSON_AddNumberToObject(object, "pairs_total", (double)progress->pairs_total) == NULL ||
         cJSON_AddNumberToObject(object, "topology_generation", progress->topology_generation) == NULL ||

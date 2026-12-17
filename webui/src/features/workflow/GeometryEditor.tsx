@@ -3,6 +3,7 @@ import type { DeviceWorkflowStatus, RangingProgressStatus } from '../../domain/d
 import { classifyLinks, stationText } from '../../domain/layoutFeedback';
 import { rebuildDraft, deriveLayout, type Station } from '../../domain/geometryDraft';
 import { sendWorkflowCommand } from '../../api/deviceApi';
+import { fetchLayoutHistory, type LayoutHistoryEntry } from '../../api/layoutHistory';
 import { useLocale, useT } from '../../i18n';
 
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
@@ -28,15 +29,15 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   const { locale } = useLocale();
   const revisioned = layout.saved !== undefined;
   const saved = layout.saved && layout.saved_revision && layout.saved_mm?.length === 12 ? layout.saved_mm : null;
-  const restoreManual = workflow.step === 'SCAN_REVIEW' && !!saved && !layout.saved_tags && !layout.confirmed;
+  const [revisions, setRevisions] = useState<LayoutHistoryEntry[] | null>(null);
+  const hints = layout.nodes.filter(n => Number.isInteger(n.hint_x) && Number.isInteger(n.hint_y));
   const [selected, select] = useState(1);
-  const [manual, setManual] = useState(restoreManual || !layout.tags);
+  const [manual, setManual] = useState(!layout.tags);
   const [top, setTop] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
   const [original] = useState(() => layout.nodes.map((n,i) => {
-    if (restoreManual && saved) return {...fields(saved[i*3],saved[i*3+1]),pin:true};
     const p = progress?.complete && progress.geometry?.nodes.find(node => node.node_id === n.id && node.solved);
     const initial = layout.confirmed || layout.tags ? fields(n.x, n.y) : p ? fields(p.x_mm, p.y_mm) : fields();
     return {...initial,pin:false};
@@ -65,6 +66,31 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   const matches = !!saved && layout.saved_tags === !manual && saved.every((v,i)=>v===xyz[i]);
   const metre = (mm: number | null) => mm === null ? '?' : (mm / 1000).toLocaleString(locale, { maximumFractionDigits: 3 }) + ' m';
   const remember = () => setHistory(prev => [...prev.slice(-30), draft]);
+  async function browse() {
+    if (revisions) { setRevisions(null); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const rows = await fetchLayoutHistory(workflow.object_id!);
+      if ((rows[0]?.revision ?? 0) !== (layout.saved_revision ?? 0)) {
+        setConflict(true);
+        await onRefresh();
+        setError(t('map.load_failed'));
+      } else setRevisions(rows);
+    } catch {
+      setError(t('map.load_failed'));
+    } finally { setBusy(false); }
+  }
+  function startDraft(source?: number[] | 'scan') {
+    remember();
+    setManual(true);
+    setRevisions(null);
+    setDraft(layout.nodes.map((n,i) => {
+      if (source === 'scan' && hints.includes(n)) return {...fields(n.hint_x,n.hint_y),pin:true};
+      if (Array.isArray(source)) return {...fields(source[3*i],source[3*i+1]),pin:true};
+      return {...fields(),pin:false};
+    }));
+  }
   function update(id: number, change: Partial<Fields>) {
     if (locked) return;
     const station = stations[id-1];
@@ -116,10 +142,25 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   return <section className="geo-map">
     {workflow.step === 'SCAN_REVIEW' && !layout.tags && <p role="alert">{t('map.failed')}</p>}
     <h3>{t(manual ? 'map.manual' : 'map.tags')}</h3>
-    {saved && !layout.saved_tags && !locked && !matches && <button type="button" onClick={()=>{
-      remember();
-      setDraft(layout.nodes.map((_,i)=>({...fields(saved[i*3],saved[i*3+1]),pin:true})));
-    }}>{t('common.open')} #{layout.saved_revision}</button>}
+    {!layout.confirmed && <>
+      {workflow.step === 'SCAN_REVIEW' && !layout.tags && hints.length < 4 &&
+        <p>{t('map.scan_missing',{nodes:layout.nodes.filter(n=>!hints.includes(n)).map(n=>label(n.id)).join(', ')})}</p>}
+      {hints.length > 0 && !layout.tags && <button type="button" disabled={busy} onClick={()=>startDraft('scan')}>
+        {t('map.from_scan',{nodes:hints.map(n=>label(n.id)).join(', ')})}</button>}
+      <button type="button" disabled={busy} onClick={()=>startDraft()}>{t('map.blank')}</button>
+      {saved && !layout.saved_tags && !matches && <button type="button" disabled={busy} onClick={()=>startDraft(saved)}>
+        {t('common.open')} {t('map.manual')} #{layout.saved_revision}</button>}
+      {revisioned && workflow.object_id && <button type="button" disabled={busy} aria-expanded={!!revisions}
+        onClick={()=>void browse()}>{t('map.history')}</button>}
+      {revisions?.length === 0 && <p>{t('map.empty_history')}</p>}
+      {revisions?.map(row=><details key={row.revision}>
+        <summary>#{row.revision} {t(row.source === 'MANUAL_CAL' ? 'map.manual' : 'map.tags')}
+          {row.saved_at_ms && ' ' + new Date(row.saved_at_ms).toLocaleString(locale)}</summary>
+        {layout.nodes.map((n,i)=><div key={n.id}>{label(n.id)} {row.xyz_mm.slice(i*3,i*3+3).map(metre).join(' / ')}</div>)}
+        {row.compatible ? <button type="button" disabled={busy || conflict} onClick={()=>startDraft(row.xyz_mm)}>
+          {t('map.apply_xy')}</button> : <p>{t('map.other_nodes')}</p>}
+      </details>)}
+    </>}
     <div className="geo-tools"><strong>MAIN 🔒</strong>{stations.map(p =>
       <button type="button" key={p.id} aria-pressed={selected === p.id} onClick={() => select(p.id)}>{label(p.id)}</button>)}</div>
     <div className="geo-columns">

@@ -437,7 +437,7 @@ export function XrRuntimePanel({
       throw error;
     }
   }
-  const recoveryBase=():SpatialBaseTag[]=>spatialRecoveryBase(spatialSources(),fuseTagObservations(tagObservationsRef.current.getObservations(),SCAN_TAG_FUSION),relockHeld.current);
+  const recoveryBase=(sources = spatialSources()):SpatialBaseTag[]=>spatialRecoveryBase(sources,fuseTagObservations(tagObservationsRef.current.getObservations(),SCAN_TAG_FUSION),relockHeld.current);
   async function resumeCapture(epoch:number,fit:SpatialFit|null,base:SpatialBaseTag[]):Promise<boolean>{
     const owner=captureOwner.current;
     if(owner?.runtime!==runtime)return false;
@@ -1076,6 +1076,11 @@ export function XrRuntimePanel({
 
   const usingPreparedScan = preparedScan !== undefined && (!preparedScan.claimed || busy || running);
   const continuing = activeScanIntent === 'continue';
+  // Before the first recovery frame, preview names without recording exclusions from render.
+  const recoveryNodes = running && runtimeState.spatialInterruption && runtimeState.recoveryTracking
+    ? (recoveryEvidence.current?.epoch === runtimeState.spatialEpoch ? recoveryEvidence.current.base
+      : recoveryBase({...spatialSources(), corroboratedFreshJumps:new Set(corroboratedFreshJumps.current)}))
+      .map(tag => tagNodeForId(tag.tagId)) : [];
   const heldRelock = relockMarkers.support.length > 0 && relockLoss === null && !runtimeState.originReset && !runtimeState.spatialInterruption;
   const noMerge = continuing && !heldRelock;
   const [checkingFinish, setCheckingFinish] = useState(false);
@@ -1513,9 +1518,14 @@ export function XrRuntimePanel({
         {captureRejected && <div className="xr-overlay-warning" role="alert" data-spatial-state="confirmed">{t(captureRejected)}</div>}
         {runtimeState.spatialInterruption==='tracking-loss'&&<div className="xr-overlay-warning" role="alert" data-spatial-state="tracking-lost">{t('xr.capture.tracking_lost')}</div>}
         {running&&suspected&&!runtimeState.spatialInterruption&&<div className="xr-overlay-hint" role="status" data-spatial-state="suspected">{t('xr.capture.suspected')}</div>}
-        {running&&runtimeState.spatialInterruption&&runtimeState.recoveryTracking&&<div role="status">
-          <span>{t(runtimeState.recoveryState==='checking'?'xr.capture.recovery_checking':'xr.capture.recovering')}</span>
-          {/* No 'start a separate fragment' button: such a fragment cannot be used anywhere. Recovery is automatic once three known tags are seen. */}
+        {running && runtimeState.spatialInterruption && <div role="status"
+          data-recovery-guide={!runtimeState.recoveryTracking ? 'light' : recoveryNodes.length ? 'tags' : 'no-base'}>
+          {!runtimeState.recoveryTracking ? t('xr.recovery.light')
+            : runtimeState.recoveryState === 'checking' ? t('xr.capture.recovery_checking')
+              : recoveryNodes.length ? <>
+                {recoveryNodes.length >= RELOCK_MIN_TAGS && <span>{t('xr.capture.recovering')}</span>}
+                <div>{t('xr.recovery.base', {nodes: recoveryNodes.join(', ')})}</div>
+              </> : t('xr.recovery.none')}
         </div>}
         {running&&!runtimeState.spatialInterruption&&runtimeState.tracking&&!suspected&&<div role="status" data-spatial-state={runtimeState.recoveryState==='resumed'?'recovered':tagsOutOfView?'tags-out-of-view':'tracking'}>
           {t(runtimeState.recoveryState==='resumed'?'xr.capture.recovered':runtimeState.independentFragment?'xr.capture.fragment_active':tagsOutOfView?'xr.capture.tags_out_of_view':'xr.capture.tracking_active')}

@@ -195,6 +195,14 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const residual = progress?.solution_residual_mm ?? geometry?.residual_mm;
   return (
     <div className="workflow-ranging">
+      {progress?.active && progress.waiting && <p role="status">
+        {t('workflow.ranging.wait_node',{node:progress.waiting_node ? 'G'+progress.waiting_node : 'MAIN',
+          window:progress.waiting_window === 255 ? '?' : String(progress.waiting_window),seconds:String(Math.floor((progress.waiting_ms ?? 0)/1000))})}
+        {(progress.waiting_initiator ?? 255)<5 && (progress.waiting_reflector ?? 255)<5 &&
+          ' (' + [progress.waiting_initiator,progress.waiting_reflector].map(id=>id?'G'+id:'MAIN').join(' -> ') + ')'}
+        {progress.waiting_reason === 'unreadable' && ' '+t('workflow.ranging.unreadable')}
+        {progress.waiting_reason === 'stalled' && ' '+t('workflow.ranging.stalled')}
+      </p>}
       {value?.radio === 'pending' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_pending')}</p>}
       {value?.radio === 'off' && <p role="status" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_off')}</p>}
       {value?.radio_resume_failed && <p role="alert" className="workflow-ranging-wifi">{t('workflow.ranging.wifi_resume_failed')}</p>}

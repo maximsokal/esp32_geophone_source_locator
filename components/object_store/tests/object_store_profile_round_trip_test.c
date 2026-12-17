@@ -10,6 +10,17 @@
 #include "storage_manager.h"
 
 static char persisted_json[8192];
+static char archived[12][1024];
+static bool reject_history_write;
+
+static char *archive_file(const char *path)
+{
+    const char *suffix = strstr(path, "/placement-");
+    unsigned revision;
+    if (!suffix) return NULL;
+    assert(sscanf(suffix, "/placement-%u.json", &revision) == 1 && revision < 12);
+    return archived[revision];
+}
 static bool reject_metadata_write;
 static int64_t fake_time_us;
 static unsigned s_metadata_read_calls;
@@ -60,6 +71,13 @@ void storage_manager_operation_end(void)
 esp_err_t storage_manager_read_text(const char *path, char *buffer, size_t buffer_size)
 {
     if (path == NULL || buffer == NULL || buffer_size == 0U) return ESP_ERR_INVALID_ARG;
+    const char *previous = archive_file(path);
+    if (previous) {
+        if (!previous[0]) return ESP_ERR_NOT_FOUND;
+        if (strlen(previous) >= buffer_size) return ESP_ERR_INVALID_SIZE;
+        strcpy(buffer, previous);
+        return ESP_OK;
+    }
     if (is_settings_path(path)) {
         if (!s_settings_present) return ESP_ERR_NOT_FOUND;
         if (strlen(s_settings_json) + 1U > buffer_size) return ESP_ERR_INVALID_SIZE;
@@ -79,6 +97,13 @@ esp_err_t storage_manager_read_text(const char *path, char *buffer, size_t buffe
 esp_err_t storage_manager_atomic_write_text(const char *path, const char *text)
 {
     if (path == NULL || text == NULL) return ESP_ERR_INVALID_ARG;
+    char *previous = archive_file(path);
+    if (previous) {
+        if (reject_history_write) return ESP_ERR_INVALID_STATE;
+        assert(strlen(text) < sizeof(archived[0]));
+        strcpy(previous, text);
+        return ESP_OK;
+    }
     if (is_settings_path(path)) {
         if (strlen(text) + 1U > sizeof(s_settings_json)) return ESP_ERR_INVALID_SIZE;
         memcpy(s_settings_json, text, strlen(text) + 1U);
@@ -356,11 +381,57 @@ static void test_geometry_write_close_reopen_round_trip(void)
     assert(object_store_layout_save("OBJ_0001", &proposal) != ESP_OK && proposal.revision == 1);
     reject_metadata_write = false;
     assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && loaded.revision == 1);
+    object_store_layout_page_t page;
+    assert(object_store_layout_history("OBJ_0001", 0, &page) == ESP_OK && page.count == 1);
+    assert(page.latest_revision == 1 && page.next_revision == 0);
+    reject_history_write = true;
+    assert(object_store_layout_save("OBJ_0001", &proposal) != ESP_OK && proposal.revision == 1);
+    reject_history_write = false;
     proposal.tags = false;
     proposal.frame[0] = 0;
     assert(object_store_layout_save("OBJ_0001", &proposal) == ESP_OK && proposal.revision == 2);
+    assert(strstr(archived[1], "frame-7") != NULL);
     assert(object_store_layout_save("OBJ_0001", &loaded) == ESP_ERR_INVALID_STATE);
     assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && !loaded.tags && loaded.revision == 2);
+    assert(object_store_layout_history("OBJ_0001", 0, &page) == ESP_OK && page.count == 2);
+    assert(page.entries[1].placement.tags && !strcmp(page.entries[1].placement.frame, "frame-7"));
+    assert(page.entries[1].placement.identity[1][0] == 8);
+    for (int i = 3; i <= 10; ++i) {
+        proposal.xyz[0][0] = -i;
+        assert(object_store_layout_save("OBJ_0001", &proposal) == ESP_OK);
+    }
+    assert(object_store_layout_history("OBJ_0001", 0, &page) == ESP_OK && page.count == 8);
+    assert(page.latest_revision == 10 && page.next_revision == 2);
+    for (int i = 0; i < 8; ++i) {
+        assert(page.entries[i].placement.revision == (uint32_t)(10-i));
+        assert(page.entries[i].placement.xyz[0][0] == i-10);
+    }
+    assert(object_store_layout_history("OBJ_0001", 2, &page) == ESP_OK && page.count == 2);
+    assert(page.latest_revision == 10 && page.next_revision == 0);
+    assert(page.entries[0].placement.xyz[0][0] == -301 && page.entries[1].placement.tags);
+    strcpy(archived[2], archived[1]);
+    assert(object_store_layout_history("OBJ_0001", 2, &page) == ESP_ERR_INVALID_RESPONSE && page.count == 0);
+    assert(object_store_layout_read("OBJ_0001", &loaded) == ESP_OK && loaded.revision == 10);
+    /* Simulate an existing card with only its last revision. Older filenames,
+     * even if present after an interrupted transfer, cannot extend that history. */
+    cJSON *legacy = cJSON_Parse(persisted_json);
+    cJSON *last = cJSON_GetObjectItemCaseSensitive(legacy, "placement_v1");
+    assert(last);
+    cJSON_DeleteItemFromObjectCaseSensitive(last, "saved_at_ms");
+    cJSON_DeleteItemFromObjectCaseSensitive(last, "first_revision");
+    char *text = cJSON_PrintUnformatted(legacy);
+    assert(text && strlen(text) < sizeof(persisted_json));
+    strcpy(persisted_json, text);
+    cJSON_free(text);
+    cJSON_Delete(legacy);
+    assert(object_store_layout_history("OBJ_0001", 0, &page) == ESP_OK && page.count == 1);
+    assert(!page.next_revision && !page.entries[0].saved_at_ms);
+    assert(object_store_layout_history("OBJ_0001", 9, &page) == ESP_ERR_INVALID_ARG);
+    proposal.xyz[0][0] = 100;
+    assert(object_store_layout_save("OBJ_0001", &proposal) == ESP_OK && proposal.revision == 11);
+    assert(object_store_layout_history("OBJ_0001", 0, &page) == ESP_OK && page.count == 2);
+    assert(page.entries[0].placement.xyz[0][0] == 100 && page.entries[1].placement.xyz[0][0] == -10);
+    assert(!page.next_revision && !page.entries[1].saved_at_ms);
     assert(object_store_get_profile("OBJ_0001", &reopened) == ESP_OK);
     assert_geometry_equal(&expected, &reopened.geometry);
 }

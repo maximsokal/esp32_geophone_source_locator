@@ -601,6 +601,21 @@ function checkWorkflow(workflow: StatusObject): void {
   optionalString(workflow, 'scan_choice', 'workflow');
   optionalString(workflow, 'scan_upload_status', 'workflow');
 
+  if (workflow.layout != null) {
+    const layout = objectValue(workflow.layout,'workflow.layout');
+    const nodes = requiredValue(layout,'nodes','workflow.layout');
+    if (!Array.isArray(nodes) || nodes.length !== 4) fail('workflow.layout.nodes','expected_four');
+    nodes.forEach((value:unknown,index:number)=>{
+      const path='workflow.layout.nodes['+index+']';
+      const node=objectValue(value,path);
+      if (node.id !== index+1) fail(path,'unexpected_id');
+      if (node.hint_x !== undefined || node.hint_y !== undefined) {
+        for (const key of ['hint_x','hint_y']) {
+          if (!Number.isSafeInteger(node[key])) fail(path+'.'+key,'not_integer');
+        }
+      }
+    });
+  }
   const calibrationValue = workflow.calibration;
   if (calibrationValue === undefined && workflow.step === 'CALIB_RESULT') {
     fail('workflow.calibration', 'missing');
@@ -706,6 +721,12 @@ function checkRangingGeometry(value: unknown, path: string): void {
 }
 
 function checkRangingProgress(progress: StatusObject): void {
+  for (const key of ['retry_available','waiting']) optionalBoolean(progress,key,'ranging.progress');
+  if (progress.waiting) {
+    for (const key of ['waiting_node','waiting_window','waiting_initiator','waiting_reflector','waiting_ms'])
+      requiredNumber(progress,key,'ranging.progress');
+    requiredString(progress,'waiting_reason','ranging.progress');
+  }
   requiredBoolean(progress, 'active', 'ranging.progress');
   requiredBoolean(progress, 'complete', 'ranging.progress');
   requiredBoolean(progress, 'success', 'ranging.progress');

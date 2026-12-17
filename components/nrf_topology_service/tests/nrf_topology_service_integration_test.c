@@ -4183,6 +4183,8 @@ typedef struct {
     uint32_t main_pressure_pa;
     int32_t main_temperature_mc;
     uint16_t node_generation[4];    /* reference generation each REMOTE reports */
+    bool retry;
+    bool supplement;
     bool limited;
     uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT];
     int32_t fail_pair_index; /* -1: every pair measures; else this scheduler pair never does */
@@ -4204,7 +4206,13 @@ static ro_geometry_cfg_t ro_default_cfg(void)
 static void request_remote_only_geometry_cycle(void)
 {
     s_wire_log_enabled = true;
-    if (s_ro_cfg.limited) {
+    if (s_ro_cfg.retry) {
+        s_cs_fail_reverse_only = true;
+        if (s_ro_cfg.supplement) s_cs_fail_pair_mask = 2U;
+        nrf_cs_policy_t policy = k_autonomous_policy;
+        policy.require_both_directions = true;
+        assert(nrf_topology_service_ranging_start_autonomous_limited(&policy, s_ro_cfg.limits_mm) == ESP_OK);
+    } else if (s_ro_cfg.limited) {
         assert(nrf_topology_service_ranging_start_autonomous_limited(&k_autonomous_policy, s_ro_cfg.limits_mm) == ESP_OK);
     } else {
         assert(nrf_topology_service_ranging_start_autonomous(&k_autonomous_policy) == ESP_OK);
@@ -4255,6 +4263,11 @@ static void run_remote_only_geometry(const ro_geometry_cfg_t *cfg)
     script(EV_ACTION, 0U, clear_cycle_hook);
     script(EV_ACTION, 0U, capture_remote_only_autonomous);
     if (cfg->after != NULL) script(EV_ACTION, 0U, cfg->after);
+    if (cfg->retry) {
+        script(EV_WAIT_MS, 10U, NULL);
+        script(EV_ACTION, 0U, clear_cycle_hook);
+        script(EV_ACTION, 0U, capture_remote_only_autonomous);
+    }
     script(EV_STOP, 0U, NULL);
     run_service();
 }
@@ -4583,6 +4596,57 @@ static void exercise_remote_only_manual_distance(void)
     if (nrf_topology_service_get_frozen_ranging_result(&s_manual_frozen) != ESP_OK) {
         memset(&s_manual_frozen, 0, sizeof(s_manual_frozen));
     }
+}
+
+static void retry_reverse_direction(void)
+{
+    assert(total_cycle_ble_attempts() == 12U);
+    assert(s_ro_progress.complete && s_ro_progress.pairs[0].state != NRF_CS_PAIR_VALID);
+    assert(s_ro_progress.retry_available);
+    if (s_ro_cfg.supplement) {
+        assert(nrf_topology_service_ranging_set_manual(s_ro_progress.started_at_ms, s_ro_progress.updated_at_ms,
+            1U, 2U, 1000, s_ro_cfg.limits_mm) == ESP_OK);
+        capture_remote_only_autonomous();
+        assert(s_ro_progress.retry_available && (s_ro_progress.pairs[0].scheduler_quality_flags & NRF_CS_QUALITY_MANUAL));
+    }
+    nrf_cs_policy_t policy = k_autonomous_policy;
+    const uint64_t start = s_ro_progress.started_at_ms, update = s_ro_progress.updated_at_ms;
+    assert(nrf_topology_service_ranging_retry_autonomous_limited(
+        &policy, s_ro_cfg.limits_mm, start, update) == ESP_ERR_INVALID_STATE);
+    policy.require_both_directions = true;
+    nrf_topology_ranging_result_t changed = s_ro_frozen;
+    changed.membership[0].hardware_id[0] ^= 1U;
+    assert(nrf_topology_service_test_set_frozen_result(&changed) == ESP_OK);
+    assert(nrf_topology_service_ranging_retry_autonomous_limited(
+        &policy, s_ro_cfg.limits_mm, start, update) == ESP_ERR_INVALID_STATE);
+    assert(nrf_topology_service_test_set_frozen_result(&s_ro_frozen) == ESP_OK);
+    assert(nrf_topology_service_ranging_retry_autonomous_limited(
+        &policy, s_ro_cfg.limits_mm, start, update + 1U) == ESP_ERR_INVALID_STATE);
+    assert(nrf_topology_service_ranging_retry_autonomous_limited(
+        &policy, s_ro_cfg.limits_mm, start, update) == ESP_OK);
+    s_cs_fail_pair_index = -1;
+    s_cs_fail_pair_mask = 0;
+    s_cs_fail_reverse_only = false;
+    s_vtask_delay_hook = sim_cycle_tick_nodes;
+}
+
+static void test_retry_only_failed_direction(void)
+{
+    ro_geometry_cfg_t cfg = ro_default_cfg();
+    cfg.retry = true;
+    cfg.fail_pair_index = 0;
+    cfg.after = retry_reverse_direction;
+    for (size_t i = 0U; i < 4U; ++i) cfg.limits_mm[i] = 2000U;
+    run_remote_only_geometry(&cfg);
+    assert(total_cycle_ble_attempts() == 13U && s_nodes[1].cycle_ble_attempts == 4U);
+    assert(!s_ro_progress.retry_available && s_ro_progress.complete && s_ro_progress.success);
+    for (size_t i = 0U; i < 6U; ++i) assert(s_ro_frozen.pairs[i].state == NRF_CS_PAIR_VALID);
+    cfg.supplement = true;
+    run_remote_only_geometry(&cfg);
+    assert(total_cycle_ble_attempts() == 13U && s_nodes[2].cycle_ble_attempts == 4U);
+    assert(s_ro_progress.success && !s_ro_progress.retry_available);
+    assert(s_ro_frozen.pairs[0].scheduler_quality_flags & NRF_CS_QUALITY_MANUAL);
+    assert(s_ro_frozen.pairs[0].distance_mm == 1000);
 }
 
 static void test_remote_only_manual_distance_completes_the_geometry(void)
@@ -6130,6 +6194,7 @@ static int run_selected_remote_only_case(const char *name)
         {"remote_only_radius_check_not_applied", test_remote_only_radius_check_not_applied},
         {"main_mode_height_regression", test_ranging_geometry_takes_z_from_the_placement_heights},
         {"pair_cable_sum_boundaries", test_pair_cable_sum_boundaries},
+        {"retry_only_failed_direction", test_retry_only_failed_direction},
         {"remote_only_manual_distance_completes_the_geometry", test_remote_only_manual_distance_completes_the_geometry},
         {"frozen_remote_only_contains_anchor", test_frozen_remote_only_contains_anchor},
         {"frozen_missing_main_valid_with_four_remotes", test_frozen_missing_main_valid_with_four_remotes},
@@ -6269,6 +6334,7 @@ static void test_legacy_profile(void)
     test_remote_only_pair_cable_sum_flags_exceeded();
     test_remote_only_radius_check_not_applied();
     test_pair_cable_sum_boundaries();
+    test_retry_only_failed_direction();
     test_remote_only_manual_distance_completes_the_geometry();
     test_frozen_remote_only_contains_anchor();
     test_frozen_missing_main_valid_with_four_remotes();

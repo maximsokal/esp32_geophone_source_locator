@@ -26,6 +26,7 @@
 #include "localization_run_record.h"
 #include "localization_run_store.h"
 #include "object_store.h"
+#include "workflow_service.h"
 #include "seismic_recorder.h"
 #include "seismic_recorder_search_volume.h"
 #include "storage_bulk_admission.h"
@@ -217,8 +218,9 @@ static bool web_localization_job_status_requested(httpd_req_t *request)
         strcmp(value, "status") == 0;
 }
 
-static bool web_localization_settings_requested(
+static bool web_localization_object_job_requested(
     httpd_req_t *request,
+    const char *name,
     char object_id[OBJECT_STORE_ID_SIZE]
 )
 {
@@ -227,7 +229,7 @@ static bool web_localization_settings_requested(
     return
         web_localization_query_copy(request, query, sizeof(query)) == ESP_OK &&
         httpd_query_key_value(query, "job", job, sizeof(job)) == ESP_OK &&
-        strcmp(job, "settings") == 0 &&
+        strcmp(job, name) == 0 &&
         httpd_query_key_value(query, "object_id", object_id, OBJECT_STORE_ID_SIZE) == ESP_OK;
 }
 
@@ -747,6 +749,69 @@ static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, co
 }
 
 
+static bool add_layout_entry(cJSON *rows, const object_store_layout_entry_t *entry, const void *members)
+{
+    const object_store_layout_t *layout = &entry->placement;
+    cJSON *row = cJSON_CreateObject();
+    if (!row || !cJSON_AddItemToArray(rows, row)) {
+        cJSON_Delete(row);
+        return false;
+    }
+    double values[50];
+    for (unsigned i = 0; i < 12; ++i) values[i] = layout->xyz[i/3][i%3];
+    if (!web_localization_add_numbers(row, "xyz_mm", values, 12)) return false;
+    for (unsigned i = 0; i < 50; ++i) values[i] = layout->identity[i/10][i%10];
+    return web_localization_add_numbers(row, "members", values, 50) &&
+        cJSON_AddNumberToObject(row, "revision", layout->revision) &&
+        cJSON_AddStringToObject(row, "source", layout->tags ? "APRILTAG_LAYOUT" : "MANUAL_CAL") &&
+        cJSON_AddStringToObject(row, "scan_frame", layout->frame) &&
+        cJSON_AddBoolToObject(row, "compatible", members && !memcmp(members, layout->identity, sizeof(layout->identity))) &&
+        (entry->saved_at_ms ? cJSON_AddNumberToObject(row, "saved_at_ms", (double)entry->saved_at_ms)
+                            : cJSON_AddNullToObject(row, "saved_at_ms"));
+}
+
+static esp_err_t web_localization_layouts_handler(httpd_req_t *request, const char *id)
+{
+    char query[160], revision[160];
+    uint32_t start = 0;
+    if (web_localization_query_copy(request, query, sizeof(query)) != ESP_OK)
+        return httpd_resp_send_err(request, 400, "Invalid layout query");
+    if (httpd_query_key_value(query, "revision", revision, sizeof(revision)) == ESP_OK) {
+        for (const char *p = revision; *p; ++p) {
+            if (*p < '0' || *p > '9' || start > (UINT32_MAX - (uint32_t)(*p-'0')) / 10U)
+                return httpd_resp_send_err(request, 400, "Invalid revision");
+            start = start * 10U + (uint32_t)(*p-'0');
+        }
+        if (!start) return httpd_resp_send_err(request, 400, "Invalid revision");
+    }
+    object_store_layout_page_t *page = calloc(1, sizeof(*page));
+    if (!page) return httpd_resp_send_err(request, 500, "Out of memory");
+    esp_err_t err = object_store_layout_history(id, start, page);
+    if (err != ESP_OK) {
+        free(page);
+        return httpd_resp_send_err(request, err == ESP_ERR_INVALID_ARG ? 400 :
+            err == ESP_ERR_NOT_FOUND ? 404 : 500, "Layout history unavailable");
+    }
+    uint8_t ids[5][10];
+    const bool available = workflow_service_layout_members(id, ids);
+    cJSON *root = cJSON_CreateObject();
+    cJSON *rows = root ? cJSON_AddArrayToObject(root, "layouts") : NULL;
+    bool ok = rows && cJSON_AddStringToObject(root, "object_id", id) &&
+        cJSON_AddNumberToObject(root, "latest_revision", page->latest_revision) &&
+        cJSON_AddNumberToObject(root, "next_revision", page->next_revision);
+    for (size_t i = 0; ok && i < page->count; ++i)
+        ok = add_layout_entry(rows, &page->entries[i], available ? ids : NULL);
+    free(page);
+    char *body = ok ? cJSON_PrintUnformatted(root) : NULL;
+    cJSON_Delete(root);
+    if (!body) return httpd_resp_send_err(request, 500, "Out of memory");
+    httpd_resp_set_type(request, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    err = httpd_resp_send(request, body, HTTPD_RESP_USE_STRLEN);
+    cJSON_free(body);
+    return err;
+}
+
 static esp_err_t web_localization_runs_handler(httpd_req_t *request)
 {
     if (web_localization_job_status_requested(request)) {
@@ -754,7 +819,7 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
     }
 
     char settings_object_id[OBJECT_STORE_ID_SIZE] = {0};
-    if (web_localization_settings_requested(request, settings_object_id)) {
+    if (web_localization_object_job_requested(request, "settings", settings_object_id)) {
         return web_localization_settings_handler(request, settings_object_id);
     }
 
@@ -762,6 +827,9 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
     esp_err_t storage_response = ESP_OK;
     if (!search_volume_requested && web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) {
         return storage_response;
+    }
+    if (web_localization_object_job_requested(request, "layouts", settings_object_id)) {
+        return web_localization_layouts_handler(request, settings_object_id);
     }
 
     char object_id[OBJECT_STORE_ID_SIZE] = {0};

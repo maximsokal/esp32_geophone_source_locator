@@ -9,7 +9,6 @@ import {
   fetchLocalizationRuns,
   fetchSessionSearchVolume,
   fetchScanInfo,
-  loadSessionTagPositions,
   isRequestCancellation,
   deleteSessionRegistration,
   deleteSessionTagPositions,
@@ -69,7 +68,8 @@ import type { TagSensorAnchor } from './xr/fiducial/liveTagTracker';
 import { buildTagLayout, tagAnchorsToBaseFrame, tagLayoutQuality, tagLayoutReplaces } from './xr/fiducial/tagLayout';
 import { assessRelockBase, withinRelockBounds, relockTransformDelta, type SavedRelockPosition } from './xr/fiducial/continuationRelocalization';
 import { encodeTagPositions, extendTagPositions, tagPositionsFromLayout, decodeTagPositions, type TagPositionsArtifact } from './xr/fiducial/tagPositionsArtifact';
-import { tagIdForNode } from './xr/fiducial/tagBindings.gen';
+import { readScanTags } from './xr/readScanTags';
+import { TAG_BINDINGS, tagIdForNode } from './xr/fiducial/tagBindings.gen';
 import { computeScanDistanceRefinement } from './xr/scanDistanceRefinement';
 import { ScanDistanceRefinementCard } from './components/ScanDistanceRefinementCard';
 import {
@@ -882,7 +882,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           (json) => ({ ok: true as const, json }),
           (reason: unknown) => ({ ok: false as const, reason }),
         ),
-        loadSessionTagPositions(objectId, scanSessionId).then(
+        readScanTags(objectId, scanSessionId, () => cancelled || generation !== storageGeneration.current).then(
           (json) => ({ ok: true as const, json }),
           (reason: unknown) => ({ ok: false as const, reason }),
         ),
@@ -908,7 +908,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }
         setSavedTagLoad({ key, status: tagStatus });
         /* A failed sub-request stays retryable (issue #22): only a fully loaded evidence set is remembered for this screen. */
-        if (geometryResult.ok && registrationResult.ok) sessionEvidenceLoad.current = key;
+        if (geometryResult.ok && registrationResult.ok && tagStatus === 'ready') sessionEvidenceLoad.current = key;
         if (geometryResult.ok) {
           applyGeometry(geometryResult.listing.geometry);
           setLocalizationRunListing({ ...geometryResult.listing, ...currentAttempt(geometryResult.listing, objectId, scanSessionId) });
@@ -1071,7 +1071,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
 
   /* Retry loading the saved scan (and any sensor evidence that failed) without leaving the scanner screen. */
   const retryScanLoad = useCallback((): void => {
-    if (objectId === null || sessionId === null) return;
+    if (objectId === null) return;
     scanLoadSession.current = null;
     setScanReadRetryable(false);
     setScanStorageError(null);
@@ -2111,6 +2111,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
   const transferSaved = (scanStoragePhase === 'saved' || scanStoragePhase === 'loaded') && durableViewport && scanPersistence !== null &&
     scanPersistence.scanId === scanDurability.durableId && workflowScanSettled(scanPersistence) &&
     scanPersistence.preview !== 'pending' && scanPersistence.preview !== 'saving';
+  const unconfirmed = TAG_BINDINGS.filter(binding => !savedTagView ||
+    savedTagView.scan_frame_id !== scanDurability.durableId ||
+    !savedTagView.nodes.some(node => node.tag_id === binding.tag_id && node.confirmed));
   // SCAN_COMPLETE is a critical request and would cancel an active tag or preview upload.
   useEffect(()=>{
     if (scanStoragePhase !== 'saved' || !transferSaved || sessionId !== null || !onScanSaved || tagState === 'loading' || tagState === 'error') return;
@@ -2157,6 +2160,15 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         </header>
       )}
 
+      {!xrSessionActive && durableViewport && !tagAnchorsOwned && savedTagLoad?.key === `${objectId}/${scanSessionId}` &&
+        savedTagLoad.status === 'error' && <div className="xr-runtime-error">
+          <p role="alert">{t('xr.recovery.read')}</p>
+          <button type="button" disabled={storageActionsDisabled} onClick={() => {
+            sessionEvidenceLoad.current = null;
+            setSavedTagLoad(null);
+            refreshEvidence(n=>n+1);
+          }}>{t('xr.recovery.retry')}</button>
+        </div>}
       {!xrSessionActive && scanStorageError !== null && (
         <div className="xr-runtime-error" role="alert">
           {formatErrorText(locale, scanStorageError)}
@@ -2277,6 +2289,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             scanPersistence.occupancy === 'saving' || scanPersistence.occupancy === 'pending' ? 2 :
             scanPersistence.preview === 'saving' || scanPersistence.preview === 'pending' ? 3 : 4}
           saved={transferSaved} tagState={tagState}
+          manualNodes={sessionId === null && unconfirmed.length > 0 ? unconfirmed.map(binding => binding.node).join(', ') : undefined}
           busy={storageBusy || scanPersistence?.scan==='verifying' || scanPersistence?.scan==='saving' ||
             scanPersistence?.occupancy==='saving' || scanPersistence?.preview==='saving' ||
             (scanPersistence?.scan==='saved' && scanPersistence.preview==='pending' && !persistenceController.retryAvailable)}

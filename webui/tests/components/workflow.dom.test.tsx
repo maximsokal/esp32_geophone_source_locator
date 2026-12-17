@@ -334,6 +334,25 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     expect(document.body.textContent).not.toContain('0:00');
   });
 
+  it('offers selective retry alongside confirmation for usable partial geometry', () => {
+    const props = panelProps('RANGING_RESULT',['CONFIRM','RETRY','BACK']);
+    Object.assign(props.status!,{ranging:{available:true,progress:{complete:true,partial:true,success:true,retry_available:true}}});
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(document.querySelector('[data-command="RETRY"]')?.textContent).toBe(
+      locale === 'en' ? 'Retry missing measurements' : t('workflow.action.retry_missing'));
+    expect(document.querySelector('[data-command="CONFIRM"]')).toBeTruthy();
+  });
+
+  it('identifies a stalled peer at 17/20 without calling it valid coverage', () => {
+    const props = panelProps('RANGING',['BACK']);
+    Object.assign(props.status!,{ranging:{available:true,progress:{active:true,complete:false,pairs_done:17,pairs_total:20,
+      waiting:true,waiting_node:4,waiting_window:17,waiting_initiator:4,waiting_reflector:2,waiting_reason:'stalled',waiting_ms:41100}}});
+    renderUi(<WorkflowPanel {...props}/>,locale);
+    expect(document.body.textContent).toContain('G4 -> G2');
+    expect(document.body.textContent).toContain('41');
+    expect(document.body.textContent).toContain('85');
+  });
+
   it('hides an uncomputed BLE residual', () => {
     const props = panelProps('RANGING',['BACK']);
     Object.assign(props.status!,{ranging:{available:true,progress:{pairs_done:6,pairs_total:20,solution_residual_mm:2147483647}}});

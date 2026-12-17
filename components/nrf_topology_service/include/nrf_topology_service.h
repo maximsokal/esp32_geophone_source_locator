@@ -173,6 +173,14 @@ typedef struct {
     bool complete;
     bool success; /* All participating positions passed geometry acceptance. */
     bool partial; /* Retained measurements with incomplete coverage or geometry; may accompany success. */
+    bool waiting;
+    uint8_t waiting_node;
+    uint8_t waiting_window;
+    uint8_t waiting_initiator;
+    uint8_t waiting_reflector;
+    uint32_t waiting_ms;
+    char waiting_reason[24];
+    bool retry_available;
     size_t pairs_done; /* Directed executions, despite the legacy field name. */
     size_t pairs_total;
     size_t pair_count;
@@ -270,6 +278,10 @@ esp_err_t nrf_topology_service_ranging_start_autonomous(const nrf_cs_policy_t *p
 /* Per mux channel; every assigned remote must have a nonzero limit in mm. */
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(
     const nrf_cs_policy_t *policy, const uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT]);
+/* Only the same stationary layout may reuse a captured direction. */
+esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
+    const nrf_cs_policy_t *policy, const uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT],
+    uint64_t expected_started_at_ms, uint64_t expected_updated_at_ms);
 esp_err_t nrf_topology_service_ranging_get_progress(
     nrf_topology_ranging_progress_t *progress);
 /* No radio/I2C traffic; rejects stale revisions and changed node identities. */

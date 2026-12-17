@@ -183,6 +183,7 @@ typedef struct {
     bool success;
     bool partial;
     size_t pairs_done;
+    bool retry_available;
     size_t pairs_total;
     size_t pair_count;
     nrf_cs_pair_result_t pairs[NRF_CS_MAX_PAIRS];
@@ -207,6 +208,9 @@ esp_err_t nrf_topology_service_get_sensor_snapshot(
 esp_err_t nrf_topology_service_request_cs_cycle(const nrf_cs_policy_t *policy);
 esp_err_t nrf_topology_service_get_cs_cycle(nrf_cs_cycle_snapshot_t *snapshot);
 esp_err_t nrf_topology_service_ranging_start_autonomous(const nrf_cs_policy_t *policy);
+esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
+    const nrf_cs_policy_t *policy, const uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT],
+    uint64_t started, uint64_t updated);
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(const nrf_cs_policy_t *policy, const uint32_t *limits);
 esp_err_t nrf_topology_service_ranging_get_progress(
     nrf_topology_ranging_progress_t *progress);

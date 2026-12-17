@@ -15,6 +15,7 @@ typedef struct {
 esp_err_t workflow_service_init(void);
 esp_err_t workflow_service_shutdown(void);
 esp_err_t workflow_service_poll(void);
+bool workflow_service_layout_members(const char *object_id, uint8_t ids[5][10]);
 esp_err_t workflow_service_get_snapshot(workflow_snapshot_t *snapshot);
 esp_err_t workflow_service_try_get_snapshot(workflow_snapshot_t *out);
 esp_err_t workflow_service_get_queue_stats(workflow_service_queue_stats_t *stats);

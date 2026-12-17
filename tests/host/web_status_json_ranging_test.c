@@ -58,6 +58,10 @@ static void test_progress_and_frozen_result_json(void)
 {
     memset(&s_progress, 0, sizeof(s_progress));
     s_progress.active = true;
+    s_progress.waiting = true;
+    s_progress.waiting_node = 4;
+    s_progress.waiting_window = 17;
+    s_progress.waiting_ms = 41100;
     s_progress.pairs_done = 2U;
     s_progress.pairs_total = 12U;
     s_progress.pair_count = 1U;
@@ -101,6 +105,9 @@ static void test_progress_and_frozen_result_json(void)
     assert(cJSON_IsTrue(item(ranging, "available")));
     const cJSON *progress = item(ranging, "progress");
     assert(cJSON_IsTrue(item(progress, "active")));
+    assert(number(progress, "waiting_node") == 4);
+    assert(number(progress, "waiting_window") == 17);
+    assert(number(progress, "waiting_ms") == 41100);
     assert(number(progress, "pairs_done") == 2);
     assert(number(progress, "pairs_total") == 12);
     assert(number(progress, "topology_generation") == 21);

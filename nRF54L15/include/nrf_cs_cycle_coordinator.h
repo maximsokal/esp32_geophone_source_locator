@@ -76,6 +76,9 @@ typedef struct {
     bool (*should_abort)(void *context);
     /* Optional: MAIN window progress, total only after full collection. */
     void (*progress)(void *context, uint8_t done, uint8_t total);
+    /* Window is a planned execution index, not a completed measurement. */
+    void (*waiting)(void *context, uint8_t node, uint8_t window, uint8_t initiator,
+                    uint8_t reflector, uint32_t elapsed_ms, const char *reason);
 } nrf_cs_cycle_coordinator_ops_t;
 
 typedef struct {
@@ -111,6 +114,7 @@ typedef struct {
     uint32_t polls;
     uint32_t waited_ms;
     /* First blocker at last relay preflight. UINT8_MAX state means unreadable. */
+    uint8_t stalled_mask;
     uint8_t waiting_mask;
     uint8_t waiting_node;
     uint8_t waiting_state;

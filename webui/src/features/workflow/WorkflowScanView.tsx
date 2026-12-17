@@ -1,7 +1,7 @@
 import { currentAttempt } from '../../domain/currentLocalization';
 import { watchLocalization } from '../../domain/localizationUpdate';
 import { selectLocalizationSources } from '../../xr/sourceHighlight';
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import '../../scan.css';
 import {
   ApiRequestPreemptedError,
@@ -11,11 +11,11 @@ import {
   isRequestCancellation,
   loadObjectScanArtifact,
   loadSessionRegistration,
-  loadSessionTagPositions,
   retryPreemptedRead,
   type LocalizationRun,
   type LocalizationRunListing,
 } from '../../api/deviceApi';
+import { readScanTags } from '../../xr/readScanTags';
 import { takeStagedScan } from '../../xr/workflowScanHandoff';
 import type { ViewCommand } from '../../components/SceneViewport';
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
@@ -60,6 +60,7 @@ interface Loaded {
   /** SHA-256 of the decoded scan file, when known: the device voxels must be bound to exactly this scan, not only to its CRC32. */
   scanSha256?: string;
   tags: TagPositionsArtifact | null;
+  tagError: 'read' | 'invalid' | null;
   runs: readonly LocalizationRun[];
   registration: RegistrationArtifact | null;
   /** A result exists but the scan has nothing to carry it into. */
@@ -79,18 +80,21 @@ function geometryIsFromTagLayout(listing: LocalizationRunListing): boolean {
 
 /** Everything the view needs besides the scan itself; never throws, a missing piece only hides its part. */
 async function loadCompanions(
-  objectId: string, sessionId: string, scanId: string, finished: boolean,
-): Promise<Pick<Loaded, 'tags' | 'runs' | 'registration' | 'sourceUnplaced'>> {
+  objectId: string, sessionId: string, scanId: string, finished: boolean, cancelled: () => boolean,
+): Promise<Pick<Loaded, 'tags' | 'tagError' | 'runs' | 'registration' | 'sourceUnplaced'>> {
   let tags: TagPositionsArtifact | null = null;
+  let tagError: Loaded['tagError'] = 'read';
   try {
-    const text = await loadSessionTagPositions(objectId, sessionId);
+    const text = await readScanTags(objectId, sessionId, cancelled);
+    tagError = 'invalid';
     const decoded = text === null ? null : decodeTagPositions(text);
     /* Positions seen in another scan do not belong in this one. */
     tags = decoded !== null && decoded.scan_frame_id === scanId ? decoded : null;
+    if (text === null || tags !== null) tagError = null;
   } catch (reason) {
     if (!isRequestCancellation(reason)) clientDiagnostics.warn('WORKFLOW_SCAN_TAGS_UNREADABLE', { objectId, sessionId, error: reason instanceof Error ? reason.message : String(reason) });
   }
-  if (!finished) return { tags, runs: [], registration: null, sourceUnplaced: false };
+  if (cancelled() || !finished) return { tags, tagError, runs: [], registration: null, sourceUnplaced: false };
 
   let listing: LocalizationRunListing | null = null;
   try {
@@ -100,7 +104,7 @@ async function loadCompanions(
   }
   const runs = listing === null ? [] : currentAttempt(listing, objectId, sessionId).runs;
   const run = selectLocalizationSources(runs, { objectId, sessionId }, scanId)[0]?.run ?? null;
-  if (listing === null || run === null) return { tags, runs, registration: null, sourceUnplaced: false };
+  if (listing === null || run === null) return { tags, tagError, runs, registration: null, sourceUnplaced: false };
 
   /* Positions the calculation used: the tag layout's, carried by the translation to MAIN, or the Channel Sounding ones, carried by the saved registration. */
   let registration: RegistrationArtifact | null = null;
@@ -115,7 +119,7 @@ async function loadCompanions(
       registration = null;
     }
   }
-  return { tags, runs, registration, sourceUnplaced: registration === null };
+  return { tags, tagError, runs, registration, sourceUnplaced: registration === null };
 }
 
 /**
@@ -126,6 +130,9 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
   const t = useT();
   useLazyI18n();
   const [attempt,retry] = useState(0);
+  const [tagAttempt,retryTags] = useState(0);
+  const [readingTags,setReadingTags] = useState(false);
+  const cache = useRef<{objectId:string; session:string; attempt:number; data:Loaded} | null>(null);
   const [state, setState] = useState<State>({ phase: 'loading' });
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const effectiveSession = sessionId !== null && sessionId !== '' ? sessionId : STAGING_SESSION_ID;
@@ -133,6 +140,22 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
   useEffect(() => watchLocalization(objectId, effectiveSession, () => retry((n) => n + 1)), [objectId, effectiveSession]);
   useEffect(() => {
     let cancelled = false;
+    const prior = cache.current;
+    if (prior && prior.objectId === objectId && prior.session === effectiveSession && prior.attempt === attempt) {
+      setReadingTags(true);
+      void loadCompanions(objectId, effectiveSession, prior.data.scanId, finished, () => cancelled)
+        .then(companions => {
+          if (cancelled) return;
+          const data = {...prior.data,...companions};
+          cache.current = {...prior,data};
+          setState({phase:'ready',data});
+        })
+        .catch(() => { if (!cancelled) setState({phase:'failed'}); })
+        .finally(() => { if (!cancelled) setReadingTags(false); });
+      return () => {cancelled = true;};
+    }
+    cache.current = null;
+    setReadingTags(false);
     const decoder = new ScanDecodeClient();
     setState({ phase: 'loading' });
     setRepresentation('mesh');
@@ -164,9 +187,11 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
         if (cancelled) return;
         if (decoded.snapshot.pointCount <= 0) { setState({ phase: 'none' }); return; }
         const scanId = decoded.identity.frameId;
-        const companions = await loadCompanions(objectId, effectiveSession, scanId, finished);
+        const companions = await loadCompanions(objectId, effectiveSession, scanId, finished, () => cancelled);
         if (cancelled) return;
-        setState({ phase: 'ready', data: { snapshot: decoded.snapshot, scanId, ...(decoded.identity.sha256 === undefined ? {} : { scanSha256: decoded.identity.sha256 }), ...companions } });
+        const data = { snapshot: decoded.snapshot, scanId, ...(decoded.identity.sha256 === undefined ? {} : { scanSha256: decoded.identity.sha256 }), ...companions };
+        cache.current = {objectId,session:effectiveSession,attempt,data};
+        setState({ phase: 'ready', data });
         clientDiagnostics.info('WORKFLOW_SCAN_VIEW_READY', {
           objectId, sessionId: effectiveSession, stablePoints: decoded.snapshot.pointCount,
           tags: companions.tags?.nodes.length ?? 0, source: companions.registration !== null, finished,
@@ -180,7 +205,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
       }
     })();
     return () => { cancelled = true; decoder.dispose(); };
-  }, [objectId, effectiveSession, finished, attempt]);
+  }, [objectId, effectiveSession, finished, attempt, tagAttempt]);
 
   const data = state.phase === 'ready' ? state.data : null;
   /* The same representation choice as the scanner result: the voxels are read back from the ESP32 for THIS scan only. */
@@ -230,7 +255,11 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
           />
         </Suspense>
       </ViewportFailureBoundary>
-      <p>{loaded.tags === null ? t('workflow.scan3d.no_tags') : t('workflow.scan3d.sensors', { count: loaded.tags.nodes.length })}</p>
+      {loaded.tagError ? <div>
+        <p role="alert">{t(loaded.tagError === 'read' ? 'xr.recovery.read' : 'xr.recovery.invalid')}</p>
+        <button type="button" data-testid="retry-workflow-tags" disabled={readingTags}
+          onClick={() => retryTags(n=>n+1)}>{t('xr.recovery.retry')}</button>
+      </div> : <p>{loaded.tags === null ? t('workflow.scan3d.no_tags') : t('workflow.scan3d.sensors', { count: loaded.tags.nodes.length })}</p>}
       {sourceNote !== null && <p role="status">{sourceNote}</p>}
     </section>
   );

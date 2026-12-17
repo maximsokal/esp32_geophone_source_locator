@@ -11,6 +11,8 @@ typedef struct {
     nrf_cs_cycle_report_t *report;
     uint32_t request_id;
     uint8_t last_progress;
+    uint64_t advanced_ms[NRF_CS_MAX_NODES];
+    uint8_t high_water[NRF_CS_MAX_NODES];
 } coord_t;
 
 static uint8_t normalized_samples(const nrf_cs_policy_t *policy)
@@ -184,27 +186,49 @@ static bool main_ends_the_cycle(const nrf_cs_scheduler_t *scheduler, nrf_cs_node
     return scheduler->executions[scheduler->execution_count - 1U].reflector == main_node;
 }
 
-/* Only after MAIN reports completion and the link has settled. Reading result
- * pages from a running node would snapshot an incomplete attempt list. */
+/* After MAIN settles, track each participant independently. A relay node
+ * can jump ahead of its wall-clock slot then lose the next release. Give it
+ * one complete execution budget since its last observed advance. A missed
+ * poll or a regressing counter must never extend the budget. */
 static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
 {
-    for (size_t i = 0U; i < coord->scheduler->node_count; ++i) {
-        const nrf_cs_node_id_t node = coord->scheduler->nodes[i];
-        if (node == main_node || !(coord->report->go_mask & (1U << i))) continue;
+    nrf_cs_cycle_report_t *r = coord->report;
+    const nrf_cs_scheduler_t *s = coord->scheduler;
+    r->waiting_mask = r->stalled_mask = 0U;
+    uint32_t longest = 0U;
+    for (size_t i = 0U; i < s->node_count; ++i) {
+        const nrf_cs_node_id_t node = s->nodes[i];
+        if (node == main_node || !(r->go_mask & (1U << i))) continue;
         nrf_cs_cycle_status_t status;
         if (should_abort(coord)) return false;
-        const bool readable = read_status(coord, node, &status);
-        if (readable) report_window(coord, &status);
-        if (!readable || (status.state != NRF_CS_CYCLE_STATE_COMPLETE && status.state != NRF_CS_CYCLE_STATE_FAILED)) {
-            coord->report->waiting_mask = (uint8_t)(1U << i);
-            coord->report->waiting_node = node;
-            coord->report->waiting_state = readable ? status.state : UINT8_MAX;
-            coord->report->waiting_window = readable ? status.pairs_done : 0U;
-            return false;
+        const bool readable = read_status(coord, node, &status) && status.pairs_total == s->execution_count;
+        if (readable && (status.state == NRF_CS_CYCLE_STATE_COMPLETE || status.state == NRF_CS_CYCLE_STATE_FAILED))
+            continue;
+        const bool running = readable && status.state == NRF_CS_CYCLE_STATE_RUNNING &&
+                             status.pairs_done < s->execution_count;
+        const uint64_t now = now_ms(coord);
+        if (running) report_window(coord, &status);
+        if (!coord->advanced_ms[i] || (running && status.pairs_done > coord->high_water[i])) {
+            coord->advanced_ms[i] = now;
+            if (running) coord->high_water[i] = status.pairs_done;
         }
+        const uint32_t elapsed = (uint32_t)(now - coord->advanced_ms[i]);
+        if (elapsed >= r->window_ms + NRF_CS_COORD_RELAY_SETTLE_MS) r->stalled_mask |= (uint8_t)(1U << i);
+        if (!r->waiting_mask || elapsed > longest) {
+            longest = elapsed;
+            r->waiting_node = node;
+            r->waiting_state = running ? status.state : UINT8_MAX;
+            r->waiting_window = running ? status.pairs_done : UINT8_MAX;
+        }
+        r->waiting_mask |= (uint8_t)(1U << i);
     }
-    coord->report->waiting_mask = 0U;
-    return true;
+    if (r->waiting_mask && coord->ops->waiting) {
+        const nrf_cs_execution_t *e = r->waiting_window < s->execution_count ? &s->executions[r->waiting_window] : NULL;
+        coord->ops->waiting(coord->ops->context, r->waiting_node, r->waiting_window,
+            e ? e->initiator : UINT8_MAX, e ? e->reflector : UINT8_MAX, longest,
+            r->waiting_mask == r->stalled_mask ? "stalled" : e ? "running" : "unreadable");
+    }
+    return r->waiting_mask == r->stalled_mask;
 }
 
 /* Keep the original slot deadline as the fallback for incomplete or absent status. */
@@ -224,7 +248,7 @@ static int wait_for_cycle(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t g
         if (relay && coord->report->main_complete && main_complete_ms != 0U &&
             now >= main_complete_ms + NRF_CS_COORD_RELAY_SETTLE_MS) {
             if (relay_results_ready(coord, main_node)) {
-                coord->report->relay_early = true;
+                coord->report->relay_early = !coord->report->stalled_mask;
                 return 0;
             }
             /* Do not request any result page or release a node yet. */
@@ -308,6 +332,10 @@ static bool collect_node(coord_t *coord, size_t index, uint64_t give_up_ms, nrf_
                 scheduler->executions[record->execution].initiator != node) {
                 continue;
             }
+            /* A stalled participant exposes an append-only prefix. Never
+             * count attempts of its active or future windows as complete. */
+            if ((coord->report->stalled_mask & (1U << index)) && record->execution >= coord->high_water[index])
+                continue;
             if (out->record_count >= NRF_CS_CYCLE_MAX_RECORDS) return false;
             out->records[out->record_count++] = *record;
             ++slot->count;
@@ -453,7 +481,7 @@ static int coordinate_cycle(
 
     /* 4. Results. A node that cannot be read costs only its own executions. */
     const uint64_t give_up_ms = go_done_ms + run_ms + NRF_CS_CYCLE_TOTAL_MARGIN_MS + NRF_CS_COORD_COLLECT_GRACE_MS;
-    bool partial = false;
+    bool partial = report->stalled_mask != 0U;
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
         const nrf_cs_node_id_t node = scheduler->nodes[i];
         if (!node_initiates(scheduler, node) || (report->go_mask & (1U << i)) == 0U) {
@@ -461,7 +489,7 @@ static int coordinate_cycle(
             if (node_initiates(scheduler, node)) partial = true;
             continue;
         }
-        if (collect_node(&coord, i, give_up_ms, out)) {
+        if (collect_node(&coord, i, give_up_ms, out) && !(report->stalled_mask & (1U << i))) {
             report->collected_mask |= (uint8_t)(1U << i);
         } else {
             partial = true;

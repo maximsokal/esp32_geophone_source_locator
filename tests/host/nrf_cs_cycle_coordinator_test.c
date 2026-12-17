@@ -53,6 +53,7 @@ static sim_node_t g_nodes[NRF_CS_MAX_NODES];
 static size_t g_node_count;
 static bus_log_t g_log[MAX_LOG];
 static size_t g_log_count;
+static bool g_block_window17;
 static bool g_main_unreadable;
 static bool g_main_early_complete;
 static bool g_main_complete_after_12;
@@ -235,6 +236,10 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
     if (nrf_cs_cycle_runtime_reply_active(&sim->rt) && length == NRF_CS_CYCLE_STATUS_LENGTH) {
         nrf_cs_cycle_status_t status;
         nrf_cs_cycle_runtime_status(&sim->rt, 0U, &status);
+        if (g_block_window17 && node == g_nodes[4].id && g_main_complete_seen_ms) {
+            status.state = NRF_CS_CYCLE_STATE_RUNNING;
+            status.pairs_done = 17U;
+        }
         if (sim->stale_cycle_id) status.cycle_id += 1U;
         if (node == g_main && (g_main_early_complete ||
             (g_main_complete_after_12 && (g_nodes[3].rt.closed_mask & (1U << 11)) != 0U))) {
@@ -1117,8 +1122,49 @@ static void test_remote_only_status_from_another_cycle_is_ignored(void)
     assert(report.waited_ms >= report.run_ms + NRF_CS_CYCLE_TOTAL_MARGIN_MS);
 }
 
+static bool g_stalled;
+static void observe_wait(void *context, uint8_t node, uint8_t window, uint8_t initiator,
+                         uint8_t reflector, uint32_t elapsed_ms, const char *reason)
+{
+    const nrf_cs_scheduler_t *schedule = context;
+    if (strcmp(reason, "stalled") != 0) return;
+    assert(node == schedule->nodes[4] && window == 17U);
+    assert(initiator == schedule->executions[window].initiator && reflector == schedule->executions[window].reflector);
+    assert(elapsed_ms >= 25800U + NRF_CS_COORD_RELAY_SETTLE_MS);
+    g_stalled = true;
+}
+
+static void test_relay_blocked_window17(void)
+{
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
+        .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
+    nrf_cs_scheduler_t scheduler;
+    nrf_cs_cycle_collected_t out;
+    nrf_cs_cycle_report_t report;
+    nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+    setup(5U,ids);
+    g_relay_releases = true;
+    g_block_window17 = true;
+    start_scheduler(&scheduler,ids,5U,&policy);
+    nrf_cs_cycle_coordinator_ops_t ops = g_ops;
+    ops.context = &scheduler;
+    ops.waiting = observe_wait;
+    const int result = nrf_cs_cycle_coordinate(&ops, &scheduler, g_main, 100U, &out, &report);
+    assert(g_stalled && report.stalled_mask == 0x10U);
+    g_block_window17 = false;
+    assert(result == NRF_CS_COORD_PARTIAL);
+    assert(report.waiting_window == 17U && report.waiting_node == ids[4]);
+    assert(report.waited_ms < report.run_ms && g_now - g_main_complete_seen_ms < 35000U);
+    assert(report.release_mask == 0x1FU && report.collected_mask == 0x0FU);
+    assert(nrf_cs_cycle_replay(&scheduler,out.nodes,out.node_count) > 0);
+    unsigned valid = 0;
+    for (size_t i=0; i<scheduler.pair_count; ++i) valid += scheduler.pairs[i].state == NRF_CS_PAIR_VALID;
+    assert(valid >= 6U && valid < 10U);
+}
+
 int main(void)
 {
+    test_relay_blocked_window17();
     test_budget_and_arguments();
     test_workflow_policy_with_phase_latency();
     test_field_policy_progress();

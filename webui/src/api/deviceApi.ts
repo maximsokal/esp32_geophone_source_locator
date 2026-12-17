@@ -779,6 +779,13 @@ export async function sendControl(
   }
 }
 
+export function fetchLayoutPage(objectId:string, cursor:number, options:ApiRequestOptions): Promise<unknown> {
+  const query = new URLSearchParams({ job: 'layouts', object_id: objectId });
+  if (cursor) query.set('revision', String(cursor));
+  return jsonRequest<unknown>('/api/localization/runs?' + query.toString(), {},
+    DEVICE_API_EXTENDED_TIMEOUT_MS, 'normal', options);
+}
+
 export function getCalcSettings(objectId: string, options: ApiRequestOptions = {}): Promise<CalcSettingsResponse> {
   const query = new URLSearchParams({ job: 'settings', object_id: objectId });
   return jsonRequest<{
@@ -821,7 +828,7 @@ export type WorkflowCommandResult =
   | { ok: false; reason: 'error'; message: string }
   | { ok: false; reason: 'unknown_outcome' };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 

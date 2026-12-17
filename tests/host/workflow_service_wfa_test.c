@@ -257,6 +257,14 @@ esp_err_t nrf_topology_service_get_cs_cycle(nrf_cs_cycle_snapshot_t *snapshot)
     return ESP_OK;
 }
 
+esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
+    const nrf_cs_policy_t *policy, const uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT],
+    uint64_t started, uint64_t updated)
+{
+    (void)policy; (void)limits; (void)started; (void)updated;
+    return ESP_ERR_INVALID_STATE;
+}
+
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(const nrf_cs_policy_t *policy, const uint32_t *limits)
 {
     assert(limits != NULL && limits[0] == 5000U && limits[3] == 5000U && limits[4] == 0U);

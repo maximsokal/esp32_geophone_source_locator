@@ -212,7 +212,12 @@ static void test_back_clears_downstream_workflow_choices(void)
 {
     workflow_core_t core;
     workflow_core_init(&core, true);
-    core.step = WORKFLOW_STEP_LAYOUT_READY;
+    core.step = WORKFLOW_STEP_SCAN_REVIEW;
+    core.scan_choice = WORKFLOW_SCAN_CHOICE_YES;
+    core.scan_upload_status = WORKFLOW_SCAN_UPLOAD_VERIFIED;
+    workflow_command_params_t supplement = {0};
+    assert(workflow_core_apply(&core, WORKFLOW_COMMAND_SCAN_SKIP, &supplement, 4U, true) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(core.step == WORKFLOW_STEP_LAYOUT_READY && core.scan_upload_status == WORKFLOW_SCAN_UPLOAD_VERIFIED);
     core.gps_status = WORKFLOW_GPS_STATUS_ACCEPTED;
     core.layout_result_valid = true;
     core.layout_ok = true;

@@ -178,6 +178,8 @@ typedef struct {
     bool saved_tags;
     uint64_t revision_ms;
     uint8_t height_mask;
+    uint8_t tag_hint_mask;
+    int32_t tag_hint_xy[4][2];
     bool available;
     bool tags;
     bool confirmed;
@@ -354,6 +356,7 @@ typedef struct {
     workflow_calculation_class_t calculation_class;
     bool calibration_ok;
     bool ranging_ok;
+    bool ranging_retry_available;
     bool ranging_keep_wifi;     /* the choice made on LAYOUT_READY: false = Wi-Fi goes off while the nodes range */
     bool calc_settings_ready;
     workflow_gps_status_t gps_status;

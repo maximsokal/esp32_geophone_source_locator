@@ -120,11 +120,43 @@ describe('3D scan on the recording page', () => {
     expect(text()).toContain('cannot be placed in this scan');
   });
 
+  it('recovers a transient tag download without downloading the staged mesh twice', async () => {
+    h.loadTags.mockRejectedValueOnce(new Error('ESP scan load network error: Failed to fetch'));
+    await mount({sessionId:null, finished:false});
+    expect(h.loadTags).toHaveBeenCalledTimes(2);
+    expect(h.loadScan).toHaveBeenCalledTimes(1);
+    expect(h.viewport.sensorMarkers).toHaveLength(4);
+  });
+
+  it('keeps the mesh and offers a tag-only retry after bounded network failures', async () => {
+    h.loadTags.mockRejectedValue(new Error('ESP scan load network error: Failed to fetch'));
+    await mount({sessionId:null, finished:false});
+    expect(h.loadTags).toHaveBeenCalledTimes(3);
+    expect(h.viewport.sensorMarkers).toHaveLength(0);
+    expect(text()).toContain('Could not read the tag positions');
+    h.loadTags.mockResolvedValue(tagsJson());
+    const retryTags = renderer!.root.findByProps({'data-testid':'retry-workflow-tags'});
+    await act(async()=>retryTags.props.onClick());
+    await flush();
+    expect(h.loadScan).toHaveBeenCalledTimes(1);
+    expect(h.viewport.sensorMarkers).toHaveLength(4);
+    expect(text()).not.toContain('Could not read the tag positions');
+  });
+
+  it('does not count invalid tag bytes as a transient failure or valid absence', async () => {
+    h.loadTags.mockResolvedValue('{broken');
+    await mount({sessionId:null, finished:false});
+    expect(h.loadTags).toHaveBeenCalledTimes(1);
+    expect(h.viewport.sensorMarkers).toHaveLength(0);
+    expect(text()).toContain('Tag positions could not be verified');
+  });
+
   it('ignores tag positions that were saved for another scan', async () => {
     h.loadTags.mockResolvedValue(tagsJson('scan-crc32:00000000'));
     await mount({ sessionId: null, finished: false });
     expect(h.viewport.sensorMarkers).toEqual([]);
-    expect(text()).toContain('No AprilTag positions were saved with this scan');
+    expect(text()).toContain('Tag positions could not be verified');
+    expect(h.loadTags).toHaveBeenCalledTimes(1);
   });
 
   it('shows nothing at all when there is no scan, and says so when the scan cannot be shown', async () => {

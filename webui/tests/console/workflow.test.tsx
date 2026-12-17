@@ -437,6 +437,7 @@ describe('workflow view model (MAX-296)', () => {
         'en',
         step === 'GEOMETRY_CHOICE' && command === 'REQUEST_GPS' ? 'workflow.action.choose_scan'
           : step === 'GEOMETRY_CHOICE' && command === 'SCAN_SKIP' ? 'workflow.action.choose_ble'
+          : step === 'SCAN_REVIEW' && command === 'SCAN_SKIP' ? 'workflow.action.add_ble'
           : `workflow.action.${command.toLowerCase()}` as Parameters<typeof translate>[1],
       ));
       if (step === 'PLACEMENT' && !(allowedActions as readonly string[]).includes('PLACEMENT_CONFIRMED')) {

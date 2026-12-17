@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "cJSON.h"
 #include "cjson_alloc_guard.h"
@@ -1283,10 +1284,9 @@ esp_err_t object_store_set_cable_length(
     return object_store_mutation_finish(object_id, root);
 }
 
-static esp_err_t layout_decode(const cJSON *root, object_store_layout_t *out)
+static esp_err_t layout_decode_item(const cJSON *item, object_store_layout_t *out)
 {
     memset(out, 0, sizeof(*out));
-    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "placement_v1");
     if (!item) return ESP_OK;
     const cJSON *rev = cJSON_GetObjectItemCaseSensitive(item, "revision");
     const cJSON *frame = cJSON_GetObjectItemCaseSensitive(item, "scan_frame");
@@ -1315,6 +1315,102 @@ static esp_err_t layout_decode(const cJSON *root, object_store_layout_t *out)
         out->identity[i/10][i%10] = (uint8_t)v->valuedouble;
     }
     out->revision = (uint32_t)rev->valuedouble;
+    return ESP_OK;
+}
+
+static esp_err_t layout_decode(const cJSON *root, object_store_layout_t *out)
+{
+    return layout_decode_item(cJSON_GetObjectItemCaseSensitive(root, "placement_v1"), out);
+}
+
+static esp_err_t layout_path(const char *id, uint32_t revision, char *path, size_t size)
+{
+    int n = snprintf(path, size, STORAGE_MANAGER_OBJECTS_PATH "/%s/placement-%lu.json",
+                     id, (unsigned long)revision);
+    return n > 0 && (size_t)n < size ? ESP_OK : ESP_ERR_INVALID_SIZE;
+}
+
+/* Pre-history profiles only have their latest revision. Do not invent earlier entries. */
+static uint32_t layout_first_revision(const cJSON *item, uint32_t revision)
+{
+    const cJSON *first = cJSON_GetObjectItemCaseSensitive(item, "first_revision");
+    if (!first) return revision;
+    if (!cJSON_IsNumber(first) || !(first->valuedouble >= 1 && first->valuedouble <= revision) ||
+        floor(first->valuedouble) != first->valuedouble) return 0;
+    return (uint32_t)first->valuedouble;
+}
+
+static uint64_t layout_saved_at(const cJSON *item)
+{
+    const cJSON *stamp = cJSON_GetObjectItemCaseSensitive(item, "saved_at_ms");
+    return cJSON_IsNumber(stamp) && stamp->valuedouble >= 1577836800000.0 &&
+        stamp->valuedouble < 4102444800000.0 && floor(stamp->valuedouble) == stamp->valuedouble
+        ? (uint64_t)stamp->valuedouble : 0;
+}
+
+static esp_err_t layout_archive(const char *id, uint32_t revision, cJSON *item)
+{
+    char path[OBJECT_STORE_FS_PATH_SIZE];
+    esp_err_t err = layout_path(id, revision, path, sizeof(path));
+    if (err != ESP_OK) return err;
+    if (!cJSON_AddStringToObject(item, "object_id", id)) return ESP_ERR_NO_MEM;
+    char *text = cJSON_PrintUnformatted(item);
+    if (!text) return ESP_ERR_NO_MEM;
+    err = strlen(text) < 1024 ? storage_manager_atomic_write_text(path, text) : ESP_ERR_INVALID_SIZE;
+    cJSON_free(text);
+    return err;
+}
+
+static esp_err_t layout_read_archived(const char *id, uint32_t revision, object_store_layout_entry_t *entry)
+{
+    char path[OBJECT_STORE_FS_PATH_SIZE];
+    esp_err_t err = layout_path(id, revision, path, sizeof(path));
+    if (err != ESP_OK) return err;
+    char *text = malloc(1024);
+    if (!text) return ESP_ERR_NO_MEM;
+    err = storage_manager_read_text(path, text, 1024);
+    cJSON *item = err == ESP_OK ? object_store_parse_json(text, &err) : NULL;
+    free(text);
+    if (!item) return err;
+    const cJSON *owner = cJSON_GetObjectItemCaseSensitive(item, "object_id");
+    err = layout_decode_item(item, &entry->placement);
+    if (!cJSON_IsString(owner) || strcmp(owner->valuestring, id) || entry->placement.revision != revision)
+        err = ESP_ERR_INVALID_RESPONSE;
+    entry->saved_at_ms = layout_saved_at(item);
+    cJSON_Delete(item);
+    return err;
+}
+
+esp_err_t object_store_layout_history(const char *id, uint32_t start, object_store_layout_page_t *page)
+{
+    if (!page) return ESP_ERR_INVALID_ARG;
+    memset(page, 0, sizeof(*page));
+    cJSON *root = NULL;
+    esp_err_t err = object_store_mutation_begin(id, &root);
+    if (err != ESP_OK) return err;
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, "placement_v1");
+    object_store_layout_entry_t *current = &page->entries[0];
+    err = layout_decode_item(item, &current->placement);
+    const uint32_t latest = current->placement.revision;
+    const uint32_t first = layout_first_revision(item, latest);
+    if (latest && !first) err = ESP_ERR_INVALID_RESPONSE;
+    if (start && (start > latest || start < first)) err = ESP_ERR_INVALID_ARG;
+    if (!start) start = latest;
+    current->saved_at_ms = layout_saved_at(item);
+    cJSON_Delete(root);
+    while (err == ESP_OK && start && start >= first && page->count < OBJECT_STORE_LAYOUT_PAGE_SIZE) {
+        if (start != latest) err = layout_read_archived(id, start, &page->entries[page->count]);
+        if (err != ESP_OK) break;
+        ++page->count;
+        --start;
+    }
+    object_store_internal_end_file_operation();
+    if (err != ESP_OK) {
+        memset(page, 0, sizeof(*page));
+        return err;
+    }
+    page->latest_revision = latest;
+    page->next_revision = start >= first ? start : 0;
     return ESP_OK;
 }
 
@@ -1357,13 +1453,28 @@ esp_err_t object_store_layout_save(const char *id, object_store_layout_t *layout
         return ESP_ERR_INVALID_STATE;
     }
 
+    /* Only the committed object.json advances the visible history frontier.
+     * A failed commit leaves at most an invisible copy of the current placement. */
+    cJSON *previous = cJSON_GetObjectItemCaseSensitive(root, "placement_v1");
+    uint32_t first = old.revision ? layout_first_revision(previous, old.revision) : 1;
+    if (!first) err = ESP_ERR_INVALID_RESPONSE;
+    else if (old.revision) err = layout_archive(id, old.revision, previous);
+    if (err != ESP_OK) {
+        cJSON_Delete(root);
+        object_store_internal_end_file_operation();
+        return err;
+    }
     cJSON_DeleteItemFromObjectCaseSensitive(root, "placement_v1");
     cJSON *item = cJSON_AddObjectToObject(root, "placement_v1");
     cJSON *values = item ? cJSON_AddArrayToObject(item, "xyz_mm") : NULL;
     cJSON *ids = item ? cJSON_AddArrayToObject(item, "members") : NULL;
     bool ok = values && ids && cJSON_AddNumberToObject(item, "revision", old.revision + 1U) &&
+        cJSON_AddNumberToObject(item, "first_revision", first) &&
         cJSON_AddStringToObject(item, "scan_frame", layout->frame) &&
         cJSON_AddStringToObject(item, "source", layout->tags ? "APRILTAG_LAYOUT" : "MANUAL_CAL");
+    const time_t now = time(NULL);
+    if (ok && now >= 1577836800LL && now < 4102444800LL)
+        ok = cJSON_AddNumberToObject(item, "saved_at_ms", (double)now * 1000.0) != NULL;
     for (int i = 0; ok && i < 12; ++i) ok = layout_append(values, layout->xyz[i/3][i%3]);
     for (int i = 0; ok && i < (int)sizeof(layout->identity); ++i)
         ok = layout_append(ids, layout->identity[i/10][i%10]);

@@ -719,6 +719,30 @@ int pb2_test_export_close(int fd)
 #endif
 #endif
 #define static
+static bool history_match;
+bool workflow_service_layout_members(const char *id, uint8_t members[5][10])
+{
+    assert(!strcmp(id, "OBJ_0001"));
+    memset(members, 0, 50);
+    members[1][0] = history_match ? 8 : 9;
+    return true;
+}
+
+esp_err_t object_store_layout_history(const char *id, uint32_t start, object_store_layout_page_t *page)
+{
+    assert(!strcmp(id, "OBJ_0001"));
+    if (start != 0 && start != 4) return ESP_ERR_INVALID_ARG;
+    memset(page, 0, sizeof(*page));
+    page->count = 1;
+    page->latest_revision = 5;
+    page->next_revision = start ? 0 : 4;
+    page->entries[0].placement.revision = start ? 4 : 5;
+    page->entries[0].placement.identity[1][0] = 8;
+    page->entries[0].placement.xyz[0][0] = -345;
+    if (!start) page->entries[0].saved_at_ms = 1797350400000ULL;
+    return ESP_OK;
+}
+
 #include "../../components/web_server/web_localization_api.c"
 #undef static
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -1570,8 +1594,28 @@ static void test_import_writes_nothing_when_any_record_is_malformed_or_the_sessi
     free(good);
 }
 
+static void test_layout_history(void)
+{
+    reset_fakes();
+    char response[2048] = {0};
+    history_match = true;
+    httpd_req_t req = make_request("job=layouts&object_id=OBJ_0001", response, sizeof(response));
+    assert(web_localization_runs_handler(&req) == ESP_OK);
+    assert(strstr(response, "\"compatible\":true") && strstr(response, "\"next_revision\":4"));
+    assert(strstr(response, "\"xyz_mm\":[-345,") && strstr(response, "\"source\":\"MANUAL_CAL\""));
+    assert(strstr(response, "\"saved_at_ms\":1797350400000"));
+    history_match = false;
+    req = make_request("job=layouts&object_id=OBJ_0001&revision=4", response, sizeof(response));
+    assert(web_localization_runs_handler(&req) == ESP_OK);
+    assert(strstr(response, "\"compatible\":false") && strstr(response, "\"next_revision\":0"));
+    assert(strstr(response, "\"saved_at_ms\":null"));
+    req = make_request("job=layouts&object_id=OBJ_0001&revision=4294967296", response, sizeof(response));
+    assert(web_localization_runs_handler(&req) == ESP_OK && !strcmp(req.response_status, "400 Bad Request"));
+}
+
 int main(void)
 {
+    test_layout_history();
     test_runs_listing_round_trips_persisted_records();
     test_runs_listing_reports_pick_listing_failure_without_failing();
     test_runs_listing_keeps_valid_records_and_reports_partial_errors();

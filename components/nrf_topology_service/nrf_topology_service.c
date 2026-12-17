@@ -275,6 +275,17 @@ static char s_accepted_ranging_object[32];
 static uint64_t s_accepted_ranging_revision;
 static nrf_topology_worker_state_t s_worker_state;
 static EXT_RAM_BSS_ATTR nrf_cs_cycle_collected_t s_cycle_collected;
+/* Only the serialized ranging worker writes the captured attempts. A retry runs a dense
+ * wire plan, but replay still uses the original full scheduler and its quality gates. */
+static EXT_RAM_BSS_ATTR struct {
+    nrf_cs_scheduler_t plan;
+    nrf_cs_cycle_record_t records[NRF_CS_MAX_EXECUTIONS][NRF_CS_CYCLE_MAX_ATTEMPTS];
+    nrf_cs_cycle_node_records_t slots[NRF_CS_MAX_EXECUTIONS];
+    uint8_t original[NRF_CS_MAX_EXECUTIONS];
+    uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT];
+    nrf_cs_pair_result_t previous[NRF_CS_MAX_PAIRS];
+    bool retry;
+} s_ranging_capture;
 static nrf_topology_log_state_t s_topology_log_state;
 static bool s_direct_block_log_valid;
 static uint32_t s_direct_block_log_ms;
@@ -3425,6 +3436,33 @@ static void service_ranging_clear_cancel_request(void)
     portEXIT_CRITICAL(&s_state_lock);
 }
 
+/* A contradiction cannot be attributed to one endpoint. Otherwise keep a direction
+ * which met the scheduler's minimum when only its reverse fell short. */
+static bool service_ranging_retry_direction(const nrf_cs_pair_result_t *pair, unsigned direction)
+{
+    if (pair->state == NRF_CS_PAIR_VALID || (pair->scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) != 0U)
+        return false;
+    if (pair->state == NRF_CS_PAIR_DIRECTIONS_DISAGREE || pair->state == NRF_CS_PAIR_CABLE_EXCEEDED)
+        return true;
+    const unsigned samples = s_ranging_capture.plan.policy.samples_per_pair;
+    const unsigned target = samples == 0U ? 1U : samples;
+    const unsigned required = target < NRF_CS_MIN_SAMPLES_PER_DIRECTION ? target : NRF_CS_MIN_SAMPLES_PER_DIRECTION;
+    return pair->diag_accepted[direction] < required || pair->diag_accepted[1U - direction] >= required;
+}
+
+static bool service_ranging_has_retry(const nrf_topology_ranging_progress_t *progress)
+{
+    if (progress->geometry.range_offset_manual) return false;
+    bool reuse = false, retry = false;
+    for (size_t i = 0; i < progress->pair_count; ++i) {
+        for (unsigned d = 0; d < 2U; ++d) {
+            if (service_ranging_retry_direction(&progress->pairs[i], d)) retry = true;
+            else reuse = true;
+        }
+    }
+    return retry && reuse;
+}
+
 static void service_ranging_finish(
     nrf_topology_worker_state_t *worker,
     bool success,
@@ -3433,6 +3471,9 @@ static void service_ranging_finish(
 {
     nrf_topology_ranging_progress_t *progress = &worker->ranging_progress;
     progress->active = false;
+    progress->waiting = false;
+    progress->retry_available = progress->retry_available && service_ranging_has_retry(progress) &&
+        (failure_reason == NULL || (strcmp(failure_reason, "cancelled") != 0 && strcmp(failure_reason, "timeout") != 0));
     progress->complete = true;
     progress->success = success;
     progress->partial = false;
@@ -3828,12 +3869,88 @@ static void cs_coordinator_progress(void *context, uint8_t done, uint8_t total)
     service_ranging_publish_progress(worker);
 }
 
+static void cs_coordinator_waiting(void *context, uint8_t node, uint8_t window, uint8_t initiator,
+                                   uint8_t reflector, uint32_t elapsed_ms, const char *reason)
+{
+    nrf_topology_worker_state_t *worker = ((cs_coordinator_context_t *)context)->worker;
+    nrf_topology_ranging_progress_t *p = &worker->ranging_progress;
+    p->waiting = true;
+    p->waiting_node = node;
+    p->waiting_window = window;
+    p->waiting_initiator = initiator;
+    p->waiting_reflector = reflector;
+    p->waiting_ms = elapsed_ms;
+    snprintf(p->waiting_reason, sizeof(p->waiting_reason), "%s", reason);
+    service_ranging_publish_progress(worker);
+}
+
 static void service_ranging_abort_autonomous(nrf_topology_worker_state_t *worker, const char *reason)
 {
     (void)nrf_cs_authority_abort_cycle(&worker->authority, NRF_CS_FAILURE_TRANSPORT);
     cs_publish(worker, false, NRF_CS_AUTHORITY_COMPLETE);
     service_ranging_copy_cycle(worker);
     service_ranging_finish(worker, false, reason, platform_now_ms(&worker->platform));
+}
+
+static bool service_ranging_prepare_plan(nrf_topology_worker_state_t *worker)
+{
+    const nrf_cs_scheduler_t *full = &worker->authority.scheduler;
+    nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
+    if (s_ranging_capture.retry) {
+        portENTER_CRITICAL(&s_state_lock);
+        const bool matches = s_frozen_ranging_result_valid && !s_frozen_ranging_result.invalidated &&
+            service_ranging_membership_matches(&s_frozen_ranging_result, &worker->snapshot);
+        portEXIT_CRITICAL(&s_state_lock);
+        if (!matches || full->execution_count != full->pair_count * 2U) return false;
+        for (size_t i = 0; i < full->pair_count; ++i) {
+            if (full->pairs[i].node_a != s_ranging_capture.previous[i].node_a ||
+                full->pairs[i].node_b != s_ranging_capture.previous[i].node_b) return false;
+        }
+    }
+    memcpy(s_ranging_capture.limits_mm, worker->ranging_cable_limits_mm, sizeof(s_ranging_capture.limits_mm));
+    *plan = *full;
+    plan->execution_count = 0U;
+    for (size_t i = 0; i < full->execution_count; ++i) {
+        const nrf_cs_execution_t *step = &full->executions[i];
+        if (s_ranging_capture.retry) {
+            const nrf_cs_pair_result_t *pair = &s_ranging_capture.previous[step->pair_index];
+            if (!service_ranging_retry_direction(pair, step->initiator == pair->node_a ? 0U : 1U)) continue;
+        }
+        s_ranging_capture.original[plan->execution_count] = (uint8_t)i;
+        plan->executions[plan->execution_count++] = *step;
+    }
+    return plan->execution_count > 0U;
+}
+
+static bool service_ranging_replay(nrf_cs_scheduler_t *full)
+{
+    const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
+    for (size_t i = 0; i < plan->execution_count; ++i) {
+        const uint8_t original = s_ranging_capture.original[i];
+        nrf_cs_cycle_node_records_t *slot = &s_ranging_capture.slots[original];
+        slot->node = plan->executions[i].initiator;
+        slot->records = s_ranging_capture.records[original];
+        slot->count = 0U;
+        for (size_t n = 0; n < s_cycle_collected.node_count; ++n) {
+            const nrf_cs_cycle_node_records_t *node = &s_cycle_collected.nodes[n];
+            if (node->node != slot->node) continue;
+            for (size_t j = 0; j < node->count; ++j) {
+                if (node->records[j].execution != i) continue;
+                if (slot->count == NRF_CS_CYCLE_MAX_ATTEMPTS) return false;
+                nrf_cs_cycle_record_t *dst = &s_ranging_capture.records[original][slot->count++];
+                *dst = node->records[j];
+                dst->execution = original;
+            }
+        }
+    }
+    if (nrf_cs_cycle_replay(full, s_ranging_capture.slots, full->execution_count) < 0) return false;
+    if (s_ranging_capture.retry) {
+        for (size_t i = 0; i < full->pair_count; ++i) {
+            if ((s_ranging_capture.previous[i].scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) != 0U)
+                full->pairs[i] = s_ranging_capture.previous[i];
+        }
+    }
+    return true;
 }
 
 static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
@@ -3848,12 +3965,16 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         .read_node = cs_coordinator_read,
         .should_abort = cs_coordinator_should_abort,
         .progress = cs_coordinator_progress,
+        .waiting = cs_coordinator_waiting,
     };
     nrf_cs_cycle_report_t report;
+    if (!service_ranging_prepare_plan(worker)) {
+        service_ranging_abort_autonomous(worker, "plan_failed");
+        return;
+    }
+    const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
     const uint32_t budget_ms = nrf_cs_cycle_coordinator_budget_ms(
-        &authority->scheduler.policy,
-        authority->scheduler.execution_count,
-        authority->scheduler.node_count);
+        &plan->policy, plan->execution_count, plan->node_count);
     nrf_cs_node_id_t status_node = 0U;
     int result;
 
@@ -3869,7 +3990,7 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         return;
     }
     result = nrf_cs_cycle_coordinate(
-        &ops, &authority->scheduler, status_node, esp_random(), &s_cycle_collected, &report);
+        &ops, plan, status_node, esp_random(), &s_cycle_collected, &report);
     sensor_bus_quiet_end();
     ESP_LOGI(
         TAG,
@@ -3890,9 +4011,10 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         report.relay_early ? 1U : 0U);
 
     if (report.waiting_mask != 0U) {
-        ESP_LOGI(TAG, "RANGING_LAST_WAIT node=%u state=%u window=%u run_ms=%u",
+        ESP_LOGI(TAG, "RANGING_LAST_WAIT node=%u state=%u window=%u run_ms=%u stalled_mask=0x%02x wait_ms=%u",
                  (unsigned)report.waiting_node, (unsigned)report.waiting_state,
-                 (unsigned)report.waiting_window, (unsigned)report.run_ms);
+                 (unsigned)report.waiting_window, (unsigned)report.run_ms, (unsigned)report.stalled_mask,
+                 (unsigned)worker->ranging_progress.waiting_ms);
     }
     if (result >= 0) {
         /* CS-ESTIMATOR-01: every attempt with the library estimate its distance came from. */
@@ -3912,11 +4034,12 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         service_ranging_abort_autonomous(worker, "start_failed");
     } else if (result < 0) {
         service_ranging_abort_autonomous(worker, service_ranging_cancel_requested() ? "cancelled" : "aborted");
-    } else if (nrf_cs_cycle_replay(&authority->scheduler, s_cycle_collected.nodes, s_cycle_collected.node_count) < 0 ||
+    } else if (!service_ranging_replay(&authority->scheduler) ||
                nrf_cs_authority_finish_external(authority) != NRF_CS_AUTHORITY_COMPLETE) {
         service_ranging_abort_autonomous(worker, "replay_failed");
     } else {
         cs_publish(worker, false, NRF_CS_AUTHORITY_COMPLETE);
+        worker->ranging_progress.retry_available = true;
         service_ranging_process(worker);
     }
 }
@@ -5138,7 +5261,8 @@ static esp_err_t service_ranging_request(
     const nrf_cs_policy_t *policy,
     uint32_t timeout_ms,
     bool autonomous,
-    const uint32_t *cable_limits_mm)
+    const uint32_t *cable_limits_mm,
+    bool retry, uint64_t started_at_ms, uint64_t updated_at_ms)
 {
     TaskHandle_t task;
     nrf_cs_node_id_t nodes[NRF_CS_MAX_NODES];
@@ -5214,6 +5338,24 @@ static esp_err_t service_ranging_request(
         nodes[j] = value;
     }
 
+    if (retry) {
+        const nrf_cs_policy_t *prev = &s_ranging_capture.plan.policy;
+        if (!s_ranging_progress_valid || !s_ranging_progress.complete || !s_ranging_progress.retry_available ||
+            s_ranging_progress.started_at_ms != started_at_ms || s_ranging_progress.updated_at_ms != updated_at_ms ||
+            !s_frozen_ranging_result_valid || s_frozen_ranging_result.invalidated ||
+            s_frozen_ranging_result.layout_source != NRF_LAYOUT_CHANNEL_SOUNDING ||
+            !service_ranging_membership_matches(&s_frozen_ranging_result, &s_snapshot) ||
+            s_ranging_progress.pair_count != node_count * (node_count - 1U) / 2U ||
+            prev->pair_timeout_ms != policy->pair_timeout_ms || prev->max_attempts != policy->max_attempts ||
+            prev->min_confidence != policy->min_confidence || prev->samples_per_pair != policy->samples_per_pair ||
+            prev->relay_order != policy->relay_order || prev->require_both_directions != policy->require_both_directions ||
+            memcmp(s_ranging_capture.limits_mm, cable_limits_mm, sizeof(s_ranging_capture.limits_mm)) != 0) {
+            portEXIT_CRITICAL(&s_state_lock);
+            return ESP_ERR_INVALID_STATE;
+        }
+        memcpy(s_ranging_capture.previous, s_ranging_progress.pairs, sizeof(s_ranging_capture.previous));
+    }
+    s_ranging_capture.retry = retry;
     s_cs_requested_policy = *policy;
     if (cable_limits_mm != NULL) memcpy(s_cs_requested_cable_limits_mm, cable_limits_mm, sizeof(s_cs_requested_cable_limits_mm));
     else memset(s_cs_requested_cable_limits_mm, 0, sizeof(s_cs_requested_cable_limits_mm));
@@ -5264,19 +5406,27 @@ esp_err_t nrf_topology_service_ranging_start(
     const nrf_cs_policy_t *policy,
     uint32_t timeout_ms)
 {
-    return service_ranging_request(policy, timeout_ms, false, NULL);
+    return service_ranging_request(policy, timeout_ms, false, NULL, false, 0U, 0U);
 }
 
 esp_err_t nrf_topology_service_ranging_start_autonomous(const nrf_cs_policy_t *policy)
 {
-    return service_ranging_request(policy, 0U, true, NULL);
+    return service_ranging_request(policy, 0U, true, NULL, false, 0U, 0U);
 }
 
 esp_err_t nrf_topology_service_ranging_start_autonomous_limited(
     const nrf_cs_policy_t *policy, const uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT])
 {
     if (limits_mm == NULL) return ESP_ERR_INVALID_ARG;
-    return service_ranging_request(policy, 0U, true, limits_mm);
+    return service_ranging_request(policy, 0U, true, limits_mm, false, 0U, 0U);
+}
+
+esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
+    const nrf_cs_policy_t *policy, const uint32_t limits_mm[NRF_TOPOLOGY_REMOTE_COUNT],
+    uint64_t expected_started_at_ms, uint64_t expected_updated_at_ms)
+{
+    if (limits_mm == NULL) return ESP_ERR_INVALID_ARG;
+    return service_ranging_request(policy, 0U, true, limits_mm, true, expected_started_at_ms, expected_updated_at_ms);
 }
 
 esp_err_t nrf_topology_service_ranging_get_progress(
@@ -5289,6 +5439,11 @@ esp_err_t nrf_topology_service_ranging_get_progress(
     const bool valid = s_ranging_progress_valid;
     if (valid) {
         *progress = s_ranging_progress;
+        if (progress->retry_available && (!progress->complete || !s_snapshot_valid || s_snapshot.stale ||
+                !s_frozen_ranging_result_valid || s_frozen_ranging_result.invalidated ||
+                s_frozen_ranging_result.layout_source != NRF_LAYOUT_CHANNEL_SOUNDING ||
+                !service_ranging_membership_matches(&s_frozen_ranging_result, &s_snapshot)))
+            progress->retry_available = false;
     }
     portEXIT_CRITICAL(&s_state_lock);
     return valid ? ESP_OK : ESP_ERR_INVALID_STATE;
@@ -5495,6 +5650,7 @@ esp_err_t nrf_topology_service_ranging_set_manual(
     progress->updated_at_ms = now > expected_updated_at_ms ? now : expected_updated_at_ms + 1U;
     result->timestamp_ms = now;
     result->success = progress->success;
+    progress->retry_available = progress->retry_available && service_ranging_has_retry(progress);
     portENTER_CRITICAL(&s_state_lock);
     const bool unchanged = service_manual_revision_matches(expected_started_at_ms, expected_updated_at_ms);
     if (unchanged) {

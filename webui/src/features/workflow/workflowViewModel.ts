@@ -378,6 +378,11 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
       if (action.command === 'SCAN_SKIP') action.labelKey = 'workflow.action.choose_ble';
     }
   }
+  for (const action of actions) {
+    if (workflow.step === 'SCAN_REVIEW' && action.command === 'SCAN_SKIP') action.labelKey = 'workflow.action.add_ble';
+    if (workflow.step === 'RANGING_RESULT' && action.command === 'RETRY' && status?.ranging?.progress?.retry_available)
+      action.labelKey = 'workflow.action.retry_missing';
+  }
   return { titleKey, sections, actions };
 }
 
