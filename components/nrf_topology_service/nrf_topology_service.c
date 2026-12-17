@@ -5439,11 +5439,12 @@ esp_err_t nrf_topology_service_ranging_get_progress(
     const bool valid = s_ranging_progress_valid;
     if (valid) {
         *progress = s_ranging_progress;
-        if (progress->retry_available && (!progress->complete || !s_snapshot_valid || s_snapshot.stale ||
-                !s_frozen_ranging_result_valid || s_frozen_ranging_result.invalidated ||
-                s_frozen_ranging_result.layout_source != NRF_LAYOUT_CHANNEL_SOUNDING ||
-                !service_ranging_membership_matches(&s_frozen_ranging_result, &s_snapshot)))
-            progress->retry_available = false;
+        progress->result_current = progress->complete && !progress->active && !s_ranging_active &&
+            !s_cs_request_pending && s_snapshot_valid && !s_snapshot.stale &&
+            s_frozen_ranging_result_valid && !s_frozen_ranging_result.invalidated &&
+            s_frozen_ranging_result.layout_source == NRF_LAYOUT_CHANNEL_SOUNDING &&
+            service_ranging_membership_matches(&s_frozen_ranging_result, &s_snapshot);
+        if (!progress->result_current) progress->retry_available = false;
     }
     portEXIT_CRITICAL(&s_state_lock);
     return valid ? ESP_OK : ESP_ERR_INVALID_STATE;

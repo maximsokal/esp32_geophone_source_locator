@@ -183,6 +183,7 @@ typedef struct {
     bool success;
     bool partial;
     size_t pairs_done;
+    bool result_current; /* Completed CS result still bound to the current sensor set. */
     bool retry_available;
     size_t pairs_total;
     size_t pair_count;

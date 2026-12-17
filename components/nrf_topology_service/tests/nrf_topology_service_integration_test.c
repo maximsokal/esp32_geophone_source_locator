@@ -4617,11 +4617,14 @@ static void retry_reverse_direction(void)
     nrf_topology_ranging_result_t changed = s_ro_frozen;
     changed.membership[0].hardware_id[0] ^= 1U;
     assert(nrf_topology_service_test_set_frozen_result(&changed) == ESP_OK);
+    assert(nrf_topology_service_ranging_get_progress(&s_ro_progress) == ESP_OK && !s_ro_progress.result_current);
     assert(nrf_topology_service_ranging_retry_autonomous_limited(
         &policy, s_ro_cfg.limits_mm, start, update) == ESP_ERR_INVALID_STATE);
     assert(nrf_topology_service_test_set_frozen_result(&s_ro_frozen) == ESP_OK);
     assert(nrf_topology_service_ranging_retry_autonomous_limited(
         &policy, s_ro_cfg.limits_mm, start, update + 1U) == ESP_ERR_INVALID_STATE);
+    assert(nrf_topology_service_ranging_get_progress(&s_ro_progress) == ESP_OK &&
+           s_ro_progress.result_current && s_ro_progress.retry_available && s_ro_progress.updated_at_ms == update);
     assert(nrf_topology_service_ranging_retry_autonomous_limited(
         &policy, s_ro_cfg.limits_mm, start, update) == ESP_OK);
     s_cs_fail_pair_index = -1;

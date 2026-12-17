@@ -3,6 +3,7 @@
 #endif
 
 #include <assert.h>
+#include "ranging_radio_pause.h"
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -457,13 +458,16 @@ esp_err_t nrf_topology_service_get_cs_cycle(nrf_cs_cycle_snapshot_t *snapshot)
 }
 
 static unsigned selective_starts;
+static bool refuse_retry;
+static uint64_t confirmed_revision;
 esp_err_t nrf_topology_service_ranging_retry_autonomous_limited(
     const nrf_cs_policy_t *policy, const uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT],
     uint64_t started, uint64_t updated)
 {
-    assert(started == s_ranging_progress.started_at_ms && updated == 123456U);
-    assert(s_ranging_progress.retry_available);
+    assert(updated == 123456U);
     ++selective_starts;
+    if (refuse_retry) return ESP_ERR_INVALID_STATE;
+    assert(started == s_ranging_progress.started_at_ms && s_ranging_progress.retry_available);
     return nrf_topology_service_ranging_start_autonomous_limited(policy, limits);
 }
 
@@ -524,7 +528,7 @@ esp_err_t nrf_topology_service_invalidate_ranging(void)
 esp_err_t nrf_topology_service_accept_ranging_result(
     const char *object_id, const nrf_topology_snapshot_t *topology, uint64_t updated_at_ms)
 {
-    (void)updated_at_ms;
+    confirmed_revision = updated_at_ms;
     return object_id != NULL && topology != NULL ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
 
@@ -3045,6 +3049,56 @@ static void prepare_partial_ranging_outcome(bool usable)
         .state=NRF_CS_PAIR_RETRY_EXHAUSTED, .distance_mm=-1};
 }
 
+static void test_refused_retry_keeps_current_result(void)
+{
+    enum { SAME, CORRECTED, PARTIAL, CHANGED_MEMBERS, OTHER_RUN, RADIO_FAILURE, CASE_COUNT };
+    for (unsigned mode = SAME; mode < CASE_COUNT; ++mode) {
+        prepare_partial_ranging_outcome(true);
+        s_ranging_progress.retry_available = true;
+        s_ranging_progress.updated_at_ms = 123456U;
+        assert(workflow_service_poll() == ESP_OK);
+        refresh_placement_gate();
+        assert(command(WORKFLOW_COMMAND_RETRY, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        refresh_placement_gate();
+        const unsigned invalidations = s_invalidate_ranging_calls;
+        refuse_retry = true;
+        selective_starts = 0;
+        confirmed_revision = 0;
+        /* A manual correction may have superseded the requested revision. */
+        if (mode == CORRECTED || mode == PARTIAL) ++s_ranging_progress.updated_at_ms;
+        if (mode == CORRECTED) s_ranging_progress.retry_available = false;
+        if (mode == PARTIAL) s_ranging_progress.success = false;
+        s_ranging_progress.result_current = mode != CHANGED_MEMBERS;
+        if (mode == RADIO_FAILURE) {
+            g_radio_pause_ready = false;
+            assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            g_radio_pause_stop_failed = true;
+            assert(workflow_service_poll() == ESP_OK);
+            g_radio_pause_stop_failed = false;
+            g_radio_pause_ready = true;
+            assert(!g_radio_pause_wants_off);
+        } else {
+            if (mode == OTHER_RUN) ++s_ranging_progress.started_at_ms;
+            assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS_KEEP_WIFI, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        }
+        refuse_retry = false;
+        assert(selective_starts == (mode == RADIO_FAILURE ? 0U : 1U));
+        assert(s_invalidate_ranging_calls == invalidations);
+        const workflow_snapshot_t result = try_snapshot();
+        assert(result.step == WORKFLOW_STEP_RANGING_RESULT);
+        if (mode == SAME || mode == CORRECTED || mode == RADIO_FAILURE) {
+            assert(result.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM));
+            assert(command(WORKFLOW_COMMAND_CONFIRM, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+            assert(confirmed_revision == s_ranging_progress.updated_at_ms);
+            assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
+        } else {
+            assert(!(result.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM)));
+            assert(result.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY));
+        }
+        workflow_service_shutdown();
+    }
+}
+
 static void test_retry_reuses_only_explicit_partial_run(void)
 {
     for (unsigned retry = 0; retry < 2; ++retry) {
@@ -3960,6 +4014,7 @@ int main(void)
     test_service_fsm_illegal_events_and_single_recording_lifecycle();
     test_new_workflow_steps_wait_for_explicit_commands();
     test_ranging_result_is_logged_with_every_pair_and_node();
+    test_refused_retry_keeps_current_result();
     test_retry_reuses_only_explicit_partial_run();
     test_partial_ranging_uses_geometry_success_and_preserves_evidence();
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();

@@ -180,6 +180,7 @@ typedef struct {
     uint8_t waiting_reflector;
     uint32_t waiting_ms;
     char waiting_reason[24];
+    bool result_current; /* Completed CS result still bound to the current sensor set. */
     bool retry_available;
     size_t pairs_done; /* Directed executions, despite the legacy field name. */
     size_t pairs_total;

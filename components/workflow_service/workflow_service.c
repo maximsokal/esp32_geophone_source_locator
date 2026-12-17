@@ -1007,13 +1007,25 @@ static esp_err_t workflow_service_ranging_load_limits(uint32_t limits[NRF_TOPOLO
     return err;
 }
 
+/* A rejected request has not replaced the frozen measurement. Re-read it
+ * under the topology lock so a concurrent correction wins over our old copy. */
+static void workflow_service_retry_rejected(const char *reason)
+{
+    nrf_topology_ranging_progress_t *p = &s_poll_scratch.ranging_progress;
+    const bool current = nrf_topology_service_ranging_get_progress(p) == ESP_OK &&
+        p->result_current && p->started_at_ms == s_poll_scratch.retry_started_ms &&
+        p->updated_at_ms >= s_poll_scratch.retry_updated_ms && !s_poll_scratch.draft_changed;
+    s_poll_scratch.retry_updated_ms = 0;
+    ESP_LOGW(TAG, "RANGING_RETRY_REJECTED reason=%s current=%u", reason, (unsigned)current);
+    workflow_service_ranging_done(current && p->success, current && p->retry_available, reason);
+}
+
 static void workflow_service_ranging_start_now(void)
 {
     if (s_assigned_remotes < 3U) {
         workflow_service_ranging_done(false, false, "insufficient_nodes");
         return;
     }
-    s_poll_scratch.ranging_progress.retry_available = false;
     const bool retry = s_poll_scratch.retry_updated_ms != 0;
     if (!retry) (void)nrf_topology_service_invalidate_ranging();
     uint32_t limits[NRF_TOPOLOGY_REMOTE_COUNT];
@@ -1046,7 +1058,10 @@ static void workflow_service_ranging_start_now(void)
             };
             return;
         }
-        (void)nrf_topology_service_invalidate_ranging();
+        /* The start was accepted. A failed read cannot restore its predecessor. */
+    } else if (retry) {
+        workflow_service_retry_rejected(esp_err_to_name(err));
+        return;
     }
 
     char reason[WORKFLOW_REASON_MAX];
@@ -1229,7 +1244,8 @@ static void workflow_service_ranging_poll(void)
             const char *reason = ranging_radio_pause_stop_failed() ? "wifi_stop_failed" : "wifi_stop_timeout";
             memset(&s_ranging, 0, sizeof(s_ranging));
             ranging_radio_pause_request_on();
-            workflow_service_ranging_done(false, false, reason);
+            if (s_poll_scratch.retry_updated_ms) workflow_service_retry_rejected(reason);
+            else workflow_service_ranging_done(false, false, reason);
         } else if (ranging_radio_pause_ready()) {
             memset(&s_ranging, 0, sizeof(s_ranging));
             workflow_service_ranging_start_now();

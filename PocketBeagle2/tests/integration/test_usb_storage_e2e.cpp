@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -266,45 +267,50 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_deinit();
 }
 
-void check_archive(const fs::path& root)
+void check_archive(const fs::path& root, const char* session, unsigned rate)
 {
     CHECK(wait_for([] { return pb2_uart_bridge_archive_supported(); }));
-    const auto dir = root / "objects/OBJ_0001/sessions/S000004";
+    const auto dir = root / "objects/OBJ_0001/sessions" / session;
     fs::create_directories(dir);
     pb2::storage::GeoseisWriterConfig cfg;
     cfg.base_path = dir / "samples.bin";
     cfg.enable_chunking = false;
-    cfg.sample_rate_hz = 50000;
+    cfg.sample_rate_hz = rate;
     pb2::storage::GeoseisV2Writer writer;
     CHECK(writer.open(cfg));
-    std::vector<pb2::acquisition::SampleFrame> frames(1500);
-    const unsigned arrivals[] = {582, 768, 742, 761};
+    std::vector<pb2::acquisition::SampleFrame> frames(rate * 3 / 100);
+    // Source (0.25, 0.4, 0.3) m in the orthogonal two-metre array below.
+    unsigned arrivals[4];
+    for (unsigned ch = 0; ch < 4; ++ch) {
+        const double distance = std::hypot(.25 - (ch == 1 ? 2 : 0), .4 - (ch == 2 ? 2 : 0), .3 - (ch == 3 ? 2 : 0));
+        arrivals[ch] = std::lround((.01 + distance / 340) * rate);
+    }
     for (unsigned i = 0; i < frames.size(); ++i) {
         frames[i].source_sample_index = i;
-        frames[i].timestamp_us = 5000000U + i * 20U;
+        frames[i].timestamp_us = 5000000U + i * 1000000ULL / rate;
         for (unsigned ch = 0; ch < 4; ++ch)
-            frames[i].channels[ch] = i >= arrivals[ch] && i < arrivals[ch] + 20 ? 1000 : int((i + ch) % 7U) - 3;
+            frames[i].channels[ch] = i >= arrivals[ch] && i < arrivals[ch] + rate / 2500 ? 1000 : int((i + ch) % 7U) - 3;
     }
     CHECK(writer.write_frames(frames.data(), frames.size()));
     CHECK(writer.flush());
     writer.close();
     std::ofstream(dir / "archive_input_1234.json") << R"({
-        "attempt":"1234","object_id":"OBJ_0001","session_id":"S000004",
-        "samples_written":"1500","sample_rate_hz":50000,"search_horizontal_m":0,"search_below_m":0,
+        "attempt":"1234","object_id":"OBJ_0001","session_id":")" << session << R"(",
+        "samples_written":")" << frames.size() << R"(","sample_rate_hz":)" << rate << R"(,"search_horizontal_m":0,"search_below_m":0,
         "geometry":{"geometry":{"anchored":true,"pods":[
             {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
             {"computed":true,"leveled":true,"x_mm":2000,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
             {"computed":true,"leveled":true,"x_mm":0,"y_mm":2000,"z_mm":0,"computed_at_ms":1000},
             {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":2000,"computed_at_ms":1000}]}},
         "config":{"propagation_speed_mps":340,"propagation_speed_uncertainty_mps":20,"timing_uncertainty_us":60,
-            "sample_rate_hz":50000,"noise_window_samples":50,"sta_window_samples":10,"lta_window_samples":100,
+            "sample_rate_hz":)" << rate << R"(,"noise_window_samples":50,"sta_window_samples":10,"lta_window_samples":100,
             "sta_lta_trigger_ratio":3,"refine_lookback_samples":10,"refine_lookahead_samples":10,
             "refine_amplitude_fraction":0.5,"snr_signal_window_samples":20,"minimum_snr":3,
             "semblance_window_half_span_samples":10}})";
     bool done = false;
-    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1234) == ESP_OK);
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1234) == ESP_OK);
     CHECK(wait_for([&] {
-        CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1234, &done) == ESP_OK);
+        CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1234, &done) == ESP_OK);
         return done;
     }));
     const auto path = dir / "archive_result_1234.json";
@@ -314,15 +320,31 @@ void check_archive(const fs::path& root)
     cJSON* result = cJSON_Parse(json.c_str());
     CHECK(result && cJSON_GetArraySize(cJSON_GetObjectItem(result, "runs")) > 0);
     CHECK(std::string(cJSON_GetStringValue(cJSON_GetObjectItem(result, "attempt"))) == "1234");
+    bool located = false;
+    cJSON* run;
+    cJSON_ArrayForEach(run, cJSON_GetObjectItem(result, "runs")) {
+        const auto method = cJSON_GetStringValue(cJSON_GetObjectItem(run, "method_name"));
+        if (!method || std::strcmp(method, "tdoa_gauss_newton")) continue;
+        CHECK(cJSON_IsTrue(cJSON_GetObjectItem(run, "solved")));
+        auto* position = cJSON_GetObjectItem(run, "source_position");
+        const auto axis = [&](const char* name) {
+            auto* value = cJSON_GetObjectItem(position, name);
+            CHECK(cJSON_IsNumber(value));
+            return value->valuedouble;
+        };
+        CHECK(std::hypot(axis("x_m") - .25, axis("y_m") - .4, axis("z_m") - .3) < .2);
+        located = true;
+    }
+    CHECK(located);
     cJSON_Delete(result);
-    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1235, &done) == ESP_FAIL && !done);
+    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1235, &done) == ESP_FAIL && !done);
     fs::remove(path);
-    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1234) == ESP_OK);
-    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1234, &done) == ESP_OK && done);
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1234) == ESP_OK);
+    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1234, &done) == ESP_OK && done);
     CHECK(!fs::exists(path));
     fs::copy_file(dir / "archive_input_1234.json", dir / "archive_input_1235.json");
-    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1235) == ESP_OK);
-    CHECK(wait_for([&] { return pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1235, &done) == ESP_FAIL; }));
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1235) == ESP_OK);
+    CHECK(wait_for([&] { return pb2_uart_bridge_archive_poll("OBJ_0001", session, 1235, &done) == ESP_FAIL; }));
     CHECK(!fs::exists(dir / "archive_result_1235.json"));
 }
 
@@ -618,7 +640,8 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    check_archive(root);
+    check_archive(root, "S000004", 50000);
+    check_archive(root, "S000005", 200000);
     test_usb_drop(false, true);
     const auto started = Clock::now();
     auto move = std::async(std::launch::async, [] {
