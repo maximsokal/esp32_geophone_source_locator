@@ -1,0 +1,4 @@
+interface:
+  display_name: "TypeScript Test Audit"
+  short_description: "Audit workflow tests for gaps and weak assertions"
+  default_prompt: "Use $typescript-test-audit to audit workflow tests and report evidence."

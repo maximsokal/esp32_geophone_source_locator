@@ -1,0 +1,6 @@
+interface:
+  display_name: "Gtskevin Test Audit"
+  short_description: "Audit workflow tests for gaps and weak assertions"
+  default_prompt: "Use $gtskevin-test-audit to audit workflow tests and report evidence."
+policy:
+  allow_implicit_invocation: false
