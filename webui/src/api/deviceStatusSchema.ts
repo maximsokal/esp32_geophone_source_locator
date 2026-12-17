@@ -563,6 +563,8 @@ function checkRecordingSessions(sessions: StatusObject): void {
     optionalString(item, 'status', path);
     requiredBoolean(item, 'complete', path);
     optionalBoolean(item, 'readable', path);
+    optionalBoolean(item, 'pb2_archive_available', path);
+    optionalBoolean(item, 'pb2_archive_required', path);
     optionalBoolean(item, 'recovered', path);
     optionalString(item, 'source', path);
     requiredNumber(item, 'sample_rate_hz', path);
@@ -587,6 +589,8 @@ function checkWorkflow(workflow: StatusObject): void {
   requiredNumberOrNull(workflow, 'progress', 'workflow');
   optionalStringOrNull(workflow, 'object_id', 'workflow');
   optionalStringOrNull(workflow, 'session_id', 'workflow');
+  optionalBoolean(workflow, 'pb2_archive_available', 'workflow');
+  optionalBoolean(workflow, 'pb2_archive_required', 'workflow');
   optionalBoolean(workflow, 'has_scan', 'workflow');
   optionalBoolean(workflow, 'calc_settings_ready', 'workflow');
   optionalString(workflow, 'calculation_class', 'workflow');

@@ -1040,6 +1040,33 @@
       ]
     },
     {
+      "name": "localization_pb2_import",
+      "defines": ["_POSIX_C_SOURCE=200809L"],
+      "sources": [
+        "components/localization_job/localization_pb2_import.c",
+        "components/localization_results/localization_run_record_json.c",
+        "components/localization_results/localization_pick_record.c",
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "components/localization_job/tests/localization_pb2_import_test.c"
+      ],
+      "include_dirs": [
+        "components/json_number/include",
+        "components/localization/tests/stubs",
+        "components/localization/include",
+        "components/geophone_events/include",
+        "components/localization_job/include",
+        "components/localization_calculate/include",
+        "components/localization_run_store/include",
+        "components/localization_velocity_free/include",
+        "components/seismic_recorder/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "tests/host/stubs/object_store_profile",
+        "components/localization_results/include"
+      ],
+      "libraries": ["m"]
+    },
+    {
       "name": "localization_run_record",
       "defines": ["_POSIX_C_SOURCE=200809L"],
       "sources": [
@@ -2833,6 +2860,7 @@
         "tests/host/stubs/workflow_service",
         "components/seismic_recorder/include",
         "components/localization_job/include",
+        "components/localization_run_store/include",
         "components/localization_calculate/include",
         "components/geophone_events/include",
         "components/localization/include",

@@ -490,6 +490,8 @@ export default function ObjectsFeature(props: Props) {
                     <LocalizationCalculatePanel
                       key={selected.id + openSession.session_id}
                       sampleRateHz={openSession.sample_rate_hz}
+                      archiveRequired={openSession.pb2_archive_required}
+                      archiveAvailable={openSession.pb2_archive_available}
                       objectId={selected.id}
                       sessionId={openSession.session_id}
                       busy={busy}

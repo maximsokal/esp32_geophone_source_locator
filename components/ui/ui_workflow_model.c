@@ -148,6 +148,7 @@ static bool live_signals_offered(const workflow_snapshot_t *snapshot)
 
 static bool archive_rate_unavailable(const workflow_snapshot_t *snapshot)
 {
+    if (snapshot->pb2_archive_required) return !snapshot->pb2_archive_available;
     return snapshot->esp32_analysis_max_rate_hz != 0U &&
         snapshot->session_sample_rate_hz > snapshot->esp32_analysis_max_rate_hz;
 }
@@ -1172,7 +1173,7 @@ void ui_workflow_model_build(
             break;
         }
         case WORKFLOW_STEP_STOPPED:
-            (void)add_line(model, archive_rate_unavailable(snapshot) ?
+            (void)add_line(model, !snapshot->pb2_archive_required && archive_rate_unavailable(snapshot) ?
                 UI_I18N_KEY_TFT_WORKFLOW_ARCHIVE_RATE_UNAVAILABLE : UI_I18N_KEY_TFT_WORKFLOW_STOPPED_INSTRUCTION);
             if (!snapshot->calc_settings_ready) (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_STOPPED_SETTINGS_MISSING);
             if (snapshot->calc_velocity_range_set) {

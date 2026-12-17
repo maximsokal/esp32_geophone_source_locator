@@ -38,6 +38,7 @@
 #endif
 
 #include <inttypes.h>
+#include <stdio.h>
 #include <math.h>
 #include <string.h>
 #include <time.h>
@@ -180,6 +181,8 @@ typedef struct {
     bool pending;
 } pb2_link_diagnostic_t;
 static pb2_link_diagnostic_t s_link_diagnostic;
+static atomic_bool s_archive_supported;
+static uint32_t s_archive_generation;
 static uint32_t s_file_replay_epoch;
 static uint32_t s_file_receipt_epoch;
 #define PB2_FILE_REPLY_RETRY_MS 250U
@@ -342,6 +345,7 @@ static esp_err_t rpc_init(void)
 
 static void rpc_disconnected(void)
 {
+    atomic_store(&s_archive_supported, false);
     atomic_fetch_add(&s_rpc_generation, 1U);
     if (!s_rpc) return;
     xSemaphoreTake(s_rpc_state_lock, portMAX_DELAY);
@@ -557,7 +561,10 @@ static void preview_reset_with_map(pb2_preview_state_t state, bool invalid_map)
 
 static void preview_reset(pb2_preview_state_t state)
 {
-    if (state == PB2_PREVIEW_OFFLINE) s_preview_link_ready = false;
+    if (state == PB2_PREVIEW_OFFLINE) {
+        atomic_store(&s_archive_supported, false);
+        s_preview_link_ready = false;
+    }
     preview_reset_with_map(state, false);
 }
 
@@ -754,6 +761,7 @@ static void on_link_open(const pb2_frame_header_t *hdr)
     s_link_open.sequence = hdr->sequence;
     s_link_open.generation = atomic_load(&s_rpc_generation);
     s_link_open.session_epoch = s_session_epoch;
+    atomic_store(&s_archive_supported, false);
     s_link_open.state = LINK_OPEN_SEND_HELLO;
     s_preview_link_ready = false;
     preview_reset(PB2_PREVIEW_WAITING);
@@ -772,6 +780,10 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE
+    if (hdr->msg_type == PB2_MSG_ARCHIVE_STATUS &&
+        (!atomic_load(&s_archive_supported) || !s_stats.peer_connected ||
+         hdr->session_epoch != s_session_epoch || hdr->boot_epoch != s_stats.peer_boot_epoch ||
+         hdr->payload_len != PB2_ARCHIVE_STATUS_BYTES)) return;
     if (hdr->msg_type == PB2_MSG_PREVIEW_BLOCK && (!s_preview_link_ready || !s_usb_connected || !s_stats.peer_connected ||
         !hdr->boot_epoch || hdr->boot_epoch != s_stats.peer_boot_epoch ||
         !hdr->session_epoch || hdr->session_epoch != s_session_epoch)) {
@@ -860,7 +872,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE
-    if (hdr->msg_type == PB2_MSG_FILE_RESPONSE || hdr->msg_type == PB2_MSG_RECORD_RESULT) {
+    if (hdr->msg_type == PB2_MSG_ARCHIVE_STATUS || hdr->msg_type == PB2_MSG_FILE_RESPONSE || hdr->msg_type == PB2_MSG_RECORD_RESULT) {
         rpc_on_reply(hdr, payload);
         return;
     }
@@ -887,6 +899,7 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
                     if (s_link_open.state != LINK_OPEN_SEND_HELLO &&
                         (hdr->boot_epoch != s_link_open.boot_epoch ||
                          sequence_is_newer(hdr->sequence, s_link_open.sequence))) {
+                        atomic_store(&s_archive_supported, (hdr->flags & PB2_CAP_ARCHIVE_V1) != 0U);
                         s_preview_link_ready = true;
                     }
                     s_link_open.capabilities_boot_epoch = hdr->boot_epoch;
@@ -1233,6 +1246,9 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
         s_stats.active_geometry_revision = 0U;
         s_has_latest_loc = false;
         ++s_stats.heartbeat_timeouts;
+#if CONFIG_PB2_REMOTE_STORAGE
+        atomic_store(&s_archive_supported, false);
+#endif
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -1809,3 +1825,49 @@ bool pb2_uart_bridge_get_latest_localization(pb2_localization_result_t *out_resu
 }
 
 #endif
+
+bool pb2_uart_bridge_archive_supported(void)
+{
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_UART_BRIDGE_ENABLE
+    return atomic_load(&s_archive_supported);
+#else
+    return false;
+#endif
+}
+
+static esp_err_t archive_rpc(uint8_t type, const char *object, const char *session, uint64_t attempt, bool *done)
+{
+    if (!done || !attempt || !object || !session) return ESP_ERR_INVALID_ARG;
+    *done = false;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_UART_BRIDGE_ENABLE
+    if (!pb2_uart_bridge_archive_supported()) return ESP_ERR_INVALID_STATE;
+    uint8_t request[80], reply[PB2_ARCHIVE_STATUS_BYTES];
+    pb2_storage_put_u64(request, attempt);
+    const int n = snprintf((char *)request + 8, sizeof(request) - 8, "/geolocator/objects/%s/sessions/%s", object, session);
+    if (n < 0 || (size_t)n >= sizeof(request) - 8U) return ESP_ERR_INVALID_ARG;
+    uint16_t length = 0;
+    if (type == PB2_MSG_ARCHIVE_SUBMIT) s_archive_generation = pb2_uart_bridge_rpc_generation();
+    esp_err_t err = pb2_uart_bridge_rpc_at_generation(type, PB2_MSG_ARCHIVE_STATUS, request, (uint16_t)(n + 9),
+        reply, sizeof(reply), &length, 2000U, s_archive_generation);
+    if (err != ESP_OK) return err;
+    if (pb2_uart_bridge_rpc_generation() != s_archive_generation ||
+        length != sizeof(reply) || pb2_storage_get_u64(reply + 8) != attempt) return ESP_ERR_INVALID_STATE;
+    const uint32_t status = pb2_storage_get_u32(reply + 4);
+    *done = status == PB2_ARCHIVE_DONE;
+    return *done || status == PB2_ARCHIVE_RUNNING ? ESP_OK : ESP_FAIL;
+#else
+    (void)type;
+    return ESP_ERR_INVALID_STATE;
+#endif
+}
+
+esp_err_t pb2_uart_bridge_archive_submit(const char *object, const char *session, uint64_t attempt)
+{
+    bool done;
+    return archive_rpc(PB2_MSG_ARCHIVE_SUBMIT, object, session, attempt, &done);
+}
+
+esp_err_t pb2_uart_bridge_archive_poll(const char *object, const char *session, uint64_t attempt, bool *done)
+{
+    return archive_rpc(PB2_MSG_ARCHIVE_POLL, object, session, attempt, done);
+}

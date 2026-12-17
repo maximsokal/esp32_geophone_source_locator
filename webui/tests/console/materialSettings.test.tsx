@@ -323,6 +323,22 @@ async function submitCalculate(renderer: ReactTestRenderer): Promise<Record<stri
   return api.sendControl.mock.calls[0][1] as Record<string, unknown>;
 }
 
+it.each([5000,200000])('submits an archive job to PB2 from Objects at %i Hz', async sampleRateHz => {
+  api.getCalcSettings.mockResolvedValueOnce(settingsResponse(profile()));
+  api.fetchLocalizationRuns.mockResolvedValueOnce({...runListing() as object, pb2_archive_required:true,
+    pb2_archive_available:true, esp32_analysis_max_rate_hz:64198});
+  const renderer = await mount(createElement(LocalizationCalculatePanel, {
+    objectId:'OBJ_0001',sessionId:'S000001',sampleRateHz,busy:false,onClose:()=>undefined,
+  }));
+  const start = button(renderer,'workflow.pb2.calculate');
+  expect(start.props.disabled).toBe(false);
+  await act(async()=>{ start.props.onClick(); await Promise.resolve(); });
+  expect(api.sendControl).toHaveBeenCalledExactlyOnceWith('calculate_source',expect.objectContaining({
+    object_id:'OBJ_0001',session_id:'S000001',
+  }));
+  renderer.unmount();
+});
+
 it('sends the saved preset id when the manual values are unchanged', async () => {
   const renderer = await calculatePanel(profile());
   expect(await submitCalculate(renderer)).toMatchObject({ material: 'concrete' });

@@ -1,4 +1,5 @@
 #include "pb2/runtime/pipeline.hpp"
+#include "pb2/cJSON.h"
 #include "pb2/transport/uart_transport.hpp"
 
 #include <atomic>
@@ -265,6 +266,66 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_deinit();
 }
 
+void check_archive(const fs::path& root)
+{
+    CHECK(wait_for([] { return pb2_uart_bridge_archive_supported(); }));
+    const auto dir = root / "objects/OBJ_0001/sessions/S000004";
+    fs::create_directories(dir);
+    pb2::storage::GeoseisWriterConfig cfg;
+    cfg.base_path = dir / "samples.bin";
+    cfg.enable_chunking = false;
+    cfg.sample_rate_hz = 50000;
+    pb2::storage::GeoseisV2Writer writer;
+    CHECK(writer.open(cfg));
+    std::vector<pb2::acquisition::SampleFrame> frames(1500);
+    const unsigned arrivals[] = {582, 768, 742, 761};
+    for (unsigned i = 0; i < frames.size(); ++i) {
+        frames[i].source_sample_index = i;
+        frames[i].timestamp_us = 5000000U + i * 20U;
+        for (unsigned ch = 0; ch < 4; ++ch)
+            frames[i].channels[ch] = i >= arrivals[ch] && i < arrivals[ch] + 20 ? 1000 : int((i + ch) % 7U) - 3;
+    }
+    CHECK(writer.write_frames(frames.data(), frames.size()));
+    CHECK(writer.flush());
+    writer.close();
+    std::ofstream(dir / "archive_input_1234.json") << R"({
+        "attempt":"1234","object_id":"OBJ_0001","session_id":"S000004",
+        "samples_written":"1500","sample_rate_hz":50000,"search_horizontal_m":0,"search_below_m":0,
+        "geometry":{"geometry":{"anchored":true,"pods":[
+            {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
+            {"computed":true,"leveled":true,"x_mm":2000,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
+            {"computed":true,"leveled":true,"x_mm":0,"y_mm":2000,"z_mm":0,"computed_at_ms":1000},
+            {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":2000,"computed_at_ms":1000}]}},
+        "config":{"propagation_speed_mps":340,"propagation_speed_uncertainty_mps":20,"timing_uncertainty_us":60,
+            "sample_rate_hz":50000,"noise_window_samples":50,"sta_window_samples":10,"lta_window_samples":100,
+            "sta_lta_trigger_ratio":3,"refine_lookback_samples":10,"refine_lookahead_samples":10,
+            "refine_amplitude_fraction":0.5,"snr_signal_window_samples":20,"minimum_snr":3,
+            "semblance_window_half_span_samples":10}})";
+    bool done = false;
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1234) == ESP_OK);
+    CHECK(wait_for([&] {
+        CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1234, &done) == ESP_OK);
+        return done;
+    }));
+    const auto path = dir / "archive_result_1234.json";
+    std::ifstream file(path);
+    std::string json;
+    CHECK(static_cast<bool>(std::getline(file, json)));
+    cJSON* result = cJSON_Parse(json.c_str());
+    CHECK(result && cJSON_GetArraySize(cJSON_GetObjectItem(result, "runs")) > 0);
+    CHECK(std::string(cJSON_GetStringValue(cJSON_GetObjectItem(result, "attempt"))) == "1234");
+    cJSON_Delete(result);
+    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1235, &done) == ESP_FAIL && !done);
+    fs::remove(path);
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1234) == ESP_OK);
+    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1234, &done) == ESP_OK && done);
+    CHECK(!fs::exists(path));
+    fs::copy_file(dir / "archive_input_1234.json", dir / "archive_input_1235.json");
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1235) == ESP_OK);
+    CHECK(wait_for([&] { return pb2_uart_bridge_archive_poll("OBJ_0001", "S000004", 1235, &done) == ESP_FAIL; }));
+    CHECK(!fs::exists(dir / "archive_result_1235.json"));
+}
+
 // The reply proof has to be based on an ESP32 ACK for a fresh INFO response.
 void check_fresh_storage_verification(const fs::path& base, const fs::path& device)
 {
@@ -295,7 +356,7 @@ void check_fresh_storage_verification(const fs::path& base, const fs::path& devi
     CHECK(wait_for([&] {
         pb2_uart_bridge_stats_t link{};
         pb2_uart_bridge_get_stats(&link);
-        return !fs::exists(proof) && !link.peer_connected;
+        return !fs::exists(proof) && !link.peer_connected && !pb2_uart_bridge_archive_supported();
     }));
     challenge(new_nonce);
     test_usb_hold_info_ack(true);
@@ -410,6 +471,8 @@ void check_link_open(const fs::path& device)
     send_capabilities(45U, fallback.session_epoch);
     send_ack(45U, fallback.session_epoch, fallback.sequence, PB2_MSG_HELLO, 0U);
     CHECK(!step());
+    CHECK(!pb2_uart_bridge_archive_supported());
+    CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", "S000004", 1234) == ESP_ERR_INVALID_STATE);
     read_hello(true); // The legacy peer-connected transition still resends once.
 
     announce(4U, 45U); // Delivered only after a newer solicited CAPABILITIES.
@@ -555,6 +618,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    check_archive(root);
     test_usb_drop(false, true);
     const auto started = Clock::now();
     auto move = std::async(std::launch::async, [] {

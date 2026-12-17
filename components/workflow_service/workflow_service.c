@@ -2277,7 +2277,11 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
     workflow_service_copy_string(snapshot->session_id, sizeof(snapshot->session_id), s_session_id);
     snapshot->esp32_analysis_max_rate_hz = localization_archive_max_rate_hz();
     snapshot->session_sample_rate_hz = s_session_id[0] ? s_session_sample_rate_hz : 0U;
-    if (snapshot->session_sample_rate_hz > snapshot->esp32_analysis_max_rate_hz) {
+    snapshot->pb2_archive_required = LOCALIZATION_PB2_ARCHIVE_REQUIRED;
+    snapshot->pb2_archive_available = localization_pb2_archive_available();
+    if (!localization_archive_can_run(snapshot->session_sample_rate_hz,
+                                      snapshot->esp32_analysis_max_rate_hz, snapshot->pb2_archive_required,
+                                      snapshot->pb2_archive_available)) {
         snapshot->allowed_actions &= ~WORKFLOW_ACTION(WORKFLOW_COMMAND_CALCULATE_SOURCES);
     }
     snapshot->has_scan = s_has_scan;
@@ -2647,7 +2651,8 @@ static workflow_command_result_t workflow_service_command_locked(
         return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
     }
     if (command == WORKFLOW_COMMAND_CALCULATE_SOURCES && s_session_id[0] &&
-        s_session_sample_rate_hz > localization_archive_max_rate_hz()) {
+        !localization_archive_can_run(s_session_sample_rate_hz, localization_archive_max_rate_hz(),
+                                      LOCALIZATION_PB2_ARCHIVE_REQUIRED, localization_pb2_archive_available())) {
         if (params->has_generation && params->expected_generation != s_core.generation)
             return WORKFLOW_COMMAND_RESULT_STALE;
         return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;

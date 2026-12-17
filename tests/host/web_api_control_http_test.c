@@ -554,6 +554,8 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t server, const httpd_uri_t *u
 
 /* The production file is included so the test invokes its real handler and
  * JSON/body/read/admission logic, not a duplicate test implementation. */
+/* Preserve internal linkage for the header-only integer conversion helpers. */
+#include "json_number.h"
 #define static
 #include "../../components/web_server/web_api_control.c"
 #undef static

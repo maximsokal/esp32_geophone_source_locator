@@ -4,6 +4,8 @@ import {
   capturePhoneLocation,
   createRequestOwner,
   fetchDeviceStatus,
+  isRequestCancellation,
+  retryPreemptedRead,
   isStorageAvailabilityError,
   retireRequestOwner,
   sendControl,
@@ -212,7 +214,7 @@ export default function DeviceConsoleApp() {
     const owner = requestOwnerRef.current;
     if (owner === null) return false;
     try {
-      const next = await fetchDeviceStatus(false, undefined, { owner, preemptible: true });
+      const next = await retryPreemptedRead(() => fetchDeviceStatus(false, undefined, { owner, preemptible: true }));
       if (requestOwnerRef.current !== owner) return false;
       setStatus(next);
       setLinkError(null);
@@ -221,6 +223,8 @@ export default function DeviceConsoleApp() {
     }
     catch (reason) {
       if (requestOwnerRef.current !== owner) return false;
+      // Critical commands intentionally interrupt status reads. The link is still usable.
+      if (isRequestCancellation(reason)) return false;
       setLinkError(reason);
       return false;
     }

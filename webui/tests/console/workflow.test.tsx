@@ -957,6 +957,10 @@ describe('workflow operator actions', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(poll).toHaveBeenCalledTimes(2);
     expect(workflowStatusPollDelay('STOPPED', false, 1)).toBe(10000);
+    for (const step of ['STOPPING','RECORDING','GPS_PENDING']) {
+      expect(workflowStatusPollDelay(step, false, 1)).toBe(1000);
+      expect(workflowStatusPollDelay(step, false, 4)).toBe(5000);
+    }
   });
 });
 
@@ -1074,6 +1078,29 @@ it('explains the geometry consistency rejection instead of an unknown reason', (
   (status as unknown as { ranging: unknown }).ranging = { available: true, progress: { failure_reason: 'geometry_inconsistent' } };
   const html = panelHtml(status);
   expect(html).toContain('Measured distances disagree with the solved geometry.');
+});
+
+it.each([5000,64199,100000,200000])('offers PB2 before phone at %i Hz when supported', rate => {
+  const html = panelHtml(statusFor('STOPPED', ['CALCULATE_SOURCES','BACK'], 4, {
+    object_id:'OBJ_0001', session_id:'S000001', calc_settings_ready:true,
+    session_sample_rate_hz:rate, esp32_analysis_max_rate_hz:64198,
+    pb2_archive_required:true, pb2_archive_available:true,
+  }));
+  expect(html).toContain('Calculate on PB2');
+  expect(html.indexOf('Calculate on PB2')).toBeLessThan(html.indexOf('workflow-phone-calculation'));
+  expect(html).not.toMatch(/data-command="CALCULATE_SOURCES"[^>]*disabled/);
+  expect(html).not.toContain('64198');
+});
+
+it('never silently substitutes ESP32 at low rates on PB2 storage', () => {
+  const html = panelHtml(statusFor('STOPPED', ['CALCULATE_SOURCES'], 4, {
+    object_id:'OBJ_0001', session_id:'S000001', calc_settings_ready:true,
+    session_sample_rate_hz:5000, esp32_analysis_max_rate_hz:64198,
+    pb2_archive_required:true, pb2_archive_available:false,
+  }));
+  expect(html).toMatch(/data-command="CALCULATE_SOURCES"[^>]*disabled/);
+  expect(html).toContain('PB2');
+  expect(html).toContain('workflow-phone-calculation');
 });
 
 it('blocks only ESP32 archive search above the configured frame budget', () => {

@@ -83,6 +83,20 @@ target_link_libraries(pb2_core
         pb2_shared_math
 )
 
+include(src/archive/archive.cmake)
+if(PB2_BUILD_TESTS)
+    target_sources(pb2_archive_tests PRIVATE tests/unit/archive_import.c
+        "${CMAKE_CURRENT_SOURCE_DIR}/../components/localization_job/localization_pb2_import.c")
+    target_include_directories(pb2_archive_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../components/localization_job"
+        $<TARGET_PROPERTY:pb2_archive,INCLUDE_DIRECTORIES>)
+endif()
+# The paired USB integration binary contains both ESP and PB2 implementations.
+# Keep the PB2 result sink separate from the ESP's persisted run store.
+target_compile_definitions(pb2_archive PRIVATE
+    localization_run_store_write=pb2_archive_store_write
+    localization_run_store_write_picks=pb2_archive_store_write_picks)
+
 target_compile_options(pb2_core PRIVATE
     -Wall
     -Wextra
@@ -255,7 +269,6 @@ if(PB2_BUILD_TESTS)
         tests/integration/test_usb_live_localization.cpp
         tests/integration/esp_usb_stub/usb_storage_test_hal.c
         "${CMAKE_CURRENT_SOURCE_DIR}/../main/app_pb2_live_localization.c"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/host/stubs/object_store_profile/cJSON.c"
         "${PB2_ESP_COMPONENTS}/localization_run_store/localization_run_store.c"
         "${PB2_ESP_COMPONENTS}/localization_results/localization_run_record_json.c"
         "${PB2_ESP_COMPONENTS}/object_format/object_format.c"
@@ -264,6 +277,7 @@ if(PB2_BUILD_TESTS)
         "${PB2_ESP_COMPONENTS}/pb2_remote_fs/pb2_remote_fs.c"
     )
     target_include_directories(pb2_usb_live_localization_tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/pb2"
         tests/integration/esp_usb_stub
         tests/integration/esp_pty_stub
         ../tests/host/stubs/pb2_remote_fs

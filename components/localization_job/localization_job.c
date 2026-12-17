@@ -1,5 +1,11 @@
 #include "localization_job.h"
 #include "localization_attempt.h"
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#if CONFIG_PB2_REMOTE_STORAGE
+#include "localization_pb2.h"
+#endif
+#endif
 
 #include <string.h>
 
@@ -67,6 +73,9 @@ static void localization_job_task(void *argument)
         memcpy(session_id, s_state.status.session_id, sizeof(session_id));
         uint64_t computed_at_ms = s_state.status.computed_at_ms;
         const uint32_t job_id = s_state.status.job_id;
+#if CONFIG_PB2_REMOTE_STORAGE
+        const uint32_t budget_ms = s_state.status.budget_ms;
+#endif
         xSemaphoreGive(s_mutex);
         if (!started) {
             continue;
@@ -99,7 +108,12 @@ static void localization_job_task(void *argument)
             xSemaphoreTake(s_mutex, portMAX_DELAY);
             s_state.status.computed_at_ms = computed_at_ms;
             xSemaphoreGive(s_mutex);
+#if CONFIG_PB2_REMOTE_STORAGE
+            progress_hook("PB2", false, 0, 0, NULL);
+            result = localization_pb2_run(object_id, session_id, &s_config, budget_ms, computed_at_ms, &s_summary);
+#else
             result = localization_calculate_run(object_id, session_id, &s_config, computed_at_ms, &s_summary);
+#endif
             /* Memory rejection persists one complete unsolved diagnostic, without picks. */
             if (result == ESP_OK || (result == ESP_ERR_NO_MEM && s_summary.methods_total == 1U &&
                                      s_summary.methods_persisted == 1U)) {
@@ -195,6 +209,9 @@ esp_err_t localization_job_submit(
     uint32_t *job_id_out
 )
 {
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (!localization_pb2_archive_available()) return ESP_ERR_NOT_SUPPORTED;
+#endif
     if (s_task == NULL) {
         return ESP_ERR_INVALID_STATE;
     }

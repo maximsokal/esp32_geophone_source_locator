@@ -512,6 +512,62 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     }
   });
 
+  it.each([
+    {before:null, after:'S000004', generation:9, confirmed:true},
+    {before:'', after:'S000004', generation:8, confirmed:true},
+    {before:'S000003', after:'S000004', generation:9, confirmed:false},
+    {before:null, after:'S000004', generation:12, confirmed:false},
+    {before:null, after:null, generation:9, confirmed:false},
+  ])('checks early STOP from $before to $after at generation $generation', async ({before,after,generation,confirmed}) => {
+    modelStoppedSettings();
+    const props = panelProps('RECORDING',['STOP_RECORDING']);
+    Object.assign(props.status!.workflow!, {object_id:'OBJ_0001', session_id:before});
+    vi.mocked(props.sendCommand).mockResolvedValueOnce({ok:false, reason:'unknown_outcome'});
+    const view = renderUi(<WorkflowPanel {...props}/>, locale);
+    await userEvent.click(view.container.querySelector('[data-command="STOP_RECORDING"]')!);
+    const unknown = t('api.error_control_outcome_unknown');
+    expect(view.container.textContent).toContain(unknown);
+    const next = {...props.status!, workflow:{...props.status!.workflow!,generation,step:'STOPPED' as const,session_id:after,allowed_actions:[]}};
+    view.rerender(<WorkflowPanel {...props} status={next}/>);
+    expect(view.container.textContent?.includes(unknown)).toBe(!confirmed);
+    expect(props.sendCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles a lost STOP reply without replaying the command', async () => {
+    modelStoppedSettings();
+    const props = panelProps('RECORDING', ['STOP_RECORDING']);
+    Object.assign(props.status!.workflow!, {object_id:'OBJ_0001', session_id:'S000004'});
+    vi.mocked(props.sendCommand).mockResolvedValueOnce({ok:false, reason:'unknown_outcome'});
+    const view = renderUi(<WorkflowPanel {...props}/>, locale);
+    await userEvent.click(view.container.querySelector('[data-command="STOP_RECORDING"]')!);
+    expect(props.onRefreshStatus).toHaveBeenCalled();
+    expect(view.container.textContent).toContain(t('api.error_control_outcome_unknown'));
+    const next = {...props.status!,workflow:{...props.status!.workflow!,generation:9,step:'STOPPED' as const,allowed_actions:[]}};
+    view.rerender(<WorkflowPanel {...props} status={next}/>);
+    expect(view.container.textContent).not.toContain(t('api.error_control_outcome_unknown'));
+    expect(props.sendCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it('reconciles a competing GPS acceptance after refresh', async () => {
+    const props = panelProps('GPS_PENDING', ['GPS_SKIP','BACK']);
+    Object.assign(props.status!.workflow!, {gps_status:'pending', object_id:'OBJ_0001'});
+    const original = Object.getOwnPropertyDescriptor(navigator,'geolocation');
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:(success:PositionCallback)=>
+      success({coords:{latitude:1,longitude:2,accuracy:3,altitude:null,altitudeAccuracy:null},timestamp:123} as GeolocationPosition)}});
+    try {
+      vi.mocked(props.sendCommand).mockResolvedValueOnce({ok:false,reason:'stale'});
+      const view = renderUi(<WorkflowPanel {...props}/>, locale);
+      await waitFor(()=>expect(props.onRefreshStatus).toHaveBeenCalled());
+      const next = {...props.status!,workflow:{...props.status!.workflow!,generation:8,step:'SCAN_CHOICE' as const,gps_status:'accepted' as const,allowed_actions:[]}};
+      view.rerender(<WorkflowPanel {...props} status={next}/>);
+      expect(view.container.textContent).not.toContain(t('workflow.state_changed'));
+      expect(props.sendCommand).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(navigator,'geolocation',original);
+      else Reflect.deleteProperty(navigator,'geolocation');
+    }
+  });
+
   it('allows retrying the same GPS fix when persistence is refused', async () => {
     const props = panelProps('GPS_PENDING', ['GPS_SKIP','BACK']);
     Object.assign(props.status!.workflow!, {gps_status:'pending', object_id:'OBJ_0001'});

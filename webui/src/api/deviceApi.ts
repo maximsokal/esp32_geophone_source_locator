@@ -1361,6 +1361,11 @@ export function decodeLocalizationRunListing(value: unknown): LocalizationRunLis
   if (!Array.isArray(runs) || !Array.isArray(picks)) {
     throw new Error('Invalid localization run listing.');
   }
+  for (const field of ['pb2_archive_available', 'pb2_archive_required']) {
+    if (value[field] !== undefined && typeof value[field] !== 'boolean') {
+      throw new Error('Invalid localization listing field: ' + field);
+    }
+  }
   const partialError = value.partial_error === undefined ? false : value.partial_error;
   if (typeof partialError !== 'boolean') throw new Error('Invalid localization listing field: partial_error.');
   const rawPartialErrors = value.partial_errors === undefined ? [] : value.partial_errors;
@@ -1495,6 +1500,8 @@ export interface LocalizationSessionDiagnostic {
 }
 
 export interface LocalizationRunListing {
+  pb2_archive_available?: boolean;
+  pb2_archive_required?: boolean;
   esp32_analysis_max_rate_hz?: number;
   object_id: string;
   session_id: string;

@@ -197,6 +197,8 @@ export interface WorkflowPlacementStatus {
 
 export interface DeviceWorkflowStatus {
   session_sample_rate_hz?: number;
+  pb2_archive_available?: boolean;
+  pb2_archive_required?: boolean;
   esp32_analysis_max_rate_hz?: number;
   step: WorkflowStep | (string & {});
   generation: number;
@@ -327,6 +329,8 @@ export type RecordingSessionStatus =
   | (string & {});
 
 export interface RecordingSessionSummary {
+  pb2_archive_available?: boolean;
+  pb2_archive_required?: boolean;
   esp32_analysis_max_rate_hz?: number;
   missing_samples?: number;
   source_gap_samples?: number;

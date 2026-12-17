@@ -366,6 +366,93 @@ test('pending command disables its actions and navigating away does not duplicat
   } finally { pending.release(); }
 });
 
+for (const rate of [5000, 100000, 200000]) {
+  test(`PB2 archive at ${rate} Hz uses the device without downloading samples`, async ({page, api}) => {
+    const workflow = api.status.workflow!;
+    Object.assign(workflow, {step:'STOPPED', generation:7, session_id:'S000004', calc_settings_ready:true,
+      session_sample_rate_hz:rate, esp32_analysis_max_rate_hz:64198, pb2_archive_required:true,
+      pb2_archive_available:true, allowed_actions:['CALCULATE_SOURCES','BACK']});
+    api.once('POST /api/control',async route => {
+      expect(route.request().postDataJSON()).toEqual({action:'workflow_command',command:'CALCULATE_SOURCES',generation:7});
+      Object.assign(workflow,{step:'CALCULATING', generation:8, allowed_actions:[]});
+      await route.fulfill({json:{ok:true,workflow}});
+    });
+    await page.goto('/');
+    const primary = page.getByRole('button',{name:catalog.en['workflow.pb2.calculate']});
+    await expect(primary).toBeEnabled();
+    await expect(page.getByRole('button',{name:catalog.en['workflow.phone.action']})).toBeEnabled();
+    await expect(page.getByText(/64198/)).toHaveCount(0);
+    await primary.click();
+    await expect(page.getByRole('heading',{name:catalog.en['workflow.title.calculating'],exact:true})).toBeVisible();
+    expect(api.controls).toHaveLength(1);
+    expect(api.requests.filter(request=>request.includes('export='))).toEqual([]);
+  });
+}
+
+test('Objects submits a 200 kHz PB2 archive and polls the same session', async ({page,api}) => {
+  seismicResponses(api);
+  const sessions = api.status.recording_sessions!;
+  const recording = sessions.sessions[0];
+  const identity = {object_id:sessions.object_id, session_id:recording.session_id};
+  const capability = {pb2_archive_required:true, pb2_archive_available:true, esp32_analysis_max_rate_hz:64198};
+  Object.assign(recording,capability,{sample_rate_hz:200000});
+  Object.assign(api.status.workflow!,identity,capability,{step:'STOPPED', allowed_actions:['BACK'],session_sample_rate_hz:200000});
+  const processing = {timing_uncertainty_us:2,noise_window_samples:100,sta_window_samples:20,lta_window_samples:200,
+    sta_lta_trigger_ratio:3,refine_lookback_samples:20,refine_lookahead_samples:20,refine_amplitude_fraction:0.5,
+    snr_signal_window_samples:40,minimum_snr:2,semblance_window_half_span_samples:8,s_pick_enabled:false,time_budget_s:60};
+  api.overrides.set('GET /api/localization/runs',async route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('job') === 'settings') {
+      await route.fulfill({json:{ok:true,settings:{...processing,material:'concrete',propagation_speed_mps:4000,
+        propagation_speed_uncertainty_mps:500},presets:[],standard_processing:processing}});
+    } else if (query.get('job') === 'status') {
+      await route.fulfill({json:{...identity,job_id:1,state:'succeeded',computed_at_ms:1000,current_method:'',
+        elapsed_ms:300,budget_ms:60000,summary:{participating_channel_count:4,methods_attempted:1,
+        methods_solved:0,methods_persisted:1,methods_skipped_for_time:0,timings:[]},
+        stack:{size_bytes:16384,free_min_bytes:8192,margin_bytes:1024,margin_ok:true}}});
+    } else {
+      await route.fulfill({json:{...identity,...capability,geometry:{available:false,pods:[]},
+        cs_pairs:{available:false,pairs:[]},picks:[],runs:[]}});
+    }
+  });
+  await page.goto('/');
+  await page.locator('[data-command="OPEN_RECORDINGS"]').click();
+  await page.getByRole('button',{name:catalog.en['objects.localization_open']}).click();
+  const start = page.getByRole('button',{name:catalog.en['workflow.pb2.calculate']});
+  await expect(start).toBeEnabled();
+  await expect(page.getByRole('button',{name:catalog.en['workflow.phone.action']})).toBeEnabled();
+  api.once('POST /api/control',async route => {
+    expect(route.request().postDataJSON()).toMatchObject({...identity,action:'calculate_source'});
+    await route.fulfill({json:{ok:true,action:'calculate_source'}});
+  });
+  await start.click();
+  await expect(page.locator('[data-job-state="succeeded"]')).toBeVisible();
+  expect(api.controls).toHaveLength(1);
+  expect(api.requests.filter(request=>request.includes('export='))).toEqual([]);
+});
+
+test('lost STOP response recovers the same recording after a failed status read', async ({page, api}) => {
+  const workflow = api.status.workflow!;
+  Object.assign(workflow, {step:'RECORDING',session_id:'S000004',generation:7,allowed_actions:['STOP_RECORDING']});
+  api.once('POST /api/control', async route => {
+    expect(route.request().postDataJSON().command).toBe('STOP_RECORDING');
+    Object.assign(workflow,{step:'STOPPING',generation:8,allowed_actions:[]});
+    api.once('GET /api/status',async read => {
+      api.expectedHttpErrors.add('/api/status');
+      await read.fulfill({status:503,json:{error:'busy'}});
+      Object.assign(workflow,{step:'STOPPED',generation:9,allowed_actions:['BACK']});
+    });
+    // Truncated reply after the device has accepted the command.
+    await route.fulfill({contentType:'application/json',body:'{"ok":true,'});
+  });
+  await page.goto('/');
+  await page.locator('[data-command="STOP_RECORDING"]').click();
+  await expect(page.getByRole('heading',{name:catalog.en['workflow.title.stopped'],exact:true})).toBeVisible();
+  await expect(page.locator('.device-dot.online')).toBeVisible();
+  await expect(page.getByText(catalog.en['api.error_control_outcome_unknown'],{exact:false})).toHaveCount(0);
+  expect(api.controls.map(c=>c.command)).toEqual(['STOP_RECORDING']);
+});
+
 for (const permission of ['granted', 'denied'] as const) {
   test(`phone GPS ${permission} produces one generation-scoped completion`, async ({ page, api, context }) => {
     Object.assign(api.status.workflow!, { step: 'GPS_CHOICE', allowed_actions: ['REQUEST_GPS', 'SKIP_GPS'] });

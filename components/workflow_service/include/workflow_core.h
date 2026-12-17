@@ -322,6 +322,8 @@ typedef struct {
     char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
     uint32_t session_sample_rate_hz;
     uint32_t esp32_analysis_max_rate_hz;
+    bool pb2_archive_required;
+    bool pb2_archive_available;
     bool has_scan;
     workflow_gps_status_t gps_status;
     bool layout_result_valid;

@@ -1,5 +1,6 @@
 import type { LocalizationRun } from '../../api/deviceApi';
 import { primaryCandidate, compareQuality } from '../../domain/currentLocalization';
+import { notifyLocalizationChanged } from '../../domain/localizationUpdate';
 import { useState } from 'react';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
@@ -30,6 +31,9 @@ interface Props {
   sessionId: string | null;
   /** The object's calculation settings are valid: until then the calculation cannot start, here or on the device. */
   settingsReady?: boolean;
+  backup?: boolean;
+  onUploaded?: () => void;
+  onRunningChange?: (running: boolean) => void;
   /** The worker in the page; tests hand in their own. */
   loadRunner?: () => Promise<KernelRunner>;
 }
@@ -38,14 +42,15 @@ async function defaultRunner(): Promise<KernelRunner> {
   return (await import('../../wasm/kernelClient')).runKernelInWorker;
 }
 
-export default function PhoneCalculation({ objectId, sessionId, settingsReady = true, loadRunner = defaultRunner }: Props) {
+export default function PhoneCalculation({ objectId, sessionId, settingsReady = true, backup = false, onRunningChange, onUploaded, loadRunner = defaultRunner }: Props) {
   const t = useT();
   const { locale } = useLocale();
   const [state, setState] = useState<State>({ kind: 'idle' });
   const ready = objectId !== null && sessionId !== null && settingsReady && state.kind !== 'running';
 
   async function start() {
-    if (objectId === null || sessionId === null) return;
+    if (!ready || objectId === null || sessionId === null) return;
+    onRunningChange?.(true);
     setState({ kind: 'running', stage: 'meta', progress: null });
     try {
       const runner = await loadRunner();
@@ -55,18 +60,22 @@ export default function PhoneCalculation({ objectId, sessionId, settingsReady = 
         onDownloadProgress: (received, total) => setState({ kind: 'running', stage: 'download', progress: total > 0 ? received / total : null }),
       });
       setState({ kind: 'done', outcome });
+      notifyLocalizationChanged(objectId, sessionId);
+      onUploaded?.();
     } catch (reason) {
       const stage = reason instanceof Error && 'stage' in reason && typeof reason.stage === 'string' && Object.hasOwn(STAGE_KEYS, reason.stage)
         ? reason.stage as PhoneCalculationStage : 'calculate';
       setState({ kind: 'failed', stage, message: reason instanceof Error ? reason.message : String(reason) });
+    } finally {
+      onRunningChange?.(false);
     }
   }
 
   const number = (value: number) => formatNumber(locale, value, { maximumFractionDigits: 2 });
   return (
-    <section className="workflow-phone-calculation" aria-label={t('workflow.phone.title')}>
-      <h3>{t('workflow.phone.title')}</h3>
-      <p>{t('workflow.phone.hint')}</p>
+    <section className="workflow-phone-calculation" aria-label={t(backup ? 'workflow.pb2.fallback' : 'workflow.phone.title')}>
+      <h3>{t(backup ? 'workflow.pb2.fallback' : 'workflow.phone.title')}</h3>
+      <p>{t(backup ? 'workflow.pb2.phone_hint' : 'workflow.phone.hint')}</p>
       <button type="button" disabled={!ready} onClick={() => { void start(); }}>{t('workflow.phone.action')}</button>
       {state.kind === 'running' && (
         <p role="status" data-testid="phone-calculation-stage">

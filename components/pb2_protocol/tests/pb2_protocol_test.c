@@ -169,6 +169,9 @@ static void test_storage_reply_correlation(void) {
     TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, reply, sizeof(reply) - 1U, 0x78563412U));
     TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_RECORD_RESULT, reply, sizeof(reply), 0x78563412U));
     TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_FILE_RESPONSE, NULL, sizeof(reply), 0x78563412U));
+    TEST_CHECK(pb2_storage_reply_matches(PB2_MSG_ARCHIVE_STATUS, reply, PB2_ARCHIVE_STATUS_BYTES, 0x78563412U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_ARCHIVE_STATUS, reply, PB2_ARCHIVE_STATUS_BYTES - 1U, 0x78563412U));
+    TEST_CHECK(!pb2_storage_reply_matches(PB2_MSG_ARCHIVE_STATUS, reply, PB2_ARCHIVE_STATUS_BYTES, 0x78563413U));
     pb2_storage_put_u64(reply + 12, UINT64_C(0x123456789abcdef));
     TEST_CHECK(pb2_storage_get_u64(reply + 12) == UINT64_C(0x123456789abcdef));
 }

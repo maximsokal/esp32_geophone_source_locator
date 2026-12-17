@@ -482,6 +482,16 @@ static void test_unavailable_archive_rate(void)
     (void)ui_workflow_model_handle_key(&snapshot, &state, UI_WORKFLOW_KEY_DOWN, 10U);
     ui_workflow_event_t event = ui_workflow_model_handle_key(&snapshot, &state, UI_WORKFLOW_KEY_OK, 20U);
     assert(event.type == UI_WORKFLOW_EVENT_SEND_COMMAND && event.command == WORKFLOW_COMMAND_BACK);
+    snapshot.pb2_archive_required = true;
+    snapshot.pb2_archive_available = true;
+    snapshot.session_sample_rate_hz = 200000U;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.action_count == 3U && model.actions[1] == WORKFLOW_COMMAND_CALCULATE_SOURCES);
+    snapshot.pb2_archive_available = false;
+    snapshot.session_sample_rate_hz = 5000U;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.action_count == 2U && model.actions[1] == WORKFLOW_COMMAND_BACK);
+    snapshot.pb2_archive_required = false;
     snapshot.session_sample_rate_hz = 40000U;
     build(&snapshot, &state, &ranging, &model);
     assert(model.action_count == 3U && model.actions[1] == WORKFLOW_COMMAND_CALCULATE_SOURCES);

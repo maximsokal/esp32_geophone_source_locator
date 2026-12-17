@@ -553,6 +553,8 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
         : cJSON_AddNullToObject(workflow, "session_id") != NULL;
     if (!object_id_added || !session_id_added ||
         cJSON_AddNumberToObject(workflow, "session_sample_rate_hz", snapshot->session_sample_rate_hz) == NULL ||
+        cJSON_AddBoolToObject(workflow, "pb2_archive_required", snapshot->pb2_archive_required) == NULL ||
+        cJSON_AddBoolToObject(workflow, "pb2_archive_available", snapshot->pb2_archive_available) == NULL ||
         cJSON_AddNumberToObject(workflow, "esp32_analysis_max_rate_hz", snapshot->esp32_analysis_max_rate_hz) == NULL) return false;
 
     if (snapshot->progress == WORKFLOW_PROGRESS_UNKNOWN) {

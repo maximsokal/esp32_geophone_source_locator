@@ -415,9 +415,11 @@ private:
 
     static bool live_localization_path(std::string_view path) {
         const auto basename = path.substr(path.find_last_of('/') + 1);
-        constexpr std::string_view prefix = "localization_run_individual_pb2_pru1_tdoa_";
+        constexpr std::string_view current = "localization_run_individual_pb2_linux_tdoa_";
+        constexpr std::string_view legacy = "localization_run_individual_pb2_pru1_tdoa_";
         const auto primary = is_temporary(path) ? basename.substr(0, basename.size() - 4) : basename;
-        return primary.substr(0, prefix.size()) == prefix && localization_run_filename(primary);
+        return (primary.substr(0, current.size()) == current || primary.substr(0, legacy.size()) == legacy) &&
+               localization_run_filename(primary);
     }
 
     static bool is_temporary(std::string_view path) {

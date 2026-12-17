@@ -444,11 +444,6 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
       <div>
         <RecordingSection value={status} />
         <p>{t('workflow.stopped.instruction')}</p>
-        <PhoneCalculation key={status?.workflow?.session_id}
-          objectId={status?.workflow?.object_id ?? null}
-          sessionId={status?.workflow?.session_id ?? null}
-          settingsReady={status?.workflow?.calc_settings_ready !== false}
-        />
       </div>
     );
     case 'stopping': return <p>{t('workflow.stopping.instruction')}</p>;
@@ -539,6 +534,35 @@ export default function WorkflowPanel({
   const [error, setError] = useState<string | null>(null);
   const [gpsRetry, setGpsRetry] = useState<{generation:number; objectId?:string|null; location:PhoneLocationInput} | null>(null);
   const gpsCaptureGenerationRef = useRef<number | null>(null);
+  const [reconcile, setReconcile] = useState<{
+    command: string; generation: number; objectId?: string | null; sessionId?: string | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!reconcile || !workflow) return;
+    if (workflow.object_id !== reconcile.objectId) {
+      setReconcile(null);
+      return;
+    }
+    if (workflow.generation <= reconcile.generation) return;
+    // START clears session_id until the recorder assigns it. Only the immediate
+    // RECORDING -> [STOPPING ->] STOPPED transitions can fill that missing ID.
+    const sameRecording = reconcile.sessionId
+      ? workflow.session_id === reconcile.sessionId
+      : !!reconcile.objectId && workflow.generation - reconcile.generation <= 2 &&
+        (workflow.step === 'STOPPING' || !!workflow.session_id);
+    const confirmed = reconcile.command === 'STOP_RECORDING'
+      ? sameRecording && (workflow.step === 'STOPPING' || workflow.step === 'STOPPED')
+      : workflow.gps_status === 'accepted' ||
+        (reconcile.command === 'REQUEST_GPS' && workflow.step === 'GPS_PENDING');
+    if (confirmed) {
+      setNotice(null);
+      setError(null);
+      setGpsRetry(null);
+    } else if (reconcile.command === 'GPS_ACCEPT' && workflow.gps_status !== 'accepted') {
+      setNotice('workflow.state_changed');
+    }
+    setReconcile(null);
+  }, [workflow, reconcile]);
   const [showLive, setShowLive] = useState(false);
   const pb2 = status?.acquisition?.preview?.source === 'PB2';
   // Live preview is offered after ranging to avoid interference with calibration.
@@ -587,17 +611,22 @@ export default function WorkflowPanel({
     setNotice(current => current === 'workflow.gps.failed' ? null : current);
   }, [workflow?.step]);
 
-  const handleCommandResult = (result: WorkflowCommandResult): boolean => {
+  const handleCommandResult = (result: WorkflowCommandResult, command: string, generation: number): boolean => {
     setDeleteArmed(false);
+    setReconcile(null);
     if (result.ok) {
       onWorkflowUpdate(result.workflow);
       setNotice(null);
       setError(null);
       return true;
     }
+    if (['REQUEST_GPS', 'GPS_ACCEPT', 'STOP_RECORDING'].includes(command) && result.reason !== 'error') {
+      setReconcile({command, generation, objectId: workflow?.object_id, sessionId: workflow?.session_id});
+    }
     if (result.reason === 'stale' || result.reason === 'not_allowed') {
       void onRefreshStatus();
-      setNotice('workflow.state_changed');
+      // A second client may already have supplied GPS for this generation.
+      if (command !== 'GPS_ACCEPT') setNotice('workflow.state_changed');
     } else if (result.reason === 'unknown_outcome') {
       void onRefreshStatus();
       setError(t('api.error_control_outcome_unknown'));
@@ -616,7 +645,7 @@ export default function WorkflowPanel({
         setGpsRetry({generation, objectId:workflow?.object_id, location});
         setError(t('console.error.phone_gps_not_saved'));
         void onRefreshStatus();
-      } else if (handleCommandResult(result) && !location) setNotice('workflow.gps.failed');
+      } else if (handleCommandResult(result, location ? 'GPS_ACCEPT' : 'GPS_CAPTURE_FAILED', generation) && !location) setNotice('workflow.gps.failed');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
@@ -633,11 +662,18 @@ export default function WorkflowPanel({
     void captureAndAcceptGps(workflow.generation, capturePhoneLocation());
   }, [workflow?.generation, workflow?.gps_status, workflow?.step, pendingCommand]);
 
-  const session = status?.recording_sessions?.sessions.find((entry) => entry.session_id === workflow?.session_id);
+  const sessions = status?.recording_sessions;
+  const session = sessions?.object_id === workflow?.object_id
+    ? sessions?.sessions.find((entry) => entry.session_id === workflow?.session_id)
+    : undefined;
   const rate = workflow?.session_sample_rate_hz || session?.sample_rate_hz;
   const limit = workflow?.esp32_analysis_max_rate_hz ?? session?.esp32_analysis_max_rate_hz;
-  const rateBlocked = rate !== undefined && limit !== undefined && rate > limit;
-  const cannotCalculate = (action: WorkflowViewAction) => rateBlocked && action.command.toUpperCase() === 'CALCULATE_SOURCES';
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const pb2Available = (workflow?.pb2_archive_available ?? session?.pb2_archive_available) === true;
+  const usePb2 = pb2Available || (workflow?.pb2_archive_required ?? session?.pb2_archive_required) === true;
+  const pb2Action = usePb2 ? model.actions.find(action => action.command.toUpperCase() === 'CALCULATE_SOURCES') : undefined;
+  const rateBlocked = !usePb2 && rate !== undefined && limit !== undefined && rate > limit;
+  const cannotCalculate = (action: WorkflowViewAction) => (rateBlocked || (usePb2 && !pb2Available) || phoneBusy) && action.command.toUpperCase() === 'CALCULATE_SOURCES';
 
   const runAction = async (action: WorkflowViewAction): Promise<void> => {
     if (cannotCalculate(action)) return;
@@ -670,7 +706,7 @@ export default function WorkflowPanel({
     if (gpsFix !== undefined) void gpsFix.catch(() => undefined);
     try {
       const result = await sendCommand(action.command, workflow.generation);
-      if (handleCommandResult(result) && gpsFix && result.ok && result.workflow.step === 'GPS_PENDING') {
+      if (handleCommandResult(result, action.command, workflow.generation) && gpsFix && result.ok && result.workflow.step === 'GPS_PENDING') {
         gpsCaptureGenerationRef.current = result.workflow.generation;
         void captureAndAcceptGps(result.workflow.generation, gpsFix);
       }
@@ -729,6 +765,27 @@ export default function WorkflowPanel({
           <WorkflowSection layoutPairs={draftPairs} key={section.kind==='ranging' ? scope : section.kind+index} section={section} status={status}
             onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
         ))}
+        {pb2Action && (
+          <>
+            <div className="console-actions">
+              <ActionButton action={{...pb2Action, primary:true, labelKey:'workflow.pb2.calculate'}}
+                pending={cannotCalculate(pb2Action) || pendingCommand !== null}
+                deleteArmed={false} onClick={() => { void runAction(pb2Action); }} />
+            </div>
+            {pb2Available && <p>{t('workflow.pb2.description')}</p>}
+          </>
+        )}
+        {workflow?.step === 'STOPPED' && (
+          <>
+            {usePb2 && !pb2Available && <p role="status">{t('workflow.pb2.unavailable')}</p>}
+            <PhoneCalculation key={workflow.session_id}
+              objectId={workflow.object_id ?? null}
+              sessionId={workflow.session_id ?? null}
+              settingsReady={workflow.calc_settings_ready !== false && pendingCommand === null}
+              backup={usePb2} onRunningChange={setPhoneBusy}
+            />
+          </>
+        )}
         {workflow?.step === 'CALIB_RESULT' && workflow.allowed_actions.some((a) => a.toUpperCase() === 'PLACE_SENSORS') && (
           <p>{t('workflow.calib_result.next')}</p>
         )}
@@ -779,11 +836,11 @@ export default function WorkflowPanel({
           <p role="status">{t('calc.esp32_rate_limit', { rate, limit })}</p>
         )}
         <div className="console-actions" aria-busy={pendingCommand !== null}>
-          {model.actions.map((action) => (
+          {model.actions.filter(action => action !== pb2Action).map((action) => (
             <ActionButton
               key={action.command}
               action={action}
-              pending={cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
+              pending={phoneBusy || cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

@@ -947,10 +947,24 @@ A full run takes seconds and several KiB of stack, so it never runs in an HTTP h
 
 ```text
 WebUI --POST /api/control {calculate_source, time_budget_s?}--> localization_job_submit()   (returns at once; 409 while one runs)
-localization_job worker: core 1, idle priority, 16 KiB PSRAM stack --> localization_calculate_run(deadline, progress)
+localization_job worker (ESP32, core 1, idle priority, 16 KiB PSRAM stack)
+    PB2 remote storage --> ARCHIVE_SUBMIT, ARCHIVE_POLL --> PB2 localization_calculate_run on local samples.bin
+    ESP32 local storage --> ESP32 localization_calculate_run(deadline, progress)
 WebUI --GET /api/localization/runs?job=status (1 s)--> state, method running, elapsed / budget,
       every method's measured ms, worker stack high-water mark --> then GET the runs
 ```
+
+With PB2 storage, both Workflow and Objects use PB2 for completed recordings through 200 kHz.
+The ESP32 reserves a result generation and supplies the frozen geometry, scan binding, search
+volume and calculation settings. PB2 reads the waveform locally, verifies the sample count and
+rate, and returns records, picks, channel health and method timings. ESP32 checks the object,
+session and attempt before writing and publishing that generation. See [PB2 archive protocol](PocketBeagle2/README.md).
+The worker stack metric refers to ESP32. PB2 reports the final method timings on completion.
+
+The WebUI uses `pb2_archive_required` and `pb2_archive_available` to distinguish a connected,
+compatible PB2 from an unavailable one. The ESP32 memory ceiling applies to ESP32 execution.
+Phone execution requires an explicit choice and downloads the waveform. After an interrupted
+STOP or competing GPS completion, the client reconciles the next status without replaying the write.
 
 - Time budget (default 60 s, 1-600 s): methods not started by the deadline are persisted unsolved with "not run: the calculation time budget was used up"; TDOA and the energy baseline (cheap) always run.
 - Time and stack are measured on the device on every run and shown in the WebUI ("Measured on the device") and the log (`STACK_HWM`); a high-water mark below 4 KiB free is flagged. Host `-fstack-usage`: orchestrator 3.8 KiB, deepest new chain ~6.2 KiB; the 16 KiB worker stack leaves room for Xtensa windowed-ABI frames.

@@ -77,6 +77,26 @@ acquisition command. This uses the same Linux byte-stream interface as
 `pb2_node` retries the selected device path after late enumeration or a
 disconnect. The ESP32 repeats HELLO while waiting for the PB2 protocol peer.
 
+### Archive calculation over USB
+
+The storage service advertises `PB2_CAP_ARCHIVE_V1` in the CAPABILITIES header.
+This requires matching PB2 and ESP32 builds. The capability is independent
+of the live preview rate and the ADC owner. A legacy peer leaves it clear.
+
+For an immutable, completed recording, ESP32 writes `archive_input_<attempt>.json`
+in the session directory, sends `ARCHIVE_SUBMIT` once and uses `ARCHIVE_POLL`
+to reconcile a lost acknowledgement. Each request carries the attempt number
+and the session path. The worker reads local `samples.bin` and publishes
+`archive_result_<attempt>.json` atomically. ESP32 validates the result and
+imports it into the existing run store. Raw samples stay on PB2.
+
+Only one archive worker can run at a time. Recording and calculation exclude
+one another. Shutdown waits for the worker before sealing storage. A request
+for a different attempt cannot collect the current result. For the wire
+format see `components/pb2_protocol/include/pb2_storage_wire.h`. The
+`pb2_usb_storage_e2e_tests` CTest exercises the ESP bridge and the native
+worker over a pseudo-terminal.
+
 ### PocketBeagle microSD storage profile
 
 Run **PocketBeagle 2: Flash production** in VS Code, or run

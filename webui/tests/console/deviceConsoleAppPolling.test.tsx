@@ -9,6 +9,7 @@ vi.mock('../../src/api/deviceApi', async (importOriginal) => ({
 }));
 
 import DeviceConsoleApp from '../../src/DeviceConsoleApp';
+import { ApiRequestPreemptedError } from '../../src/api/deviceApi';
 import DeviceDashboard from '../../src/features/dashboard/DeviceDashboard';
 import ObjectsFeature from '../../src/features/objects/ObjectsFeature';
 import { DeviceStatusValidationError } from '../../src/api/deviceStatusSchema';
@@ -331,6 +332,15 @@ describe('DeviceConsoleApp status polling', () => {
     expect(browser.addCount('window', 'online')).toBe(browser.removeCount('window', 'online'));
     expect(browser.addCount('window', 'offline')).toBe(browser.removeCount('window', 'offline'));
     expect(browser.timers.size).toBe(0);
+  });
+
+  it('re-reads status after a critical command preempts a poll without signalling a broken link', async () => {
+    const browser = stubBrowser();
+    const renderer = await mountApp();
+    api.fetchDeviceStatus.mockRejectedValueOnce(new ApiRequestPreemptedError());
+    await fireNextTimer(browser);
+    expect(fastStatusReadCount()).toBe(2);
+    expect(renderer.root.findByProps({className:'device-dot online'})).toBeDefined();
   });
 
   // Expected RED on old code: offline and combined hidden/offline states do not gate status reads.

@@ -69,6 +69,10 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
                                            uint32_t generation);
 uint32_t pb2_uart_bridge_rpc_generation(void);
 void pb2_uart_bridge_service_rpc(void);
+bool pb2_uart_bridge_archive_supported(void);
+/* Single localization worker. Submit once then poll the same attempt. */
+esp_err_t pb2_uart_bridge_archive_submit(const char *object_id, const char *session_id, uint64_t attempt);
+esp_err_t pb2_uart_bridge_archive_poll(const char *object_id, const char *session_id, uint64_t attempt, bool *done);
 /* Bridge task only. True once per confirmed LINK_OPEN. */
 bool pb2_uart_bridge_service_hello(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);

@@ -17,6 +17,7 @@
 #endif
 
 #include "localization_config.h"
+#include "localization_transfer.h"
 #include "localization_job.h"
 #include "localization_material_presets.h"
 #include "cJSON.h"
@@ -441,35 +442,6 @@ static esp_err_t web_localization_export_summary(
 }
 
 
-/* Adds {"geometry": {"pods": [...], "anchored": ...}} under `parent`: the shape object_store_geometry_from_json reads. */
-static bool web_localization_export_add_geometry(cJSON *parent, const object_store_geometry_t *geometry)
-{
-    cJSON *wrapper = cJSON_AddObjectToObject(parent, "geometry");
-    cJSON *node = wrapper != NULL ? cJSON_AddObjectToObject(wrapper, "geometry") : NULL;
-    cJSON *pods = node != NULL ? cJSON_AddArrayToObject(node, "pods") : NULL;
-    if (node == NULL || pods == NULL || cJSON_AddBoolToObject(node, "anchored", geometry->anchored) == NULL) return false;
-    for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) {
-        const object_store_pod_geometry_t *pod = &geometry->pods[i];
-        cJSON *item = cJSON_CreateObject();
-        if (item == NULL || !cJSON_AddItemToArray(pods, item) ||
-            cJSON_AddBoolToObject(item, "computed", pod->computed) == NULL) {
-            return false;
-        }
-        if (!pod->computed) continue;
-        if (cJSON_AddBoolToObject(item, "leveled", pod->leveled) == NULL ||
-            cJSON_AddNumberToObject(item, "x_mm", (double)pod->x_mm) == NULL ||
-            cJSON_AddNumberToObject(item, "y_mm", (double)pod->y_mm) == NULL ||
-            cJSON_AddNumberToObject(item, "z_mm", (double)pod->z_mm) == NULL ||
-            cJSON_AddNumberToObject(item, "residual_mm", (double)pod->residual_mm) == NULL ||
-            cJSON_AddNumberToObject(item, "uncertainty_mm", (double)pod->uncertainty_mm) == NULL ||
-            cJSON_AddNumberToObject(item, "computed_at_ms", (double)pod->computed_at_ms) == NULL) {
-            return false;
-        }
-    }
-    return true;
-}
-
-
 static esp_err_t web_localization_export_meta_handler(
     httpd_req_t *request,
     const char *object_id,
@@ -500,7 +472,7 @@ static esp_err_t web_localization_export_meta_handler(
             source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED ? "apriltag"
             : source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT ? "apriltag_layout"
             : "channel_sounding") == NULL ||
-        !web_localization_export_add_geometry(root, &geometry)) {
+        !localization_transfer_add_geometry(root, &geometry)) {
         cJSON_Delete(root);
         return httpd_resp_send_err(request, 500, "Out of memory");
     }
@@ -649,38 +621,8 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
         cJSON_Delete(root);
         return httpd_resp_send_err(request, 500, "Out of memory");
     }
-    esp_err_t err = ESP_OK;
-    for (int i = 0; err == ESP_OK && i < run_count; ++i) {
-        char *text = cJSON_PrintUnformatted(cJSON_GetArrayItem(runs_item, i));
-        err = text != NULL ? localization_run_record_from_json(text, &records[i]) : ESP_ERR_NO_MEM;
-        cJSON_free(text);
-        /* A record that names another object or session must never be filed under this one. */
-        if (err == ESP_OK &&
-            (strcmp(records[i].object_id, object_id) != 0 || strcmp(records[i].session_id, session_id) != 0)) {
-            err = ESP_ERR_INVALID_ARG;
-        }
-    }
-    /* One upload represents one calculation. Reject mixed attempts and
-     * duplicate output keys before reserving or writing any files. */
-    for (int i = 1; err == ESP_OK && i < run_count; ++i) {
-        if (records[i].computed_at_ms != records[0].computed_at_ms ||
-            records[i].geometry_computed_at_ms != records[0].geometry_computed_at_ms) err = ESP_ERR_INVALID_ARG;
-        for (int j = 0; j < i; ++j) {
-            if (records[i].kind == records[j].kind &&
-                strcmp(records[i].method_name, records[j].method_name) == 0) err = ESP_ERR_INVALID_ARG;
-        }
-    }
     const bool has_picks = cJSON_IsObject(picks_item);
-    if (picks_item != NULL && !has_picks && !cJSON_IsNull(picks_item)) err = ESP_ERR_INVALID_ARG;
-    if (err == ESP_OK && has_picks) {
-        char *text = cJSON_PrintUnformatted(picks_item);
-        err = text != NULL ? localization_pick_record_from_json(text, picks) : ESP_ERR_NO_MEM;
-        cJSON_free(text);
-        if (err == ESP_OK && (picks->computed_at_ms != records[0].computed_at_ms ||
-            strcmp(picks->object_id, object_id) != 0 || strcmp(picks->session_id, session_id) != 0)) {
-            err = ESP_ERR_INVALID_ARG;
-        }
-    }
+    esp_err_t err = localization_transfer_decode(object_id, session_id, runs_item, run_count, picks_item, records, picks);
     cJSON_Delete(root);
     /* Shutdown can have started while the body was received and decoded. */
     if (!web_server_try_begin_mutation()) {
@@ -934,6 +876,9 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
         partial_error ? "true" : "false"
     );
     web_localization_write_partial_errors(&writer, partial_error_codes);
+    web_json_writer_printf(&writer, ",\"pb2_archive_required\":%s,\"pb2_archive_available\":%s",
+                           LOCALIZATION_PB2_ARCHIVE_REQUIRED ? "true" : "false",
+                           localization_pb2_archive_available() ? "true" : "false");
     web_json_writer_printf(&writer, ",\"esp32_analysis_max_rate_hz\":%u,", (unsigned)localization_archive_max_rate_hz());
 
     web_json_writer_printf(

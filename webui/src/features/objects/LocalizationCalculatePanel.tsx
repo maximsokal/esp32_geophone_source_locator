@@ -32,8 +32,11 @@ import type {
 } from '../../api/deviceApi';
 import { formatErrorText, TranslatedError, useLazyI18n, useLocale, useT, translate, type I18nLocale, type I18nKey } from '../../i18n';
 import { formatDistance, formatNumber } from '../../i18n/format';
+import PhoneCalculation from '../workflow/PhoneCalculation';
 
 interface Props {
+  archiveRequired?: boolean;
+  archiveAvailable?: boolean;
   sampleRateHz?: number;
   objectId: string;
   sessionId: string;
@@ -351,7 +354,7 @@ function latestPickRecord(picks: LocalizationPickRecord[]): LocalizationPickReco
   );
 }
 
-export default function LocalizationCalculatePanel({ objectId, sessionId, sampleRateHz, busy, onClose }: Props) {
+export default function LocalizationCalculatePanel({ objectId, sessionId, sampleRateHz, archiveRequired, archiveAvailable, busy, onClose }: Props) {
   const { locale } = useLocale();
   const t = useT();
   useLazyI18n();
@@ -359,7 +362,12 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
   const formTouched = useRef(false);
   const [error, setError] = useState<unknown | null>(null);
   const [limit, setLimit] = useState<number>();
-  const blocked = limit !== undefined && sampleRateHz !== undefined && sampleRateHz > limit;
+  const [archive, setArchive] = useState<{required?:boolean; available?:boolean}>({});
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const pb2Available = (archive.available ?? archiveAvailable) === true;
+  const usePb2 = pb2Available || (archive.required ?? archiveRequired) === true;
+  const rateBlocked = !usePb2 && limit !== undefined && sampleRateHz !== undefined && sampleRateHz > limit;
+  const blocked = phoneBusy || rateBlocked || (usePb2 && !pb2Available);
   const [running, setRunning] = useState(false);
   const [job, setJob] = useState<LocalizationJobStatus | null>(null);
   const [history, setHistory] = useState<LocalizationRun[]>([]);
@@ -394,6 +402,8 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
     setListingPartialError(false);
     setGeometryError(null);
     setGeometryLoadPending(true);
+    setArchive({});
+    setLimit(undefined);
     setScanId(null);
     setHasScan(null);
     retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId))
@@ -405,6 +415,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
         const attempt = currentAttempt(listing, objectId, sessionId);
         setHistory(listing.runs.filter((run) => run.object_id === objectId && run.session_id === sessionId && !attempt.runs.includes(run)));
         setLimit(listing.esp32_analysis_max_rate_hz);
+        setArchive({required:listing.pb2_archive_required, available:listing.pb2_archive_available});
         setPicks(attempt.picks);
         setListingPartialError(listing.partial_error);
         setRuns(attempt.runs.length > 0 ? attempt.runs : null);
@@ -466,6 +477,16 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
     const currency = classifyRunCurrency(run, scanId);
     return currency === 'current' || currency === 'unconstrained';
   });
+  const refreshAttempt = () => retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId))
+    .then((listing) => {
+      const attempt = currentAttempt(listing, objectId, sessionId);
+      setHistory(listing.runs.filter((run) => run.object_id === objectId && run.session_id === sessionId && !attempt.runs.includes(run)));
+      setRuns(attempt.runs);
+      setPicks(attempt.picks);
+      setGeometry(listing.geometry);
+      setListingPartialError(listing.partial_error);
+      setArchive({required:listing.pb2_archive_required, available:listing.pb2_archive_available});
+    });
   const runCalculate = (): void => {
     if (!formValid || blocked || geometryLoadPending) return;
     setRunning(true);
@@ -533,15 +554,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
             error: finished.error ?? TranslatedError.fromKey('calc.job_unknown_error'),
           });
         }
-        return retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId));
-      })
-      .then((listing) => {
-        const attempt = currentAttempt(listing, objectId, sessionId);
-        setHistory(listing.runs.filter((run) => run.object_id === objectId && run.session_id === sessionId && !attempt.runs.includes(run)));
-        setRuns(attempt.runs);
-        setPicks(attempt.picks);
-        setGeometry(listing.geometry);
-        setListingPartialError(listing.partial_error);
+        return refreshAttempt();
       })
       .catch((reason: unknown) => { if (!isRequestCancellation(reason)) setError(reason); })
       .finally(() => setRunning(false));
@@ -553,7 +566,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
         <div><span className="eyebrow">{t('calc.session', { id: sessionId })}</span><h2>{t('calc.title')}</h2></div>
         <button disabled={busy || running} onClick={onClose}>{t('calc.close')}</button>
       </div>
-      <p>{t('calc.description')}</p>
+      <p>{t(usePb2 ? 'workflow.pb2.description' : 'calc.description')}</p>
       <MaterialSettingsForm objectId={objectId} onSettingsLoaded={prefillFromSettings} />
 
       <h3>{t('calc.geometry')}</h3>
@@ -795,12 +808,22 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
       {error !== null && <div className="console-alert" role="alert">{formatErrorText(locale, error)}</div>}
 
       <div className="console-actions">
-        {blocked && <p role="status">{t('calc.esp32_rate_limit', { rate: sampleRateHz, limit })}</p>}
+        {usePb2 && !pb2Available && <p role="status">{t('workflow.pb2.unavailable')}</p>}
+        {rateBlocked && <p role="status">{t('calc.esp32_rate_limit', { rate: sampleRateHz, limit })}</p>}
         <button disabled={busy || running || !formValid || blocked || geometryLoadPending} onClick={runCalculate}>
-          {running ? t('calc.loading') : t('calc.calculate')}
+          {running ? t('calc.loading') : t(usePb2 ? 'workflow.pb2.calculate' : 'calc.calculate')}
         </button>
       </div>
 
+      {usePb2 && <PhoneCalculation backup objectId={objectId} sessionId={sessionId}
+        settingsReady={!busy && !running && !geometryLoadPending && calcSettings !== null}
+        onRunningChange={setPhoneBusy}
+        onUploaded={() => {
+          setError(null);
+          setJob(null);
+          setRunning(true);
+          void refreshAttempt().catch(setError).finally(() => setRunning(false));
+        }} />}
       {job !== null && <LocalizationJobReport status={job} />}
 
       {currentRuns.some((run) => run.solved) && (

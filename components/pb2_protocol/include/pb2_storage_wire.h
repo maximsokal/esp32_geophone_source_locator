@@ -9,8 +9,17 @@ enum {
     PB2_MSG_FILE_RESPONSE = 0x25,
     PB2_MSG_RECORD_QUERY = 0x26,
     PB2_MSG_RECORD_RESULT = 0x27,
+    PB2_MSG_ARCHIVE_SUBMIT = 0x28,
+    PB2_MSG_ARCHIVE_POLL = 0x29,
+    PB2_MSG_ARCHIVE_STATUS = 0x2a,
     PB2_MSG_SHUTDOWN_SAFE = 0x32,
 };
+
+/* CAPABILITIES header flag. Request: LE attempt u64 + NUL-terminated session
+ * path. Response: LE request sequence u32, state u32, attempt u64. */
+#define PB2_CAP_ARCHIVE_V1 0x01U
+enum { PB2_ARCHIVE_RUNNING = 1, PB2_ARCHIVE_DONE, PB2_ARCHIVE_FAILED, PB2_ARCHIVE_BUSY,
+       PB2_ARCHIVE_STATUS_BYTES = 16 };
 
 /* ESP32 HELLO opt-in for printable STORAGE_STATUS summaries, version in flags. */
 #define PB2_FEATURE_STORAGE_DIAGNOSTICS 0x10U
@@ -85,6 +94,7 @@ static inline void pb2_storage_put_u64(uint8_t *p, uint64_t v)
 static inline bool pb2_storage_reply_matches(uint8_t type, const uint8_t *data, uint16_t size, uint32_t sequence)
 {
     const unsigned minimum = type == PB2_MSG_FILE_RESPONSE ? (unsigned)PB2_FS_HEADER_BYTES :
+                             type == PB2_MSG_ARCHIVE_STATUS ? (unsigned)PB2_ARCHIVE_STATUS_BYTES :
                              type == PB2_MSG_RECORD_RESULT ? (unsigned)PB2_RECORD_RESULT_BYTES : 0U;
     return minimum != 0U && data != NULL && size >= minimum &&
            size <= PB2_PROTO_MAX_PAYLOAD && pb2_storage_get_u32(data) == sequence;

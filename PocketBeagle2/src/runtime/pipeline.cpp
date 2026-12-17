@@ -5,6 +5,7 @@ extern "C" {
 #include "geophone_events.h"
 #include "localization.h"
 #include "pb2_protocol.h"
+#include "pb2_storage_wire.h"
 }
 
 #include <algorithm>
@@ -437,7 +438,7 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
         std::uint8_t cbuf[32]{};
         std::uint16_t clen = 0U;
         if (pb2_encode_capabilities(&cap, cbuf, sizeof(cbuf), &clen) == PB2_PROTO_OK) {
-            pb2_frame_header_t chdr{PB2_PROTO_VERSION, PB2_MSG_CAPABILITIES, 0U,
+            pb2_frame_header_t chdr{PB2_PROTO_VERSION, PB2_MSG_CAPABILITIES, static_cast<std::uint8_t>(cfg_.storage_root.empty() ? 0U : PB2_CAP_ARCHIVE_V1),
                                     uart_seq_++, active_boot_epoch_, active_session_epoch_, clen};
             uart.enqueue_frame(chdr, cbuf);
         }

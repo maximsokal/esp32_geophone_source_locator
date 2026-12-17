@@ -2,6 +2,12 @@
 #include "pb2/diagnostics/runtime_info.hpp"
 #include "pb2/storage/file_service.hpp"
 #include "pb2_storage_wire.h"
+#include "pb2/archive.hpp"
+#include "pb2/cJSON.h"
+
+#include <memory>
+#include <charconv>
+#include <cmath>
 
 #include <algorithm>
 #include <cerrno>
@@ -124,6 +130,77 @@ bool write_exact(int fd, const void* data, std::size_t size) {
         size -= static_cast<std::size_t>(n);
     }
     return true;
+}
+
+// The archive worker never traverses paths supplied as filenames by the peer.
+// Pin every directory and publish in the same directory as the opened recording.
+bool run_archive(const std::string& root, const std::string& path, std::uint64_t attempt) {
+    const auto split = path.find("/sessions/");
+    constexpr std::size_t offset = sizeof("/geolocator/objects/") - 1;
+    const auto object = path.substr(offset, split - offset);
+    const auto session = path.substr(split + 10);
+    const auto suffix = std::to_string(attempt);
+    constexpr int directory = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
+    ScopedFd base{::open(root.c_str(), directory)};
+    ScopedFd objects{::openat(base.fd, "objects", directory)};
+    ScopedFd obj{::openat(objects.fd, object.c_str(), directory)};
+    ScopedFd sessions{::openat(obj.fd, "sessions", directory)};
+    ScopedFd dir{::openat(sessions.fd, session.c_str(), directory)};
+    if (dir.fd < 0) return false;
+    constexpr int reading = O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
+    const auto input_name = "archive_input_" + suffix + ".json";
+    ScopedFd input{::openat(dir.fd, input_name.c_str(), reading)};
+    ScopedFd samples{::openat(dir.fd, "samples.bin", reading)};
+    struct stat st{};
+    if (::fstat(samples.fd, &st) || !S_ISREG(st.st_mode) || ::fstat(input.fd, &st) ||
+        !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 16384) return false;
+    std::string bytes(static_cast<std::size_t>(st.st_size), 0);
+    if (::read(input.fd, bytes.data(), bytes.size()) != st.st_size ||
+        bytes.find(char(0)) != std::string::npos) return false;
+    using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
+    using Text = std::unique_ptr<char, decltype(&cJSON_free)>;
+    Json request(cJSON_ParseWithOpts(bytes.c_str(), nullptr, true), cJSON_Delete);
+    const auto field = [&](const char* key) { return cJSON_GetObjectItemCaseSensitive(request.get(), key); };
+    const auto text = [&](const char* key) -> std::string {
+        const char* value = cJSON_GetStringValue(field(key));
+        return value ? value : "";
+    };
+    if (text("object_id") != object || text("session_id") != session || text("attempt") != suffix ||
+        !cJSON_IsObject(field("geometry")) || !cJSON_IsObject(field("config"))) return false;
+    const auto count = text("samples_written");
+    std::uint64_t written = 0;
+    const auto parsed = std::from_chars(count.data(), count.data()+count.size(), written);
+    const double rate = cJSON_GetNumberValue(field("sample_rate_hz"));
+    const double horizontal = cJSON_GetNumberValue(field("search_horizontal_m"));
+    const double below = cJSON_GetNumberValue(field("search_below_m"));
+    if (!written || parsed.ec != std::errc{} || parsed.ptr != count.data()+count.size() ||
+        !(rate >= 1 && rate <= 200000 && std::floor(rate) == rate) ||
+        !std::isfinite(horizontal) || horizontal < 0 || !std::isfinite(below) || below < 0) return false;
+    Text geometry(cJSON_PrintUnformatted(field("geometry")), cJSON_free);
+    Text config(cJSON_PrintUnformatted(field("config")), cJSON_free);
+    std::string result;
+    if (!geometry || !config || !pb2::calculate_archive(samples.fd, object, session, geometry.get(),
+        config.get(), attempt, horizontal, below, static_cast<std::uint32_t>(rate), written, result, obj.fd, dir.fd)) return false;
+    Json output(cJSON_ParseWithOpts(result.c_str(), nullptr, true), cJSON_Delete);
+    if (!output || !cJSON_AddStringToObject(output.get(), "object_id", object.c_str()) ||
+        !cJSON_AddStringToObject(output.get(), "session_id", session.c_str()) ||
+        !cJSON_AddStringToObject(output.get(), "attempt", suffix.c_str())) return false;
+    Text serialized(cJSON_PrintUnformatted(output.get()), cJSON_free);
+    if (!serialized || std::strlen(serialized.get()) > 192U * 1024U) return false;
+    // An ESP deadline removes the request. Do not publish a late completion
+    // into a replaced session or an attempt that lost its input lease.
+    struct stat current{};
+    if (::fstatat(dir.fd, input_name.c_str(), &current, AT_SYMLINK_NOFOLLOW) ||
+        current.st_ino != st.st_ino || current.st_dev != st.st_dev) return false;
+    const auto temporary = ".pb2-record.archive-" + suffix;
+    const auto final = "archive_result_" + suffix + ".json";
+    ScopedFd file{::openat(dir.fd, temporary.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_CREAT | O_EXCL, 0600)};
+    if (file.fd < 0) return false;
+    const bool ok = write_exact(file.fd, serialized.get(), std::strlen(serialized.get())) &&
+        ::fsync(file.fd) == 0 && ::renameat(dir.fd, temporary.c_str(), dir.fd, final.c_str()) == 0 &&
+        ::fsync(dir.fd) == 0;
+    if (!ok) ::unlinkat(dir.fd, temporary.c_str(), 0);
+    return ok;
 }
 
 bool atomic_write(const std::string& path, const void* data, std::size_t size,
@@ -552,6 +629,11 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     std::atomic<bool> old_control_stop{false};
     std::future<PipelineReport> preview_source;
     std::future<Record> recorder;
+    std::future<bool> archive;
+    std::uint64_t archive_attempt = 0;
+    std::uint32_t archive_boot = 0;
+    std::string archive_path;
+    unsigned archive_status = PB2_ARCHIVE_FAILED;
     std::future<RecordLookup> lookup = std::async(std::launch::async, [&] {
         return recover_latest_record(fs, cfg_.storage_root);
     });
@@ -737,6 +819,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             if (active_session_epoch_ != previous) clear_storage_verification();
             return;
         }
+        // A delayed archive frame is never a link-opening handshake.
+        if ((hdr.msg_type == PB2_MSG_ARCHIVE_SUBMIT || hdr.msg_type == PB2_MSG_ARCHIVE_POLL) &&
+            (!esp_hello_seen || !link_boot || hdr.boot_epoch != link_boot ||
+             hdr.session_epoch != active_session_epoch_)) return;
         if (link_boot != hdr.boot_epoch) {
             esp_hello_seen = false;
             fs.reset_link(++generation);
@@ -828,6 +914,37 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
             return;
         }
+        if (hdr.msg_type == PB2_MSG_ARCHIVE_SUBMIT || hdr.msg_type == PB2_MSG_ARCHIVE_POLL) {
+            std::string path;
+            const auto attempt = hdr.payload_len >= 8U ? pb2_storage_get_u64(payload) : 0ULL;
+            unsigned status = PB2_ARCHIVE_FAILED;
+            if (attempt && extract_path(payload + 8, hdr.payload_len - 8, path)) {
+                if (archive_attempt == attempt && archive_path == path && archive_boot == link_boot) {
+                    status = archive_status;
+                } else if (hdr.msg_type == PB2_MSG_ARCHIVE_SUBMIT) {
+                    if (poweroff || stop_requested.load() || pending || lookup.valid() || archive.valid()) {
+                        status = PB2_ARCHIVE_BUSY;
+                    } else {
+                        archive_path = path;
+                        archive_attempt = attempt;
+                        archive_boot = link_boot;
+                        try {
+                            archive = std::async(std::launch::async, run_archive, cfg_.storage_root, path, attempt);
+                            status = PB2_ARCHIVE_RUNNING;
+                        } catch (const std::exception&) {
+                            status = PB2_ARCHIVE_FAILED;
+                        }
+                        archive_status = status;
+                    }
+                }
+            }
+            std::uint8_t reply[PB2_ARCHIVE_STATUS_BYTES]{};
+            pb2_storage_put_u32(reply, hdr.sequence);
+            pb2_storage_put_u32(reply + 4, status);
+            pb2_storage_put_u64(reply + 8, attempt);
+            uart.enqueue_frame(new_reply(PB2_MSG_ARCHIVE_STATUS, sizeof(reply)), reply);
+            return;
+        }
         const bool start = hdr.msg_type == PB2_MSG_START_ACQUISITION;
         const bool stop = hdr.msg_type == PB2_MSG_STOP_ACQUISITION;
         const bool query = hdr.msg_type == PB2_MSG_RECORD_QUERY;
@@ -842,7 +959,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             fail_to(hdr, PB2_FS_INVAL);
             return;
         }
-        if (start && poweroff) {
+        if (start && (poweroff || archive.valid())) {
             fail_to(hdr, PB2_FS_BUSY);
             return;
         }
@@ -998,7 +1115,14 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
     };
 
-    while (!stop_requested.load() || pending || lookup.valid() || preview_source.valid()) {
+    while (!stop_requested.load() || pending || lookup.valid() || preview_source.valid() || archive.valid()) {
+        if (archive.valid() && archive.wait_for(0s) == std::future_status::ready) {
+            try {
+                archive_status = archive.get() ? PB2_ARCHIVE_DONE : PB2_ARCHIVE_FAILED;
+            } catch (const std::exception&) {
+                archive_status = PB2_ARCHIVE_FAILED;
+            }
+        }
         if (stop_requested.load()) source_stop.store(true);
         if (lookup.valid() && lookup.wait_for(0s) == std::future_status::ready) {
             auto result = lookup.get();
@@ -1068,7 +1192,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             current.frames = committed.load();
             flush_waiters(current, false);
         }
-        if (poweroff && !pending && !lookup.valid() && !preview_source.valid()) break;
+        if (poweroff && !pending && !lookup.valid() && !preview_source.valid() && !archive.valid()) break;
         if (!pending && !preview_source.valid() && !poweroff && !stop_requested.load() && Clock::now() >= retry_preview) {
             source_stop.store(false);
             cfg_.sample_rate_hz = preview_rate;
