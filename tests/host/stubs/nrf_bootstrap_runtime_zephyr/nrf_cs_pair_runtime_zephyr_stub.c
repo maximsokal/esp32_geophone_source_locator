@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "nrf_cs_pair_runtime_zephyr.h"
 
 static int s_next_execute_result;

@@ -2,6 +2,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "nrf_cs_pair_runtime_zephyr_bridge.h"
+#include "nrf_log_events.h"
+
+static uint16_t last_event;
+static uint32_t last_attempt, last_detail;
+static void nrf_log_runtime_zephyr_append_event(uint16_t event, uint32_t attempt, uint32_t detail)
+{
+    last_event = event;
+    last_attempt = attempt;
+    last_detail = detail;
+}
 
 #define ARG_UNUSED(x) (void)(x)
 #define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
@@ -19,7 +29,7 @@ static nrf_cs_pair_adapter_t s_adapter;
 static unsigned s_completions, s_disconnects;
 static nrf_cs_outcome_t s_outcome;
 typedef enum {
-    RUNTIME_EVENT_CONNECTED, RUNTIME_EVENT_TRANSPORT_ERROR,
+    RUNTIME_EVENT_CONNECTED, RUNTIME_EVENT_CONNECT_FAILED, RUNTIME_EVENT_TRANSPORT_ERROR,
     RUNTIME_EVENT_DISCONNECTED, RUNTIME_EVENT_INCOMING_CONNECTED,
     RUNTIME_EVENT_INCOMING_DISCONNECTED
 } runtime_event_type_t;
@@ -43,6 +53,7 @@ static void runtime_post_event(runtime_event_type_t type, const nrf_cs_step_t *s
     uint32_t value, int status, struct bt_conn *conn)
 {
     (void)value; (void)status; (void)conn;
+    if (type == RUNTIME_EVENT_CONNECT_FAILED) type = RUNTIME_EVENT_DISCONNECTED;
     if (type == RUNTIME_EVENT_DISCONNECTED || type == RUNTIME_EVENT_TRANSPORT_ERROR) {
         (void)nrf_cs_pair_runtime_bridge_dispatch(&s_adapter,
             type == RUNTIME_EVENT_DISCONNECTED ? NRF_CS_PAIR_BRIDGE_DISCONNECTED :
@@ -103,11 +114,15 @@ int main(void)
     connected_cb(&conn, 0); /* Creation won the race with cancellation. */
     assert(s_disconnects == 1 && s_completions == 0);
     disconnected_cb(&conn, 0x13);
+    assert(last_event == NRF_LOG_EVENT_CS_DISCONNECTED && last_attempt == step.attempt_id);
+    assert(last_detail == (0x13U | (NRF_CS_PAIR_PHASE_CLEANUP << 8)));
     assert(s_completions == 1 && s_outcome == NRF_CS_OUTCOME_TIMEOUT);
     assert(conn.refs == 0 && !nrf_cs_pair_adapter_is_active(&s_adapter));
 
     step = start(&conn);
     connected_cb(&conn, 0x3e); /* Ordinary create failure still enters transport cleanup. */
+    assert(last_event == NRF_LOG_EVENT_CS_CONNECT_FAILED && last_attempt == step.attempt_id);
+    assert(last_detail == (0x3eU | (NRF_CS_PAIR_PHASE_CONNECTING << 8)));
     assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP);
     assert(s_outgoing_conn == NULL && conn.refs == 0);
     assert(nrf_cs_pair_adapter_cleanup_complete(&s_adapter,&step)==NRF_CS_PAIR_ADAPTER_COMPLETED);
@@ -118,6 +133,7 @@ int main(void)
     s_now_ms=1700;disconnected_cb(&conn,0x13);
     assert(s_incoming_conn==NULL && conn.refs==1 && s_incoming_activity_ms==1700);
     assert(s_incoming_disconnect_pending==0x14);
+    assert(last_event == NRF_LOG_EVENT_CS_INCOMING_DISCONNECTED && last_attempt == 0 && last_detail == 0x13);
     s_incoming_disconnect_pending=0; /* This fixture does not run the event worker. */
     s_radio_enabled=0;
     const unsigned before=s_disconnects;

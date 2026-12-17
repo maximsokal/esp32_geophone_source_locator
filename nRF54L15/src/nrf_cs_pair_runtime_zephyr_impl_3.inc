@@ -196,6 +196,11 @@ static void event_work_handler(struct k_work *work)
         nrf_cs_trace_zephyr_event("INCOMING_DISCONNECTED", 0U, (int)incoming_disconnect - 1,
             (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
         if (incoming_disconnect - 1 == NRF_CS_CYCLE_RELEASE_REASON && s_relay_released_cb != NULL) {
+            /* Consume this link before reopening the mailbox. Otherwise the
+             * idle and cycle clock reads can straddle a tick and re-credit
+             * this disconnect to the next reflector duty. A new accepted
+             * connection arms silence inference again. */
+            atomic_set(&s_incoming_activity_seen, 0);
             s_relay_released_cb();
         }
         atomic_set(&s_incoming_disconnect_pending, 0);

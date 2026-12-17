@@ -1344,6 +1344,59 @@ static void test_release_reason_reaches_reflector_only_for_final_execution(void)
         s_use_production_cleanup=false;s_relay_final_hint_cb=NULL;s_relay_released_cb=NULL;
     }
 }
+static uint64_t relay_clock(void *context)
+{
+    (void)context;
+    return s_now;
+}
+
+static void test_final_disconnect_cannot_release_another_peer(uint8_t node, uint8_t first, uint8_t next)
+{
+    /* COM6 five-node rotation. G2 and G4 each reflect MAIN, then G1. */
+    static const uint8_t route[] = {0,1,0,2,0,3,0,4,1,2,1,3,1,4,2,3,2,4,3,4,0};
+    assert(route[first+1] == node && route[next+1] == node);
+    start(0);
+    deliver(RUNTIME_EVENT_TRANSPORT_ERROR, &s_timeout_step);
+    cleanup_work_handler(NULL);
+    s_outgoing_conn = NULL;
+    s_count = s_taken = 0;
+    s_radio_enabled = 1;
+    s_relay_released_cb = released_hint;
+    s_release_notifications = 0;
+    s_release_cycle = (nrf_cs_cycle_runtime_t){
+        .state=NRF_CS_CYCLE_STATE_RUNNING, .relay=true, .local_node=node, .step_count=20,
+        .pair_timeout_ms=2400, .window=0, .ops.now_ms=relay_clock};
+    for (unsigned i=0; i<20; ++i) {
+        s_release_cycle.steps[i].initiator = route[i];
+        s_release_cycle.steps[i].reflector = route[i+1];
+    }
+    for (unsigned turn=0; turn<2; ++turn) {
+        struct bt_conn peer = {.refs=1};
+        s_now = 10000U + turn * 20000U;
+        s_capture_posts = true;
+        connected_cb(&peer, 0);
+        assert(s_incoming_conn == &peer);
+        s_count = s_taken = 0;
+        s_now += 1300U;
+        disconnected_cb(&peer, turn ? BT_HCI_ERR_REMOTE_USER_TERM_CONN : NRF_CS_CYCLE_RELEASE_REASON);
+        s_capture_posts = false;
+        event_work_handler(NULL);
+        assert(s_release_notifications == 1U);
+        assert(s_release_cycle.released_mask == (1U << first));
+        s_release_cycle.window = first + 1U;
+        s_release_cycle.execution_done = true;
+        s_now += nrf_cs_cycle_silence_ms(2400);
+        uint32_t idle;
+        if (nrf_cs_pair_runtime_zephyr_incoming_idle_ms(&idle)) {
+            ++s_now; /* tick between k_uptime_get_32 and cycle_now_ms */
+            nrf_cs_cycle_runtime_peer_silent(&s_release_cycle, idle);
+        }
+        const uint32_t expected = (1U << first) | (turn ? (1U << next) : 0U);
+        assert(s_release_cycle.released_mask == expected);
+    }
+    s_relay_released_cb = NULL;
+}
+
 static void test_full_queue_does_not_lose_incoming_release(void)
 {
     const uint8_t reasons[]={NRF_CS_CYCLE_RELEASE_REASON,BT_HCI_ERR_REMOTE_USER_TERM_CONN,0x09U};
@@ -1874,6 +1927,8 @@ int main(void)
     test_permanent_disconnect_failure_costs_one_try_per_rejected_execute();
     test_accepted_disconnect_is_not_retried_by_a_rejected_execute();
     test_incoming_link_silence_counts_from_the_last_accepted_link();
+    test_final_disconnect_cannot_release_another_peer(2, 2, 8);
+    test_final_disconnect_cannot_release_another_peer(4, 6, 12);
     test_creation_failure_has_own_reason_and_phase();
     test_release_reason_reaches_reflector_only_for_final_execution();
     test_failed_cancel_submit_retains_request_or_deadline_fallback();
