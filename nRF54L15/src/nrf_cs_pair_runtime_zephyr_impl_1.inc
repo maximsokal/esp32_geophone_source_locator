@@ -213,6 +213,11 @@ static void runtime_post_event(
     const bool recover_terminal = type == RUNTIME_EVENT_TRANSPORT_ERROR || type == RUNTIME_EVENT_CONNECT_FAILED ||
         (invalidates_result && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_PROCEDURE);
 
+    /* The timeout may already have fired before the link went down.
+     * Even a full FIFO must wake the worker to finish CLEANUP. */
+    const bool cleanup_wakeup = (type == RUNTIME_EVENT_DISCONNECTED || type == RUNTIME_EVENT_CONNECT_FAILED) &&
+        nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP;
+
     if (step != NULL) {
         event.step = *step;
     }
@@ -246,11 +251,11 @@ static void runtime_post_event(
             overflow_total,
             NRF_CS_EVENT_QUEUE_DEPTH);
         LOG_ERR("Channel Sounding event queue overflow");
-        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal)) return;
+        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal || cleanup_wakeup)) return;
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
-    if (submit_cs_work(&s_event_work) < 0 && type == RUNTIME_EVENT_INCOMING_DISCONNECTED) {
+    if (submit_cs_work(&s_event_work) < 0 && (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup)) {
         (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
     }
 }
@@ -359,7 +364,8 @@ static void adv_retry_handler(struct k_work *work)
     ARG_UNUSED(work);
     /* Do not accept a new reflector link until the old turn is consumed.
      * event_work_handler restarts advertising after clearing the mailbox. */
-    if (atomic_get(&s_incoming_disconnect_pending) != 0) {
+    if (atomic_get(&s_incoming_disconnect_pending) != 0 ||
+        (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP)) {
         if (submit_cs_work(&s_event_work) < 0)
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
         return;

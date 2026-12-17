@@ -10,6 +10,7 @@ typedef struct {
     const nrf_cs_scheduler_t *scheduler;
     nrf_cs_cycle_report_t *report;
     uint32_t request_id;
+    uint32_t go_request[NRF_CS_MAX_NODES];
     uint8_t last_progress;
     uint64_t advanced_ms[NRF_CS_MAX_NODES];
     uint8_t high_water[NRF_CS_MAX_NODES];
@@ -129,7 +130,7 @@ static int send_go(coord_t *coord, nrf_cs_node_id_t node, uint32_t total_timeout
 {
     uint8_t frame[NRF_CS_CYCLE_GO_LENGTH];
     const nrf_cs_cycle_go_t go = {
-        .request_id = coord->request_id, /* every node gets the same GO */
+        .request_id = coord->request_id,
         .cycle_id = coord->scheduler->cycle_id,
         .total_timeout_ms = total_timeout_ms,
     };
@@ -144,7 +145,11 @@ static bool read_status(coord_t *coord, nrf_cs_node_id_t node, nrf_cs_cycle_stat
     uint8_t frame[NRF_CS_CYCLE_STATUS_LENGTH];
     if (coord->ops->read_node(coord->ops->context, node, frame, sizeof(frame)) != 0) return false;
     if (nrf_cs_cycle_decode_status(frame, sizeof(frame), status) != 0) return false;
-    return status->cycle_id == coord->scheduler->cycle_id;
+    if (status->cycle_id != coord->scheduler->cycle_id) return false;
+    /* STATUS has no node id. A delayed frame from another TCA port can
+     * have the right cycle, count and CRC. Match the echoed GO as well. */
+    const size_t i = node_index(coord->scheduler, node);
+    return i != SIZE_MAX && coord->go_request[i] != 0U && status->request_id == coord->go_request[i];
 }
 
 static void report_window(coord_t *coord, const nrf_cs_cycle_status_t *status)
@@ -272,7 +277,7 @@ static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t s
             const nrf_cs_node_id_t node = s->nodes[i];
             if (!node_initiates(s, node) || (finished & (1U << i))) continue;
             nrf_cs_cycle_status_t st;
-            if (!read_status(coord, node, &st) || st.request_id != coord->request_id ||
+            if (!read_status(coord, node, &st) ||
                 st.pairs_total != s->execution_count) continue;
             coord->report->last_window[i] = st.pairs_done;
             if (st.tracking) {
@@ -574,10 +579,10 @@ static int coordinate_cycle(
         report->plan_mask |= (uint8_t)(1U << i);
     }
 
-    /* 2. GO to everybody with the same request id. Late nodes would shift their windows, so a
+    /* 2. GO with one request id per node. Late nodes would shift their windows, so a
      * failed GO is not retried later. A broken relay must stop before waiting for the chain. */
-    (void)next_request_id(&coord);
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
+        coord.go_request[i] = next_request_id(&coord);
         const int rc = send_go(&coord, scheduler->nodes[i], run_ms + NRF_CS_CYCLE_TOTAL_MARGIN_MS);
         if (rc == NRF_CS_COORD_ERR_ABORTED) return rc;
         if (rc == 0) report->go_mask |= (uint8_t)(1U << i);
@@ -594,7 +599,7 @@ static int coordinate_cycle(
                 if (t) pause_ms(&coord, NRF_CS_COORD_RETRY_PAUSE_MS);
                 nrf_cs_cycle_status_t status;
                 if (read_status(&coord, scheduler->nodes[i], &status) &&
-                    status.request_id == coord.request_id && status.pairs_total == scheduler->execution_count &&
+                    status.pairs_total == scheduler->execution_count &&
                     (status.state == NRF_CS_CYCLE_STATE_RUNNING || status.state == NRF_CS_CYCLE_STATE_COMPLETE)) {
                     report->started_mask |= (uint8_t)(1U << i);
                     report->last_window[i] = status.pairs_done;

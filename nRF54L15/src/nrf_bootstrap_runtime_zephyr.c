@@ -592,8 +592,14 @@ static bool cycle_final_hint(const nrf_cs_step_t *step, const nrf_cs_measurement
 static void cycle_peer_released(void)
 {
     k_spinlock_key_t key = k_spin_lock(&s_cycle_lock);
+    const uint32_t cycle = s_cycle.cycle_id;
+    const uint32_t before = s_cycle.released_mask;
+    const uint32_t window = s_cycle.window;
     nrf_cs_cycle_runtime_peer_released(&s_cycle);
+    const uint32_t granted = s_cycle.released_mask & ~before;
     k_spin_unlock(&s_cycle_lock, key);
+    if (granted) nrf_log_runtime_zephyr_append_event(
+        NRF_LOG_EVENT_CS_TURN_DISCONNECT, cycle, (window << 24U) | granted);
 }
 
 void nrf_bootstrap_runtime_zephyr_cs_cycle_tick(void)
@@ -603,11 +609,19 @@ void nrf_bootstrap_runtime_zephyr_cs_cycle_tick(void)
     /* False while an incoming link is up (or none was seen): then no release is missing. */
     const bool link_silent = nrf_cs_pair_runtime_zephyr_incoming_idle_ms(&link_idle_ms);
     k_spinlock_key_t key = k_spin_lock(&s_cycle_lock);
+    /* Snapshot under the cycle lock. Logging takes its own lock and must
+     * occur after unlock. Repeated idle polls must not fill the ring. */
+    const uint32_t cycle = s_cycle.cycle_id;
+    const uint32_t before = s_cycle.released_mask;
+    const uint32_t window = s_cycle.window;
     if (link_silent) nrf_cs_cycle_runtime_peer_silent(&s_cycle, link_idle_ms);
+    const uint32_t granted = s_cycle.released_mask & ~before;
     nrf_cs_cycle_runtime_tick(&s_cycle);
     const bool running = nrf_cs_cycle_runtime_running(&s_cycle);
     const bool start = nrf_cs_cycle_runtime_take_start(&s_cycle, &step);
     k_spin_unlock(&s_cycle_lock, key);
+    if (granted) nrf_log_runtime_zephyr_append_event(
+        NRF_LOG_EVENT_CS_TURN_SILENCE, cycle, (window << 24U) | granted);
     /* Radio only while the cycle runs: reflectors advertise from GO on, nothing before or after. */
     if (running != s_cycle_radio_on && nrf_cs_pair_runtime_zephyr_set_radio_enabled(running) == 0) {
         s_cycle_radio_on = running;

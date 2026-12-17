@@ -262,8 +262,10 @@ static int k_msgq_put(int *q,const runtime_event_t *e,int wait)
   if(!s_capture_posts){if(e->conn!=NULL)bt_conn_unref(e->conn);return 0;}
   if(s_count==NRF_CS_EVENT_QUEUE_DEPTH)return -ENOBUFS;
   s_events[s_count++]=*e;return 0; }
+static uint32_t turn_count, turn_cycle, turn_detail;
 static void nrf_log_runtime_zephyr_append_event(uint16_t id,uint32_t a,uint32_t b)
 { (void)a;if(id==NRF_LOG_EVENT_CS_EXECUTE_FAILED){s_last_error=b;++s_error_events;}
+  if(id==NRF_LOG_EVENT_CS_TURN_DISCONNECT){++turn_count;turn_cycle=a;turn_detail=b;}
   if(id==NRF_LOG_EVENT_CS_CONNECT_FAILED){s_create_attempt=a;s_create_detail=b;}
   if(id>=NRF_LOG_EVENT_CS_RF_SIGNAL && id<=NRF_LOG_EVENT_CS_RF_STATUS)s_rf_words[id-NRF_LOG_EVENT_CS_RF_SIGNAL]=b;
   if(id==NRF_LOG_EVENT_CS_RF_SIGNAL)++s_rf_signal_events;
@@ -1140,6 +1142,49 @@ static void test_disconnect_failure_keeps_live_connection_owned(void)
     s_use_production_cleanup=false;s_disconnect_result=0;
     }
 }
+static void test_disconnect_after_deadline_rearms_failed_wakeup(void)
+{
+    for (unsigned scenario = 0; scenario < 4; ++scenario) {
+        const bool full = (scenario & 1U) != 0;
+        const bool creating = scenario >= 2;
+        start(0);
+        if (!creating) advance_to_procedure();
+        s_connection.refs = 1;
+        s_use_production_cleanup = true;
+        s_disconnect_result = 0;
+        s_now = 500;
+        timeout_work_handler(NULL);
+        assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP);
+        s_count = s_taken = 0;
+        s_capture_posts = true;
+        nrf_cs_step_t foreign = s_timeout_step;
+        ++foreign.attempt_id;
+        s_failed_submit = &s_event_work;
+        if (full) for (unsigned i = 0; i < NRF_CS_EVENT_QUEUE_DEPTH; ++i)
+            runtime_post_event(RUNTIME_EVENT_CONNECTED, &foreign, 0U, 0, NULL);
+        adv_queued = false;
+        if (creating) connected_cb(&s_connection, 0x02U);
+        else disconnected_cb(&s_connection, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        assert(!s_connection.refs && !s_callbacks);
+        assert(adv_queued && adv_delay > 0 && !s_outgoing_conn);
+        adv_queued = false;
+        adv_retry_handler(NULL);
+        assert(adv_queued && !s_callbacks);
+        adv_queued = false;
+        s_failed_submit = NULL;
+        const unsigned submits = s_event_submits;
+        adv_retry_handler(NULL);
+        assert(s_event_submits == submits + 1 && !adv_queued);
+        s_capture_posts = false;
+        event_work_handler(NULL);
+        assert(s_callbacks == 1 && s_outcome == NRF_CS_OUTCOME_TIMEOUT);
+        assert(!nrf_cs_pair_adapter_is_active(&s_adapter));
+        adv_retry_handler(NULL);
+        assert(s_event_submits == submits + 1 && s_callbacks == 1);
+        s_use_production_cleanup = false;
+    }
+}
+
 static void test_lost_disconnect_event_does_not_leave_cleanup_active(void)
 {
     for(unsigned outcome=0;outcome<3;++outcome)for(unsigned after_deadline=0;after_deadline<2;++after_deadline){
@@ -1426,6 +1471,8 @@ static void test_terminal_attempt_to_next_initiator(void)
             .window_deadline_ms = 5000, .pair_timeout_ms = 500, .ops.now_ms = relay_clock};
         s_cycle.steps[0] = (nrf_cs_cycle_step_t){.initiator=0, .reflector=1};
         s_cycle.steps[1] = (nrf_cs_cycle_step_t){.initiator=1, .reflector=2};
+        s_cycle.cycle_id = 71U;
+        turn_count = 0;
         s_relay_released_cb = cycle_peer_released;
         struct bt_conn peer = {.refs = 1};
         connected_cb(&peer, 0);
@@ -1433,6 +1480,8 @@ static void test_terminal_attempt_to_next_initiator(void)
         disconnected_cb(&peer, reason);
         event_work_handler(NULL);
         assert(peer.refs == 1);
+        assert(turn_count == (scenario == 0 ? 1U : 0U));
+        if (!scenario) assert(turn_cycle == 71U && turn_detail == 1U);
         nrf_cs_cycle_runtime_tick(&s_cycle);
         nrf_cs_step_t next;
         assert(!nrf_cs_cycle_runtime_take_start(&s_cycle, &next));
@@ -1482,16 +1531,54 @@ static void test_final_disconnect_cannot_release_another_peer(uint8_t node, uint
         assert(s_release_cycle.released_mask == (1U << first));
         s_release_cycle.window = first + 1U;
         s_release_cycle.execution_done = true;
+        /* On G4 keep the 3687 ms spent on its two G4->G1 attempts.
+         * In the control case the new incoming link follows those attempts. */
+        if (node == 4U && !turn) s_now += 3687;
+        const int64_t checkpoint_ms = s_now;
         s_now += nrf_cs_cycle_silence_ms(2400);
         uint32_t idle;
         if (nrf_cs_pair_runtime_zephyr_incoming_idle_ms(&idle)) {
             ++s_now; /* tick between k_uptime_get_32 and cycle_now_ms */
             nrf_cs_cycle_runtime_peer_silent(&s_release_cycle, idle);
         }
+        if (node == 4U) {
+            /* In capture 2 G4 finished window 7 at uptime 444806 and
+             * started window 13 at 451780. Keep the real 6974 ms gap.
+             * Only the second case has fresh activity from another link. */
+            nrf_cs_cycle_runtime_t replay = s_release_cycle;
+            replay.run_ms = 516000;
+            replay.window_ms = 25800;
+            replay.last_role = 19;
+            replay.closed_mask = 1U << 7;
+            replay.reflector_floor = 7;
+            replay.window_deadline_ms = 8U * replay.window_ms;
+            nrf_cs_cycle_runtime_tick(&replay);
+            s_now = checkpoint_ms + 6974;
+            nrf_cs_cycle_runtime_tick(&replay);
+            nrf_cs_step_t scheduled;
+            const bool started = nrf_cs_cycle_runtime_take_start(&replay, &scheduled);
+            if (started) {
+                assert(replay.window == 13U && scheduled.initiator == 4U && scheduled.reflector == 2U);
+            }
+            if (!turn) {
+                assert(!started && replay.window == 7U);
+            } else {
+                assert(started);
+            }
+        }
         const uint32_t expected = (1U << first) | (turn ? (1U << next) : 0U);
         assert(s_release_cycle.released_mask == expected);
     }
     s_relay_released_cb = NULL;
+    if (node == 4U) {
+        s_cycle = s_release_cycle;
+        s_cycle.cycle_id = 83;
+        s_cycle.released_mask = 1U << 6;
+        s_cycle.reflector_floor = 7;
+        turn_count = 0;
+        cycle_peer_released();
+        assert(turn_count == 1U && turn_cycle == 83U && turn_detail == 0x07001000U);
+    }
 }
 
 static void test_advertising_recovers_after_pool_recycle(void)
@@ -2161,6 +2248,7 @@ int main(void)
     test_worker_cannot_deliver_before_incoming_ownership_is_released();
     test_disconnect_after_queue_drain_releases_once();
     test_disconnect_submit_retry_owns_the_turn();
+    test_disconnect_after_deadline_rearms_failed_wakeup();
     test_disconnect_already_pending_waits_for_real_callback();
     test_disconnect_failure_keeps_live_connection_owned();
     test_rejected_execute_retries_a_refused_disconnect_once();
@@ -2168,8 +2256,8 @@ int main(void)
     test_accepted_disconnect_is_not_retried_by_a_rejected_execute();
     test_incoming_link_silence_counts_from_the_last_accepted_link();
     test_old_reflector_cannot_release_after_radio_restart();
-    test_final_disconnect_cannot_release_another_peer(2, 2, 8);
     test_final_disconnect_cannot_release_another_peer(4, 6, 12);
+    test_final_disconnect_cannot_release_another_peer(2, 2, 8);
     test_creation_failure_has_own_reason_and_phase();
     test_release_reason_reaches_reflector_only_for_final_execution();
     test_terminal_attempt_to_next_initiator();

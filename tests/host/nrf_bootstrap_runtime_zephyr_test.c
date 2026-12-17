@@ -1733,6 +1733,9 @@ static void test_relay_hooks_reach_the_cycle_runtime(void)
     const nrf_cs_cycle_status_t done = cycle_read_status();
     assert(done.state == NRF_CS_CYCLE_STATE_COMPLETE && done.pairs_done == 2U);
 
+    const nrf_log_record_t turn = find_log_event(NRF_LOG_EVENT_CS_TURN_DISCONNECT);
+    assert(turn.arg0 == 79U && (turn.arg1 & 0xffffffU) == 2U);
+
     const nrf_cs_cycle_result_request_t release = {.request_id = 0x7205U, .cycle_id = 79U, .page = NRF_CS_CYCLE_RESULT_RELEASE_PAGE};
     uint32_t length = 0U;
     assert(nrf_cs_cycle_encode_result_request(&release, request_frame) == 0);
@@ -1803,6 +1806,9 @@ static void test_link_silence_reaches_the_cycle_runtime(void)
     const nrf_cs_cycle_status_t done = cycle_read_status();
     assert(done.state == NRF_CS_CYCLE_STATE_COMPLETE && done.pairs_done == 2U);
     nrf_cs_pair_zephyr_stub_idle_valid = false;
+
+    const nrf_log_record_t turn = find_log_event(NRF_LOG_EVENT_CS_TURN_SILENCE);
+    assert(turn.arg0 == 83U && (turn.arg1 & 0xffffffU) == 2U);
 
     const nrf_cs_cycle_result_request_t release = {.request_id = 0x7215U, .cycle_id = 83U, .page = NRF_CS_CYCLE_RESULT_RELEASE_PAGE};
     uint32_t length = 0U;

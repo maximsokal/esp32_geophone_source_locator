@@ -133,6 +133,17 @@ static unsigned s_route_fault;
 static bool s_defer_close;
 static bool s_check_next_select;
 static unsigned s_remote_page_requests;
+static unsigned s_injected_status_reads;
+typedef enum {
+    REQUEUE_LOST_TURN,
+    REQUEUE_GO_WRITE,
+    REQUEUE_GO_IGNORED,
+    REQUEUE_MAIN_UNREAD,
+    REQUEUE_WRONG_PORT,
+    REQUEUE_WRONG_THEN_CRC,
+    REQUEUE_TIMEOUT_THEN_CRC
+} requeue_fault_t;
+static requeue_fault_t s_status_fault;
 static bool s_drop_main_page, s_audit_relay, s_before_repair;
 static bool s_ignore_first_go;
 static unsigned s_audit_nodes;
@@ -944,8 +955,28 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
     }
     if (nrf_cs_cycle_runtime_reply_active(&node->cycle) && data_len == NRF_UPSTREAM_PROTOCOL_STATUS_LENGTH) {
         nrf_cs_cycle_status_t cycle_status;
-        nrf_cs_cycle_runtime_status(&node->cycle, 0U, &cycle_status);
+        /* A valid CRC and cycle id from G1 on a read addressed to G2. */
+        if (s_status_fault >= REQUEUE_WRONG_THEN_CRC && node->channel == 2U && node->cycle_go_writes == 1U &&
+            node->cycle_plan_writes == 1U && !s_before_repair) {
+            assert(s_injected_status_reads == 3U);
+            s_status_fault = REQUEUE_LOST_TURN;
+        }
+        if (s_status_fault && node->channel == 1U && node->cycle_plan_writes == 1U &&
+            node->cycle_go_writes == 1U && !s_before_repair) {
+            assert(s_nodes[1].channel == 0U && s_tca_control == 2U);
+            ++s_injected_status_reads;
+            if (s_status_fault == REQUEUE_TIMEOUT_THEN_CRC && s_injected_status_reads == 1U) return ESP_ERR_TIMEOUT;
+            if (s_status_fault == REQUEUE_WRONG_PORT || s_injected_status_reads == 1U) {
+                nrf_cs_cycle_runtime_status(&s_nodes[1].cycle, 0U, &cycle_status);
+            } else {
+                nrf_cs_cycle_runtime_status(&node->cycle, 0U, &cycle_status);
+            }
+        } else {
+            nrf_cs_cycle_runtime_status(&node->cycle, 0U, &cycle_status);
+        }
         assert(nrf_cs_cycle_encode_status(&cycle_status, data) == 0);
+        if (s_status_fault >= REQUEUE_WRONG_THEN_CRC && node->channel == 1U && s_injected_status_reads == 2U)
+            data[data_len - 1] ^= 1U; /* corrupt the second reply */
         nrf_read_window_target_record(&node->window, data, data_len);
         return ESP_OK;
     }
@@ -2705,7 +2736,7 @@ static void test_autonomous_lost_turn(void)
     assert(s_nodes[0].cycle_plan_writes > 1U);
 }
 
-static void test_requeue_five_nodes(unsigned go_loss)
+static void test_requeue_five_nodes(requeue_fault_t fault)
 {
     reset_world();
     s_tca_present = true;
@@ -2716,12 +2747,14 @@ static void test_requeue_five_nodes(unsigned go_loss)
     s_before_repair = false;
     s_audit_relay = true;
     s_audit_main[0] = 0;
-    s_drop_main_page = go_loss == 3;
+    s_status_fault = fault >= REQUEUE_WRONG_PORT ? fault : REQUEUE_LOST_TURN;
+    s_injected_status_reads = 0;
+    s_drop_main_page = fault == REQUEUE_MAIN_UNREAD;
     s_audit_summary[0] = s_audit_node2[0] = 0;
     s_audit_nodes = 0;
-    s_ignore_first_go = go_loss == 2;
-    if (go_loss == 1) s_cycle_drop_go_channel = 1;
-    else if (!go_loss || go_loss == 3) {
+    s_ignore_first_go = fault == REQUEUE_GO_IGNORED;
+    if (fault == REQUEUE_GO_WRITE) s_cycle_drop_go_channel = 1;
+    else if (!fault || fault == REQUEUE_MAIN_UNREAD || fault >= REQUEUE_WRONG_THEN_CRC) {
         s_cs_fail_pair_index = 9;
         s_cs_fail_reverse_only = true;
     }
@@ -2733,16 +2766,19 @@ static void test_requeue_five_nodes(unsigned go_loss)
     run_service();
     nrf_topology_ranging_progress_t p;
     assert(nrf_topology_service_ranging_get_progress(&p) == ESP_OK);
+    if (fault >= REQUEUE_WRONG_THEN_CRC) assert(s_status_fault == REQUEUE_LOST_TURN && s_injected_status_reads == 3U);
+    if (fault == REQUEUE_WRONG_PORT) assert(s_injected_status_reads >= 3U);
+    s_status_fault = REQUEUE_LOST_TURN;
     s_drop_main_page = s_audit_relay = s_ignore_first_go = false;
     assert(s_audit_nodes == 5 && strstr(s_audit_node2, " node=2 channel=1 "));
-    if (go_loss == 3) {
+    if (fault == REQUEUE_MAIN_UNREAD) {
         assert(strstr(s_audit_summary, "seen=0x00000 first=0 from=0 to=1"));
         assert(strstr(s_audit_summary, "accepted_status=0x00001"));
         assert(strstr(s_audit_main, "reported=9 read=0 collected=0"));
-    } else if (go_loss == 1) {
+    } else if (fault == REQUEUE_GO_WRITE) {
         assert(strstr(s_audit_summary, "cause=go_write"));
         assert(strstr(s_audit_node2, "go=0 started=0"));
-    } else if (go_loss == 2) {
+    } else if (fault == REQUEUE_GO_IGNORED || fault == REQUEUE_WRONG_PORT) {
         assert(strstr(s_audit_summary, "cause=start_unconfirmed seen=0x00000 first=-1"));
         assert(strstr(s_audit_node2, "go=1 started=0"));
         assert(p.complete && p.direction_lost == 0xfffffU && p.direction_done != 0);
@@ -2755,7 +2791,7 @@ static void test_requeue_five_nodes(unsigned go_loss)
     }
     assert(p.complete && p.direction_count == 20U && p.direction_attempted == p.direction_lost);
     assert(p.updated_at_ms - p.started_at_ms < 120000U);
-    if (go_loss) {
+    if (fault && fault < REQUEUE_WRONG_THEN_CRC) {
         assert(p.direction_lost == 0xfffffU);
         assert(p.direction_done != 0U && p.direction_done != 0xfffffU);
     } else {
@@ -6536,10 +6572,13 @@ static void test_legacy_profile(void)
     test_legacy_frozen_roundtrip();
     test_cycle_route_faults();
     test_autonomous_lost_turn();
-    test_requeue_five_nodes(3);
-    test_requeue_five_nodes(false);
-    test_requeue_five_nodes(true);
-    test_requeue_five_nodes(2);
+    test_requeue_five_nodes(REQUEUE_WRONG_THEN_CRC);
+    test_requeue_five_nodes(REQUEUE_TIMEOUT_THEN_CRC);
+    test_requeue_five_nodes(REQUEUE_WRONG_PORT);
+    test_requeue_five_nodes(REQUEUE_MAIN_UNREAD);
+    test_requeue_five_nodes(REQUEUE_LOST_TURN);
+    test_requeue_five_nodes(REQUEUE_GO_WRITE);
+    test_requeue_five_nodes(REQUEUE_GO_IGNORED);
     test_autonomous_ranging_full_rotation();
     test_autonomous_ranging_failures();
     test_ranging_cancel();
