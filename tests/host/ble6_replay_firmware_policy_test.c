@@ -8,8 +8,32 @@ static void policy(float ifft, float phase, float rtt, float best, float peak,
     ble6_replay_firmware_policy(ifft, phase, rtt, best, peak, counts, tone_ok, quality_ok, 512U, out);
 }
 
+/* Exercise the installed Nordic picker and interpolation on the replay
+ * FFT shim. The aggregate policy fixtures below retain the historical
+ * replay baseline and cannot establish current firmware behaviour. */
+static void test_nordic_single_path(void)
+{
+    for (int sign = -1; sign <= 1; ++sign) {
+        float iq[1024] = {0};
+        const double delay = 12.0 + sign * 0.125;
+        for (unsigned i = 0; i < 75; ++i) {
+            const double phi = -6.283185307179586 * i * delay / 512.0;
+            iq[2*i] = (float)cos(phi);
+            iq[2*i+1] = (float)sin(phi);
+        }
+        const float m = cs_de_ifft(iq);
+        assert(fabs(m - delay * 299792458.0 / 1024000000.0) < 0.002);
+        assert(nrf_cs_ifft_on_bin_grid(m, 512) == (sign == 0));
+        bool skipped;
+        const float ratio = nrf_cs_ifft_selected_contrast(iq, 512, m, &skipped);
+        assert(!skipped && ratio > 10.0f);
+        assert(nrf_cs_measurement_confidence_with_methods(75,15,true,true,m,m,ratio,0,m,m,skipped) >= 500U);
+    }
+}
+
 int main(void)
 {
+    test_nordic_single_path();
     uint16_t counts[75], saved[75];
     for (size_t i = 0; i < 75; ++i) counts[i] = 1;
     memcpy(saved, counts, sizeof(counts));

@@ -161,13 +161,13 @@ static bool uncorroborated_peak_cap_applies(
     float best_m,
     float ifft_m,
     float phase_slope_m,
-    bool ifft_on_bin_grid
+    bool interpolation_skipped
 )
 {
     if (!isfinite(ifft_m) || best_m != ifft_m) {
         return false;
     }
-    return ifft_on_bin_grid ||
+    return interpolation_skipped ||
         (isfinite(phase_slope_m) && fabsf(ifft_m - phase_slope_m) > NRF_CS_METHOD_AGREEMENT_M);
 }
 
@@ -182,12 +182,12 @@ uint16_t nrf_cs_measurement_confidence_with_methods(
     uint8_t longest_gap,
     float ifft_m,
     float phase_slope_m,
-    bool ifft_on_bin_grid
+    bool interpolation_skipped
 )
 {
     const uint16_t base = nrf_cs_measurement_confidence_with_coverage(
         good_tone_channels, tone_ok_threshold, pbr_valid, rtt_valid, best_m, rtt_m, peak_to_floor, longest_gap);
-    if (uncorroborated_peak_cap_applies(best_m, ifft_m, phase_slope_m, ifft_on_bin_grid) &&
+    if (uncorroborated_peak_cap_applies(best_m, ifft_m, phase_slope_m, interpolation_skipped) &&
         base > NRF_CS_UNCORROBORATED_PEAK_CONFIDENCE) {
         return NRF_CS_UNCORROBORATED_PEAK_CONFIDENCE;
     }
@@ -205,14 +205,14 @@ nrf_cs_confidence_reason_t nrf_cs_measurement_confidence_reason_with_methods(
     uint8_t longest_gap,
     float ifft_m,
     float phase_slope_m,
-    bool ifft_on_bin_grid
+    bool interpolation_skipped
 )
 {
     const uint16_t base = nrf_cs_measurement_confidence_with_coverage(
         good_tone_channels, tone_ok_threshold, pbr_valid, rtt_valid, best_m, rtt_m, peak_to_floor, longest_gap);
-    if (uncorroborated_peak_cap_applies(best_m, ifft_m, phase_slope_m, ifft_on_bin_grid) &&
+    if (uncorroborated_peak_cap_applies(best_m, ifft_m, phase_slope_m, interpolation_skipped) &&
         base > NRF_CS_UNCORROBORATED_PEAK_CONFIDENCE) {
-        return ifft_on_bin_grid ? NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED
+        return interpolation_skipped ? NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED
                                 : NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE;
     }
     return nrf_cs_measurement_confidence_reason_with_coverage(

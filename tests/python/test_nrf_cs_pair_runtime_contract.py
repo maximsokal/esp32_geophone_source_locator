@@ -181,7 +181,7 @@ def test_distance_confidence_comes_from_measurement_evidence():
 
 def test_estimate_measurement_uses_coverage_aware_confidence_with_tone_stats_first():
     """A wide hole in the IFFT input must not get the sharp-peak lift: the runtime passes longest_gap to both functions.
-    An IFFT answer on the bin grid or far from the phase slope is capped: the on-grid flag is computed once, before both calls."""
+    Both calls must use the selected spectrum before the median operation reorders it."""
     source = text(RUNTIME_PARTS[1])
 
     assert "nrf_cs_measurement_confidence_with_methods(" in source
@@ -192,19 +192,19 @@ def test_estimate_measurement_uses_coverage_aware_confidence_with_tone_stats_fir
     stats_pos = source.index("= current_tone_stats();")
     assert stats_pos < source.index("nrf_cs_measurement_confidence_reason_with_methods(")
     assert stats_pos < source.index("nrf_cs_measurement_confidence_with_methods(")
-    assert source.count("nrf_cs_ifft_on_bin_grid(") == 1
-    grid_pos = source.index("nrf_cs_ifft_on_bin_grid(")
-    assert grid_pos < source.index("nrf_cs_measurement_confidence_reason_with_methods(")
-    assert grid_pos < source.index("nrf_cs_measurement_confidence_with_methods(")
+    assert source.count("nrf_cs_ifft_selected_contrast(") == 1
+    contrast_pos = source.index("nrf_cs_ifft_selected_contrast(")
+    assert contrast_pos < source.index("nrf_cs_measurement_confidence_reason_with_methods(")
+    assert contrast_pos < source.index("nrf_cs_measurement_confidence_with_methods(")
 
 
-def test_estimate_measurement_checks_all_candidates_after_the_raw_trace():
+def test_estimate_measurement_checks_all_candidates_before_the_raw_trace():
     """The raw estimates are traced and decide the confidence; check candidates independently before publishing."""
     source = text(RUNTIME_PARTS[1])
 
-    assert source.count("nrf_cs_distance_candidates(") == 1
+    assert source.count("nrf_cs_distance_candidates(") == 3
     assert source.count("nrf_cs_distance_method_of(") == 1
-    assert source.index("nrf_cs_trace_zephyr_estimates(") < source.index("nrf_cs_distance_candidates(")
+    assert source.rindex("nrf_cs_distance_candidates(") < source.index("nrf_cs_distance_method_of(") < source.index("nrf_cs_trace_zephyr_estimates(")
 
 
 def test_common_build_and_host_manifest_include_pair_adapter():

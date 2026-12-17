@@ -219,6 +219,36 @@ static void test_the_confidence_is_capped_when_the_ifft_answer_is_not_corroborat
 }
 
 
+/* Direct double-precision inverse DFT of 75 tones from a single path.
+ * The delay is imposed in the input, independent of the peak detector. */
+static void test_selected_spectrum(void)
+{
+    float mag[512];
+    bool skipped;
+    for (int offset = -1; offset <= 1; ++offset) {
+        const double delay = 12.0 + offset * 0.125;
+        for (unsigned k = 0; k < 512; ++k) {
+            double re = 0, im = 0;
+            for (unsigned tone = 0; tone < 75; ++tone) {
+                const double angle = 6.283185307179586 * tone * (k - delay) / 512.0;
+                re += cos(angle);
+                im += sin(angle);
+            }
+            mag[k] = (float)hypot(re, im);
+        }
+        if (!offset) assert(mag[11] == mag[13]);
+        const float m = (float)(delay * 299792458.0 / 1024000000.0);
+        const float ratio = nrf_cs_ifft_selected_contrast(mag, 512, m, &skipped);
+        assert(!skipped && ratio > 10.0f);
+        assert(nrf_cs_measurement_confidence_with_methods(75,15,true,true,m,m,ratio,0,m,m,skipped) >= 500U);
+    }
+    for (unsigned k = 0; k < 512; ++k) mag[k] = 1.0f;
+    mag[12] = 8; mag[13] = 12;
+    assert(isnan(nrf_cs_ifft_selected_contrast(mag, 512, 3.5132f, &skipped)) && skipped);
+    mag[13] = 1; mag[100] = 18;
+    assert(nrf_cs_ifft_selected_contrast(mag, 512, 3.5132f, &skipped) == 8.0f && !skipped);
+}
+
 int main(void)
 {
     test_tone_coverage_scales_confidence();
@@ -228,6 +258,7 @@ int main(void)
     test_the_reason_names_what_decided_the_confidence();
     test_a_wide_gap_removes_the_sharp_peak_lift();
     test_ifft_bin_grid_detection();
+    test_selected_spectrum();
     test_the_confidence_is_capped_when_the_ifft_answer_is_not_corroborated();
     return 0;
 }

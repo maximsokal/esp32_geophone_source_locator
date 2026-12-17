@@ -517,29 +517,43 @@ static nrf_cs_measurement_t estimate_measurement(void)
     const float stock_ifft_m = s_de_report.distance_estimates[0].ifft;     /* the library's own, before the gap fill */
     uint16_t peak_floor_x10 = 0U;
     float peak_floor_ratio = NAN;
+    bool interpolation_skipped = false;
+    float rejected_fill_m = NAN;
     if (s_de_report.tone_quality[0] == CS_DE_TONE_QUALITY_OK &&
         isfinite(s_de_report.distance_estimates[0].ifft) &&
         s_de_report.distance_estimates[0].best == s_de_report.distance_estimates[0].ifft) {
         memset(s_iq_ifft_scratch, 0, sizeof(s_iq_ifft_scratch));
         cs_de_combined_iq_calculate(&s_de_report.iq_tones[0], s_iq_ifft_scratch);
         const bool gaps_filled = nrf_cs_iq_gap_fill(s_iq_ifft_scratch, s_iq_counts, CS_DE_NUM_CHANNELS) > 0U;
-        /* The call also leaves the IFFT magnitude profile in the first NFFT floats: the sharpness of the peak is one pass over it.
-         * The distance of a set without holes is the library's own, so only a filled set replaces it. */
         const float checked_ifft = cs_de_ifft(s_iq_ifft_scratch);
-        if (gaps_filled && isfinite(checked_ifft) && checked_ifft >= 0.0f) {
-            s_de_report.distance_estimates[0].ifft = checked_ifft;
-            s_de_report.distance_estimates[0].best = checked_ifft;
+        if (gaps_filled) {
+            const float phase = s_de_report.distance_estimates[0].phase_slope;
+            const nrf_cs_candidates_t raw = nrf_cs_distance_candidates(stock_ifft_m, phase, NAN);
+            const nrf_cs_candidates_t filled = nrf_cs_distance_candidates(checked_ifft, phase, NAN);
+            /* Both PBR methods use the same offset. Keep a usable original
+             * unless filling improves agreement with a usable phase estimate. */
+            if ((filled.flags & NRF_CS_CANDIDATE_IFFT) &&
+                (!(raw.flags & NRF_CS_CANDIDATE_IFFT) ||
+                 ((raw.flags & NRF_CS_CANDIDATE_PHASE) &&
+                  fabsf(checked_ifft - phase) < fabsf(stock_ifft_m - phase)))) {
+                s_de_report.distance_estimates[0].ifft = checked_ifft;
+                s_de_report.distance_estimates[0].best = checked_ifft;
+            } else {
+                rejected_fill_m = checked_ifft;
+                /* Restore the unfilled spectrum for the retained estimate. */
+                memset(s_iq_ifft_scratch, 0, sizeof(s_iq_ifft_scratch));
+                cs_de_combined_iq_calculate(&s_de_report.iq_tones[0], s_iq_ifft_scratch);
+                (void)cs_de_ifft(s_iq_ifft_scratch);
+            }
         }
-        const float ratio = nrf_cs_ifft_peak_to_floor(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE);
+        const float ratio = nrf_cs_ifft_selected_contrast(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE,
+            s_de_report.distance_estimates[0].ifft, &interpolation_skipped);
         if (isfinite(ratio) && ratio > 0.0f) {
             peak_floor_ratio = ratio;
             const float scaled = ratio * 10.0f + 0.5f;
             peak_floor_x10 = scaled >= 65535.0f ? UINT16_MAX : (uint16_t)scaled;
         }
     }
-    /* An IFFT answer exactly on the bin grid was not interpolated by the library: not corroborated (bench 2026-11-10). */
-    const bool ifft_on_bin_grid =
-        nrf_cs_ifft_on_bin_grid(s_de_report.distance_estimates[0].ifft, CONFIG_BT_CS_DE_NFFT_SIZE);
     /* NCS 3.4 skips best selection when PBR tones are bad, even if RTT is available. */
     if (quality == CS_DE_QUALITY_OK && s_de_report.tone_quality[0] == CS_DE_TONE_QUALITY_BAD &&
         !isfinite(s_de_report.distance_estimates[0].best) && isfinite(s_de_report.distance_estimates[0].rtt) &&
@@ -552,26 +566,40 @@ static nrf_cs_measurement_t estimate_measurement(void)
         (!isfinite(s_de_report.distance_estimates[0].rtt) || s_de_report.distance_estimates[0].rtt <= 0.0f)) {
         s_de_report.distance_estimates[0].best = NAN;
     }
+    const nrf_cs_candidates_t candidates = nrf_cs_distance_candidates(
+        s_de_report.distance_estimates[0].ifft, s_de_report.distance_estimates[0].phase_slope,
+        s_de_report.distance_estimates[0].rtt);
+    /* CS-ESTIMATOR-01: record which estimate "best" came from, in the attempt record the ESP32 reads. */
+    nrf_cs_distance_method_t distance_method = nrf_cs_distance_method_of(
+        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].ifft),
+        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].phase_slope),
+        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].rtt),
+        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].best));
+    const bool phase_fallback = distance_method == NRF_CS_DISTANCE_METHOD_IFFT &&
+        !(candidates.flags & NRF_CS_CANDIDATE_IFFT) && (candidates.flags & NRF_CS_CANDIDATE_PHASE) &&
+        s_de_report.tone_quality[0] == CS_DE_TONE_QUALITY_OK;
+    if (phase_fallback) {
+        distance_method = NRF_CS_DISTANCE_METHOD_PHASE;
+        s_de_report.distance_estimates[0].best = s_de_report.distance_estimates[0].phase_slope;
+        peak_floor_ratio = NAN; /* Never award IFFT contrast to phase slope. */
+    }
     /* The factor that decides the confidence, in the log next to the estimates it is made of. */
     const nrf_cs_tone_stats_t tone_stats = current_tone_stats();
-    const char *const why = nrf_cs_confidence_reason_name(nrf_cs_measurement_confidence_reason_with_methods(
+    /* Keep RTT in diagnostics. With an invalid primary IFFT and no measured
+     * RTT offset, the alternate is single-method evidence only. */
+    const char *const why = phase_fallback ? "phase_fallback" : nrf_cs_confidence_reason_name(nrf_cs_measurement_confidence_reason_with_methods(
         good_tones, NRF_CS_TONE_OK_THRESHOLD,
         isfinite(s_de_report.distance_estimates[0].ifft) || isfinite(s_de_report.distance_estimates[0].phase_slope),
         isfinite(s_de_report.distance_estimates[0].rtt) && s_de_report.distance_estimates[0].rtt > 0.0f,
         s_de_report.distance_estimates[0].best, s_de_report.distance_estimates[0].rtt, peak_floor_ratio,
         tone_stats.longest_gap, s_de_report.distance_estimates[0].ifft,
-        s_de_report.distance_estimates[0].phase_slope, ifft_on_bin_grid));
+        s_de_report.distance_estimates[0].phase_slope, interpolation_skipped));
     nrf_cs_trace_zephyr_estimates(s_timeout_step.attempt_id, s_de_report.distance_estimates[0].ifft,
         s_de_report.distance_estimates[0].phase_slope, s_de_report.distance_estimates[0].rtt,
         s_de_report.distance_estimates[0].best, tone_stats.planned, tone_stats.usable, tone_stats.longest_gap,
-        tone_stats.lead_gap, tone_stats.tail_gap, peak_floor_x10, stock_ifft_m, why);
+        tone_stats.lead_gap, tone_stats.tail_gap, peak_floor_x10, stock_ifft_m, rejected_fill_m,
+        (uint8_t)nrf_cs_distance_method_flag(distance_method), why);
 
-    /* CS-ESTIMATOR-01: record which estimate "best" came from, in the attempt record the ESP32 reads. */
-    const nrf_cs_distance_method_t distance_method = nrf_cs_distance_method_of(
-        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].ifft),
-        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].phase_slope),
-        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].rtt),
-        nrf_cs_distance_mm_from_m(s_de_report.distance_estimates[0].best));
     measurement.provider_quality_flags |= nrf_cs_distance_method_flag(distance_method);
     if (s_realtime_ras) {
         measurement.provider_quality_flags |= NRF_CS_PROVIDER_QUALITY_REALTIME_RAS;
@@ -589,12 +617,7 @@ static nrf_cs_measurement_t estimate_measurement(void)
     }
 
     best = s_de_report.distance_estimates[0].best;
-    const nrf_cs_candidates_t candidates = nrf_cs_distance_candidates(
-        s_de_report.distance_estimates[0].ifft, s_de_report.distance_estimates[0].phase_slope,
-        s_de_report.distance_estimates[0].rtt);
     measurement.provider_quality_flags |= candidates.flags;
-    /* Keep the SDK priority and legacy confidence until paired, independent
-     * calibration exists. An alternate passing its range check is diagnostic only. */
     const int32_t calibrated_mm = candidates.mm[distance_method];
     if (quality != CS_DE_QUALITY_OK || !isfinite(best) || calibrated_mm == NRF_CS_DISTANCE_UNAVAILABLE) {
         return measurement;
@@ -607,14 +630,14 @@ static nrf_cs_measurement_t estimate_measurement(void)
         good_tones,
         NRF_CS_TONE_OK_THRESHOLD,
         (measurement.provider_quality_flags & NRF_CS_PROVIDER_QUALITY_PBR_VALID) != 0U,
-        (measurement.provider_quality_flags & NRF_CS_PROVIDER_QUALITY_RTT_VALID) != 0U,
+        !phase_fallback && (measurement.provider_quality_flags & NRF_CS_PROVIDER_QUALITY_RTT_VALID) != 0U,
         best,
         s_de_report.distance_estimates[0].rtt,
         peak_floor_ratio,
         tone_stats.longest_gap,
         s_de_report.distance_estimates[0].ifft,
         s_de_report.distance_estimates[0].phase_slope,
-        ifft_on_bin_grid
+        interpolation_skipped
     );
     return measurement;
 }

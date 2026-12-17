@@ -40,6 +40,7 @@ ESTIMATE = re.compile(r"(ifft|phase|rtt|best)_mm=(-?\d+)")
 METHOD = re.compile(r" method=(\w+)")
 TONES = re.compile(r" tones=(\d+)/(\d+) gap=(\d+)(?: lead=(\d+) tail=(\d+))?")
 PEAK_FLOOR = re.compile(r" pf=(\d+)\.(\d)")
+REJECTED_FILL = re.compile(r" filled_mm=(-?\d+)")
 STOCK_IFFT = re.compile(r" stock_mm=(-?\d+)")
 WHY = re.compile(r" why=(\w+)")
 TIMING = re.compile(r" measured=(\d+)ms cleanup=(\d+)ms")
@@ -62,6 +63,7 @@ class Attempt:
     tones: tuple[int, int, int] | None = None                      # (usable, planned, longest hole) of the frequency set
     edges: tuple[int, int] | None = None                           # (hole at the start, hole at the end) of the 75 slots
     peak_floor: float | None = None                                # IFFT peak over the median bin (sharpness), None in old logs
+    rejected_fill: int | None = None
     stock_ifft: int | None = None                                  # the library's own IFFT in mm when the gap fill changed it
     why: str | None = None                                         # what decided the confidence (rtt_missing, sharp_peak, ...)
     measured_ms: int | None = None                                 # until the outcome was known
@@ -109,6 +111,9 @@ def parse(text: str) -> tuple[dict[int, Attempt], list[int]]:
             method = METHOD.search(rest)
             if method:
                 attempt.method = method.group(1)
+            rejected = REJECTED_FILL.search(rest)
+            if rejected:
+                attempt.rejected_fill = int(rejected.group(1))
             stock = STOCK_IFFT.search(rest)
             if stock:
                 attempt.stock_ifft = int(stock.group(1))
@@ -343,6 +348,9 @@ def report(path: str, attempts: dict[int, Attempt], links: list[int],
         changed = [a for a in attempts.values() if a.stock_ifft is not None]
         if changed:
             lines.append(f"   gap fill changed the library's IFFT in {len(changed)} attempts (stock_mm= is in the log)")
+    discarded = sum(a.rejected_fill is not None for a in attempts.values())
+    if discarded:
+        lines.append(f"   retained original IFFT in {discarded} attempts with rejected filled_mm")
     sharpness = sharpness_table(attempts, cable_mm)
     if sharpness:
         lines.append("   IFFT peak sharpness (peak over the median bin of the IFFT profile):")

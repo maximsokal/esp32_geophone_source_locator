@@ -233,6 +233,11 @@ static void test_the_est_line_reports_the_stock_ifft_and_why_the_confidence_is_w
     e.why = "rtt_missing";
     assert(nrf_cs_trace_format(&e, line, sizeof(line)) > 0);
     assert(strcmp(line, "cs: t=68402 a=1 est ifft_mm=5007 phase_mm=9336 rtt_mm=n/a best_mm=5007 method=ifft stock_mm=1090 why=rtt_missing") == 0);
+    nrf_cs_trace_entry_t fallback = e;
+    fallback.a = 1799; fallback.b = fallback.d = 2190;
+    fallback.flags = NRF_CS_TRACE_FLAG_REJECTED_FILL | (1U << 5);
+    assert(nrf_cs_trace_format(&fallback, line, sizeof(line)) > 0);
+    assert(strstr(line, "best_mm=2190 method=phase filled_mm=1090") != NULL);
     e.e = 5007;                                                     /* no difference: nothing extra, only the reason */
     assert(nrf_cs_trace_format(&e, line, sizeof(line)) > 0);
     assert(strstr(line, "stock_mm=") == NULL && strstr(line, " why=rtt_missing") != NULL);

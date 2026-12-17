@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -290,6 +290,18 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             check = "progress.remaining ||" if mutation == "sdk-ignore-step-count" else "!progress.terminal ||"
             assert check in body
             body = body.replace(check, "")
+        if name == "estimate_measurement":
+            mutations = {
+                "accept-raw-rtt": ("!phase_fallback && (measurement.provider_quality_flags", "(measurement.provider_quality_flags"),
+                "global-contrast": ("nrf_cs_ifft_selected_contrast(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE,\n            s_de_report.distance_estimates[0].ifft, &interpolation_skipped)",
+                                    "nrf_cs_ifft_peak_to_floor(s_iq_ifft_scratch, CONFIG_BT_CS_DE_NFFT_SIZE)"),
+                "drop-phase": ("if (phase_fallback) {", "if (phase_fallback) return measurement; if (phase_fallback) {"),
+                "overwrite-stock": ("fabsf(checked_ifft - phase) < fabsf(stock_ifft_m - phase)", "isfinite(checked_ifft)"),
+            }
+            if mutation in mutations:
+                old, new = mutations[mutation]
+                assert body.count(old) == 1
+                body = body.replace(old, new)
         if mutation == "missing-method" and name == "estimate_measurement":
             assert "measurement.outcome = NRF_CS_OUTCOME_SUCCESS;" in body
             body = body.replace("measurement.outcome = NRF_CS_OUTCOME_SUCCESS;",
@@ -329,7 +341,11 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
     )
     (output / "run.log").write_text(result.stdout, encoding="utf-8")
     if mutation not in ("production", "sdk-ras"):
-        expected = {**{key: "s_callbacks==1U && s_outcome==NRF_CS_OUTCOME_TRANSPORT_ERROR && s_de_calls==1U"
+        expected = {"accept-raw-rtt": "s_confidence<=400U",
+                    "global-contrast": "s_trace_peak_floor_x10==80U",
+                    "drop-phase": "s_trace_result_distance==390",
+                    "overwrite-stock": "s_outcome==NRF_CS_OUTCOME_SUCCESS && s_trace_result_distance==1000",
+                    **{key: "s_callbacks==1U && s_outcome==NRF_CS_OUTCOME_TRANSPORT_ERROR && s_de_calls==1U"
                        for key in ("overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass")},
                     "overflow-error-overwrite-first": "s_last_error==status && !s_overflow_error_pending",
                     "overflow-error-foreign": "!s_overflow_error_pending",

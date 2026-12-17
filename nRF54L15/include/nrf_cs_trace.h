@@ -40,6 +40,7 @@ typedef enum {
 #define NRF_CS_TRACE_FLAG_OVER_BUDGET (1U << 1)         /* the whole attempt took longer than its budget */
 #define NRF_CS_TRACE_FLAG_TIMEOUT_IN_CLEANUP (1U << 2)  /* the budget timer fired during cleanup and was ignored */
 /* nrf_cs_trace_entry_t.flags of an ESTIMATES: `e` holds the library's own IFFT (before the gap fill). */
+#define NRF_CS_TRACE_FLAG_REJECTED_FILL (1U << 7) /* e holds the discarded gap-filled estimate */
 #define NRF_CS_TRACE_FLAG_STOCK_IFFT (1U << 3)
 
 typedef struct {

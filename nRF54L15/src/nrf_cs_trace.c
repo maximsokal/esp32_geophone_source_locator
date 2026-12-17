@@ -157,6 +157,8 @@ int nrf_cs_trace_format(const nrf_cs_trace_entry_t *entry, char *line, size_t ca
                 /* The library's own IFFT, when the gap fill changed it: both are logged, the one in ifft_mm is the one used. */
                 (void)snprintf(stock, sizeof(stock), " stock_mm=%d", (int)entry->e);
             }
+            if ((entry->flags & NRF_CS_TRACE_FLAG_REJECTED_FILL) && entry->e != NRF_CS_TRACE_UNAVAILABLE)
+                (void)snprintf(stock, sizeof(stock), " filled_mm=%d", (int)entry->e);
             if (entry->why != NULL) {
                 (void)snprintf(why, sizeof(why), " why=%s", entry->why);
             }
@@ -170,7 +172,9 @@ int nrf_cs_trace_format(const nrf_cs_trace_entry_t *entry, char *line, size_t ca
             return snprintf(line, capacity, "cs: t=%u a=%u est ifft_mm=%s phase_mm=%s rtt_mm=%s best_mm=%s method=%s%s%s%s%s",
                 (unsigned)entry->t_ms, (unsigned)entry->attempt_id, distance_text(entry->a, ifft),
                 distance_text(entry->b, phase), distance_text(entry->c, rtt), distance_text(entry->d, best),
-                nrf_cs_distance_method_name(nrf_cs_distance_method_of(entry->a, entry->b, entry->c, entry->d)), tones, sharp, stock, why);
+                nrf_cs_distance_method_name((entry->flags & NRF_CS_PROVIDER_METHOD_MASK) ?
+                    nrf_cs_distance_method_from_flags(entry->flags) :
+                    nrf_cs_distance_method_of(entry->a, entry->b, entry->c, entry->d)), tones, sharp, stock, why);
         }
         default:
             return -1;

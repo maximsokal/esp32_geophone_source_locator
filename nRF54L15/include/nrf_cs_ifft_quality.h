@@ -13,7 +13,7 @@
  * The strongest bin may belong to a later path than the SDK-selected distance. A coherent reflected path can also have a high
  * ratio; this is spectral contrast, not evidence of a direct path or calibrated distance accuracy.
  *
- * The confidence policy currently uses this ratio. Earlier 44% availability/accuracy claims predate paired-product averaging:
+ * Global contrast is diagnostic only. Earlier 44% availability/accuracy claims predate paired-product averaging:
  * current Wieme replay accepts 21297/21370 finite distances, including 3029 errors >2 m without an offset correction.
  * See docs/testing/ble6-b5-confidence-diagnostics-2026-11-04.md. The threshold remains an unvalidated policy assumption.
  */
@@ -63,7 +63,7 @@ static inline float nrf_cs_ifft_peak_to_floor(float *mag, size_t n)
 /*
  * One IFFT bin is c / (2 * NFFT * 1 MHz) of distance (0.2928 m for NFFT 512; the tone spacing is 1 MHz and the path is there and back).
  * cs_de_ifft() normally interpolates the peak between bins. When it judges the peak abnormally wide it shifts the peak by its left null
- * and skips the interpolation, so an answer that sits exactly on the bin grid was not interpolated. The tolerance is in bins: it
+ * and skips the interpolation, but symmetric neighbours also give an exact bin. The tolerance is in bins: it
  * is larger than the 1 mm rounding of the logged distances (0.004 of a bin) and far below the spread of interpolated values.
  */
 #define NRF_CS_IFFT_SPEED_OF_LIGHT_MPS 299792458.0f
@@ -78,6 +78,29 @@ static inline bool nrf_cs_ifft_on_bin_grid(float ifft_m, uint16_t nfft)
     const float bins = ifft_m / bin_m;
     const float nearest = roundf(bins);
     return nearest >= 1.0f && fabsf(bins - nearest) < NRF_CS_IFFT_ON_GRID_TOLERANCE_BINS;
+}
+
+/* NCS 3.4 interpolates by at most half a bin. Recover the selected bin
+ * before median selection reorders the profile. Equal neighbours can give
+ * zero interpolation even for a clean peak. A non-maximum is the SDK's
+ * skip-interpolation case. This does not identify every multipath signal. */
+static inline float nrf_cs_ifft_selected_contrast(float *mag, uint16_t n, float metres, bool *skipped)
+{
+    *skipped = true;
+    if (!mag || n < 3U || !isfinite(metres) || metres < 0.0f) return NAN;
+    const float bins = metres * (2.0f * n * NRF_CS_IFFT_TONE_SPACING_HZ / NRF_CS_IFFT_SPEED_OF_LIGHT_MPS);
+    if (bins >= n - 0.5f) return NAN;
+    const unsigned k = (unsigned)(bins + 0.5f);
+    const float peak = mag[k];
+    const float left = mag[k ? k - 1U : n - 1U];
+    const float right = mag[k + 1U == n ? 0U : k + 1U];
+    for (unsigned i = 0; i < n; ++i)
+        if (!isfinite(mag[i]) || mag[i] < 0.0f) return NAN;
+    if (peak < left || peak < right || (peak == left && peak == right)) return NAN;
+    *skipped = false;
+    const float upper = nrf_cs_ifft_select_kth(mag, n, n / 2U);
+    const float median = n % 2U ? upper : 0.5f * upper + 0.5f * nrf_cs_ifft_select_kth(mag, n, n / 2U - 1U);
+    return median > 0.0f ? peak / median : NAN;
 }
 
 #endif

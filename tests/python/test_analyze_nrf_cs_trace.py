@@ -300,3 +300,11 @@ cs: t=115 a=7 ev=CONNECT_FAILED status=62 phase=CONNECTING +15ms
     assert attempts[7].connect_failures == [(0x3E, 'CONNECTING')]
     assert attempts[7].disconnects == []
     assert 'CONNECT_FAILED' not in tool.stage_times(attempts)
+
+
+def test_rejected_fill_is_separate_from_a_replaced_stock_ifft():
+    attempts, links = tool.parse(WHY_LOG.replace("stock_mm=1090", "filled_mm=1090"))
+    assert attempts[1].rejected_fill == 1090 and attempts[1].stock_ifft is None
+    report = "\n".join(tool.report("log", attempts, links))
+    assert "retained original IFFT in 1 attempts" in report
+    assert "gap fill changed" not in report

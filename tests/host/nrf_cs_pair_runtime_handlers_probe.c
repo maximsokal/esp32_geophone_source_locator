@@ -380,11 +380,12 @@ static unsigned s_trace_estimates_count;
 static float s_trace_est[4];
 static uint8_t s_trace_tones[3];
 static uint16_t s_trace_peak_floor_x10;
-static float s_trace_stock_ifft;
+static float s_trace_stock_ifft, s_rejected_fill;
+static uint8_t s_trace_method_flag;
 static const char *s_trace_why;
 static void nrf_cs_trace_zephyr_estimates(uint32_t id,float ifft,float phase,float rtt,float best,
-    uint8_t planned,uint8_t usable,uint8_t gap,uint8_t lead,uint8_t tail,uint16_t peak_floor_x10,float stock_ifft,const char *why)
-{ (void)id;(void)peak_floor_x10;s_trace_peak_floor_x10=peak_floor_x10;s_trace_stock_ifft=stock_ifft;s_trace_why=why;++s_trace_estimates_count;s_trace_est[0]=ifft;s_trace_est[1]=phase;s_trace_est[2]=rtt;s_trace_est[3]=best;
+    uint8_t planned,uint8_t usable,uint8_t gap,uint8_t lead,uint8_t tail,uint16_t peak_floor_x10,float stock_ifft,float rejected_fill,uint8_t method_flag,const char *why)
+{ (void)id;(void)peak_floor_x10;s_trace_peak_floor_x10=peak_floor_x10;s_trace_stock_ifft=stock_ifft;s_rejected_fill=rejected_fill;s_trace_method_flag=method_flag;s_trace_why=why;++s_trace_estimates_count;s_trace_est[0]=ifft;s_trace_est[1]=phase;s_trace_est[2]=rtt;s_trace_est[3]=best;
   s_trace_tones[0]=planned;s_trace_tones[1]=usable;s_trace_tones[2]=gap;(void)lead;(void)tail; }
 static void nrf_cs_trace_zephyr_rf(uint32_t id,uint32_t signal,uint32_t quality)
 { (void)id;++s_trace_rf_count;s_trace_rf_signal=signal;s_trace_rf_quality=quality; }
@@ -494,13 +495,18 @@ static cs_de_quality_t cs_de_calc(cs_de_report_t *report)
     if(s_de_scenario==5){report->distance_estimates[0].ifft=NAN;report->distance_estimates[0].best=3.5f;}
     if(s_de_scenario==6 || s_de_scenario==7){report->distance_estimates[0].ifft=NAN;report->distance_estimates[0].phase_slope=NAN;report->distance_estimates[0].best=NAN;}
     if(s_de_scenario==7)report->distance_estimates[0].rtt=NAN;
-    if(s_de_scenario==9)report->distance_estimates[0].rtt=NAN;
+    if(s_de_scenario==9 || s_de_scenario==16)report->distance_estimates[0].rtt=NAN;
     if(s_de_scenario==10)report->distance_estimates[0].rtt=0.0f;
     if(s_de_scenario==11){report->distance_estimates[0].ifft=NAN;report->distance_estimates[0].phase_slope=NAN;report->distance_estimates[0].best=NAN;report->distance_estimates[0].rtt=0.0f;}
     if(s_de_scenario==12){report->distance_estimates[0].ifft=NAN;report->distance_estimates[0].phase_slope=NAN;report->distance_estimates[0].best=0.0f;report->distance_estimates[0].rtt=0.0f;}
     /* Real bench numbers (2.0 m pair, 2026-11-05): phase-based answers 1.65 m too long. */
     if(s_de_scenario==13){report->distance_estimates[0].ifft=3.650f;report->distance_estimates[0].phase_slope=3.552f;report->distance_estimates[0].rtt=2.996f;report->distance_estimates[0].best=3.650f;}
     /* Phase slope only, raw 1.464 m: not longer than the offset, so not a measurement. */
+    if(s_de_scenario==17){
+        report->distance_estimates[0].ifft=report->distance_estimates[0].best=1.464f;
+        report->distance_estimates[0].phase_slope=3.189f;
+        report->distance_estimates[0].rtt=1.112f;
+    }
     if(s_de_scenario==15){
         report->distance_estimates[0].ifft=report->distance_estimates[0].best=1.799f;
         report->distance_estimates[0].phase_slope=2.190f;
@@ -511,14 +517,21 @@ static cs_de_quality_t cs_de_calc(cs_de_report_t *report)
 }
 static void cs_de_combined_iq_calculate(void *tones,float *iq)
 { (void)tones;for(unsigned i=0;i<75;i++){iq[2*i]=s_iq_counts[i]?1.0f:0.0f;iq[2*i+1]=0.0f;} }
+static float s_filled_m=3.3f;
 static float s_probe_profile_peak=3.0f;       /* not sharp unless a scenario says so */
 static float cs_de_ifft(float *iq)
 {
-    assert(iq[14]==1.0f && iq[15]==0.0f);
+    const bool original = s_de_scenario==8 && iq[14]==0.0f;
+    assert((original || iq[14]==1.0f) && iq[15]==0.0f);
     /* Like the library, leave the IFFT magnitude profile in the first NFFT floats of the buffer. */
     for(unsigned i=0;i<CONFIG_BT_CS_DE_NFFT_SIZE;i++)iq[i]=1.0f;
-    iq[100]=s_probe_profile_peak;
-    return 3.3f;    /* raw, like the estimates of cs_de_calc: 1.5 m after the 1.8 m offset */
+    if (original) {iq[10]=4.0f;return 2.8f;}
+    iq[s_de_scenario == 8 ? 11 : s_de_scenario == 13 ? 12 : s_de_scenario == 15 ? 6 : 10]=s_probe_profile_peak;
+    if (s_de_scenario==16) {
+        iq[10]=8.0f;
+        iq[100]=18.0f;
+    }
+    return s_de_scenario==8 ? s_filled_m : s_de_report.distance_estimates[0].ifft;
 }
 #include "../../nRF54L15/src/nrf_cs_ras_completion.inc"
 #define estimate_measurement parse_measurement
@@ -2156,6 +2169,20 @@ int main(void)
     /* Both IFFTs are in the log: the library's own (raw 2.8 m, what cs_de_calc returned) and the one with the gap filled (raw 3.3 m, used). */
     assert(s_trace_stock_ifft==2.8f && s_trace_est[0]==3.3f);
     assert(strcmp(s_trace_why,"ok")==0);
+    /* A finite gap fill may fail calibration or move away from phase slope. */
+    const float rejected_fills[] = {1.799f, 6.0f, NAN};
+    for (unsigned i=0; i<3; ++i) {
+        s_filled_m=rejected_fills[i];
+        start(0);advance_to_procedure();s_de_scenario=8;
+        s_now=100;s_local_steps.len=s_peer_owned.len=1;
+        deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
+        cleanup_work_handler(NULL);
+        assert(s_outcome==NRF_CS_OUTCOME_SUCCESS && s_trace_result_distance==1000);
+        assert(isnan(s_filled_m) ? isnan(s_rejected_fill) : s_rejected_fill==s_filled_m);
+        assert(s_trace_stock_ifft==2.8f && s_trace_est[0]==2.8f && s_trace_peak_floor_x10==40U);
+    }
+    s_filled_m=3.3f;
+
     /* Missing RTT must leave the raw PBR result visible but below the production 500 gate (the IFFT peak is not sharp). */
     start(0);advance_to_procedure();s_de_scenario=9;
     s_now=100;s_local_steps.len=s_peer_owned.len=1;
@@ -2176,6 +2203,13 @@ int main(void)
     assert(strcmp(s_trace_why,"sharp_peak")==0);
     assert((s_provider_flags & NRF_CS_PROVIDER_QUALITY_RTT_VALID)==0U);
     s_probe_profile_peak=3.0f;s_ras_full_coverage=false;
+    /* A weaker early peak must not inherit the later reflection's contrast. */
+    start(0);advance_to_procedure();s_de_scenario=16;s_ras_full_coverage=true;
+    s_now=100;s_local_steps.len=s_peer_owned.len=1;
+    deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
+    cleanup_work_handler(NULL);
+    assert(s_trace_peak_floor_x10==80U && s_confidence<500U);
+    s_ras_full_coverage=false;
     /* Nordic clamps nonpositive RTT timing to zero; it is not an independent range. */
     start(0);advance_to_procedure();s_de_scenario=10;
     s_now=100;s_local_steps.len=s_peer_owned.len=1;
@@ -2216,8 +2250,20 @@ int main(void)
     s_now=100;s_local_steps.len=s_peer_owned.len=1;
     deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
     cleanup_work_handler(NULL);
-    assert(s_outcome==NRF_CS_OUTCOME_OUTLIER && s_confidence==0U);
+    assert(s_outcome==NRF_CS_OUTCOME_SUCCESS && s_trace_result_distance==390 && s_confidence<500U);
+    assert((s_provider_flags & 0x70U)==NRF_CS_PROVIDER_METHOD_PHASE && s_trace_est[3]==2.190f);
+    assert(s_trace_method_flag==NRF_CS_PROVIDER_METHOD_PHASE);
     assert((s_provider_flags & 0x380U)==0x100U); /* Only phase survived calibration. */
+    /* G3 to MAIN, 2 m bench, 2026-11-05 23:33:52 attempt 2.
+     * Raw RTT agreement cannot qualify this newly recovered phase candidate. */
+    start(0);advance_to_procedure();s_de_scenario=17;s_ras_full_coverage=true;
+    s_now=100;s_local_steps.len=s_peer_owned.len=1;
+    deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
+    cleanup_work_handler(NULL);
+    assert(s_outcome==NRF_CS_OUTCOME_SUCCESS && s_trace_result_distance==1389);
+    assert(s_confidence<=400U && strcmp(s_trace_why,"phase_fallback")==0);
+    assert(s_trace_est[2]==1.112f && (s_provider_flags & NRF_CS_PROVIDER_QUALITY_RTT_VALID));
+    s_ras_full_coverage=false;
     start(0);advance_to_procedure();s_ras_bad_paths=true;
     s_now=100;s_local_steps.len=s_peer_owned.len=1;
     deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);

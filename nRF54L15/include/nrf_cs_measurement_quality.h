@@ -134,15 +134,11 @@ nrf_cs_confidence_reason_t nrf_cs_measurement_confidence_reason_with_coverage(
 );
 
 /*
- * The same, with two signs that the IFFT answer is not reliable (bench logs of 2026-11-05 and 2026-11-10, 48 measurements at known positions):
- * every IFFT distance that sat exactly on the IFFT bin grid (the library skipped its peak interpolation) belonged to a pair whose
- * readings jumped by 0.9-2.9 m between attempts, and unstable pairs had IFFT and phase-slope distances up to 3.7 m apart while stable
- * pairs agreed within 0.10-0.77 m. When `best_m` is the IFFT answer and either sign is present, the confidence is capped at
- * NRF_CS_UNCORROBORATED_PEAK_CONFIDENCE, below the 500 production gate; the sample is still logged. Both numbers come from these
- * 48 bench measurements, not from a calibrated study. `ifft_on_bin_grid` is computed by the caller (nrf_cs_ifft_on_bin_grid()), so
- * this module does not need the NFFT size; a NAN `phase_slope_m` is "unknown" and never counts as disagreement.
- * The reason is PEAK_COMPENSATED (on grid, wins when both signs are present) or METHODS_DISAGREE exactly when the cap lowered the
- * confidence; in every other case it is the reason of the function with coverage.
+ * Cap an IFFT result when its selected bin is not a local maximum or
+ * phase slope disagrees by more than the existing method threshold.
+ * Symmetric neighbours can produce a valid exact-bin estimate. The caller
+ * checks the spectrum before median selection. Missing phase is unknown.
+ * PEAK_COMPENSATED takes precedence when both reasons apply.
  */
 #define NRF_CS_METHOD_AGREEMENT_M 1.0f
 #define NRF_CS_UNCORROBORATED_PEAK_CONFIDENCE 400U
@@ -158,7 +154,7 @@ uint16_t nrf_cs_measurement_confidence_with_methods(
     uint8_t longest_gap,
     float ifft_m,
     float phase_slope_m,
-    bool ifft_on_bin_grid
+    bool interpolation_skipped
 );
 
 nrf_cs_confidence_reason_t nrf_cs_measurement_confidence_reason_with_methods(
@@ -172,7 +168,7 @@ nrf_cs_confidence_reason_t nrf_cs_measurement_confidence_reason_with_methods(
     uint8_t longest_gap,
     float ifft_m,
     float phase_slope_m,
-    bool ifft_on_bin_grid
+    bool interpolation_skipped
 );
 
 #ifdef __cplusplus
