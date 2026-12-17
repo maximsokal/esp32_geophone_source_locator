@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include "nrf_cs_pair_runtime_zephyr_bridge.h"
 #include "nrf_log_events.h"
 
@@ -87,8 +88,56 @@ static nrf_cs_step_t start(struct bt_conn *conn)
     return step;
 }
 
+/* Model check of the reflector side: random controller events on three links, radio toggles and the worker draining
+ * the disconnect mailbox. Ownership must always match the controller: our reference is held exactly for the owned
+ * live link, a mailbox entry never coexists with an owned link, and every owned link that goes down leaves its reason. */
+static void test_incoming_ownership_model(void)
+{
+    struct bt_conn links[3];
+    bool up[3];
+    uint32_t seed = 12345U;
+    unsigned steps = 0U, violations = 0U;
+    for (unsigned run = 0U; run < 500U; ++run) {
+        for (unsigned i = 0U; i < 3U; ++i) { links[i].refs = 0U; up[i] = false; }
+        s_incoming_conn = NULL; s_outgoing_conn = NULL; s_incoming_disconnect_pending = 0; s_radio_enabled = 1;
+        s_incoming_activity_seen = 0;
+        (void)nrf_cs_pair_adapter_init(&s_adapter, &(nrf_cs_pair_adapter_ops_t){0});
+        for (unsigned op = 0U; op < 60U; ++op) {
+            seed = seed * 1103515245U + 12345U;
+            const unsigned r = (seed >> 8U) % 100U, k = (seed >> 20U) % 3U;
+            const struct bt_conn *owned_before = s_incoming_conn;
+            if (r < 35U && !up[k]) {                          /* the controller accepted a connection */
+                links[k].refs = 1U; up[k] = true; connected_cb(&links[k], 0U);
+            } else if (r < 70U && up[k]) {                    /* the link went down */
+                const bool owned = s_incoming_conn == &links[k];
+                disconnected_cb(&links[k], (uint8_t)(r & 1U ? 0x15U : 0x13U));
+                up[k] = false; assert(links[k].refs >= 1U); --links[k].refs;   /* Zephyr drops its own reference */
+                if (owned && s_incoming_disconnect_pending == 0) ++violations;
+            } else if (r < 85U) {                             /* worker drains the mailbox */
+                if (s_incoming_disconnect_pending != 0 && s_incoming_conn == NULL) s_incoming_disconnect_pending = 0;
+            } else {
+                s_radio_enabled = !s_radio_enabled;
+            }
+            (void)owned_before;
+            for (unsigned i = 0U; i < 3U; ++i) {
+                const unsigned expected = (up[i] ? 1U : 0U) + (s_incoming_conn == &links[i] ? 1U : 0U);
+                if (links[i].refs != expected) ++violations;
+                if (s_incoming_conn == &links[i] && !up[i]) ++violations;
+            }
+            if (s_incoming_conn != NULL && s_incoming_disconnect_pending != 0) ++violations;
+            ++steps;
+        }
+    }
+    printf("incoming ownership model: steps=%u violations=%u\n", steps, violations);
+    fflush(stdout);
+    assert(violations == 0U);
+    s_incoming_conn = NULL; s_outgoing_conn = NULL; s_incoming_disconnect_pending = 0; s_radio_enabled = 1;
+    s_incoming_activity_seen = 0; s_incoming_activity_ms = 0; s_disconnects = 0; s_advertising = false;
+}
+
 int main(void)
 {
+    test_incoming_ownership_model();
     struct bt_conn conn;
     s_radio_enabled=0;conn.refs=1;
     assert(atomic_get(&s_radio_enabled)==0);
