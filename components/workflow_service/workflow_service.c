@@ -66,6 +66,10 @@ _Static_assert(
  * it gets nothing. MAIN's last good status is reused for this long rather than wiping every node's history.
  */
 #define WORKFLOW_PLACEMENT_MAIN_HOLD_MS 1000U
+/* Barometer drift a node may show with nobody touching it (field log 2026-12-17: up to about 1.3 mm/s), and the
+ * longest stretch it is allowed for, so a node moved during a long gap is still noticed. */
+#define WORKFLOW_PLACEMENT_DRIFT_MM_PER_S 2
+#define WORKFLOW_PLACEMENT_DRIFT_WINDOW_S 300U
 #define WORKFLOW_SERVICE_POLL_STACK_BYTES 8192U
 #define WORKFLOW_CALC_SETTINGS_MAX_JSON_DEPTH 8U
 #define WORKFLOW_SERVICE_STATUS_REFRESH_MS 2000U
@@ -188,6 +192,7 @@ typedef struct {
     uint8_t draft_disturbed_mask;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
+    uint64_t layout_heights_ms; /* when layout_heights were last taken from the settled window */
     int32_t layout_height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT]; /* indexed by node ID minus one */
     seismic_recorder_tag_layout_t tags;
     device_status_snapshot_t device;
@@ -1779,11 +1784,19 @@ static void workflow_service_placement_poll(bool collect_samples)
              * (field log 2026-12-17: 1-2 mm/s during Channel Sounding). A move shows as the first settled height of
              * this step (moved while unwatched) or as a height reached through a break in the window; a slow drift
              * after that keeps the measured geometry. */
-            if (watch && node->stable && node->height_rel_main_mm_valid &&
-                (first_settle || (s_poll_scratch.draft_disturbed_mask & channel_bit)) &&
-                s_poll_scratch.layout_heights.node_valid[channel] &&
-                llabs((int64_t)node->height_rel_main_mm -
-                      s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
+            /* The first settle of a step can follow minutes in which nobody watched the window (ranging, scan):
+             * the drift of that time is allowed on top of the shift limit (field log 2026-12-17: about 1 mm/s
+             * during Channel Sounding, 190-300 mm over one ranging run). */
+            const int64_t height_shift_mm = watch && node->stable && node->height_rel_main_mm_valid &&
+                s_poll_scratch.layout_heights.node_valid[channel]
+                ? llabs((int64_t)node->height_rel_main_mm - s_poll_scratch.layout_heights.height_rel_main_mm[channel])
+                : 0;
+            const uint64_t drift_s = now_ms > s_poll_scratch.layout_heights_ms
+                ? (now_ms - s_poll_scratch.layout_heights_ms) / 1000U : 0U;
+            const int64_t drift_allowance_mm = (int64_t)(drift_s > WORKFLOW_PLACEMENT_DRIFT_WINDOW_S
+                ? WORKFLOW_PLACEMENT_DRIFT_WINDOW_S : drift_s) * WORKFLOW_PLACEMENT_DRIFT_MM_PER_S;
+            if ((first_settle && height_shift_mm > WORKFLOW_PLACEMENT_MAX_SHIFT_MM + drift_allowance_mm) ||
+                ((s_poll_scratch.draft_disturbed_mask & channel_bit) && height_shift_mm > WORKFLOW_PLACEMENT_MAX_SHIFT_MM))
                 s_poll_scratch.draft_changed = true;
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
             if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
@@ -1820,6 +1833,7 @@ static void workflow_service_placement_poll(bool collect_samples)
             topology_valid && placed.all_stable) {
             s_poll_scratch.layout_members = *topology;
             s_poll_scratch.layout_heights = placed;
+            s_poll_scratch.layout_heights_ms = now_ms;
             memcpy(s_poll_scratch.layout_height_bound_mm, height_bound_mm, sizeof(height_bound_mm));
             /* A moved sensor returns here without another PLACEMENT_CONFIRMED command. */
             if (s_core.step == WORKFLOW_STEP_LAYOUT_READY || s_core.step == WORKFLOW_STEP_SCAN_REVIEW)

@@ -3328,6 +3328,107 @@ static void test_slow_barometer_drift_keeps_the_ranging_result(void)
     workflow_service_shutdown();
 }
 
+/* Field log 2026-12-17 (firmware b681b54): the node barometers drift 190-260 mm while Channel Sounding runs for
+ * a few minutes (G4 -626 -> -432 mm, G3 -507 -> -255 mm, no node touched). Ranging does not watch the placement,
+ * so the whole drift shows at once when the result arrives and the web page fell back to "waiting for stable
+ * placement" with "device state changed". */
+static workflow_snapshot_t ranging_with_drift_then_jump(int32_t jump_mm, unsigned *invalidations)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    refresh_placement_gate();
+    assert(try_snapshot().layout.available);
+    assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_RANGING);
+    const unsigned before = s_invalidate_ranging_calls;
+    /* Three minutes of ranging, 3 mm per 2 s refresh: 270 mm in all. */
+    feed_ranging_result_drift(3U, -3, NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED, 90U);
+    s_cache[2].sensor.relative_z_mm += jump_mm;
+    s_ranging_progress.complete = true;
+    s_ranging_progress.active = false;
+    s_ranging_progress.success = true;
+    s_ranging_progress.partial = true;
+    s_ranging_progress.updated_at_ms = s_now_ms;
+    s_ranging_progress.pair_count = 1U;
+    s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0U, .node_b=1U,
+        .state=NRF_CS_PAIR_VALID, .distance_mm=2300, .automatic_distance_mm=2300};
+    feed_ranging_result_drift(3U, -3, NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED, 30U);
+    *invalidations = s_invalidate_ranging_calls - before;
+    return try_snapshot();
+}
+
+static void test_barometer_drift_during_ranging_keeps_the_ranging_result(void)
+{
+    unsigned invalidations = 0U;
+    const workflow_snapshot_t after = ranging_with_drift_then_jump(0, &invalidations);
+    printf("drift during ranging: step=%u invalidations=%u layout=%d\n", (unsigned)after.step, invalidations,
+        after.layout.available);
+    fflush(stdout);
+    assert(after.step == WORKFLOW_STEP_RANGING_RESULT);
+    assert(invalidations == 0U);
+    workflow_service_shutdown();
+
+    /* Control: a node set down 900 mm lower during the ranging is more than drift explains and is still a move. */
+    const workflow_snapshot_t moved = ranging_with_drift_then_jump(-900, &invalidations);
+    printf("move during ranging: step=%u invalidations=%u\n", (unsigned)moved.step, invalidations);
+    fflush(stdout);
+    assert(invalidations > 0U);
+    assert(moved.step == WORKFLOW_STEP_LAYOUT_READY);
+    workflow_service_shutdown();
+}
+
+/* The 3D scan is the other long step nobody watches the window in: the drift of the scan must not throw the
+ * reviewed layout away when the scan comes back. */
+static void test_barometer_drift_during_scan_keeps_the_review_layout(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    workflow_test_clear_proposal();
+    enter_scan_choice();
+    workflow_test_staged_scan_present = true;
+    assert(command(WORKFLOW_COMMAND_SCAN_START, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    /* Three minutes of scanning: 3 mm per 2 s on G4 (270 mm), 1 mm per 2 s on the others. */
+    for (unsigned i = 0U; i < 90U; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) {
+            s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+            s_cache[ch].sensor.relative_z_mm -= (ch == 3U) ? 3 : 1;
+        }
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    workflow_test_tags = (seismic_recorder_tag_layout_t){
+        .available = true, .node_count = 5, .weakest_main_triangle_height_mm = 500,
+        .scan_frame_id = "scan-crc32:12345678",
+    };
+    for (uint8_t i = 0; i < 5; ++i) {
+        workflow_test_tags.nodes[i] = (seismic_recorder_tag_node_t){
+            .valid = true, .node_id = i, .tag_id = i, .confirmed = true, .observations = 5, .views = 3,
+            .x_mm = i ? ((i & 1) ? -1000 : 1000) : 0,
+            .y_mm = i ? (i > 2 ? -1500 : 1500) : 0,
+            .z_mm = i ? 100 * i - 58 + 20 : 0, .uncertainty_mm = i ? 20 : 0};
+    }
+    assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    const workflow_snapshot_t review = try_snapshot();
+    assert(review.step == WORKFLOW_STEP_SCAN_REVIEW && review.layout.available);
+    const unsigned invalidations = s_invalidate_ranging_calls;
+    for (unsigned i = 0U; i < 30U; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    const workflow_snapshot_t after = try_snapshot();
+    printf("drift during scan: step=%u invalidations=%u layout=%d\n", (unsigned)after.step,
+        s_invalidate_ranging_calls - invalidations, after.layout.available);
+    fflush(stdout);
+    assert(after.step == WORKFLOW_STEP_SCAN_REVIEW);
+    assert(after.layout.available);
+    assert(s_invalidate_ranging_calls == invalidations);
+    workflow_service_shutdown();
+    memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+}
+
 static void test_manual_distance_async_persists_validated_partial_result(void)
 {
     prepare_partial_ranging_outcome(false);
@@ -4185,6 +4286,8 @@ int main(void)
     test_partial_ranging_uses_geometry_success_and_preserves_evidence();
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();
     test_slow_barometer_drift_keeps_the_ranging_result();
+    test_barometer_drift_during_scan_keeps_the_review_layout();
+    test_barometer_drift_during_ranging_keeps_the_ranging_result();
     test_main_pressure_instability_blocks_placement();
     test_manual_distance_async_persists_validated_partial_result();
     test_one_and_two_connected_remotes_complete_initialization();
