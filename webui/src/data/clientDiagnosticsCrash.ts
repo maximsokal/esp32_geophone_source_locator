@@ -87,11 +87,15 @@ export function reportPreviousCrumbs(
   const previous = all.filter((entry) => entry.p !== pageInstanceId);
   if (previous.length === 0) return;
   try { localStorage.setItem('geolocator.breadcrumbs', JSON.stringify(all.filter((entry) => entry.p === pageInstanceId))); } catch { /* ignore */ }
+  const reported = previous.slice(-40);
   enqueue('WARN', 'PREVIOUS_PAGE_BREADCRUMBS', {
     previousPageInstanceId: previous[previous.length - 1].p, count: previous.length,
-    last: previous[previous.length - 1].n,
-    crumbs: previous.slice(-40).map((entry) => `${entry.w}|${entry.t}|${entry.n}${entry.d === undefined ? '' : `|${entry.d.slice(0, 160)}`}`),
+    last: previous[previous.length - 1].n, reported: reported.length,
   });
+  /* one record per crumb: a single record of 40 crumbs is longer than a record may be, and its cut tail held the newest crumbs */
+  for (const entry of reported) {
+    enqueue('WARN', 'PREVIOUS_PAGE_CRUMB', `${entry.w}|${entry.t}|${entry.n}${entry.d === undefined ? '' : `|${entry.d.slice(0, 160)}`}`);
+  }
 }
 
 /** Lazy: boot-time cache/service-worker cleanup, kept out of the initial static JS budget. */

@@ -42,6 +42,27 @@ describe('breadcrumbs survive a vanished page', () => {
     expect(JSON.parse(store.get('geolocator.breadcrumbs') ?? '[]')).toEqual([]);   // reported once
   });
 
+  /* Field log 2026-12-17: 80 crumbs of the scan page that vanished arrived as one record cut to 8 parts, so only its OLDEST crumbs came through
+   * (the handoff at 203553 ms) and every crumb after them, the ones that name the last steps, was cut. */
+  it('delivers the newest crumbs of a long previous page, not only its oldest', async () => {
+    const store = new Map<string, string>();
+    const crumbs = Array.from({ length: 80 }, (_, index) => ({
+      p: 'vanished-page', t: 200000 + index, w: 1797543193527 + index, n: index === 79 ? 'SCAN_VIEWPORT_UNMOUNTED' : `STEP_${index}`,
+      d: JSON.stringify({ index, pad: 'x'.repeat(300) }),
+    }));
+    store.set('geolocator.breadcrumbs', JSON.stringify(crumbs));
+    const sent: string[] = [];
+    const mod = await boot(store, sent);
+    mod.installClientDiagnostics();
+    await vi.waitFor(() => expect(store.get('geolocator.breadcrumbs') ?? '[]').toBe('[]'));
+    for (let round = 0; round < 10; round += 1) await mod.clientDiagnostics.flush();
+    const body = sent.join('\n') + (await Promise.all(beacons.splice(0).map((blob) => blob.text()))).join('\n');
+    expect(body).toContain('"last":"SCAN_VIEWPORT_UNMOUNTED"');
+    expect(body).toContain('|200079|SCAN_VIEWPORT_UNMOUNTED');
+    expect(body).toContain('|200050|STEP_50');
+    expect(body).not.toContain('[cut ');
+  });
+
   it('pushes the queue with a beacon immediately', async () => {
     const sent: string[] = [];
     const mod = await boot(new Map(), sent);
