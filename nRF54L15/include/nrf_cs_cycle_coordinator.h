@@ -79,6 +79,8 @@ typedef struct {
     /* Window is a planned execution index, not a completed measurement. */
     void (*waiting)(void *context, uint8_t node, uint8_t window, uint8_t initiator,
                     uint8_t reflector, uint32_t elapsed_ms, const char *reason);
+    /* Opt in to monitored relay and caller-managed recovery. */
+    void (*directions)(void *context, uint32_t accepted, uint32_t measuring);
 } nrf_cs_cycle_coordinator_ops_t;
 
 typedef struct {

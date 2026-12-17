@@ -174,6 +174,12 @@ typedef struct {
     bool success; /* All participating positions passed geometry acceptance. */
     bool partial; /* Retained measurements with incomplete coverage or geometry; may accompany success. */
     bool waiting;
+    uint8_t direction_count;
+    uint16_t direction_ids[NRF_CS_MAX_EXECUTIONS]; /* initiator in high byte */
+    uint32_t direction_done;
+    uint32_t direction_live;
+    uint32_t direction_lost;
+    uint32_t direction_attempted;
     uint8_t waiting_node;
     uint8_t waiting_window;
     uint8_t waiting_initiator;

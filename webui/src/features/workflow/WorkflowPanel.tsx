@@ -153,14 +153,27 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const pairs = progress?.pairs ?? lastResult?.pairs ?? [];
   const summary = rangingPairsSummary(pairs);
   const coverage = summary.total > 0 && (progress?.complete || (!progress && lastResult));
-  const done = coverage ? summary.valid : progress?.pairs_done;
-  const total = coverage ? summary.total : progress?.pairs_total;
+  const directions = progress?.active ? progress.direction_ids : undefined;
+  const measured = progress?.direction_done ?? 0;
+  const live = progress?.direction_live ?? 0;
+  const lost = progress?.direction_lost ?? 0;
+  const attempted = progress?.direction_attempted ?? 0;
+  const count = (mask: number) => directions?.filter((_, i) => mask & (1 << i)).length ?? 0;
+  const nodeName = (id: number) => id === 0 ? 'MAIN' : 'G' + id;
+  const groups = [
+    [t('workflow.ranging.live'), live],
+    [t('workflow.ranging.queued'), ~(measured | live | attempted)],
+    [t('workflow.ranging.unresolved'), attempted & ~measured],
+    [t('workflow.ranging.directions'), measured],
+  ] as const;
+  const done = directions ? count(measured) : coverage ? summary.valid : progress?.pairs_done;
+  const total = directions?.length ?? (coverage ? summary.total : progress?.pairs_total);
   const progressLabel = coverage
     ? t('workflow.ranging.pairs_valid', {valid: workflowNumberText(done, locale), total: workflowNumberText(total, locale)})
-    : t('workflow.ranging.pairs');
+    : t(directions ? 'workflow.ranging.directions' : 'workflow.ranging.pairs');
   // The radio reports all windows done before the results have been collected.
   const percent = typeof done === 'number' && typeof total === 'number' && total > 0 &&
-    (coverage || (!progress?.complete && done < total))
+    (directions || coverage || (!progress?.complete && done < total))
     ? Math.max(0, Math.min(100, (done / total) * 100))
     : null;
   const geometry = progress?.geometry ?? lastResult?.geometry;
@@ -185,6 +198,20 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
       <p>{progressLabel}{!coverage && percent !== null && <>: {workflowNumberText(done, locale)} / {workflowNumberText(total, locale)}</>}
         {percent !== null && ` (${formatPercent(locale, percent / 100)})`}</p>
       <progress max={100} value={percent ?? undefined} aria-label={progressLabel} />
+      {directions && <>
+        {lost !== 0 && <p role="status">{t('workflow.ranging.recover', {
+          lost: String(count(lost)), saved: String(count(lost & measured)),
+        })}</p>}
+        <dl className="workflow-direction-list">
+          {groups.map(([label, mask]) => {
+            const items = directions.filter((_, i) => mask & (1 << i));
+            return items.length ? <div key={label}>
+              <dt>{label} ({items.length})</dt>
+              <dd>{items.map(id => nodeName(id >>> 8) + ' → ' + nodeName(id & 255)).join(', ')}</dd>
+            </div> : null;
+          })}
+        </dl>
+      </>}
       {(residual ?? Infinity) < 2147483647 && <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>}
       {coverage && summary.failed.length > 0 && (
           <p role="status" className="workflow-ranging-summary" data-valid-pairs={summary.valid} data-total-pairs={summary.total}>

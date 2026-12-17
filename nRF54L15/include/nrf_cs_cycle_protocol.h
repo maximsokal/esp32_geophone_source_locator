@@ -104,6 +104,12 @@ typedef struct {
     uint8_t pairs_done;
     uint8_t pairs_total;
     uint32_t elapsed_ms;
+    /* Formerly zero bytes 22..25. Only the initiator reports its own steps. */
+    uint32_t accepted_mask;
+    uint8_t records;
+    bool tracking;
+    bool measuring;
+    bool finished_step;
 } nrf_cs_cycle_status_t;
 
 typedef struct {

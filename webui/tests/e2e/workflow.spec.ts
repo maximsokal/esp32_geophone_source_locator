@@ -876,3 +876,23 @@ for (const locale of ['en', 'uk'] as const) {
     });
   });
 }
+
+test('recovered directions advance the live progress without counting the schedule cursor', async ({ page, api }) => {
+  await prepareVisualState(page, api, { id: 'relay-recovery', locale: 'en', tier: 'critical',
+    section: 'workflow', width: 393, height: 852, step: 'RANGING' });
+  const ids = Array.from({ length: 5 }, (_, a) =>
+    Array.from({ length: 5 }, (_, b) => b).filter(b => b !== a).map(b => a * 256 + b)).flat();
+  const progress = api.status.ranging!.progress!;
+  Object.assign(progress, { active: true, complete: false, pairs_done: 17, pairs_total: 20,
+    direction_ids: ids, direction_done: 3, direction_live: 4, direction_lost: 0xffffc, direction_attempted: 0 });
+  await page.reload();
+  const panel = page.locator('.workflow-ranging');
+  await expect(panel).toContainText('Lost 18 directions');
+  await expect(panel.locator('progress')).toHaveAttribute('value', '10');
+  await expect(panel.locator('dt').filter({ hasText: 'Measuring' }).locator('..')).toContainText('MAIN → G3');
+  Object.assign(progress, { direction_done: 7, direction_live: 8, direction_attempted: 4 });
+  await expect(panel).toContainText('Recovered 1');
+  await expect(panel.locator('progress')).toHaveAttribute('value', '15');
+  await expect(panel.locator('dt').filter({ hasText: 'Measuring' }).locator('..')).toContainText('MAIN → G4');
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});

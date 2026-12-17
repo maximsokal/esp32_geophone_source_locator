@@ -199,6 +199,15 @@ static void test_status(void)
     assert(memcmp(&out, &status, sizeof(out)) == 0);
     assert_every_byte_is_protected(frame, sizeof(frame), decode_status_w, &out);
 
+    status.tracking = true;
+    status.measuring = true;
+    status.accepted_mask = 0x80001U;
+    status.records = 193U;
+    assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
+    assert(frame[22] == 1U && frame[23] == 0U && frame[24] == 0x18U && frame[25] == 0x9cU);
+    assert(nrf_cs_cycle_decode_status(frame, sizeof(frame), &out) == 0);
+    assert(out.tracking && out.measuring && !out.finished_step && out.records == 193U && out.accepted_mask == 0x80001U);
+    assert_every_byte_is_protected(frame, sizeof(frame), decode_status_w, &out);
     status.state = NRF_CS_CYCLE_STATE_COMPLETE; status.pairs_done = 20U;
     assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
     status.state = NRF_CS_CYCLE_STATE_FAILED; status.failure = NRF_CS_CYCLE_FAILURE_TIMEOUT;

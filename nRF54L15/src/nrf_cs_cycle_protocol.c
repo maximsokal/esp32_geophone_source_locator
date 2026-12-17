@@ -241,6 +241,11 @@ int nrf_cs_cycle_encode_status(const nrf_cs_cycle_status_t *status, uint8_t fram
     frame[16] = status->pairs_done;
     frame[17] = status->pairs_total;
     write_le32(&frame[18], status->elapsed_ms);
+    if (status->tracking) {
+        write_le32(&frame[22], UINT32_C(0x80000000) | (status->accepted_mask & 0xfffffU) |
+            ((uint32_t)status->records << 20U) | (status->measuring ? 1U << 28U : 0U) |
+            (status->finished_step ? 1U << 29U : 0U));
+    }
     finish_frame(frame, NRF_CS_CYCLE_STATUS_LENGTH);
     return 0;
 }
@@ -259,6 +264,14 @@ int nrf_cs_cycle_decode_status(const uint8_t *frame, size_t length, nrf_cs_cycle
     status->pairs_done = frame[16];
     status->pairs_total = frame[17];
     status->elapsed_ms = read_le32(&frame[18]);
+    const uint32_t detail = read_le32(&frame[22]);
+    status->tracking = (detail >> 31U) != 0U;
+    if (status->tracking) {
+        status->accepted_mask = detail & 0xfffffU;
+        status->records = (uint8_t)(detail >> 20U);
+        status->measuring = (detail & (1U << 28U)) != 0U;
+        status->finished_step = (detail & (1U << 29U)) != 0U;
+    }
     return status_valid(status);
 }
 

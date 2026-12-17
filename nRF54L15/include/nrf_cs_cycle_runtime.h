@@ -123,6 +123,7 @@ typedef struct {
     uint8_t reflector_floor;    /* duties before a proven outgoing exchange cannot still own the radio */
     uint32_t released_mask;     /* bit e: as reflector of e this node saw the initiator let go */
     uint64_t release_floor_ms;  /* GO, or the last release: link activity up to here belongs to a closed duty */
+    uint32_t accepted_mask;
     uint32_t closed_mask;       /* bit e: this node's own execution e is over */
     uint64_t window_deadline_ms;
 

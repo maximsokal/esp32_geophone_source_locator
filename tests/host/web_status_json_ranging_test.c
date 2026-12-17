@@ -59,6 +59,14 @@ static void test_progress_and_frozen_result_json(void)
     memset(&s_progress, 0, sizeof(s_progress));
     s_progress.active = true;
     s_progress.waiting = true;
+    s_progress.direction_count = 3U;
+    s_progress.direction_ids[0] = 1U;
+    s_progress.direction_ids[1] = 256U;
+    s_progress.direction_ids[2] = 0x0403U;
+    s_progress.direction_done = 3U;
+    s_progress.direction_live = 4U;
+    s_progress.direction_lost = 6U;
+    s_progress.direction_attempted = 2U;
     s_progress.waiting_node = 4;
     s_progress.waiting_window = 17;
     s_progress.waiting_ms = 41100;
@@ -105,6 +113,10 @@ static void test_progress_and_frozen_result_json(void)
     assert(cJSON_IsTrue(item(ranging, "available")));
     const cJSON *progress = item(ranging, "progress");
     assert(cJSON_IsTrue(item(progress, "active")));
+    const cJSON *ids = item(progress, "direction_ids");
+    assert(cJSON_GetArraySize(ids) == 3 && cJSON_GetArrayItem(ids, 2)->valuedouble == 1027);
+    assert(number(progress, "direction_done") == 3 && number(progress, "direction_live") == 4);
+    assert(number(progress, "direction_lost") == 6 && number(progress, "direction_attempted") == 2);
     assert(number(progress, "waiting_node") == 4);
     assert(number(progress, "waiting_window") == 17);
     assert(number(progress, "waiting_ms") == 41100);

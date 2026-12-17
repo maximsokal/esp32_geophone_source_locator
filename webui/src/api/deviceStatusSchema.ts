@@ -721,6 +721,17 @@ function checkRangingGeometry(value: unknown, path: string): void {
 }
 
 function checkRangingProgress(progress: StatusObject): void {
+  if (progress.direction_ids !== undefined) {
+    const ids = requiredArray(progress, 'direction_ids', 'ranging.progress');
+    if (!ids.length || ids.length > 20 || new Set(ids).size !== ids.length ||
+        ids.some(id => typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 65535 ||
+          (id >>> 8) === (id & 255))) fail('ranging.progress.direction_ids', 'invalid directions');
+    for (const key of ['direction_done', 'direction_live', 'direction_lost', 'direction_attempted']) {
+      requiredNumber(progress, key, 'ranging.progress');
+      const mask = progress[key] as number;
+      if (!Number.isInteger(mask) || mask < 0 || mask >= 2 ** ids.length) fail('ranging.progress.' + key, 'invalid direction mask');
+    }
+  }
   for (const key of ['retry_available','waiting']) optionalBoolean(progress,key,'ranging.progress');
   if (progress.waiting) {
     for (const key of ['waiting_node','waiting_window','waiting_initiator','waiting_reflector','waiting_ms'])

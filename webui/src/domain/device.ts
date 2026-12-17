@@ -279,6 +279,11 @@ export interface RangingGeometryStatus {
 }
 
 export interface RangingProgressStatus {
+  direction_ids?: number[];
+  direction_done?: number;
+  direction_live?: number;
+  direction_lost?: number;
+  direction_attempted?: number;
   retry_available?: boolean;
   waiting?: boolean;
   waiting_node?: number;

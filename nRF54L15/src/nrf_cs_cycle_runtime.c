@@ -136,6 +136,7 @@ static void finish_attempt(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_
     ++rt->attempts;
     if (accepted) ++rt->successes;
     add_record(rt, rt->attempts, measurement);
+    if (rt->successes >= rt->samples_per_pair) rt->accepted_mask |= bit_of(rt->window);
     rt->attempt_active = false;
     rt->attempt_ready_ms = now_ms(rt) + NRF_CS_CYCLE_ATTEMPT_GAP_MS;
     if (rt->successes >= rt->samples_per_pair ||
@@ -416,6 +417,11 @@ void nrf_cs_cycle_runtime_status(const nrf_cs_cycle_runtime_t *rt, uint32_t requ
     status->state = (uint8_t)rt->state;
     status->failure = rt->failure;
     status->pairs_total = rt->step_count;
+    status->tracking = true;
+    status->records = (uint8_t)rt->record_count;
+    status->accepted_mask = rt->accepted_mask;
+    status->measuring = rt->attempt_active;
+    status->finished_step = rt->execution_done;
     if (rt->state == NRF_CS_CYCLE_STATE_RUNNING) {
         const uint64_t now = now_ms(rt);
         const uint64_t elapsed = now >= rt->t0_ms ? now - rt->t0_ms : 0U;

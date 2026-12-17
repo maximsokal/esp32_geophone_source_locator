@@ -279,6 +279,7 @@ static EXT_RAM_BSS_ATTR nrf_cs_cycle_collected_t s_cycle_collected;
  * wire plan, but replay still uses the original full scheduler and its quality gates. */
 static EXT_RAM_BSS_ATTR struct {
     nrf_cs_scheduler_t plan;
+    nrf_cs_scheduler_t repair;
     nrf_cs_cycle_record_t records[NRF_CS_MAX_EXECUTIONS][NRF_CS_CYCLE_MAX_ATTEMPTS];
     nrf_cs_cycle_node_records_t slots[NRF_CS_MAX_EXECUTIONS];
     uint8_t original[NRF_CS_MAX_EXECUTIONS];
@@ -3804,6 +3805,8 @@ static void service_ranging_fail_start(nrf_topology_worker_state_t *worker)
  */
 typedef struct {
     nrf_topology_worker_state_t *worker;
+    uint32_t retry_bit;
+    uint64_t deadline;
 } cs_coordinator_context_t;
 
 static uint64_t cs_coordinator_now_ms(void *context)
@@ -3857,8 +3860,9 @@ static int cs_coordinator_read(void *context, nrf_cs_node_id_t node, uint8_t *fr
 
 static bool cs_coordinator_should_abort(void *context)
 {
-    (void)context;
-    return service_stop_requested() || service_ranging_cancel_requested();
+    cs_coordinator_context_t *ctx = context;
+    return service_stop_requested() || service_ranging_cancel_requested() ||
+        (ctx->retry_bit && cs_coordinator_now_ms(ctx) >= ctx->deadline);
 }
 
 static void cs_coordinator_progress(void *context, uint8_t done, uint8_t total)
@@ -3922,7 +3926,95 @@ static bool service_ranging_prepare_plan(nrf_topology_worker_state_t *worker)
     return plan->execution_count > 0U;
 }
 
-static bool service_ranging_replay(nrf_cs_scheduler_t *full)
+static void cs_directions(void *context, uint32_t accepted, uint32_t measuring)
+{
+    cs_coordinator_context_t *ctx = context;
+    nrf_topology_ranging_progress_t *p = &ctx->worker->ranging_progress;
+    if (ctx->retry_bit) {
+        /* Credit a retry only after the records have reached ESP32. */
+        p->direction_live = ctx->retry_bit;
+    } else {
+        p->direction_done = accepted;
+        p->direction_live = measuring & ~accepted;
+    }
+    p->pairs_done = 0U;
+    for (uint32_t bits = p->direction_done; bits; bits &= bits - 1U) ++p->pairs_done;
+    p->pairs_total = p->direction_count;
+    service_ranging_publish_progress(ctx->worker);
+}
+
+static unsigned accepted_samples(const nrf_cs_cycle_node_records_t *slot, const nrf_cs_policy_t *policy)
+{
+    unsigned accepted = 0;
+    for (size_t j = 0; j < slot->count; ++j) {
+        const nrf_cs_cycle_record_t *r = &slot->records[j];
+        if (r->attempt != j + 1U) break;
+        if (r->outcome == NRF_CS_OUTCOME_SUCCESS && r->confidence >= policy->min_confidence) ++accepted;
+    }
+    return accepted;
+}
+
+/* One bounded pass of independent two-node plans. No BLE handoff
+ * between retries. Keep the better whole sample set for each direction. */
+static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle_coordinator_ops_t *ops)
+{
+    const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
+    nrf_cs_scheduler_t *one = &s_ranging_capture.repair;
+    nrf_topology_ranging_progress_t *p = &ctx->worker->ranging_progress;
+    const unsigned target = plan->policy.samples_per_pair ? plan->policy.samples_per_pair : 1U;
+    uint32_t saved = 0U;
+    for (size_t i = 0; i < plan->execution_count; ++i)
+        if (accepted_samples(&s_ranging_capture.slots[s_ranging_capture.original[i]], &plan->policy) >= target)
+            saved |= 1U << i;
+    p->direction_lost = ((1U << plan->execution_count) - 1U) & ~saved;
+    cs_directions(ctx, saved, 0U);
+    if (!p->direction_lost) return true;
+    *one = *plan;
+    one->node_count = 2U;
+    one->execution_count = 1U;
+    one->cycle_id = esp_random();
+    for (size_t i = 0; i < plan->execution_count; ++i) {
+        const uint32_t bit = 1U << i;
+        if (!(p->direction_lost & bit)) continue;
+        if (cs_coordinator_should_abort(ctx)) return false;
+        if (cs_coordinator_now_ms(ctx) >= ctx->deadline) break;
+        const uint8_t original = s_ranging_capture.original[i];
+        nrf_cs_cycle_node_records_t *slot = &s_ranging_capture.slots[original];
+        one->executions[0] = plan->executions[i];
+        one->nodes[0] = one->executions[0].initiator;
+        one->nodes[1] = one->executions[0].reflector;
+        do { ++one->cycle_id; } while (!one->cycle_id || one->cycle_id == plan->cycle_id);
+        ctx->retry_bit = bit;
+        cs_directions(ctx, saved, bit);
+        nrf_cs_cycle_report_t report;
+        const int rc = nrf_cs_cycle_coordinate(ops, one, one->nodes[0], esp_random(), &s_cycle_collected, &report);
+        if (rc == NRF_CS_COORD_ERR_ABORTED) {
+            ctx->retry_bit = 0U;
+            if (cs_coordinator_should_abort(ctx)) return false;
+            cs_directions(ctx, saved, 0U);
+            break;
+        }
+        const nrf_cs_cycle_node_records_t *fresh = &s_cycle_collected.nodes[0];
+        if (rc >= 0 && fresh->count && fresh->count <= NRF_CS_CYCLE_MAX_ATTEMPTS &&
+            (!slot->count || accepted_samples(fresh, &plan->policy) > accepted_samples(slot, &plan->policy))) {
+            for (size_t j = 0; j < fresh->count; ++j) {
+                s_ranging_capture.records[original][j] = fresh->records[j];
+                s_ranging_capture.records[original][j].execution = original;
+            }
+            slot->count = fresh->count;
+        }
+        if (accepted_samples(slot, &plan->policy) >= target) saved |= bit;
+        p->direction_attempted |= bit;
+        ESP_LOGI(TAG, "RANGING_RETRY from=%u to=%u rc=%d saved=0x%05x",
+            (unsigned)one->nodes[0], (unsigned)one->nodes[1], rc, (unsigned)saved);
+        ctx->retry_bit = 0U;
+        cs_directions(ctx, saved, 0U);
+    }
+    return !cs_coordinator_should_abort(ctx);
+}
+
+static bool service_ranging_replay(nrf_cs_scheduler_t *full, cs_coordinator_context_t *ctx,
+                                   const nrf_cs_cycle_coordinator_ops_t *ops)
 {
     const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
     for (size_t i = 0; i < plan->execution_count; ++i) {
@@ -3943,6 +4035,7 @@ static bool service_ranging_replay(nrf_cs_scheduler_t *full)
             }
         }
     }
+    if (plan->policy.relay_order && !recover_directions(ctx, ops)) return false;
     if (nrf_cs_cycle_replay(full, s_ranging_capture.slots, full->execution_count) < 0) return false;
     if (s_ranging_capture.retry) {
         for (size_t i = 0; i < full->pair_count; ++i) {
@@ -3964,7 +4057,8 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         .write_node = cs_coordinator_write,
         .read_node = cs_coordinator_read,
         .should_abort = cs_coordinator_should_abort,
-        .progress = cs_coordinator_progress,
+        .progress = authority->scheduler.policy.relay_order ? NULL : cs_coordinator_progress,
+        .directions = cs_directions,
         .waiting = cs_coordinator_waiting,
     };
     nrf_cs_cycle_report_t report;
@@ -3973,6 +4067,13 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         return;
     }
     const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
+    if (plan->policy.relay_order) {
+        nrf_topology_ranging_progress_t *p = &worker->ranging_progress;
+        p->direction_count = (uint8_t)plan->execution_count;
+        for (size_t i = 0; i < plan->execution_count; ++i)
+            p->direction_ids[i] = (uint16_t)((plan->executions[i].initiator << 8U) | plan->executions[i].reflector);
+        cs_directions(&context, 0U, 0U);
+    }
     const uint32_t budget_ms = nrf_cs_cycle_coordinator_budget_ms(
         &plan->policy, plan->execution_count, plan->node_count);
     nrf_cs_node_id_t status_node = 0U;
@@ -3989,9 +4090,10 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         service_ranging_abort_autonomous(worker, "bus_unavailable");
         return;
     }
+    context.deadline = cs_coordinator_now_ms(&context) + budget_ms;
+    if (worker->ranging_deadline_ms < context.deadline) context.deadline = worker->ranging_deadline_ms;
     result = nrf_cs_cycle_coordinate(
         &ops, plan, status_node, esp_random(), &s_cycle_collected, &report);
-    sensor_bus_quiet_end();
     ESP_LOGI(
         TAG,
         "RANGING_AUTONOMOUS status_node=%u result=%d plan=0x%02x go=0x%02x collected=0x%02x released=0x%02x pre_sent=0x%02x pre_ok=0x%02x abort_sent=0x%02x abort_ok=0x%02x polls=%u waited_ms=%u main_state=%u relay_early=%u started=0x%02x",
@@ -4028,13 +4130,21 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         }
     }
 
-    if (result == NRF_CS_COORD_ERR_PLAN) {
+    /* A failed GO was stopped by the coordinator. Retry independently
+     * so one offline participant cannot suppress every healthy edge. */
+    if (plan->policy.relay_order && result == NRF_CS_COORD_ERR_GO)
+        result = NRF_CS_COORD_PARTIAL;
+    const bool replayed = result >= 0 && service_ranging_replay(&authority->scheduler, &context, &ops);
+    sensor_bus_quiet_end();
+    if (service_ranging_cancel_requested()) {
+        service_ranging_abort_autonomous(worker, "cancelled");
+    } else if (result == NRF_CS_COORD_ERR_PLAN) {
         service_ranging_abort_autonomous(worker, "plan_failed");
     } else if (result == NRF_CS_COORD_ERR_GO) {
         service_ranging_abort_autonomous(worker, "start_failed");
     } else if (result < 0) {
         service_ranging_abort_autonomous(worker, service_ranging_cancel_requested() ? "cancelled" : "aborted");
-    } else if (!service_ranging_replay(&authority->scheduler) ||
+    } else if (!replayed ||
                nrf_cs_authority_finish_external(authority) != NRF_CS_AUTHORITY_COMPLETE) {
         service_ranging_abort_autonomous(worker, "replay_failed");
     } else {

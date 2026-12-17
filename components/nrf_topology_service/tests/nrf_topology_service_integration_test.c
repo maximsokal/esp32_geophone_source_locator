@@ -795,7 +795,9 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
         ++node->cycle_plan_writes;
         if (s_cycle_drop_plan_channel == (int)node->channel) { *result = ESP_ERR_INVALID_STATE; break; }
         assert(nrf_cs_cycle_decode_plan(data, length, &plan) == 0);
-        s_cycle_node_count = plan.node_count;
+        /* Pair fixture indices refer to the full array, including during
+         * a two-node repair of an existing multi-node campaign. */
+        if (plan.node_count > s_cycle_node_count) s_cycle_node_count = plan.node_count;
         assert(nrf_cs_cycle_runtime_accept_plan(&node->cycle, plan.self_node, &plan) == 0);
         break;
     }
@@ -2607,6 +2609,74 @@ static unsigned total_cycle_ble_attempts(void)
     unsigned total = 0U;
     for (int i = 0; i < MAX_NODES; ++i) total += s_nodes[i].cycle_ble_attempts;
     return total;
+}
+
+static void request_lost_turn(void)
+{
+    nrf_cs_policy_t p = k_autonomous_policy;
+    p.relay_order = true;
+    p.pair_timeout_ms = 2400U;
+    p.samples_per_pair = 9U;
+    p.max_attempts = 2U;
+    assert(nrf_topology_service_ranging_start_autonomous(&p) == ESP_OK);
+    s_vtask_delay_hook = sim_cycle_tick_nodes;
+}
+
+static void test_autonomous_lost_turn(void)
+{
+    reset_world();
+    s_tca_present = true;
+    prepare_ranging_nodes(3U);
+    s_cs_use_pair_distances = true;
+    const int32_t square[6] = {1000, 1000, 1414, 1414, 1000, 1000};
+    memcpy(s_cs_pair_distances, square, sizeof(square));
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, request_lost_turn);
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, clear_cycle_hook);
+    script(EV_ACTION, 0U, assert_autonomous_success);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+    /* Simulator never forwards BLE releases. Preserve the first nine
+     * samples and start exactly the eleven other directions once. */
+    assert(total_cycle_ble_attempts() == 12U * 9U);
+    assert(s_nodes[0].cycle_plan_writes > 1U);
+}
+
+static void test_requeue_five_nodes(bool go_loss)
+{
+    reset_world();
+    s_tca_present = true;
+    prepare_ranging_nodes(4U);
+    s_cs_use_pair_distances = true;
+    const int32_t distances[] = {5000, 6313, 3912, 3000, 4105, 6580, 3162, 5104, 3324, 3421};
+    memcpy(s_cs_pair_distances, distances, sizeof(distances));
+    if (go_loss) s_cycle_drop_go_channel = 1;
+    else {
+        s_cs_fail_pair_index = 9;
+        s_cs_fail_reverse_only = true;
+    }
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, request_lost_turn);
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, clear_cycle_hook);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+    nrf_topology_ranging_progress_t p;
+    assert(nrf_topology_service_ranging_get_progress(&p) == ESP_OK);
+    assert(p.complete && p.direction_count == 20U && p.direction_attempted == p.direction_lost);
+    assert(p.updated_at_ms - p.started_at_ms < 120000U);
+    if (go_loss) {
+        assert(p.direction_lost == 0xfffffU);
+        assert(p.direction_done != 0U && p.direction_done != 0xfffffU);
+    } else {
+        assert(p.direction_lost == 0xffffeU);
+        assert(total_cycle_ble_attempts() == 19U * 9U + 2U);
+        for (unsigned i = 0; i < 20; ++i) {
+            const bool failed = p.direction_ids[i] == 0x0403U;
+            assert(((p.direction_done >> i) & 1U) == (failed ? 0U : 1U));
+        }
+    }
 }
 
 static void test_autonomous_ranging_full_rotation(void)
@@ -6345,6 +6415,9 @@ static void test_legacy_profile(void)
     test_frozen_rejects_mode_change();
     test_frozen_rejects_stale_generation();
     test_legacy_frozen_roundtrip();
+    test_autonomous_lost_turn();
+    test_requeue_five_nodes(false);
+    test_requeue_five_nodes(true);
     test_autonomous_ranging_full_rotation();
     test_autonomous_ranging_failures();
     test_ranging_cancel();

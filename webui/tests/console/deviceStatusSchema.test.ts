@@ -425,6 +425,18 @@ describe('normalizeDeviceStatus', () => {
     expectInvalid(incompleteProgress, 'ranging.progress.failure_reason');
   });
 
+  it('validates the recovery queue and its masks before rendering', () => {
+    const raw = freshRaw();
+    setAt(raw, 'ranging.progress.direction_ids', [1, 256]);
+    for (const key of ['done', 'live', 'lost', 'attempted'])
+      setAt(raw, 'ranging.progress.direction_' + key, 0);
+    expect(normalizeDeviceStatus(raw)).toBe(raw);
+    setAt(raw, 'ranging.progress.direction_live', 4);
+    expectInvalid(raw, 'ranging.progress.direction_live');
+    setAt(raw, 'ranging.progress.direction_ids', [1, 1]);
+    expectInvalid(raw, 'ranging.progress.direction_ids');
+  });
+
   it('accepts the Wi-Fi radio state around the distance measurement and rejects an unknown one', () => {
     for (const radio of ['idle', 'pending', 'off', 'resuming']) {
       const raw = freshRaw();

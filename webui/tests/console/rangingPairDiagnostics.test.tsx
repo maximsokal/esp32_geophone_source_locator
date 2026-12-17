@@ -9,6 +9,23 @@ import { loadUkrainianCatalog, LocaleProvider, translate } from '../../src/i18n'
 
 beforeAll(loadUkrainianCatalog);
 
+it('shows measured directions independently of the schedule cursor during recovery', () => {
+  const status = statusFor('RANGING');
+  status.ranging = { available: true, progress: {
+    active: true, complete: false, success: false, pairs_done: 4, pairs_total: 5,
+    direction_ids: [1, 256, 258, 513, 512], direction_done: 3, direction_live: 4,
+    direction_lost: 30, direction_attempted: 18,
+  } } as DeviceStatus['ranging'];
+  const html = panelHtml(status);
+  expect(html).toContain('Lost 4 directions');
+  expect(html).toContain('Recovered 1');
+  expect(html).toContain('value="40"');
+  expect(html).toContain('MAIN → G1, G1 → MAIN');
+  expect(html).toContain('G1 → G2');
+  expect(html).toContain('G2 → G1');
+  expect(html).toContain('G2 → MAIN');
+});
+
 function statusFor(step: string): DeviceStatus {
   const workflow = {
     step, generation: 7, allowed_actions: [], sensor_sufficiency: 'CAPABLE_3D', assigned_remotes: 4, reason: null, progress: null,

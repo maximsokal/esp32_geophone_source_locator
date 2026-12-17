@@ -121,6 +121,21 @@ static bool add_geometry(
 static bool add_progress(cJSON *root, const nrf_topology_ranging_progress_t *progress)
 {
     cJSON *object = cJSON_AddObjectToObject(root, "progress");
+    if (object && progress->direction_count && progress->active) {
+        cJSON *ids = cJSON_AddArrayToObject(object, "direction_ids");
+        if (!ids || progress->direction_count > NRF_CS_MAX_EXECUTIONS ||
+            !cJSON_AddNumberToObject(object, "direction_done", progress->direction_done) ||
+            !cJSON_AddNumberToObject(object, "direction_live", progress->direction_live) ||
+            !cJSON_AddNumberToObject(object, "direction_lost", progress->direction_lost) ||
+            !cJSON_AddNumberToObject(object, "direction_attempted", progress->direction_attempted)) return false;
+        for (size_t i = 0; i < progress->direction_count; ++i) {
+            cJSON *id = cJSON_CreateNumber(progress->direction_ids[i]);
+            if (!id || !cJSON_AddItemToArray(ids, id)) {
+                cJSON_Delete(id);
+                return false;
+            }
+        }
+    }
     if (object == NULL ||
         cJSON_AddBoolToObject(object, "active", progress->active) == NULL ||
         cJSON_AddBoolToObject(object, "complete", progress->complete) == NULL ||
