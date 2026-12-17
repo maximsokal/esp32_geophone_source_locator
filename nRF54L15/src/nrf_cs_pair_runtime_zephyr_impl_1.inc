@@ -246,12 +246,13 @@ static void runtime_post_event(
             overflow_total,
             NRF_CS_EVENT_QUEUE_DEPTH);
         LOG_ERR("Channel Sounding event queue overflow");
-        if (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal) {
-            (void)submit_cs_work(&s_event_work);
-        }
-        return;
+        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal)) return;
     }
-    (void)submit_cs_work(&s_event_work);
+    /* The incoming reason lives outside the FIFO. If the wakeup fails,
+     * no further connection can arrive to wake us while it owns the role. */
+    if (submit_cs_work(&s_event_work) < 0 && type == RUNTIME_EVENT_INCOMING_DISCONNECTED) {
+        (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+    }
 }
 
 static bool runtime_take_overflow_error(runtime_event_t *event)
@@ -330,6 +331,7 @@ static int runtime_start_advertising(void)
 
     if (atomic_get(&s_radio_enabled) == 0 || !s_started || s_node_id == 0xFFU || s_advertising ||
         s_scanning || s_outgoing_conn != NULL || s_incoming_conn != NULL ||
+        atomic_get(&s_incoming_disconnect_pending) != 0 ||
         nrf_cs_pair_adapter_is_active(&s_adapter)) {
         return 0;
     }
@@ -355,6 +357,13 @@ static int runtime_start_advertising(void)
 static void adv_retry_handler(struct k_work *work)
 {
     ARG_UNUSED(work);
+    /* Do not accept a new reflector link until the old turn is consumed.
+     * event_work_handler restarts advertising after clearing the mailbox. */
+    if (atomic_get(&s_incoming_disconnect_pending) != 0) {
+        if (submit_cs_work(&s_event_work) < 0)
+            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        return;
+    }
     if (atomic_cas(&s_adv_retry_pending, 1, 0)) {
         (void)runtime_start_advertising();
     }

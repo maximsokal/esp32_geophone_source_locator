@@ -129,6 +129,12 @@ typedef struct {
 static sim_node_t s_nodes[MAX_NODES];
 static bool s_tca_present;
 static uint8_t s_tca_control;
+static unsigned s_route_fault;
+static bool s_defer_close;
+static bool s_check_next_select;
+static unsigned s_remote_page_requests;
+static unsigned s_fault_hits;
+static unsigned s_remote_result_reads;
 static unsigned s_tca_writes;
 static bool s_allow_address_collisions;
 static sim_device_t s_devices[64];
@@ -610,6 +616,11 @@ esp_err_t i2c_bus_read_byte(i2c_bus_device_handle_t device, uint8_t mem_address,
     assert(mem_address == NULL_I2C_MEM_ADDR);
     if (d->address == TCA_ADDRESS && s_tca_present) {
         *data = s_tca_control;
+        if (s_check_next_select && s_tca_control) {
+            s_check_next_select = false;
+            *data = (uint8_t)(s_tca_control ^ 0x03U);
+            ++s_fault_hits;
+        }
         return ESP_OK;
     }
     if (d->address >= 0x70U && d->address <= 0x77U) {
@@ -632,6 +643,12 @@ esp_err_t i2c_bus_write_byte(i2c_bus_device_handle_t device, uint8_t mem_address
     log_test_mux_write();
 #endif
     wire_log(TCA_ADDRESS, true, 0U, data); /* the mux control byte: which channel a quiet-run poll opened */
+    if (data == 0U && s_defer_close) {
+        assert(s_tca_control != 0U);
+        s_defer_close = false;
+        ++s_fault_hits;
+        return SENSOR_BUS_ERR_MUTEX_BUSY;
+    }
     s_tca_control = data;
 #if SENSOR_BUS_HAS_TCA_RESET
     if (s_downstream_scl_held && !s_hold_after_select_verify && data == 0x04U) s_scl_stuck = true;
@@ -793,6 +810,7 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
     case NRF_CS_CYCLE_MESSAGE_PLAN: {
         nrf_cs_cycle_plan_t plan;
         ++node->cycle_plan_writes;
+        if (s_route_fault == 1U && s_tca_control && !s_fault_hits) s_defer_close = true;
         if (s_cycle_drop_plan_channel == (int)node->channel) { *result = ESP_ERR_INVALID_STATE; break; }
         assert(nrf_cs_cycle_decode_plan(data, length, &plan) == 0);
         /* Pair fixture indices refer to the full array, including during
@@ -826,6 +844,10 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
             }
         } else if (nrf_cs_cycle_runtime_result_page(&node->cycle, request.request_id, request.page, &page) == 0) {
             assert(nrf_cs_cycle_encode_result(&page, node->cycle_reply) == 0);
+            if (s_route_fault && s_tca_control) {
+                ++s_remote_page_requests;
+                if (s_route_fault == 4U && !s_fault_hits) s_check_next_select = true;
+            }
             node->cycle_reply_selected = true;
         }
         break;
@@ -870,6 +892,10 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
             assert(data_len <= window_length); /* the master never reads past what it selected */
             memcpy(data, window_data, data_len);
             ++s_window_reads;
+            if (s_route_fault == 5U && s_remote_result_reads && s_tca_control && !s_fault_hits) {
+                ++s_fault_hits;
+                return ESP_ERR_INVALID_STATE; /* NACK after the first fragment */
+            }
             return ESP_OK;
         }
     }
@@ -878,6 +904,14 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
         nrf_read_window_target_record(&node->window, node->cycle_reply, sizeof(node->cycle_reply));
         memcpy(data, node->cycle_reply, data_len);
         node->cycle_reply_selected = false;
+        if (s_route_fault && s_tca_control) {
+            ++s_remote_result_reads;
+            if (!s_fault_hits && s_route_fault == 2U) s_defer_close = true;
+            if (!s_fault_hits && s_route_fault == 3U) {
+                ++s_fault_hits;
+                return ESP_ERR_TIMEOUT;
+            }
+        }
         return ESP_OK;
     }
     if (nrf_cs_cycle_runtime_reply_active(&node->cycle) && data_len == NRF_UPSTREAM_PROTOCOL_STATUS_LENGTH) {
@@ -2676,6 +2710,36 @@ static void test_requeue_five_nodes(bool go_loss)
             const bool failed = p.direction_ids[i] == 0x0403U;
             assert(((p.direction_done >> i) & 1U) == (failed ? 0U : 1U));
         }
+    }
+}
+
+static void test_cycle_route_faults(void)
+{
+    for (unsigned fault = 1; fault <= 5; ++fault) {
+        reset_world();
+        s_tca_present = true;
+        prepare_ranging_nodes(3U);
+        s_cs_use_pair_distances = true;
+        const int32_t square[] = {1000, 1000, 1414, 1414, 1000, 1000};
+        memcpy(s_cs_pair_distances, square, sizeof(square));
+        s_route_fault = fault;
+        s_fault_hits = s_remote_result_reads = s_remote_page_requests = 0;
+        script(EV_WAIT_MS, 10U, NULL);
+        script(EV_ACTION, 0U, request_autonomous_ranging_for_test);
+        script(EV_WAIT_MS, 10U, NULL);
+        script(EV_ACTION, 0U, clear_cycle_hook);
+        script(EV_ACTION, 0U, assert_autonomous_success);
+        script(EV_STOP, 0U, NULL);
+        run_service();
+        assert(s_fault_hits == 1 && s_tca_control == 0U);
+        unsigned plans = 0;
+        for (unsigned i = 0; i < 4; ++i) plans += s_nodes[i].cycle_plan_writes;
+        printf("route fault=%u plans=%u reads=%u hits=%u\n", fault, plans, s_remote_result_reads, s_fault_hits);
+        assert(plans == (fault == 1U ? 5U : 4U));
+        assert(s_remote_page_requests == (fault == 1U ? 3U : 4U));
+        assert(s_remote_result_reads == (fault == 1U || fault == 4U ? 3U : 4U));
+        assert(total_cycle_ble_attempts() == 12U);
+        s_route_fault = 0;
     }
 }
 
@@ -6415,6 +6479,7 @@ static void test_legacy_profile(void)
     test_frozen_rejects_mode_change();
     test_frozen_rejects_stale_generation();
     test_legacy_frozen_roundtrip();
+    test_cycle_route_faults();
     test_autonomous_lost_turn();
     test_requeue_five_nodes(false);
     test_requeue_five_nodes(true);

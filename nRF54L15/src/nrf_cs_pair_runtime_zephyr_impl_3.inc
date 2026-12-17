@@ -195,7 +195,8 @@ static void event_work_handler(struct k_work *work)
     if (incoming_disconnect != 0 && s_incoming_conn == NULL) {
         nrf_cs_trace_zephyr_event("INCOMING_DISCONNECTED", 0U, (int)incoming_disconnect - 1,
             (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter));
-        if (incoming_disconnect - 1 == NRF_CS_CYCLE_RELEASE_REASON && s_relay_released_cb != NULL) {
+        if (incoming_disconnect - 1 == NRF_CS_CYCLE_RELEASE_REASON &&
+            atomic_get(&s_incoming_activity_seen) != 0 && s_relay_released_cb != NULL) {
             /* Consume this link before reopening the mailbox. Otherwise the
              * idle and cycle clock reads can straddle a tick and re-credit
              * this disconnect to the next reflector duty. A new accepted
@@ -563,6 +564,10 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     if (enabled) {
         return runtime_start_advertising();
     }
+    /* A queued disconnect (or the disconnect of a still-owned link)
+     * belongs to this radio session. Only a fresh connection can arm the
+     * next handoff, explicit or inferred from silence. */
+    atomic_set(&s_incoming_activity_seen, 0);
     atomic_set(&s_adv_retry_pending, 0);
     /* Outgoing attempts retain their timeout; close an owned reflector on the CS queue. */
     runtime_stop_advertising();

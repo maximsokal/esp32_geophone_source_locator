@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "missing-turn-wakeup", "early-reflector-advertising", "stale-turn-on-restart", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -192,6 +192,18 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             guard = "err = runtime_stop_advertising();\n    if (err != 0)"
             assert guard in body
             body = body.replace(guard, "err = runtime_stop_advertising();\n    if (err == 1)")
+        if mutation == "missing-turn-wakeup" and name == "runtime_post_event":
+            call = "(void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));"
+            assert call in body
+            body = body.replace(call, "(void)s_adv_retry_work;")
+        if mutation == "early-reflector-advertising" and name == "runtime_start_advertising":
+            guard = "atomic_get(&s_incoming_disconnect_pending) != 0 ||"
+            assert guard in body
+            body = body.replace(guard, "")
+        if mutation == "stale-turn-on-restart" and name == "nrf_cs_pair_runtime_zephyr_set_radio_enabled":
+            reset = "atomic_set(&s_incoming_activity_seen, 0);"
+            assert reset in body
+            body = body.replace(reset, "")
         if mutation == "lost-incoming-no-mailbox" and name == "disconnected_cb":
             assignment = "atomic_set(&s_incoming_disconnect_pending, (atomic_val_t)reason + 1);"
             assert assignment in body
@@ -388,6 +400,9 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "normal-disconnect-releases": "s_release_notifications==",
                     "lost-disconnect-no-deadline": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
                     "lost-disconnect-no-worker": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
+                    "missing-turn-wakeup": "Assertion failed: adv_queued",
+                    "early-reflector-advertising": "runtime_start_advertising() == 0 && !s_controller_advertising",
+                    "stale-turn-on-restart": "!s_release_notifications && old.refs == 1",
                     "lost-incoming-no-mailbox": "Assertion failed: nrf_cs_pair_runtime_zephyr_is_progress_required()",
                     "lost-incoming-no-release": "s_release_notifications==(i%3U==0U?1U:0U)",
                     "lost-incoming-not-cleared": "Assertion failed: !nrf_cs_pair_runtime_zephyr_is_progress_required()",

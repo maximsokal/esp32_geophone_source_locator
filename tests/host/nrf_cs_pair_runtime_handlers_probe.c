@@ -1365,7 +1365,7 @@ static void test_release_reason_reaches_reflector_only_for_final_execution(void)
         assert(last->phase==NRF_CS_PAIR_PHASE_CLEANUP && last->attempt==s_timeout_step.attempt_id);
         assert(s_error_events==errors_before && !s_outgoing_connected);
         assert(s_callbacks==1 && s_connection.refs==0);
-        struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_reflector_procedure_active=1;
+        struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_incoming_activity_seen=1;s_reflector_procedure_active=1;
         s_relay_released_cb=released_hint;s_release_notifications=0;
         s_release_cycle=(nrf_cs_cycle_runtime_t){.state=NRF_CS_CYCLE_STATE_RUNNING,.relay=true,
             .local_node=1U,.step_count=2U,.window=0U};
@@ -1489,13 +1489,83 @@ static void test_advertising_recovers_after_pool_recycle(void)
     s_radio_enabled = 1;
 }
 
+static void test_old_reflector_cannot_release_after_radio_restart(void)
+{
+    for (unsigned late = 0; late < 2; ++late) {
+        start(0);
+        deliver(RUNTIME_EVENT_TRANSPORT_ERROR, &s_timeout_step);
+        cleanup_work_handler(NULL);
+        s_outgoing_conn = NULL;
+        s_incoming_conn = NULL;
+        s_radio_enabled = 1;
+        s_count = s_taken = 0;
+        s_capture_posts = true;
+        s_relay_released_cb = released_hint;
+        s_release_notifications = 0;
+        struct bt_conn old = {.refs = 1}, fresh = {.refs = 1};
+        connected_cb(&old, 0);
+        assert(s_incoming_conn == &old);
+        if (!late) disconnected_cb(&old, NRF_CS_CYCLE_RELEASE_REASON);
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(false) == 0);
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(true) == 0);
+        if (late) disconnected_cb(&old, NRF_CS_CYCLE_RELEASE_REASON);
+        event_work_handler(NULL);
+        uint32_t idle;
+        assert(!s_release_notifications && old.refs == 1);
+        assert(!nrf_cs_pair_runtime_zephyr_incoming_idle_ms(&idle));
+        s_count = s_taken = 0;
+        connected_cb(&fresh, 0);
+        disconnected_cb(&fresh, NRF_CS_CYCLE_RELEASE_REASON);
+        event_work_handler(NULL);
+        assert(s_release_notifications == 1 && fresh.refs == 1);
+        s_capture_posts = false;
+        s_relay_released_cb = NULL;
+    }
+}
+
+static void test_disconnect_submit_retry_owns_the_turn(void)
+{
+    start(0);
+    deliver(RUNTIME_EVENT_TRANSPORT_ERROR, &s_timeout_step);
+    cleanup_work_handler(NULL);
+    s_outgoing_conn = NULL;
+    s_count = s_taken = 0;
+    s_capture_posts = true;
+    struct bt_conn peer = {.refs = 1};
+    s_incoming_conn = &peer;
+    s_incoming_activity_seen = 1;
+    s_relay_released_cb = released_hint;
+    s_release_notifications = 0;
+    s_advertising = s_controller_advertising = adv_queued = false;
+    s_failed_submit = &s_event_work;
+    disconnected_cb(&peer, NRF_CS_CYCLE_RELEASE_REASON);
+    assert(peer.refs == 0 && s_release_notifications == 0);
+    /* A pool recycle may already have queued an advertising retry. */
+    assert(runtime_start_advertising() == 0 && !s_controller_advertising);
+    assert(adv_queued && adv_delay > 0);
+    adv_queued = false;
+    adv_retry_handler(NULL);
+    assert(adv_queued && !s_controller_advertising);
+    s_failed_submit = NULL;
+    adv_queued = false;
+    const unsigned submits = s_event_submits;
+    adv_retry_handler(NULL);
+    assert(s_event_submits == submits + 1 && !s_controller_advertising);
+    event_work_handler(NULL);
+    assert(s_release_notifications == 1 && s_controller_advertising);
+    adv_retry_handler(NULL);
+    assert(!adv_queued && s_release_notifications == 1);
+    s_capture_posts = false;
+    s_relay_released_cb = NULL;
+}
+
 static void test_full_queue_does_not_lose_incoming_release(void)
 {
     const uint8_t reasons[]={NRF_CS_CYCLE_RELEASE_REASON,BT_HCI_ERR_REMOTE_USER_TERM_CONN,0x09U};
     for(unsigned i=0;i<6;++i){
         start(0);deliver(RUNTIME_EVENT_TRANSPORT_ERROR,&s_timeout_step);cleanup_work_handler(NULL);
         s_outgoing_conn=NULL;s_count=s_taken=0;s_capture_posts=true;
-        struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_reflector_procedure_active=1;
+        struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_incoming_activity_seen=1;s_reflector_procedure_active=1;
         s_advertising=false;
         s_relay_released_cb=released_hint;s_release_notifications=0;
         const unsigned starts=s_advertising_starts;
@@ -1514,7 +1584,15 @@ static void test_full_queue_does_not_lose_incoming_release(void)
         struct bt_conn premature={.refs=1};const unsigned disconnects=s_disconnect_calls;
         connected_cb(&premature,0);
         assert(s_incoming_conn==NULL && premature.refs==1 && s_disconnect_calls==disconnects+1);
-        s_failed_submit=NULL;s_capture_posts=false;event_work_handler(NULL);
+        s_failed_submit=NULL;
+        if (i >= 3U) {
+            assert(adv_queued);
+            adv_queued = false;
+            const unsigned submits = s_event_submits;
+            adv_retry_handler(NULL);
+            assert(s_event_submits == submits + 1);
+        }
+        s_capture_posts=false;event_work_handler(NULL);
         printf("incoming lost reason=%u releases=%u advertising=%u\n",reasons[i%3U],s_release_notifications,s_advertising_starts-starts);fflush(stdout);
         assert(s_release_notifications==(i%3U==0U?1U:0U) && s_advertising_starts==starts+1);
         assert(s_release_cycle.released_mask==(i%3U==0U?1U:0U));
@@ -1529,7 +1607,7 @@ static void test_worker_cannot_deliver_before_incoming_ownership_is_released(voi
 {
     start(0);deliver(RUNTIME_EVENT_TRANSPORT_ERROR,&s_timeout_step);cleanup_work_handler(NULL);
     s_outgoing_conn=NULL;s_count=s_taken=0;s_capture_posts=true;
-    struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_reflector_procedure_active=1;
+    struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_incoming_activity_seen=1;s_reflector_procedure_active=1;
     s_relay_released_cb=released_hint;s_release_notifications=0;
     s_worker_during_incoming_unref=true;
     disconnected_cb(&peer,NRF_CS_CYCLE_RELEASE_REASON);
@@ -1555,6 +1633,7 @@ static void test_disconnect_after_queue_drain_releases_once(void)
     s_capture_posts = true;
     struct bt_conn peer = {.refs = 1};
     s_incoming_conn = &peer;
+    s_incoming_activity_seen = 1;
     s_relay_released_cb = released_hint;
     s_release_notifications = 0U;
     const unsigned starts = s_advertising_starts;
@@ -2016,12 +2095,14 @@ int main(void)
     test_full_queue_does_not_lose_incoming_release();
     test_worker_cannot_deliver_before_incoming_ownership_is_released();
     test_disconnect_after_queue_drain_releases_once();
+    test_disconnect_submit_retry_owns_the_turn();
     test_disconnect_already_pending_waits_for_real_callback();
     test_disconnect_failure_keeps_live_connection_owned();
     test_rejected_execute_retries_a_refused_disconnect_once();
     test_permanent_disconnect_failure_costs_one_try_per_rejected_execute();
     test_accepted_disconnect_is_not_retried_by_a_rejected_execute();
     test_incoming_link_silence_counts_from_the_last_accepted_link();
+    test_old_reflector_cannot_release_after_radio_restart();
     test_final_disconnect_cannot_release_another_peer(2, 2, 8);
     test_final_disconnect_cannot_release_another_peer(4, 6, 12);
     test_creation_failure_has_own_reason_and_phase();
