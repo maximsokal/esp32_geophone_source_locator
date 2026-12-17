@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "i2c_line_recovery.h"
@@ -201,6 +202,73 @@ static void test_names(void)
     assert(strcmp(i2c_line_result_name(I2C_LINES_SCL_STUCK), "scl_stuck") == 0);
 }
 
+/*
+ * A real target interrupted while it TRANSMITS (the controller reset in the middle of a read) does not release SDA
+ * for good after some clocks: it shifts one bit per SCL falling edge, MSB first. After the 8th bit it releases SDA for
+ * the acknowledge clock; a released (high) SDA there is a NACK and the target goes idle, a low one makes it start the
+ * next byte. A STOP (SDA rising while SCL is high) also makes it idle. Here the next byte is 0x00.
+ */
+typedef struct {
+    bool ctrl_sda, ctrl_scl;      /* released by the controller */
+    bool active;                  /* target still in its read transfer */
+    uint8_t byte;
+    int bit;                      /* 0..7: bit being driven, 8: acknowledge slot (released) */
+    bool last_scl, last_sda;
+    int stops;
+} tx_bus_t;
+static bool tx_target_sda(const tx_bus_t *b)
+{
+    if (!b->active || b->bit >= 8) return true;
+    return ((b->byte >> (7 - b->bit)) & 1U) != 0U;
+}
+static bool tx_line_sda(const tx_bus_t *b) { return b->ctrl_sda && tx_target_sda(b); }
+static bool tx_line_scl(const tx_bus_t *b) { return b->ctrl_scl; }
+static void tx_observe(tx_bus_t *b)
+{
+    const bool scl = tx_line_scl(b);
+    if (b->active && b->last_scl && !scl) {           /* falling edge: shift out the next bit */
+        ++b->bit;
+        if (b->bit > 8) { b->bit = 0; b->byte = 0x00U; }
+    }
+    if (b->active && !b->last_scl && scl && b->bit == 8) {  /* rising edge in the acknowledge slot */
+        if (tx_line_sda(b)) b->active = false;          /* NACK: transfer over */
+    }
+    const bool sda = tx_line_sda(b);
+    if (scl && b->last_scl && sda && !b->last_sda) { ++b->stops; b->active = false; }
+    b->last_scl = tx_line_scl(b);
+    b->last_sda = tx_line_sda(b);
+}
+static bool tx_read_sda(void *c) { return tx_line_sda(c); }
+static bool tx_read_scl(void *c) { return tx_line_scl(c); }
+static void tx_set_sda(void *c, bool released) { ((tx_bus_t *)c)->ctrl_sda = released; tx_observe(c); }
+static void tx_set_scl(void *c, bool released) { ((tx_bus_t *)c)->ctrl_scl = released; tx_observe(c); }
+static void tx_delay(void *c, uint32_t us) { (void)us; tx_observe(c); }
+
+static void test_target_stuck_transmitting_is_released(void)
+{
+    unsigned cases = 0U, failed = 0U;
+    for (unsigned value = 0U; value < 256U; ++value) {
+        for (int bit = 0; bit < 8; ++bit) {
+            tx_bus_t b = {.ctrl_sda = true, .ctrl_scl = true, .active = true, .byte = (uint8_t)value, .bit = bit};
+            if (tx_target_sda(&b)) continue;   /* SDA high: nothing looks stuck, recovery is not asked */
+            b.last_scl = tx_line_scl(&b);
+            b.last_sda = tx_line_sda(&b);
+            const i2c_line_io_t io = {.read_sda = tx_read_sda, .read_scl = tx_read_scl, .set_sda = tx_set_sda,
+                .set_scl = tx_set_scl, .delay_us = tx_delay, .context = &b};
+            const i2c_line_report_t r = i2c_line_recover(&io);
+            ++cases;
+            if (r.result != I2C_LINES_RECOVERED || b.active || !tx_line_sda(&b) || !tx_line_scl(&b)) {
+                if (failed == 0U) printf("stuck transmitter: byte=0x%02x bit=%d -> %s after %u clocks, target %s\n",
+                    value, bit, i2c_line_result_name(r.result), (unsigned)r.clocks, b.active ? "still sending" : "idle");
+                ++failed;
+            }
+        }
+    }
+    printf("stuck transmitter: %u of %u stuck-low positions not recovered\n", failed, cases);
+    fflush(stdout);
+    assert(failed == 0U);
+}
+
 int main(void)
 {
     test_idle_bus_is_left_alone();
@@ -211,5 +279,6 @@ int main(void)
     test_missing_io_is_reported_as_fault();
     test_backoff();
     test_names();
+    test_target_stuck_transmitting_is_released();
     return 0;
 }

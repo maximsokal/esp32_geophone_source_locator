@@ -39,41 +39,50 @@ i2c_line_report_t i2c_line_recover(const i2c_line_io_t *io)
         return report;
     }
 
-    while (report.clocks < I2C_LINE_MAX_CLEAR_CLOCKS && !io->read_sda(io->context)) {
+    for (;;) {
+        while (report.clocks < I2C_LINE_MAX_CLEAR_CLOCKS && !io->read_sda(io->context)) {
+            io->set_scl(io->context, false);
+            io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
+            io->set_scl(io->context, true);
+            ++report.clocks;
+            if (!wait_scl_high(io)) {
+                report.result = I2C_LINES_SCL_STUCK;
+                return report;
+            }
+            io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
+        }
+
+        if (!io->read_sda(io->context)) {
+            report.result = I2C_LINES_SDA_STUCK;
+            return report;
+        }
+
+        /* STOP: SDA rises while SCL is high. */
         io->set_scl(io->context, false);
         io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
+        io->set_sda(io->context, false);
+        io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
         io->set_scl(io->context, true);
-        ++report.clocks;
         if (!wait_scl_high(io)) {
+            io->set_sda(io->context, true);
             report.result = I2C_LINES_SCL_STUCK;
             return report;
         }
         io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
-    }
+        io->set_sda(io->context, true);
+        io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
 
-    if (!io->read_sda(io->context)) {
-        report.result = I2C_LINES_SDA_STUCK;
-        return report;
+        if (io->read_sda(io->context) && io->read_scl(io->context)) {
+            report.result = I2C_LINES_RECOVERED;
+            return report;
+        }
+        /* A target that is still transmitting drove its next bit on the STOP's falling edge, and a 0 there blocks
+         * the STOP. A high SDA meant only a 1 bit, not the end of its byte: keep clocking it out to the NACK slot. */
+        if (report.clocks >= I2C_LINE_MAX_CLEAR_CLOCKS) {
+            report.result = I2C_LINES_SDA_STUCK;
+            return report;
+        }
     }
-
-    /* STOP: SDA rises while SCL is high. */
-    io->set_scl(io->context, false);
-    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
-    io->set_sda(io->context, false);
-    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
-    io->set_scl(io->context, true);
-    if (!wait_scl_high(io)) {
-        report.result = I2C_LINES_SCL_STUCK;
-        return report;
-    }
-    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
-    io->set_sda(io->context, true);
-    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
-
-    report.result =
-        io->read_sda(io->context) && io->read_scl(io->context)
-        ? I2C_LINES_RECOVERED
-        : I2C_LINES_SDA_STUCK;
     return report;
 }
 
