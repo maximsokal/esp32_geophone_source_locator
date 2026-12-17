@@ -2,7 +2,7 @@
 
 ![Concept render of the ESP32 Geophone Source Locator main controller and remote sensor nodes](assets/esp32-geophone-source-locator.webp)
 
-ESP32-S3 diploma prototype for seismic search under rubble. The firmware acquires multiple geophone channels simultaneously, stores object/measurement data on microSD, exposes a local web interface, provides a local TFT UI, and now contains a reusable 3D TDOA geometry solver for the later localization pipeline.
+ESP32-S3 diploma prototype for seismic search under rubble. In the current **PocketBeagle 2 instrument** the geophone channels are digitised by an AD7606 wired to a PocketBeagle 2 A1 (PB2), which also owns the microSD card and the recordings. The ESP32-S3 provides the local web interface, the TFT UI, the sensor I2C network and object management, and contains a reusable 3D TDOA geometry solver for the localization pipeline.
 
 The project targets **ESP-IDF v5.5.4** on an ESP32-S3 N16R8 board.
 
@@ -20,9 +20,78 @@ PSRAM runs at 80 MHz. If the board is unstable (random crashes after a ~20 °C t
 
 GPIO33-GPIO37 are occupied by octal PSRAM internally and are intentionally not assigned to application peripherals.
 
-### SPI2: UI and storage
+### System layout (PocketBeagle 2 instrument, `pb2-split` profile)
 
-SPI2 is shared only by the TFT and microSD card:
+```text
+geophones -> amplifier/filter -> AD7606 --(PRU1 GPIO, P2.xx)--> PocketBeagle 2 A1 --- microSD (recordings, objects, scans)
+                                                                        |
+                                                              USB host (P1.09 / P1.11)
+                                                                        |
+                                                  ESP32-S3 native USB Serial/JTAG (GPIO19 / GPIO20)
+                                                        |                       |
+                                                  TFT / web UI        I2C0 -> TCA9548A (RESET = GPIO47) -> nRF54L15 nodes
+                                                                      I2C1 -> INA3221, enclosure BMP280
+```
+
+Division of work:
+
+- **PocketBeagle 2 A1** reads the AD7606 with PRU1, records the samples and all objects/measurements/3D scans/exports on **its own microSD card**, runs the DSP trigger and the localization worker.
+- **ESP32-S3** keeps the TFT and web UI, the sensor/BLE network and power control. It no longer reads the AD7606 and **has no microSD card**: its storage APIs are served by the PB2 directory over the USB link. Leave the ESP32 microSD slot empty in this profile.
+
+The firmware profile is built with `tools/run_idf.ps1 -Action build -Profile pb2-split` (VS Code task **Build: ESP production (pb2-split)**). The older standalone wiring (AD7606 and microSD directly on the ESP32-S3) is kept below as the legacy reference. Use it only with a legacy image.
+
+### PocketBeagle 2 A1 <-> AD7606
+
+PRU1 drives the converter; the pad configuration is in `PocketBeagle2/config/board_a1.json` and the overlay `pb2-a1-ad7606-uart2.dtso`.
+
+| AD7606 signal | PB2 A1 header | PRU1 signal |
+| --- | --- | --- |
+| CONVST A + CONVST B | P2.06 | R30.2 |
+| RESET | P2.08 | R30.3 |
+| CS | P2.30 | R30.12 |
+| RD / SCLK | P2.32 | R30.11 |
+| BUSY | P2.10 | R31.4 |
+| DOUTA | P2.24 | R31.6 |
+| DOUTB | P2.33 | R31.7 |
+| FRSTDATA | P2.28 | R31.15 |
+| GND | P2.15 | - |
+
+- AD7606 `VDRIVE` is **3.3 V** (the PB2 pads are 3.3 V only);
+- RANGE and OS0/OS1/OS2 are tied low: +/-5 V input range, no hardware oversampling (fixed profile);
+- the default profile is `SERIAL_DUAL_DOUT` (DOUTA + DOUTB), channels 1, 2, 5, 6, up to 200 kHz; `SERIAL_SINGLE_DOUT` gives channels 1-4 up to 80 kHz;
+- P2.20 is a reserved conflict and must stay unused.
+
+### PocketBeagle 2 A1 <-> ESP32-S3
+
+The link is **USB**: PB2 USB1 is the host, the ESP32-S3 native USB Serial/JTAG is the CDC device (`303a:1001`). It carries the binary PB2 protocol (preview, localization, geometry, storage, shutdown).
+
+| Signal | PocketBeagle 2 A1 | ESP32-S3 |
+| --- | --- | --- |
+| USB D- | P1.09 | GPIO19 |
+| USB D+ | P1.11 | GPIO20 |
+| Signal ground | P1.15 | GND |
+
+- the USB link replaces the old UART1/UART2 connections between the boards;
+- PB2 diagnostics (`PB2_STATUS`, recorder/PRU state) are not sent over a separate PB2 UART: they travel to the ESP32 over the same USB link and appear in the ESP32 log on UART0 (GPIO43 TX, receive-only monitor, e.g. COM6) next to `PB2_LINK`;
+- no separate PB2 UART (J4) is used.
+
+Power, ADC ownership and the PB2 microSD storage profile are described in [PocketBeagle2/README.md](PocketBeagle2/README.md).
+
+### Sensor I2C and the TCA9548A multiplexer (`pb2-split`)
+
+| Bus | ESP32-S3 pins | Devices |
+| --- | --- | --- |
+| I2C0, 100 kHz | GPIO9 SDA, GPIO10 SCL | MAIN nRF54L15, TCA9548A at `0x70`, remote nodes on ch0/ch2/ch3 (ch1 empty) |
+| I2C1, 100 kHz | GPIO2 SDA, GPIO42 SCL | INA3221 at `0x40`, enclosure BMP280 at `0x76` or `0x77` |
+| TCA9548A RESET | GPIO47, open-drain | active low, external 3.3 V pull-up |
+
+The multiplexer RESET line is now wired, so firmware can pulse it to release a stuck downstream I2C branch and then re-verify the mux state. GPIO47 is used **only** for TCA9548A RESET: the legacy AD7606 BUSY wire is desoldered from it. GPIO41 stays unconnected, and GPIO2 now carries I2C1 SDA, so the legacy AD7606 RESET wire must be disconnected. GPIO39/40 are not used by the PB2 link (it runs over USB).
+
+### Legacy standalone wiring (AD7606 and microSD on the ESP32-S3)
+
+Used only by the older shared-bus/standalone image, not by `pb2-split`.
+
+**SPI2** was shared by the TFT and the microSD card. In `pb2-split` the TFT remains on SPI2 and the microSD CS line is unused:
 
 | Signal | ESP32-S3 GPIO |
 | --- | ---: |
@@ -32,13 +101,11 @@ SPI2 is shared only by the TFT and microSD card:
 | TFT CS | 14 |
 | TFT DC | 15 |
 | TFT RESET | 16 |
-| microSD CS | 17 |
+| microSD CS (legacy only) | 17 |
 
-The current firmware sets the microSD SPI runtime ceiling to **20 MHz** (`SDMMC_FREQ_DEFAULT`); discovery starts at 400 kHz. This is the configured ceiling, not a claim that the present wiring has been physically validated at that rate.
+The legacy firmware sets the microSD SPI runtime ceiling to **20 MHz** (`SDMMC_FREQ_DEFAULT`); discovery starts at 400 kHz. This is the configured ceiling, not a claim that the wiring has been physically validated at that rate.
 
-### SPI3: dedicated AD7606 acquisition bus
-
-AD7606 is isolated from the display/storage bus and owns SPI3:
+**SPI3** was the dedicated AD7606 acquisition bus:
 
 | AD7606 signal | ESP32-S3 GPIO |
 | --- | ---: |
@@ -49,18 +116,7 @@ AD7606 is isolated from the display/storage bus and owns SPI3:
 | BUSY | 47 |
 | RST | 2 |
 
-AD7606 serial mode is read-only, therefore SPI3 MOSI is unused. A 10 kOhm pull-up is used on AD7606 CS.
-
-Current AD7606 board configuration:
-
-- RANGE low: +/-5 V input range;
-- OS0/OS1/OS2 low: no hardware oversampling;
-- 8 simultaneous channels;
-- SPI mode 2;
-- 1 MHz SPI clock;
-- default acquisition rate: 500 Hz.
-
-The first four AD7606 channels currently feed the application seismic ring buffer. All eight channels are read on every conversion and are available to the local TFT diagnostics UI.
+AD7606 serial mode is read-only, therefore SPI3 MOSI was unused. A 10 kOhm pull-up was used on AD7606 CS. Board configuration: +/-5 V range, no oversampling, 8 simultaneous channels, SPI mode 2, 1 MHz SPI clock, default 500 Hz. The first four channels fed the ESP32 seismic ring buffer.
 
 ### Other current GPIO assignments
 
@@ -70,7 +126,7 @@ The first four AD7606 channels currently feed the application seismic ring buffe
 | Pololu power-off control | 18 |
 | External power-button sense | 21 |
 
-GPIO1 is reserved by the existing divider/bench wiring and must not be reused for AD7606.
+GPIO1 is reserved by the existing divider/bench wiring.
 
 ### nRF54L15 subproject
 
@@ -181,6 +237,8 @@ All application task priorities, stacks and core assignments are centralized in 
 The AD7606 task initializes and owns SPI3 on Core 1 so the dedicated acquisition bus and its interrupt affinity remain on the real-time side.
 
 ## Seismic acquisition pipeline
+
+In the `pb2-split` instrument the stages up to the ring buffer run on PocketBeagle 2 (PRU1 + `pb2_node`) and reach the ESP32 over the USB link. The ESP32-side description below applies to the legacy standalone AD7606 source.
 
 For the AD7606 source:
 
@@ -425,7 +483,9 @@ COM numbers are development-machine specific.
 
 ## Hardware bring-up checks
 
-A normal AD7606 start should contain messages equivalent to:
+In the `pb2-split` instrument the AD7606 is read by PocketBeagle 2, so the ESP32 log shows `PB2_LINK` instead of `AD7606_DRIVER`; PB2-side checks (PRU state, recorder, microSD errors) are in [PocketBeagle2/README.md](PocketBeagle2/README.md#recording-preflight). The following ESP32-side start log applies to the legacy standalone wiring.
+
+A normal legacy AD7606 start should contain messages equivalent to:
 
 ```text
 AD7606_DRIVER: GPIO configured: RESET=2 CONVST=42 BUSY=47 CS=41
