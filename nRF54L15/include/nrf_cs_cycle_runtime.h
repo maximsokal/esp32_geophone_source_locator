@@ -117,6 +117,9 @@ typedef struct {
     /* would_finish() said "more attempts follow": the peer was not released, so the next attempt must start. */
     bool next_attempt_promised;
     uint64_t promise_ready_ms;
+    /* The attempt that close_window() cut: its cleanup runs later on the Bluetooth side, and it was the last one. */
+    bool cut_valid;
+    nrf_cs_step_t cut_step;
     uint32_t next_attempt_id;
     nrf_cs_step_t active_step;
 
@@ -183,6 +186,9 @@ void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *rt, uint32_t idle_
  * reason; it never says true when more attempts will follow.
  */
 bool nrf_cs_cycle_runtime_would_finish(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
+
+/* Whether `step` is the attempt the window end cut: its disconnect is the last of its execution (release reason). */
+bool nrf_cs_cycle_runtime_was_cut(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step);
 
 /* Reject callbacks belonging to another plan, direction or retry. */
 bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step);

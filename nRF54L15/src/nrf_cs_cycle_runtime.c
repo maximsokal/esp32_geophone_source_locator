@@ -166,6 +166,8 @@ static void close_window(nrf_cs_cycle_runtime_t *rt)
 {
     mark_closed(rt);
     if (rt->attempt_active) {
+        rt->cut_valid = rt->relay && !rt->start_pending;
+        rt->cut_step = rt->active_step;
         rt->start_pending = false; /* an attempt that was never taken counts as timed out too */
         if (rt->ops.abort_attempt != NULL) rt->ops.abort_attempt(rt->ops.context);
         /* The attempt ran out of window: the ESP32 sees it as a timeout. */
@@ -253,6 +255,7 @@ static void start_attempt(nrf_cs_cycle_runtime_t *rt)
 
     memset(&rt->active_step, 0, sizeof(rt->active_step));
     rt->next_attempt_promised = false;
+    rt->cut_valid = false;
     rt->next_attempt_id = rt->next_attempt_id == UINT32_MAX ? 1U : rt->next_attempt_id + 1U;
     rt->active_step.cycle_id = rt->cycle_id;
     rt->active_step.membership_generation = rt->membership_generation;
@@ -272,6 +275,19 @@ bool nrf_cs_cycle_runtime_take_start(nrf_cs_cycle_runtime_t *rt, nrf_cs_step_t *
     rt->start_pending = false;
     *step = rt->active_step;
     return true;
+}
+
+static bool same_attempt(const nrf_cs_step_t *a, const nrf_cs_step_t *b)
+{
+    return a->attempt_id == b->attempt_id && a->cycle_id == b->cycle_id &&
+        a->membership_generation == b->membership_generation && a->pair_index == b->pair_index &&
+        a->attempt_number == b->attempt_number && a->initiator == b->initiator && a->reflector == b->reflector;
+}
+
+bool nrf_cs_cycle_runtime_was_cut(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step)
+{
+    return rt != NULL && step != NULL && rt->state == NRF_CS_CYCLE_STATE_RUNNING && rt->cut_valid &&
+        same_attempt(step, &rt->cut_step);
 }
 
 bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step)

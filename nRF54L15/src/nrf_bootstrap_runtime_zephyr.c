@@ -583,8 +583,9 @@ static void cycle_step_done(const nrf_cs_step_t *step, const nrf_cs_measurement_
 static bool cycle_final_hint(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement)
 {
     k_spinlock_key_t key = k_spin_lock(&s_cycle_lock);
-    const bool final = nrf_cs_cycle_runtime_owns_attempt(&s_cycle, step) &&
-        nrf_cs_cycle_runtime_would_finish(&s_cycle, measurement);
+    /* An attempt the window end cut was finished by the main loop before this cleanup: it was the last one. */
+    const bool final = (nrf_cs_cycle_runtime_owns_attempt(&s_cycle, step) &&
+        nrf_cs_cycle_runtime_would_finish(&s_cycle, measurement)) || nrf_cs_cycle_runtime_was_cut(&s_cycle, step);
     k_spin_unlock(&s_cycle_lock, key);
     return final;
 }

@@ -1496,6 +1496,41 @@ static void test_terminal_attempt_to_next_initiator(void)
     }
 }
 
+/* The window of an execution ends while its attempt is still in the air. The main loop's tick closes the window: the
+ * attempt is finished as a timeout and the cancel is queued. The BT worker's cleanup asks the final hint only after
+ * that, when the attempt is no longer "owned": the last disconnect of the execution goes out without the release reason,
+ * and the next initiator is left to its slot. Glue (abort -> cancel, final hint, worker) is production code. */
+static void probe_cycle_abort(void *context) { (void)context; nrf_cs_pair_runtime_zephyr_cancel(&s_cycle.active_step); }
+static void test_window_cut_attempt_still_releases_the_next_initiator(void)
+{
+    start(0);
+    advance_to_procedure();
+    s_connection.refs = 1;
+    s_use_production_cleanup = true;
+    s_relay_final_hint_cb = cycle_final_hint;
+    s_disconnect_result = 0;
+    s_last_disconnect_reason = 0U;
+    s_now = 4900;
+    s_cycle = (nrf_cs_cycle_runtime_t){
+        .state = NRF_CS_CYCLE_STATE_RUNNING, .relay = true, .local_node = s_timeout_step.initiator,
+        .step_count = 2, .last_role = 0xFF, .window = 0, .window_ms = 5000, .run_ms = 10000,
+        .window_deadline_ms = 5000, .pair_timeout_ms = 500, .max_attempts = 2, .samples_per_pair = 3,
+        .attempt_active = true, .active_step = s_timeout_step,
+        .ops.now_ms = relay_clock, .ops.abort_attempt = probe_cycle_abort};
+    s_cycle.steps[0] = (nrf_cs_cycle_step_t){.initiator = s_timeout_step.initiator, .reflector = s_timeout_step.reflector};
+    s_cycle.steps[1] = (nrf_cs_cycle_step_t){.initiator = s_timeout_step.reflector, .reflector = 9};
+    s_now = 5000;
+    nrf_cs_cycle_runtime_tick(&s_cycle);            /* main loop: window 0 is over */
+    assert(s_cycle.window == 1U && !s_cycle.attempt_active);
+    event_work_handler(NULL);                       /* BT worker: the queued cancel runs the cleanup */
+    printf("window cut: disconnect reason=0x%02x (release 0x%02x)\n", s_last_disconnect_reason,
+        NRF_CS_CYCLE_RELEASE_REASON);
+    fflush(stdout);
+    assert(s_last_disconnect_reason == NRF_CS_CYCLE_RELEASE_REASON);
+    s_use_production_cleanup = false;
+    s_relay_final_hint_cb = NULL;
+}
+
 static void test_final_disconnect_cannot_release_another_peer(uint8_t node, uint8_t first, uint8_t next)
 {
     /* COM6 five-node rotation. G2 and G4 each reflect MAIN, then G1. */
@@ -2256,6 +2291,7 @@ int main(void)
     test_accepted_disconnect_is_not_retried_by_a_rejected_execute();
     test_incoming_link_silence_counts_from_the_last_accepted_link();
     test_old_reflector_cannot_release_after_radio_restart();
+    test_window_cut_attempt_still_releases_the_next_initiator();
     test_final_disconnect_cannot_release_another_peer(4, 6, 12);
     test_final_disconnect_cannot_release_another_peer(2, 2, 8);
     test_creation_failure_has_own_reason_and_phase();
