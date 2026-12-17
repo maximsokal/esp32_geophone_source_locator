@@ -196,6 +196,7 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
     const nrf_cs_scheduler_t *s = coord->scheduler;
     r->waiting_mask = r->stalled_mask = 0U;
     uint32_t longest = 0U;
+    uint8_t running_mask = 0U;
     for (size_t i = 0U; i < s->node_count; ++i) {
         const nrf_cs_node_id_t node = s->nodes[i];
         if (node == main_node || !(r->go_mask & (1U << i))) continue;
@@ -207,6 +208,7 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
         const bool running = readable && status.state == NRF_CS_CYCLE_STATE_RUNNING &&
                              status.pairs_done < s->execution_count;
         const uint64_t now = now_ms(coord);
+        if (running) running_mask |= (uint8_t)(1U << i);
         if (running) report_window(coord, &status);
         if (!coord->advanced_ms[i] || (running && status.pairs_done > coord->high_water[i])) {
             coord->advanced_ms[i] = now;
@@ -221,6 +223,20 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
             r->waiting_window = running ? status.pairs_done : UINT8_MAX;
         }
         r->waiting_mask |= (uint8_t)(1U << i);
+    }
+    /* Losing a BLE handoff can park both endpoints far ahead of the
+     * clock. A full window without progress does not expire their future
+     * slots. Keep the original bounded schedule while such an edge exists. */
+    if (r->stalled_mask && r->waiting_mask == r->stalled_mask) {
+        for (size_t e = 0; e < s->execution_count; ++e) {
+            const size_t a = node_index(s, s->executions[e].initiator);
+            const size_t b = node_index(s, s->executions[e].reflector);
+            if (a < s->node_count && b < s->node_count && (running_mask & (1U << a)) &&
+                (running_mask & (1U << b)) && e > coord->high_water[a] && e >= coord->high_water[b]) {
+                r->stalled_mask = 0U;
+                break;
+            }
+        }
     }
     if (r->waiting_mask && coord->ops->waiting) {
         const nrf_cs_execution_t *e = r->waiting_window < s->execution_count ? &s->executions[r->waiting_window] : NULL;
@@ -309,6 +325,10 @@ static bool collect_node(coord_t *coord, size_t index, uint64_t give_up_ms, nrf_
     const nrf_cs_scheduler_t *scheduler = coord->scheduler;
     const nrf_cs_node_id_t node = scheduler->nodes[index];
     nrf_cs_cycle_node_records_t *slot = &out->nodes[index];
+    const size_t origin = out->record_count;
+    unsigned restarts = 0;
+restart:
+    out->record_count = origin;
     uint8_t expected_total = 0U;
     uint8_t page_count = 1U;
     const bool stalled = (coord->report->stalled_mask & (1U << index)) != 0U;
@@ -331,6 +351,10 @@ static bool collect_node(coord_t *coord, size_t index, uint64_t give_up_ms, nrf_
             expected_total = result.record_total;
             page_count = result.page_count;
         } else if (result.record_total != expected_total || result.page_count != page_count) {
+            /* A running producer appended records. Re-read from page zero
+             * without duplicating the prefix already copied for this node. */
+            if (result.record_total > expected_total && ++restarts < NRF_CS_COORD_PAGE_TRIES &&
+                now_ms(coord) < give_up_ms) goto restart;
             return false;
         }
         for (uint8_t i = 0U; i < result.record_count; ++i) {
@@ -489,7 +513,7 @@ static int coordinate_cycle(
     }
 
     /* 2. GO to everybody with the same request id. Late nodes would shift their windows, so a
-     * failed GO is not retried later; that node simply never reports and its executions time out. */
+     * failed GO is not retried later. A broken relay must stop before waiting for the chain. */
     (void)next_request_id(&coord);
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
         const int rc = send_go(&coord, scheduler->nodes[i], run_ms + NRF_CS_CYCLE_TOTAL_MARGIN_MS);
@@ -497,15 +521,35 @@ static int coordinate_cycle(
         if (rc == 0) report->go_mask |= (uint8_t)(1U << i);
     }
     if (report->go_mask == 0U) return NRF_CS_COORD_ERR_GO;
+    /* A bus ACK is not acceptance. Finish the GO burst before checking
+     * STATUS so slow reads cannot skew the start of the last node. */
+    const uint64_t go_done_ms = now_ms(&coord);
+    if (scheduler->policy.relay_order || main_ends_the_cycle(scheduler, status_node)) {
+        for (size_t i = 0; i < scheduler->node_count; ++i) {
+            if (!(report->go_mask & (1U << i))) continue;
+            for (unsigned t = 0; t < NRF_CS_COORD_WRITE_TRIES; ++t) {
+                if (should_abort(&coord)) return NRF_CS_COORD_ERR_ABORTED;
+                if (t) pause_ms(&coord, NRF_CS_COORD_RETRY_PAUSE_MS);
+                nrf_cs_cycle_status_t status;
+                if (read_status(&coord, scheduler->nodes[i], &status) &&
+                    status.request_id == coord.request_id && status.pairs_total == scheduler->execution_count &&
+                    (status.state == NRF_CS_CYCLE_STATE_RUNNING || status.state == NRF_CS_CYCLE_STATE_COMPLETE)) {
+                    report->started_mask |= (uint8_t)(1U << i);
+                    break;
+                }
+            }
+        }
+        if (report->started_mask != (1U << scheduler->node_count) - 1U) return NRF_CS_COORD_ERR_GO;
+    }
 
     /* 3. Silence, with an occasional look at MAIN. */
-    const uint64_t go_done_ms = now_ms(&coord);
     result = wait_for_cycle(&coord, status_node, go_done_ms, run_ms);
     report->waited_ms = (uint32_t)(now_ms(&coord) - go_done_ms);
     if (result != 0) return result;
 
     /* 4. Results. A node that cannot be read costs only its own executions. */
     const uint64_t give_up_ms = go_done_ms + run_ms + NRF_CS_CYCLE_TOTAL_MARGIN_MS + NRF_CS_COORD_COLLECT_GRACE_MS;
+    uint8_t unread = 0U;
     bool partial = report->stalled_mask != 0U;
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
         const nrf_cs_node_id_t node = scheduler->nodes[i];
@@ -514,7 +558,9 @@ static int coordinate_cycle(
             if (node_initiates(scheduler, node)) partial = true;
             continue;
         }
-        if (collect_node(&coord, i, give_up_ms, out) && !(report->stalled_mask & (1U << i))) {
+        const bool complete = collect_node(&coord, i, give_up_ms, out);
+        if (!complete) unread |= (uint8_t)(1U << i);
+        if (complete && !(report->stalled_mask & (1U << i))) {
             report->collected_mask |= (uint8_t)(1U << i);
         } else {
             partial = true;
@@ -522,6 +568,8 @@ static int coordinate_cycle(
         if (should_abort(&coord)) return NRF_CS_COORD_ERR_ABORTED;
     }
     for (size_t i = 0U; i < scheduler->node_count; ++i) {
+        /* Leave an unread buffer available until the next pre-release or hold expiry. */
+        if (unread & (1U << i)) continue;
         if (release_node(&coord, scheduler->nodes[i])) report->release_mask |= (uint8_t)(1U << i);
     }
     if (!partial && ops->progress != NULL) {
@@ -540,7 +588,7 @@ int nrf_cs_cycle_coordinate(
     nrf_cs_cycle_report_t *report)
 {
     const int result = coordinate_cycle(ops, scheduler, status_node, request_seed, out, report);
-    if (result == NRF_CS_COORD_ERR_ABORTED) {
+    if (result == NRF_CS_COORD_ERR_ABORTED || result == NRF_CS_COORD_ERR_GO) {
         /* Aborted after validation: nodes may hold a plan or be ranging. Stop them all. */
         coord_t coord = {
             .ops = ops, .scheduler = scheduler, .report = report, .request_id = request_seed ^ 0x5A5A5A5AU};

@@ -27,6 +27,9 @@ typedef struct {
     bool fail_go;
     unsigned corrupt_result_reads;
     bool never_answers_results;
+    bool stale_go;
+    bool ignore_go;
+    bool short_first_page;
     bool noise_record;     /* adds a record for an execution this node does not own */
     bool pending_measurement;
     uint64_t complete_at_ms;
@@ -102,6 +105,7 @@ static sim_node_t *find(nrf_cs_node_id_t id);
 #define NRF_CS_COORDINATOR_ATTEMPT_LATENCY(step, execution) g_ble_latency_ms
 #endif
 
+static bool drop_turn_11;
 static void tick_nodes(void)
 {
     for (size_t n = 0U; n < g_node_count; ++n) {
@@ -121,7 +125,7 @@ static void tick_nodes(void)
             const bool final = g_relay_releases && nrf_cs_cycle_runtime_would_finish(&sim->rt, &outcome);
             assert(nrf_cs_cycle_runtime_step_done(&sim->rt, &sim->pending_step, &outcome) == 0);
             sim->pending_measurement = false;
-            if (final) {
+            if (final && !(drop_turn_11 && execution == 11U)) {
                 sim_node_t *reflector = find(sim->rt.steps[execution].reflector);
                 if (reflector != NULL) nrf_cs_cycle_runtime_peer_released(&reflector->rt);
             }
@@ -176,6 +180,7 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
     }
     case NRF_CS_CYCLE_MESSAGE_GO: {
         nrf_cs_cycle_go_t go;
+        if (sim->ignore_go) return 0;
         if (sim->fail_go) return -1;
         if (nrf_cs_cycle_decode_go(frame, length, &go) == 0) (void)nrf_cs_cycle_runtime_go(&sim->rt, &go);
         return 0;
@@ -194,6 +199,11 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
             }
         } else if (nrf_cs_cycle_runtime_result_page(&sim->rt, request.request_id, request.page, &page) == 0 &&
                    page.cycle_id == request.cycle_id && !sim->never_answers_results) {
+            if (sim->short_first_page && page.page == 0U && page.record_total > 9U) {
+                --page.record_total;
+                page.page_count = (uint8_t)nrf_cs_cycle_result_page_count(page.record_total);
+                sim->short_first_page = false;
+            }
             /* One extra record at the end of the last page; every page then reports the larger total. */
             if (sim->noise_record && (page.record_total % NRF_CS_CYCLE_RESULTS_PER_PAGE) != 0U) {
                 ++page.record_total;
@@ -247,6 +257,7 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
             status.state = NRF_CS_CYCLE_STATE_RUNNING;
             status.pairs_done = 17U;
         }
+        if (sim->stale_go) ++status.request_id;
         if (sim->stale_cycle_id) status.cycle_id += 1U;
         if (node == g_main && (g_main_early_complete ||
             (g_main_complete_after_12 && (g_nodes[3].rt.closed_mask & (1U << 11)) != 0U))) {
@@ -695,7 +706,7 @@ static void test_flaky_result_reads_are_retried(void)
     start_scheduler(&scheduler, ids, 4U, &k_policy);
     assert(nrf_cs_cycle_coordinate(&g_ops, &scheduler, g_main, 100U, &out, &report) == NRF_CS_COORD_PARTIAL);
     assert(report.collected_mask == 0x0BU);
-    assert((report.release_mask & 0x04U) != 0U); /* still released */
+    assert(report.release_mask == 0x0BU && nrf_cs_cycle_runtime_reply_active(&g_nodes[2].rt));
 }
 
 static void test_unreadable_main_still_collects_after_deadline(void)
@@ -1218,8 +1229,43 @@ static void test_relay_blocked_window17(bool duplicate, bool targeted)
         assert(scheduler.pairs[i].state == NRF_CS_PAIR_VALID);
 }
 
+static void test_relay_faults(void)
+{
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
+        .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
+    for (unsigned fault = 0; fault < 5; ++fault) {
+        nrf_cs_scheduler_t s;
+        nrf_cs_cycle_collected_t out;
+        nrf_cs_cycle_report_t report;
+        nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+        setup(5U, ids);
+        g_relay_releases = true;
+        drop_turn_11 = g_main_complete_after_12 = fault == 0;
+        g_nodes[2].short_first_page = fault == 1;
+        g_nodes[4].ignore_go = fault == 2;
+        g_nodes[4].stale_go = fault == 3;
+        if (fault == 4) g_nodes[4].corrupt_cycle_status_reads = 2U;
+        start_scheduler(&s, ids, 5U, &policy);
+        const int rc = nrf_cs_cycle_coordinate(&g_ops, &s, g_main, 100U, &out, &report);
+        drop_turn_11 = false;
+        if (fault == 2 || fault == 3) {
+            assert(rc == NRF_CS_COORD_ERR_GO && report.abort_release_mask == 0x1FU);
+            assert(report.go_mask == 0x1FU && report.started_mask == 0x0FU);
+            continue;
+        }
+        assert(rc == NRF_CS_COORD_OK && report.collected_mask == 0x1FU);
+        assert(report.started_mask == 0x1FU);
+        assert(!g_nodes[2].short_first_page);
+        assert(out.nodes[2].count == g_nodes[2].executes);
+        if (fault == 0) assert(report.waited_ms >= 12U * report.window_ms);
+        assert(nrf_cs_cycle_replay(&s, out.nodes, out.node_count) == 0);
+        for (size_t i = 0; i < 10; ++i) assert(nrf_cs_scheduler_pair_at(&s, i)->state == NRF_CS_PAIR_VALID);
+    }
+}
+
 int main(void)
 {
+    test_relay_faults();
     test_relay_blocked_window17(false, false);
     test_relay_blocked_window17(true, false);
     test_relay_blocked_window17(false, true);

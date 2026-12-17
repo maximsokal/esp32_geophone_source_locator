@@ -96,6 +96,7 @@ typedef struct {
     /* PLAN and GO are write acknowledgements. Collected records confirm that a node ran the cycle. */
     uint8_t plan_mask;
     uint8_t go_mask;
+    uint8_t started_mask; /* Relay STATUS confirmed for this GO. */
     uint8_t collected_mask;
     uint8_t release_mask;
     /* Nodes whose stale cycle was released before the plan went out: sent = a release frame was
