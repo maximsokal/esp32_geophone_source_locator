@@ -1249,6 +1249,10 @@ static void test_foreign_completion_cannot_close_current_direction(void)
         case 5: ++other.cycle_id; break;
         case 6: ++other.attempt_id; break;
         }
+        nrf_cs_cycle_runtime_start_result(&sim.rt, &other, -1);
+        assert(sim.rt.attempt_active && !sim.rt.record_count);
+        nrf_cs_cycle_runtime_start_result(&sim.rt, &other, 1);
+        assert(sim.rt.attempt_active && !sim.rt.record_count);
         assert(nrf_cs_cycle_runtime_step_done(&sim.rt, &other, &good) == -1);
         assert(sim.rt.attempt_active && !sim.rt.record_count && !sim.rt.successes);
     }

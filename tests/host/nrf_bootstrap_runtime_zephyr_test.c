@@ -1672,7 +1672,8 @@ static nrf_cs_cycle_status_t cycle_read_status(void)
     return status;
 }
 
-extern bool (*nrf_cs_pair_zephyr_stub_final_hint)(const nrf_cs_measurement_t *measurement);
+extern bool (*nrf_cs_pair_zephyr_stub_final_hint)(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement);
+const nrf_cs_step_t *nrf_cs_pair_zephyr_stub_held_step(void);
 extern void (*nrf_cs_pair_zephyr_stub_released)(void);
 
 /*
@@ -1705,7 +1706,7 @@ static void test_relay_hooks_reach_the_cycle_runtime(void)
 
     /* No attempt is running: the hint never says "final", and a release is ignored. */
     const nrf_cs_measurement_t ok = {.outcome = NRF_CS_OUTCOME_SUCCESS, .distance_mm = 1000, .confidence = 900U};
-    assert(!nrf_cs_pair_zephyr_stub_final_hint(&ok));
+    assert(!nrf_cs_pair_zephyr_stub_final_hint(nrf_cs_pair_zephyr_stub_held_step(), &ok));
     nrf_cs_pair_zephyr_stub_released();
 
     assert(nrf_cs_cycle_encode_plan(&plan, plan_frame) == 0);
@@ -2070,13 +2071,14 @@ static void test_release_requests_ble_cancellation(void)
     assert(cycle_send_release_checked(200,false));
     assert(nrf_cs_pair_zephyr_stub_cancel_calls==cancels+1);
     const nrf_cs_measurement_t late_measurement={.outcome=NRF_CS_OUTCOME_SUCCESS};
-    assert(!nrf_cs_pair_zephyr_stub_final_hint(&late_measurement));
+    assert(!nrf_cs_pair_zephyr_stub_final_hint(&nrf_cs_pair_zephyr_stub_cancel_step, &late_measurement));
     assert(nrf_cs_pair_zephyr_stub_cancel_step.cycle_id==200 &&
         nrf_cs_pair_zephyr_stub_cancel_step.membership_generation==200 &&
         nrf_cs_pair_zephyr_stub_cancel_step.initiator==node.node_id);
     uint32_t length;const uint8_t *reply=read_frame(&length);
     assert(cycle_is_legacy_reply(reply,length));
     nrf_cs_cycle_plan_t next=plan;next.cycle_id=201;next.membership_generation=201;
+    next.samples_per_pair = 1;
     steps.cycle_id=201;
     assert(nrf_cs_cycle_encode_plan(&next,p)==0);cycle_send(p,sizeof(p));
     assert(nrf_cs_cycle_encode_plan_steps(&steps,s)==0);cycle_send(s,sizeof(s));
@@ -2085,6 +2087,19 @@ static void test_release_requests_ble_cancellation(void)
     nrf_cs_pair_zephyr_stub_hold=false;nrf_cs_pair_zephyr_stub_finish_held();
     assert(cycle_read_status().cycle_id==201 && cycle_read_status().state==NRF_CS_CYCLE_STATE_RUNNING);
     assert(cycle_read_status().pairs_done==0);
+    /* A delayed cleanup from 200 must not borrow the final turn of 201. */
+    nrf_cs_pair_zephyr_stub_hold = true;
+    for (unsigned tick = 0; tick < 20000 && nrf_cs_pair_zephyr_stub_execute_calls == executes + 1; ++tick)
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+    assert(nrf_cs_pair_zephyr_stub_execute_calls == executes + 2);
+    assert(!nrf_cs_pair_zephyr_stub_final_hint(&nrf_cs_pair_zephyr_stub_cancel_step, &late_measurement));
+    const nrf_cs_step_t *current = nrf_cs_pair_zephyr_stub_held_step();
+    assert(current->cycle_id == 201 && nrf_cs_pair_zephyr_stub_final_hint(current, &late_measurement));
+    nrf_cs_step_t wrong = *current;
+    ++wrong.reflector;
+    assert(!nrf_cs_pair_zephyr_stub_final_hint(&wrong, &late_measurement));
+    nrf_cs_pair_zephyr_stub_hold = false;
+    nrf_cs_pair_zephyr_stub_finish_held();
     assert(cycle_send_release_checked(201,false));
 }
 

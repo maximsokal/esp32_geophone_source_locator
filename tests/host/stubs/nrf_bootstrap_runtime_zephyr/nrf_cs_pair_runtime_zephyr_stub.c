@@ -9,6 +9,7 @@ bool nrf_cs_pair_zephyr_stub_hold;
 unsigned nrf_cs_pair_zephyr_stub_cancel_calls;
 nrf_cs_step_t nrf_cs_pair_zephyr_stub_cancel_step;
 static nrf_cs_step_t s_held_step;
+const nrf_cs_step_t *nrf_cs_pair_zephyr_stub_held_step(void) { return &s_held_step; }
 static nrf_cs_pair_runtime_complete_cb_t s_held_cb;
 static void *s_held_context;
 

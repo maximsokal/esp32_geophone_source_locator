@@ -138,7 +138,12 @@ static unsigned s_release_notifications;
 static nrf_cs_cycle_runtime_t s_release_cycle;
 static unsigned s_advertising_starts;
 static bool s_final_hint;
-static bool final_hint(const nrf_cs_measurement_t *measurement) { (void)measurement;return s_final_hint; }
+static bool final_hint(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement)
+{
+    assert(step && step->attempt_id == s_timeout_step.attempt_id && step->cycle_id == s_timeout_step.cycle_id);
+    assert(measurement != NULL);
+    return s_final_hint;
+}
 static void released_hint(void) { ++s_release_notifications;nrf_cs_cycle_runtime_peer_released(&s_release_cycle); }
 static struct bt_conn *s_disconnected_conn;
 static nrf_cs_pair_adapter_complete_cb_t s_user_complete_cb;
@@ -1382,6 +1387,66 @@ static uint64_t relay_clock(void *context)
     return s_now;
 }
 
+static struct k_spinlock s_cycle_lock;
+static nrf_cs_cycle_runtime_t s_cycle;
+#include "cycle_final_hint.inc"
+#include "cycle_peer_released.inc"
+
+/* Two sequential radio roles. Only HCI delivery of the captured reason
+ * is simulated. Both hooks and the event worker are production code. */
+static void test_terminal_attempt_to_next_initiator(void)
+{
+    for (unsigned scenario = 0; scenario < 3; ++scenario) {
+        start(0);
+        advance_to_procedure();
+        s_connection.refs = 1;
+        s_use_production_cleanup = true;
+        s_relay_final_hint_cb = cycle_final_hint;
+        s_disconnect_result = 0;
+        s_now = 100;
+        s_cycle = (nrf_cs_cycle_runtime_t){
+            .state = NRF_CS_CYCLE_STATE_RUNNING, .attempt_active = true,
+            .active_step = s_timeout_step, .max_attempts = 2, .samples_per_pair = scenario == 1 ? 2 : 1,
+            .window_deadline_ms = 5000, .pair_timeout_ms = 500, .ops.now_ms = relay_clock};
+        if (scenario == 2) ++s_cycle.active_step.cycle_id;
+        s_local_steps.len = s_peer_owned.len = 1;
+        deliver(RUNTIME_EVENT_LOCAL_COMPLETE, &s_timeout_step);
+        deliver(RUNTIME_EVENT_PEER_COMPLETE, &s_timeout_step);
+        const uint8_t reason = s_last_disconnect_reason;
+        assert(reason == (scenario == 0 ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN));
+        s_capture_posts = true;
+        disconnected_cb(&s_connection, 0x16);
+        event_work_handler(NULL);
+        assert(s_callbacks == 1 && !s_connection.refs);
+
+        s_count = s_taken = 0;
+        s_cycle = (nrf_cs_cycle_runtime_t){
+            .state = NRF_CS_CYCLE_STATE_RUNNING, .relay = true, .local_node = 1,
+            .step_count = 2, .last_role = 1, .window_ms = 5000, .run_ms = 10000,
+            .window_deadline_ms = 5000, .pair_timeout_ms = 500, .ops.now_ms = relay_clock};
+        s_cycle.steps[0] = (nrf_cs_cycle_step_t){.initiator=0, .reflector=1};
+        s_cycle.steps[1] = (nrf_cs_cycle_step_t){.initiator=1, .reflector=2};
+        s_relay_released_cb = cycle_peer_released;
+        struct bt_conn peer = {.refs = 1};
+        connected_cb(&peer, 0);
+        assert(s_incoming_conn == &peer);
+        disconnected_cb(&peer, reason);
+        event_work_handler(NULL);
+        assert(peer.refs == 1);
+        nrf_cs_cycle_runtime_tick(&s_cycle);
+        nrf_cs_step_t next;
+        assert(!nrf_cs_cycle_runtime_take_start(&s_cycle, &next));
+        s_now += NRF_CS_CYCLE_RELAY_SETTLE_MS;
+        nrf_cs_cycle_runtime_tick(&s_cycle);
+        assert(nrf_cs_cycle_runtime_take_start(&s_cycle, &next) == (scenario == 0));
+        if (!scenario) assert(next.initiator == 1 && next.reflector == 2);
+        assert(!nrf_cs_cycle_runtime_take_start(&s_cycle, &next));
+        s_capture_posts = s_use_production_cleanup = false;
+        s_relay_final_hint_cb = NULL;
+        s_relay_released_cb = NULL;
+    }
+}
+
 static void test_final_disconnect_cannot_release_another_peer(uint8_t node, uint8_t first, uint8_t next)
 {
     /* COM6 five-node rotation. G2 and G4 each reflect MAIN, then G1. */
@@ -2107,6 +2172,7 @@ int main(void)
     test_final_disconnect_cannot_release_another_peer(4, 6, 12);
     test_creation_failure_has_own_reason_and_phase();
     test_release_reason_reaches_reflector_only_for_final_execution();
+    test_terminal_attempt_to_next_initiator();
     test_failed_cancel_submit_retains_request_or_deadline_fallback();
     test_procedure_disabled_is_not_an_enabled_reflector();
     unsigned gaps=0;

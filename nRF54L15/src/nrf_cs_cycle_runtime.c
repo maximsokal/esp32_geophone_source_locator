@@ -268,10 +268,21 @@ bool nrf_cs_cycle_runtime_take_start(nrf_cs_cycle_runtime_t *rt, nrf_cs_step_t *
     return true;
 }
 
+bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step)
+{
+    return rt != NULL && step != NULL && rt->state == NRF_CS_CYCLE_STATE_RUNNING && rt->attempt_active &&
+        step->attempt_id == rt->active_step.attempt_id &&
+        step->cycle_id == rt->active_step.cycle_id &&
+        step->membership_generation == rt->active_step.membership_generation &&
+        step->pair_index == rt->active_step.pair_index &&
+        step->attempt_number == rt->active_step.attempt_number &&
+        step->initiator == rt->active_step.initiator &&
+        step->reflector == rt->active_step.reflector;
+}
+
 void nrf_cs_cycle_runtime_start_result(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step, int result)
 {
-    if (rt == NULL || step == NULL || result == 0 || !rt->attempt_active ||
-        step->attempt_id != rt->active_step.attempt_id) {
+    if (result == 0 || !nrf_cs_cycle_runtime_owns_attempt(rt, step)) {
         return; /* started, or the outcome already arrived and the attempt is over */
     }
     if (result > 0) {
@@ -350,14 +361,7 @@ void nrf_cs_cycle_runtime_tick(nrf_cs_cycle_runtime_t *rt)
 
 int nrf_cs_cycle_runtime_step_done(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement)
 {
-    if (rt == NULL || step == NULL || measurement == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING ||
-        !rt->attempt_active || step->attempt_id != rt->active_step.attempt_id ||
-        step->cycle_id != rt->active_step.cycle_id ||
-        step->membership_generation != rt->active_step.membership_generation ||
-        step->pair_index != rt->active_step.pair_index ||
-        step->attempt_number != rt->active_step.attempt_number ||
-        step->initiator != rt->active_step.initiator ||
-        step->reflector != rt->active_step.reflector) {
+    if (measurement == NULL || !nrf_cs_cycle_runtime_owns_attempt(rt, step)) {
         return -1;
     }
     if (measurement->outcome > NRF_CS_OUTCOME_OUTLIER || measurement->confidence > NRF_CS_CONFIDENCE_MAX ||

@@ -181,6 +181,9 @@ void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *rt, uint32_t idle_
  */
 bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
 
+/* Reject callbacks belonging to another plan, direction or retry. */
+bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step);
+
 /* Stop a running cycle (state becomes FAILED with the given reason). */
 void nrf_cs_cycle_runtime_abort(nrf_cs_cycle_runtime_t *rt, uint8_t failure);
 

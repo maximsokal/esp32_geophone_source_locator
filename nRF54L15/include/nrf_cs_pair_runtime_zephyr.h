@@ -43,7 +43,7 @@ int nrf_cs_pair_runtime_zephyr_execute(
  *  released:   the node on the other end of an incoming link dropped it with the release reason.
  * Either may be NULL. Called from the Bluetooth work queues; they must be short and must not block.
  */
-typedef bool (*nrf_cs_pair_runtime_final_hint_cb_t)(const nrf_cs_measurement_t *measurement);
+typedef bool (*nrf_cs_pair_runtime_final_hint_cb_t)(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement);
 typedef void (*nrf_cs_pair_runtime_released_cb_t)(void);
 void nrf_cs_pair_runtime_zephyr_set_relay_hooks(
     nrf_cs_pair_runtime_final_hint_cb_t final_hint, nrf_cs_pair_runtime_released_cb_t released);

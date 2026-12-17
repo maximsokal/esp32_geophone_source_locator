@@ -16,13 +16,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "missing-turn-wakeup", "early-reflector-advertising", "stale-turn-on-restart", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "foreign-final-hint", "missing-turn-wakeup", "early-reflector-advertising", "stale-turn-on-restart", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
     output = Path(tempfile.mkdtemp(prefix="cs-handler-proof-", dir=build_root))
     parts = [ROOT / f"nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_{i}.inc" for i in (1, 2, 3)]
     parts.append(ROOT / "nRF54L15/src/nrf_cs_pair_runtime_zephyr_connections.inc")
+    parts.append(ROOT / "nRF54L15/src/nrf_bootstrap_runtime_zephyr.c")
     sources = [p.read_text(encoding="utf-8") for p in parts]
     adapter_ops = sources[1].split("static const nrf_cs_pair_adapter_ops_t s_adapter_ops = {", 1)[1].split("};", 1)[0]
     assert ".now_ms = op_now_ms," in adapter_ops  # The target adapter must actually enable its clock.
@@ -72,6 +73,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
         (1, "runtime_reset_procedure"), (1, "runtime_reset_ranging"), (1, "runtime_counter_matches"),
         (1, "ranging_data_received_cb"), (1, "ranging_data_ready_cb"), (1, "ranging_data_overwritten_cb"),
         (1, "runtime_take_cancel"), (1, "nrf_cs_pair_runtime_zephyr_cancel"),
+        (5, "cycle_final_hint"), (5, "cycle_peer_released"),
         (4, "connected_cb"), (4, "disconnected_cb"),
         (2, "runtime_emit_rf_diagnostics"), (2, "report_ranging_header"),
         (2, "accumulate_mean"), (2, "collect_pbr_step"),
@@ -192,6 +194,10 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             guard = "err = runtime_stop_advertising();\n    if (err != 0)"
             assert guard in body
             body = body.replace(guard, "err = runtime_stop_advertising();\n    if (err == 1)")
+        if mutation == "foreign-final-hint" and name == "cycle_final_hint":
+            guard = "nrf_cs_cycle_runtime_owns_attempt(&s_cycle, step)"
+            assert guard in body
+            body = body.replace(guard, "step != NULL")
         if mutation == "missing-turn-wakeup" and name == "runtime_post_event":
             call = "(void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));"
             assert call in body
@@ -400,6 +406,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "normal-disconnect-releases": "s_release_notifications==",
                     "lost-disconnect-no-deadline": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
                     "lost-disconnect-no-worker": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
+                    "foreign-final-hint": "reason == (scenario == 0 ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN)",
                     "missing-turn-wakeup": "Assertion failed: adv_queued",
                     "early-reflector-advertising": "runtime_start_advertising() == 0 && !s_controller_advertising",
                     "stale-turn-on-restart": "!s_release_notifications && old.refs == 1",

@@ -580,10 +580,11 @@ static void cycle_step_done(const nrf_cs_step_t *step, const nrf_cs_measurement_
 }
 
 /* Relay hooks for the Bluetooth side (see nrf_cs_pair_runtime_zephyr.h). */
-static bool cycle_final_hint(const nrf_cs_measurement_t *measurement)
+static bool cycle_final_hint(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement)
 {
     k_spinlock_key_t key = k_spin_lock(&s_cycle_lock);
-    const bool final = nrf_cs_cycle_runtime_would_finish(&s_cycle, measurement);
+    const bool final = nrf_cs_cycle_runtime_owns_attempt(&s_cycle, step) &&
+        nrf_cs_cycle_runtime_would_finish(&s_cycle, measurement);
     k_spin_unlock(&s_cycle_lock, key);
     return final;
 }

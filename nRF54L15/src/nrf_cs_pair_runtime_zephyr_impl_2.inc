@@ -165,7 +165,7 @@ static int op_cleanup(void *context)
     /* begin_terminal() stored the outcome before calling us: if it also ends the execution, say so in the reason. */
     uint8_t reason = BT_HCI_ERR_REMOTE_USER_TERM_CONN;
     if (s_relay_final_hint_cb != NULL && s_adapter.terminal_pending &&
-        s_relay_final_hint_cb(&s_adapter.terminal_measurement)) {
+        s_relay_final_hint_cb(&s_adapter.step, &s_adapter.terminal_measurement)) {
         reason = NRF_CS_CYCLE_RELEASE_REASON;
     }
     const uint8_t phase = (uint8_t)nrf_cs_pair_adapter_phase(&s_adapter);
