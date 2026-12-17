@@ -1390,6 +1390,28 @@ static void workflow_service_placement_reset_history(
     memset(history, 0, sizeof(*history));
 }
 
+/* Median of the known node shifts when they agree (spread inside the shift limit). With fewer than three nodes, or
+ * nodes that went different ways (some moved), no common part can be told from a move. */
+static void workflow_service_placement_common_shift(const int64_t *shift_mm, uint8_t known_mask, int64_t *common_mm)
+{
+    int64_t sorted[NRF_TOPOLOGY_REMOTE_COUNT];
+    size_t count = 0U;
+    for (size_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        if (!(known_mask & (1U << channel))) continue;
+        size_t at = count++;
+        while (at > 0U && sorted[at - 1U] > shift_mm[channel]) {
+            sorted[at] = sorted[at - 1U];
+            --at;
+        }
+        sorted[at] = shift_mm[channel];
+    }
+    if (count < 3U || sorted[count - 1U] - sorted[0] > WORKFLOW_PLACEMENT_MAX_SHIFT_MM) {
+        *common_mm = 0;
+        return;
+    }
+    *common_mm = (count & 1U) ? sorted[count / 2U] : (sorted[count / 2U - 1U] + sorted[count / 2U]) / 2;
+}
+
 static bool workflow_service_placement_update_node(
     workflow_placement_history_t *history,
     uint8_t node_id,
@@ -1673,6 +1695,11 @@ static void workflow_service_placement_poll(bool collect_samples)
     int32_t height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
     nrf_topology_placement_heights_t placed = { .valid = main_height_valid, .generation = main_generation };
     bool all_stable = topology_valid && tracks_placement && main_node->stable;
+    /* Height shift of each node from the frozen layout, judged after every node is read (common-mode below). */
+    int64_t shift_signed_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
+    int64_t shift_limit_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
+    uint8_t shift_known_mask = 0U;
+    uint8_t shift_check_mask = 0U;
     if (topology_valid) {
         for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
             const nrf_topology_node_snapshot_t *remote = &topology->remotes[channel];
@@ -1787,17 +1814,20 @@ static void workflow_service_placement_poll(bool collect_samples)
             /* The first settle of a step can follow minutes in which nobody watched the window (ranging, scan):
              * the drift of that time is allowed on top of the shift limit (field log 2026-12-17: about 1 mm/s
              * during Channel Sounding, 190-300 mm over one ranging run). */
-            const int64_t height_shift_mm = watch && node->stable && node->height_rel_main_mm_valid &&
-                s_poll_scratch.layout_heights.node_valid[channel]
-                ? llabs((int64_t)node->height_rel_main_mm - s_poll_scratch.layout_heights.height_rel_main_mm[channel])
-                : 0;
-            const uint64_t drift_s = now_ms > s_poll_scratch.layout_heights_ms
-                ? (now_ms - s_poll_scratch.layout_heights_ms) / 1000U : 0U;
-            const int64_t drift_allowance_mm = (int64_t)(drift_s > WORKFLOW_PLACEMENT_DRIFT_WINDOW_S
-                ? WORKFLOW_PLACEMENT_DRIFT_WINDOW_S : drift_s) * WORKFLOW_PLACEMENT_DRIFT_MM_PER_S;
-            if ((first_settle && height_shift_mm > WORKFLOW_PLACEMENT_MAX_SHIFT_MM + drift_allowance_mm) ||
-                ((s_poll_scratch.draft_disturbed_mask & channel_bit) && height_shift_mm > WORKFLOW_PLACEMENT_MAX_SHIFT_MM))
-                s_poll_scratch.draft_changed = true;
+            if (node->height_rel_main_mm_valid && s_poll_scratch.layout_heights.node_valid[channel]) {
+                shift_signed_mm[channel] =
+                    (int64_t)node->height_rel_main_mm - s_poll_scratch.layout_heights.height_rel_main_mm[channel];
+                shift_known_mask |= channel_bit;
+            }
+            if (watch && node->stable && (shift_known_mask & channel_bit) &&
+                (first_settle || (s_poll_scratch.draft_disturbed_mask & channel_bit))) {
+                const uint64_t drift_s = now_ms > s_poll_scratch.layout_heights_ms
+                    ? (now_ms - s_poll_scratch.layout_heights_ms) / 1000U : 0U;
+                const int64_t drift_allowance_mm = (int64_t)(drift_s > WORKFLOW_PLACEMENT_DRIFT_WINDOW_S
+                    ? WORKFLOW_PLACEMENT_DRIFT_WINDOW_S : drift_s) * WORKFLOW_PLACEMENT_DRIFT_MM_PER_S;
+                shift_limit_mm[channel] = WORKFLOW_PLACEMENT_MAX_SHIFT_MM + (first_settle ? drift_allowance_mm : 0);
+                shift_check_mask |= channel_bit;
+            }
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
             if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
                 height_bound_mm[remote->node_id - 1U] = node->range_mm;
@@ -1818,6 +1848,23 @@ static void workflow_service_placement_poll(bool collect_samples)
         if (!assigned[channel]) {
             workflow_service_placement_reset_history(&s_placement.history[channel + 1U]);
         }
+    }
+    /* Every remote height is taken against the main barometer, so a drift of that one sensor moves all of them
+     * together (field log 2026-12-17, ESP 577-600 s: G1..G4 rose 150-180 mm in 18 s with every remote pressure
+     * flat and the MAIN window shifting 142 mm). The median shift is that common part; a moved node stands out
+     * from it. A moved main node is the motion check's job, not the barometer's. */
+    int64_t common_mm = 0;
+    workflow_service_placement_common_shift(shift_signed_mm, shift_known_mask, &common_mm);
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        const uint8_t bit = (uint8_t)(1U << channel);
+        if (!(shift_check_mask & bit)) continue;
+        const int64_t own_mm = llabs(shift_signed_mm[channel] - common_mm);
+        if (own_mm <= shift_limit_mm[channel]) continue;
+        s_poll_scratch.draft_changed = true;
+        ESP_LOGW(TAG, "PLACEMENT_MOVED channel=%u node=G%u shift_mm=%lld common_mm=%lld limit_mm=%lld cause=%s",
+            (unsigned)channel, (unsigned)topology->remotes[channel].node_id, (long long)shift_signed_mm[channel],
+            (long long)common_mm, (long long)shift_limit_mm[channel],
+            (s_poll_scratch.draft_disturbed_mask & bit) ? "window_broken" : "first_settle");
     }
     if (log_due) s_placement.next_log_ms = now_ms + WORKFLOW_PLACEMENT_LOG_PERIOD_MS;
     status->all_stable = all_stable;

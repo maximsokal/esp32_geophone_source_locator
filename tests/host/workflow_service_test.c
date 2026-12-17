@@ -1025,7 +1025,8 @@ static void test_removed_scan_does_not_keep_review_after_height_shift(void)
     enter_verified_scan_review();
     assert(try_snapshot().has_scan);
     workflow_test_staged_scan_present = false;
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    /* One node set down 400 mm lower; all four together read as a drift of the main barometer (common shift). */
+    s_cache[2].sensor.relative_z_mm -= 400;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1051,7 +1052,8 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     const workflow_snapshot_t before = try_snapshot();
     assert(before.layout.tags && before.has_scan);
     workflow_test_scan_read_failed = outage;
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    /* One node set down 400 mm lower; all four together read as a drift of the main barometer (common shift). */
+    s_cache[2].sensor.relative_z_mm -= 400;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1064,9 +1066,9 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     }
     const workflow_snapshot_t rebuilt = try_snapshot();
     assert(rebuilt.layout.available && !rebuilt.layout.saved && !rebuilt.layout.tag_hint_mask);
-    assert(rebuilt.layout.baro_mm[1] == before.layout.baro_mm[1] - 400);
+    assert(rebuilt.layout.baro_mm[2] == before.layout.baro_mm[2] - 400);
     /* A second shift must also invalidate a manual draft without tags or history. */
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm += 350;
+    s_cache[2].sensor.relative_z_mm += 350;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1077,7 +1079,7 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     assert(after.generation != rebuilt.generation);
     assert(rebuilt.generation != before.generation && after.layout.available && after.layout.height_mask == 15U);
     assert(!after.layout.confirmed && !after.layout.tags && !after.layout.tag_hint_mask);
-    assert(after.layout.baro_mm[1] == before.layout.baro_mm[1] - 50);
+    assert(after.layout.baro_mm[2] == before.layout.baro_mm[2] - 50);
     assert(after.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_SCAN_SKIP));
     workflow_command_params_t params = {.has_generation=true, .expected_generation=before.generation,
         .has_layout=true, .layout_revision=after.layout.saved_revision};
@@ -3429,6 +3431,52 @@ static void test_barometer_drift_during_scan_keeps_the_review_layout(void)
     memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
 }
 
+/* Field log 2026-12-17, second ranging run (ESP 577-600 s): after the result came back all four node heights rose
+ * together, about 10-12 mm/s (G1 -7 -> 144, G2 -104 -> 8, G3 -498 -> -314, G4 -649 -> -478 in 18 s) while every
+ * remote pressure stayed within 1 Pa and the MAIN window itself shifted 142 mm: the main barometer drifted, no node
+ * moved. G3's window went range_exceeded at 594221, so the strict 250 mm limit applied and the result was thrown
+ * away at 600131 ("GEOMETRY_INVALIDATED", page back to waiting for stable placement). */
+static unsigned ranging_result_then_ramp(uint8_t ramp_mask)
+{
+    prepare_ranging_result_with_layout();
+    const unsigned before = s_invalidate_ranging_calls;
+    /* 120 mm per 2 s refresh breaks the 100 mm window (range_exceeded), then 8 mm per refresh lets it settle. The
+     * host window filters harder than the field one, so the steps are larger than the field's 10-12 mm/s. */
+    const int32_t steps[2] = {120, 8};
+    const unsigned counts[2] = {6U, 30U};
+    for (unsigned phase = 0U; phase < 2U; ++phase) {
+        for (unsigned sample = 0U; sample < counts[phase]; ++sample) {
+            s_now_ms += 2000U;
+            for (uint8_t ch = 0U; ch < NRF_TOPOLOGY_REMOTE_COUNT; ++ch) {
+                if (s_topology.remotes[ch].state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
+                s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+                s_cache[ch].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_ACCEPTED;
+                if (ramp_mask & (1U << ch)) s_cache[ch].sensor.relative_z_mm += steps[phase];
+            }
+            assert(workflow_service_poll() == ESP_OK);
+        }
+    }
+    return s_invalidate_ranging_calls - before;
+}
+
+static void test_common_main_barometer_drift_keeps_the_ranging_result(void)
+{
+    const unsigned common = ranging_result_then_ramp(0x0FU);
+    const workflow_snapshot_t after = try_snapshot();
+    printf("common drift after ranging: step=%u invalidations=%u\n", (unsigned)after.step, common);
+    fflush(stdout);
+    assert(after.step == WORKFLOW_STEP_RANGING_RESULT);
+    assert(common == 0U);
+    workflow_service_shutdown();
+
+    /* Control: one node alone rising the same way through a broken window is still a move. */
+    const unsigned single = ranging_result_then_ramp(0x04U);
+    printf("single node after ranging: step=%u invalidations=%u\n", (unsigned)try_snapshot().step, single);
+    fflush(stdout);
+    assert(single > 0U);
+    workflow_service_shutdown();
+}
+
 static void test_manual_distance_async_persists_validated_partial_result(void)
 {
     prepare_partial_ranging_outcome(false);
@@ -4287,6 +4335,7 @@ int main(void)
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();
     test_slow_barometer_drift_keeps_the_ranging_result();
     test_barometer_drift_during_scan_keeps_the_review_layout();
+    test_common_main_barometer_drift_keeps_the_ranging_result();
     test_barometer_drift_during_ranging_keeps_the_ranging_result();
     test_main_pressure_instability_blocks_placement();
     test_manual_distance_async_persists_validated_partial_result();
