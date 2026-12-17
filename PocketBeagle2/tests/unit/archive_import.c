@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 #include "localization_pb2.h"
 #include "localization_run_store.h"
@@ -6,12 +7,21 @@
 
 static size_t writes;
 static size_t picks;
+static size_t located;
 
 esp_err_t localization_run_store_write(const char *object, const char *session,
                                       const localization_run_record_t *record)
 {
     assert(strcmp(object, record->object_id) == 0 && strcmp(session, record->session_id) == 0);
     assert(record->computed_at_ms == 44000);
+    if (strcmp(record->method_name, "tdoa_gauss_newton") == 0) {
+        assert(record->solved);
+        const double dx = record->source_position.x_m - .25;
+        const double dy = record->source_position.y_m - .4;
+        const double dz = record->source_position.z_m - .3;
+        assert(hypot(hypot(dx, dy), dz) < .2);
+        ++located;
+    }
     ++writes;
     return ESP_OK;
 }
@@ -36,12 +46,13 @@ void check_archive_import(const char *text)
     cJSON_Delete(root);
     assert(body);
     localization_calculate_summary_t summary = {0};
-    writes = picks = 0;
+    writes = picks = located = 0;
     assert(localization_pb2_import("OBJ_0001", "S000001", 44001, body, &summary) != ESP_OK);
     assert(!writes && !picks);
     assert(localization_pb2_import("OBJ_0001", "S000001", 44000, body, &summary) == ESP_OK);
     assert(summary.recommendation.successful && summary.methods_solved > 0);
     assert(summary.methods_persisted == writes && writes == 13 && picks == 1);
+    assert(located == 1);
     assert(summary.timing_count == 13);
     cJSON_free(body);
 }

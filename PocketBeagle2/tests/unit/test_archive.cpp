@@ -109,8 +109,36 @@ static void check(unsigned rate, const char* output, bool late = false) {
         close(session);
         fs::remove_all(base);
     }
+    if (!late) {
+        // Check each level independently. A valid first value can mask a second key.
+        const auto reject_duplicate = [&](const std::string& input) {
+            assert(!pb2::calculate_archive(fd,"OBJ_0001","S000001",input,settings,44000,0,0,rate,frames.size(),json));
+            assert(json.empty());
+        };
+        std::string ambiguous = geometry;
+        ambiguous.insert(ambiguous.size()-1, ",\"geometry\":{}");
+        reject_duplicate(ambiguous);
+        ambiguous = geometry;
+        ambiguous.insert(ambiguous.size()-2, ",\"pods\":[]");
+        reject_duplicate(ambiguous);
+        ambiguous = geometry;
+        ambiguous.insert(ambiguous.rfind("\"z_mm\""), "\"z_mm\":3000,");
+        reject_duplicate(ambiguous);
+        // A corrupt fourth sensor must not silently turn a 3D job into a planar job.
+        std::string invalid = geometry;
+        const std::string z = "\"z_mm\":2000";
+        invalid.replace(invalid.find(z), z.size(), "\"z_mm\":null");
+        assert(!pb2::calculate_archive(fd,"OBJ_0001","S000001",invalid,settings,44000,0,0,rate,frames.size(),json));
+        assert(json.empty());
+        invalid.replace(invalid.rfind("true,\"leveled\""), 4, "false");
+        assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",invalid,settings,44000,0,0,rate,frames.size(),json));
+        assert(!json.empty());
+    }
     assert(!run(rate-1,frames.size()) && json.empty());
     assert(!run(rate,frames.size()-1) && json.empty());
+    const auto size = lseek(fd,0,SEEK_END);
+    assert(size > 81 && ftruncate(fd,size-1)==0);
+    assert(!run(rate,frames.size()) && json.empty());
     assert(ftruncate(fd,80)==0);
     assert(!run(rate,frames.size()) && json.empty());
     close(fd);

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './workflow.css';
 import { confirmsScanStart } from '../../xr/scanLaunch';
 import type { DeviceStatus } from '../../domain/device';
@@ -499,14 +499,15 @@ export default function WorkflowPanel({
   const workflow = status?.workflow;
   const scope = JSON.stringify([workflow?.object_id, workflow?.step, workflow?.generation,
     workflow?.layout?.saved_revision, status?.ranging?.progress?.started_at_ms]);
-  const scanScope = useRef<string | null>(null);
-  useEffect(() => {
-    scanScope.current = scope;
-    return () => { scanScope.current = null; };
-  }, [scope]);
+  // Returning to the same object and revision starts a new visit.
+  const scanVisit = useRef(0);
   const [draftPairs, setDraftPairs] = useState<LayoutPairs>({});
   const model = workflowViewModel(status, objectName);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    setPendingCommand(current => current === 'SCAN_START' ? null : current);
+    return () => { scanVisit.current++; };
+  }, [scope]);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [notice, setNotice] = useState<'workflow.state_changed' | 'workflow.gps.failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -669,6 +670,7 @@ export default function WorkflowPanel({
 
     // A saved scan opens a preview. Reserve the camera only on Scan again.
     const reopen = command === 'SCAN_START';
+    const visit = scanVisit.current;
     if (reopen) {
       if (!workflow.object_id) return;
       if (!workflow.has_scan) return onStartFreshScan?.(workflow.object_id, null, workflow.generation);
@@ -685,7 +687,7 @@ export default function WorkflowPanel({
     if (gpsFix !== undefined) void gpsFix.catch(() => undefined);
     try {
       const result = await sendCommand(action.command, workflow.generation);
-      if (reopen && scanScope.current !== scope) return;
+      if (reopen && scanVisit.current !== visit) return;
       if (reopen && result.ok && workflow.object_id) {
         if (!confirmsScanStart(result.workflow, workflow.object_id, workflow.generation)) {
           setNotice('workflow.state_changed');
@@ -701,10 +703,11 @@ export default function WorkflowPanel({
         void captureAndAcceptGps(result.workflow.generation, gpsFix);
       }
     } catch (reason) {
+      if (reopen && scanVisit.current !== visit) return;
       setDeleteArmed(false);
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setPendingCommand(null);
+      if (!reopen || scanVisit.current === visit) setPendingCommand(null);
     }
   };
 

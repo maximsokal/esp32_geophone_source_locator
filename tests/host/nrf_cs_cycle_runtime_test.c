@@ -1040,7 +1040,7 @@ static void test_silence_inference_never_starts_a_node_into_a_running_execution(
 
 static void test_single_expired_disconnect_never_advances_another_duty(void)
 {
-    for (unsigned node = 2; node <= 4; node += 2) {
+    for (nrf_cs_node_id_t node = 2; node <= 4; node += 2) {
         nrf_cs_scheduler_t planner;
         sim_node_t sims[MAX_SIM_NODES];
         production_relay_setup(sims, 5U, &planner);

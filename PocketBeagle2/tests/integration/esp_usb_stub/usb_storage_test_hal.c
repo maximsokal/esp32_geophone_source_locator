@@ -159,6 +159,9 @@ bool test_usb_inject(const void *data, size_t size)
     return sent;
 }
 
+static atomic_uint read_requests;
+unsigned test_usb_read_requests(void) { return atomic_load(&read_requests); }
+
 static bool capture_info_ack(const void *data, size_t size)
 {
     uint8_t decoded[sizeof(info_ack_frame)];
@@ -168,8 +171,10 @@ static bool capture_info_ack(const void *data, size_t size)
     pb2_ack_payload_t ack;
     if (size < 2U || size > sizeof(info_ack_frame) ||
         pb2_cobs_decode(data, size - 1U, decoded, sizeof(decoded), &bytes) != PB2_PROTO_OK ||
-        pb2_frame_decode(decoded, bytes, &header, &payload) != PB2_PROTO_OK ||
-        header.msg_type != PB2_MSG_ACK ||
+        pb2_frame_decode(decoded, bytes, &header, &payload) != PB2_PROTO_OK) return false;
+    if (header.msg_type == PB2_MSG_FILE_REQUEST && header.payload_len >= PB2_FS_HEADER_BYTES &&
+        payload[0] == PB2_FS_READ) atomic_fetch_add(&read_requests, 1);
+    if (header.msg_type != PB2_MSG_ACK ||
         pb2_decode_ack(payload, header.payload_len, &ack) != PB2_PROTO_OK ||
         ack.acked_msg_type != PB2_MSG_FILE_RESPONSE) return false;
     memcpy(info_ack_frame, data, size);

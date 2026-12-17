@@ -683,6 +683,33 @@ int main(int argc, char* argv[])
     CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
     check_remote_contents("/geolocator/after", "committed");
 
+    // Disconnect after the read request is on the wire, with its reply lost.
+    const auto* vfs = test_usb_vfs();
+    const int fd = vfs->open("/geolocator/after", O_RDONLY, 0);
+    CHECK(fd >= 0);
+    char prefix[3];
+    CHECK(vfs->read(fd, prefix, sizeof(prefix)) == 3 && std::string(prefix, 3) == "com");
+    const auto requests = test_usb_read_requests();
+    test_usb_drop(false, true);
+    char tail[] = "!!!!!!";
+    auto interrupted = std::async(std::launch::async, [&] {
+        const auto n = vfs->read(fd, tail, 6);
+        return std::pair(n, errno);
+    });
+    CHECK(wait_for([&] { return test_usb_read_requests() > requests; }));
+    CHECK(interrupted.wait_for(0ms) != std::future_status::ready);
+    unplug(device);
+    CHECK(interrupted.wait_for(4s) == std::future_status::ready);
+    const auto [bytes, read_error] = interrupted.get();
+    CHECK(bytes == -1 && (read_error == EIO || read_error == ETIMEDOUT));
+    CHECK(std::string(tail, 6) == "!!!!!!");
+    test_usb_drop(false, false);
+    plug(device);
+    CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
+    CHECK(vfs->read(fd, tail, 6) == -1 && errno == EBADF);
+    CHECK(vfs->close(fd) == -1 && errno == EBADF);
+    check_remote_contents("/geolocator/after", "committed");
+
     stop = true;
     esp.join();
     CHECK(node.get());

@@ -203,6 +203,18 @@ static bool add_summary(const localization_calculate_summary_t *s)
         cJSON_AddNumberToObject(out,"identical_pair_mask",s->channel_health.identical_pair_mask);
 }
 
+/* cJSON lookups return the first match. Reject ambiguous geometry before
+ * decoding so the selected sensor coordinates cannot depend on key order. */
+static bool unique_geometry_fields(const cJSON *object)
+{
+    if (!cJSON_IsObject(object)) return false;
+    const cJSON *field;
+    cJSON_ArrayForEach(field, object) {
+        if (cJSON_GetObjectItemCaseSensitive(object, field->string) != field) return false;
+    }
+    return true;
+}
+
 char *pb2_archive_run(int fd, const char *object, const char *session, const char *geometry, const char *settings,
                       uint64_t attempt, double horizontal, double below, uint32_t rate, uint64_t samples, int occupancy, int scan)
 {
@@ -219,6 +231,10 @@ char *pb2_archive_run(int fd, const char *object, const char *session, const cha
     if (!root) return NULL;
     cJSON *node = cJSON_GetObjectItemCaseSensitive(root,"geometry");
     if (!node) node = root;
+    if (!unique_geometry_fields(root) || (node != root && !unique_geometry_fields(node))) {
+        cJSON_Delete(root);
+        return NULL;
+    }
     cJSON *source = cJSON_GetObjectItemCaseSensitive(node,"geometry_source");
     if (source && (!cJSON_IsNumber(source) || source->valueint != source->valuedouble ||
         source->valueint < 0 || source->valueint > SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL)) {
@@ -252,6 +268,23 @@ char *pb2_archive_run(int fd, const char *object, const char *session, const cha
         if (wrapper && cJSON_AddItemReferenceToObject(wrapper,"geometry",root))
             object_store_geometry_from_json(wrapper, &job.geometry);
         cJSON_Delete(wrapper);
+    }
+    /* The profile reader tolerates invalid coordinates by dropping a pod.
+     * An archive must preserve the requested set of computed channels. */
+    const cJSON *pods = cJSON_GetObjectItemCaseSensitive(node, "pods");
+    const int count = cJSON_GetArraySize(pods);
+    if (!cJSON_IsArray(pods) || count > (int)OBJECT_STORE_POD_COUNT) {
+        cJSON_Delete(root);
+        return NULL;
+    }
+    for (int i = 0; i < count; ++i) {
+        const cJSON *pod = cJSON_GetArrayItem(pods, i);
+        const cJSON *computed = cJSON_GetObjectItemCaseSensitive(pod, "computed");
+        if (!unique_geometry_fields(pod) || !cJSON_IsBool(computed) ||
+            (cJSON_IsTrue(computed) && !job.geometry.pods[i].computed)) {
+            cJSON_Delete(root);
+            return NULL;
+        }
     }
     cJSON_Delete(root);
     localization_calculate_config_t config = {0};

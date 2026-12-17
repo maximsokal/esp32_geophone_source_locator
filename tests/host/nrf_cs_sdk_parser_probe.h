@@ -12,7 +12,7 @@ static void *sdk_pull(struct sdk_cursor *buf,size_t n)
     assert(n<=buf->len);
     void *ptr=buf->data;
     buf->data+=n;
-    buf->len-=n;
+    buf->len = (uint16_t)(buf->len - n);
     return ptr;
 }
 #define net_buf_simple sdk_cursor

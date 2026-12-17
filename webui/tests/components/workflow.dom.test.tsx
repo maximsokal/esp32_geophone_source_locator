@@ -29,6 +29,57 @@ function panelProps(step: string, actions: string[]): Props {
 describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
 
+  it.each(['late success', 'late rejection', 'current rejection', 'current success'])(
+    'owns the saved scan response across object changes: %s', async mode => {
+      // The preview can be loaded already when another test warmed the lazy module.
+      respondJson('/api/client-log', { ok: true });
+      const fallback = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) =>
+        String(url) === '/api/control?scan=load&object_id=OBJ_0001&session_id=staging'
+          ? new Response(null, { status: 404 }) : fallback(url, init));
+      const props = panelProps('SCAN_REVIEW', ['SCAN_START', 'BACK']);
+      const workflow = props.status!.workflow!;
+      Object.assign(workflow, { object_id: 'OBJ_0001', has_scan: true, layout: {
+        confirmed: false, tags: false, saved: true, saved_revision: 4,
+        nodes: [1,2,3,4].map(id => ({ id, cable: 7000, baro: 0 })),
+      } });
+      let resolve!: (result: WorkflowCommandResult) => void;
+      let reject!: (reason: Error) => void;
+      vi.mocked(props.sendCommand).mockImplementationOnce(() => new Promise((ok, fail) => {
+        resolve = ok;
+        reject = fail;
+      }));
+      const view = renderUi(<WorkflowPanel {...props} />, locale);
+      fireEvent.click(view.container.querySelector('[data-command="SCAN_START"]')!);
+      expect(props.sendCommand).toHaveBeenCalledWith('SCAN_START', 7);
+      let finishNew: ((result: WorkflowCommandResult) => void) | undefined;
+      const scanButton = () => view.container.querySelector<HTMLButtonElement>('[data-command="SCAN_START"]')!;
+      if (mode.startsWith('late')) {
+        const other = panelProps('SCAN_CHOICE', ['BACK']);
+        other.status!.workflow!.object_id = 'OBJ_0002';
+        view.rerender(<WorkflowPanel {...other} />);
+        view.rerender(<WorkflowPanel {...props} />);
+        expect(scanButton().disabled).toBe(false);
+        vi.mocked(props.sendCommand).mockImplementationOnce(() => new Promise(ok => { finishNew = ok; }));
+        fireEvent.click(scanButton());
+        expect(props.sendCommand).toHaveBeenCalledTimes(2);
+      }
+      await act(async () => {
+        if (mode.endsWith('rejection')) reject(new Error('scan transport interrupted'));
+        else resolve({ ok: true, workflow: { ...workflow, step: 'SCANNING', generation: 8 } });
+      });
+      expect(view.container.textContent!.includes('scan transport interrupted')).toBe(mode === 'current rejection');
+      const opens = mode === 'current success' ? 1 : 0;
+      expect(props.onWorkflowUpdate).toHaveBeenCalledTimes(opens);
+      expect(props.onOpenScanner).toHaveBeenCalledTimes(opens);
+      if (mode.startsWith('late')) {
+        expect(scanButton().disabled).toBe(true);
+        await act(async () => finishNew!({ ok: true, workflow: { ...workflow, step: 'SCANNING', generation: 8 } }));
+        expect(props.onOpenScanner).toHaveBeenCalledExactlyOnceWith('OBJ_0001', null);
+        expect(scanButton().disabled).toBe(false);
+      }
+    });
+
   it('keeps solved neighbours and fills the reversed pair from the viewport draft', async () => {
     const props = panelProps('RANGING_RESULT',['SAVE_LAYOUT','CONFIRM_LAYOUT','SET_DISTANCE']);
     Object.assign(props.status!.workflow!, {object_id:'OBJ_0001',layout:{

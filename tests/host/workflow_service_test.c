@@ -1058,6 +1058,14 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(void)
     for (unsigned i=0; i<4; ++i) params.layout_xyz[i][2] = after.layout.baro_mm[i];
     assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
     params.expected_generation = after.generation;
+    /* A fresh status can arrive while the editor still holds a different layout. */
+    params.layout_revision = after.layout.saved_revision + 1U;
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
+    const workflow_snapshot_t rejected = try_snapshot();
+    assert(rejected.generation == after.generation && rejected.step == WORKFLOW_STEP_SCAN_REVIEW);
+    assert(rejected.layout.saved_revision == after.layout.saved_revision);
+    assert(memcmp(rejected.layout.xyz, after.layout.xyz, sizeof(after.layout.xyz)) == 0);
+    params.layout_revision = after.layout.saved_revision;
     assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
     params.expected_generation = try_snapshot().generation;
     params.layout_revision = try_snapshot().layout.saved_revision;
