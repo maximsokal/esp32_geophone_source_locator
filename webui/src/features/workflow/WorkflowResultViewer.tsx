@@ -57,11 +57,13 @@ export default function WorkflowResultViewer({ objectId, sessionId }: Props) {
           retryPreemptedRead(() => fetchDeviceStatus(false, objectId)).catch(() => null),
           retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId)),
         ]);
+        if (cancelled) return;
         const summary = status?.recording_sessions?.sessions.find((item) => item.session_id === sessionId);
         const attempt = currentAttempt(listing, objectId, sessionId);
         const pick = attempt.picks[0];
         const scan = attempt.runs.some((item) => isConstrainedMethod(item.method_name))
           ? await fetchScanInfo(objectId, sessionId).catch(() => null) : null;
+        if (cancelled) return;
         const run = primaryResult(attempt.runs.filter((item) => {
           const currency = classifyRunCurrency(item, scan?.present ? scan.id ?? null : null);
           return currency === 'current' || currency === 'unconstrained';

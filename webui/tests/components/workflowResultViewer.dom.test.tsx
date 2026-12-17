@@ -5,9 +5,10 @@ import { notifyLocalizationChanged } from '../../src/domain/localizationUpdate';
 import { ensureLazyI18nCatalog, translate } from '../../src/i18n';
 import { renderUi } from './setup';
 
-const api = vi.hoisted(() => ({ listing: vi.fn(), waveform: vi.fn() }));
+const api = vi.hoisted(() => ({ listing: vi.fn(), scan: vi.fn(), waveform: vi.fn() }));
 vi.mock('../../src/api/deviceApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/deviceApi')>()),
+  fetchScanInfo: api.scan,
   fetchLocalizationRuns: api.listing,
   fetchDeviceStatus: async () => ({ recording_sessions: { sessions: [
     { session_id: 's', sample_rate_hz: 500, samples_written: 4000 },
@@ -63,6 +64,7 @@ it('does not fall back to an older attempt when the latest geometry is stale', a
 });
 
 beforeEach(() => {
+  api.scan.mockReset();
   api.listing.mockReset();
   api.waveform.mockReset().mockRejectedValue(new Error('unreadable waveform'));
 });
@@ -106,4 +108,29 @@ it('does not borrow an old position when only new picks are available', async ()
   await screen.findByText(translate('en', 'workflow.result.waveform_unavailable'));
   expect(api.waveform).toHaveBeenCalled();
   expect(screen.queryByText(/tdoa/)).toBeNull();
+});
+
+it.each(['listing', 'scan'] as const)('stops obsolete reads after a delayed %s response', async stage => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const old = { ...listing, runs: [{ ...run, method_name: 'traveltime_scan_constrained' }] };
+  api.listing.mockImplementation(async () => {
+    if (stage === 'listing') await pending;
+    return old;
+  });
+  api.scan.mockImplementation(async () => {
+    if (stage === 'scan') await pending;
+    return { present: false };
+  });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  await waitFor(() => expect(api[stage]).toHaveBeenCalled());
+  const scans = api.scan.mock.calls.length;
+  api.listing.mockResolvedValue(listing);
+  act(() => notifyLocalizationChanged('o', 's'));
+  await screen.findByText(/tdoa.*2D/);
+  expect(api.waveform).toHaveBeenCalledTimes(1);
+  await act(async () => { release(); });
+  expect(api.scan).toHaveBeenCalledTimes(scans);
+  expect(api.waveform).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/tdoa.*2D/)).not.toBeNull();
 });
