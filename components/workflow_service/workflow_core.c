@@ -574,6 +574,8 @@ void workflow_core_reconcile(
 )
 {
     if (core == NULL || step < 0 || step >= WORKFLOW_STEP_COUNT) return;
+    /* Rebuilding the draft in place must reject commands for the old heights. */
+    if (step == WORKFLOW_STEP_SCAN_REVIEW && core->step == step) workflow_core_advance_generation(core);
     workflow_core_transition(core, step, reason);
 }
 

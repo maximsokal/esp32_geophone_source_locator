@@ -181,6 +181,7 @@ typedef struct {
     uint64_t retry_updated_ms;
     uint64_t draft_since_ms;
     bool draft_changed;
+    bool draft_motion;
     bool draft_blocked;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
@@ -1496,7 +1497,8 @@ static bool workflow_service_confirmed_motion_observe(uint8_t channel, uint64_t 
 static bool workflow_watching_draft(workflow_step_t step)
 {
     return (s_poll_scratch.layout.saved || s_poll_scratch.layout.tag_hint_mask ||
-            s_poll_scratch.retry_updated_ms || (step == WORKFLOW_STEP_RANGING_RESULT && s_poll_scratch.layout.available)) &&
+            s_poll_scratch.retry_updated_ms || (s_poll_scratch.layout.available &&
+            (step == WORKFLOW_STEP_RANGING_RESULT || step == WORKFLOW_STEP_SCAN_REVIEW))) &&
         !s_poll_scratch.layout.confirmed &&
         (step == WORKFLOW_STEP_LAYOUT_READY || step == WORKFLOW_STEP_SCAN_REVIEW ||
          step == WORKFLOW_STEP_RANGING_RESULT);
@@ -1504,7 +1506,7 @@ static bool workflow_watching_draft(workflow_step_t step)
 
 static bool workflow_service_tracks_placement(workflow_step_t step)
 {
-    return workflow_watching_draft(step) || step == WORKFLOW_STEP_PLACEMENT ||
+    return workflow_watching_draft(step) || step == WORKFLOW_STEP_SCAN_REVIEW || step == WORKFLOW_STEP_PLACEMENT ||
         step == WORKFLOW_STEP_GEOMETRY_CHOICE ||
         step == WORKFLOW_STEP_GPS_CHOICE ||
         step == WORKFLOW_STEP_GPS_PENDING ||
@@ -1687,7 +1689,7 @@ static void workflow_service_placement_poll(bool collect_samples)
                 if (cache_current && cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms &&
                     workflow_service_confirmed_motion_observe(channel, cache->esp_receipt_uptime_ms,
                         cache->sensor.orientation_state))
-                    s_poll_scratch.draft_changed = true;
+                    s_poll_scratch.draft_motion = s_poll_scratch.draft_changed = true;
             }
             const bool environment_valid = cache_current &&
                 (cache->sensor.valid_mask & NRF_UPSTREAM_SENSOR_VALID_ENV) != 0U &&
@@ -1800,7 +1802,8 @@ static void workflow_service_placement_poll(bool collect_samples)
             s_poll_scratch.layout_heights = placed;
             memcpy(s_poll_scratch.layout_height_bound_mm, height_bound_mm, sizeof(height_bound_mm));
             /* A moved sensor returns here without another PLACEMENT_CONFIRMED command. */
-            if (s_core.step == WORKFLOW_STEP_LAYOUT_READY) workflow_prepare_layout();
+            if (s_core.step == WORKFLOW_STEP_LAYOUT_READY || s_core.step == WORKFLOW_STEP_SCAN_REVIEW)
+                workflow_prepare_layout();
         }
     } else if (s_core.step < WORKFLOW_STEP_PLACEMENT) {
         (void)nrf_topology_service_set_placement_heights(NULL);
@@ -2291,7 +2294,14 @@ static void workflow_service_invalidate_geometry(void)
     memset(&s_poll_scratch.layout_members, 0, sizeof(s_poll_scratch.layout_members));
     memset(&s_poll_scratch.layout_heights, 0, sizeof(s_poll_scratch.layout_heights));
     memset(&s_poll_scratch.layout_height_bound_mm, 0, sizeof(s_poll_scratch.layout_height_bound_mm));
-    workflow_core_reconcile(&s_core, WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
+    /* Reacquire heights after a scan without selecting Bluetooth for the user.
+     * The old coordinates and tag hints remain invalid even after settling. */
+    const bool review = previous == WORKFLOW_STEP_SCAN_REVIEW && s_has_scan &&
+        s_poll_scratch.draft_changed && !s_poll_scratch.draft_motion;
+    s_poll_scratch.draft_motion = false;
+    s_poll_scratch.draft_changed = false;
+    ESP_LOGW(TAG, "GEOMETRY_INVALIDATED step=%u review=%u", (unsigned)previous, (unsigned)review);
+    workflow_core_reconcile(&s_core, review ? WORKFLOW_STEP_SCAN_REVIEW : WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
     workflow_service_step_changed(previous, s_core.step);
 }
 
@@ -2450,6 +2460,7 @@ static void workflow_saved_layout(workflow_layout_t *map, const object_store_lay
 {
     uint8_t ids[5][10];
     s_poll_scratch.draft_since_ms = workflow_service_now_ms();
+    s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
     workflow_service_confirmed_motion_reset();
     map->saved_revision = saved->revision;

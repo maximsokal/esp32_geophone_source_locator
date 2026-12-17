@@ -34,6 +34,10 @@ CONFIG_MBEDTLS_DEFAULT_MEM_ALLOC=y
 # CONFIG_MBEDTLS_HARDWARE_AES is not set
 # CONFIG_MBEDTLS_AES_USE_INTERRUPT is not set
 
+# 2026-12-17 COM6: hardware SHA failed to allocate internal DMA memory
+# during browser TLS handshakes. Keep the digests, use software SHA.
+# CONFIG_MBEDTLS_HARDWARE_SHA is not set
+
 # Browser HTTPS needs enough internal RAM for simultaneous sockets while
 # Wi-Fi, LVGL, SDSPI and acquisition stay active. Reserve a pool that ordinary
 # malloc() cannot consume but MALLOC_CAP_INTERNAL / MALLOC_CAP_DMA users can.

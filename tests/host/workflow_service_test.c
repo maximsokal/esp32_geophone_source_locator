@@ -996,6 +996,7 @@ static void test_gps_skip_keeps_existing_location_and_marks_run_skipped(void)
 
 #include "seismic_recorder_tag_layout.h"
 extern seismic_recorder_tag_layout_t workflow_test_tags;
+extern void workflow_test_clear_proposal(void);
 extern nrf_topology_ranging_geometry_t workflow_test_confirmed;
 static void enter_verified_scan_review(void)
 {
@@ -1014,6 +1015,56 @@ static void enter_verified_scan_review(void)
             .z_mm = i ? 100 * i - 58 + 20 : 0, .uncertainty_mm = i ? 20 : 0};
     }
     assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+}
+
+static void test_scan_height_shift_rebuilds_manual_layout_in_review(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    workflow_test_clear_proposal();
+    enter_verified_scan_review();
+    const workflow_snapshot_t before = try_snapshot();
+    assert(before.layout.tags && before.has_scan);
+    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+        const workflow_snapshot_t current = try_snapshot();
+        assert(current.step == WORKFLOW_STEP_SCAN_REVIEW && current.has_scan);
+        assert(!(current.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
+    }
+    const workflow_snapshot_t rebuilt = try_snapshot();
+    assert(rebuilt.layout.available && !rebuilt.layout.saved && !rebuilt.layout.tag_hint_mask);
+    assert(rebuilt.layout.baro_mm[1] == before.layout.baro_mm[1] - 400);
+    /* A second shift must also invalidate a manual draft without tags or history. */
+    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm += 350;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    const workflow_snapshot_t after = try_snapshot();
+    assert(after.step == WORKFLOW_STEP_SCAN_REVIEW && after.has_scan);
+    assert(after.generation != rebuilt.generation);
+    assert(rebuilt.generation != before.generation && after.layout.available && after.layout.height_mask == 15U);
+    assert(!after.layout.confirmed && !after.layout.tags && !after.layout.tag_hint_mask);
+    assert(after.layout.baro_mm[1] == before.layout.baro_mm[1] - 50);
+    assert(after.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_SCAN_SKIP));
+    workflow_command_params_t params = {.has_generation=true, .expected_generation=before.generation,
+        .has_layout=true, .layout_revision=after.layout.saved_revision};
+    snprintf(params.layout_object, sizeof(params.layout_object), "%s", after.object_id);
+    memcpy(params.layout_xyz, before.layout.xyz, sizeof(params.layout_xyz));
+    for (unsigned i=0; i<4; ++i) params.layout_xyz[i][2] = after.layout.baro_mm[i];
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
+    params.expected_generation = after.generation;
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    params.expected_generation = try_snapshot().generation;
+    params.layout_revision = try_snapshot().layout.saved_revision;
+    assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
+    workflow_service_shutdown();
+    memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
 }
 
 static void test_g2_moved_between_scan_save_and_confirmation(void)
@@ -4008,6 +4059,7 @@ int main(void)
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
     test_layout_invalidation_refreshes_editable_heights();
     test_tag_height_intervals();
+    test_scan_height_shift_rebuilds_manual_layout_in_review();
     test_g2_moved_between_scan_save_and_confirmation();
     test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();

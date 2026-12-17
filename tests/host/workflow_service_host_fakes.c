@@ -164,6 +164,11 @@ void localization_job_get_status(localization_job_status_t *status_out)
 }
 
 static object_store_layout_t stored_proposal;
+void workflow_test_clear_proposal(void)
+{
+    stored_proposal = (object_store_layout_t){0};
+}
+
 esp_err_t object_store_layout_read(const char *id, object_store_layout_t *out)
 {
     assert(id && *id);

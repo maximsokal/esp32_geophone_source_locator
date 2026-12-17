@@ -311,6 +311,14 @@ static bool collect_node(coord_t *coord, size_t index, uint64_t give_up_ms, nrf_
     nrf_cs_cycle_node_records_t *slot = &out->nodes[index];
     uint8_t expected_total = 0U;
     uint8_t page_count = 1U;
+    const bool stalled = (coord->report->stalled_mask & (1U << index)) != 0U;
+    const uint8_t window = coord->high_water[index];
+    /* STATUS advances only when another window opens. A relay can finish
+     * every sample and then wait for the next release in the same window.
+     * Hold that window aside until all pages and the stop rule agree. */
+    nrf_cs_cycle_record_t pending[NRF_CS_CYCLE_MAX_ATTEMPTS];
+    unsigned count = 0U, accepted = 0U;
+    bool consistent = true;
 
     slot->node = node;
     slot->records = &out->records[out->record_count];
@@ -332,12 +340,29 @@ static bool collect_node(coord_t *coord, size_t index, uint64_t give_up_ms, nrf_
                 scheduler->executions[record->execution].initiator != node) {
                 continue;
             }
-            /* A stalled participant exposes an append-only prefix. Never
-             * count attempts of its active or future windows as complete. */
-            if ((coord->report->stalled_mask & (1U << index)) && record->execution >= coord->high_water[index])
+            if (stalled && record->execution >= window) {
+                if (record->execution != window) continue;
+                if (count >= NRF_CS_CYCLE_MAX_ATTEMPTS || record->attempt != count + 1U ||
+                    accepted >= normalized_samples(&scheduler->policy) ||
+                    count - accepted >= scheduler->policy.max_attempts) {
+                    consistent = false;
+                    continue;
+                }
+                pending[count++] = *record;
+                if (record->outcome == NRF_CS_OUTCOME_SUCCESS &&
+                    record->confidence >= scheduler->policy.min_confidence) ++accepted;
                 continue;
+            }
             if (out->record_count >= NRF_CS_CYCLE_MAX_RECORDS) return false;
             out->records[out->record_count++] = *record;
+            ++slot->count;
+        }
+    }
+    if (consistent && count && (accepted == normalized_samples(&scheduler->policy) ||
+                                count - accepted == scheduler->policy.max_attempts)) {
+        if (out->record_count + count > NRF_CS_CYCLE_MAX_RECORDS) return false;
+        for (unsigned i = 0; i < count; ++i) {
+            out->records[out->record_count++] = pending[i];
             ++slot->count;
         }
     }

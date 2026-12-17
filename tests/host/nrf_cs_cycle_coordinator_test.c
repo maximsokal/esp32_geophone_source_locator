@@ -54,6 +54,7 @@ static size_t g_node_count;
 static bus_log_t g_log[MAX_LOG];
 static size_t g_log_count;
 static bool g_block_window17;
+static bool g_duplicate_attempt17;
 static bool g_main_unreadable;
 static bool g_main_early_complete;
 static bool g_main_complete_after_12;
@@ -205,6 +206,12 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
                         ++g_noise_injected;
                         break;
                     }
+                }
+            }
+            if (g_duplicate_attempt17) {
+                for (unsigned i = 0; i < page.record_count; ++i) {
+                    if (page.records[i].execution == 17U && page.records[i].attempt == 9U)
+                        page.records[i].attempt = 8U;
                 }
             }
             assert(nrf_cs_cycle_encode_result(&page, sim->reply) == 0);
@@ -1134,7 +1141,7 @@ static void observe_wait(void *context, uint8_t node, uint8_t window, uint8_t in
     g_stalled = true;
 }
 
-static void test_relay_blocked_window17(void)
+static void test_relay_blocked_window17(bool duplicate)
 {
     const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
         .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
@@ -1145,6 +1152,8 @@ static void test_relay_blocked_window17(void)
     setup(5U,ids);
     g_relay_releases = true;
     g_block_window17 = true;
+    g_stalled = false;
+    g_duplicate_attempt17 = duplicate;
     start_scheduler(&scheduler,ids,5U,&policy);
     nrf_cs_cycle_coordinator_ops_t ops = g_ops;
     ops.context = &scheduler;
@@ -1152,10 +1161,18 @@ static void test_relay_blocked_window17(void)
     const int result = nrf_cs_cycle_coordinate(&ops, &scheduler, g_main, 100U, &out, &report);
     assert(g_stalled && report.stalled_mask == 0x10U);
     g_block_window17 = false;
+    g_duplicate_attempt17 = false;
     assert(result == NRF_CS_COORD_PARTIAL);
     assert(report.waiting_window == 17U && report.waiting_node == ids[4]);
     assert(report.waited_ms < report.run_ms && g_now - g_main_complete_seen_ms < 35000U);
     assert(report.release_mask == 0x1FU && report.collected_mask == 0x0FU);
+    unsigned retained = 0;
+    for (size_t i = 0; i < out.nodes[4].count; ++i) {
+        const nrf_cs_cycle_record_t *r = &out.nodes[4].records[i];
+        assert(r->execution <= 17U);
+        if (r->execution == 17U) ++retained;
+    }
+    assert(retained == (duplicate ? 0U : policy.samples_per_pair));
     assert(nrf_cs_cycle_replay(&scheduler,out.nodes,out.node_count) > 0);
     unsigned valid = 0;
     for (size_t i=0; i<scheduler.pair_count; ++i) valid += scheduler.pairs[i].state == NRF_CS_PAIR_VALID;
@@ -1164,7 +1181,8 @@ static void test_relay_blocked_window17(void)
 
 int main(void)
 {
-    test_relay_blocked_window17();
+    test_relay_blocked_window17(false);
+    test_relay_blocked_window17(true);
     test_budget_and_arguments();
     test_workflow_policy_with_phase_latency();
     test_field_policy_progress();

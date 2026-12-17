@@ -177,7 +177,9 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
             break;
           } catch (reason) {
             // The API queue runs the critical command first. Requeue reads only.
-            if (retries >= 2 || !(reason instanceof BulkTransferPreemptedError ||
+            const transient = reason instanceof Error &&
+              /^ESP (API (network error|timeout) \(POST \/api\/control\?scan=info|scan load (network error|timeout))/.test(reason.message);
+            if (retries >= 2 || !(transient || reason instanceof BulkTransferPreemptedError ||
               reason instanceof ApiRequestPreemptedError)) throw reason;
           }
         }

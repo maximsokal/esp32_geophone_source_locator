@@ -269,6 +269,16 @@ it('offers manual retry after bounded preemptions instead of staying busy', asyn
   expect(renderer!.root.findByType('button')).toBeTruthy();
 });
 
+it('rechecks the staged identity after a transient scan info handshake failure', async () => {
+  rememberStagedScan('OBJ_0001',SCAN_ID,new Uint8Array([1]));
+  h.info.mockRejectedValueOnce(new Error('ESP API network error (POST /api/control?scan=info&object_id=OBJ_0001&session_id=staging): Failed to fetch'))
+    .mockResolvedValue({present:true,bytes:1,id:SCAN_ID});
+  await mount({sessionId:null,finished:false});
+  expect(h.info).toHaveBeenCalledTimes(2);
+  expect(h.loadScan).not.toHaveBeenCalled();
+  expect(h.viewport).not.toBeNull();
+});
+
 it.each([true,false])('reuses the phone copy only when the ESP32 still names the same scan (%s)',async same=>{
   rememberStagedScan('OBJ_0001',SCAN_ID,new Uint8Array([1]));
   h.info.mockResolvedValue({present:true,bytes:1,id:same?SCAN_ID:'scan-crc32:12345678'});

@@ -32,6 +32,9 @@ def test_sdkconfig_defaults_keep_hybrid_tls_and_enable_runtime_stats():
     assert "# CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC is not set" in tls_defaults
     assert "# CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC is not set" in tls_defaults
     assert "# CONFIG_MBEDTLS_DYNAMIC_BUFFER is not set" in tls_defaults
+    assert "# CONFIG_MBEDTLS_HARDWARE_SHA is not set" in tls_defaults
+    assert "CONFIG_MBEDTLS_HARDWARE_SHA=y" not in defaults
+    assert "CONFIG_MBEDTLS_HARDWARE_SHA" in read("tools/run_idf.ps1")
 
     # Fragment sizes and runtime statistics still come from the generated base
     # config. The later TLS fragment changes allocator policy, not protocol size.

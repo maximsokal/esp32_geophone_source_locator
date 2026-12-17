@@ -92,6 +92,13 @@ function Sync-RequiredSdkconfig([string]$ConfigPath) {
     }
 
     $content = [IO.File]::ReadAllText($ConfigPath)
+    # Existing sdkconfig overrides sdkconfig.tls.defaults on incremental builds.
+    $softwareSha = [regex]::Replace($content, '(?m)^CONFIG_MBEDTLS_HARDWARE_SHA=y(?=\r?$)', '# CONFIG_MBEDTLS_HARDWARE_SHA is not set')
+    if ($softwareSha -ne $content) {
+        [IO.File]::WriteAllText($ConfigPath, $softwareSha)
+        $content = $softwareSha
+        Write-Host "Migrated local sdkconfig to software SHA for TLS DMA headroom."
+    }
     $pattern = '(?m)^CONFIG_FATFS_FS_LOCK=\d+[ \t]*\r?\n?'
     $required = 'CONFIG_FATFS_FS_LOCK=7'
     $matches = [regex]::Matches($content, $pattern)

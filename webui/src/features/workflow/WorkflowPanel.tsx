@@ -486,7 +486,8 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
         )}
       </div>
     );
-    case 'geometry': return null;
+    case 'geometry': return status?.workflow?.step === 'SCAN_REVIEW' && !status.workflow.layout
+      ? <p role="status">{t('workflow.layout.waiting')}</p> : null;
     case 'idle': return <p>{t('workflow.idle.instruction')}</p>;
     case 'unknown': return <p>{WORKFLOW_UNKNOWN}</p>;
   }
