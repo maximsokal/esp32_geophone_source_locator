@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup, renderToReadableStream } from 'react-dom/server';
 import type { DeviceStatus, ObjectStoreState } from '../../src/domain/device';
 import { normalizeDeviceStatus } from '../../src/api/deviceStatusSchema';
 import ObjectsFeature from '../../src/features/objects/ObjectsFeature';
@@ -98,11 +98,15 @@ function objectsHtml(status: DeviceStatus, locale: I18nLocale = 'en'): string {
 }
 
 function workflowHtml(status: DeviceStatus, locale: I18nLocale): string {
-  return render(locale, createElement(WorkflowPanel, {
+  return render(locale, workflowPanel(status));
+}
+
+function workflowPanel(status: DeviceStatus) {
+  return createElement(WorkflowPanel, {
     status, objectName: 'Quarry',
     sendCommand: vi.fn().mockResolvedValue({ ok: true, workflow: status.workflow }),
     onRefreshStatus: async () => true, onWorkflowUpdate: () => undefined, onOpenScanner: () => undefined,
-  }));
+  });
 }
 
 /* State-pill classes of the four pod cards only (other cards use state-pill too). */
@@ -388,13 +392,16 @@ describe('MAX-452 sensor guidance and freshness schema', () => {
 });
 
 describe('MAX-452 workflow reason localization', () => {
-  it.each(['en', 'uk'] as const)('translates known calibration/ranging codes and safely falls back in %s', (locale) => {
+  it.each(['en', 'uk'] as const)('translates known calibration/ranging codes and safely falls back in %s', async (locale) => {
     const status = statusFor('CALIB_RESULT');
     status.workflow!.calibration.reasons = [
       'insufficient_nodes', 'cs_spread_too_high', 'cs_pair_invalid:1-2',
       'G1:height_rejected_moving', 'timeout', 'future_reason',
     ];
-    const html = workflowHtml(status, locale);
+    // Wait for the lazy calibration section, including its rejection reasons.
+    const stream = await renderToReadableStream(createElement(LocaleProvider, { initialLocale: locale }, workflowPanel(status)));
+    await stream.allReady;
+    const html = await new Response(stream).text();
     for (const key of [
       'workflow.calibration.reason.insufficient_nodes',
       'workflow.calibration.reason.cs_spread_too_high',

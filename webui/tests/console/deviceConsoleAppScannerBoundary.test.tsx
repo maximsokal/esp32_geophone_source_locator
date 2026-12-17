@@ -286,10 +286,10 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       ok: true,
       workflow: {
-        step: 'RECORD_READY',
+        step: 'SCAN_REVIEW',
         generation: 72,
         progress: null,
-        allowed_actions: ['START_RECORDING', 'MOVE_SENSORS', 'BACK'],
+        allowed_actions: ['SAVE_LAYOUT', 'CONFIRM_LAYOUT', 'SCAN_START', 'SCAN_SKIP', 'BACK'],
         object_id: 'OBJ_0001',
         has_scan: true,
       },
@@ -308,10 +308,10 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
       command: 'SCAN_COMPLETE',
       generation: 71,
     });
-    expect(renderer.root.findByType(WorkflowPanel).props.status.workflow.step).toBe('RECORD_READY');
+    expect(renderer.root.findByType(WorkflowPanel).props.status.workflow.step).toBe('SCAN_REVIEW');
   });
 
-  it('marks the staged scan complete and returns to RECORD_READY after upload', async () => {
+  it('marks the staged scan complete and returns to SCAN_REVIEW after upload', async () => {
     stubBrowser();
     const scanning = deviceStatus(false);
     scanning.workflow = {
@@ -325,10 +325,10 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       ok: true,
       workflow: {
-        step: 'RECORD_READY',
+        step: 'SCAN_REVIEW',
         generation: 62,
         progress: null,
-        allowed_actions: ['START_RECORDING', 'MOVE_SENSORS', 'BACK'],
+        allowed_actions: ['SAVE_LAYOUT', 'CONFIRM_LAYOUT', 'SCAN_START', 'SCAN_SKIP', 'BACK'],
         object_id: 'OBJ_0001',
       },
     }), { status: 200 }));
@@ -348,13 +348,13 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     });
     /* The device is told the scan is complete, but the operator stays on the result and continues with the button. */
     expect(renderer.root.findAllByType(WorkflowPanel)).toHaveLength(0);
-    expect(renderer.root.findByType(ScannerFeatureHost).props.status.workflow.step).toBe('RECORD_READY');
+    expect(renderer.root.findByType(ScannerFeatureHost).props.status.workflow.step).toBe('SCAN_REVIEW');
     const floating = () => renderer.root.findAll((node) => node.props.className === 'console-floating-back')[0];
     expect(textOf(floating())).toBe(translate('en', 'workflow.action.back'));
     /* The device now reports the new step, as it would after SCAN_COMPLETE. */
-    api.fetchDeviceStatus.mockResolvedValue({ ...scanning, workflow: { ...scanning.workflow, step: 'RECORD_READY', generation: 62, allowed_actions: ['START_RECORDING', 'MOVE_SENSORS', 'BACK'] } } as DeviceStatus);
+    api.fetchDeviceStatus.mockResolvedValue({ ...scanning, workflow: { ...scanning.workflow, step: 'SCAN_REVIEW', generation: 62, allowed_actions: ['SAVE_LAYOUT', 'CONFIRM_LAYOUT', 'SCAN_START', 'SCAN_SKIP', 'BACK'] } } as DeviceStatus);
     await act(async () => { floating().props.onClick(); await settleReact(); await settleReact(); });
-    expect(renderer.root.findByType(WorkflowPanel).props.status.workflow.step).toBe('RECORD_READY');
+    expect(renderer.root.findByType(WorkflowPanel).props.status.workflow.step).toBe('SCAN_REVIEW');
     expect(renderer.root.findByType(WorkflowPanel).props.status.workflow.generation).toBe(62);
   });
 

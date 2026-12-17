@@ -164,7 +164,7 @@ describe('3D scan on the recording page', () => {
     await mount({ sessionId: null, finished: false });
     expect(renderer?.toJSON()).toBeNull();
     act(() => { renderer?.unmount(); }); renderer = null;
-    h.loadScan.mockRejectedValue(new Error('boom'));
+    h.loadScan.mockRejectedValueOnce(new Error('boom'));
     await mount({ sessionId: null, finished: false });
     expect(text()).toContain('The 3D scan could not be shown.');
   });
@@ -255,6 +255,58 @@ it('allows a new read after the ESP32 interrupted a scan download', async () => 
   expect(renderer!.toJSON()).toBeNull();
 });
 
+it('restarts an uncached scan after HTTP 200 breaks during the body', async () => {
+  const api = await vi.importActual<typeof import('../../src/api/deviceApi')>('../../src/api/deviceApi');
+  const bytes = new Uint8Array(285105).fill(7);
+  const interrupted = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(bytes.slice(0,40960)); },
+    pull(controller) { controller.error(new TypeError('connection lost')); },
+  });
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(interrupted))
+    .mockResolvedValueOnce(new Response(bytes));
+  vi.stubGlobal('fetch', fetcher);
+  h.loadScan.mockImplementation(api.loadObjectScanArtifact);
+  try {
+    await mount({sessionId:null,finished:false});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetcher.mock.calls) {
+      expect(url).toBe('/api/control?scan=load&object_id=OBJ_0001&session_id=staging');
+      expect(init.method).toBe('POST');
+    }
+    expect(h.viewport).not.toBeNull();
+    expect(h.loadTags).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('does not retry unrelated errors quoting transport diagnostics', async () => {
+  h.loadScan.mockRejectedValueOnce(new Error('invalid data: ESP scan load network error'));
+  await mount({sessionId:null,finished:false});
+  expect(h.loadScan).toHaveBeenCalledTimes(1);
+  expect(h.viewport).toBeNull();
+  expect(renderer!.root.findByProps({role:'alert'})).toBeTruthy();
+});
+
+it('bounds repeated scan network failures and lets the operator retry', async () => {
+  for (let i=0; i<3; i++) h.loadScan.mockRejectedValueOnce(new Error('ESP scan load network error: offline'));
+  await mount({sessionId:null,finished:false});
+  expect(h.loadScan).toHaveBeenCalledTimes(3);
+  expect(h.viewport).toBeNull();
+  h.loadScan.mockResolvedValue(new Uint8Array([1]));
+  await act(async()=>renderer!.root.findByType('button').props.onClick());
+  await flush();
+  expect(h.loadScan).toHaveBeenCalledTimes(4);
+  expect(h.viewport).not.toBeNull();
+});
+
+it('does not present an empty decoded scan or fetch its companions', async () => {
+  h.decodeResult.snapshot.pointCount = 0;
+  await mount({sessionId:null,finished:false});
+  expect(h.loadScan).toHaveBeenCalledTimes(1);
+  expect(h.loadTags).not.toHaveBeenCalled();
+  expect(h.viewport).toBeNull();
+  expect(renderer!.toJSON()).toBeNull();
+});
+
 it('requeues a staging download interrupted at 40960 bytes by critical control', async () => {
   h.loadScan.mockRejectedValueOnce(new BulkTransferPreemptedError());
   await mount({sessionId:null,finished:false});
@@ -263,7 +315,7 @@ it('requeues a staging download interrupted at 40960 bytes by critical control',
 });
 
 it('offers manual retry after bounded preemptions instead of staying busy', async () => {
-  h.loadScan.mockRejectedValue(new ApiRequestPreemptedError());
+  for (let i=0; i<3; i++) h.loadScan.mockRejectedValueOnce(new ApiRequestPreemptedError());
   await mount({sessionId:null,finished:false});
   expect(h.loadScan).toHaveBeenCalledTimes(3);
   expect(renderer!.root.findByType('button')).toBeTruthy();

@@ -107,7 +107,7 @@ it('restores a manual save in SCAN_REVIEW even while the original tags remain av
   await waitFor(()=>expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({layout_revision:18,layout_source:'MANUAL_CAL',command:'CONFIRM_LAYOUT',layout_mm:mm});
 });
-for (const stale of [false,true]) it('saves then confirms only the matching XYZ revision, stale='+stale, async () => {
+for (const stale of [false,'coordinates','generation'] as const) it('saves then confirms only the matching XYZ revision, stale='+stale, async () => {
   await ensureLazyI18nCatalog();
   const workflow = readyStatus().workflow!;
   const nodes = [1,2,3,4].map(id=>({id,cable:6000,baro:0}));
@@ -119,8 +119,8 @@ for (const stale of [false,true]) it('saves then confirms only the matching XYZ 
   const refresh = vi.fn(async()=>true);
   vi.stubGlobal('fetch',vi.fn(async (_url:unknown,init?:RequestInit)=>{
     requests.push(JSON.parse(String(init?.body)));
-    return Response.json({ok:true,workflow:{...workflow,generation:8,layout:{...workflow.layout,
-      saved:true,saved_tags:false,saved_revision:19,saved_mm:stale ? mm.map(x=>x+1) : mm}}});
+    return Response.json({ok:true,workflow:{...workflow,generation:stale === 'generation' ? 7 : 8,layout:{...workflow.layout,
+      saved:true,saved_tags:false,saved_revision:19,saved_mm:stale === 'coordinates' ? mm.map(x=>x+1) : mm}}});
   }));
   renderUi(<GeometryEditor workflow={workflow} progress={{complete:true,started_at_ms:11,updated_at_ms:22} as never}
     onPairs={pairs} onSaved={vi.fn()} onRefresh={refresh} />, 'en');

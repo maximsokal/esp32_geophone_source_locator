@@ -843,14 +843,15 @@ export default function DeviceConsoleApp() {
   };
 
   /* The device is told the scan is complete as soon as it is saved, but the operator stays on the result: the scan (and the sensors on
-     it) is what they want to look at. They continue to the recording page with the button, not by being thrown there. */
+     it) is what they want to look at. The button returns to the workflow for placement review. */
   const completeWorkflowScan = (advance = false) => returnToWorkflowFromScanner(advance, true);
 
   if (screen === 'scanner') {
+    const step = status?.workflow?.step;
     const scannerObjectId = selectedId ?? objects?.active_id ?? null;
     return (
       <div className="scanner-feature-shell">
-        <button className="console-floating-back" onClick={() => { void returnToWorkflowFromScanner(); }}>{scannerSessionId === null && status?.workflow?.step === 'RECORD_READY' ? t('workflow.action.back') : t('console.back_object')}</button>
+        <button className="console-floating-back" onClick={() => { void returnToWorkflowFromScanner(); }}>{scannerSessionId === null && (step === 'SCAN_REVIEW' || step === 'RECORD_READY') ? t('workflow.action.back') : t('console.back_object')}</button>
         <StorageUnavailableBanner status={status} />
         <ScannerFeatureHost
           objectId={scannerObjectId}

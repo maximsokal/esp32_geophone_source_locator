@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import './workflow.css';
+import { confirmsScanStart } from '../../xr/scanLaunch';
 import type { DeviceStatus } from '../../domain/device';
 import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, type WorkflowCommandResult } from '../../api/deviceApi';
 import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
@@ -67,35 +68,6 @@ interface Props {
   onSampleRate?: (sampleRateHz: number) => Promise<void>;
   /** Opens the recordings of the object with the session this workflow just made selected. */
   onOpenRecordings?: (objectId: string, sessionId: string | null) => void;
-}
-
-const CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
-  insufficient_nodes: 'workflow.calibration.reason.insufficient_nodes',
-  cs_spread_too_high: 'workflow.calibration.reason.cs_spread_too_high',
-  timeout: 'workflow.calibration.reason.timeout',
-};
-
-const NODE_CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
-  height_rejected_moving: 'workflow.calibration.reason.height_rejected_moving',
-  height_sensor_invalid: 'workflow.calibration.reason.height_sensor_invalid',
-  imu_rejected_moving: 'workflow.calibration.reason.imu_rejected_moving',
-  imu_unconfirmed: 'workflow.calibration.reason.imu_unconfirmed',
-  imu_rejected_gravity: 'workflow.calibration.reason.imu_rejected_gravity',
-  imu_sensor_invalid: 'workflow.calibration.reason.imu_sensor_invalid',
-};
-
-function calibrationReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string): string {
-  const normalized = reason.trim();
-  const key = CALIBRATION_REASON_KEYS[normalized];
-  if (key !== undefined) return t(key);
-  const pair = normalized.match(/^cs_pair_invalid:(.+)$/);
-  if (pair !== null) return t('workflow.calibration.reason.cs_pair_invalid', { pair: pair[1] });
-  const nodeReason = normalized.match(/^([^:]+):([a-z_]+)$/);
-  if (nodeReason !== null) {
-    const nodeKey = NODE_CALIBRATION_REASON_KEYS[nodeReason[2]];
-    if (nodeKey !== undefined) return t(nodeKey, { node: nodeReason[1] });
-  }
-  return t('workflow.reason.unknown', { reason: normalized || WORKFLOW_UNKNOWN });
 }
 
 function rangingReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string): string {
@@ -403,17 +375,9 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
     );
     case 'calib_prep': return <p>{t('workflow.calib_prep.instruction')}</p>;
     case 'calibration': return (
-      <>
-        <Suspense fallback={<p role="status">{t('workflow.state.calibrating')}</p>}>
-          <CalibrationSection value={section.value} />
-        </Suspense>
-        {section.value.reasons.length > 0 && (
-          <div>
-            <strong>{t('workflow.calibration.reasons')}</strong>
-            <ul>{section.value.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{calibrationReasonLabel(reason, t)}</li>)}</ul>
-          </div>
-        )}
-      </>
+      <Suspense fallback={<p role="status">{t('workflow.state.calibrating')}</p>}>
+        <CalibrationSection value={section.value} />
+      </Suspense>
     );
     case 'placement': return <PlacementSection value={section.value} />;
     case 'gps': {
@@ -535,6 +499,11 @@ export default function WorkflowPanel({
   const workflow = status?.workflow;
   const scope = JSON.stringify([workflow?.object_id, workflow?.step, workflow?.generation,
     workflow?.layout?.saved_revision, status?.ranging?.progress?.started_at_ms]);
+  const scanScope = useRef<string | null>(null);
+  useEffect(() => {
+    scanScope.current = scope;
+    return () => { scanScope.current = null; };
+  }, [scope]);
   const [draftPairs, setDraftPairs] = useState<LayoutPairs>({});
   const model = workflowViewModel(status, objectName);
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
@@ -686,28 +655,29 @@ export default function WorkflowPanel({
 
   const runAction = async (action: WorkflowViewAction): Promise<void> => {
     if (cannotCalculate(action)) return;
-    if (action.command.toUpperCase() === 'DELETE_RECORDING' && !deleteArmed) {
+    const command = action.command.toUpperCase();
+    if (command === 'DELETE_RECORDING' && !deleteArmed) {
       setDeleteArmed(true);
       return;
     }
     if (workflow === undefined || !Number.isSafeInteger(workflow.generation)) return;
     /* Back from "ready to record" with a scan saved goes to the scan (its result and Continue), not to the question "start a 3D scan?" (phone run 2026-11-22). */
-    if (action.command.toUpperCase() === 'BACK' && workflow.step === 'RECORD_READY' && !workflow.layout && workflow.has_scan === true && workflow.object_id) {
+    if (command === 'BACK' && workflow.step === 'RECORD_READY' && !workflow.layout && workflow.has_scan === true && workflow.object_id) {
       onOpenScanner(workflow.object_id, null);
       return;
     }
 
-    if (action.command.toUpperCase() === 'SCAN_START') {
-      if (workflow.object_id) {
-        if (!workflow.layout && workflow.has_scan === true) onOpenScanner(workflow.object_id, null);
-        else onStartFreshScan?.(workflow.object_id, null, workflow.generation);
-      }
-      return;
+    // A saved scan opens a preview. Reserve the camera only on Scan again.
+    const reopen = command === 'SCAN_START';
+    if (reopen) {
+      if (!workflow.object_id) return;
+      if (!workflow.has_scan) return onStartFreshScan?.(workflow.object_id, null, workflow.generation);
+      if (!workflow.layout) return onOpenScanner(workflow.object_id, null);
     }
 
     setPendingCommand(action.command);
     setError(null);
-    const requestsGps = action.command.toUpperCase() === 'REQUEST_GPS';
+    const requestsGps = command === 'REQUEST_GPS';
     const gpsFix = requestsGps
       ? capturePhoneLocation()
       : undefined;
@@ -715,6 +685,17 @@ export default function WorkflowPanel({
     if (gpsFix !== undefined) void gpsFix.catch(() => undefined);
     try {
       const result = await sendCommand(action.command, workflow.generation);
+      if (reopen && scanScope.current !== scope) return;
+      if (reopen && result.ok && workflow.object_id) {
+        if (!confirmsScanStart(result.workflow, workflow.object_id, workflow.generation)) {
+          setNotice('workflow.state_changed');
+          void onRefreshStatus();
+          return;
+        }
+        onWorkflowUpdate(result.workflow);
+        onOpenScanner(workflow.object_id, null);
+        return;
+      }
       if (handleCommandResult(result, action.command, workflow.generation) && gpsFix && result.ok && result.workflow.step === 'GPS_PENDING') {
         gpsCaptureGenerationRef.current = result.workflow.generation;
         void captureAndAcceptGps(result.workflow.generation, gpsFix);
@@ -849,7 +830,7 @@ export default function WorkflowPanel({
             <ActionButton
               key={action.command}
               action={action}
-              pending={phoneBusy || cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && (workflow?.layout != null || workflow?.has_scan !== true) && (scanLaunchLoading || onStartFreshScan === undefined))}
+              pending={phoneBusy || cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && workflow?.has_scan !== true && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

@@ -589,6 +589,17 @@ async function performScanLoad(
         signal: context.controller.signal,
         headers: { Accept: 'application/octet-stream' },
       });
+      // Fetch resolves at headers. The body can still time out or disconnect.
+      if (response.ok) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        // HTTP/2 can end a stream early without rejecting arrayBuffer().
+        // For compressed responses Content-Length describes the encoded bytes.
+        const length = response.headers.get('Content-Length');
+        if (length !== null && !response.headers.has('Content-Encoding') && bytes.length !== Number(length)) {
+          throw new Error('incomplete scan');
+        }
+        return bytes;
+      }
     }
     catch (reason) {
       if (context.timedOut) throw new Error(`ESP scan load timeout (${DEVICE_API_SCAN_TIMEOUT_MS} ms)`);
@@ -596,13 +607,10 @@ async function performScanLoad(
     }
 
     if (response.status === 404) return null;
-    if (!response.ok) {
-      const text = await response.text();
-      const body = parsedResponseBody(text);
-      if (recordingBlocked(body, response.status)) throw new ScanStorageBlockedRecordingError();
-      throw new Error(`ESP scan load ${response.status}: ${responseError(body, response)}`);
-    }
-    return new Uint8Array(await response.arrayBuffer());
+    const text = await response.text();
+    const body = parsedResponseBody(text);
+    if (recordingBlocked(body, response.status)) throw new ScanStorageBlockedRecordingError();
+    throw new Error(`ESP scan load ${response.status}: ${responseError(body, response)}`);
   }
   finally {
     globalThis.clearTimeout(timeout);

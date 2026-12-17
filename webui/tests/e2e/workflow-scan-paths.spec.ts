@@ -111,8 +111,11 @@ function scanDevice(api: DeviceApi) {
       case 'SCAN_START': enter('SCANNING'); break;
       case 'SCAN_COMPLETE':
         expect(workflow.step).toBe('SCANNING');
-        enter('RECORD_READY'); break;
-      case 'BACK': enter(workflow.step === 'SCANNING' || workflow.step === 'RECORD_READY' ? 'SCAN_CHOICE' : 'LAYOUT_READY'); break;
+        expect(lastScan).not.toBeNull();
+        workflow.layout = { nodes: [1,2,3,4].map(id=>({id,cable:6000,baro:0})),
+          confirmed:false, tags:false, revision_ms:1, saved:false, saved_revision:0 };
+        enter('SCAN_REVIEW', ['SAVE_LAYOUT','CONFIRM_LAYOUT','SCAN_START','SCAN_SKIP','BACK']); break;
+      case 'BACK': enter(workflow.step === 'SCANNING' || workflow.step === 'SCAN_REVIEW' ? 'SCAN_CHOICE' : 'LAYOUT_READY'); break;
       default: throw new Error(`Unexpected command ${body.command}`);
     }
     await route.fulfill({ json: { ok: true, workflow } });
@@ -192,6 +195,7 @@ test('prepared Workflow Fresh saves measured sensors on one tap and quarantines 
   await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
       await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
 
+  delete device.workflow.layout;
   Object.assign(device.workflow, { step: 'SCAN_CHOICE', allowed_actions: ['SCAN_START'] });
   await page.reload();
   await page.locator('[data-command="SCAN_START"]').click();
@@ -417,7 +421,9 @@ for (const locale of ['en', 'uk'] as const) {
       const advance = transfer.getByRole('button',{name:t['scan.transfer.done']});
       await expect(advance).toBeEnabled();
       await advance.click();
-      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
+      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_review']);
+      await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
+      await expect(page.locator('.geo-map')).toBeVisible();
       expect(device.commands).toEqual(['SCAN_START', 'BACK', 'SCAN_START', 'SCAN_COMPLETE']);
       expect(device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(1);
       expect(device.uploads.filter(upload => upload.kind === 'occupancy')).toHaveLength(1);
@@ -437,11 +443,16 @@ for (const locale of ['en', 'uk'] as const) {
       await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
       await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
-      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
+      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_review']);
+      await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
+      await expect(page.locator('.geo-map')).toBeVisible();
       const first = expectOccupancyOfLastScan(device.uploads);
 
-      await page.locator('[data-command="BACK"]').click();
-      await page.getByRole('button', { name:t['xr.scan_again'], exact:true }).click();
+      await page.locator('[data-command="SCAN_START"]').click();
+      const again = page.getByRole('button', { name:t['xr.scan_again'], exact:true });
+      await expect(again).toBeVisible();
+      expect(await journeyXrState(page)).toEqual({ requests: 1, active: false });
+      await again.click();
       await expect(page.locator('.xr-finish-button')).toBeEnabled();
       await expect.poll(() => journeyXrState(page)).toEqual({ requests: 2, active: true });
       await driveFrames(page, 8, 24); /* another path through the room: another scan */
@@ -451,11 +462,13 @@ for (const locale of ['en', 'uk'] as const) {
       await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
       await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
-      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
+      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_review']);
+      await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
+      await expect(page.locator('.geo-map')).toBeVisible();
       const second = expectOccupancyOfLastScan(device.uploads);
       expect(second, 'the fresh scan is a new scan').not.toBe(first);
       expect(device.uploads.filter(upload => upload.kind === 'scan')).toHaveLength(2);
-      expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE']);
+      expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE', 'SCAN_START', 'SCAN_COMPLETE']);
     });
 
     test('Wi-Fi dropping during the voxel upload keeps the scanner open until the retry saves them', async ({ page, api }) => {
@@ -488,7 +501,9 @@ for (const locale of ['en', 'uk'] as const) {
       await expect(page.locator('.console-floating-back')).toHaveText(t['workflow.action.back']);
       await expect(page.locator('.xr-runtime-controls .scan-transfer button')).toHaveText(t['scan.transfer.done']);
       await page.locator('.console-floating-back').click();
-      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.record_ready']);
+      await expect(page.locator('.workflow-page h2')).toHaveText(t['workflow.title.scan_review']);
+      await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
+      await expect(page.locator('.geo-map')).toBeVisible();
       expect(device.commands).toEqual(['SCAN_START', 'SCAN_COMPLETE']);
       expect(device.uploads.filter(upload => upload.kind === 'scan'), 'the retry does not upload the scan again').toHaveLength(1);
       expect(device.uploads.filter(upload => upload.kind === 'occupancy')).toHaveLength(1);

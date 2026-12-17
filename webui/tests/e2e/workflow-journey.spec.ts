@@ -14,14 +14,22 @@ for (const locale of ['en', 'uk'] as const) {
       test(`calibrate, ${scan ? 'use GPS and save a 3D scan' : 'explicitly skip GPS and 3D'}, record and calculate`, async ({ page, context, api }, info) => {
         test.setTimeout(120_000);
         const t = catalog[locale];
-        await context.grantPermissions(['geolocation']);
-        await context.setGeolocation({ latitude: 50.45, longitude: 30.52, accuracy: 4 });
+        if (scan) {
+          await context.grantPermissions(['geolocation']);
+          await context.setGeolocation({ latitude: 50.45, longitude: 30.52, accuracy: 4 });
+        } else await page.addInitScript(() => {
+          Object.defineProperty(navigator, 'geolocation', { value: {
+            getCurrentPosition: (_ok: unknown, fail: (error: {code:number})=>void) => fail({code:1}),
+          } });
+        });
         if (scan) await installJourneyXr(page);
         const workflow = api.status.workflow!;
-        const nodes = ['MAIN', 'G1', 'G2', 'G4'];
-        api.status.pods = [1, 2, 4].map(id => ({ ...structuredClone(api.status.pods[0]), id, state: 'READY' }));
-        api.status.system.ready_pods = 3;
-        workflow.assigned_remotes = 3;
+        const ids = scan ? [1,2,3,4] : [1,2,4];
+        const nodes = ['MAIN', ...ids.map(id => 'G'+id)];
+        const mm = [3000,0,0, 0,4000,0, -3000,0,0, 0,-4000,0];
+        api.status.pods = ids.map(id => ({ ...structuredClone(api.status.pods[0]), id, state: 'READY' }));
+        api.status.system.ready_pods = ids.length;
+        workflow.assigned_remotes = ids.length;
         Object.assign(workflow.placement, { all_stable: false, per_node: nodes.map(node => ({
           node, vertical: true, height_rel_main_mm: 0, altitude_asl_m: 12.5,
           stable: false, reason: 'collecting', samples: 1, range_mm: null,
@@ -79,7 +87,7 @@ for (const locale of ['en', 'uk'] as const) {
           const body = route.request().postDataJSON();
           expect(body.action).toBe('workflow_command');
           expect(body.generation).toBe(workflow.generation);
-          if (body.command === 'GPS_ACCEPT') expect(workflow.step).toBe('GPS_PENDING');
+          if (body.command === 'GPS_ACCEPT' || body.command === 'GPS_CAPTURE_FAILED') expect(workflow.step).toBe('GPS_PENDING');
           else if (body.command === 'SCAN_COMPLETE') expect(workflow.step).toBe('SCANNING');
           else expect(workflow.allowed_actions, `command must be allowed at ${workflow.step}`).toContain(body.command);
           commands.push(body.command);
@@ -88,22 +96,35 @@ for (const locale of ['en', 'uk'] as const) {
             case 'GO_CALIBRATION': enter('CALIB_PREP'); break;
             case 'SENSORS_PLACED': enter('CALIBRATING'); break;
             case 'PLACE_SENSORS': enter('PLACEMENT', ['BACK']); break;
-            case 'PLACEMENT_CONFIRMED': enter('GPS_CHOICE'); break;
+            case 'PLACEMENT_CONFIRMED': enter('GEOMETRY_CHOICE'); break;
             case 'REQUEST_GPS': Object.assign(workflow, { gps_status: 'pending' }); enter('GPS_PENDING'); break;
             case 'GPS_ACCEPT':
               expect(body).toMatchObject({ latitude: 50.45, longitude: 30.52, accuracy_m: 4 });
-              Object.assign(workflow, { gps_status: 'accepted' }); enter('LAYOUT_READY'); break;
-            case 'GPS_SKIP': Object.assign(workflow, { gps_status: 'skipped' }); enter('LAYOUT_READY'); break;
+              Object.assign(workflow, { gps_status: 'accepted' }); enter('SCAN_CHOICE'); break;
+            case 'GPS_CAPTURE_FAILED': Object.assign(workflow, { gps_status: 'failed' }); enter('GPS_CHOICE', ['REQUEST_GPS','GPS_SKIP','BACK']); break;
+            case 'GPS_SKIP': Object.assign(workflow, { gps_status: 'skipped' }); enter('SCAN_CHOICE'); break;
             case 'CALCULATE_POSITIONS':
             case 'CALCULATE_POSITIONS_KEEP_WIFI':
               Object.assign(api.status.ranging!.progress!, { active: true, complete: false, success: false, pairs_done: 0, pairs_total: 12 });
               enter('RANGING'); break;
-            case 'CONFIRM': enter('SCAN_CHOICE'); break;
+            case 'RETRY': enter('LAYOUT_READY'); break;
+            case 'CONFIRM': enter('RECORD_READY'); break;
             case 'SCAN_START': enter('SCANNING'); break;
-            case 'SCAN_SKIP': enter('RECORD_READY'); break;
+            case 'SCAN_SKIP': enter('LAYOUT_READY'); break;
             case 'SCAN_COMPLETE':
               expect(scanBytes, 'workflow must not advance before scan upload').not.toBeNull();
               expect(savedPoints).toBeGreaterThan(0);
+              workflow.layout = { nodes: ids.map(id=>({id,cable:6000,baro:0})), confirmed:false,
+                tags:false, revision_ms:1, saved:false, saved_revision:0 };
+              enter('SCAN_REVIEW', ['SAVE_LAYOUT','CONFIRM_LAYOUT','SCAN_START','SCAN_SKIP','BACK']); break;
+            case 'SAVE_LAYOUT':
+              expect(body).toMatchObject({layout_object:workflow.object_id,layout_source:'MANUAL_CAL',layout_revision:0,layout_mm:mm});
+              Object.assign(workflow.layout!, {saved:true, saved_tags:false, saved_revision:1, saved_mm:mm});
+              enter('SCAN_REVIEW', workflow.allowed_actions); break;
+            case 'CONFIRM_LAYOUT':
+              expect(workflow.layout?.saved).toBe(true);
+              expect(body).toMatchObject({layout_object:workflow.object_id,layout_revision:1,layout_mm:mm});
+              workflow.layout!.confirmed = true;
               enter('RECORD_READY'); break;
             case 'START_RECORDING':
               Object.assign(api.status.recording!, { running: true, state: 'RECORDING' });
@@ -135,7 +156,7 @@ for (const locale of ['en', 'uk'] as const) {
         Object.assign(workflow.calibration, { phase: 'complete', result: true,
           per_node: nodes.map(node => ({ node, height: { state: 'valid', relative_z_mm: 0 },
             imu: { state: 'calibrated', gyro_bias_mdps: [0, 0, 0], gravity_ref_mg: [0, 0, 1000] }, cs_pairs_ok: true })),
-          cs: { pairs_done: 12, pairs_total: 12, max_spread_mm: 5 } });
+          cs: { pairs_done: scan ? 20 : 12, pairs_total: scan ? 20 : 12, max_spread_mm: 5 } });
         enter('CALIB_RESULT', ['PLACE_SENSORS', 'BACK']); await stage('CALIB_RESULT');
         await click('PLACE_SENSORS', 'PLACEMENT');
         await expect(page.locator('[data-command="PLACEMENT_CONFIRMED"]')).toBeDisabled();
@@ -144,21 +165,14 @@ for (const locale of ['en', 'uk'] as const) {
         })) });
         workflow.allowed_actions = [...workflowActions.PLACEMENT];
         await expect(page.locator('[data-command="PLACEMENT_CONFIRMED"]')).toBeEnabled();
-        await click('PLACEMENT_CONFIRMED', 'GPS_CHOICE');
-        // Both choices must exist regardless of the branch this particular operator takes.
-        await expect(page.locator('[data-command="REQUEST_GPS"]')).toBeVisible();
-        await expect(page.locator('[data-command="GPS_SKIP"]')).toBeVisible();
-        await click(scan ? 'REQUEST_GPS' : 'GPS_SKIP', 'LAYOUT_READY');
+        await click('PLACEMENT_CONFIRMED', 'GEOMETRY_CHOICE');
+        await expect(page.locator('[data-command="SCAN_SKIP"]')).toBeVisible();
+        await click('REQUEST_GPS', scan ? 'SCAN_CHOICE' : 'GPS_CHOICE');
+        if (!scan) {
+          await expect(page.locator('[data-command="REQUEST_GPS"]')).toBeVisible();
+          await click('GPS_SKIP','SCAN_CHOICE');
+        }
         expect(workflow.gps_status).toBe(scan ? 'accepted' : 'skipped');
-        // The user decides explicitly: Wi-Fi off during the measurement, or kept on. One branch of the journey takes each.
-        await expect(page.locator('[data-command="CALCULATE_POSITIONS"]')).toHaveText(t['workflow.action.calculate_positions']);
-        await expect(page.locator('[data-command="CALCULATE_POSITIONS_KEEP_WIFI"]')).toHaveText(t['workflow.action.calculate_positions_keep_wifi']);
-        await expect(page.getByText(t['workflow.layout.wifi_choice'], { exact: true })).toBeVisible();
-        await click(scan ? 'CALCULATE_POSITIONS' : 'CALCULATE_POSITIONS_KEEP_WIFI', 'RANGING');
-        Object.assign(api.status.ranging!.progress!, { active: false, complete: true, success: true, pairs_done: 12 });
-        Object.assign(workflow, { layout_result: true });
-        enter('RANGING_RESULT', ['CONFIRM', 'SET_DISTANCE', 'BACK']); await stage('RANGING_RESULT');
-        await click('CONFIRM', 'SCAN_CHOICE');
         await expect(page.locator('[data-command="SCAN_START"]')).toBeVisible();
         await expect(page.locator('[data-command="SCAN_SKIP"]')).toBeVisible();
         if (scan) {
@@ -173,9 +187,33 @@ for (const locale of ['en', 'uk'] as const) {
           const save = page.locator('.xr-runtime-controls .scan-transfer button');
           await expect(save).toHaveText(t['scan.transfer.done']);
           await save.click();
-          await stage('RECORD_READY');
+          await stage('SCAN_REVIEW');
           expect((await journeyXrState(page)).active).toBe(false);
-        } else await click('SCAN_SKIP', 'RECORD_READY');
+          await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
+          const editor = page.locator('.geo-map');
+          for (const id of ids) {
+            await editor.getByRole('button',{name:'G'+id,exact:true}).click();
+            await editor.getByLabel('X (m)').fill(String(mm[(id-1)*3]/1000));
+            await editor.getByLabel('Y (m)').fill(String(mm[(id-1)*3+1]/1000));
+          }
+          await editor.getByRole('button',{name:t['map.continue'],exact:true}).click();
+          await stage('RECORD_READY');
+        } else {
+          await click('SCAN_SKIP', 'LAYOUT_READY');
+          await expect(page.locator('[data-command="CALCULATE_POSITIONS"]')).toHaveText(t['workflow.action.calculate_positions']);
+          await expect(page.locator('[data-command="CALCULATE_POSITIONS_KEEP_WIFI"]')).toHaveText(t['workflow.action.calculate_positions_keep_wifi']);
+          await expect(page.getByText(t['workflow.layout.wifi_choice'], { exact: true })).toBeVisible();
+          await click('CALCULATE_POSITIONS', 'RANGING');
+          Object.assign(api.status.ranging!.progress!, {active:false,complete:true,success:false,pairs_done:9,retry_available:true});
+          enter('RANGING_RESULT', ['RETRY','SET_DISTANCE','BACK']); await stage('RANGING_RESULT');
+          await expect(page.locator('[data-command="RETRY"]')).toHaveText(t['workflow.action.retry_missing']);
+          await click('RETRY', 'LAYOUT_READY');
+          await click('CALCULATE_POSITIONS_KEEP_WIFI', 'RANGING');
+          Object.assign(api.status.ranging!.progress!, {active:false,complete:true,success:true,pairs_done:12,retry_available:false});
+          Object.assign(workflow, {layout_result:true});
+          enter('RANGING_RESULT', ['CONFIRM','SET_DISTANCE','BACK']); await stage('RANGING_RESULT');
+          await click('CONFIRM','RECORD_READY');
+        }
         await click('START_RECORDING', 'RECORDING');
         await click('STOP_RECORDING', 'STOPPED');
         await click('CALCULATE_SOURCES', 'CALCULATING');
@@ -184,9 +222,9 @@ for (const locale of ['en', 'uk'] as const) {
         await expect(page.getByText(t['workflow.result.success'], { exact: true })).toBeVisible();
         await expect(page.locator('[data-command="OPEN_RECORDINGS"]'), 'the result leads to this object recordings').toBeVisible();
         expect(commands).toEqual(['START_MEASUREMENT', 'GO_CALIBRATION', 'SENSORS_PLACED', 'PLACE_SENSORS',
-          'PLACEMENT_CONFIRMED', ...(scan ? ['REQUEST_GPS', 'GPS_ACCEPT'] : ['GPS_SKIP']),
-          scan ? 'CALCULATE_POSITIONS' : 'CALCULATE_POSITIONS_KEEP_WIFI',
-          'CONFIRM', ...(scan ? ['SCAN_START', 'SCAN_COMPLETE'] : ['SCAN_SKIP']), 'START_RECORDING', 'STOP_RECORDING', 'CALCULATE_SOURCES']);
+          'PLACEMENT_CONFIRMED', 'REQUEST_GPS',
+          ...(scan ? ['GPS_ACCEPT','SCAN_START','SCAN_COMPLETE','SAVE_LAYOUT','CONFIRM_LAYOUT']
+            : ['GPS_CAPTURE_FAILED','GPS_SKIP','SCAN_SKIP','CALCULATE_POSITIONS','RETRY','CALCULATE_POSITIONS_KEEP_WIFI','CONFIRM']), 'START_RECORDING', 'STOP_RECORDING', 'CALCULATE_SOURCES']);
         expect(navigations, 'all steps stay connected without reload or direct stage navigation').toBe(1);
         let occupancyEvidence: { free: number; occupied: number; frameId: string } | null = null;
         if (scan) {

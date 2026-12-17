@@ -187,6 +187,41 @@ describe('session-owned 3D scan transport (MAX-167)', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/control?scan=load&object_id=OBJ_0008&session_id=S000001');
   });
 
+  it('rejects a silently truncated scan even when the stream closes normally', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(40960), {
+      headers: { 'Content-Length': '285105' },
+    })));
+    await expect(loadObjectScanArtifact('OBJ_0008', 'staging')).rejects.toThrow(
+      'ESP scan load network error: incomplete scan');
+  });
+
+  it.each([{ 'Content-Length': '3' }, { 'Content-Length': '23', 'Content-Encoding': 'gzip' }])(
+    'accepts a complete decoded body with headers %o', async headers => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1,2,3]), { headers })));
+      await expect(loadObjectScanArtifact('OBJ_0008', 'staging')).resolves.toEqual(new Uint8Array([1,2,3]));
+    });
+
+  it('keeps a broken response body distinct from a timeout', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new TypeError('stream interrupted')); },
+    }))));
+    await expect(loadObjectScanArtifact('OBJ_0008', 'staging')).rejects.toThrow(
+      'ESP scan load network error: stream interrupted');
+  });
+
+  it('classifies a timeout after headers while waiting for scan bytes', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => new Response(
+        new ReadableStream({start(controller) {
+          init.signal!.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
+        }}))));
+      const pending = expect(loadObjectScanArtifact('OBJ_0008','staging')).rejects.toThrow('ESP scan load timeout');
+      await vi.advanceTimersByTimeAsync(30000);
+      await pending;
+    } finally { vi.useRealTimers(); }
+  });
+
   it('treats only HTTP 404 as no saved scan', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'ESP_ERR_NOT_FOUND' }, 404)));
     await expect(loadObjectScanArtifact('OBJ_0010', 'S000002')).resolves.toBeNull();

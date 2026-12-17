@@ -2,6 +2,35 @@ import type { WorkflowCalibrationNode } from '../../domain/device';
 import { useLocale, useT, type I18nKey } from '../../i18n';
 import { cmText, workflowNumberText, WORKFLOW_UNKNOWN, yesNo, type WorkflowBodySection } from './workflowViewModel';
 
+const CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
+  insufficient_nodes: 'workflow.calibration.reason.insufficient_nodes',
+  cs_spread_too_high: 'workflow.calibration.reason.cs_spread_too_high',
+  timeout: 'workflow.calibration.reason.timeout',
+};
+
+const NODE_CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
+  height_rejected_moving: 'workflow.calibration.reason.height_rejected_moving',
+  height_sensor_invalid: 'workflow.calibration.reason.height_sensor_invalid',
+  imu_rejected_moving: 'workflow.calibration.reason.imu_rejected_moving',
+  imu_unconfirmed: 'workflow.calibration.reason.imu_unconfirmed',
+  imu_rejected_gravity: 'workflow.calibration.reason.imu_rejected_gravity',
+  imu_sensor_invalid: 'workflow.calibration.reason.imu_sensor_invalid',
+};
+
+function calibrationReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<Record<string, string | number>>) => string): string {
+  const normalized = reason.trim();
+  const key = CALIBRATION_REASON_KEYS[normalized];
+  if (key !== undefined) return t(key);
+  const pair = normalized.match(/^cs_pair_invalid:(.+)$/);
+  if (pair !== null) return t('workflow.calibration.reason.cs_pair_invalid', { pair: pair[1] });
+  const nodeReason = normalized.match(/^([^:]+):([a-z_]+)$/);
+  if (nodeReason !== null) {
+    const nodeKey = NODE_CALIBRATION_REASON_KEYS[nodeReason[2]];
+    if (nodeKey !== undefined) return t(nodeKey, { node: nodeReason[1] });
+  }
+  return t('workflow.reason.unknown', { reason: normalized || WORKFLOW_UNKNOWN });
+}
+
 const HEIGHT_STATE_KEYS: Record<string, I18nKey> = {
   valid: 'workflow.state.valid',
   pending: 'workflow.state.pending',
@@ -21,23 +50,31 @@ export default function CalibrationSection({ value }: { value: Extract<WorkflowB
   const { locale } = useLocale();
   const t = useT();
   return (
-    <div className="workflow-calibration">
-      <p>{t('workflow.calibration.phase')}: {stateLabel(value.phase, {
-        pending: 'workflow.state.pending',
-        calibrating: 'workflow.state.calibrating',
-        complete: 'workflow.state.complete',
-        failed: 'workflow.state.failed',
-      }, t)}</p>
-      <div className="workflow-node-list">
-        {value.per_node.map((node) => <CalibrationNode key={node.node} node={node} locale={locale} />)}
+    <>
+      <div className="workflow-calibration">
+        <p>{t('workflow.calibration.phase')}: {stateLabel(value.phase, {
+          pending: 'workflow.state.pending',
+          calibrating: 'workflow.state.calibrating',
+          complete: 'workflow.state.complete',
+          failed: 'workflow.state.failed',
+        }, t)}</p>
+        <div className="workflow-node-list">
+          {value.per_node.map((node) => <CalibrationNode key={node.node} node={node} locale={locale} />)}
+        </div>
+        {value.per_node.map(({ node, imu }) => {
+          const warning = imu?.state === 'calibrated_no_ack' ? 'workflow.state.no_ack'
+            : imu?.confirmed && imu.close_error && imu.state === 'calibrated' ? 'workflow.state.bus_error' : null;
+          return warning && <p key={node}>{node}: {t(warning)}</p>;
+        })}
+        {value.result !== null && <p>{t('workflow.calibration.result')}: {yesNo(value.result, t)}</p>}
       </div>
-      {value.per_node.map(({ node, imu }) => {
-        const warning = imu?.state === 'calibrated_no_ack' ? 'workflow.state.no_ack'
-          : imu?.confirmed && imu.close_error && imu.state === 'calibrated' ? 'workflow.state.bus_error' : null;
-        return warning && <p key={node}>{node}: {t(warning)}</p>;
-      })}
-      {value.result !== null && <p>{t('workflow.calibration.result')}: {yesNo(value.result, t)}</p>}
-    </div>
+      {value.reasons.length > 0 && (
+        <div>
+          <strong>{t('workflow.calibration.reasons')}</strong>
+          <ul>{value.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{calibrationReasonLabel(reason, t)}</li>)}</ul>
+        </div>
+      )}
+    </>
   );
 }
 
