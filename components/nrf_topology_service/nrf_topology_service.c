@@ -4046,6 +4046,41 @@ static bool service_ranging_replay(nrf_cs_scheduler_t *full, cs_coordinator_cont
     return true;
 }
 
+/* Emit the original plan before repair pre-release can clear unread
+ * pages. A record is evidence of an attempt, including a timeout. */
+static void log_ranging_checkpoint(const nrf_topology_worker_state_t *worker,
+                                   const nrf_cs_scheduler_t *plan, const nrf_cs_cycle_report_t *report)
+{
+    const unsigned nodes = (1U << plan->node_count) - 1U;
+    uint32_t seen = 0;
+    for (size_t i = 0; i < s_cycle_collected.record_count; ++i)
+        seen |= 1U << s_cycle_collected.records[i].execution;
+    size_t first = 0;
+    while (first < plan->execution_count && (seen & (1U << first))) ++first;
+    const nrf_cs_execution_t *gap = report->started_mask == nodes && first < plan->execution_count ? &plan->executions[first] : NULL;
+    const char *cause = report->plan_mask != nodes ? "plan_write" :
+        report->go_mask != nodes ? "go_write" :
+        report->started_mask != nodes ? "start_unconfirmed" :
+        gap ? "missing_records" : "all_observed";
+    ESP_LOGI(TAG, "RANGING_CHECKPOINT cycle=%u cause=%s seen=0x%05x first=%d from=%d to=%d original=%d accepted_status=0x%05x",
+        (unsigned)plan->cycle_id, cause, (unsigned)seen, gap ? (int)first : -1,
+        gap ? (int)gap->initiator : -1, gap ? (int)gap->reflector : -1,
+        gap ? (int)s_ranging_capture.original[first] : -1, (unsigned)report->accepted_mask);
+    for (size_t i = 0; i < plan->node_count; ++i) {
+        const unsigned bit = 1U << i;
+        int channel = -1;
+        for (size_t c = 0; c < NRF_TOPOLOGY_REMOTE_COUNT; ++c)
+            if (worker->snapshot.remotes[c].state == NRF_TOPOLOGY_NODE_ASSIGNED &&
+                worker->snapshot.remotes[c].node_id == plan->nodes[i]) channel = (int)c;
+        ESP_LOGI(TAG, "RANGING_NODE cycle=%u slot=%u node=%u channel=%d go=%u started=%u window=%d reported=%d read=%u collected=%u",
+            (unsigned)plan->cycle_id, (unsigned)i, (unsigned)plan->nodes[i], channel,
+            (report->go_mask & bit) ? 1U : 0U, (report->started_mask & bit) ? 1U : 0U,
+            report->started_mask & bit ? (int)report->last_window[i] : -1,
+            report->tracking_mask & bit ? (int)report->last_records[i] : -1,
+            (unsigned)s_cycle_collected.nodes[i].count, report->collected_mask & bit ? 1U : 0U);
+    }
+}
+
 static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
 {
     nrf_cs_authority_t *authority = &worker->authority;
@@ -4112,6 +4147,8 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
         (unsigned)report.main_state,
         report.relay_early ? 1U : 0U, (unsigned)report.started_mask);
 
+    if (plan->policy.relay_order && result != NRF_CS_COORD_ERR_ABORTED)
+        log_ranging_checkpoint(worker, plan, &report);
     if (report.waiting_mask != 0U) {
         ESP_LOGI(TAG, "RANGING_LAST_WAIT node=%u state=%u window=%u run_ms=%u stalled_mask=0x%02x wait_ms=%u",
                  (unsigned)report.waiting_node, (unsigned)report.waiting_state,

@@ -99,6 +99,12 @@ typedef struct {
     uint8_t plan_mask;
     uint8_t go_mask;
     uint8_t started_mask; /* Relay STATUS confirmed for this GO. */
+    /* Last request-matched STATUS before page selection. Bit i
+     * refers to scheduler->nodes[i], never a raw TCA channel. */
+    uint8_t tracking_mask;
+    uint8_t last_window[NRF_CS_MAX_NODES];
+    uint8_t last_records[NRF_CS_MAX_NODES];
+    uint32_t accepted_mask;
     uint8_t collected_mask;
     uint8_t release_mask;
     /* Nodes whose stale cycle was released before the plan went out: sent = a release frame was

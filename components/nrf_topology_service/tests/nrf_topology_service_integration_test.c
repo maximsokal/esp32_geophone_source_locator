@@ -133,6 +133,10 @@ static unsigned s_route_fault;
 static bool s_defer_close;
 static bool s_check_next_select;
 static unsigned s_remote_page_requests;
+static bool s_drop_main_page, s_audit_relay, s_before_repair;
+static bool s_ignore_first_go;
+static unsigned s_audit_nodes;
+static char s_audit_main[240], s_audit_summary[320], s_audit_node2[240];
 static unsigned s_fault_hits;
 static unsigned s_remote_result_reads;
 static unsigned s_tca_writes;
@@ -309,6 +313,22 @@ void test_log_record(char level, const char *tag, const char *format, ...)
     va_start(args, format);
     (void)vsnprintf(line, sizeof(line), format, args);
     va_end(args);
+    if (s_audit_relay && strstr(line, "RANGING_AUTONOMOUS ")) s_before_repair = true;
+    if (s_audit_relay && strstr(line, "RANGING_CHECKPOINT ")) {
+        assert(!s_audit_summary[0] && strlen(line) < sizeof(s_audit_summary));
+        memcpy(s_audit_summary, line, strlen(line) + 1);
+    }
+    if (s_audit_relay && strstr(line, "RANGING_NODE ")) {
+        ++s_audit_nodes;
+        if (strstr(line, " slot=0 ")) {
+            assert(strlen(line) < sizeof(s_audit_main));
+            memcpy(s_audit_main, line, strlen(line) + 1);
+        }
+        if (strstr(line, " node=2 ")) {
+            assert(strlen(line) < sizeof(s_audit_node2));
+            memcpy(s_audit_node2, line, strlen(line) + 1);
+        }
+    }
 #if defined(NRF_TOPOLOGY_SERVICE_TEST_LOG_COLLECTOR)
     log_test_record(line);
 #endif
@@ -805,6 +825,8 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
         return false;
     }
     *result = ESP_OK;
+    if (s_audit_relay && s_before_repair)
+        assert(s_audit_summary[0] && s_audit_nodes == 5U); /* includes pre-release */
     node->cycle_reply_selected = false;
     switch (data[3]) {
     case NRF_CS_CYCLE_MESSAGE_PLAN: {
@@ -828,6 +850,10 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
     case NRF_CS_CYCLE_MESSAGE_GO: {
         nrf_cs_cycle_go_t go;
         ++node->cycle_go_writes;
+        if (s_ignore_first_go && node->channel == 1 && node->cycle_go_writes == 1) {
+            *result = ESP_OK;
+            break;
+        }
         if (s_cycle_drop_go_channel == (int)node->channel) { *result = ESP_ERR_INVALID_STATE; break; }
         assert(nrf_cs_cycle_decode_go(data, length, &go) == 0);
         assert(nrf_cs_cycle_runtime_go(&node->cycle, &go) == 0);
@@ -842,6 +868,8 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
             if (node->cycle.cycle_id == 0U || node->cycle.cycle_id == request.cycle_id) {
                 nrf_cs_cycle_runtime_release(&node->cycle);
             }
+        } else if (s_drop_main_page && node->channel == UPSTREAM_CHANNEL && node->cycle_plan_writes == 1) {
+            *result = ESP_ERR_TIMEOUT;
         } else if (nrf_cs_cycle_runtime_result_page(&node->cycle, request.request_id, request.page, &page) == 0) {
             assert(nrf_cs_cycle_encode_result(&page, node->cycle_reply) == 0);
             if (s_route_fault && s_tca_control) {
@@ -2677,7 +2705,7 @@ static void test_autonomous_lost_turn(void)
     assert(s_nodes[0].cycle_plan_writes > 1U);
 }
 
-static void test_requeue_five_nodes(bool go_loss)
+static void test_requeue_five_nodes(unsigned go_loss)
 {
     reset_world();
     s_tca_present = true;
@@ -2685,8 +2713,15 @@ static void test_requeue_five_nodes(bool go_loss)
     s_cs_use_pair_distances = true;
     const int32_t distances[] = {5000, 6313, 3912, 3000, 4105, 6580, 3162, 5104, 3324, 3421};
     memcpy(s_cs_pair_distances, distances, sizeof(distances));
-    if (go_loss) s_cycle_drop_go_channel = 1;
-    else {
+    s_before_repair = false;
+    s_audit_relay = true;
+    s_audit_main[0] = 0;
+    s_drop_main_page = go_loss == 3;
+    s_audit_summary[0] = s_audit_node2[0] = 0;
+    s_audit_nodes = 0;
+    s_ignore_first_go = go_loss == 2;
+    if (go_loss == 1) s_cycle_drop_go_channel = 1;
+    else if (!go_loss || go_loss == 3) {
         s_cs_fail_pair_index = 9;
         s_cs_fail_reverse_only = true;
     }
@@ -2698,6 +2733,26 @@ static void test_requeue_five_nodes(bool go_loss)
     run_service();
     nrf_topology_ranging_progress_t p;
     assert(nrf_topology_service_ranging_get_progress(&p) == ESP_OK);
+    s_drop_main_page = s_audit_relay = s_ignore_first_go = false;
+    assert(s_audit_nodes == 5 && strstr(s_audit_node2, " node=2 channel=1 "));
+    if (go_loss == 3) {
+        assert(strstr(s_audit_summary, "seen=0x00000 first=0 from=0 to=1"));
+        assert(strstr(s_audit_summary, "accepted_status=0x00001"));
+        assert(strstr(s_audit_main, "reported=9 read=0 collected=0"));
+    } else if (go_loss == 1) {
+        assert(strstr(s_audit_summary, "cause=go_write"));
+        assert(strstr(s_audit_node2, "go=0 started=0"));
+    } else if (go_loss == 2) {
+        assert(strstr(s_audit_summary, "cause=start_unconfirmed seen=0x00000 first=-1"));
+        assert(strstr(s_audit_node2, "go=1 started=0"));
+        assert(p.complete && p.direction_lost == 0xfffffU && p.direction_done != 0);
+        return;
+    } else {
+        assert(strstr(s_audit_summary, "cause=missing_records"));
+        assert(strstr(s_audit_summary, "seen=0x00001 first=1 from=1 to=0"));
+        assert(strstr(s_audit_node2, "go=1 started=1"));
+        assert(strstr(s_audit_node2, "reported=0 read=0"));
+    }
     assert(p.complete && p.direction_count == 20U && p.direction_attempted == p.direction_lost);
     assert(p.updated_at_ms - p.started_at_ms < 120000U);
     if (go_loss) {
@@ -6481,8 +6536,10 @@ static void test_legacy_profile(void)
     test_legacy_frozen_roundtrip();
     test_cycle_route_faults();
     test_autonomous_lost_turn();
+    test_requeue_five_nodes(3);
     test_requeue_five_nodes(false);
     test_requeue_five_nodes(true);
+    test_requeue_five_nodes(2);
     test_autonomous_ranging_full_rotation();
     test_autonomous_ranging_failures();
     test_ranging_cancel();

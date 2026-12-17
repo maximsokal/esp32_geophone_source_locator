@@ -250,7 +250,7 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
 /* Keep the original slot deadline as the fallback for incomplete or absent status. */
 /* Monitor only STATUS. Selecting a result page changes the TWIS reply until
  * the next write, so fetch samples only when handing control back to ESP. */
-static int wait_monitored(coord_t *coord, uint64_t start, uint32_t run_ms)
+static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t start, uint32_t run_ms)
 {
     const nrf_cs_scheduler_t *s = coord->scheduler;
     const uint32_t all = (1U << s->execution_count) - 1U;
@@ -274,6 +274,17 @@ static int wait_monitored(coord_t *coord, uint64_t start, uint32_t run_ms)
             nrf_cs_cycle_status_t st;
             if (!read_status(coord, node, &st) || st.request_id != coord->request_id ||
                 st.pairs_total != s->execution_count) continue;
+            coord->report->last_window[i] = st.pairs_done;
+            if (st.tracking) {
+                coord->report->tracking_mask |= (uint8_t)(1U << i);
+                coord->report->last_records[i] = st.records;
+            }
+            if (node == main_node) {
+                coord->report->main_status_seen = true;
+                coord->report->main_state = st.state;
+                coord->report->main_failure = st.failure;
+                coord->report->main_complete = st.state == NRF_CS_CYCLE_STATE_COMPLETE || st.state == NRF_CS_CYCLE_STATE_FAILED;
+            }
             if (st.state == NRF_CS_CYCLE_STATE_COMPLETE || st.state == NRF_CS_CYCLE_STATE_FAILED ||
                 (s->execution_count == 1U && st.finished_step)) finished |= (uint8_t)(1U << i);
             if (!st.tracking && idle_limit < coord->report->window_ms)
@@ -288,6 +299,7 @@ static int wait_monitored(coord_t *coord, uint64_t start, uint32_t run_ms)
                 if (st.measuring && st.pairs_done == e) measuring |= 1U << e;
             }
         }
+        coord->report->accepted_mask = accepted;
         coord->ops->directions(coord->ops->context, accepted, measuring);
         uint8_t pending = 0U;
         for (size_t i = 0; i < s->node_count; ++i)
@@ -585,6 +597,11 @@ static int coordinate_cycle(
                     status.request_id == coord.request_id && status.pairs_total == scheduler->execution_count &&
                     (status.state == NRF_CS_CYCLE_STATE_RUNNING || status.state == NRF_CS_CYCLE_STATE_COMPLETE)) {
                     report->started_mask |= (uint8_t)(1U << i);
+                    report->last_window[i] = status.pairs_done;
+                    if (status.tracking) {
+                        report->tracking_mask |= (uint8_t)(1U << i);
+                        report->last_records[i] = status.records;
+                    }
                     break;
                 }
             }
@@ -594,7 +611,7 @@ static int coordinate_cycle(
 
     /* 3. Silence, with an occasional look at MAIN. */
     result = ops->directions && scheduler->policy.relay_order
-        ? wait_monitored(&coord, go_done_ms, run_ms)
+        ? wait_monitored(&coord, status_node, go_done_ms, run_ms)
         : wait_for_cycle(&coord, status_node, go_done_ms, run_ms);
     report->waited_ms = (uint32_t)(now_ms(&coord) - go_done_ms);
     if (result < 0) return result;
