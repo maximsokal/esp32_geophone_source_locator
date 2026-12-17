@@ -446,6 +446,7 @@ static void subevent_data_cb(
 BT_CONN_CB_DEFINE(s_conn_callbacks) = {
     .connected = connected_cb,
     .disconnected = disconnected_cb,
+    .recycled = recycled_cb,
     .security_changed = security_changed_cb,
     .le_cs_read_remote_capabilities_complete = remote_capabilities_cb,
     .le_cs_config_complete = config_complete_cb,
@@ -515,6 +516,7 @@ int nrf_cs_pair_runtime_zephyr_start(void)
     k_work_init(&s_cleanup_work, cleanup_work_handler);
     k_work_init(&s_execute_work, execute_work_handler);
     k_work_init_delayable(&s_timeout_work, timeout_work_handler);
+    k_work_init_delayable(&s_adv_retry_work, adv_retry_handler);
     start_cs_workqueue();
     runtime_reset_ranging();
     atomic_set(&s_execute_pending, 0);
@@ -561,6 +563,7 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     if (enabled) {
         return runtime_start_advertising();
     }
+    atomic_set(&s_adv_retry_pending, 0);
     /* Outgoing attempts retain their timeout; close an owned reflector on the CS queue. */
     runtime_stop_advertising();
     if (s_incoming_conn != NULL) {

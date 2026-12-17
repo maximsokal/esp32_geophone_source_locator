@@ -120,6 +120,7 @@ typedef struct {
     /* Relay (see NRF_CS_CYCLE_RELEASE_REASON); all zero when the plan is not a chain. */
     bool relay;                 /* every execution starts at the node the previous one measured */
     uint8_t last_role;          /* last execution this node takes part in, either way; 0xFF if none */
+    uint8_t reflector_floor;    /* duties before a proven outgoing exchange cannot still own the radio */
     uint32_t released_mask;     /* bit e: as reflector of e this node saw the initiator let go */
     uint64_t release_floor_ms;  /* GO, or the last release: link activity up to here belongs to a closed duty */
     uint32_t closed_mask;       /* bit e: this node's own execution e is over */

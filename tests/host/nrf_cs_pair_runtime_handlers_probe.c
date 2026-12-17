@@ -265,7 +265,24 @@ static void nrf_log_runtime_zephyr_append_event(uint16_t id,uint32_t a,uint32_t 
   if(id==NRF_LOG_EVENT_CS_RF_QUALITY)++s_rf_quality_events;
 }
 static void nrf_watchdog_zephyr_checkin(int p) { (void)p; }
-static int runtime_start_advertising(void) { ++s_advertising_starts;return 0; }
+static int adv_result, s_adv_retry_pending;
+static struct k_work_delayable s_adv_retry_work;
+static bool adv_queued;
+static uint32_t adv_delay;
+static int reschedule_cs_work(struct k_work_delayable *w,uint32_t ms);
+static uint8_t s_service_data[3], s_ad[1];
+#define NRF_CS_REFLECTOR_ADV_PARAM NULL
+#define ARRAY_SIZE(x) (sizeof(x)/sizeof((x)[0]))
+static int bt_le_adv_start(const void *params, const void *ad, size_t count, const void *sd, size_t len)
+{
+    (void)params; (void)ad; (void)count; (void)sd; (void)len;
+    ++s_advertising_starts;
+    if (!adv_result) s_controller_advertising = true;
+    return adv_result;
+}
+#include "runtime_start_advertising.inc"
+#include "adv_retry_handler.inc"
+#include "recycled_cb.inc"
 static int bt_le_adv_stop(void) {
     ++s_stop_advertising_calls;
     if(s_advertising_stop_result==0 || s_advertising_stop_result==-EALREADY)s_controller_advertising=false;
@@ -286,7 +303,9 @@ static int op_cleanup(void *context);
 static int k_work_cancel_delayable(struct k_work_delayable *w)
 { (void)w; s_timer_armed=false; return 0; }
 static int reschedule_cs_work(struct k_work_delayable *w,uint32_t ms)
-{ (void)w; if(s_schedule_fail)return -EBUSY;s_due=s_now+ms; s_timer_armed=true; return 1; }
+{ if(w==&s_adv_retry_work){adv_queued=true;adv_delay=ms;return 1;}
+  if(s_schedule_fail)return -EBUSY;
+  s_due=s_now+ms; s_timer_armed=true; return 1; }
 static bool runtime_active_step(nrf_cs_step_t *step)
 { const nrf_cs_step_t *s=nrf_cs_pair_adapter_active_step(&s_adapter);if(!s)return false;*step=*s;return true; }
 static bool runtime_step_matches_active(const nrf_cs_step_t *s)
@@ -1397,6 +1416,66 @@ static void test_final_disconnect_cannot_release_another_peer(uint8_t node, uint
     s_relay_released_cb = NULL;
 }
 
+static void test_advertising_recovers_after_pool_recycle(void)
+{
+    start(0);
+    deliver(RUNTIME_EVENT_TRANSPORT_ERROR, &s_timeout_step);
+    cleanup_work_handler(NULL);
+    s_radio_enabled = 1;
+    s_scanning = s_advertising = s_controller_advertising = false;
+    s_outgoing_conn = s_incoming_conn = NULL;
+    s_count = s_taken = 0;
+    struct bt_conn peer = {.refs=1};
+    s_capture_posts = true;
+    connected_cb(&peer, 0);
+    assert(s_incoming_conn == &peer);
+    s_count = s_taken = 0;
+    disconnected_cb(&peer, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+    s_capture_posts = false;
+    const unsigned before = s_advertising_starts;
+    adv_result = -ENOMEM;
+    event_work_handler(NULL);
+    assert(!s_controller_advertising && s_advertising_starts == before + 1);
+    assert(adv_queued && adv_delay > 0);
+    adv_result = 0;
+    recycled_cb();
+    assert(adv_delay == 0 && !s_controller_advertising);
+    adv_queued = false;
+    adv_retry_handler(NULL);
+    assert(s_controller_advertising && s_advertising && s_advertising_starts == before + 2);
+    recycled_cb();
+    assert(!adv_queued);
+    s_capture_posts = true;
+    connected_cb(&peer, 0);
+    assert(s_incoming_conn == &peer);
+    disconnected_cb(&peer, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+    s_capture_posts = false;
+    /* The pool notification came before the failed start. A timed retry
+     * must survive another transient failure without a second notification. */
+    s_controller_advertising = false;
+    recycled_cb();
+    adv_result = -ENOMEM;
+    event_work_handler(NULL);
+    assert(adv_queued && adv_delay > 0);
+    adv_queued = false;
+    adv_retry_handler(NULL);
+    assert(adv_queued && adv_delay > 0 && !s_controller_advertising);
+    adv_result = 0;
+    adv_queued = false;
+    adv_retry_handler(NULL);
+    assert(s_controller_advertising && !adv_queued);
+    assert(runtime_stop_advertising() == 0);
+    adv_result = -ENOMEM;
+    assert(runtime_start_advertising() == -ENOMEM && adv_queued);
+    assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(false) == 0);
+    adv_queued = false;
+    adv_result = 0;
+    recycled_cb();
+    adv_retry_handler(NULL);
+    assert(!s_controller_advertising && !adv_queued && !s_adv_retry_pending);
+    s_radio_enabled = 1;
+}
+
 static void test_full_queue_does_not_lose_incoming_release(void)
 {
     const uint8_t reasons[]={NRF_CS_CYCLE_RELEASE_REASON,BT_HCI_ERR_REMOTE_USER_TERM_CONN,0x09U};
@@ -1404,6 +1483,7 @@ static void test_full_queue_does_not_lose_incoming_release(void)
         start(0);deliver(RUNTIME_EVENT_TRANSPORT_ERROR,&s_timeout_step);cleanup_work_handler(NULL);
         s_outgoing_conn=NULL;s_count=s_taken=0;s_capture_posts=true;
         struct bt_conn peer={.refs=1};s_incoming_conn=&peer;s_reflector_procedure_active=1;
+        s_advertising=false;
         s_relay_released_cb=released_hint;s_release_notifications=0;
         const unsigned starts=s_advertising_starts;
         s_release_cycle=(nrf_cs_cycle_runtime_t){.state=NRF_CS_CYCLE_STATE_RUNNING,.relay=true,
@@ -1465,6 +1545,7 @@ static void test_disconnect_after_queue_drain_releases_once(void)
     s_relay_released_cb = released_hint;
     s_release_notifications = 0U;
     const unsigned starts = s_advertising_starts;
+    s_advertising = false;
     s_after_empty_event_queue = disconnect_after_empty_event_queue;
 
     event_work_handler(NULL);
@@ -1918,6 +1999,7 @@ int main(void)
     test_cancel_during_dsp_prevents_result_publish();
     test_cleanup_submit_failure_has_no_connection_to_wait_for();
     test_lost_disconnect_event_does_not_leave_cleanup_active();
+    test_advertising_recovers_after_pool_recycle();
     test_full_queue_does_not_lose_incoming_release();
     test_worker_cannot_deliver_before_incoming_ownership_is_released();
     test_disconnect_after_queue_drain_releases_once();

@@ -85,6 +85,8 @@ static struct k_work s_event_work;
 static struct k_work s_cleanup_work;
 static struct k_work s_execute_work;
 static struct k_work_delayable s_timeout_work;
+static struct k_work_delayable s_adv_retry_work;
+static atomic_t s_adv_retry_pending;
 static struct k_spinlock s_event_queue_overflow_lock;
 static runtime_event_t s_overflow_error;
 static bool s_overflow_error_pending;
@@ -332,6 +334,7 @@ static int runtime_start_advertising(void)
         return 0;
     }
 
+    atomic_set(&s_adv_retry_pending, 0);
     s_service_data[2] = s_node_id;
     err = bt_le_adv_start(NRF_CS_REFLECTOR_ADV_PARAM, s_ad, ARRAY_SIZE(s_ad), NULL, 0);
     if (err == 0 || err == -EALREADY) {
@@ -339,8 +342,29 @@ static int runtime_start_advertising(void)
         return 0;
     }
 
+    if (err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN || err == -EBUSY) {
+        /* recycled can race the failed call. Keep a delayed retry on the
+         * CS queue even when the pool notification has already passed. */
+        atomic_set(&s_adv_retry_pending, 1);
+        if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) >= 0) return err;
+    }
     LOG_ERR("RAS advertising start failed: %d", err);
     return err;
+}
+
+static void adv_retry_handler(struct k_work *work)
+{
+    ARG_UNUSED(work);
+    if (atomic_cas(&s_adv_retry_pending, 1, 0)) {
+        (void)runtime_start_advertising();
+    }
+}
+
+static void recycled_cb(void)
+{
+    if (atomic_get(&s_adv_retry_pending) != 0 && atomic_get(&s_radio_enabled) != 0) {
+        (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(0));
+    }
 }
 
 static int runtime_stop_advertising(void)

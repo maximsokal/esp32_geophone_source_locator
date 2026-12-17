@@ -1038,6 +1038,37 @@ static void test_silence_inference_never_starts_a_node_into_a_running_execution(
     }
 }
 
+static void test_single_expired_disconnect_never_advances_another_duty(void)
+{
+    for (unsigned node = 2; node <= 4; node += 2) {
+        nrf_cs_scheduler_t planner;
+        sim_node_t sims[MAX_SIM_NODES];
+        production_relay_setup(sims, 5U, &planner);
+        nrf_cs_cycle_runtime_t *rt = &sims[node_index_of(sims, 5U, node)].rt;
+        const nrf_cs_cycle_go_t go = {.request_id=77, .cycle_id=planner.cycle_id, .total_timeout_ms=600000};
+        assert(nrf_cs_cycle_runtime_go(rt, &go) == 0);
+        const unsigned first = node == 2 ? 2 : 6;
+        const unsigned next = node == 2 ? 8 : 12;
+        assert(rt->steps[first].reflector == node && rt->steps[next].reflector == node);
+        g_now = rt->t0_ms + first * rt->window_ms;
+        nrf_cs_cycle_runtime_tick(rt);
+        /* The disconnect worker is held while the slot for our reply expires. */
+        g_now += 2U * rt->window_ms;
+        nrf_cs_cycle_runtime_tick(rt);
+        assert(rt->window == first + 2 && rt->released_mask == 0);
+        nrf_cs_cycle_runtime_peer_released(rt);
+        nrf_cs_cycle_runtime_tick(rt);
+        g_now += NRF_CS_CYCLE_RELAY_SETTLE_MS;
+        nrf_cs_cycle_runtime_tick(rt);
+        assert(!(rt->released_mask & (1U << next)) && rt->window == first + 2);
+        nrf_cs_step_t step;
+        assert(!nrf_cs_cycle_runtime_take_start(rt, &step));
+        g_now = rt->t0_ms + (next + 1) * rt->window_ms + NRF_CS_CYCLE_GO_SKEW_MS;
+        nrf_cs_cycle_runtime_tick(rt);
+        assert(nrf_cs_cycle_runtime_take_start(rt, &step) && rt->window == next + 1);
+    }
+}
+
 static void test_silence_releases_only_a_duty_whose_link_was_seen_after_the_last_release(void)
 {
     nrf_cs_scheduler_t planner;
@@ -1251,6 +1282,7 @@ int main(void)
     test_terminal_records_survive_until_global_collection_deadline();
     test_unchecked_pbr_is_recorded_and_retried();
     test_relay_hands_the_turn_on_without_waiting_for_the_slot();
+    test_single_expired_disconnect_never_advances_another_duty();
     test_late_release_before_first_own_attempt_does_not_credit_future_duty();
     test_complete_matrix_survives_late_first_relay_release();
     test_relay_without_releases_falls_back_to_the_time_slots();

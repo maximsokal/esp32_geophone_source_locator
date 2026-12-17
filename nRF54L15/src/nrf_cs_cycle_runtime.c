@@ -93,6 +93,7 @@ int nrf_cs_cycle_runtime_go(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_go_t 
     rt->window = WINDOW_NONE;
     rt->record_count = 0U;
     rt->failure = NRF_CS_CYCLE_FAILURE_NONE;
+    rt->reflector_floor = 0U;
     rt->released_mask = 0U;
     rt->release_floor_ms = rt->t0_ms;
     rt->closed_mask = 0U;
@@ -212,12 +213,14 @@ void nrf_cs_cycle_runtime_peer_released(nrf_cs_cycle_runtime_t *rt)
         }
         if (rt->attempts == 0U) --first;
     }
-    /* The chain is linear: the execution being served is the first reflector duty not yet released, from the window
-     * this node has reached on (a duty before it was passed over by time and its release was lost). */
-    for (uint8_t e = first; e < rt->step_count; ++e) {
+    /* A disconnect carries no execution id. Account for the oldest outstanding
+     * reflector duty, even when the clock has already passed its reply slot.
+     * An ambiguous signal can cost slot fallback, but cannot grant a future turn. */
+    for (uint8_t e = rt->reflector_floor; e < rt->step_count; ++e) {
         if (rt->steps[e].reflector != rt->local_node || (rt->released_mask & bit_of(e)) != 0U) continue;
         rt->released_mask |= bit_of(e);
         rt->release_floor_ms = now;
+        if (e < first) return;
         /* Its own window may already be open and waiting for the slot's start: shorten the wait. */
         const uint64_t ready = now + NRF_CS_CYCLE_RELAY_SETTLE_MS;
         if ((uint8_t)(e + 1U) == rt->window && rt->attempts == 0U && !rt->attempt_active && ready < rt->attempt_ready_ms) {
@@ -362,6 +365,11 @@ int nrf_cs_cycle_runtime_step_done(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step
         finish_attempt(rt, &timed_out);
         return 0;
     }
+    /* An outgoing exchange cannot succeed while an incoming link or its
+     * disconnect mailbox is still owned. Unlike clock progression this
+     * retires a lost handoff without delaying all later turns. */
+    if (rt->relay && measurement->outcome == NRF_CS_OUTCOME_SUCCESS)
+        rt->reflector_floor = rt->window;
     finish_attempt(rt, measurement);
     return 0;
 }
