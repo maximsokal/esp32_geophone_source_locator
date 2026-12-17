@@ -1090,6 +1090,7 @@ static void workflow_service_ranging_start(void)
         workflow_service_ranging_done(false, false, "insufficient_nodes");
         return;
     }
+    ESP_LOGI(TAG, "RANGING_START wifi=%s", s_core.ranging_keep_wifi ? "kept_by_user" : "pause_requested");
     if (s_core.ranging_keep_wifi) {         /* the user chose to measure with the radio on: it is never touched */
         workflow_service_ranging_start_now();
         return;
