@@ -411,7 +411,7 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "normal-disconnect-releases": "s_release_notifications==",
                     "lost-disconnect-no-deadline": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
                     "lost-disconnect-no-worker": "s_callbacks==1 && !nrf_cs_pair_adapter_is_active",
-                    "foreign-final-hint": "reason == (scenario == 0 ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN)",
+                    "foreign-final-hint": "reason == (release ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN)",
                     "cleanup-no-retry": "adv_queued && adv_delay > 0 && !s_outgoing_conn",
                     "cleanup-no-overflow-wakeup": "adv_queued && adv_delay > 0 && !s_outgoing_conn",
                     "missing-turn-wakeup": "Assertion failed: adv_queued",

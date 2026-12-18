@@ -151,8 +151,6 @@ static const struct bt_data s_ad[] = {
  * attempt budget (node log 2026-11-10 17:52: cleanup=3991ms, over_budget=1, timeout_in_cleanup=1). The link
  * runs at a 20 ms interval, so one second is fifty missed connection events: a link that silent is gone.
  */
-#define NRF_CS_LINK_SUPERVISION_TIMEOUT_MS 1000
-
 static const struct bt_le_conn_param s_conn_param = {
     .interval_min = 0x0010,
     .interval_max = 0x0010,

@@ -45,7 +45,7 @@ export default defineConfig({
             },
             {
               name: 'scan-math',
-              test: /src[\\/](?:xr[\\/](?:operatorEdges|xrSpatialPose|manualPlacementSurface|manualControlPoints|webxrFusionQuality|fiducial[\\/](?:tagObservationFusion|tagOrientation))|domain[\\/]solveLinear)\.ts$/,
+              test: /src[\\/](?:xr[\\/](?:crc32|phoneScanStore|phoneScanDb|sha256|scanIdentity|operatorEdges|xrSpatialPose|manualPlacementSurface|manualControlPoints|webxrFusionQuality|fiducial[\\/](?:tagObservationFusion|tagOrientation))|domain[\\/]solveLinear)\.ts$/,
               includeDependenciesRecursively: false,
               priority: 16,
             },
@@ -72,7 +72,7 @@ export default defineConfig({
               // Shared eager console code and English strings use one TLS request.
               name: 'console-shared',
               tags: ['$initial'],
-              test: /src[\\/](?:i18n[\\/]|api[\\/]|domain[\\/]|xr[\\/]|generated[\\/])/,
+              test: /preload-helper|src[\\/](?:i18n[\\/]|api[\\/]|domain[\\/]|xr[\\/]|generated[\\/])/,
               includeDependenciesRecursively: false,
               priority: 15,
             },

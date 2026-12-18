@@ -26,6 +26,7 @@
 #include "scan_sha256.h"
 #include "seismic_recorder.h"
 #include "scan_artifact_path.h"
+#include "../storage_manager/include/scan_phone_reference.h"
 #include "storage_manager.h"
 #ifdef ESP_PLATFORM
 #include "power_control.h"
@@ -585,6 +586,7 @@ static esp_err_t load_session_scan_frame_id(
                 uint32_t crc = 0xFFFFFFFFU;
                 scan_sha256_t sha;
                 scan_sha256_init(&sha);
+                unsigned char ref[SCAN_PHONE_REF_SIZE];
                 size_t remaining = (size_t)file_size;
                 while (remaining > 0U && err == ESP_OK) {
                     const size_t chunk_bytes = remaining < LOCALIZATION_SCAN_IDENTITY_CHUNK_BYTES
@@ -599,6 +601,8 @@ static esp_err_t load_session_scan_frame_id(
                     err = recording_setup ? localization_scan_identity_read_chunk(&read)
                                           : localization_scan_identity_run_chunk(&read);
                     if (err == ESP_OK) {
+                        if ((size_t)file_size == sizeof(ref))
+                            memcpy(ref + sizeof(ref) - remaining, buffer, read.bytes_read);
                         crc = localization_scan_crc32_update(crc, buffer, read.bytes_read);
                         scan_sha256_update(&sha, buffer, read.bytes_read);
                         remaining -= read.bytes_read;
@@ -606,6 +610,13 @@ static esp_err_t load_session_scan_frame_id(
                 }
                 if (err == ESP_OK) scan_sha256_final(&sha, sha256_out);
                 else scan_sha256_abort(&sha);
+                if (err == ESP_OK && (size_t)file_size == sizeof(ref) && scan_ref_magic(ref, sizeof(ref))) {
+                    if (!scan_ref_valid(ref, sizeof(ref))) err = ESP_ERR_INVALID_RESPONSE;
+                    else {
+                        crc = ~scan_ref_u32(ref + 12);
+                        memcpy(sha256_out, ref + 16, SCAN_SHA256_BYTES);
+                    }
+                }
                 if (err == ESP_OK) {
                     crc ^= 0xFFFFFFFFU;
                     const int frame_written = snprintf(

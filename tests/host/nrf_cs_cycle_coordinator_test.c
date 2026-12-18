@@ -106,6 +106,10 @@ static sim_node_t *find(nrf_cs_node_id_t id);
 #endif
 
 static bool drop_turn_11;
+static bool no_link;
+static unsigned lost_execution, grants_accepted;
+static uint64_t failed_at, next_at;
+static unsigned turn_writes, turn_fault;
 static void tick_nodes(void)
 {
     for (size_t n = 0U; n < g_node_count; ++n) {
@@ -113,6 +117,7 @@ static void tick_nodes(void)
         nrf_cs_step_t step;
         nrf_cs_cycle_runtime_tick(&sim->rt);
         if (nrf_cs_cycle_runtime_take_start(&sim->rt, &step)) {
+            if (no_link && sim->rt.window == lost_execution + 1U && !next_at) next_at = g_now;
             ++sim->executes;
             nrf_cs_cycle_runtime_start_result(&sim->rt, &step, 0);
             sim->pending_step = step;
@@ -122,8 +127,9 @@ static void tick_nodes(void)
         if (sim->pending_measurement && g_now >= sim->complete_at_ms) {
             const nrf_cs_measurement_t outcome = scripted(sim->rt.window, sim->pending_step.attempt_number);
             const uint8_t execution = sim->rt.window;
-            const bool final = g_relay_releases && nrf_cs_cycle_runtime_would_finish(&sim->rt, &outcome);
+            const bool final = g_relay_releases && !(no_link && execution == lost_execution) && nrf_cs_cycle_runtime_commit_disconnect(&sim->rt, &outcome);
             assert(nrf_cs_cycle_runtime_step_done(&sim->rt, &sim->pending_step, &outcome) == 0);
+            if (no_link && execution == lost_execution && sim->rt.execution_done) failed_at = g_now;
             sim->pending_measurement = false;
             if (final && !(drop_turn_11 && execution == 11U)) {
                 sim_node_t *reflector = find(sim->rt.steps[execution].reflector);
@@ -183,6 +189,17 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
         if (sim->ignore_go) return 0;
         if (sim->fail_go) return -1;
         if (nrf_cs_cycle_decode_go(frame, length, &go) == 0) (void)nrf_cs_cycle_runtime_go(&sim->rt, &go);
+        return 0;
+    }
+    case NRF_CS_CYCLE_MESSAGE_TURN: {
+        nrf_cs_cycle_turn_t turn;
+        assert(nrf_cs_cycle_decode_turn(frame, length, &turn) == 0);
+        ++turn_writes;
+        if (turn_fault == 3 || (turn_fault == 1 && turn_writes == 1)) return -1;
+        assert(turn.execution == lost_execution);
+        if (nrf_cs_cycle_runtime_grant(&sim->rt, &turn)) ++grants_accepted;
+        /* Delivery succeeded but the controller did not observe the ACK. */
+        if (turn_fault == 4 && turn_writes == 1) return -1;
         return 0;
     }
     case NRF_CS_CYCLE_MESSAGE_RESULT_REQUEST: {
@@ -253,6 +270,8 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
     if (nrf_cs_cycle_runtime_reply_active(&sim->rt) && length == NRF_CS_CYCLE_STATUS_LENGTH) {
         nrf_cs_cycle_status_t status;
         nrf_cs_cycle_runtime_status(&sim->rt, 0U, &status);
+        if (no_link && turn_fault == 2 && sim->rt.steps[lost_execution].reflector == node)
+            status.turn_supported = false;
         if (g_block_window17 && node == g_nodes[4].id && g_main_complete_seen_ms) {
             status.state = NRF_CS_CYCLE_STATE_RUNNING;
             status.pairs_done = 17U;
@@ -1263,8 +1282,54 @@ static void test_relay_faults(void)
     }
 }
 
+static void observe_directions(void *ctx, uint32_t accepted, uint32_t measuring)
+{
+    (void)ctx; (void)accepted; (void)measuring;
+}
+
+static void test_no_link_on_turn(unsigned execution, unsigned fault)
+{
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
+        .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
+    nrf_cs_scheduler_t s;
+    nrf_cs_cycle_collected_t out;
+    nrf_cs_cycle_report_t report;
+    nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+    setup(5U, ids);
+    failed_at = next_at = turn_writes = 0;
+    turn_fault = fault;
+    lost_execution = execution;
+    grants_accepted = 0;
+    g_relay_releases = no_link = true;
+    g_always_fail_mask = 1U << execution;
+    start_scheduler(&s, ids, 5U, &policy);
+    nrf_cs_cycle_coordinator_ops_t ops = g_ops;
+    ops.directions = observe_directions;
+    const int rc = nrf_cs_cycle_coordinate(&ops, &s, g_main, 100U, &out, &report);
+    if (fault == 2 || fault == 3) {
+        assert(failed_at && !next_at && rc == NRF_CS_COORD_PARTIAL);
+        assert(report.turn_written_mask == 0 && report.turn_failed_mask == (fault == 2 ? 0U : (1U << execution)));
+        assert(turn_writes == (fault == 2 ? 0U : NRF_CS_COORD_WRITE_TRIES));
+        no_link = false;
+        return;
+    }
+    assert(report.turn_written_mask == (1U << execution) && report.turn_failed_mask == 0);
+    assert(turn_writes == (fault == 0 ? 1U : 2U));
+    assert(grants_accepted == 1U);
+    assert(failed_at && next_at > failed_at && next_at - failed_at < 3050U);
+    assert(rc == NRF_CS_COORD_OK && report.collected_mask == 0x1fU);
+    no_link = false;
+}
+
 int main(void)
 {
+    for (unsigned e = 0; e < 19; ++e) {
+        test_no_link_on_turn(e, 0);
+        test_no_link_on_turn(e, 1);
+        test_no_link_on_turn(e, 4);
+    }
+    test_no_link_on_turn(11, 2);
+    test_no_link_on_turn(11, 3);
     test_relay_faults();
     test_relay_blocked_window17(false, false);
     test_relay_blocked_window17(true, false);

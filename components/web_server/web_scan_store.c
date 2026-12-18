@@ -16,6 +16,7 @@
 #include "cJSON.h"
 #include "scan_occupancy.h"
 #include "scan_sha256.h"
+#include "../storage_manager/include/scan_phone_reference.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -1278,6 +1279,7 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
     FILE *file = NULL;
     size_t received_total = 0U;
     size_t request_bytes_received = 0U;
+    unsigned char prefix[SCAN_PHONE_REF_SIZE];
     uint32_t scan_crc_state = UINT32_C(0xffffffff);
     scan_sha256_t scan_sha;
     if (kind == &WEB_SCAN_KIND_SCAN) scan_sha256_init(&scan_sha);
@@ -1344,6 +1346,10 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
             }
             if (err != ESP_OK) break;
             if (kind == &WEB_SCAN_KIND_SCAN) {
+                if (received_total < sizeof(prefix)) {
+                    const size_t left = sizeof(prefix) - received_total;
+                    memcpy(prefix + received_total, buffer, (size_t)received < left ? (size_t)received : left);
+                }
                 scan_sha256_update(&scan_sha, buffer, (size_t)received);
                 scan_crc_state = web_scan_crc32_update(scan_crc_state, buffer, (size_t)received);
             }
@@ -1360,6 +1366,13 @@ static esp_err_t web_scan_save(httpd_req_t *request, const char *object_id, cons
     if (kind == &WEB_SCAN_KIND_SCAN) {
         if (err == ESP_OK) scan_sha256_final(&scan_sha, digest);
         else scan_sha256_abort(&scan_sha);
+        if (err == ESP_OK && scan_ref_magic(prefix, received_total)) {
+            if (!scan_ref_valid(prefix, received_total)) err = ESP_ERR_INVALID_ARG;
+            else {
+                scan_crc_state = ~scan_ref_u32(prefix + 12);
+                memcpy(digest, prefix + 16, SCAN_SHA256_BYTES);
+            }
+        }
     }
     if (err == ESP_OK) {
         if (
@@ -1638,7 +1651,7 @@ static esp_err_t web_scan_identity_cache_store(
 }
 
 
-static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, unsigned char *sha_out)
+static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, unsigned char *sha_out, size_t *logical_size)
 {
     if (file == NULL || crc_out == NULL) return ESP_ERR_INVALID_ARG;
     unsigned char *buffer = heap_caps_malloc(WEB_SCAN_IO_BUFFER_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -1646,6 +1659,7 @@ static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, 
 
     size_t remaining = size;
     uint32_t crc = UINT32_C(0xffffffff);
+    unsigned char ref[SCAN_PHONE_REF_SIZE];
     scan_sha256_t sha;
     if (sha_out != NULL) scan_sha256_init(&sha);
     esp_err_t err = ESP_OK;
@@ -1671,6 +1685,7 @@ static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, 
             break;
         }
         crc = web_scan_crc32_update(crc, buffer, read_count);
+        if (size == SCAN_PHONE_REF_SIZE) memcpy(ref + size - remaining, buffer, read_count);
         if (sha_out != NULL) scan_sha256_update(&sha, buffer, read_count);
         remaining -= read_count;
         taskYIELD();
@@ -1681,15 +1696,17 @@ static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, 
         if (err == ESP_OK) scan_sha256_final(&sha, sha_out);
         else scan_sha256_abort(&sha);
     }
-    if (err == ESP_OK) *crc_out = crc ^ UINT32_C(0xffffffff);
+    if (err == ESP_OK && size == sizeof(ref) && scan_ref_magic(ref, size)) {
+        if (!scan_ref_valid(ref, size)) return ESP_ERR_INVALID_RESPONSE;
+        if (logical_size) *logical_size = scan_ref_u32(ref + 8);
+        if (sha_out) memcpy(sha_out, ref + 16, SCAN_SHA256_BYTES);
+        *crc_out = scan_ref_u32(ref + 12);
+    } else if (err == ESP_OK) *crc_out = crc ^ UINT32_C(0xffffffff);
     return err;
 }
 
 
-static esp_err_t web_scan_crc32_file(FILE *file, size_t size, uint32_t *crc_out)
-{
-    return web_scan_hash_file(file, size, crc_out, NULL);
-}
+
 
 
 static esp_err_t web_scan_get_scan_identity(
@@ -1738,8 +1755,9 @@ static esp_err_t web_scan_get_scan_identity(
     uint32_t crc32 = 0U;
     bool cached = false;
     err = web_scan_identity_cache_lookup(final_path, file_size, &cached, &crc32);
-    if (err == ESP_OK && !cached) {
-        err = web_scan_crc32_file(file, file_size, &crc32);
+    size_t logical_size = 0U;
+    if (err == ESP_OK && (!cached || file_size == SCAN_PHONE_REF_SIZE)) {
+        err = web_scan_hash_file(file, file_size, &crc32, NULL, &logical_size);
     }
 
     const esp_err_t close_err = web_scan_close_reader(&file);
@@ -1757,7 +1775,7 @@ static esp_err_t web_scan_get_scan_identity(
         }
     }
     *present_out = true;
-    *size_out = file_size;
+    *size_out = logical_size ? logical_size : file_size;
     *crc_out = crc32;
     return ESP_OK;
 }
@@ -1792,7 +1810,7 @@ static esp_err_t web_scan_current_scan_sha256(
     err = web_scan_open_for_stream(final_path, temp_path, backup_path, &WEB_SCAN_KIND_SCAN, &file, &file_size);
     if (err != ESP_OK) return err;
     uint32_t crc32 = 0U;
-    err = web_scan_hash_file(file, file_size, &crc32, sha_out);
+    err = web_scan_hash_file(file, file_size, &crc32, sha_out, NULL);
     const esp_err_t close_err = web_scan_close_reader(&file);
     if (err == ESP_OK) err = close_err;
     if (err != ESP_OK) return err;
@@ -2131,6 +2149,16 @@ static esp_err_t web_scan_validate_artifact(
     if (registration_bound_out != NULL) *registration_bound_out = false;
 
     if (kind == &WEB_SCAN_KIND_SCAN) {
+        if (file_size == SCAN_PHONE_REF_SIZE) {
+            unsigned char ref[SCAN_PHONE_REF_SIZE];
+            esp_err_t err = web_scan_seek_file(file, 0U, storage_locked);
+            if (err == ESP_OK) err = web_scan_read_bounded(file, ref, sizeof(ref), storage_locked);
+            if (err != ESP_OK) return err;
+            if (scan_ref_magic(ref, sizeof(ref))) {
+                *valid_out = scan_ref_valid(ref, sizeof(ref));
+                return ESP_OK;
+            }
+        }
         static const unsigned char magic[8] = {'G', 'X', 'R', 'S', 'C', 'A', 'N', '1'};
         unsigned char header[20];
         if (file_size < sizeof(header)) return ESP_OK;

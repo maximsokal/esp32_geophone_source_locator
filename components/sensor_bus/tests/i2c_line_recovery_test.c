@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "i2c_line_recovery.h"
@@ -20,6 +21,9 @@ typedef struct
     int scl_driven_low_count;
     int stop_conditions;
     uint32_t elapsed_us;
+    bool transmitting;
+    unsigned byte;
+    int bit;
     bool last_scl;
     bool last_sda;
 
@@ -27,6 +31,7 @@ typedef struct
 
 static bool target_holds_sda(const bus_t *bus)
 {
+    if (bus->transmitting && bus->bit >= 0) return (bus->byte & (1U << bus->bit)) == 0U;
     return bus->sda_release_after_clocks < 0 ||
         bus->rising_edges < bus->sda_release_after_clocks;
 }
@@ -45,6 +50,9 @@ static void observe(bus_t *bus)
 {
     const bool scl = line_scl(bus);
     const bool sda = line_sda(bus);
+    if (bus->transmitting && bus->last_scl && !scl) --bus->bit;
+    /* START while SCL is high resets the target's transmit state. */
+    if (scl && bus->last_scl && bus->last_sda && !sda) bus->transmitting = false;
     if (scl && !bus->last_scl) {
         ++bus->rising_edges;
     }
@@ -201,8 +209,30 @@ static void test_names(void)
     assert(strcmp(i2c_line_result_name(I2C_LINES_SCL_STUCK), "scl_stuck") == 0);
 }
 
+static void test_interrupted_target_byte(void)
+{
+    unsigned cases = 0, failures = 0;
+    for (unsigned byte = 0; byte < 256; ++byte) {
+        for (int bit = 7; bit >= 0; --bit) {
+            if (byte & (1U << bit)) continue;
+            bus_t bus = idle_bus();
+            bus.byte = byte;
+            bus.bit = bit;
+            bus.transmitting = true;
+            const i2c_line_io_t io = io_for(&bus);
+            const i2c_line_report_t result = i2c_line_recover(&io);
+            ++cases;
+            if (result.result != I2C_LINES_RECOVERED || bus.stop_conditions != 1 ||
+                !line_sda(&bus) || !line_scl(&bus)) ++failures;
+        }
+    }
+    fprintf(stderr, "target TX failures=%u/%u\n", failures, cases);
+    assert(cases == 1024U && failures == 0U);
+}
+
 int main(void)
 {
+    test_interrupted_target_byte();
     test_idle_bus_is_left_alone();
     test_sda_stuck_mid_byte_is_released_with_stop();
     test_sda_stuck_forever_gives_up_after_nine_clocks();

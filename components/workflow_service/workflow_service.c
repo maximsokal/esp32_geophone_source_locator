@@ -183,6 +183,7 @@ typedef struct {
     bool draft_changed;
     bool draft_motion;
     bool draft_blocked;
+    bool ranging_height_shift;
     nrf_topology_snapshot_t layout_members;
     nrf_topology_placement_heights_t layout_heights;
     int32_t layout_height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT]; /* indexed by node ID minus one */
@@ -1658,6 +1659,7 @@ static void workflow_service_placement_poll(bool collect_samples)
     const bool topology_valid = nrf_topology_service_get_snapshot(topology) == ESP_OK;
     const bool watch = workflow_watching_draft(s_core.step);
     s_poll_scratch.draft_blocked = watch && !topology_valid;
+    s_poll_scratch.ranging_height_shift = false;
     bool assigned[NRF_TOPOLOGY_REMOTE_COUNT] = { false };
     int32_t height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
     nrf_topology_placement_heights_t placed = { .valid = main_height_valid, .generation = main_generation };
@@ -1731,13 +1733,16 @@ static void workflow_service_placement_poll(bool collect_samples)
             if (environment_valid) {
                 node->altitude_asl_m = (double)cache->sensor.altitude_mm / 1000.0;
             }
-            /* A single new height outlier delays CONFIRM. Only the stable
-             * filtered centre below can invalidate the draft on height alone. */
+            /* Pressure drift can block confirmation of stale heights without
+             * destroying the BLE distances or preventing a retry. */
             if (watch && node->height_rel_main_mm_valid && s_poll_scratch.layout_heights.node_valid[channel] &&
                 cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms &&
                 llabs((int64_t)node->height_rel_main_mm -
                       s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
-                s_poll_scratch.draft_blocked = true;
+            {
+                if (s_core.step == WORKFLOW_STEP_RANGING_RESULT) s_poll_scratch.ranging_height_shift = true;
+                else s_poll_scratch.draft_blocked = true;
+            }
             const workflow_placement_reason_t blocker = !cache_current
                 ? WORKFLOW_PLACEMENT_REASON_NODE_STALE
                 : !node->vertical ? WORKFLOW_PLACEMENT_REASON_NOT_VERTICAL
@@ -1764,7 +1769,10 @@ static void workflow_service_placement_poll(bool collect_samples)
                 s_poll_scratch.layout_heights.node_valid[channel] &&
                 llabs((int64_t)node->height_rel_main_mm -
                       s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
-                s_poll_scratch.draft_changed = true;
+            {
+                if (s_core.step == WORKFLOW_STEP_RANGING_RESULT) s_poll_scratch.ranging_height_shift = true;
+                else s_poll_scratch.draft_changed = true;
+            }
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
             if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
                 height_bound_mm[remote->node_id - 1U] = node->range_mm;
@@ -2303,7 +2311,8 @@ static void workflow_service_invalidate_geometry(void)
     s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
     ESP_LOGW(TAG, "GEOMETRY_INVALIDATED step=%u review=%u", (unsigned)previous, (unsigned)review);
-    workflow_core_reconcile(&s_core, review ? WORKFLOW_STEP_SCAN_REVIEW : WORKFLOW_STEP_LAYOUT_READY, "geometry_changed");
+    workflow_core_reconcile(&s_core, review ? WORKFLOW_STEP_SCAN_REVIEW : WORKFLOW_STEP_LAYOUT_READY,
+        previous == WORKFLOW_STEP_RANGING_RESULT ? "ranging_geometry_changed" : "geometry_changed");
     workflow_service_step_changed(previous, s_core.step);
 }
 
@@ -2649,7 +2658,8 @@ static workflow_command_result_t workflow_service_command_locked(
             workflow_service_invalidate_geometry();
             return WORKFLOW_COMMAND_RESULT_STALE;
         }
-        if (s_poll_scratch.draft_blocked) return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
+        if (s_poll_scratch.draft_blocked || (layout_command && s_poll_scratch.ranging_height_shift))
+            return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
     }
     if (layout_command && (!params->has_generation || !params->has_layout ||
         !s_poll_scratch.layout.available || strcmp(s_active_object_id, params->layout_object) != 0))

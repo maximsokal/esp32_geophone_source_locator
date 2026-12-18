@@ -37,7 +37,7 @@ import {
 import { bindRegistrationToScan, decideContinuationRegistration, type RegistrationAgreement } from './xr/registrationCompose';
 import { rememberStagedScan } from './xr/workflowScanHandoff';
 import { ScanTransfer } from './components/ScanTransfer';
-import { ScanPersistenceController, SCAN_STORAGE_BLOCKED_MESSAGE, scanPersistenceSessionId, type PreparedDerivatives, type ScanPersistenceState } from './xr/scanPersistence';
+import { retryScanRead, ScanPersistenceController, SCAN_STORAGE_BLOCKED_MESSAGE, scanPersistenceSessionId, type PreparedDerivatives, type ScanPersistenceState } from './xr/scanPersistence';
 import { esp32SolverState, esp32VoxelPreviewState } from './xr/esp32VoxelStatus';
 import { useSavedEsp32Voxels } from './xr/esp32SavedVoxels';
 import { Esp32VoxelLoadStatus } from './components/Esp32VoxelLoadStatus';
@@ -872,6 +872,10 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     const generation = storageGeneration.current;
     const decodeOwnerGeneration = scanDecodeOwnerGeneration.current;
     let cancelled = false;
+    const scanRequest = shouldLoadScan ? retryScanRead(
+      () => loadObjectScanArtifact(objectId, scanSessionId),
+      () => !cancelled && generation === storageGeneration.current && decodeOwnerGeneration === scanDecodeOwnerGeneration.current,
+    ) : null;
     if (shouldLoadEvidence) {
       evidenceReady.current = Promise.all([
         retryPreemptedRead(() => fetchLocalizationRuns(objectId, scanSessionId)).then(
@@ -936,8 +940,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         void clientDiagnostics.flush();
       });
     }
-    if (!shouldLoadScan) return () => { cancelled = true; };
-    void loadObjectScanArtifact(objectId, scanSessionId).then(
+    if (!scanRequest) return () => { cancelled = true; };
+    void scanRequest.then(
       async (artifact) => {
         if (cancelled || generation !== storageGeneration.current || decodeOwnerGeneration !== scanDecodeOwnerGeneration.current) return;
         if (artifact === null) {
@@ -1055,7 +1059,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         scanLoadSession.current = key;
         const message = reason instanceof Error ? reason.message : String(reason);
         setScanReadRetryable(true);
-        setScanStorageError(reason);
+        setScanStorageError(message === 'phone_cloud_missing' ? TranslatedError.fromKey('scan.storage.phone_missing')
+          : message === 'phone_storage' ? TranslatedError.fromKey('scan.storage.phone_error')
+          : message === 'invalid_phone_reference' ? TranslatedError.fromKey('scan.error.restore_failed') : reason);
         setScanStoragePhase('error');
         void persistenceController.reconcile(objectId, scanSessionId, null);
         clientDiagnostics.warn('SCAN_RESULT_RESTORE_FAILED', { objectId, sessionId: scanSessionId, error: message });
@@ -1581,7 +1587,9 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
           clientDiagnostics.endOperation(uploadOpId, 'FAILED', { scanId: candidateId, error: state?.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE });
           if (usedCheckpoint !== undefined) consumedCheckpointRef.current = null;
           const message = state?.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE;
-          if (state?.outcome === 'unknown' || state?.scan === 'unknown' || state?.scan === 'derived_stale') {
+          if (message === 'phone_storage') {
+            setScanStorageError(TranslatedError.fromKey('scan.storage.phone_error'));
+          } else if (state?.outcome === 'unknown' || state?.scan === 'unknown' || state?.scan === 'derived_stale') {
             setScanStorageError(TranslatedError.fromKey('scan.storage.unknown'));
           } else if (state?.scan === 'blocked_recording') {
             setScanStorageError(TranslatedError.fromKey('scan.storage.paused'));
@@ -1822,7 +1830,7 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
       } else if (state.scan === 'blocked_recording') {
         setScanStorageError(state.scanError ?? SCAN_STORAGE_BLOCKED_MESSAGE);
       } else if (state.scan === 'error') {
-        setScanStorageError(state.previousKept
+        setScanStorageError(state.scanError === 'phone_storage' ? TranslatedError.fromKey('scan.storage.phone_error') : state.previousKept
           && previousKeptProvable(scanDurabilityRef.current)
           ? TranslatedError.fromKey('scan.storage.previous_kept', { reason: new Error(state.scanError ?? '') })
           : TranslatedError.fromKey('scan.storage.not_committed', { reason: new Error(state.scanError ?? '') }));

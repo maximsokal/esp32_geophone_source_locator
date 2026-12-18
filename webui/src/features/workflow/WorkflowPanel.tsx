@@ -46,7 +46,7 @@ const WorkflowScanView = lazy(() =>
 /**
  * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
  */
-const SCAN_VIEW_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RESULT']);
+const SCAN_VIEW_STEPS = new Set(['SCAN_CHOICE', 'SCANNING', 'RESULT']);
 /** Until a recording exists the scan lives in staging, which the viewer reads with no session id. */
 const STAGED_SCAN_STEPS = new Set(['SCAN_REVIEW', 'SCAN_CHOICE', 'SCANNING', 'RECORD_READY']);
 
@@ -525,6 +525,10 @@ export default function WorkflowPanel({
 }: Props) {
   const t = useT();
   const workflow = status?.workflow;
+  const { locale } = useLocale();
+  const previousPairs = workflow?.step === 'LAYOUT_READY' && workflow.reason === 'ranging_geometry_changed' &&
+    status?.ranging?.available && status.ranging.progress?.complete && !status.ranging.progress.active
+    ? status.ranging.progress.pairs?.filter(pair => pair.state === 'valid' && pair.distance_mm > 0) : undefined;
   const scope = JSON.stringify([workflow?.object_id, workflow?.step, workflow?.generation,
     workflow?.layout?.saved_revision, status?.ranging?.progress?.started_at_ms]);
   // Returning to the same object and revision starts a new visit.
@@ -740,7 +744,7 @@ export default function WorkflowPanel({
   };
 
   const showScanButton = workflow?.has_scan === true && !scannerStorageActionsDisabled(status) && (
-    workflow.step === 'SCAN_CHOICE' || workflow.step === 'RECORD_READY' || workflow.step === 'STOPPED' ||
+    workflow.step === 'SCAN_REVIEW' || workflow.step === 'SCAN_CHOICE' || workflow.step === 'RECORD_READY' || workflow.step === 'STOPPED' ||
     (workflow.step === 'RESULT' && model.sections.some((section) => section.kind === 'result' && section.success))
   );
   const scanObjectId = workflow?.object_id ?? null;
@@ -762,6 +766,14 @@ export default function WorkflowPanel({
             setError(null);
             void captureAndAcceptGps(gpsRetry.generation, Promise.resolve(gpsRetry.location));
           }}>{t('workflow.action.retry')}</button>}
+        {!!previousPairs?.length && <section className="workflow-ranging">
+          <h3>{t('workflow.ranging.previous')}</h3>
+          <p>{t('workflow.ranging.previous_note')}</p>
+          {previousPairs.map(pair => <p key={pair.node_a + '-' + pair.node_b}>
+            {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}{' '}
+            {(pair.distance_mm / 1000).toLocaleString(locale === 'uk' ? 'uk-UA' : 'en-US', { minimumFractionDigits: 3 })} {locale === 'uk' ? 'м' : 'm'}
+          </p>)}
+        </section>}
         {notice !== null && <p className="console-alert" role="status">{t(notice)}</p>}
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}

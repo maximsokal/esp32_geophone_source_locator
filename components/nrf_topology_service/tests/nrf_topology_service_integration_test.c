@@ -144,6 +144,8 @@ typedef enum {
     REQUEUE_TIMEOUT_THEN_CRC
 } requeue_fault_t;
 static requeue_fault_t s_status_fault;
+static bool s_legacy_turns;
+static unsigned s_grants;
 static bool s_drop_main_page, s_audit_relay, s_before_repair;
 static bool s_ignore_first_go;
 static unsigned s_audit_nodes;
@@ -832,7 +834,7 @@ static void sim_cycle_tick_nodes(TickType_t ticks)
 static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length, esp_err_t *result)
 {
     if (length < 4U || data[0] != 'G' || data[1] != 'S' || data[3] < NRF_CS_CYCLE_MESSAGE_PLAN ||
-        data[3] > NRF_CS_CYCLE_MESSAGE_RESULT_REQUEST) {
+        (data[3] > NRF_CS_CYCLE_MESSAGE_RESULT_REQUEST && data[3] != NRF_CS_CYCLE_MESSAGE_TURN)) {
         return false;
     }
     *result = ESP_OK;
@@ -856,6 +858,14 @@ static bool sim_cycle_write(sim_node_t *node, const uint8_t *data, size_t length
         nrf_cs_cycle_plan_steps_t chunk;
         assert(nrf_cs_cycle_decode_plan_steps(data, length, &chunk) == 0);
         assert(nrf_cs_cycle_runtime_accept_steps(&node->cycle, &chunk) == 0);
+        break;
+    }
+    case NRF_CS_CYCLE_MESSAGE_TURN: {
+        nrf_cs_cycle_turn_t turn;
+        assert(nrf_cs_cycle_decode_turn(data, length, &turn) == 0);
+        /* A successful bus write alone does not prove the target applied it.
+         * The five-node requeue fixture drops both the radio and wired turn. */
+        if (!s_audit_relay && nrf_cs_cycle_runtime_grant(&node->cycle, &turn)) ++s_grants;
         break;
     }
     case NRF_CS_CYCLE_MESSAGE_GO: {
@@ -973,6 +983,10 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
             }
         } else {
             nrf_cs_cycle_runtime_status(&node->cycle, 0U, &cycle_status);
+        }
+        if (s_legacy_turns) {
+            cycle_status.turn_supported = false;
+            cycle_status.pending_turn = 0;
         }
         assert(nrf_cs_cycle_encode_status(&cycle_status, data) == 0);
         if (s_status_fault >= REQUEUE_WRONG_THEN_CRC && node->channel == 1U && s_injected_status_reads == 2U)
@@ -2715,8 +2729,10 @@ static void request_lost_turn(void)
     s_vtask_delay_hook = sim_cycle_tick_nodes;
 }
 
-static void test_autonomous_lost_turn(void)
+static void test_autonomous_lost_turn(bool legacy)
 {
+    s_legacy_turns = legacy;
+    s_grants = 0;
     reset_world();
     s_tca_present = true;
     prepare_ranging_nodes(3U);
@@ -2733,7 +2749,14 @@ static void test_autonomous_lost_turn(void)
     /* Simulator never forwards BLE releases. Preserve the first nine
      * samples and start exactly the eleven other directions once. */
     assert(total_cycle_ble_attempts() == 12U * 9U);
-    assert(s_nodes[0].cycle_plan_writes > 1U);
+    if (legacy) {
+        assert(s_nodes[0].cycle_plan_writes > 1U);
+        assert(s_grants == 0);
+    } else {
+        assert(s_nodes[0].cycle_plan_writes == 1U);
+        assert(s_grants == 11U);
+    }
+    s_legacy_turns = false;
 }
 
 static void test_requeue_five_nodes(requeue_fault_t fault)
@@ -6571,7 +6594,8 @@ static void test_legacy_profile(void)
     test_frozen_rejects_stale_generation();
     test_legacy_frozen_roundtrip();
     test_cycle_route_faults();
-    test_autonomous_lost_turn();
+    test_autonomous_lost_turn(true);
+    test_autonomous_lost_turn(false);
     test_requeue_five_nodes(REQUEUE_WRONG_THEN_CRC);
     test_requeue_five_nodes(REQUEUE_TIMEOUT_THEN_CRC);
     test_requeue_five_nodes(REQUEUE_WRONG_PORT);

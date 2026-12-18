@@ -94,6 +94,7 @@ int nrf_cs_cycle_runtime_go(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_go_t 
     rt->record_count = 0U;
     rt->failure = NRF_CS_CYCLE_FAILURE_NONE;
     rt->reflector_floor = 0U;
+    rt->pending_turn = rt->granted_turn = 0U;
     rt->released_mask = 0U;
     rt->release_floor_ms = rt->t0_ms;
     rt->closed_mask = 0U;
@@ -139,8 +140,12 @@ static void finish_attempt(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_
     if (rt->successes >= rt->samples_per_pair) rt->accepted_mask |= bit_of(rt->window);
     rt->attempt_active = false;
     rt->attempt_ready_ms = now_ms(rt) + NRF_CS_CYCLE_ATTEMPT_GAP_MS;
-    if (rt->successes >= rt->samples_per_pair ||
+    if (rt->release_committed || rt->successes >= rt->samples_per_pair ||
         (uint8_t)(rt->attempts - rt->successes) >= rt->max_attempts) {
+        /* Only request help when no terminal disconnect was committed.
+         * Keep the request across local window advances and COMPLETE. */
+        if (rt->relay && !rt->release_committed && rt->window + 1U < rt->step_count)
+            rt->pending_turn = (uint8_t)(rt->window + 1U);
         rt->execution_done = true;
         mark_closed(rt);
     }
@@ -153,9 +158,23 @@ bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const n
     const unsigned attempts = (unsigned)rt->attempts + 1U;
     const unsigned successes = (unsigned)rt->successes + (accepted ? 1U : 0U);
     if (successes >= rt->samples_per_pair || attempts - successes >= rt->max_attempts) return true;
-    /* The next attempt cannot start earlier than this, so if it does not fit now it never will. */
-    const uint64_t ready = now_ms(rt) + NRF_CS_CYCLE_ATTEMPT_GAP_MS;
-    return rt->window_deadline_ms < ready || rt->window_deadline_ms - ready < rt->pair_timeout_ms;
+    /* Disconnect is asynchronous. Budget one supervision interval before
+     * promising another probe. Never retract a release during fast cleanup. */
+    const uint64_t ready = now_ms(rt) + NRF_CS_CYCLE_ATTEMPT_GAP_MS +
+        (rt->relay ? NRF_CS_LINK_SUPERVISION_TIMEOUT_MS : 0U);
+    return rt->release_committed || rt->window_deadline_ms < ready ||
+        rt->window_deadline_ms - ready < rt->pair_timeout_ms;
+}
+
+bool nrf_cs_cycle_runtime_commit_disconnect(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement)
+{
+    if (rt == NULL || measurement == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING || !rt->attempt_active)
+        return false;
+    /* An established outgoing link proves that the old incoming link was
+     * retired even when security or sounding subsequently failed. */
+    if (rt->relay) rt->reflector_floor = rt->window;
+    rt->release_committed = nrf_cs_cycle_runtime_would_finish(rt, measurement);
+    return rt->release_committed;
 }
 
 static void close_window(nrf_cs_cycle_runtime_t *rt)
@@ -175,6 +194,7 @@ static void open_window(nrf_cs_cycle_runtime_t *rt, uint8_t window, uint64_t rea
     rt->window = window;
     rt->window_deadline_ms = rt->t0_ms + ((uint64_t)window + 1U) * rt->window_ms;
     rt->execution_done = false;
+    rt->release_committed = false;
     rt->attempt_active = false;
     rt->start_pending = false;
     rt->window_exhausted = false;
@@ -193,10 +213,33 @@ static bool duties_over(const nrf_cs_cycle_runtime_t *rt)
     return rt->steps[rt->last_role].initiator == rt->local_node || (rt->released_mask & bit_of(rt->last_role)) != 0U;
 }
 
+bool nrf_cs_cycle_runtime_grant(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_turn_t *turn)
+{
+    if (!rt || !turn || !rt->relay || rt->state != NRF_CS_CYCLE_STATE_RUNNING ||
+        rt->cycle_id != turn->cycle_id || rt->go_request_id != turn->go_request_id ||
+        turn->execution + 1U >= rt->step_count || rt->attempt_active) return false;
+    const uint8_t e = turn->execution;
+    const uint8_t next = (uint8_t)(e + 1U);
+    if (rt->steps[e].initiator != turn->initiator || rt->steps[e].reflector != rt->local_node ||
+        rt->steps[next].initiator != rt->local_node || e < rt->reflector_floor ||
+        (rt->released_mask & bit_of(e)) || (rt->closed_mask & bit_of(next)) ||
+        (rt->window != WINDOW_NONE && rt->window >= next)) return false;
+    const uint64_t now = now_ms(rt);
+    if (now >= rt->t0_ms + (uint64_t)next * rt->window_ms) return false;
+    rt->released_mask |= bit_of(e);
+    rt->release_floor_ms = now;
+    rt->granted_turn = next;
+    rt->reflector_floor = next;
+    return true;
+}
+
 void nrf_cs_cycle_runtime_peer_released(nrf_cs_cycle_runtime_t *rt)
 {
     if (rt == NULL || rt->state != NRF_CS_CYCLE_STATE_RUNNING || !rt->relay) return;
     const uint64_t now = now_ms(rt);
+    /* An unlabelled callback queued before a directed grant must not
+     * consume the next duty while our granted turn is still pending. */
+    if (rt->granted_turn && !(rt->closed_mask & bit_of(rt->granted_turn))) return;
     uint8_t first = rt->window == WINDOW_NONE ? 0U : rt->window;
     if (rt->attempt_active) {
         /* The old link can close after the next attempt has been scheduled. */
@@ -352,6 +395,8 @@ void nrf_cs_cycle_runtime_tick(nrf_cs_cycle_runtime_t *rt)
     }
     if (now < rt->attempt_ready_ms) return;
     if (rt->window_deadline_ms < now || rt->window_deadline_ms - now < rt->pair_timeout_ms) {
+        if (rt->relay && rt->window + 1U < rt->step_count)
+            rt->pending_turn = (uint8_t)(rt->window + 1U);
         rt->window_exhausted = true; /* no room for another full attempt */
         mark_closed(rt);
         return;
@@ -422,6 +467,8 @@ void nrf_cs_cycle_runtime_status(const nrf_cs_cycle_runtime_t *rt, uint32_t requ
     status->failure = rt->failure;
     status->pairs_total = rt->step_count;
     status->tracking = true;
+    status->turn_supported = rt->relay;
+    status->pending_turn = rt->pending_turn;
     status->records = (uint8_t)rt->record_count;
     status->accepted_mask = rt->accepted_mask;
     status->measuring = rt->attempt_active;

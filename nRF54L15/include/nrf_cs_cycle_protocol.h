@@ -25,6 +25,8 @@ extern "C" {
 #define NRF_CS_CYCLE_MESSAGE_PLAN_STEPS 0x0CU
 #define NRF_CS_CYCLE_MESSAGE_GO 0x0DU
 #define NRF_CS_CYCLE_MESSAGE_RESULT_REQUEST 0x0EU
+#define NRF_CS_CYCLE_MESSAGE_TURN 0x11U
+#define NRF_CS_CYCLE_TURN_LENGTH 18U
 #define NRF_CS_CYCLE_MESSAGE_STATUS 0x85U
 #define NRF_CS_CYCLE_MESSAGE_RESULT 0x86U
 
@@ -110,6 +112,8 @@ typedef struct {
     bool tracking;
     bool measuring;
     bool finished_step;
+    bool turn_supported;
+    uint8_t pending_turn; /* zero or completed execution + 1 */
 } nrf_cs_cycle_status_t;
 
 typedef struct {
@@ -147,6 +151,15 @@ int nrf_cs_cycle_encode_plan(const nrf_cs_cycle_plan_t *plan, uint8_t frame[NRF_
 int nrf_cs_cycle_decode_plan(const uint8_t *frame, size_t length, nrf_cs_cycle_plan_t *plan);
 int nrf_cs_cycle_encode_plan_steps(const nrf_cs_cycle_plan_steps_t *chunk, uint8_t frame[NRF_CS_CYCLE_PLAN_STEPS_LENGTH]);
 int nrf_cs_cycle_decode_plan_steps(const uint8_t *frame, size_t length, nrf_cs_cycle_plan_steps_t *chunk);
+typedef struct {
+    uint32_t go_request_id; /* echoed by the destination, not the sender */
+    uint32_t cycle_id;
+    uint8_t execution;
+    uint8_t initiator;
+} nrf_cs_cycle_turn_t;
+
+int nrf_cs_cycle_encode_turn(const nrf_cs_cycle_turn_t *turn, uint8_t frame[NRF_CS_CYCLE_TURN_LENGTH]);
+int nrf_cs_cycle_decode_turn(const uint8_t *frame, size_t length, nrf_cs_cycle_turn_t *turn);
 int nrf_cs_cycle_encode_go(const nrf_cs_cycle_go_t *go, uint8_t frame[NRF_CS_CYCLE_GO_LENGTH]);
 int nrf_cs_cycle_decode_go(const uint8_t *frame, size_t length, nrf_cs_cycle_go_t *go);
 int nrf_cs_cycle_encode_result_request(const nrf_cs_cycle_result_request_t *request, uint8_t frame[NRF_CS_CYCLE_RESULT_REQUEST_LENGTH]);

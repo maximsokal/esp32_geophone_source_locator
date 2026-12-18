@@ -1,7 +1,8 @@
 import { notifyLocalizationChanged } from '../domain/localizationUpdate';
 import type { LocalizationJobStatus } from '../domain/localizationJob';
 import { normalizeDeviceStatus, normalizeWorkflowStatus } from './deviceStatusSchema';
-import { recordApiBoundaryCopy } from '../xr/scanIdentity';
+import { recordApiBoundaryCopy } from '../xr/scanCopyMetrics';
+import type { ScanIdentity } from '../xr/scanIdentity';
 import {
   normalizeSavedSeismicSnapshot,
   type DeviceStatus,
@@ -888,8 +889,25 @@ export function sendWorkflowCommand(
       : { ok: false, reason: 'unknown_outcome' });
 }
 
-export function saveObjectScanArtifact(objectId: string, sessionId: string, artifact: Uint8Array): Promise<ControlResult> {
-  return queuedApiRequest((context) => performScanSave(objectId, sessionId, artifact, context), 'bulk');
+const phoneScanStore = () => import('../xr/phoneScanStore');
+
+export function saveObjectScanArtifact(objectId: string, sessionId: string, artifact: Uint8Array, identity?: ScanIdentity): Promise<ControlResult> {
+  return queuedApiRequest(async context => {
+    let wire = artifact;
+    // GXRSCAN1 has a mandatory 20-byte fixed header. Older opaque control
+    // payloads below that size cannot carry a point cloud.
+    if (artifact.length >= 20) {
+      const { isCloud, retainCloud } = await phoneScanStore();
+      if (!isCloud(artifact)) throw new ScanWriteOutcomeError('confirmed_not_committed', 'invalid_cloud');
+      try {
+        wire = await retainCloud(objectId, artifact, identity);
+      } catch {
+        throw new ScanWriteOutcomeError('confirmed_not_committed', 'phone_storage');
+      }
+    }
+    if (wire.byteLength > 52) throw new ScanWriteOutcomeError('confirmed_not_committed', 'invalid_cloud');
+    return performScanSave(objectId, sessionId, wire, context);
+  }, 'bulk');
 }
 
 /**
@@ -959,7 +977,10 @@ export function deleteSessionRegistration(objectId: string, sessionId: string): 
 }
 
 export function loadObjectScanArtifact(objectId: string, sessionId: string): Promise<Uint8Array | null> {
-  return queuedApiRequest((context) => performScanLoad(objectId, sessionId, context), 'bulk');
+  return queuedApiRequest(async context => {
+    const artifact = await performScanLoad(objectId, sessionId, context);
+    return artifact?.length === 52 ? (await phoneScanStore()).resolveCloud(objectId, artifact) : artifact;
+  }, 'bulk');
 }
 
 export function loadSessionPreviewArtifact(objectId: string, sessionId: string): Promise<Uint8Array | null> {

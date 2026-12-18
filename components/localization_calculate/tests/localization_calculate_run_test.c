@@ -1788,6 +1788,23 @@ static void test_scan_sha256_refuses_a_scan_with_the_same_crc32(void)
     assert(applied != NULL && applied->scan_constraint_applied);
     remove_test_scan_artifacts("OBJSHAA", "S098102");
 
+    /* The device retains only the phone cloud reference. A matching
+     * occupancy must still constrain the result after a cold read. */
+    uint8_t ref[52] = "GXRREF01";
+    test_write_u32_le(ref, 8U, (uint32_t)length_a);
+    test_write_u32_le(ref, 12U, test_crc32(scan_a, length_a));
+    memcpy(ref + 16, digest, sizeof(digest));
+    test_write_u32_le(ref, 48U, test_crc32(ref, 48U));
+    reset_fakes();
+    build_fixture(4U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+    prepare_session_directory("OBJSHAA", "S098102");
+    write_test_occupancy_file("OBJSHAA", "S098102", frame_id, false);
+    write_test_scan_file("OBJSHAA", "S098102", ref, sizeof(ref));
+    assert(localization_calculate_run("OBJSHAA", "S098102", &config, 53000ULL, &summary) == ESP_OK);
+    applied = find_record("traveltime_scan_constrained");
+    assert(applied != NULL && applied->scan_constraint_applied);
+    remove_test_scan_artifacts("OBJSHAA", "S098102");
+
     /* An occupancy without a digest (older artifact) is bound by CRC32 only, as before: the alias is accepted (documented weak mode). */
     s_test_occupancy_scan_sha256 = NULL;
     reset_fakes();

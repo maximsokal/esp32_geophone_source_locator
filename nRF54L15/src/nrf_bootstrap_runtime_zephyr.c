@@ -584,7 +584,7 @@ static bool cycle_final_hint(const nrf_cs_step_t *step, const nrf_cs_measurement
 {
     k_spinlock_key_t key = k_spin_lock(&s_cycle_lock);
     const bool final = nrf_cs_cycle_runtime_owns_attempt(&s_cycle, step) &&
-        nrf_cs_cycle_runtime_would_finish(&s_cycle, measurement);
+        nrf_cs_cycle_runtime_commit_disconnect(&s_cycle, measurement);
     k_spin_unlock(&s_cycle_lock, key);
     return final;
 }
@@ -689,6 +689,17 @@ static bool handle_cycle_write(const uint8_t *frame, size_t length, int32_t *tra
             key = k_spin_lock(&s_cycle_lock);
             rc = nrf_cs_cycle_runtime_go(&s_cycle, &go);
             k_spin_unlock(&s_cycle_lock, key);
+        }
+        break;
+    }
+    case NRF_CS_CYCLE_MESSAGE_TURN: {
+        nrf_cs_cycle_turn_t turn;
+        if (nrf_cs_cycle_decode_turn(frame, length, &turn) == 0) {
+            key = k_spin_lock(&s_cycle_lock);
+            /* Duplicates and stale grants are harmless, including after BLE. */
+            (void)nrf_cs_cycle_runtime_grant(&s_cycle, &turn);
+            k_spin_unlock(&s_cycle_lock, key);
+            rc = 0;
         }
         break;
     }

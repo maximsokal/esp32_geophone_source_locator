@@ -1,12 +1,26 @@
 import {
   BulkTransferPreemptedError,
-  retryPreemptedRead,
+  ApiRequestPreemptedError,
   ScanWriteOutcomeError,
   type ControlResult,
   type ScanArtifactInfo,
 } from '../api/deviceApi';
 import { createScanIdentity, recordControllerOwnedScanCopy, type ScanIdentity } from './scanIdentity';
 import { EmptyVoxelPreviewError } from './voxelPreview';
+
+// Only retry reads. A timed-out upload may already have committed on the device.
+export async function retryScanRead<T>(operation: () => Promise<T>, current: () => boolean): Promise<T> {
+  for (let retries = 0; ; retries++) {
+    try {
+      return await operation();
+    } catch (reason) {
+      const transient = reason instanceof Error &&
+        /^ESP (API (network error|timeout) \(POST \/api\/control\?scan=info|scan load (network error|timeout))/.test(reason.message);
+      if (retries >= 2 || !current() || !(transient || reason instanceof BulkTransferPreemptedError ||
+        reason instanceof ApiRequestPreemptedError)) throw reason;
+    }
+  }
+}
 
 export type ScanSaveState = 'saving' | 'verifying' | 'saved' | 'error' | 'unknown' | 'derived_stale' | 'blocked_recording';
 export type OccupancySaveState = 'pending' | 'saving' | 'ready' | 'failed' | 'stale' | 'unavailable';
@@ -166,7 +180,7 @@ export function transitionScanPersistence(
 }
 
 export interface ScanPersistencePorts {
-  saveScan(objectId: string, sessionId: string, bytes: Uint8Array): Promise<ControlResult>;
+  saveScan(objectId: string, sessionId: string, bytes: Uint8Array, identity?: ScanIdentity): Promise<ControlResult>;
   loadScan?(objectId: string, sessionId: string): Promise<Uint8Array | null>;
   saveOccupancy(objectId: string, sessionId: string, bytes: Uint8Array, scanId?: string, scanSha256?: string): Promise<ControlResult>;
   savePreview(objectId: string, sessionId: string, bytes: Uint8Array, scanId?: string, scanSha256?: string): Promise<ControlResult>;
@@ -428,7 +442,7 @@ export class ScanPersistenceController {
   private async uploadScan(epoch: number, pending: PendingScan): Promise<ScanPersistenceState | null> {
     if (pending.bytes === null) return this.state;
     try {
-      const result = await this.ports.saveScan(pending.objectId, pending.sessionId, pending.bytes);
+      const result = await this.ports.saveScan(pending.objectId, pending.sessionId, pending.bytes, pending.identity);
       if (epoch !== this.epoch) return this.state;
       if (isBlockedRecording(result)) {
         this.dispatch(epoch, { type: 'scan-blocked-recording', scanId: pending.scanId });
@@ -465,7 +479,7 @@ export class ScanPersistenceController {
         if (!pending.requireReadback) return this.commitScan(epoch, pending);
         const load = this.ports.loadScan;
         if (load !== undefined && current.bytes === pending.identity.byteLength) {
-          const persisted = await retryPreemptedRead(() => load(pending.objectId, pending.sessionId));
+          const persisted = await retryScanRead(() => load(pending.objectId, pending.sessionId), () => epoch === this.epoch);
           if (epoch !== this.epoch) return this.state;
           const expected = pending.bytes;
           if (persisted !== null && expected !== null && persisted.length === expected.length &&
@@ -855,7 +869,8 @@ export class ScanPersistenceController {
   }
 
   private readInfo(objectId: string, sessionId: string, kind: 'scan' | 'occupancy' | 'preview'): Promise<ScanArtifactInfo> {
-    return retryPreemptedRead(() => this.ports.fetchInfo(objectId, sessionId, kind));
+    const epoch = this.epoch;
+    return retryScanRead(() => this.ports.fetchInfo(objectId, sessionId, kind), () => epoch === this.epoch);
   }
 
   private dispatch(epoch: number, event: ScanPersistenceEvent): void {

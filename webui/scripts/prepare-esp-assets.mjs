@@ -79,7 +79,8 @@ if (!sourceIndex.includes(originalJsPath) || !sourceIndex.includes(originalCssPa
   throw new Error('Vite index.html does not reference the expected entry JS/CSS assets.');
 }
 
-// Match Vite's lazy preload URL exactly so it finds the existing stylesheet.
+// Preserve Vite URLs. Lazy chunks import ./app.js and the browser keys
+// modules by the complete URL. The entry is already served no-store.
 let espIndex = sourceIndex;
 
 const digest = createHash('sha256');
@@ -99,7 +100,6 @@ for (const asset of secondaryAssets) {
 const buildId = digest.digest('hex').slice(0, 20);
 
 espIndex = espIndex
-  .replaceAll('./assets/app.js', `./assets/app.js?v=${buildId}`)
   .replace('</head>', `<meta name="geolocator-webui-build" content="${buildId}"></head>`);
 
 const gzipOptions = { level: 9, mtime: 0 };

@@ -439,6 +439,24 @@ describe('scan persistence over real HTTP sockets', () => {
     expect(server.files.get(`${objectId}/${sessionId}/scan`)).toEqual(scanBytes);
   });
 
+  it('rechecks a lost commit after a transient info timeout without a second upload', async () => {
+    server = await startControlServer();
+    server.dropScanResponseAfterCommit = true;
+    const ports = server.ports;
+    let dropped = false;
+    const controller = new ScanPersistenceController({ ...ports, fetchInfo: async (...args) => {
+      if (!dropped && server.scanUploadCount > 0 && args[2] === 'scan') {
+        dropped = true;
+        throw new Error('ESP API timeout (POST /api/control?scan=info)');
+      }
+      return ports.fetchInfo(...args);
+    }});
+    const result = await controller.save('OBJ_0001', 'S000013', scanBytes, () => occupancyBytes, () => previewBytes);
+    expect(dropped).toBe(true);
+    expect(result?.scan).toBe('saved');
+    expect(server.scanUploadCount).toBe(1);
+  });
+
   it('keeps the candidate unknown when response and verification are unavailable', async () => {
     server = await startControlServer();
     server.dropScanResponseAfterCommit = true;

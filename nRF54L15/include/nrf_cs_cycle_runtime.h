@@ -27,6 +27,7 @@ extern "C" {
  */
 
 /* Pause after an attempt for BLE cleanup and re-advertising. */
+#define NRF_CS_LINK_SUPERVISION_TIMEOUT_MS 1000
 #define NRF_CS_CYCLE_ATTEMPT_GAP_MS 150U
 /* GO reaches the nodes one after another; the first attempt of a window waits this long. */
 #define NRF_CS_CYCLE_GO_SKEW_MS 300U
@@ -109,6 +110,7 @@ typedef struct {
     uint8_t window; /* execution whose window is open; 0xFF before the first tick */
     bool execution_done;
     bool attempt_active;
+    bool release_committed;
     bool window_exhausted;
     bool start_pending;
     uint8_t attempts;
@@ -121,6 +123,8 @@ typedef struct {
     bool relay;                 /* every execution starts at the node the previous one measured */
     uint8_t last_role;          /* last execution this node takes part in, either way; 0xFF if none */
     uint8_t reflector_floor;    /* duties before a proven outgoing exchange cannot still own the radio */
+    uint8_t pending_turn;
+    uint8_t granted_turn; /* destination execution, zero when no I2C grant */
     uint32_t released_mask;     /* bit e: as reflector of e this node saw the initiator let go */
     uint64_t release_floor_ms;  /* GO, or the last release: link activity up to here belongs to a closed duty */
     uint32_t accepted_mask;
@@ -160,6 +164,9 @@ void nrf_cs_cycle_runtime_start_result(nrf_cs_cycle_runtime_t *rt, const nrf_cs_
 /* Outcome of the attempt started through ops->execute. Stale tokens are ignored (-1). */
 int nrf_cs_cycle_runtime_step_done(nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement);
 
+/* Directed I2C fallback for an execution that ended without a release link. */
+bool nrf_cs_cycle_runtime_grant(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_turn_t *turn);
+
 /*
  * The initiator that was connected to this node disconnected with NRF_CS_CYCLE_RELEASE_REASON: the execution this node
  * was the reflector of is over. Safe to call at any time; ignored when no cycle runs or it is not a relay plan.
@@ -180,6 +187,9 @@ void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *rt, uint32_t idle_
  * reason; it never says true when more attempts will follow.
  */
 bool nrf_cs_cycle_runtime_would_finish(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
+
+/* Called under the cycle lock only for a connected outgoing link. */
+bool nrf_cs_cycle_runtime_commit_disconnect(nrf_cs_cycle_runtime_t *rt, const nrf_cs_measurement_t *measurement);
 
 /* Reject callbacks belonging to another plan, direction or retry. */
 bool nrf_cs_cycle_runtime_owns_attempt(const nrf_cs_cycle_runtime_t *rt, const nrf_cs_step_t *step);

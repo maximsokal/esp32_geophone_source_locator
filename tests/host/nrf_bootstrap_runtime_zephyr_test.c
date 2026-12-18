@@ -1742,6 +1742,26 @@ static void test_relay_hooks_reach_the_cycle_runtime(void)
     cycle_send(request_frame, sizeof(request_frame));
     uint8_t *frame = read_frame(&length);
     assert(cycle_is_legacy_reply(frame, length));
+
+    /* Reverse the roles. Drive the real TWIS callback without any BLE release. */
+    steps.steps[0] = (nrf_cs_cycle_step_t){.initiator = peer, .reflector = self};
+    steps.steps[1] = (nrf_cs_cycle_step_t){.initiator = self, .reflector = peer};
+    assert(nrf_cs_cycle_encode_plan_steps(&steps, steps_frame) == 0);
+    cycle_send(plan_frame, sizeof(plan_frame));
+    cycle_send(steps_frame, sizeof(steps_frame));
+    cycle_send(go_frame, sizeof(go_frame));
+    assert(cycle_read_status().turn_supported);
+    uint8_t wire[NRF_CS_CYCLE_TURN_LENGTH];
+    nrf_cs_cycle_turn_t grant = {go.request_id, go.cycle_id, 0, peer};
+    assert(nrf_cs_cycle_encode_turn(&grant, wire) == 0);
+    const unsigned before = nrf_cs_pair_zephyr_stub_execute_calls;
+    cycle_send(wire, sizeof(wire));
+    cycle_send(wire, sizeof(wire));
+    nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+    s_uptime += NRF_CS_CYCLE_RELAY_SETTLE_MS;
+    nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+    assert(nrf_cs_pair_zephyr_stub_execute_calls == before + 1U);
+    cycle_send(request_frame, sizeof(request_frame));
 }
 
 extern bool nrf_cs_pair_zephyr_stub_idle_valid;

@@ -667,6 +667,8 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.pairs_failed": "Failed: {pairs}.",
   "workflow.ranging.pairs_valid": "Valid pairs: {valid} of {total}.",
   "workflow.ranging.partial": "Distances partially measured",
+  "workflow.ranging.previous": "Previous distances",
+  "workflow.ranging.previous_note": "Sensor position or height changed. These values are for reference only. Check placement before measuring again.",
   "workflow.ranging.queued": "Queued",
   "workflow.ranging.reason.cable_exceeded": "The distance of pair {pair} is longer than the cable allows; measure again or enter it manually.",
   "workflow.ranging.reason.directions_disagree": "Pair {pair}: the two directions measured different distances; measure again.",

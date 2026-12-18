@@ -223,11 +223,37 @@ int nrf_cs_cycle_decode_result_request(const uint8_t *frame, size_t length, nrf_
     return result_request_valid(request);
 }
 
+int nrf_cs_cycle_encode_turn(const nrf_cs_cycle_turn_t *turn, uint8_t frame[NRF_CS_CYCLE_TURN_LENGTH])
+{
+    if (!turn || !frame || !turn->cycle_id || !turn->go_request_id ||
+        turn->execution + 1U >= NRF_CS_CYCLE_MAX_STEPS) return -1;
+    begin_frame(frame, NRF_CS_CYCLE_MESSAGE_TURN, NRF_CS_CYCLE_TURN_LENGTH, turn->go_request_id);
+    write_le32(frame + 10, turn->cycle_id);
+    frame[14] = turn->execution;
+    frame[15] = turn->initiator;
+    finish_frame(frame, NRF_CS_CYCLE_TURN_LENGTH);
+    return 0;
+}
+
+int nrf_cs_cycle_decode_turn(const uint8_t *frame, size_t length, nrf_cs_cycle_turn_t *turn)
+{
+    if (!turn || check_frame(frame, length, NRF_CS_CYCLE_MESSAGE_TURN, NRF_CS_CYCLE_TURN_LENGTH) ||
+        !read_le32(frame + 10) || frame[14] + 1U >= NRF_CS_CYCLE_MAX_STEPS) return -1;
+    *turn = (nrf_cs_cycle_turn_t){read_le32(frame + 6), read_le32(frame + 10), frame[14], frame[15]};
+    return 0;
+}
+
+/* Bit 30 advertises directed turns. Only a pending turn uses the top five
+ * elapsed bits (27 bits still cover 37 hours). Legacy frames keep all 32. */
+#define TURN_CAP (UINT32_C(1) << 30)
+#define TURN_SHIFT 27U
+
 static int status_valid(const nrf_cs_cycle_status_t *s)
 {
     return s == NULL || s->request_id == 0U || s->state > NRF_CS_CYCLE_STATE_FAILED ||
         s->failure > NRF_CS_CYCLE_FAILURE_ABORTED || s->pairs_total > NRF_CS_CYCLE_MAX_STEPS ||
         s->pairs_done > s->pairs_total ||
+        (s->pending_turn && (!s->turn_supported || !s->tracking || s->pending_turn >= s->pairs_total)) ||
         (s->state != NRF_CS_CYCLE_STATE_IDLE && s->cycle_id == 0U) ? -1 : 0;
 }
 
@@ -242,7 +268,9 @@ int nrf_cs_cycle_encode_status(const nrf_cs_cycle_status_t *status, uint8_t fram
     frame[17] = status->pairs_total;
     write_le32(&frame[18], status->elapsed_ms);
     if (status->tracking) {
-        write_le32(&frame[22], UINT32_C(0x80000000) | (status->accepted_mask & 0xfffffU) |
+        const bool capable = status->turn_supported && (status->elapsed_ms >> TURN_SHIFT) == 0;
+        if (capable) write_le32(frame + 18, status->elapsed_ms | ((uint32_t)status->pending_turn << TURN_SHIFT));
+        write_le32(&frame[22], UINT32_C(0x80000000) | (capable ? TURN_CAP : 0U) | (status->accepted_mask & 0xfffffU) |
             ((uint32_t)status->records << 20U) | (status->measuring ? 1U << 28U : 0U) |
             (status->finished_step ? 1U << 29U : 0U));
     }
@@ -267,6 +295,11 @@ int nrf_cs_cycle_decode_status(const uint8_t *frame, size_t length, nrf_cs_cycle
     const uint32_t detail = read_le32(&frame[22]);
     status->tracking = (detail >> 31U) != 0U;
     if (status->tracking) {
+        status->turn_supported = (detail & TURN_CAP) != 0U;
+        if (status->turn_supported) {
+            status->pending_turn = (uint8_t)(status->elapsed_ms >> TURN_SHIFT);
+            status->elapsed_ms &= (UINT32_C(1) << TURN_SHIFT) - 1U;
+        }
         status->accepted_mask = detail & 0xfffffU;
         status->records = (uint8_t)(detail >> 20U);
         status->measuring = (detail & (1U << 28U)) != 0U;

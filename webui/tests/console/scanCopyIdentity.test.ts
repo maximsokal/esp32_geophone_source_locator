@@ -13,6 +13,10 @@ import { ScanPersistenceController, type ScanPersistencePorts } from '../../src/
 import type { ScanPointCloudSnapshot } from '../../src/xr/webxrRuntime';
 import { makeValidScanSnapshot } from '../xr/support/validScanSnapshot';
 
+// Real IndexedDB persistence across reload is tested by phone-scan-storage.mjs.
+const local = vi.hoisted(() => vi.fn(async (_object: string, _sha: string, _bytes: Uint8Array) => undefined));
+vi.mock('../../src/xr/phoneScanDb', () => ({ access: local }));
+
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
@@ -98,9 +102,16 @@ describe('MAX-392 scan copy and identity contract', () => {
 
     expect(state).toMatchObject({ scan: 'saved', occupancy: 'ready', preview: 'ready' });
     expect(uploadedBody).toBeInstanceOf(ArrayBuffer);
-    expect(uploadedBody).toBe(controllerBuffer);
+    expect(uploadedBody).not.toBe(controllerBuffer);
+    expect(local.mock.calls.at(-1)?.[2].buffer).toBe(controllerBuffer);
     expect(uploadedBody).not.toBe(encoded.bytes.buffer);
-    expect(Array.from(new Uint8Array(uploadedBody as ArrayBuffer))).toEqual(Array.from(encoded.bytes));
+    const reference = new Uint8Array(uploadedBody as unknown as ArrayBuffer);
+    expect(reference.length).toBe(52);
+    expect(new TextDecoder().decode(reference.subarray(0, 8))).toBe('GXRREF01');
+    expect(new DataView(reference.buffer).getUint32(8, true)).toBe(encoded.bytes.length);
+    expect(new DataView(reference.buffer).getUint32(12, true)).toBe(encoded.identity.crc32);
+    expect(Array.from(reference.slice(16, 48), b => b.toString(16).padStart(2, '0')).join('')).toBe(encoded.identity.sha256);
+    expect(Buffer.compare(local.mock.calls.at(-1)![2], encoded.bytes)).toBe(0);
     expect(getScanIdentityMetrics()).toMatchObject({
       wholeScanCrcInvocations: 1,
       wholeScanCrcBytesVisited: encoded.bytes.byteLength,
@@ -227,20 +238,20 @@ describe('MAX-392 scan copy and identity contract', () => {
     const stop = sendControl('measurement_stop');
     const [paused] = await Promise.all([saving, stop]);
 
-    expect(requestBodySharesRetryStorage[0]).toBe(true);
+    expect(requestBodySharesRetryStorage[0]).toBe(false);
     expect(retryPayloadAtFirstFetch).not.toBeNull();
     expect(retryPayloadAtFirstFetch?.byteLength).toBe(encoded.bytes.byteLength);
     expect(Array.from(retryPayloadAtFirstFetch ?? [])).toEqual(Array.from(encoded.bytes));
-    expect(uploaded[0]).toEqual(Array.from(encoded.bytes));
+    expect(uploaded[0]).toHaveLength(52);
     expect(paused).toMatchObject({ scan: 'error', outcome: 'confirmed_not_committed' });
     expect(controller.retryAvailable).toBe(true);
 
     const retried = await controller.retry('OBJ_0392', 'S000393');
 
     expect(retried).toMatchObject({ scan: 'saved', occupancy: 'ready', preview: 'ready' });
-    expect(uploaded).toEqual([Array.from(encoded.bytes), Array.from(encoded.bytes)]);
-    expect(requestBodySharesRetryStorage).toEqual([true, true]);
-    expect(Array.from(retryPayloadAtFirstFetch ?? [])).toEqual(uploaded[1]);
+    expect(uploaded).toEqual([uploaded[0], uploaded[0]]);
+    expect(requestBodySharesRetryStorage).toEqual([false, false]);
+    expect(Array.from(retryPayloadAtFirstFetch ?? [])).toEqual(Array.from(local.mock.calls.at(-1)![2]));
     expect(saveAttempts).toBe(2);
     expect(getScanIdentityMetrics()).toMatchObject({
       wholeScanCrcInvocations: 1,

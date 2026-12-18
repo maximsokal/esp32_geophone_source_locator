@@ -40,6 +40,7 @@ static BaseType_t ui_scan_preview_task_create(
 #include "localization_calculate_policy.h"
 #include "localization_run_store.h"
 #include "scan_artifact_path.h"
+#include "../storage_manager/include/scan_phone_reference.h"
 #include "scan_preview_state.h"
 #include "seismic_recorder.h"
 #include "storage_bulk_admission.h"
@@ -414,6 +415,11 @@ static esp_err_t read_scan_crc(const preview_request_t *request, uint32_t *crc_o
         };
         err = storage_chunk(request, file_chunk_callback, &read);
         if (err != ESP_OK) return err;
+        if (size_read.size == SCAN_PHONE_REF_SIZE && scan_ref_magic(buffer, read.requested)) {
+            if (!scan_ref_valid(buffer, read.requested)) return ESP_ERR_INVALID_RESPONSE;
+            *crc_out = scan_ref_u32(buffer + 12);
+            return ESP_OK;
+        }
         crc = crc32_update(crc, buffer, read.requested);
         taskYIELD();
     }

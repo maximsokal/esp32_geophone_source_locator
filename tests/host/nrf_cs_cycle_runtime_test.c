@@ -657,7 +657,7 @@ static void run_relay_cycle(sim_node_t *sims, size_t count, const nrf_cs_schedul
             sim_node_t *sim = &sims[n];
             if (sim->active && g_now >= sim->due_ms) {
                 const uint8_t e = sim->rt.window;
-                const bool final = nrf_cs_cycle_runtime_would_finish(&sim->rt, &sim->outcome);
+                const bool final = nrf_cs_cycle_runtime_commit_disconnect(&sim->rt, &sim->outcome);
                 sim->active = false;
                 sim->last_end_ms = g_now;
                 assert(nrf_cs_cycle_runtime_step_done(&sim->rt, &sim->step, &sim->outcome) == 0);
@@ -1109,6 +1109,110 @@ static void test_silence_releases_only_a_duty_whose_link_was_seen_after_the_last
     assert(sim->rt.released_mask != 1U && (sim->rt.released_mask & 1U) != 0U);
 }
 
+static void test_directed_turn_races(void)
+{
+    nrf_cs_scheduler_t planner;
+    sim_node_t sims[MAX_SIM_NODES];
+    production_relay_setup(sims, 5U, &planner);
+    nrf_cs_cycle_runtime_t *rt = &sims[node_index_of(sims, 5U, planner.executions[0].reflector)].rt;
+    const nrf_cs_cycle_go_t go = {.request_id=77, .cycle_id=planner.cycle_id, .total_timeout_ms=600000};
+    assert(nrf_cs_cycle_runtime_go(rt, &go) == 0);
+    nrf_cs_cycle_turn_t grant = {77, planner.cycle_id, 0, planner.executions[0].initiator};
+    nrf_cs_cycle_turn_t bad = grant;
+    ++bad.cycle_id;
+    assert(!nrf_cs_cycle_runtime_grant(rt, &bad));
+    bad = grant; ++bad.go_request_id;
+    assert(!nrf_cs_cycle_runtime_grant(rt, &bad));
+    bad = grant; bad.execution = 1;
+    assert(!nrf_cs_cycle_runtime_grant(rt, &bad));
+    bad = grant; ++bad.initiator;
+    assert(!nrf_cs_cycle_runtime_grant(rt, &bad));
+    assert(!rt->released_mask);
+    nrf_cs_cycle_runtime_t ble = *rt;
+    nrf_cs_cycle_runtime_peer_released(&ble);
+    assert(!nrf_cs_cycle_runtime_grant(&ble, &grant) && ble.released_mask == 1);
+    assert(nrf_cs_cycle_runtime_grant(rt, &grant));
+    assert(!nrf_cs_cycle_runtime_grant(rt, &grant));
+    nrf_cs_cycle_runtime_peer_released(rt);
+    assert(rt->released_mask == 1);
+    nrf_cs_cycle_runtime_tick(rt);
+    g_now += NRF_CS_CYCLE_RELAY_SETTLE_MS;
+    nrf_cs_cycle_runtime_tick(rt);
+    nrf_cs_step_t step;
+    assert(nrf_cs_cycle_runtime_take_start(rt, &step) && rt->window == 1);
+    assert(!nrf_cs_cycle_runtime_take_start(rt, &step));
+}
+
+static void test_connected_failure_retires_lost_reflector_duty(void)
+{
+    nrf_cs_scheduler_t planner;
+    sim_node_t sims[MAX_SIM_NODES];
+    production_relay_setup(sims, 5U, &planner);
+    nrf_cs_cycle_runtime_t *rt = &sims[node_index_of(sims, 5U, 4)].rt;
+    const nrf_cs_cycle_go_t go = {.request_id=77, .cycle_id=planner.cycle_id, .total_timeout_ms=600000};
+    assert(nrf_cs_cycle_runtime_go(rt, &go) == 0);
+    assert(rt->steps[6].reflector == 4 && rt->steps[12].reflector == 4);
+    g_now = rt->t0_ms + 7U * rt->window_ms + NRF_CS_CYCLE_GO_SKEW_MS;
+    nrf_cs_cycle_runtime_tick(rt);
+    nrf_cs_step_t step;
+    assert(nrf_cs_cycle_runtime_take_start(rt, &step));
+    nrf_cs_cycle_runtime_start_result(rt, &step, 0);
+    const nrf_cs_measurement_t failed = {.outcome = NRF_CS_OUTCOME_TRANSPORT_ERROR};
+    /* The outgoing link exists, but the CS procedure failed. */
+    (void)nrf_cs_cycle_runtime_commit_disconnect(rt, &failed);
+    assert(nrf_cs_cycle_runtime_step_done(rt, &step, &failed) == 0);
+    g_now = rt->t0_ms + 12U * rt->window_ms;
+    nrf_cs_cycle_runtime_tick(rt);
+    nrf_cs_cycle_runtime_peer_released(rt);
+    assert(rt->released_mask == (1U << 12));
+}
+
+static void test_disconnect_budget_commits_the_last_turn(void)
+{
+    nrf_cs_scheduler_t planner;
+    sim_node_t sims[MAX_SIM_NODES];
+    production_relay_setup(sims, 3U, &planner);
+    sim_node_t *sim = &sims[node_index_of(sims, 3U, planner.executions[0].initiator)];
+    nrf_cs_cycle_runtime_t *rt = &sim->rt;
+    const nrf_cs_cycle_go_t go = {.request_id = 77U, .cycle_id = planner.cycle_id, .total_timeout_ms = 600000U};
+    assert(nrf_cs_cycle_runtime_go(rt, &go) == 0);
+    g_now = rt->t0_ms + NRF_CS_CYCLE_GO_SKEW_MS;
+    nrf_cs_cycle_runtime_tick(rt);
+    nrf_cs_step_t step;
+    assert(nrf_cs_cycle_runtime_take_start(rt, &step));
+    nrf_cs_cycle_runtime_start_result(rt, &step, 0);
+    const nrf_cs_measurement_t m = {.outcome = NRF_CS_OUTCOME_SUCCESS, .distance_mm = 1000, .confidence = 900U};
+    g_now = rt->window_deadline_ms - rt->pair_timeout_ms - NRF_CS_CYCLE_ATTEMPT_GAP_MS - 1000U;
+    const uint64_t boundary = g_now;
+    nrf_cs_cycle_runtime_t control = *rt;
+    assert(!nrf_cs_cycle_runtime_commit_disconnect(&control, &m));
+    g_now += 1000U;
+    assert(nrf_cs_cycle_runtime_step_done(&control, &step, &m) == 0);
+    g_now += NRF_CS_CYCLE_ATTEMPT_GAP_MS;
+    nrf_cs_cycle_runtime_tick(&control);
+    nrf_cs_step_t retry;
+    assert(nrf_cs_cycle_runtime_take_start(&control, &retry));
+    assert(retry.attempt_id != step.attempt_id);
+    nrf_cs_cycle_runtime_t no_link = *rt;
+    no_link.max_attempts = 1;
+    const nrf_cs_measurement_t failed = {.outcome = NRF_CS_OUTCOME_TRANSPORT_ERROR};
+    assert(nrf_cs_cycle_runtime_step_done(&no_link, &step, &failed) == 0);
+    assert(no_link.pending_turn == 1U);
+
+    const nrf_cs_cycle_runtime_t pending = *rt;
+    for (unsigned cleanup_ms = 0; cleanup_ms <= 1000U; ++cleanup_ms) {
+        *rt = pending;
+        g_now = boundary + 1U;
+        assert(nrf_cs_cycle_runtime_commit_disconnect(rt, &m));
+        g_now += cleanup_ms;
+        assert(nrf_cs_cycle_runtime_step_done(rt, &step, &m) == 0);
+        assert(rt->pending_turn == 0U);
+        g_now += NRF_CS_CYCLE_ATTEMPT_GAP_MS;
+        nrf_cs_cycle_runtime_tick(rt);
+        assert(!nrf_cs_cycle_runtime_take_start(rt, &step));
+    }
+}
+
 /* would_finish() must never promise an end that does not come: a released node would start into a running execution. */
 static void test_would_finish_is_never_wrong_about_the_end(void)
 {
@@ -1138,7 +1242,7 @@ static void test_would_finish_is_never_wrong_about_the_end(void)
             if (roll < 3U) m = (nrf_cs_measurement_t){.outcome = NRF_CS_OUTCOME_TRANSPORT_ERROR};
             else if (roll < 4U) m.confidence = 100U;                           /* below min_confidence: a failure */
             const uint8_t window = sim->rt.window;
-            const bool final = nrf_cs_cycle_runtime_would_finish(&sim->rt, &m);
+            const bool final = nrf_cs_cycle_runtime_commit_disconnect(&sim->rt, &m);
             g_now += 300U;
             assert(nrf_cs_cycle_runtime_step_done(&sim->rt, &s, &m) == 0);
             if (final) {
@@ -1332,6 +1436,9 @@ int main(void)
     test_a_release_that_cannot_be_sent_is_inferred_from_silence();
     test_silence_inference_never_starts_a_node_into_a_running_execution();
     test_silence_releases_only_a_duty_whose_link_was_seen_after_the_last_release();
+    test_directed_turn_races();
+    test_connected_failure_retires_lost_reflector_duty();
+    test_disconnect_budget_commits_the_last_turn();
     test_would_finish_is_never_wrong_about_the_end();
     test_release_is_ignored_when_it_means_nothing();
     test_late_success_cannot_escape_window_deadline();

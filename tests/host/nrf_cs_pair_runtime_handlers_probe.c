@@ -1400,6 +1400,7 @@ static void test_release_reason_reaches_reflector_only_for_final_execution(void)
 {
     for(unsigned scenario=0;scenario<3;++scenario){
         start(0);advance_to_procedure();s_connection.refs=1;s_use_production_cleanup=true;
+        s_outgoing_connected=true; /* CONNECTED injected after the callback */
         s_relay_final_hint_cb=final_hint;s_final_hint=scenario==0U;s_disconnect_result=0;s_now=100;
         if(scenario==2U){nrf_cs_pair_runtime_zephyr_cancel(&s_timeout_step);event_work_handler(NULL);}
         else {s_local_steps.len=s_peer_owned.len=1;
@@ -1441,24 +1442,28 @@ static nrf_cs_cycle_runtime_t s_cycle;
  * is simulated. Both hooks and the event worker are production code. */
 static void test_terminal_attempt_to_next_initiator(void)
 {
-    for (unsigned scenario = 0; scenario < 3; ++scenario) {
+    for (unsigned scenario = 0; scenario < 4; ++scenario) {
+        const bool release = scenario == 0 || scenario == 3;
         start(0);
         advance_to_procedure();
         s_connection.refs = 1;
+        s_outgoing_connected = true; /* advance_to_procedure injects CONNECTED after the callback */
         s_use_production_cleanup = true;
         s_relay_final_hint_cb = cycle_final_hint;
         s_disconnect_result = 0;
         s_now = 100;
         s_cycle = (nrf_cs_cycle_runtime_t){
             .state = NRF_CS_CYCLE_STATE_RUNNING, .attempt_active = true,
-            .active_step = s_timeout_step, .max_attempts = 2, .samples_per_pair = scenario == 1 ? 2 : 1,
+            .active_step = s_timeout_step, .max_attempts = 2, .samples_per_pair = scenario == 1 || scenario == 3 ? 2 : 1,
             .window_deadline_ms = 5000, .pair_timeout_ms = 500, .ops.now_ms = relay_clock};
+        s_cycle.relay = true;
+        if (scenario == 3) s_cycle.window_deadline_ms = 1200;
         if (scenario == 2) ++s_cycle.active_step.cycle_id;
         s_local_steps.len = s_peer_owned.len = 1;
         deliver(RUNTIME_EVENT_LOCAL_COMPLETE, &s_timeout_step);
         deliver(RUNTIME_EVENT_PEER_COMPLETE, &s_timeout_step);
         const uint8_t reason = s_last_disconnect_reason;
-        assert(reason == (scenario == 0 ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN));
+        assert(reason == (release ? NRF_CS_CYCLE_RELEASE_REASON : BT_HCI_ERR_REMOTE_USER_TERM_CONN));
         s_capture_posts = true;
         disconnected_cb(&s_connection, 0x16);
         event_work_handler(NULL);
@@ -1480,15 +1485,15 @@ static void test_terminal_attempt_to_next_initiator(void)
         disconnected_cb(&peer, reason);
         event_work_handler(NULL);
         assert(peer.refs == 1);
-        assert(turn_count == (scenario == 0 ? 1U : 0U));
-        if (!scenario) assert(turn_cycle == 71U && turn_detail == 1U);
+        assert(turn_count == (release ? 1U : 0U));
+        if (release) assert(turn_cycle == 71U && turn_detail == 1U);
         nrf_cs_cycle_runtime_tick(&s_cycle);
         nrf_cs_step_t next;
         assert(!nrf_cs_cycle_runtime_take_start(&s_cycle, &next));
         s_now += NRF_CS_CYCLE_RELAY_SETTLE_MS;
         nrf_cs_cycle_runtime_tick(&s_cycle);
-        assert(nrf_cs_cycle_runtime_take_start(&s_cycle, &next) == (scenario == 0));
-        if (!scenario) assert(next.initiator == 1 && next.reflector == 2);
+        assert(nrf_cs_cycle_runtime_take_start(&s_cycle, &next) == release);
+        if (release) assert(next.initiator == 1 && next.reflector == 2);
         assert(!nrf_cs_cycle_runtime_take_start(&s_cycle, &next));
         s_capture_posts = s_use_production_cleanup = false;
         s_relay_final_hint_cb = NULL;

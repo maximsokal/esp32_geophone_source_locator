@@ -3235,6 +3235,58 @@ static void test_partial_ranging_uses_geometry_success_and_preserves_evidence(vo
     workflow_service_shutdown();
 }
 
+static void test_height_change_retains_partial_distances_for_review(bool retry)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(try_snapshot().layout.available);
+    refresh_placement_gate();
+    assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    s_ranging_progress.complete = true;
+    s_ranging_progress.active = false;
+    s_ranging_progress.partial = true;
+    s_ranging_progress.updated_at_ms = s_ranging_progress.started_at_ms + 100U;
+    s_ranging_progress.pair_count = 1U;
+    s_ranging_progress.retry_available = true;
+    s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0, .node_b=1,
+        .state=NRF_CS_PAIR_VALID, .distance_mm=2300};
+    assert(workflow_service_poll() == ESP_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_RANGING_RESULT);
+    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    /* Sustained barometric drift alone cannot erase a completed BLE run. */
+    const workflow_snapshot_t drift = try_snapshot();
+    assert(drift.step == WORKFLOW_STEP_RANGING_RESULT);
+    assert(drift.layout.available);
+    assert(!(drift.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
+    assert(workflow_test_saved_pairs.pairs[0].distance_mm == 2300);
+
+    if (retry) {
+        assert(command(WORKFLOW_COMMAND_RETRY, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        workflow_service_shutdown();
+        return;
+    }
+    /* Actual motion still retires the draft, even after the pressure shift. */
+    s_cache[3].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_MOVING;
+    for (unsigned i = 0; i < 10; ++i) {
+        s_now_ms += 1000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    const workflow_snapshot_t snapshot = try_snapshot();
+    assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
+    assert(strcmp(snapshot.reason, "ranging_geometry_changed") == 0);
+    assert(!(snapshot.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
+    assert(workflow_test_saved_pairs.pairs[0].distance_mm == 2300);
+    workflow_service_shutdown();
+}
+
 static void test_uncertain_geometry_preserves_ranges_but_blocks_confirmation(void)
 {
     prepare_partial_ranging_outcome(false);
@@ -4107,6 +4159,8 @@ int main(void)
     test_refused_retry_keeps_current_result();
     test_retry_reuses_only_explicit_partial_run();
     test_partial_ranging_uses_geometry_success_and_preserves_evidence();
+    test_height_change_retains_partial_distances_for_review(false);
+    test_height_change_retains_partial_distances_for_review(true);
     test_uncertain_geometry_preserves_ranges_but_blocks_confirmation();
     test_main_pressure_instability_blocks_placement();
     test_manual_distance_async_persists_validated_partial_result();

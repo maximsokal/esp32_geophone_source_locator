@@ -182,6 +182,9 @@ if (generatedChunkTable.includes('_binary_generated_webui_chunks_')) {
  */
 const hashedCssName = initialCssNames[0];
 const embeddedPage = await readFile(join(espDist, 'index.html'), 'utf8');
+if (!embeddedPage.includes('src="./assets/app.js"') || embeddedPage.includes('app.js?')) {
+  throw new Error('The entry URL must match lazy imports to prevent mounting a second React root.');
+}
 if (!embeddedPage.includes(`href="./assets/${hashedCssName}"`)) {
   throw new Error('Placement would preload a second stylesheet over HTTPS.');
 }

@@ -238,6 +238,13 @@ afterEach(() => {
 import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
 beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('App off-thread continuation lifecycle (MAX-393)', () => {
+  it('restores staging after a dropped scan body without restarting the scanner', async () => {
+    h.loadScan.mockRejectedValueOnce(new Error('ESP scan load network error: incomplete scan'));
+    await mount(null);
+    expect(h.loadScan).toHaveBeenCalledTimes(2);
+    expect(h.loadScan).toHaveBeenLastCalledWith('OBJ', 'staging');
+  });
+
   it('reports draft storage errors and keeps the rejected extension available in the current tab', async () => {
     h.draftStorageFails=true;
     const {renderer,baseBytes}=await openSavedBase();
@@ -840,7 +847,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     expect(rendered).toContain('Scan merge failed: worker failed. The saved scan is unchanged.');
     expect(h.outcomes).toHaveLength(1);
     expect(h.outcomes[0]).toMatchObject({ state: 'error', code: 'worker_error' });
-    expect(rendered).toContain('3D scan restored from SD · OBJ');
+    expect(rendered).toContain('3D scan restored · OBJ');
   });
 
   it('terminates and releases request copies when Fresh supersedes the worker', async () => {

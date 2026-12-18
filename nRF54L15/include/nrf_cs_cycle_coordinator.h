@@ -102,6 +102,8 @@ typedef struct {
     /* Last request-matched STATUS before page selection. Bit i
      * refers to scheduler->nodes[i], never a raw TCA channel. */
     uint8_t tracking_mask;
+    uint32_t turn_written_mask; /* I2C write completed, not proof of radio start */
+    uint32_t turn_failed_mask;
     uint8_t last_window[NRF_CS_MAX_NODES];
     uint8_t last_records[NRF_CS_MAX_NODES];
     uint32_t accepted_mask;

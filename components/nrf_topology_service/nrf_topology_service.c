@@ -4062,6 +4062,9 @@ static void log_ranging_checkpoint(const nrf_topology_worker_state_t *worker,
         report->go_mask != nodes ? "go_write" :
         report->started_mask != nodes ? "start_unconfirmed" :
         gap ? "missing_records" : "all_observed";
+    if (report->turn_written_mask || report->turn_failed_mask)
+        ESP_LOGI(TAG, "RANGING_TURN_I2C cycle=%u written=0x%05x failed=0x%05x",
+            (unsigned)plan->cycle_id, (unsigned)report->turn_written_mask, (unsigned)report->turn_failed_mask);
     ESP_LOGI(TAG, "RANGING_CHECKPOINT cycle=%u cause=%s seen=0x%05x first=%d from=%d to=%d original=%d accepted_status=0x%05x",
         (unsigned)plan->cycle_id, cause, (unsigned)seen, gap ? (int)first : -1,
         gap ? (int)gap->initiator : -1, gap ? (int)gap->reflector : -1,

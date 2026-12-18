@@ -1470,6 +1470,34 @@ static void test_occupancy_kind_is_stored_beside_the_scan(void)
     remove_layout();
 }
 
+static void test_phone_reference_retains_identity(void)
+{
+    make_layout();
+    unsigned char ref[52] = "GXRREF01";
+    write_u32_le(ref + 8, 141000U);
+    write_u32_le(ref + 12, 0x1234abcdU);
+    memset(ref + 16, 0x47, 32);
+    write_u32_le(ref + 48, reference_crc32(ref, 48));
+    const char *save = "scan=save&object_id=OBJ_0001&session_id=S000001";
+    assert(save_kind(save, ref, sizeof(ref)));
+    for (unsigned round = 0; round < 2; ++round) {
+        bool present = false;
+        uint32_t crc = 0;
+        size_t bytes = 0;
+        unsigned char sha[32];
+        assert(web_scan_get_scan_identity("OBJ_0001", "S000001", &present, &bytes, &crc) == ESP_OK);
+        assert(present && crc == 0x1234abcdU && bytes == 141000U);
+        assert(web_scan_current_scan_sha256("OBJ_0001", "S000001", crc, sha) == ESP_OK);
+        assert(memcmp(sha, ref + 16, 32) == 0);
+        web_scan_identity_cache_clear_locked(NULL);
+    }
+    unsigned char preview[64];
+    const size_t length = make_preview_header(preview, sizeof(preview), 0x1234abcdU);
+    assert(save_kind("scan=save&kind=preview&object_id=OBJ_0001&session_id=S000001", preview, length));
+    ref[16] ^= 1;
+    assert(!save_kind(save, ref, sizeof(ref)));
+}
+
 static void test_scan_replacement_invalidates_derivatives_and_returns_crc(void)
 {
     make_layout();
@@ -3073,6 +3101,7 @@ int main(void)
     test_scan_save_and_chunked_load_round_trip();
     test_scan_rejects_unknown_session_before_file_access();
     test_occupancy_kind_is_stored_beside_the_scan();
+    test_phone_reference_retains_identity();
     test_scan_replacement_invalidates_derivatives_and_returns_crc();
     test_scan_replacement_delete_failure_keeps_old_scan();
     test_deleting_a_shared_scan_unlinks_only_this_sessions_reference();

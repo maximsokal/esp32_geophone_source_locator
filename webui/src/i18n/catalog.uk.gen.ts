@@ -667,6 +667,8 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.pairs_failed": "Невдалі: {pairs}.",
   "workflow.ranging.pairs_valid": "Дійсних пар: {valid} з {total}.",
   "workflow.ranging.partial": "Відстані виміряно частково",
+  "workflow.ranging.previous": "Попередні відстані",
+  "workflow.ranging.previous_note": "Змінилася висота або положення датчиків. Ці значення лише для довідки. Перевірте розташування перед повторним вимірюванням.",
   "workflow.ranging.queued": "У черзі",
   "workflow.ranging.reason.cable_exceeded": "Відстань пари {pair} більша за довжину кабелю; виміряйте ще раз або введіть вручну.",
   "workflow.ranging.reason.directions_disagree": "Пара {pair}: два напрямки виміряли різні відстані; виміряйте ще раз.",

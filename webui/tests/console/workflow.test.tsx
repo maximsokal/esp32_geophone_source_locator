@@ -377,6 +377,11 @@ describe('workflow view model (MAX-296)', () => {
       expect(without).toEqual({ question: true, have: false, viewer: false, button: false });
     });
 
+    it('does not start a second scan download on placement review', () => {
+      const page = panelHtml(statusFor('SCAN_REVIEW', ACTIONS_BY_STEP.SCAN_REVIEW, 4, { has_scan: true }));
+      expect(sections(page)).toMatchObject({ viewer: false, button: true });
+    });
+
     it.each(['RECORD_READY', 'STOPPED'] as const)('loads a saved scan only on request at %s', step => {
       const html = panelHtml(statusFor(step, ACTIONS_BY_STEP[step], 4, { has_scan: true, session_id: 'S000002' }));
       expect(sections(html)).toMatchObject({ viewer: false, button: true });
@@ -1020,6 +1025,19 @@ it('reports measured distances without certifying a biased six-edge layout', () 
   expect(uk['workflow.ranging.success']).toBe('Геометрію побудовано, але незалежної перевірки ще не було.');
   expect(text).toContain('Solution residual');
   expect(text).not.toMatch(/geometry (confirmed|verified|certified)/i);
+});
+
+it('keeps previous distances read-only after placement invalidation and hides unrelated results', () => {
+  const status = statusFor('LAYOUT_READY', ['BACK'], 4, { reason: 'ranging_geometry_changed' });
+  status.ranging = { available: true, progress: { complete: true, active: false, partial: true,
+    pairs: [{node_a:1,node_b:3,distance_mm:2572,state:'valid',confidence:900,spread_mm:33,
+      attempts:18,valid_samples:18,single_direction:false,direction_disagreement_mm:0}] } };
+  const page = panelHtml(status);
+  expect(page).toContain('Previous distances');
+  expect(page).toContain('2.572 m');
+  expect(page).not.toContain('data-command="CONFIRM"');
+  status.workflow!.reason = 'geometry_changed';
+  expect(panelHtml(status)).not.toContain('2.572 m');
 });
 
 it('shows a radio timeout instead of stale successful pair progress', () => {

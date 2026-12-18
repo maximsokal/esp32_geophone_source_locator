@@ -586,8 +586,8 @@ static esp_err_t web_webui_flash_asset_handler(
 
 #if WEB_SERVER_WEBUI_SEED_EMBEDDED
     /*
-     * app.js/app.css keep no-store because their stable path is versioned by
-     * the index query string. Hashed secondary chunks are content-addressed
+     * Stable app.js/app.css paths need no-store across firmware upgrades.
+     * Hashed secondary chunks are content-addressed
      * and can safely stay in the browser cache across reloads.
      */
     if (web_webui_uri_equals(request->uri, "/assets/app.js")) {

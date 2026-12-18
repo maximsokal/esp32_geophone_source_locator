@@ -56,13 +56,15 @@ i2c_line_report_t i2c_line_recover(const i2c_line_io_t *io)
         return report;
     }
 
-    /* STOP: SDA rises while SCL is high. */
-    io->set_scl(io->context, false);
-    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
+    /* A transmitted one is not necessarily the end of the byte. Issue a
+     * repeated START before another falling SCL edge can clock out a zero. */
     io->set_sda(io->context, false);
+    io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
+    io->set_scl(io->context, false);
     io->delay_us(io->context, I2C_LINE_HALF_PERIOD_US);
     io->set_scl(io->context, true);
     if (!wait_scl_high(io)) {
+        io->set_sda(io->context, true);
         report.result = I2C_LINES_SCL_STUCK;
         return report;
     }

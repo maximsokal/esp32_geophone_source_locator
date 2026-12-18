@@ -196,7 +196,12 @@ static void test_status(void)
     assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
     assert(frame[3] == 0x85U && frame[4] == 28U && frame[14] == 1U && frame[16] == 6U && frame[17] == 20U);
     assert(nrf_cs_cycle_decode_status(frame, sizeof(frame), &out) == 0);
-    assert(memcmp(&out, &status, sizeof(out)) == 0);
+    /* Compare every field, excluding ABI padding after pending_turn. */
+    assert(out.request_id == status.request_id && out.cycle_id == status.cycle_id &&
+        out.state == status.state && out.failure == status.failure &&
+        out.pairs_done == status.pairs_done && out.pairs_total == status.pairs_total &&
+        out.elapsed_ms == status.elapsed_ms && !out.accepted_mask && !out.records &&
+        !out.tracking && !out.measuring && !out.finished_step && !out.turn_supported && !out.pending_turn);
     assert_every_byte_is_protected(frame, sizeof(frame), decode_status_w, &out);
 
     status.tracking = true;
@@ -208,6 +213,23 @@ static void test_status(void)
     assert(nrf_cs_cycle_decode_status(frame, sizeof(frame), &out) == 0);
     assert(out.tracking && out.measuring && !out.finished_step && out.records == 193U && out.accepted_mask == 0x80001U);
     assert_every_byte_is_protected(frame, sizeof(frame), decode_status_w, &out);
+    assert(!out.turn_supported && !out.pending_turn);
+    status.turn_supported = true;
+    status.pending_turn = 12U;
+    assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
+    assert(nrf_cs_cycle_decode_status(frame, sizeof(frame), &out) == 0);
+    assert(out.turn_supported && out.pending_turn == 12U && out.elapsed_ms == 41500U);
+    assert(out.accepted_mask == 0x80001U && out.records == 193U && out.measuring);
+    uint8_t wire[NRF_CS_CYCLE_TURN_LENGTH];
+    nrf_cs_cycle_turn_t grant = {123U, 77U, 11U, 1U}, decoded;
+    assert(nrf_cs_cycle_encode_turn(&grant, wire) == 0);
+    assert(nrf_cs_cycle_decode_turn(wire, sizeof(wire), &decoded) == 0);
+    assert(decoded.go_request_id == 123 && decoded.cycle_id == 77 && decoded.execution == 11 && decoded.initiator == 1);
+    for (size_t i = 0; i < sizeof(wire); ++i) {
+        wire[i] ^= 1;
+        assert(nrf_cs_cycle_decode_turn(wire, sizeof(wire), &decoded) != 0);
+        wire[i] ^= 1;
+    }
     status.state = NRF_CS_CYCLE_STATE_COMPLETE; status.pairs_done = 20U;
     assert(nrf_cs_cycle_encode_status(&status, frame) == 0);
     status.state = NRF_CS_CYCLE_STATE_FAILED; status.failure = NRF_CS_CYCLE_FAILURE_TIMEOUT;

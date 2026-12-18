@@ -11,6 +11,7 @@ typedef struct {
     nrf_cs_cycle_report_t *report;
     uint32_t request_id;
     uint32_t go_request[NRF_CS_MAX_NODES];
+    uint8_t turn_nodes;
     uint8_t last_progress;
     uint64_t advanced_ms[NRF_CS_MAX_NODES];
     uint8_t high_water[NRF_CS_MAX_NODES];
@@ -253,6 +254,28 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
 }
 
 /* Keep the original slot deadline as the fallback for incomplete or absent status. */
+/* STATUS already checks the source port with its GO request id.
+ * Bind the grant to the destination GO too, even if TCA selection is stale. */
+static void forward_missing_turn(coord_t *coord, nrf_cs_node_id_t source, const nrf_cs_cycle_status_t *st)
+{
+    const nrf_cs_scheduler_t *s = coord->scheduler;
+    if (!st->pending_turn || !st->turn_supported || st->pending_turn >= s->execution_count ||
+        (st->state != NRF_CS_CYCLE_STATE_RUNNING && st->state != NRF_CS_CYCLE_STATE_COMPLETE)) return;
+    const uint8_t e = (uint8_t)(st->pending_turn - 1U);
+    const nrf_cs_node_id_t target = s->executions[e].reflector;
+    if (s->executions[e].initiator != source || s->executions[e + 1U].initiator != target ||
+        ((coord->report->turn_written_mask | coord->report->turn_failed_mask) & (1U << e)) || should_abort(coord)) return;
+    const size_t i = node_index(s, target);
+    if (i == SIZE_MAX || !(coord->turn_nodes & (1U << i))) return;
+    const nrf_cs_cycle_turn_t turn = {coord->go_request[i], s->cycle_id, e, source};
+    uint8_t frame[NRF_CS_CYCLE_TURN_LENGTH];
+    if (nrf_cs_cycle_encode_turn(&turn, frame) == 0 &&
+        write_with_retries(coord, target, frame, sizeof(frame), NRF_CS_COORD_WRITE_TRIES) == 0)
+        coord->report->turn_written_mask |= 1U << e;
+    else
+        coord->report->turn_failed_mask |= 1U << e;
+}
+
 /* Monitor only STATUS. Selecting a result page changes the TWIS reply until
  * the next write, so fetch samples only when handing control back to ESP. */
 static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t start, uint32_t run_ms)
@@ -279,6 +302,7 @@ static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t s
             nrf_cs_cycle_status_t st;
             if (!read_status(coord, node, &st) ||
                 st.pairs_total != s->execution_count) continue;
+            forward_missing_turn(coord, node, &st);
             coord->report->last_window[i] = st.pairs_done;
             if (st.tracking) {
                 coord->report->tracking_mask |= (uint8_t)(1U << i);
@@ -601,6 +625,7 @@ static int coordinate_cycle(
                 if (read_status(&coord, scheduler->nodes[i], &status) &&
                     status.pairs_total == scheduler->execution_count &&
                     (status.state == NRF_CS_CYCLE_STATE_RUNNING || status.state == NRF_CS_CYCLE_STATE_COMPLETE)) {
+                    if (status.turn_supported) coord.turn_nodes |= (uint8_t)(1U << i);
                     report->started_mask |= (uint8_t)(1U << i);
                     report->last_window[i] = status.pairs_done;
                     if (status.tracking) {
