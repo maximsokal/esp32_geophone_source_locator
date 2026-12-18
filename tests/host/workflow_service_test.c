@@ -3271,6 +3271,7 @@ static void test_height_change_retains_partial_distances_for_review(bool retry)
     s_ranging_progress.updated_at_ms = s_ranging_progress.started_at_ms + 100U;
     s_ranging_progress.pair_count = 1U;
     s_ranging_progress.retry_available = true;
+    s_ranging_progress.updated_at_ms = 123456U;
     s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0, .node_b=1,
         .state=NRF_CS_PAIR_VALID, .distance_mm=2300};
     assert(workflow_service_poll() == ESP_OK);
@@ -3285,11 +3286,28 @@ static void test_height_change_retains_partial_distances_for_review(bool retry)
     const workflow_snapshot_t drift = try_snapshot();
     assert(drift.step == WORKFLOW_STEP_RANGING_RESULT);
     assert(drift.layout.available);
+    assert(drift.ranging_history[0].count == 1U);
+    assert(drift.ranging_history[0].pairs[0].distance_mm == 2300);
     assert(!(drift.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
     assert(workflow_test_saved_pairs.pairs[0].distance_mm == 2300);
 
     if (retry) {
         assert(command(WORKFLOW_COMMAND_RETRY, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        refresh_placement_gate();
+        assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        s_ranging_progress.complete = true;
+        s_ranging_progress.active = false;
+        s_ranging_progress.partial = true;
+        s_ranging_progress.updated_at_ms = s_ranging_progress.started_at_ms + 100U;
+        s_ranging_progress.pair_count = 2U;
+        s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0, .node_b=1,
+            .state=NRF_CS_PAIR_RETRY_EXHAUSTED};
+        s_ranging_progress.pairs[1] = (nrf_cs_pair_result_t){.node_a=2, .node_b=3,
+            .state=NRF_CS_PAIR_VALID, .distance_mm=1654};
+        assert(workflow_service_poll() == ESP_OK);
+        const workflow_snapshot_t next = try_snapshot();
+        assert(next.ranging_history[0].count == 1U && next.ranging_history[0].pairs[0].distance_mm == 1654);
+        assert(next.ranging_history[1].count == 1U && next.ranging_history[1].pairs[0].distance_mm == 2300);
         workflow_service_shutdown();
         return;
     }
@@ -3303,6 +3321,7 @@ static void test_height_change_retains_partial_distances_for_review(bool retry)
     const workflow_snapshot_t snapshot = try_snapshot();
     assert(snapshot.step == WORKFLOW_STEP_LAYOUT_READY);
     assert(strcmp(snapshot.reason, "ranging_geometry_changed") == 0);
+    assert(snapshot.ranging_history[0].count == 1U && snapshot.ranging_history[0].pairs[0].distance_mm == 2300);
     assert(!(snapshot.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
     assert(workflow_test_saved_pairs.pairs[0].distance_mm == 2300);
     workflow_service_shutdown();

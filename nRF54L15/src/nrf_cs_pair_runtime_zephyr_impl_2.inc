@@ -526,6 +526,11 @@ static nrf_cs_measurement_t estimate_measurement(void)
         (uint8_t)nrf_cs_distance_method_flag(distance_method), nrf_cs_confidence_reason_name(range.reason));
 
     measurement.provider_quality_flags |= nrf_cs_distance_method_flag(distance_method);
+    if (range.reason == NRF_CS_CONFIDENCE_REASON_PEAK_COMPENSATED) {
+        measurement.provider_quality_flags |= NRF_CS_PROVIDER_PEAK_COMPENSATED;
+    } else if (range.reason == NRF_CS_CONFIDENCE_REASON_METHODS_DISAGREE) {
+        measurement.provider_quality_flags |= NRF_CS_PROVIDER_METHODS_DISAGREE;
+    }
     if (s_realtime_ras) {
         measurement.provider_quality_flags |= NRF_CS_PROVIDER_QUALITY_REALTIME_RAS;
     }

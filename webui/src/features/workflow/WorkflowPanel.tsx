@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clientDiagnostics } from '../../data/clientDiagnostics';
 import './workflow.css';
 import { confirmsScanStart } from '../../xr/scanLaunch';
 import type { DeviceStatus } from '../../domain/device';
@@ -32,16 +33,41 @@ import {
 
 import './geometryEditor.css';
 import ManualDistanceForm from './ManualDistanceForm';
-const GeometryEditor = lazy(() =>
-  Promise.all([ensureLazyI18nCatalog(), import('./GeometryEditor')]).then(([, module]) => module));
+const GeometrySection = lazy(() =>
+  Promise.all([ensureLazyI18nCatalog(), import('./GeometrySection')]).then(([, module]) => module));
 const CalibrationSection = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./CalibrationSection')]).then(([, module]) => module));
 const LiveSeismicPanel = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('../seismic/LiveSeismicPanel')]).then(([, module]) => module));
 const WorkflowResultViewer = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./WorkflowResultViewer')]).then(([, module]) => module));
-const WorkflowScanView = lazy(() =>
-  Promise.all([ensureLazyI18nCatalog(), import('./WorkflowScanView')]).then(([, module]) => module));
+type ScanModule = Pick<typeof import('./WorkflowScanView'), 'default'>;
+type ScanProps = Parameters<ScanModule['default']>[0];
+
+async function loadScanView(): Promise<ScanModule> {
+  // Avoid opening another TLS connection for the viewer while fetching the catalog.
+  await ensureLazyI18nCatalog();
+  return import('./WorkflowScanView');
+}
+
+export function WorkflowScanView({ load = loadScanView, ...props }: ScanProps & { load?: () => Promise<ScanModule> }) {
+  // React.lazy caches rejected imports. Retry only the view, preserving the workflow and unsaved input.
+  const createView = () => lazy(async () => {
+    try { return await load(); }
+    catch (reason) {
+      clientDiagnostics.error('WORKFLOW_SCAN_VIEW_LOAD_FAILED', String(reason));
+      return { default: function LoadFailed() {
+        const t = useT();
+        return <div role="alert"><p>{t('console.scanner.chunk_load_failed')}</p>
+          <button type="button" onClick={() => setView(createView)}>{t('workflow.action.retry')}</button></div>;
+      } };
+    }
+  });
+  const [View, setView] = useState(createView);
+  // Keep the lazy component's owner mounted through first suspension so the import is not restarted.
+  const t = useT();
+  return <Suspense fallback={<p role="status">{t('workflow.scan3d.loading')}</p>}><View {...props} /></Suspense>;
+}
 
 /**
  * The saved scan is shown before recording and with the result, when bulk storage reads are allowed.
@@ -771,7 +797,7 @@ export default function WorkflowPanel({
           <p>{t('workflow.ranging.previous_note')}</p>
           {previousPairs.map(pair => <p key={pair.node_a + '-' + pair.node_b}>
             {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}{' '}
-            {(pair.distance_mm / 1000).toLocaleString(locale === 'uk' ? 'uk-UA' : 'en-US', { minimumFractionDigits: 3 })} {locale === 'uk' ? 'м' : 'm'}
+            {formatDistance(locale, pair.distance_mm / 1000, 3)}
           </p>)}
         </section>}
         {notice !== null && <p className="console-alert" role="status">{t(notice)}</p>}
@@ -787,11 +813,10 @@ export default function WorkflowPanel({
               onClick={() => { onOpenRecordings(workflow.object_id!, workflow.session_id ?? null); }}
             >{t('workflow.open_recordings')}</button>
           )}
-        {workflow?.layout && workflow.allowed_actions.includes('CONFIRM_LAYOUT') && (
+        {status && workflow && (workflow.layout || workflow.step === 'RANGING_RESULT' || workflow.step === 'LAYOUT_READY') && (
           <Suspense fallback={null}>
-            <GeometryEditor key={scope}
-              onPairs={setDraftPairs} workflow={workflow} progress={workflow.step === 'RANGING_RESULT' ? status?.ranging?.progress : undefined}
-              onSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
+            <GeometrySection key={scope} status={status} stale={statusStale}
+              onPairs={setDraftPairs} onSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
           </Suspense>
         )}
         {model.sections.map((section, index) => (
@@ -835,13 +860,11 @@ export default function WorkflowPanel({
           </>
         )}
         {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && !scannerStorageActionsDisabled(status) && (
-          <Suspense fallback={<p role="status">{t('workflow.scan3d.loading')}</p>}>
-            <WorkflowScanView key={workflow.generation}
-              objectId={workflow.object_id}
-              sessionId={STAGED_SCAN_STEPS.has(workflow.step) ? null : workflow.session_id ?? null}
-              finished={workflow.step === 'STOPPED' || workflow.step === 'RESULT'}
-            />
-          </Suspense>
+          <WorkflowScanView key={workflow.generation}
+            objectId={workflow.object_id}
+            sessionId={STAGED_SCAN_STEPS.has(workflow.step) ? null : workflow.session_id ?? null}
+            finished={workflow.step === 'STOPPED' || workflow.step === 'RESULT'}
+          />
         )}
         {deleteArmed && <p role="alert">{t('workflow.delete_confirm.prompt')}</p>}
         {liveStep && onAcquisition !== undefined && showLive && (

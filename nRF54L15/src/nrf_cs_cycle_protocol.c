@@ -416,9 +416,15 @@ int nrf_cs_cycle_record_describe(const nrf_cs_cycle_record_t *record, char *line
 {
     if (record == NULL || line == NULL || capacity == 0U) return -1;
     /* Bits 1..3 are NRF_CS_PROVIDER_QUALITY_TONE_OK / PBR_VALID / RTT_VALID (nrf_cs_pair_runtime_zephyr.h). */
-    return snprintf(line, capacity, "exec=%u attempt=%u outcome=%s dist_mm=%d conf=%u method=%s tone_ok=%u pbr=%u rtt=%u",
+    const uint16_t flags = record->provider_quality_flags;
+    const char *cap = "";
+    if (record->outcome == NRF_CS_OUTCOME_SUCCESS && (flags & NRF_CS_PROVIDER_METHOD_MASK) == NRF_CS_PROVIDER_METHOD_IFFT) {
+        if (flags & NRF_CS_PROVIDER_PEAK_COMPENSATED) cap = " cap=peak_compensated";
+        else if (flags & NRF_CS_PROVIDER_METHODS_DISAGREE) cap = " cap=methods_disagree";
+    }
+    return snprintf(line, capacity, "exec=%u attempt=%u outcome=%s dist_mm=%d conf=%u method=%s tone_ok=%u pbr=%u rtt=%u%s",
         (unsigned)record->execution, (unsigned)record->attempt, outcome_text(record->outcome), (int)record->distance_mm,
         (unsigned)record->confidence, nrf_cs_distance_method_name(nrf_cs_distance_method_from_flags(record->provider_quality_flags)),
         (unsigned)((record->provider_quality_flags >> 1U) & 1U), (unsigned)((record->provider_quality_flags >> 2U) & 1U),
-        (unsigned)((record->provider_quality_flags >> 3U) & 1U));
+        (unsigned)((record->provider_quality_flags >> 3U) & 1U), cap);
 }

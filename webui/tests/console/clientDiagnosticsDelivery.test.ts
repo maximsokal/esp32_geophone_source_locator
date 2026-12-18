@@ -27,6 +27,30 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 const lines = (): string[] => bodies.flatMap((body) => body.split('\n').filter(Boolean));
 const records = () => joinClientLogParts(lines());
 
+it('advances a pending timer for a scan error and protects it from a telemetry burst', async () => {
+  diagnostics.info('FRAME');
+  diagnostics.error('OP_FAILED', { op: 'scan_upload' });
+  for (let i = 0; i < 300; i++) diagnostics.info('FRAME', { i });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(lines().some(line => line.includes('OP_FAILED'))).toBe(true);
+});
+
+it('coalesces synchronous cleanup beacons and defers them during a device request', async () => {
+  const api = await import('../../src/api/deviceApi');
+  const pending = vi.spyOn(api, 'deviceApiHasPendingRequest').mockReturnValue(true);
+  const sendBeacon = vi.fn(() => true);
+  vi.stubGlobal('navigator', { sendBeacon });
+  try {
+    diagnostics.crumb('XR_CLEANUP_RESOURCE', { phase: 'start' });
+    expect(sendBeacon).not.toHaveBeenCalled();
+    pending.mockReturnValue(false);
+    for (let i = 0; i < 20; i++) diagnostics.crumb('XR_CLEANUP_RESOURCE', { i });
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(records()).toHaveLength(19);
+  } finally { pending.mockRestore(); }
+});
+
 describe('client diagnostics delivery', () => {
   it('a record longer than one log line arrives whole, in lines the firmware accepts', async () => {
     const details = { why: 'high_residual', numbers: Array.from({ length: 90 }, (_, i) => i * 1.001), nearbyAttempt: { planes: { wallB: { pairs: 61, p75Meters: 0.0191 } } } };

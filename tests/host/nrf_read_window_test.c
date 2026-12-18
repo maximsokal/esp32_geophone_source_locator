@@ -278,6 +278,7 @@ static void test_client_assembles_every_length_exactly(void)
         assert(link.reads == reads);
         assert(link.writes == reads - 1U);
         assert(link.bad_window_frames == 0);
+        assert((link.longest_read - 1U) * reads < length); /* no smaller peak with this read count */
         assert(link.longest_read <= WINDOW); /* never a segmented transfer */
     }
 }
@@ -309,19 +310,26 @@ static void test_client_requests_consecutive_window_offsets(void)
     io = link_io(&link);
     assert(nrf_read_window_client_read(&io, frame, 136U) == 0);
     assert(link.writes == 4U && link.reads == 5U);
-    assert(link.offsets[0] == 28U && link.offsets[1] == 56U &&
-           link.offsets[2] == 84U && link.offsets[3] == 112U);
+    assert(link.offsets[0] == 28U && link.offsets[1] == 55U &&
+           link.offsets[2] == 82U && link.offsets[3] == 109U);
     assert(memcmp(frame, link.response, 136U) == 0);
+
+    /* Ranging page: 24 + 23 + 23 + 23 + 23, no extra requests. */
+    link_init(&link, 116U, 14U);
+    io = link_io(&link);
+    assert(nrf_read_window_client_read(&io, frame, 116U) == 0);
+    assert(link.reads == 5U && link.writes == 4U && link.longest_read == 24U);
+    assert(memcmp(frame, link.response, 116U) == 0);
 
     /* a log block with two records (76 bytes) and the 38 byte status */
     link_init(&link, 76U, 12U);
     io = link_io(&link);
     assert(nrf_read_window_client_read(&io, frame, 76U) == 0);
-    assert(link.writes == 2U && link.offsets[0] == 28U && link.offsets[1] == 56U);
+    assert(link.writes == 2U && link.offsets[0] == 26U && link.offsets[1] == 51U);
     link_init(&link, 38U, 13U);
     io = link_io(&link);
     assert(nrf_read_window_client_read(&io, frame, 38U) == 0);
-    assert(link.writes == 1U && link.offsets[0] == 28U);
+    assert(link.writes == 1U && link.offsets[0] == 19U);
     assert(memcmp(frame, link.response, 38U) == 0);
 }
 

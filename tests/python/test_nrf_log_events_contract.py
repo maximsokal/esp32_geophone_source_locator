@@ -38,7 +38,7 @@ def test_event_definition_and_generated_typescript_are_current():
         "CS_PAIR_CONTEXT", "CS_PAIR_PHASE", "CS_PAIR_COMPLETE",
         "SENSOR_SESSION_BUSY", "CS_DISCONNECT_REQUEST", "CS_DISCONNECTED", "CS_INCOMING_DISCONNECTED", "CS_CONNECT_FAILED",
         "CS_RF_SIGNAL", "CS_RF_QUALITY", "CS_RF_STATUS",
-        "CS_TURN_DISCONNECT", "CS_TURN_SILENCE",
+        "CS_TURN_DISCONNECT", "CS_TURN_SILENCE", "CS_RAS_RX",
     }
     parsed = events()
     assert {row[1] for row in parsed} == expected_names

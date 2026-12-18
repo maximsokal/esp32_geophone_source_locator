@@ -243,6 +243,7 @@ describe('App off-thread continuation lifecycle (MAX-393)', () => {
     await mount(null);
     expect(h.loadScan).toHaveBeenCalledTimes(2);
     expect(h.loadScan).toHaveBeenLastCalledWith('OBJ', 'staging');
+    expect(h.fetchRuns).not.toHaveBeenCalled();
   });
 
   it('reports draft storage errors and keeps the rejected extension available in the current tab', async () => {

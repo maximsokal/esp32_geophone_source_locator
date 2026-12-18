@@ -309,6 +309,18 @@ static inline bool workflow_channel_health_pair(unsigned pair, unsigned *channel
     return true;
 }
 
+/* Read-only observations for reconnects. They never authorize a layout. */
+#define WORKFLOW_RANGE_HISTORY_DEPTH 2U
+typedef struct {
+    uint64_t started_at_ms;
+    uint8_t count;
+    struct {
+        int32_t distance_mm;
+        uint16_t confidence;
+        uint8_t node_a, node_b;
+    } pairs[10]; /* Five nodes including MAIN. */
+} workflow_range_history_t;
+
 typedef struct {
     workflow_step_t step;
     uint32_t generation;
@@ -343,6 +355,7 @@ typedef struct {
     workflow_calibration_snapshot_t calibration;
     workflow_placement_snapshot_t placement;
     workflow_layout_t layout;
+    workflow_range_history_t ranging_history[WORKFLOW_RANGE_HISTORY_DEPTH];
     workflow_channel_health_t channel_health;
 } workflow_snapshot_t;
 

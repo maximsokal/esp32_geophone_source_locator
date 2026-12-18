@@ -114,6 +114,12 @@ static void test_the_esp_line_of_an_attempt_record_names_the_method(void)
     assert(nrf_cs_cycle_record_describe(&record, line, sizeof(line)) > 0);
     assert(strcmp(line, "exec=3 attempt=2 outcome=SUCCESS dist_mm=6194 conf=755 method=ifft tone_ok=1 pbr=1 rtt=1") == 0);
 
+    record.provider_quality_flags |= 0x80U;
+    assert(nrf_cs_cycle_record_describe(&record, line, sizeof(line)) > 0);
+    assert(strstr(line, " cap=peak_compensated") != NULL);
+    record.provider_quality_flags = NRF_CS_PROVIDER_METHOD_IFFT | 0x100U;
+    assert(nrf_cs_cycle_record_describe(&record, line, sizeof(line)) > 0);
+    assert(strstr(line, " cap=methods_disagree") != NULL);
     record.provider_quality_flags = (uint16_t)(0x02U | NRF_CS_PROVIDER_METHOD_PHASE);
     assert(nrf_cs_cycle_record_describe(&record, line, sizeof(line)) > 0);
     assert(strstr(line, "method=phase tone_ok=1 pbr=0 rtt=0") != NULL);
@@ -132,7 +138,7 @@ static void test_the_esp_line_of_an_attempt_record_names_the_method(void)
     record.outcome = 77U;
     assert(nrf_cs_cycle_record_describe(&record, line, sizeof(line)) > 0 && strstr(line, "outcome=?") != NULL);
 
-    /* The widest record fits the 112 byte buffer of the ESP32 log. */
+    /* A failed attempt still fits the legacy buffer and carries no cap. */
     char wide[112];
     record.execution = 255U;
     record.attempt = 255U;
@@ -142,6 +148,13 @@ static void test_the_esp_line_of_an_attempt_record_names_the_method(void)
     record.provider_quality_flags = 0xFFFFU;
     const int length = nrf_cs_cycle_record_describe(&record, wide, sizeof(wide));
     assert(length > 0 && (size_t)length < sizeof(wide));
+    assert(strstr(wide, "cap=") == NULL);
+    record.outcome = NRF_CS_OUTCOME_SUCCESS;
+    record.provider_quality_flags = NRF_CS_PROVIDER_METHOD_IFFT | NRF_CS_PROVIDER_METHODS_DISAGREE;
+    char full[144];
+    const int capped_length = nrf_cs_cycle_record_describe(&record, full, sizeof(full));
+    assert(capped_length > 0 && (size_t)capped_length < sizeof(full));
+    assert(strstr(full, "cap=methods_disagree") != NULL);
 
     assert(nrf_cs_cycle_record_describe(NULL, line, sizeof(line)) < 0);
     assert(nrf_cs_cycle_record_describe(&record, NULL, sizeof(line)) < 0);

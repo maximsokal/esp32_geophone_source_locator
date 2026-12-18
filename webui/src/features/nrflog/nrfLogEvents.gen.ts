@@ -43,4 +43,5 @@ export const NRF_LOG_EVENTS = {
   41: { name: "CS_CONNECT_FAILED", subsystem: "CS", defaultSeverity: "WARN" },
   42: { name: "CS_TURN_DISCONNECT", subsystem: "CS", defaultSeverity: "INFO" },
   43: { name: "CS_TURN_SILENCE", subsystem: "CS", defaultSeverity: "INFO" },
+  44: { name: "CS_RAS_RX", subsystem: "CS", defaultSeverity: "INFO" },
 } as const;

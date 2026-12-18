@@ -1089,6 +1089,11 @@ static void test_the_pair_summary_tells_failed_pairs_from_no_measurement_at_all(
 
     char tiny[8];
     assert(nrf_cs_pairs_summary(pairs, 4U, 3U, tiny, sizeof(tiny)) == 0U && strcmp(tiny, "...") == 0);
+    pairs[2].state = NRF_CS_PAIR_VALID;
+    pairs[3].state = NRF_CS_PAIR_VALID;
+    assert(nrf_cs_pairs_summary(pairs, 4U, 3U, tiny, sizeof(tiny)) == 2U);
+    assert(strcmp(tiny, "...") == 0);
+    assert(nrf_cs_pairs_summary(pairs, 4U, 3U, NULL, 0U) == 2U);
     assert(nrf_cs_pairs_summary(NULL, 4U, 3U, text, sizeof(text)) == 0U && text[0] == 0);
     assert(nrf_cs_pairs_summary(pairs, 0U, 3U, NULL, 0U) == 0U);
     pairs[0].state = NRF_CS_PAIR_PENDING;                                                           /* not decided yet: not a failure */

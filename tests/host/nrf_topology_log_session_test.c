@@ -258,12 +258,8 @@ static bool log_test_read(sim_node_t *node, uint8_t *data, size_t length, esp_er
         assert(s_bus_owner_log_count == s_logger[index].owner_release_count);
     }
     if (node->channel != UPSTREAM_CHANNEL) assert(s_tca_control == (uint8_t)(1U << node->channel));
-    /*
-     * No read is longer than one window: the first read of a reply is the
-     * ordinary 28 byte read, every further window is announced by a READ_WINDOW
-     * write and starts where the previous read ended. The master reads exactly
-     * what is left of the reply, up to one window.
-     */
+    /* The first read selects the reply. Every subsequent READ_WINDOW must
+     * resume exactly where the previous read ended. */
     const size_t total = s_logger[index].response_length;
     size_t offset = 0U;
     if (s_logger[index].window_armed) {
@@ -281,9 +277,14 @@ static bool log_test_read(sim_node_t *node, uint8_t *data, size_t length, esp_er
         *result = ESP_ERR_INVALID_STATE;
         return true;
     }
-    const size_t remaining = total - offset;
-    assert(length == (remaining < NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES
-                          ? remaining : NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES));
+    /* Distribute the remainder over the first windows, one byte each. */
+    assert(offset < total);
+    const size_t windows = (total + NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES - 1U) /
+                           NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES;
+    const size_t base = total / windows;
+    const size_t extra_end = (total % windows) * (base + 1U);
+    assert(length == base + (offset < extra_end ? 1U : 0U));
+    assert(length <= NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES && length <= total - offset);
     s_logger[index].delivered = offset + length;
     if (s_logger[index].delivered >= total) {
         if (s_logger[index].response[3] == NRF_LOG_MESSAGE_STATUS) {

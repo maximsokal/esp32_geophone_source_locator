@@ -3958,6 +3958,21 @@ static unsigned accepted_samples(const nrf_cs_cycle_node_records_t *slot, const 
     return accepted;
 }
 
+/* Include the retry endpoints: every two-node plan restarts execution numbering at zero. */
+static void log_ranging_samples(const nrf_cs_cycle_node_records_t *node, bool retry, nrf_cs_node_id_t peer)
+{
+    char sample[144];
+    for (size_t i = 0; i < node->count && i < NRF_CS_CYCLE_MAX_RECORDS; ++i) {
+        const int length = nrf_cs_cycle_record_describe(&node->records[i], sample, sizeof(sample));
+        if (length <= 0 || (size_t)length >= sizeof(sample)) continue;
+        if (retry) {
+            ESP_LOGI(TAG, "RANGING_RETRY_SAMPLE from=%u to=%u %s", (unsigned)node->node, (unsigned)peer, sample);
+        } else {
+            ESP_LOGI(TAG, "RANGING_SAMPLE node=%u %s", (unsigned)node->node, sample);
+        }
+    }
+}
+
 /* One bounded pass of independent two-node plans. No BLE handoff
  * between retries. Keep the better whole sample set for each direction. */
 static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle_coordinator_ops_t *ops)
@@ -3999,6 +4014,9 @@ static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle
             break;
         }
         const nrf_cs_cycle_node_records_t *fresh = &s_cycle_collected.nodes[0];
+        if (rc >= 0 && s_cycle_collected.node_count > 0U) {
+            log_ranging_samples(fresh, true, one->nodes[1]);
+        }
         if (rc >= 0 && fresh->count && fresh->count <= NRF_CS_CYCLE_MAX_ATTEMPTS &&
             (!slot->count || accepted_samples(fresh, &plan->policy) > accepted_samples(slot, &plan->policy))) {
             for (size_t j = 0; j < fresh->count; ++j) {
@@ -4165,12 +4183,7 @@ static void service_ranging_run_autonomous(nrf_topology_worker_state_t *worker)
     if (result >= 0) {
         /* CS-ESTIMATOR-01: every attempt with the library estimate its distance came from. */
         for (size_t n = 0U; n < s_cycle_collected.node_count; ++n) {
-            for (size_t i = 0U; i < s_cycle_collected.nodes[n].count; ++i) {
-                char sample[112];
-                if (nrf_cs_cycle_record_describe(&s_cycle_collected.nodes[n].records[i], sample, sizeof(sample)) > 0) {
-                    ESP_LOGI(TAG, "RANGING_SAMPLE node=%u %s", (unsigned)s_cycle_collected.nodes[n].node, sample);
-                }
-            }
+            log_ranging_samples(&s_cycle_collected.nodes[n], false, 0U);
         }
     }
 

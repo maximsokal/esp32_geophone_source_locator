@@ -23,6 +23,10 @@
 #define NRF_CS_PROVIDER_METHOD_PHASE (1U << 5)
 #define NRF_CS_PROVIDER_METHOD_RTT   (1U << 6)
 #define NRF_CS_PROVIDER_METHOD_MASK  (NRF_CS_PROVIDER_METHOD_IFFT | NRF_CS_PROVIDER_METHOD_PHASE | NRF_CS_PROVIDER_METHOD_RTT)
+/* Optional per-attempt evidence in the existing 16-bit field. Older radios
+ * leave both clear, so the score alone never implies a specific cause. */
+#define NRF_CS_PROVIDER_PEAK_COMPENSATED (1U << 7)
+#define NRF_CS_PROVIDER_METHODS_DISAGREE (1U << 8)
 
 typedef enum {
     NRF_CS_DISTANCE_METHOD_NONE = 0,    /* no estimate, or "best" is not one of the three */

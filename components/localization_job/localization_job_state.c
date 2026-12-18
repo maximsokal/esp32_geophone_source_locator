@@ -324,6 +324,8 @@ esp_err_t localization_job_status_to_json(const localization_job_status_t *statu
         cJSON_AddNumberToObject(summary, "methods_solved", (double)status->summary.methods_solved) != NULL &&
         cJSON_AddNumberToObject(summary, "methods_persisted", (double)status->summary.methods_persisted) != NULL &&
         cJSON_AddNumberToObject(summary, "methods_skipped_for_time", (double)status->summary.methods_skipped_for_time) != NULL &&
+        cJSON_AddNumberToObject(summary, "flat_channel_mask", status->summary.channel_health.flat_channel_mask) != NULL &&
+        cJSON_AddNumberToObject(summary, "identical_pair_mask", status->summary.channel_health.identical_pair_mask) != NULL &&
         cJSON_AddBoolToObject(summary, "successful", status->summary.recommendation.successful) != NULL;
     cJSON *recommendation = ok ? cJSON_AddObjectToObject(summary, "recommendation") : NULL;
     ok = recommendation != NULL &&

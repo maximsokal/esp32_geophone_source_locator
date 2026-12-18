@@ -259,6 +259,17 @@ static void test_status_json(void)
     assert(strstr(json, "\"stack\":{\"size_bytes\":16384,\"free_min_bytes\":11000,\"margin_bytes\":4096,\"margin_ok\":true}") != NULL);
     free(json);
 
+    /* A completed PB2 calculation may have no acceptable source. */
+    assert(localization_job_state_submit(&state, "OBJ_0001", "S000005", &c, 0U, 44U) == ESP_OK);
+    assert(localization_job_state_start(&state, 0, &run));
+    summary.channel_health.flat_channel_mask = 10U;
+    summary.channel_health.identical_pair_mask = 2U;
+    localization_job_state_finish(&state, ESP_OK, &summary, 11000U, 2000000);
+    assert(localization_job_status_to_json(&state.status, &json) == ESP_OK);
+    assert(strstr(json, "\"state\":\"succeeded\"") && strstr(json, "\"successful\":false"));
+    assert(strstr(json, "\"flat_channel_mask\":10") && strstr(json, "\"identical_pair_mask\":2"));
+    free(json);
+
     /* A running job reports no error field. */
     assert(localization_job_state_submit(&state, "OBJ_0001", "S000001", &c, 0U, 43U) == ESP_OK);
     assert(localization_job_status_to_json(&state.status, &json) == ESP_OK);

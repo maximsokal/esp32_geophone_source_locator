@@ -708,6 +708,12 @@ static void ranging_data_received_cb(
     if (atomic_get(&s_peer_data_frozen) != 0) {
         return;
     }
+    /* The SDK resets its receive buffer after this callback. Report only
+     * complete lengths on success, never a partial length on failure. */
+    const uint32_t mtu = bt_gatt_get_mtu(conn);
+    const uint32_t detail = err ? UINT32_C(0x80000000) | (uint16_t)err : s_peer_rx.len;
+    nrf_log_runtime_zephyr_append_event(NRF_LOG_EVENT_CS_RAS_RX, step.attempt_id,
+        (mtu << 16) | detail);
     if (err != 0) {
         runtime_post_event(RUNTIME_EVENT_TRANSPORT_ERROR, &step, 0U, err, NULL);
         return;

@@ -1244,13 +1244,24 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
     localization_calculate_recommendation(
         records, record_count, picks, pick_count, &recommendation
     );
+    /* A rejection explanation alone can exceed the writer's 128-byte printf buffer. */
+    cJSON *reason = cJSON_CreateString(recommendation.reason_summary);
+    char *quoted_reason = reason ? cJSON_PrintUnformatted(reason) : NULL;
+    cJSON_Delete(reason);
+    if (quoted_reason == NULL) {
+        free(picks);
+        free(records);
+        return ESP_ERR_NO_MEM;
+    }
     web_json_writer_printf(
         &writer,
-        "],\"successful\":%s,\"recommendation\":{\"action\":\"%s\",\"reason_summary\":\"%s\"}}",
+        "],\"successful\":%s,\"recommendation\":{\"action\":\"%s\",\"reason_summary\":",
         recommendation.successful ? "true" : "false",
-        web_localization_recommendation_action_name(recommendation.action),
-        recommendation.reason_summary
+        web_localization_recommendation_action_name(recommendation.action)
     );
+    web_json_writer_write(&writer, quoted_reason);
+    cJSON_free(quoted_reason);
+    web_json_writer_write(&writer, "}}");
     free(picks);
     free(records);
     return web_json_writer_finish(&writer);

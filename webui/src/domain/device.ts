@@ -196,6 +196,11 @@ export interface WorkflowPlacementStatus {
 }
 
 export interface DeviceWorkflowStatus {
+  /** Previous automatic distances for display only, scoped by the device to this object and session. */
+  ranging_history?: {
+    started_at_ms: number;
+    pairs: { node_a: number; node_b: number; distance_mm: number; confidence: number }[];
+  }[];
   session_sample_rate_hz?: number;
   pb2_archive_available?: boolean;
   pb2_archive_required?: boolean;

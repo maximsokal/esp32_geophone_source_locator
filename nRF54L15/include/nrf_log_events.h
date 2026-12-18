@@ -35,6 +35,8 @@ typedef enum {
  * CS_INCOMING_DISCONNECTED  0 (reflector)                            observed HCI 0-7
  * CS_PAIR_PHASE             attempt id                               nrf_cs_pair_phase_t before timeout/error cleanup
  * CS_PAIR_COMPLETE          attempt id                               outcome bits 0-7, confidence bits 8-23
+ * CS_RAS_RX                 attempt id                               bit31 error, bits16..30 ATT MTU in bytes,
+ *                                                                     low16 RAS bytes or signed callback error
  * CS_RF_SIGNAL              attempt id                               signed dBm bytes: local RSSI, peer RSSI,
  *                                                                    local selected TX, peer selected TX; 127 unavailable
  * CS_RF_QUALITY             attempt id                               local unusable-tone % bits0-6, peer bits7-13,

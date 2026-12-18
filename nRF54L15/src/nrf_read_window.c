@@ -83,9 +83,10 @@ int nrf_read_window_client_read(
 
     while (offset < length) {
         const size_t remaining = length - offset;
-        const size_t chunk = remaining < NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES
-            ? remaining
-            : NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES;
+        /* Minimize the longest transfer without adding READ_WINDOW writes.
+         * Each request selects an absolute byte offset in the frozen reply. */
+        const size_t reads = 1U + (remaining - 1U) / NRF_UPSTREAM_PROTOCOL_READ_WINDOW_BYTES;
+        const size_t chunk = 1U + (remaining - 1U) / reads;
         int result;
 
         if (offset != 0U) {

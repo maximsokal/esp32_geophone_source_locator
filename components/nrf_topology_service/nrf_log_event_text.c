@@ -161,6 +161,25 @@ size_t nrf_log_event_text_format(
             length += (size_t)written;
         }
     }
+    if (record->event_id == NRF_LOG_EVENT_CS_RAS_RX) {
+        const size_t used = length < size ? length : (size > 0U ? size - 1U : 0U);
+        char *tail = buffer && size ? buffer + used : NULL;
+        const size_t room = size > used ? size - used : 0U;
+        const unsigned mtu = (record->arg1 >> 16) & 0x7fffU;
+        const unsigned value = record->arg1 & 0xffffU;
+        if (record->arg1 >> 31) {
+            const int error = (int)value - ((value & 0x8000U) ? 65536 : 0);
+            written = snprintf(tail, room, " mtu=%u ras_err=%d", mtu, error);
+        } else {
+            /* Nordic RAS reserves three ATT bytes and one segment header.
+             * This lower bound excludes radio fragmentation and retries. */
+            const unsigned overhead = 4U;
+            const unsigned segments = value && mtu > overhead
+                ? 1U + (value - 1U) / (mtu - overhead) : 0U;
+            written = snprintf(tail, room, " mtu=%u ras_bytes=%u min_segments=%u", mtu, value, segments);
+        }
+        if (written > 0) length += (size_t)written;
+    }
     if (record->event_id >= NRF_LOG_EVENT_CS_RF_SIGNAL && record->event_id <= NRF_LOG_EVENT_CS_RF_STATUS) {
         const size_t used = length < size ? length : (size > 0U ? size - 1U : 0U);
         written = rf_payload(buffer != NULL && size > 0U ? buffer + used : NULL,

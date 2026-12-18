@@ -371,7 +371,28 @@ static void test_workflow_json_orders_recommended_action_and_handles_unknown_pro
     assert(strcmp(cJSON_GetArrayItem(actions, 1)->valuestring, "RECORD_AGAIN") == 0);
     assert(strcmp(cJSON_GetArrayItem(actions, 2)->valuestring, "BACK") == 0);
     assert(g_workflow_snapshot_calls == 1U);
+    assert(cJSON_GetObjectItemCaseSensitive(workflow, "ranging_history") == NULL);
     cJSON_Delete(root);
+
+    g_workflow_snapshot.step = WORKFLOW_STEP_LAYOUT_READY;
+    g_workflow_snapshot.ranging_history[0] = (workflow_range_history_t){
+        .started_at_ms = 166984, .count = 1,
+        .pairs = {{.node_a=1, .node_b=4, .distance_mm=4459, .confidence=999}},
+    };
+    root = cJSON_CreateObject();
+    assert(web_status_json_add_workflow(root));
+    const cJSON *history = item(item(root, "workflow"), "ranging_history");
+    assert(cJSON_GetArraySize(history) == 1);
+    const cJSON *attempt = cJSON_GetArrayItem(history, 0);
+    assert_number(attempt, "started_at_ms", 166984);
+    const cJSON *edge = cJSON_GetArrayItem(item(attempt, "pairs"), 0);
+    assert_number(edge, "node_a", 1);
+    assert_number(edge, "node_b", 4);
+    assert_number(edge, "distance_mm", 4459);
+    assert_number(edge, "confidence", 999);
+    cJSON_Delete(root);
+    g_workflow_snapshot.ranging_history[0] = (workflow_range_history_t){0};
+    g_workflow_snapshot.step = WORKFLOW_STEP_RESULT;
 
     g_workflow_snapshot.progress = 64;
     g_workflow_snapshot.recommended_action = WORKFLOW_COMMAND_COUNT;

@@ -507,6 +507,38 @@ static bool web_status_json_add_channel_health(cJSON *workflow, const workflow_c
     return true;
 }
 
+static bool add_range_history(cJSON *workflow, const workflow_snapshot_t *snapshot)
+{
+    if (!snapshot->ranging_history[0].count) return true;
+    cJSON *history = cJSON_AddArrayToObject(workflow, "ranging_history");
+    if (!history) return false;
+    for (size_t i = 0; i < WORKFLOW_RANGE_HISTORY_DEPTH; ++i) {
+        const workflow_range_history_t *run = &snapshot->ranging_history[i];
+        if (!run->count) break;
+        if (run->count > sizeof(run->pairs) / sizeof(run->pairs[0])) return false;
+        cJSON *item = cJSON_CreateObject();
+        if (!item || !cJSON_AddItemToArray(history, item)) {
+            cJSON_Delete(item);
+            return false;
+        }
+        if (!cJSON_AddNumberToObject(item, "started_at_ms", (double)run->started_at_ms)) return false;
+        cJSON *pairs = cJSON_AddArrayToObject(item, "pairs");
+        if (!pairs) return false;
+        for (size_t j = 0; j < run->count; ++j) {
+            cJSON *edge = cJSON_CreateObject();
+            if (!edge || !cJSON_AddItemToArray(pairs, edge)) {
+                cJSON_Delete(edge);
+                return false;
+            }
+            if (!cJSON_AddNumberToObject(edge, "node_a", run->pairs[j].node_a) ||
+                !cJSON_AddNumberToObject(edge, "node_b", run->pairs[j].node_b) ||
+                !cJSON_AddNumberToObject(edge, "distance_mm", run->pairs[j].distance_mm) ||
+                !cJSON_AddNumberToObject(edge, "confidence", run->pairs[j].confidence)) return false;
+        }
+    }
+    return true;
+}
+
 static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapshot_t *snapshot)
 {
     cJSON *workflow = cJSON_AddObjectToObject(root, "workflow");
@@ -567,6 +599,7 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
     if (!web_status_json_add_channel_health(workflow, &snapshot->channel_health)) {
         return false;
     }
+    if (!add_range_history(workflow, snapshot)) return false;
     if (!web_status_json_add_workflow_calibration(workflow, &snapshot->calibration)) {
         return false;
     }

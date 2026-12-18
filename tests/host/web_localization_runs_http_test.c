@@ -772,6 +772,9 @@ void localization_calculate_recommendation(
             return;
         }
     }
+    recommendation_out->action = LOCALIZATION_RECOMMENDATION_RECORD_AGAIN;
+    snprintf(recommendation_out->reason_summary, sizeof(recommendation_out->reason_summary),
+             "Method failures favor recording again (3 pick-related, 0 geometry-related).");
 }
 
 static httpd_req_t make_request(const char *query, char *response, size_t response_capacity)
@@ -782,6 +785,24 @@ static httpd_req_t make_request(const char *query, char *response, size_t respon
         .response_body = response,
         .response_capacity = response_capacity,
     };
+}
+
+static void test_unsuccessful_listing_is_complete_json(void)
+{
+    reset_fakes();
+    s_list_record_count = 0U;
+    char response[8192] = {0};
+    httpd_req_t request = make_request("object_id=OBJ_0001&session_id=S000001", response, sizeof(response));
+    assert(web_localization_runs_handler(&request) == ESP_OK);
+    cJSON *root = cJSON_Parse(response);
+    assert(root != NULL);
+    cJSON *successful = cJSON_GetObjectItemCaseSensitive(root, "successful");
+    assert(cJSON_IsBool(successful) && !cJSON_IsTrue(successful));
+    cJSON *recommendation = cJSON_GetObjectItemCaseSensitive(root, "recommendation");
+    cJSON *reason = cJSON_GetObjectItemCaseSensitive(recommendation, "reason_summary");
+    assert(cJSON_IsString(reason) && !strcmp(reason->valuestring,
+        "Method failures favor recording again (3 pick-related, 0 geometry-related)."));
+    cJSON_Delete(root);
 }
 
 static void test_runs_listing_round_trips_persisted_records(void)
@@ -1616,6 +1637,7 @@ static void test_layout_history(void)
 int main(void)
 {
     test_layout_history();
+    test_unsuccessful_listing_is_complete_json();
     test_runs_listing_round_trips_persisted_records();
     test_runs_listing_reports_pick_listing_failure_without_failing();
     test_runs_listing_keeps_valid_records_and_reports_partial_errors();

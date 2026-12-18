@@ -22,6 +22,18 @@ def config_lines(path: Path) -> set[str]:
     }
 
 
+def test_ras_att_frame_fits_one_maximum_link_payload():
+    cfg = dict(line.split("=", 1) for line in config_lines(BASE_CONF))
+    mtu = int(cfg["CONFIG_BT_L2CAP_TX_MTU"])
+    ll_payload = int(cfg["CONFIG_BT_CTLR_DATA_LENGTH_MAX"])
+    l2cap_header = 4
+    assert mtu + l2cap_header == ll_payload == 251
+    assert int(cfg["CONFIG_BT_BUF_ACL_TX_SIZE"]) == ll_payload
+    assert int(cfg["CONFIG_BT_BUF_ACL_RX_SIZE"]) == ll_payload
+    # RAS segmentation must not shrink the controller's CS result buffer.
+    assert int(cfg["CONFIG_BT_CHANNEL_SOUNDING_REASSEMBLY_BUFFER_SIZE"]) >= 1920
+
+
 def test_production_is_softdevice_channel_sounding_and_max45_overlay_is_controller_only():
     base = config_lines(BASE_CONF)
     for required in (

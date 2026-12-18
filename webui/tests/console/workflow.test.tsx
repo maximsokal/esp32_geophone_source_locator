@@ -1040,6 +1040,48 @@ it('keeps previous distances read-only after placement invalidation and hides un
   expect(panelHtml(status)).not.toContain('2.572 m');
 });
 
+it('keeps separate read-only BLE attempts across reconnects, with object and layout isolation', async () => {
+  let saved: string | null = null;
+  vi.stubGlobal('localStorage', { getItem: () => saved, setItem: (_: string, value: string) => { saved = value; } });
+  const sample = (start: number, distance: number) => {
+    const status = statusFor('RANGING_RESULT', [], 4, { session_id: null,
+      layout: { saved_revision: 0, confirmed: false, tags: false, revision_ms: 0, nodes: [] } });
+    status.system = { uptime_ms: 560000 } as DeviceStatus['system'];
+    const pair = { node_a: 3, node_b: 4, state: 'valid', distance_mm: distance } as RangingPairStatus;
+    status.ranging = { available: true, progress: { complete: true, active: false, partial: true,
+      started_at_ms: start, updated_at_ms: start + 100000, membership_generation: 1,
+      main_height_reference_generation: 1, pairs: [pair,
+        { ...pair, node_a: 1, state: 'retry_exhausted', distance_mm: 4999 },
+        { ...pair, node_a: 2, manual: true, distance_mm: 3999 }] } };
+    return status;
+  };
+  const mount = async (status: DeviceStatus) => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(WorkflowPanel, {
+      status, objectName: 'Quarry', sendCommand: vi.fn(), onRefreshStatus: async () => true,
+      onWorkflowUpdate: vi.fn(), onOpenScanner: vi.fn(),
+    })); });
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const history = JSON.stringify(renderer.root.findAllByType('details').map(node => node.findAllByType('p').map(p => p.children)));
+    await act(async () => renderer.unmount());
+    return history;
+  };
+  expect(await mount(sample(166000, 4494))).not.toContain('4.494');
+  expect(saved).toContain('4494');
+  const retry = sample(380000, 0);
+  const history = await mount(retry);
+  expect(history).toContain('4.494');
+  expect(history).not.toMatch(/4\.999|3\.999/);
+  expect(retry.ranging!.progress!.pairs![0].distance_mm).toBe(0);
+  const other = sample(380000, 0);
+  other.workflow!.object_id = 'OBJ_0002';
+  expect(await mount(other)).not.toContain('4.494');
+  retry.workflow!.layout!.saved_revision = 2;
+  expect(await mount(retry)).not.toContain('4.494');
+  saved = 'bad json';
+  expect(await mount(retry)).not.toContain('4.494');
+});
+
 it('shows a radio timeout instead of stale successful pair progress', () => {
   const status = statusFor('RANGING_RESULT');
   status.workflow!.reason = 'wifi_stop_timeout';

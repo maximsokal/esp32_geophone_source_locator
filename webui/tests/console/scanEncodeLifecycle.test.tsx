@@ -221,6 +221,7 @@ describe('App off-thread scan encoding lifecycle (MAX-392)', () => {
     expect(h.savePrev).toHaveBeenCalledTimes(1);
     expect(device.scan).not.toBeNull();
     expect(JSON.stringify(renderer.toJSON())).toContain('Cloud saved in this browser · OBJ');
+    expect(JSON.stringify(renderer.toJSON())).toContain('ESP32 stores a reference to the cloud');
   });
 
   it.each(['newer Finish', 'scanner leave', 'Fresh', 'Delete', 'object switch', 'session switch'] as const)(

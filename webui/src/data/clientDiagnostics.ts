@@ -29,6 +29,8 @@ const MAX_QUEUED_ENTRIES = MAX_BATCH_ENTRIES * 10;
 let installed = false;
 let queue: ClientLogEntry[] = [];
 let flushTimer: number | null = null;
+let flushDue = 0;
+let nextCrumbBeacon = 0;
 let flushing = false;
 let deliveredBatches = 0;
 let failedBatches = 0;
@@ -83,7 +85,10 @@ function linesOf(name: string, text: string, record: number): string[] {
 /** Keeps the queue within its bound by dropping whole records, and counts them. `from`: which end gives way. */
 function trimQueue(from: 'oldest' | 'newest'): void {
   while (queue.length > MAX_QUEUED_ENTRIES) {
-    const record = queue[from === 'oldest' ? 0 : queue.length - 1].record;
+    // Preserve errors and warnings (especially failed saves) over high-rate frame samples.
+    const ordered = from === 'oldest' ? queue : [...queue].reverse();
+    const record = (ordered.find(entry => entry.level === 'INFO') ??
+      ordered.find(entry => entry.level === 'WARN') ?? ordered[0]).record;
     queue = queue.filter((entry) => entry.record !== record);
     droppedRecords += 1;
   }
@@ -109,9 +114,14 @@ const CRITICAL_EVENT = /^(XR_FINISH_|XR_FINAL_|XR_END_|XR_CLEANUP_|XR_RESULT_HAN
 function scheduleFlush(delayMs: number): void {
   /* XR/domain modules also use diagnostics in Node-based unit tests. */
   if (typeof window === 'undefined') return;
-  if (flushTimer !== null) return;
-  const backoffRemaining = Math.max(0, nextAllowedFlushMs - performance.now());
+  const now = performance.now();
+  const backoffRemaining = Math.max(0, nextAllowedFlushMs - now);
   const delay = Math.max(delayMs, backoffRemaining);
+  if (flushTimer !== null) {
+    if (now + delay >= flushDue) return;
+    window.clearTimeout(flushTimer);
+  }
+  flushDue = now + delay;
   flushTimer = window.setTimeout(() => {
     flushTimer = null;
     void flush();
@@ -233,16 +243,27 @@ function crumb(name: string, details?: unknown): void {
     ...(details === undefined ? {} : { d: safeString(details).slice(0, 400) }) };
   try { localStorage.setItem(CRUMB_KEY, JSON.stringify([...readCrumbs(), entry].slice(-80))); } catch { /* storage full or blocked: the network log still has it */ }
   enqueue('INFO', name, details);
-  flushWithBeacon();
+  // A single teardown emits dozens of synchronous crumbs. One immediate beacon is
+  // enough: keep the rest in the acknowledged queue and the synchronous journal.
+  const now = performance.now();
+  if (!flushing && !deviceApiHasPendingRequest() && now >= nextAllowedFlushMs && now >= nextCrumbBeacon) {
+    nextCrumbBeacon = now + BACKLOG_FLUSH_MS;
+    flushWithBeacon();
+  }
 }
 
 function flushWithBeacon(): void {
-  if (queue.length === 0 || typeof navigator.sendBeacon !== 'function') return;
+  if (queue.length === 0 || typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
   const batch = takeBatch();
   if (batch.entries.length === 0 || batch.body.length === 0) return;
   const payload = new Blob([batch.body], { type: 'text/plain; charset=utf-8' });
-  if (navigator.sendBeacon(ENDPOINT, payload)) reportedDroppedRecords = batch.dropNotice;
-  else restoreBatch(batch.entries);
+  try {
+    if (navigator.sendBeacon(ENDPOINT, payload)) {
+      reportedDroppedRecords = batch.dropNotice;
+      return;
+    }
+  } catch { /* browser refused the beacon; retry through the ordinary POST queue */ }
+  restoreBatch(batch.entries);
 }
 
 export const clientDiagnostics = {

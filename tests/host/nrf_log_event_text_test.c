@@ -118,6 +118,13 @@ static void test_rf_diagnostics_are_decoded_without_invented_noise_or_antenna_he
     assert(strstr(line,"no_cs_sync=1"));
     assert(strstr(line,"reference_power_dbm=-65 selected_tx_dbm=4"));
     puts(line);
+    rf.event_id=NRF_LOG_EVENT_CS_RAS_RX;
+    rf.arg1=UINT32_C(0x00f701e7);
+    (void)nrf_log_event_text_format(line,sizeof(line),2,&rf);
+    assert(strstr(line,"mtu=247 ras_bytes=487 min_segments=3"));
+    rf.arg1=UINT32_C(0x80f7fffb);
+    (void)nrf_log_event_text_format(line,sizeof(line),2,&rf);
+    assert(strstr(line,"mtu=247 ras_err=-5") && !strstr(line,"ras_bytes="));
     char small[12];
     size_t n=nrf_log_event_text_format(line,sizeof(line),2,&rf);
     assert(nrf_log_event_text_format(small,sizeof(small),2,&rf)==n);

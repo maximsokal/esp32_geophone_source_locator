@@ -214,6 +214,10 @@ static bool s_initialized;
 static bool s_recorder_reconciliation_armed;
 static uint8_t s_assigned_remotes;
 static char s_active_object_id[OBJECT_STORE_ID_SIZE];
+/* Protected by the workflow mutex. Keep evidence across a radio pause or a
+ * retired draft, separate from the only pairs eligible for confirmation. */
+static workflow_range_history_t s_range_history[WORKFLOW_RANGE_HISTORY_DEPTH];
+static char s_range_session[SEISMIC_RECORDER_SESSION_ID_SIZE];
 static uint32_t s_session_sample_rate_hz;
 static char s_session_id[SEISMIC_RECORDER_SESSION_ID_SIZE];
 static uint32_t s_async_next_seq;
@@ -1136,6 +1140,32 @@ static void workflow_service_step_changed(workflow_step_t previous, workflow_ste
     if (next == WORKFLOW_STEP_RANGING) workflow_service_ranging_start();
 }
 
+static void remember_ranging(const nrf_topology_ranging_progress_t *progress)
+{
+    workflow_range_history_t attempt = {.started_at_ms = progress->started_at_ms};
+    if (!attempt.started_at_ms || !s_active_object_id[0]) return;
+    for (size_t i = 0; i < progress->pair_count && i < NRF_CS_MAX_PAIRS; ++i) {
+        const nrf_cs_pair_result_t *p = &progress->pairs[i];
+        if (p->state != NRF_CS_PAIR_VALID || p->distance_mm <= 0 ||
+            (p->scheduler_quality_flags & NRF_CS_QUALITY_MANUAL)) continue;
+        if (attempt.count >= sizeof(attempt.pairs) / sizeof(attempt.pairs[0])) break;
+        const size_t j = attempt.count++;
+        attempt.pairs[j].node_a = p->node_a;
+        attempt.pairs[j].node_b = p->node_b;
+        attempt.pairs[j].distance_mm = p->distance_mm;
+        attempt.pairs[j].confidence = p->confidence;
+    }
+    if (!attempt.count) return;
+    if (strcmp(s_range_session, s_session_id) != 0) {
+        memset(s_range_history, 0, sizeof(s_range_history));
+        workflow_service_copy_string(s_range_session, sizeof(s_range_session), s_session_id);
+    }
+    if (s_range_history[0].started_at_ms != attempt.started_at_ms) {
+        s_range_history[1] = s_range_history[0];
+    }
+    s_range_history[0] = attempt;
+}
+
 static esp_err_t workflow_service_ranging_save(const nrf_topology_ranging_progress_t *progress)
 {
     if (progress->pair_count > 0U) {
@@ -1275,6 +1305,7 @@ static void workflow_service_ranging_poll(void)
         return;
     }
     workflow_service_log_ranging_result(progress);
+    remember_ranging(progress);
     if (workflow_service_ranging_save(progress) != ESP_OK) {
         progress->retry_available = false;
         (void)nrf_topology_service_invalidate_ranging();
@@ -1911,6 +1942,7 @@ static void workflow_service_reconcile_locked(void)
             workflow_service_mark_calculation_orphaned_locked();
         }
         (void)snprintf(s_active_object_id, sizeof(s_active_object_id), "%s", object_id);
+        memset(s_range_history, 0, sizeof(s_range_history));
         s_session_id[0] = '\0';
         s_has_scan = false;
         s_scan_storage_available = false;
@@ -2180,6 +2212,7 @@ esp_err_t workflow_service_init(void)
         workflow_service_shutdown();
         return ESP_ERR_NO_MEM;
     }
+    memset(s_range_history, 0, sizeof(s_range_history));
     s_initialized = true;
     const BaseType_t task_created = workflow_service_create_poll_task(&s_poll_task);
     if (task_created != pdPASS) {
@@ -2345,9 +2378,11 @@ static void workflow_service_invalidate_geometry(void)
     const bool review = previous == WORKFLOW_STEP_SCAN_REVIEW &&
         (s_has_scan || !s_scan_storage_available) &&
         s_poll_scratch.draft_changed && !s_poll_scratch.draft_motion;
+    ESP_LOGW(TAG, "GEOMETRY_INVALIDATED step=%u review=%u motion=%u draft_changed=%u",
+        (unsigned)previous, (unsigned)review, (unsigned)s_poll_scratch.draft_motion,
+        (unsigned)s_poll_scratch.draft_changed);
     s_poll_scratch.draft_motion = false;
     s_poll_scratch.draft_changed = false;
-    ESP_LOGW(TAG, "GEOMETRY_INVALIDATED step=%u review=%u", (unsigned)previous, (unsigned)review);
     workflow_core_reconcile(&s_core, review ? WORKFLOW_STEP_SCAN_REVIEW : WORKFLOW_STEP_LAYOUT_READY,
         previous == WORKFLOW_STEP_RANGING_RESULT ? "ranging_geometry_changed" : "geometry_changed");
     workflow_service_step_changed(previous, s_core.step);
@@ -2383,6 +2418,10 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
     snapshot->calibration = s_calibration.status;
     snapshot->placement = s_placement.status;
     snapshot->layout = s_poll_scratch.layout;
+    if ((s_core.step == WORKFLOW_STEP_RANGING_RESULT || s_core.step == WORKFLOW_STEP_LAYOUT_READY) &&
+        strcmp(s_range_session, s_session_id) == 0) {
+        memcpy(snapshot->ranging_history, s_range_history, sizeof(s_range_history));
+    }
     if (!snapshot->layout.available) snapshot->allowed_actions &= ~(WORKFLOW_ACTION(WORKFLOW_COMMAND_CONFIRM_LAYOUT) | WORKFLOW_ACTION(WORKFLOW_COMMAND_SAVE_LAYOUT));
     snapshot->channel_health = s_channel_health;
 }

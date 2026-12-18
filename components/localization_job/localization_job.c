@@ -138,11 +138,15 @@ static void localization_job_task(void *argument)
             (unsigned)status.summary.participating_channel_count, esp_err_to_name(status.error),
             (unsigned)status.stack_free_min_bytes, (unsigned)status.stack_size_bytes
         );
-        if (status.summary.methods_solved == 0U) {
-            /* "0/1 solved" says nothing by itself: attempted counts only methods that ran. The reason is in the
-             * LOC_SEARCH / LOC_REJECT / LOC_PICK / LOC_METHOD lines the calculation printed just before. */
-            ESP_LOGW(TAG, "job %u: nothing solved; attempted=%u of %u planned: the calculation stopped early or every method was rejected, see LOC_* lines above",
-                     (unsigned)job_id, (unsigned)status.summary.methods_attempted, (unsigned)status.summary.methods_total);
+        if (!status.summary.recommendation.successful) {
+            ESP_LOGW(TAG, "LOC_RESULT job=%u session=%s execution=%s successful=false solved=%u "
+                          "flat_channel_mask=0x%02x identical_pair_mask=0x%02x reason=%s",
+                     (unsigned)job_id, session_id, localization_job_state_name(status.state),
+                     (unsigned)status.summary.methods_solved,
+                     (unsigned)status.summary.channel_health.flat_channel_mask,
+                     (unsigned)status.summary.channel_health.identical_pair_mask,
+                     status.summary.recommendation.reason_summary[0] != '\0'
+                         ? status.summary.recommendation.reason_summary : esp_err_to_name(status.error));
         }
         for (size_t i = 0U; i < status.summary.timing_count; ++i) {
             ESP_LOGI(TAG, "  %-28s %6u ms%s", status.summary.timings[i].method_name,

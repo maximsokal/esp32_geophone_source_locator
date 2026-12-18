@@ -1631,8 +1631,10 @@ static esp_err_t seismic_recorder_prepare_geometry(
          * The heights were settled at placement and frozen with the accepted ranging; they are not recomputed here.
          * A live difference is only reported (it never blocks a recording).
          */
-        if (accepted->z_mm != inputs[i].z_mm) {
-            ESP_LOGW(TAG, "START: node %u height differs from the confirmed one (confirmed=%" PRId32 " now=%" PRId32 " mm); using the confirmed height",
+        /* Planar input Z is a placeholder, including after barometer fallback. */
+        if (z_provenance.effective_policy == SEISMIC_RECORDER_GEOMETRY_Z_BAROMETRIC_RELATIVE &&
+            accepted->z_mm != inputs[i].z_mm) {
+            ESP_LOGW(TAG, "START: node %u height differs from the confirmed one (confirmed=%" PRId32 " input=%" PRId32 " mm); using the confirmed height",
                      (unsigned)accepted->node_id, accepted->z_mm, inputs[i].z_mm);
         }
         solution.nodes[i] = (nrf_geometry_node_position_t){

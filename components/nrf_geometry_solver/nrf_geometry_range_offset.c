@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "nrf_cs_distance_method.h"
+#include "nrf_cs_ifft_quality.h"
 
 static bool single_ifft(const nrf_cs_pair_result_t *pair)
 {
@@ -109,6 +110,14 @@ static int32_t degraded_candidate_distance(const nrf_cs_pair_result_t *pair)
     }
     const int64_t first = pair->diag_distance_mm[0];
     const int64_t second = pair->diag_distance_mm[1];
+    /* Only the low-confidence rescue path lacks independent support.
+     * Identical quantized medians cannot corroborate each other. Restore
+     * the PBR offset before testing the 512-point profile in zephyr/prj.conf. */
+    const uint16_t profile_nfft = 512U;
+    if (single_ifft(pair) && first == second &&
+        nrf_cs_ifft_on_bin_grid((float)(first + NRF_CS_PBR_DISTANCE_OFFSET_MM) / 1000.0f, profile_nfft)) {
+        return 0;
+    }
     const int64_t mean = (first + second) / 2;
     const int64_t difference = first > second ? first - second : second - first;
     int64_t allowed = mean * NRF_GEOMETRY_DEGRADED_AGREE_PERCENT / 100;

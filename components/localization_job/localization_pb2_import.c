@@ -1,5 +1,8 @@
 #include "localization_pb2.h"
 #include "localization_transfer.h"
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
+#endif
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,12 +145,38 @@ esp_err_t localization_pb2_import(const char *object, const char *session, uint6
             !decode_summary(report, count, solved, summary))
             err = ESP_ERR_INVALID_ARG;
     }
+#ifdef ESP_PLATFORM
+    /* Reuse the validated wire status names while the response is still owned here. */
+    if (err == ESP_OK && has_picks && !summary->recommendation.successful) {
+        const cJSON *channels = cJSON_GetObjectItemCaseSensitive(pick, "channels");
+        for (size_t i = 0; i < LOCALIZATION_PICK_RECORD_CHANNEL_COUNT; ++i) {
+            const localization_pick_channel_t *channel = &picks->channels[i];
+            const cJSON *entry = cJSON_GetArrayItem(channels, (int)i);
+            const cJSON *status = cJSON_GetObjectItemCaseSensitive(entry, "status");
+            ESP_LOGW("localization_job", "LOC_PICK PB2 session=%s ch=%u placed=%d status=%s arrival_sample=%u snr=%.1f",
+                     session, (unsigned)i, channel->participating ? 1 : 0,
+                     cJSON_IsString(status) ? status->valuestring : "unknown",
+                     (unsigned)channel->pick.arrival_sample_index, (double)channel->pick.snr);
+        }
+    }
+#endif
     cJSON_Delete(root);
     for (int i = 0; err == ESP_OK && i < count; ++i)
         err = localization_run_store_write(object, session, &records[i]);
     if (err == ESP_OK && has_picks) err = localization_run_store_write_picks(object, session, picks);
     if (err == ESP_OK) summary->methods_persisted = (size_t)count;
     else summary->recommendation.successful = false;
+#ifdef ESP_PLATFORM
+    /* Remote DSP traces stay on PB2. Report the validated attempt's actual rejection reasons here. */
+    if (err == ESP_OK && !summary->recommendation.successful) {
+        for (int i = 0; i < count; ++i) {
+            if (!records[i].solved) {
+                ESP_LOGW("localization_job", "LOC_REJECT PB2 session=%s method=%s reason=%s",
+                         session, records[i].method_name, records[i].rejection_reason);
+            }
+        }
+    }
+#endif
     free(picks);
     free(records);
     return err;

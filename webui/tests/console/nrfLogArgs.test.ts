@@ -44,6 +44,8 @@ describe('nRF log event arguments', () => {
     ['HEIGHT_REF_REJECTED', 12, 33, 2, 'Request ID: 0x00000021, Reference state: Rejected: moving (2)'],
     ['IMU_CAL_REJECTED', 13, 34, 3, 'Request ID: 0x00000022, Calibration state: Rejected: gravity (3)'],
     ['CS_EXECUTE_FAILED', 14, 35, 2, 'Attempt ID: 0x00000023, Transport/outcome error: Transport error (2)'],
+    ['CS_RAS_RX', 44, 36, 0x00f701e7, 'Attempt ID: 0x00000024, ATT MTU (bytes): 247, RAS data (bytes): 487'],
+    ['CS_RAS_RX', 44, 36, 0x80f7fffb, 'Attempt ID: 0x00000024, ATT MTU (bytes): 247, RAS error: -5'],
     ['CS_TIMEOUT', 15, 36, 2500, 'Attempt ID: 0x00000024, Timeout (ms): 2500'],
     ['CS_TURN_DISCONNECT', 42, 79, 0x07001000, 'Cycle: 79, Local window: 7, Released reflector window: 12'],
     ['CS_TURN_SILENCE', 43, 83, 0x07001000, 'Cycle: 83, Local window: 7, Released reflector window: 12'],

@@ -262,9 +262,12 @@ static int k_msgq_put(int *q,const runtime_event_t *e,int wait)
   if(!s_capture_posts){if(e->conn!=NULL)bt_conn_unref(e->conn);return 0;}
   if(s_count==NRF_CS_EVENT_QUEUE_DEPTH)return -ENOBUFS;
   s_events[s_count++]=*e;return 0; }
+static uint16_t bt_gatt_get_mtu(struct bt_conn *conn) { assert(conn); return 247U; }
+static uint32_t ras_rx_detail;
 static uint32_t turn_count, turn_cycle, turn_detail;
 static void nrf_log_runtime_zephyr_append_event(uint16_t id,uint32_t a,uint32_t b)
 { (void)a;if(id==NRF_LOG_EVENT_CS_EXECUTE_FAILED){s_last_error=b;++s_error_events;}
+  if(id==NRF_LOG_EVENT_CS_RAS_RX)ras_rx_detail=b;
   if(id==NRF_LOG_EVENT_CS_TURN_DISCONNECT){++turn_count;turn_cycle=a;turn_detail=b;}
   if(id==NRF_LOG_EVENT_CS_CONNECT_FAILED){s_create_attempt=a;s_create_detail=b;}
   if(id>=NRF_LOG_EVENT_CS_RF_SIGNAL && id<=NRF_LOG_EVENT_CS_RF_STATUS)s_rf_words[id-NRF_LOG_EVENT_CS_RF_SIGNAL]=b;
@@ -657,7 +660,9 @@ static void finish_with_retained_buffers(void)
         .procedure_done_status=BT_CONN_LE_CS_PROCEDURE_COMPLETE,.procedure_counter=7U},.step_data_buf=&data};
     s_peer_rx=(struct net_buf_simple){.len=2,.data={0x33,0x44}};
     subevent_data_cb(s_outgoing_conn,&radio);
+    ras_rx_detail=0;
     ranging_data_received_cb(s_outgoing_conn,7U,0);
+    assert(ras_rx_detail==UINT32_C(0x00f70002));
     s_capture_posts=false;event_work_handler(NULL);cleanup_work_handler(NULL);
     assert(!nrf_cs_pair_adapter_is_active(&s_adapter) && s_callbacks==1);
     assert(s_local_complete && s_peer_complete && s_local_data_frozen && s_peer_data_frozen);

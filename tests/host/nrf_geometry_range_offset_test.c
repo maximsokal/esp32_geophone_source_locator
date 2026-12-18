@@ -205,6 +205,20 @@ static void test_degraded_pairs_rescue_the_board_log_case(void)
 
 static void test_degraded_pairs_need_agreeing_directions_and_enough_samples(void)
 {
+    /* COM6: the same unconfirmed IFFT bin appeared on unrelated links.
+     * Two matching diagnostic medians do not corroborate that peak. */
+    nrf_cs_pair_result_t grid[] = {low_conf(1, 3, 3177, 3177, 2, 2),
+                                   low_conf(2, 4, 4934, 4934, 3, 3),
+                                   valid_pair(1, 4, 3177)};
+    grid[1].diag_accepted[0] = grid[1].diag_accepted[1] = 1;
+    assert(nrf_geometry_degraded_pairs_promote(grid, 3) == 0);
+    assert(grid[0].state == NRF_CS_PAIR_RETRY_EXHAUSTED && grid[0].diag_distance_mm[1] == 3177);
+    assert(grid[2].state == NRF_CS_PAIR_VALID && grid[2].distance_mm == 3177);
+    grid[0].provider_quality_flags = NRF_CS_PROVIDER_METHOD_PHASE;
+    assert(nrf_geometry_degraded_pairs_promote(grid, 1) == 1);
+    grid[0] = low_conf(1, 3, 3187, 3187, 2, 2);
+    assert(nrf_geometry_degraded_pairs_promote(grid, 1) == 1);
+
     nrf_cs_pair_result_t disagree[1] = {low_conf(1, 3, 2000, 3500, 2, 2)};
     assert(nrf_geometry_degraded_pairs_promote(disagree, 1) == 0);
     assert(disagree[0].state == NRF_CS_PAIR_RETRY_EXHAUSTED && disagree[0].distance_mm == 0);

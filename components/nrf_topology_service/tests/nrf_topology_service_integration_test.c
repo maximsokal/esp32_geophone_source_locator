@@ -147,6 +147,7 @@ static requeue_fault_t s_status_fault;
 static bool s_legacy_turns;
 static unsigned s_grants;
 static bool s_drop_main_page, s_audit_relay, s_before_repair;
+static unsigned s_logged_repair_samples;
 static bool s_ignore_first_go;
 static unsigned s_audit_nodes;
 static char s_audit_main[240], s_audit_summary[320], s_audit_node2[240];
@@ -327,6 +328,11 @@ void test_log_record(char level, const char *tag, const char *format, ...)
     (void)vsnprintf(line, sizeof(line), format, args);
     va_end(args);
     if (s_audit_relay && strstr(line, "RANGING_AUTONOMOUS ")) s_before_repair = true;
+    if (s_audit_relay && strstr(line, "RANGING_RETRY_SAMPLE ")) {
+        assert(strstr(line, "from=") && strstr(line, " to=") && strstr(line, " attempt="));
+        assert(strstr(line, " outcome=") && strstr(line, " conf=") && strstr(line, " method="));
+        ++s_logged_repair_samples;
+    }
     if (s_audit_relay && strstr(line, "RANGING_CHECKPOINT ")) {
         assert(!s_audit_summary[0] && strlen(line) < sizeof(s_audit_summary));
         memcpy(s_audit_summary, line, strlen(line) + 1);
@@ -948,8 +954,10 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
             return ESP_OK;
         }
     }
+    /* A 116-byte result uses five reads, with the extra byte first. */
+    const size_t result_prefix = 24U;
     if (node->cycle_reply_selected) {
-        assert(data_len == NRF_UPSTREAM_PROTOCOL_STATUS_LENGTH);
+        assert(sizeof(node->cycle_reply) == 116U && data_len == result_prefix);
         nrf_read_window_target_record(&node->window, node->cycle_reply, sizeof(node->cycle_reply));
         memcpy(data, node->cycle_reply, data_len);
         node->cycle_reply_selected = false;
@@ -963,7 +971,11 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
         }
         return ESP_OK;
     }
-    if (nrf_cs_cycle_runtime_reply_active(&node->cycle) && data_len == NRF_UPSTREAM_PROTOCOL_STATUS_LENGTH) {
+    if (nrf_cs_cycle_runtime_reply_active(&node->cycle) &&
+        (data_len == NRF_CS_CYCLE_STATUS_LENGTH || data_len == result_prefix)) {
+        /* A still-running node can return status to a result request. Freeze
+         * the full reply even when the controller clocks only its prefix. */
+        uint8_t reply[NRF_CS_CYCLE_STATUS_LENGTH];
         nrf_cs_cycle_status_t cycle_status;
         /* A valid CRC and cycle id from G1 on a read addressed to G2. */
         if (s_status_fault >= REQUEUE_WRONG_THEN_CRC && node->channel == 2U && node->cycle_go_writes == 1U &&
@@ -988,10 +1000,11 @@ esp_err_t i2c_bus_read_bytes(i2c_bus_device_handle_t device, uint8_t mem_address
             cycle_status.turn_supported = false;
             cycle_status.pending_turn = 0;
         }
-        assert(nrf_cs_cycle_encode_status(&cycle_status, data) == 0);
+        assert(nrf_cs_cycle_encode_status(&cycle_status, reply) == 0);
         if (s_status_fault >= REQUEUE_WRONG_THEN_CRC && node->channel == 1U && s_injected_status_reads == 2U)
-            data[data_len - 1] ^= 1U; /* corrupt the second reply */
-        nrf_read_window_target_record(&node->window, data, data_len);
+            reply[sizeof(reply) - 1U] ^= 1U; /* corrupt the second reply */
+        nrf_read_window_target_record(&node->window, reply, sizeof(reply));
+        memcpy(data, reply, data_len);
         return ESP_OK;
     }
     if (node->cs_result_selected) {
@@ -2769,6 +2782,7 @@ static void test_requeue_five_nodes(requeue_fault_t fault)
     memcpy(s_cs_pair_distances, distances, sizeof(distances));
     s_before_repair = false;
     s_audit_relay = true;
+    s_logged_repair_samples = 0;
     s_audit_main[0] = 0;
     s_status_fault = fault >= REQUEUE_WRONG_PORT ? fault : REQUEUE_LOST_TURN;
     s_injected_status_reads = 0;
@@ -2820,6 +2834,9 @@ static void test_requeue_five_nodes(requeue_fault_t fault)
     } else {
         assert(p.direction_lost == 0xffffeU);
         assert(total_cycle_ble_attempts() == 19U * 9U + 2U);
+        /* The first nine belong to the original cycle, all other attempts
+         * must be visible even when the repair did not improve the score. */
+        assert(s_logged_repair_samples == total_cycle_ble_attempts() - 9U);
         for (unsigned i = 0; i < 20; ++i) {
             const bool failed = p.direction_ids[i] == 0x0403U;
             assert(((p.direction_done >> i) & 1U) == (failed ? 0U : 1U));

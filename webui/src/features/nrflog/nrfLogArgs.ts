@@ -175,6 +175,7 @@ export const NRF_LOG_ARG_FORMATS = {
   CS_CONNECT_FAILED: [hex(key('attempt_id')), hex(key('hci_reason'))],
   CS_DISCONNECTED: [hex(key('attempt_id')), hex(key('hci_reason'))],
   CS_INCOMING_DISCONNECTED: [number(key('arg0')), hex(key('hci_reason'))],
+  CS_RAS_RX: [hex(key('attempt_id')), number(key('att_mtu'))],
   CS_TURN_DISCONNECT: [number(key('cycle_id')), number(key('released_window'))],
   CS_TURN_SILENCE: [number(key('cycle_id')), number(key('released_window'))],
   CS_PAIR_CONTEXT: [number(key('arg0')), hex(key('arg1'))],
@@ -229,6 +230,8 @@ export const NRF_LOG_ARG_I18N_KEYS: readonly I18nKey[] = (() => {
   const keys = new Set<I18nKey>([key('arg0'), key('arg1'), key('raw_values'), key('unknown_value')]);
   keys.add(key('decoder_rejected'));
   keys.add(key('local_window'));
+  keys.add(key('ras_bytes'));
+  keys.add(key('ras_error'));
   for (const labelKey of ['bus_address', 'bus_cause', 'bus_errno', 'bus_lines', 'bus_failures']) keys.add(key(labelKey));
   for (const valueKey of [...Object.values(busFaultCauses), ...Object.values(busFaultLines)]) keys.add(valueKey);
   for (const valueKey of [...Object.values(logErrors), ...Object.values(upstreamResults)]) keys.add(valueKey);
@@ -350,6 +353,12 @@ export function formatEventArgs(eventNameOrId: string | number, arg0: number, ar
       { labelKey: key('arg0'), valueKey: key('unknown_value'), raw: asUint32(arg0) },
       { labelKey: key('arg1'), valueKey: key('unknown_value'), raw: asUint32(arg1) },
     ];
+  }
+  if (eventName === 'CS_RAS_RX') {
+    const detail = arg1 >>> 31
+      ? formatArgument({ kind: 'signed', labelKey: key('ras_error') }, (arg1 << 16) >> 16)
+      : formatArgument(number(key('ras_bytes')), arg1 & 0xffff);
+    return [formatArgument(specs[0], arg0), formatArgument(specs[1], (arg1 >>> 16) & 0x7fff), detail];
   }
   if (eventName === 'CS_TURN_DISCONNECT' || eventName === 'CS_TURN_SILENCE') {
     const mask = arg1 & 0xffffff;

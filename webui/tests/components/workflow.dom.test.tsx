@@ -80,6 +80,78 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
       }
     });
 
+  it('restores a device-only attempt when the browser missed the first result', async () => {
+    const props = panelProps('RANGING_RESULT', ['BACK']);
+    const previous = { started_at_ms: 166984, pairs: [
+      { node_a: 3, node_b: 4, distance_mm: 4494, confidence: 930 },
+      { node_a: 0, node_b: 1, distance_mm: -10, confidence: 0 },
+    ] };
+    Object.assign(props.status!.workflow!, { object_id: 'OBJ_0009', session_id: null,
+      ranging_history: [previous, { started_at_ms: 380974, pairs: [
+        { node_a: 0, node_b: 1, distance_mm: 2955, confidence: 900 }] }] });
+    props.status!.system.uptime_ms = 560000;
+    props.status!.ranging = { available: true, progress: { complete: true, started_at_ms: 380974 } };
+    const view = renderUi(<WorkflowPanel {...props} />, locale);
+    await screen.findByText(t('workflow.ranging.previous'), { exact: false });
+    const history = view.container.querySelector('details')!;
+    expect(history?.textContent).toContain(locale === 'uk' ? '4,494' : '4.494');
+    expect(history.querySelectorAll(':scope > section > p')).toHaveLength(1);
+    expect(props.status!.ranging.progress!.pairs).toBeUndefined();
+    expect(props.sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('reopens earlier BLE distances separately from the current run after Wi-Fi resumes', async () => {
+    const makeResult = (start: number, pairs: number[][]) => {
+      const props = panelProps('RANGING_RESULT', ['BACK']);
+      Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: null,
+        layout: { confirmed: false, tags: false, revision_ms: 0, saved_revision: 0,
+          nodes: [1, 2, 3, 4].map(id => ({ id, cable: 7000, baro: 0 })) } });
+      props.status!.system.uptime_ms = 560000;
+      props.status!.ranging = { available: true, progress: { active: false, complete: true,
+        partial: true, started_at_ms: start, updated_at_ms: start + 150000, membership_generation: 1,
+        main_height_reference_generation: 1, pairs: pairs.map(([node_a, node_b, distance_mm]) => ({
+          node_a, node_b, distance_mm, state: distance_mm ? 'valid' : 'retry_exhausted',
+        } as RangingPairStatus)) } };
+      return props;
+    };
+    const first = makeResult(166984, [[1,3,3177],[1,4,4459],[2,3,1643],[3,4,4494]]);
+    const initial = renderUi(<WorkflowPanel {...first} />, locale);
+    await waitFor(() => expect(localStorage.getItem('workflow.ble.history.v1')).toContain('4494'));
+    const changed = panelProps('LAYOUT_READY', ['BACK']);
+    changed.status!.system.uptime_ms = 560000;
+    Object.assign(changed.status!.workflow!, { object_id: 'OBJ_0001', session_id: null,
+      reason: 'ranging_geometry_changed', layout: undefined });
+    delete changed.status!.ranging;
+    initial.rerender(<WorkflowPanel {...changed} />);
+    const old = initial.container.querySelector('details')!;
+    expect(old?.textContent).toContain(t('workflow.ranging.previous_note'));
+    expect(old.textContent).toContain(locale === 'uk' ? '4,494' : '4.494');
+    expect(old.querySelector('button,input')).toBeNull();
+    changed.status!.workflow!.object_id = 'OBJ_0002';
+    initial.rerender(<WorkflowPanel {...changed} />);
+    expect(initial.container.querySelector('details')).toBeNull();
+    initial.rerender(<WorkflowPanel {...panelProps('RANGING', [])} />);
+    initial.unmount();
+    const next = makeResult(380974, [[0,1,2955],[0,4,2732],[1,3,3177],[1,4,4447],[2,3,1654],[3,4,0]]);
+    next.status!.workflow!.ranging_history = [{ started_at_ms: 166984,
+      pairs: first.status!.ranging!.progress!.pairs!.map(pair => ({ ...pair, confidence: 900 })) }];
+    const current = renderUi(<WorkflowPanel {...next} />, locale);
+    const summary = await screen.findByText(t('workflow.ranging.previous'), { exact: false });
+    await userEvent.setup().click(summary);
+    const history = summary.closest('details')!;
+    expect(history.querySelectorAll('section')).toHaveLength(1);
+    expect(history.open).toBe(true);
+    expect(history.textContent).toContain(t('workflow.ranging.history_note'));
+    expect(history.textContent).toContain(locale === 'uk' ? '4,494' : '4.494');
+    expect(history.textContent).not.toContain(locale === 'uk' ? '2,955' : '2.955');
+    expect(history.querySelector('button,input')).toBeNull();
+    expect(next.sendCommand).not.toHaveBeenCalled();
+    delete next.status!.workflow!.ranging_history;
+    next.status!.ranging!.progress!.membership_generation = 2;
+    current.rerender(<WorkflowPanel {...next} />);
+    expect(current.container.querySelector('details')).toBeNull();
+  });
+
   it('keeps solved neighbours and fills the reversed pair from the viewport draft', async () => {
     const props = panelProps('RANGING_RESULT',['SAVE_LAYOUT','CONFIRM_LAYOUT','SET_DISTANCE']);
     Object.assign(props.status!.workflow!, {object_id:'OBJ_0001',layout:{

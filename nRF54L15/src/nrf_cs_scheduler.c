@@ -870,20 +870,22 @@ size_t nrf_cs_pairs_summary(const nrf_cs_pair_result_t *pairs, size_t count, uin
             ++valid;
             continue;
         }
-        if (pairs[i].state == NRF_CS_PAIR_PENDING || pairs[i].state == NRF_CS_PAIR_UNKNOWN || failed == NULL || capacity == 0U) {
+        if (truncated || pairs[i].state == NRF_CS_PAIR_PENDING || pairs[i].state == NRF_CS_PAIR_UNKNOWN ||
+            failed == NULL || capacity == 0U) {
             continue;
         }
         char item[40];
         const int length = snprintf(item, sizeof(item), "%s%u-%u:%s", used > 0U ? "," : "", (unsigned)pairs[i].node_a,
             (unsigned)pairs[i].node_b, nrf_cs_pair_cause_name(nrf_cs_pair_cause(&pairs[i], required)));
         if (length < 0 || used + (size_t)length + 4U > capacity) {
+            /* The diagnostic buffer does not limit how many valid pairs we count. */
             truncated = true;
-            break;
+            continue;
         }
         memcpy(failed + used, item, (size_t)length + 1U);
         used += (size_t)length;
     }
-    if (truncated && failed != NULL && capacity > used + 4U) {
+    if (truncated && failed != NULL && capacity >= used + 4U) {
         memcpy(failed + used, "...", 4U);
     }
     return valid;

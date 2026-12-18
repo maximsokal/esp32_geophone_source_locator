@@ -878,7 +878,8 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     ) : null;
     if (shouldLoadEvidence) {
       evidenceReady.current = Promise.all([
-        retryPreemptedRead(() => fetchLocalizationRuns(objectId, scanSessionId)).then(
+        // Staging owns scan artifacts and tags, but has no recording or localization runs.
+        scanSessionId === 'staging' ? null : retryPreemptedRead(() => fetchLocalizationRuns(objectId, scanSessionId)).then(
           (listing) => ({ ok: true as const, listing }),
           (reason: unknown) => ({ ok: false as const, reason }),
         ),
@@ -912,8 +913,11 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
         }
         setSavedTagLoad({ key, status: tagStatus });
         /* A failed sub-request stays retryable (issue #22): only a fully loaded evidence set is remembered for this screen. */
-        if (geometryResult.ok && registrationResult.ok && tagStatus === 'ready') sessionEvidenceLoad.current = key;
-        if (geometryResult.ok) {
+        if ((!geometryResult || geometryResult.ok) && registrationResult.ok && tagStatus === 'ready') sessionEvidenceLoad.current = key;
+        if (!geometryResult) {
+          applyGeometry(null);
+          setLocalizationRunListing(null);
+        } else if (geometryResult.ok) {
           applyGeometry(geometryResult.listing.geometry);
           setLocalizationRunListing({ ...geometryResult.listing, ...currentAttempt(geometryResult.listing, objectId, scanSessionId) });
         }
