@@ -1689,7 +1689,7 @@ static esp_err_t ad7606_prepare_timing(void)
         AD7606_CONVST_TARGET_HIGH_NS,
         &s_convst_high_ns
     );
-    if (s_ledc_duty_count == 0U || s_convst_high_ns < 1000U) {
+    if (s_ledc_duty_count == 0U || s_convst_high_ns < AD7606_CONVST_MIN_HIGH_NS) {
         ESP_LOGE(TAG, "LEDC CONVST pulse calculation failed");
         return ESP_ERR_INVALID_ARG;
     }

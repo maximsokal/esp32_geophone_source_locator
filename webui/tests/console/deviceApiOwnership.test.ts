@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestOwnerRetiredError,
   createRequestOwner,
+  DEVICE_API_FAST_TIMEOUT_MS,
+  DEVICE_API_SCAN_TIMEOUT_MS,
+  DEVICE_API_SAMPLES_TIMEOUT_MS,
+  downloadSessionSamples,
+  loadSessionPreviewArtifact,
   fetchDeviceStatus,
   fetchLocalizationRuns,
   fetchNrfLogs,
@@ -28,6 +33,56 @@ afterEach(() => {
 });
 
 describe('ESP API request ownership', () => {
+  it('never reports progress or returns samples buffered past the deadline', async () => {
+    vi.useFakeTimers();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    const headers = { 'X-Samples-Bytes': '2' };
+    const bytes = new Uint8Array([7, 8]);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(body, { headers }))
+      .mockResolvedValueOnce(new Response(bytes, { headers })));
+    const progress = vi.fn();
+    const download = downloadSessionSamples('OBJ_0001', 'S1', progress);
+    await vi.advanceTimersByTimeAsync(DEVICE_API_SAMPLES_TIMEOUT_MS);
+    stream.enqueue(bytes);
+    stream.close();
+    await expect(download).rejects.toThrow(/samples download timeout/);
+    expect(progress).not.toHaveBeenCalled();
+    const retry = await downloadSessionSamples('OBJ_0001', 'S1', progress);
+    expect(new Uint8Array(retry)).toEqual(bytes);
+    expect(progress).toHaveBeenCalledWith(2, 2);
+  });
+
+  it('discards preview bytes received after the scan deadline', async () => {
+    vi.useFakeTimers();
+    const body = deferred<ArrayBuffer>();
+    const late = new Response();
+    vi.spyOn(late, 'arrayBuffer').mockReturnValue(body.promise);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(late));
+    const preview = loadSessionPreviewArtifact('OBJ_0001', 'S1');
+    await vi.advanceTimersByTimeAsync(DEVICE_API_SCAN_TIMEOUT_MS);
+    expect(late.arrayBuffer).toHaveBeenCalledOnce();
+    body.resolve(new Uint8Array([1, 2]).buffer);
+    await expect(preview).rejects.toThrow(/ESP scan load timeout/);
+  });
+
+  it('rejects a status body delivered after abort and permits the next poll', async () => {
+    vi.useFakeTimers();
+    const body = deferred<string>();
+    const late = jsonResponse({});
+    vi.spyOn(late, 'text').mockReturnValue(body.promise);
+    const fetchMock = vi.fn().mockResolvedValueOnce(late).mockResolvedValueOnce(jsonResponse(fullDeviceStatus()));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = fetchDeviceStatus();
+    await vi.advanceTimersByTimeAsync(DEVICE_API_FAST_TIMEOUT_MS);
+    expect(late.text).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    body.resolve(JSON.stringify(fullDeviceStatus()));
+    await expect(first).rejects.toThrow(/ESP API timeout/);
+    await expect(fetchDeviceStatus()).resolves.toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('removes queued reads, aborts an active read, rejects late completion, and preserves other owners', async () => {
     const urls: string[] = [];
     let activeSignal!: AbortSignal;

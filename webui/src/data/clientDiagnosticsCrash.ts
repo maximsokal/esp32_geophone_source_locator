@@ -82,7 +82,14 @@ export function reportPreviousCrumbs(
   let all: Array<{ p: string; t: number; w: number; n: string; d?: string }> = [];
   try {
     const parsed = JSON.parse(localStorage.getItem('geolocator.breadcrumbs') ?? '[]') as unknown;
-    if (Array.isArray(parsed)) all = parsed;
+    if (Array.isArray(parsed)) {
+      // A damaged record must not prevent the remaining boot listeners from being installed.
+      all = parsed.filter((entry) =>
+        entry !== null && typeof entry === 'object' &&
+        typeof entry.p === 'string' && typeof entry.n === 'string' &&
+        Number.isFinite(entry.t) && Number.isFinite(entry.w) &&
+        (entry.d === undefined || typeof entry.d === 'string'));
+    }
   } catch { /* unreadable */ }
   const previous = all.filter((entry) => entry.p !== pageInstanceId);
   if (previous.length === 0) return;

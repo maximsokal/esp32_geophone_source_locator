@@ -11,7 +11,9 @@
 #ifdef _WIN32
 #include <direct.h>
 #define mkdir(path, mode) _mkdir(path)
+#define test_rmdir _rmdir
 #else
+#define test_rmdir rmdir
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -477,7 +479,9 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
         return ESP_OK;
     }
     assert(request != NULL && buffer != NULL && length > 0);
-    assert(request->response_length + (size_t)length <= request->response_capacity);
+    assert(request->response_body != NULL);
+    assert(request->response_length <= request->response_capacity);
+    assert((size_t)length <= request->response_capacity - request->response_length);
     memcpy(request->response_body + request->response_length, buffer, (size_t)length);
     request->response_length += (size_t)length;
     s_chunked_response_bytes += (size_t)length;
@@ -501,7 +505,6 @@ bool object_format_id_is_valid(const char *object_id)
     return object_id != NULL && strcmp(object_id, "OBJ_0001") == 0;
 }
 
-#define static
 #define fwrite web_scan_store_test_fwrite
 #define remove web_scan_store_test_remove
 #define rename web_scan_store_test_rename
@@ -509,7 +512,6 @@ bool object_format_id_is_valid(const char *object_id)
 #undef rename
 #undef remove
 #undef fwrite
-#undef static
 
 static void reset_web_scan_test_state(void)
 {
@@ -1480,6 +1482,19 @@ static void test_phone_reference_retains_identity(void)
     write_u32_le(ref + 48, reference_crc32(ref, 48));
     const char *save = "scan=save&object_id=OBJ_0001&session_id=S000001";
     assert(save_kind(save, ref, sizeof(ref)));
+    /* Simulate damage on storage after the upload has already passed validation. */
+    for (size_t length = 51U; length <= 53U; length += 2U) {
+        unsigned char damaged[53] = {0};
+        memcpy(damaged, ref, sizeof(ref));
+        FILE *file = tmpfile();
+        assert(file != NULL);
+        assert(fwrite(damaged, 1U, length, file) == length);
+        rewind(file);
+        uint32_t crc = 0;
+        unsigned char sha[32];
+        assert(web_scan_hash_file(file, length, &crc, sha, NULL) == ESP_ERR_INVALID_RESPONSE);
+        assert(fclose(file) == 0);
+    }
     for (unsigned round = 0; round < 2; ++round) {
         bool present = false;
         uint32_t crc = 0;
@@ -1648,9 +1663,9 @@ static void test_deleting_a_shared_scan_unlinks_only_this_sessions_reference(voi
 
     (void)remove(ref_two);
     (void)remove(shared_scan);
-    (void)_rmdir(shared);
-    (void)_rmdir(scans);
-    (void)_rmdir(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000002");
+    (void)test_rmdir(shared);
+    (void)test_rmdir(scans);
+    (void)test_rmdir(STORAGE_MANAGER_OBJECTS_PATH "/OBJ_0001/sessions/S000002");
     remove_layout();
 }
 
@@ -2018,9 +2033,10 @@ static void test_sha256_matches_the_standard_vectors(void)
 static bool save_occupancy_bound(const unsigned char *occupancy, size_t size, const char *scan_id, const char *scan_sha, char *response, size_t capacity, httpd_req_t *request_out)
 {
     char query[320];
-    int written = snprintf(query, sizeof(query), "scan=save&kind=occupancy&object_id=OBJ_0001&session_id=S000001");
-    if (scan_id != NULL) written += snprintf(query + written, sizeof(query) - (size_t)written, "&scan_id=%s", scan_id);
-    if (scan_sha != NULL) written += snprintf(query + written, sizeof(query) - (size_t)written, "&scan_sha=%s", scan_sha);
+    const int written = snprintf(query, sizeof(query),
+        "scan=save&kind=occupancy&object_id=OBJ_0001&session_id=S000001%s%s%s%s",
+        scan_id ? "&scan_id=" : "", scan_id ? scan_id : "",
+        scan_sha ? "&scan_sha=" : "", scan_sha ? scan_sha : "");
     assert(written > 0 && (size_t)written < sizeof(query));
     memset(response, 0, capacity);
     *request_out = make_request(query, occupancy, size, response, capacity);

@@ -8,6 +8,16 @@
  * identity is supplied by the producer, not a device hash of cloud bytes. */
 #define SCAN_PHONE_REF_SIZE 52U
 
+/* Keep only the prefix of a sequential read. The magic must be checked
+ * even when a damaged file has a different length from a reference. */
+static inline void scan_ref_capture_prefix(unsigned char prefix[SCAN_PHONE_REF_SIZE],
+                                           size_t offset, const void *chunk, size_t count)
+{
+    if (offset >= SCAN_PHONE_REF_SIZE) return;
+    const size_t room = SCAN_PHONE_REF_SIZE - offset;
+    memcpy(prefix + offset, chunk, count < room ? count : room);
+}
+
 static inline uint32_t scan_ref_u32(const unsigned char *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);

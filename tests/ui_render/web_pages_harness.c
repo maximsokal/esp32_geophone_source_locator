@@ -19,6 +19,7 @@ static const char *active_query = "";
 static bool save_failure, send_failure;
 static unsigned saves, connections, events;
 static char *index_html, *seismic_html;
+static bool fail_type, fail_cache;
 
 size_t strlcpy(char *destination, const char *source, size_t size)
 {
@@ -44,11 +45,14 @@ esp_err_t web_server_route_tracking_register(const char *uri, int method)
 }
 esp_err_t httpd_resp_set_type(httpd_req_t *request, const char *type)
 {
-    assert(request && type); content_type = type; return ESP_OK;
+    assert(request && type);
+    if (fail_type) return ESP_FAIL;
+    content_type = type; return ESP_OK;
 }
 esp_err_t httpd_resp_set_hdr(httpd_req_t *request, const char *field, const char *value)
 {
     assert(request && field && value);
+    if (fail_cache && strcmp(field, "Cache-Control") == 0) return ESP_ERR_INVALID_STATE;
     if (strcmp(field, "Cache-Control") == 0) cache_control = value;
     else if (strcmp(field, "Location") == 0) location = value;
     else assert(!"Unexpected response header");
@@ -184,6 +188,19 @@ int main(int argc, char **argv)
     assert(web_page_send_index(NULL) == ESP_ERR_INVALID_ARG);
     assert(web_seismic_page_send(NULL) == ESP_ERR_INVALID_ARG);
     httpd_req_t request = {0};
+    reset_response();
+    fail_type = true;
+    assert(web_seismic_page_send(&request) == ESP_FAIL);
+    assert(response_length == 0 && !sent);
+    assert(web_page_send_index(&request) == ESP_FAIL);
+    assert(response_length == 0 && !sent);
+    fail_type = false;
+    fail_cache = true;
+    assert(web_seismic_page_send(&request) == ESP_ERR_INVALID_STATE);
+    assert(response_length == 0 && !sent);
+    assert(web_page_send_index(&request) == ESP_ERR_INVALID_STATE);
+    assert(response_length == 0 && !sent);
+    fail_cache = false;
     send_failure = true; reset_response();
     assert(web_wifi_setup_page_send_form(&request) == ESP_FAIL && !sent);
     send_failure = false;

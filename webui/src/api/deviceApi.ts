@@ -349,6 +349,8 @@ async function performJsonRequest<T>(
       });
       context.status = response.status;
       text = await response.text();
+      // Buffered reads may still resolve after abort. Preserve acknowledgements of writes.
+      if (method === 'GET' && context.timedOut) throw new Error('late API read');
     }
     catch (reason) {
       if (context.ownerRetired) throw new ApiRequestOwnerRetiredError();
@@ -649,8 +651,10 @@ async function performScanLoad(
       });
       context.status = response.status;
       // Fetch resolves at headers. The body can still time out or disconnect.
+      if (context.timedOut) throw new Error('late scan headers');
       if (response.ok) {
         const bytes = new Uint8Array(await response.arrayBuffer());
+        if (context.timedOut) throw new Error('late scan body');
         // HTTP/2 can end a stream early without rejecting arrayBuffer().
         // For compressed responses Content-Length describes the encoded bytes.
         const length = response.headers.get('Content-Length');
@@ -1723,6 +1727,10 @@ export function downloadSessionSamples(
 ): Promise<ArrayBuffer> {
   const query = new URLSearchParams({ object_id: objectId, session_id: sessionId, export: 'samples' });
   return queuedApiRequest(async (context) => {
+    const checkDownload = () => {
+      if (context.timedOut) throw new Error(`ESP samples download timeout (${DEVICE_API_SAMPLES_TIMEOUT_MS} ms)`);
+      if (context.preempted) throw new BulkTransferPreemptedError();
+    };
     const timeout = globalThis.setTimeout(() => {
       context.timedOut = true;
       context.controller.abort();
@@ -1735,9 +1743,9 @@ export function downloadSessionSamples(
           headers: { Accept: 'application/octet-stream' },
         });
       } catch (reason) {
-        if (context.timedOut) throw new Error(`ESP samples download timeout (${DEVICE_API_SAMPLES_TIMEOUT_MS} ms)`);
         throw new Error(`ESP samples download network error: ${errorText(reason)}`);
       }
+      checkDownload();
       if (!response.ok) throw new Error(`ESP samples download ${response.status}`);
       const announced = Number(response.headers.get('X-Samples-Bytes'));
       if (!Number.isInteger(announced) || announced <= 0) throw new Error('ESP samples download: no announced length');
@@ -1746,11 +1754,13 @@ export function downloadSessionSamples(
       const reader = response.body?.getReader();
       if (reader === undefined) {
         const whole = new Uint8Array(await response.arrayBuffer());
+        checkDownload();
         chunks.push(whole);
         received = whole.length;
       } else {
         for (;;) {
           const { done, value } = await reader.read();
+          checkDownload();
           if (done) break;
           chunks.push(value);
           received += value.length;
@@ -1762,6 +1772,9 @@ export function downloadSessionSamples(
       let at = 0;
       for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length; }
       return bytes.buffer;
+    } catch (reason) {
+      checkDownload();
+      throw reason;
     } finally {
       globalThis.clearTimeout(timeout);
     }

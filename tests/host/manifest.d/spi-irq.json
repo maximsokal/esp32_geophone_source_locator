@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "spi_irq_dispatch",
+      "sources": ["tests/host/spi_irq_dispatch_test.c"],
+      "include_dirs": ["components/esp_driver_spi/src/gpspi"]
+    }
+  ]
+}

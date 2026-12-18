@@ -188,7 +188,8 @@ bool ad7606_acquisition_timing_resolve(
          sample_rate_hz != 40000U) ||
         spi_clock_hz < 1000000U ||
         spi_clock_hz > 15000000U ||
-        convst_high_ns < 1000U ||
+        convst_high_ns < AD7606_CONVST_MIN_HIGH_NS ||
+        (uint64_t)convst_high_ns * sample_rate_hz >= AD7606_TIMING_NANOSECONDS_PER_SECOND ||
         result == NULL
     ) {
         return false;

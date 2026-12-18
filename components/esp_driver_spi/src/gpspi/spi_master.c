@@ -275,16 +275,13 @@ static inline bool is_valid_host(spi_host_device_t host)
 }
 
 #if (SOC_CPU_CORES_NUM > 1) && (!CONFIG_FREERTOS_UNICORE)
-typedef struct {
-    spi_host_t *spi_host;
-    esp_err_t *err;
-} spi_ipc_param_t;
+#include "spi_irq_dispatch.h"
 
 static void ipc_isr_reg_to_core(void *args)
 {
-    spi_host_t *host = ((spi_ipc_param_t *)args)->spi_host;
+    spi_host_t *host = ((spi_irq_request_t *)args)->host;
     const spi_bus_attr_t* bus_attr = host->bus_attr;
-    *((spi_ipc_param_t *)args)->err = esp_intr_alloc(spicommon_irqsource_for_host(host->id), bus_attr->bus_cfg.intr_flags | ESP_INTR_FLAG_INTRDISABLED, spi_intr, host, &host->intr);
+    ((spi_irq_request_t *)args)->result = esp_intr_alloc(spicommon_irqsource_for_host(host->id), bus_attr->bus_cfg.intr_flags | ESP_INTR_FLAG_INTRDISABLED, spi_intr, host, &host->intr);
 }
 #endif
 
@@ -320,11 +317,7 @@ static esp_err_t spi_master_init_driver(spi_host_device_t host_id)
 #if (SOC_CPU_CORES_NUM > 1) && (!CONFIG_FREERTOS_UNICORE)
         if (bus_attr->bus_cfg.isr_cpu_id > ESP_INTR_CPU_AFFINITY_AUTO) {
             SPI_CHECK(bus_attr->bus_cfg.isr_cpu_id <= ESP_INTR_CPU_AFFINITY_1, "invalid core id", ESP_ERR_INVALID_ARG);
-            spi_ipc_param_t ipc_arg = {
-                .spi_host = host,
-                .err = &err,
-            };
-            esp_ipc_call_blocking(ESP_INTR_CPU_AFFINITY_TO_CORE_ID(bus_attr->bus_cfg.isr_cpu_id), ipc_isr_reg_to_core, (void *) &ipc_arg);
+            err = spi_irq_dispatch(ESP_INTR_CPU_AFFINITY_TO_CORE_ID(bus_attr->bus_cfg.isr_cpu_id), ipc_isr_reg_to_core, host);
         } else
 #endif
         {
@@ -455,21 +448,6 @@ esp_err_t spi_bus_add_device(spi_host_device_t host_id, const spi_device_interfa
     const spi_bus_attr_t* bus_attr = host->bus_attr;
     SPI_CHECK(dev_config->spics_io_num < 0 || GPIO_IS_VALID_OUTPUT_GPIO(dev_config->spics_io_num), "spics pin invalid", ESP_ERR_INVALID_ARG);
     SPI_CHECK(dev_config->clock_speed_hz > 0, "invalid sclk speed", ESP_ERR_INVALID_ARG);
-#if SOC_SPI_SUPPORT_CLK_RC_FAST
-    if (dev_config->clock_source == SPI_CLK_SRC_RC_FAST) {
-        SPI_CHECK(periph_rtc_dig_clk8m_enable(), "the selected clock not available", ESP_ERR_INVALID_STATE);
-    }
-#endif
-    uint32_t clock_source_hz = 0;
-    uint32_t clock_source_div = 1;
-    spi_clock_source_t clk_src = dev_config->clock_source ? dev_config->clock_source : SPI_CLK_SRC_DEFAULT;
-    SPI_CHECK(esp_clk_tree_enable_src(clk_src, true) == ESP_OK, "clock source enable failed", ESP_ERR_INVALID_STATE);
-    esp_clk_tree_src_get_freq_hz(clk_src, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &clock_source_hz);
-#if SPI_LL_SUPPORT_CLK_SRC_PRE_DIV
-    clock_source_div = s_spi_find_clock_src_pre_div(clock_source_hz, dev_config->clock_speed_hz);
-    clock_source_hz /= clock_source_div; //actual freq enter to SPI peripheral
-#endif
-    SPI_CHECK(dev_config->clock_speed_hz <= clock_source_hz, "invalid sclk speed", ESP_ERR_INVALID_ARG);
 #ifdef CONFIG_IDF_TARGET_ESP32
     //The hardware looks like it would support this, but actually setting cs_ena_pretrans when transferring in full
     //duplex mode does absolutely nothing on the ESP32.
@@ -482,20 +460,34 @@ esp_err_t spi_bus_add_device(spi_host_device_t host_id, const spi_device_interfa
         SPI_CHECK(dev_config->post_cb != NULL, "use feature flag 'SPI_DEVICE_NO_RETURN_RESULT' but no post callback function sets", ESP_ERR_INVALID_ARG);
     }
 
-    uint32_t lock_flag = ((dev_config->spics_io_num != -1) ? SPI_BUS_LOCK_DEV_FLAG_CS_REQUIRED : 0);
-
-    spi_bus_lock_dev_config_t lock_config = {
-        .flags = lock_flag,
-    };
-    spi_bus_lock_dev_handle_t dev_handle;
-    err = spi_bus_lock_register_dev(bus_attr->lock, &lock_config, &dev_handle);
-    if (err != ESP_OK) {
-        goto nomem;
+    if (dev_config->sample_point == SPI_SAMPLING_POINT_PHASE_1) {
+        SPI_CHECK(spi_ll_master_is_rx_std_sample_supported(), "SPI_SAMPLING_POINT_PHASE_1 is not supported on this chip", ESP_ERR_NOT_SUPPORTED);
     }
 
-    int freecs = spi_bus_lock_get_dev_id(dev_handle);
-    SPI_CHECK(freecs != -1, "no free cs pins for the host", ESP_ERR_NOT_FOUND);
-
+#if SOC_SPI_SUPPORT_CLK_RC_FAST
+    if (dev_config->clock_source == SPI_CLK_SRC_RC_FAST) {
+        SPI_CHECK(periph_rtc_dig_clk8m_enable(), "the selected clock not available", ESP_ERR_INVALID_STATE);
+    }
+#endif
+    uint32_t clock_source_hz = 0;
+    uint32_t clock_source_div = 1;
+    spi_clock_source_t clk_src = dev_config->clock_source ? dev_config->clock_source : SPI_CLK_SRC_DEFAULT;
+    err = esp_clk_tree_enable_src(clk_src, true);
+    if (err != ESP_OK) goto release_rc;
+    err = esp_clk_tree_src_get_freq_hz(clk_src, ESP_CLK_TREE_SRC_FREQ_PRECISION_CACHED, &clock_source_hz);
+    if (err != ESP_OK) goto release_clock;
+    if (!clock_source_hz) {
+        err = ESP_ERR_INVALID_STATE;
+        goto release_clock;
+    }
+#if SPI_LL_SUPPORT_CLK_SRC_PRE_DIV
+    clock_source_div = s_spi_find_clock_src_pre_div(clock_source_hz, dev_config->clock_speed_hz);
+    clock_source_hz /= clock_source_div; //actual freq enter to SPI peripheral
+#endif
+    if ((uint32_t)dev_config->clock_speed_hz > clock_source_hz) {
+        err = ESP_ERR_INVALID_ARG;
+        goto release_clock;
+    }
     //input parameters to calculate timing configuration
     int half_duplex = dev_config->flags & SPI_DEVICE_HALFDUPLEX ? 1 : 0;
     int no_compensate = dev_config->flags & SPI_DEVICE_NO_DUMMY ? 1 : 0;
@@ -513,14 +505,28 @@ esp_err_t spi_bus_add_device(spi_host_device_t host_id, const spi_device_interfa
 
     //output values of timing configuration
     spi_hal_timing_conf_t temp_timing_conf;
-    esp_err_t ret = spi_hal_cal_clock_conf(&timing_param, &temp_timing_conf);
-    SPI_CHECK(ret == ESP_OK, "assigned clock speed not supported", ret);
+    err = spi_hal_cal_clock_conf(&timing_param, &temp_timing_conf);
+    if (err != ESP_OK) goto release_clock;
     temp_timing_conf.clock_source = clk_src;
     temp_timing_conf.source_pre_div = clock_source_div;
     temp_timing_conf.source_real_freq = clock_source_hz;
     temp_timing_conf.rx_sample_point = dev_config->sample_point;
-    if (temp_timing_conf.rx_sample_point == SPI_SAMPLING_POINT_PHASE_1) {
-        SPI_CHECK(spi_ll_master_is_rx_std_sample_supported(), "SPI_SAMPLING_POINT_PHASE_1 is not supported on this chip", ESP_ERR_NOT_SUPPORTED);
+
+    uint32_t lock_flag = ((dev_config->spics_io_num != -1) ? SPI_BUS_LOCK_DEV_FLAG_CS_REQUIRED : 0);
+
+    spi_bus_lock_dev_config_t lock_config = {
+        .flags = lock_flag,
+    };
+    spi_bus_lock_dev_handle_t dev_handle;
+    err = spi_bus_lock_register_dev(bus_attr->lock, &lock_config, &dev_handle);
+    if (err != ESP_OK) {
+        goto release_clock;
+    }
+
+    int freecs = spi_bus_lock_get_dev_id(dev_handle);
+    if (freecs == -1) {
+        err = ESP_ERR_NOT_FOUND;
+        goto release_slot;
     }
 
     //Allocate memory for device
@@ -596,10 +602,22 @@ nomem:
         if (dev->ret_queue) {
             vQueueDelete(dev->ret_queue);
         }
-        spi_bus_lock_unregister_dev(dev->dev_lock);
     }
     free(dev);
-    return ESP_ERR_NO_MEM;
+    err = ESP_ERR_NO_MEM;
+release_slot:
+    spi_bus_lock_unregister_dev(dev_handle);
+release_clock:
+    if (esp_clk_tree_enable_src(clk_src, false) != ESP_OK) {
+        ESP_LOGE(SPI_TAG, "failed to release SPI clock after device setup error");
+    }
+release_rc:
+#if SOC_SPI_SUPPORT_CLK_RC_FAST
+    if (dev_config->clock_source == SPI_CLK_SRC_RC_FAST) {
+        periph_rtc_dig_clk8m_disable();
+    }
+#endif
+    return err;
 }
 
 esp_err_t spi_bus_remove_device(spi_device_handle_t handle)

@@ -455,6 +455,15 @@ static void test_invalid_timing_boundaries(void)
         AD7606_READ_MODE_AUTO, 2100U, &result));
     assert(!ad7606_acquisition_timing_resolve(500U, 1U, 10000000U,
         AD7606_READ_MODE_AUTO, 999U, &result));
+    assert(ad7606_acquisition_timing_resolve(500U, 1U, 10000000U,
+        AD7606_READ_MODE_AUTO, 1000U, &result));
+    /* At 40 kHz the next rising edge is 25 us away, even for overlapped reads. */
+    assert(ad7606_acquisition_timing_resolve(40000U, 4U, 10000000U,
+        AD7606_READ_MODE_DURING_CONVERSION, 2100U, &result));
+    assert(!ad7606_acquisition_timing_resolve(40000U, 4U, 10000000U,
+        AD7606_READ_MODE_DURING_CONVERSION, 25000U, &result));
+    assert(!ad7606_acquisition_timing_resolve(40000U, 4U, 10000000U,
+        AD7606_READ_MODE_AUTO, UINT32_MAX, &result));
     assert(!ad7606_acquisition_timing_resolve(500U, 1U, 10000000U,
         (ad7606_read_mode_t)3, 2100U, &result));
     assert(!ad7606_acquisition_timing_resolve(500U, 1U, 10000000U,

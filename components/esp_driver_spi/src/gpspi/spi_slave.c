@@ -126,15 +126,13 @@ static inline void SPI_SLAVE_ISR_ATTR restore_cs(spi_slave_t *host)
 }
 
 #if (SOC_CPU_CORES_NUM > 1) && (!CONFIG_FREERTOS_UNICORE)
-typedef struct {
-    spi_slave_t *host;
-    esp_err_t *err;
-} spi_ipc_param_t;
+#include "esp_ipc.h"
+#include "spi_irq_dispatch.h"
 
 static void ipc_isr_reg_to_core(void *args)
 {
-    spi_slave_t *host = ((spi_ipc_param_t *)args)->host;
-    *((spi_ipc_param_t *)args)->err = esp_intr_alloc(spicommon_irqsource_for_host(host->id), host->intr_flags | ESP_INTR_FLAG_INTRDISABLED, spi_intr, (void *)host, &host->intr);
+    spi_slave_t *host = ((spi_irq_request_t *)args)->host;
+    ((spi_irq_request_t *)args)->result = esp_intr_alloc(spicommon_irqsource_for_host(host->id), host->intr_flags | ESP_INTR_FLAG_INTRDISABLED, spi_intr, (void *)host, &host->intr);
 }
 #endif
 
@@ -292,11 +290,7 @@ esp_err_t spi_slave_initialize(spi_host_device_t host, const spi_bus_config_t *b
     if (bus_config->isr_cpu_id > ESP_INTR_CPU_AFFINITY_AUTO) {
         spihost[host]->intr_flags = bus_config->intr_flags;
         SPI_CHECK(bus_config->isr_cpu_id <= ESP_INTR_CPU_AFFINITY_1, "invalid core id", ESP_ERR_INVALID_ARG);
-        spi_ipc_param_t ipc_args = {
-            .host = spihost[host],
-            .err = &err,
-        };
-        esp_ipc_call_blocking(ESP_INTR_CPU_AFFINITY_TO_CORE_ID(bus_config->isr_cpu_id), ipc_isr_reg_to_core, (void *)&ipc_args);
+        err = spi_irq_dispatch(ESP_INTR_CPU_AFFINITY_TO_CORE_ID(bus_config->isr_cpu_id), ipc_isr_reg_to_core, spihost[host]);
     } else
 #endif
     {

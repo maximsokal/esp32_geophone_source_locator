@@ -415,8 +415,10 @@ static esp_err_t read_scan_crc(const preview_request_t *request, uint32_t *crc_o
         };
         err = storage_chunk(request, file_chunk_callback, &read);
         if (err != ESP_OK) return err;
-        if (size_read.size == SCAN_PHONE_REF_SIZE && scan_ref_magic(buffer, read.requested)) {
-            if (!scan_ref_valid(buffer, read.requested)) return ESP_ERR_INVALID_RESPONSE;
+        if (offset == 0U && scan_ref_magic(buffer, read.requested)) {
+            if (read.requested != (size_t)size_read.size || !scan_ref_valid(buffer, read.requested)) {
+                return ESP_ERR_INVALID_RESPONSE;
+            }
             *crc_out = scan_ref_u32(buffer + 12);
             return ESP_OK;
         }

@@ -5,6 +5,8 @@
 #include <stdbool.h>
 
 
+/* Firmware pulse floor, shared by LEDC setup and timing validation. */
+#define AD7606_CONVST_MIN_HIGH_NS 1000U
 #define AD7606_OS1_TCONV_MIN_NS 2950U
 #define AD7606_OS1_TCONV_MAX_NS 4650U
 #define AD7606_OS2_TCONV_MIN_NS 7400U
@@ -112,6 +114,8 @@ uint32_t ad7606_acquisition_ledc_exact_resolution(
 );
 
 /* Resolves configured timing against the AD7606 tCONV and throughput limits. */
+/* The high pulse must end before the next period. On success, writes the
+ * selected read mode and nanosecond timings into caller-owned result. */
 bool ad7606_acquisition_timing_resolve(
     uint32_t sample_rate_hz,
     uint32_t oversampling_ratio,

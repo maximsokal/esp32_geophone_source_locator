@@ -1685,7 +1685,7 @@ static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, 
             break;
         }
         crc = web_scan_crc32_update(crc, buffer, read_count);
-        if (size == SCAN_PHONE_REF_SIZE) memcpy(ref + size - remaining, buffer, read_count);
+        scan_ref_capture_prefix(ref, size - remaining, buffer, read_count);
         if (sha_out != NULL) scan_sha256_update(&sha, buffer, read_count);
         remaining -= read_count;
         taskYIELD();
@@ -1696,7 +1696,7 @@ static esp_err_t web_scan_hash_file(FILE *file, size_t size, uint32_t *crc_out, 
         if (err == ESP_OK) scan_sha256_final(&sha, sha_out);
         else scan_sha256_abort(&sha);
     }
-    if (err == ESP_OK && size == sizeof(ref) && scan_ref_magic(ref, size)) {
+    if (err == ESP_OK && scan_ref_magic(ref, size)) {
         if (!scan_ref_valid(ref, size)) return ESP_ERR_INVALID_RESPONSE;
         if (logical_size) *logical_size = scan_ref_u32(ref + 8);
         if (sha_out) memcpy(sha_out, ref + 16, SCAN_SHA256_BYTES);

@@ -4,6 +4,13 @@ Copied from Espressif ESP-IDF v5.5.4, components/esp_driver_i2c. The upstream so
 
 ## Local patches
 
+- Reject empty custom operation lists before allocating command storage.
+  Custom operations and multi-buffer writes require a buffer for nonzero transfers.
+
+- HP SDA/SCL setup propagates each GPIO error before routing that pin.
+  The host test `i2c_pin_setup` injects a failure at each step with pull-ups on and off.
+  The PM lock name uses bounded formatting.
+
 - `s_i2c_send_commands` shares one tick budget across command-semaphore waits,
   the completion event and the final NACK/bus-busy wait. A long receive no
   longer gets a fresh timeout for every FIFO command. Arithmetic is exercised

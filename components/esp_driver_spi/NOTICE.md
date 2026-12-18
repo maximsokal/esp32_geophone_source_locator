@@ -4,6 +4,13 @@ Copied from Espressif ESP-IDF v5.5.4, components/esp_driver_spi (without `test_a
 
 ## Local patches
 
+- `spi_bus_add_device` validates timing before reserving a device slot, checks
+  the clock lookup and releases the slot and clock references on setup failure.
+
+- Master and slave propagate both the blocking IPC dispatch error and the
+  interrupt allocation result when an explicit ISR core is requested.
+  The host test `spi_irq_dispatch` exercises both failures and a retry.
+
 - `src/gpspi/spi_master.c`, `setup_priv_desc`: a failed setup frees the temporary DMA buffers it
   allocated and returns the error. Upstream called `uninstall_priv_desc()` on a descriptor whose
   `buffer_to_rcv` was still NULL, which copied the receive data back from address 0.

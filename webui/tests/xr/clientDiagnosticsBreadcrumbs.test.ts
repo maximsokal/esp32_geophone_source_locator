@@ -4,6 +4,23 @@ import { describe, expect, it, vi } from 'vitest';
 describe('breadcrumbs survive a vanished page', () => {
   const beacons: Blob[] = [];
 
+  it('reports valid previous steps around corrupt entries and preserves this page', async () => {
+    const key = 'geolocator.breadcrumbs';
+    const row = { p: 'old', t: 2, w: 1, n: 'FIRST' };
+    const current = { ...row, p: 'current' };
+    const store = new Map([[key, JSON.stringify([
+      row, null, { ...row, d: null }, { ...row, d: 123 }, {}, current, { ...row, n: 'LAST', d: 'ok' },
+    ])]]);
+    await boot(store, []);
+    const { reportPreviousCrumbs } = await import('../../src/data/clientDiagnosticsCrash');
+    const events: unknown[] = [];
+    reportPreviousCrumbs('current', (_, event, details) => {
+      if (event === 'PREVIOUS_PAGE_CRUMB') events.push(details);
+    });
+    expect(events).toEqual(['1|2|FIRST', '1|2|LAST|ok']);
+    expect(JSON.parse(store.get(key)!)).toEqual([current]);
+  });
+
   async function boot(store: Map<string, string>, sent: string[]) {
     vi.resetModules();
     Object.defineProperty(globalThis, 'window', { configurable: true, value: {

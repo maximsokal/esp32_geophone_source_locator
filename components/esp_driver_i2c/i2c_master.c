@@ -1359,6 +1359,7 @@ esp_err_t i2c_master_multi_buffer_transmit(i2c_master_dev_handle_t i2c_dev, i2c_
         if (buffer_info_array[i].buffer_size == 0) {
             continue;
         }
+        ESP_RETURN_ON_FALSE(buffer_info_array[i].write_buffer != NULL, ESP_ERR_INVALID_ARG, TAG, "missing I2C write buffer");
         i2c_ops[op_index].hw_cmd.ack_en = i2c_dev->ack_check_disable ? false : true;
         i2c_ops[op_index].hw_cmd.op_code = I2C_LL_CMD_WRITE;
         i2c_ops[op_index].data = (uint8_t*)buffer_info_array[i].write_buffer;
@@ -1524,7 +1525,7 @@ esp_err_t i2c_master_execute_defined_operations(i2c_master_dev_handle_t i2c_dev,
 {
     ESP_RETURN_ON_FALSE(i2c_dev != NULL, ESP_ERR_INVALID_ARG, TAG, "i2c handle not initialized");
     ESP_RETURN_ON_FALSE(i2c_operation != NULL, ESP_ERR_INVALID_ARG, TAG, "i2c operation pointer is invalid");
-    ESP_RETURN_ON_FALSE(operation_list_num <= (SOC_I2C_CMD_REG_NUM), ESP_ERR_INVALID_ARG, TAG, "i2c command list cannot contain so many commands");
+    ESP_RETURN_ON_FALSE(operation_list_num > 0 && operation_list_num <= SOC_I2C_CMD_REG_NUM, ESP_ERR_INVALID_ARG, TAG, "invalid I2C command count");
 
     esp_err_t ret = ESP_OK;
     i2c_operation_t i2c_ops[operation_list_num];
@@ -1535,12 +1536,16 @@ esp_err_t i2c_master_execute_defined_operations(i2c_master_dev_handle_t i2c_dev,
             i2c_ops[i].hw_cmd.op_code = I2C_LL_CMD_RESTART;
             break;
         case I2C_MASTER_CMD_WRITE:
+            ESP_RETURN_ON_FALSE(i2c_operation[i].write.total_bytes == 0 || i2c_operation[i].write.data != NULL,
+                                ESP_ERR_INVALID_ARG, TAG, "missing I2C write buffer");
             i2c_ops[i].hw_cmd.op_code = I2C_LL_CMD_WRITE;
             i2c_ops[i].hw_cmd.ack_en = i2c_operation[i].write.ack_check;
             i2c_ops[i].data = i2c_operation[i].write.data;
             i2c_ops[i].total_bytes = i2c_operation[i].write.total_bytes;
             break;
         case I2C_MASTER_CMD_READ:
+            ESP_RETURN_ON_FALSE(i2c_operation[i].read.total_bytes == 0 || i2c_operation[i].read.data != NULL,
+                                ESP_ERR_INVALID_ARG, TAG, "missing I2C read buffer");
             i2c_ops[i].hw_cmd.op_code = I2C_LL_CMD_READ;
             i2c_ops[i].hw_cmd.ack_val = i2c_operation[i].read.ack_value;
             i2c_ops[i].data = i2c_operation[i].read.data;

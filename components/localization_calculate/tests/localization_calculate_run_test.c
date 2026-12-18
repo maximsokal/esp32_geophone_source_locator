@@ -1856,6 +1856,21 @@ static void test_scan_identity_mismatch_and_unavailable_fail_closed(void)
     );
     remove_test_scan_artifacts(unavailable_object, unavailable_session);
 
+    /* A damaged phone reference cannot become a legacy cloud, even if an
+     * older occupancy file names the CRC of the damaged bytes. */
+    uint8_t broken_ref[53] = "GXRREF01";
+    for (size_t n = 51U; n <= sizeof(broken_ref); n += 2U) {
+        char damaged_frame_id[32];
+        test_scan_frame_id(broken_ref, n, damaged_frame_id);
+        reset_fakes();
+        build_fixture(4U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
+        prepare_session_directory(unavailable_object, unavailable_session);
+        write_test_occupancy_file(unavailable_object, unavailable_session, damaged_frame_id, false);
+        write_test_scan_file(unavailable_object, unavailable_session, broken_ref, n);
+        assert_scan_identity_rejected(unavailable_object, unavailable_session, "scan_identity_unavailable");
+        remove_test_scan_artifacts(unavailable_object, unavailable_session);
+    }
+
     reset_fakes();
     build_fixture(4U, &s_source, TEST_SPEED_MPS, TEST_EMISSION_S, 1.0f, 0.02f, true);
     const char *matching_object = "OBJSCANMATCH";

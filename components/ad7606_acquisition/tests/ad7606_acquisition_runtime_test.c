@@ -59,7 +59,9 @@ _Static_assert(
     (CONFIG_SEISMIC_AD7606_SAMPLE_RATE_HZ + 64U)
 #define TEST_LOG_RECORD_CAPACITY 32U
 
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static uint64_t worker_iteration_us(uint64_t sample_index);
+#endif
 extern void ad7606_acquisition_test_seed_lifecycle(TaskHandle_t task, bool running);
 extern void ad7606_acquisition_test_busy_isr(void);
 extern void ad7606_acquisition_test_request_stop(void);
@@ -171,9 +173,11 @@ static bool s_status_writer_in_delay;
 static bool s_status_reader_started;
 static bool s_status_reader_done;
 static bool s_release_status_writer;
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static esp_err_t s_status_writer_result;
 static esp_err_t s_status_reader_result;
 static ad7606_acquisition_status_t s_status_reader_snapshot;
+#endif
 
 /* Injected behaviour. */
 static esp_err_t s_driver_init_result;
@@ -362,6 +366,7 @@ static void script(event_type_t type, uint32_t count)
     ++s_script_len;
 }
 
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static void script_with_lateness(uint32_t count, int64_t lateness_us)
 {
     assert(s_script_len < sizeof(s_script) / sizeof(s_script[0]));
@@ -373,6 +378,7 @@ static void script_with_lateness(uint32_t count, int64_t lateness_us)
     };
     ++s_script_len;
 }
+#endif
 
 static void call_fake_busy_isr(void)
 {
@@ -452,6 +458,7 @@ static void begin_fake_worker_iteration(void)
     s_worker_iteration_published = false;
 }
 
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static bool fake_log_sink(
     ad7606_acquisition_test_log_event_t event,
     uint64_t sample_index,
@@ -519,6 +526,7 @@ static bool fake_log_sink(
     }
     return s_fake_log_sink_available;
 }
+#endif
 
 /* ---- FreeRTOS ---- */
 
@@ -1219,6 +1227,7 @@ void test_log_record(const char *format)
     }
 }
 
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static size_t printed_lines(const char *fragment)
 {
     size_t found = 0U;
@@ -1227,6 +1236,7 @@ static size_t printed_lines(const char *fragment)
     }
     return found;
 }
+#endif
 
 esp_err_t seismic_buffer_push_indexed(
     int64_t timestamp_us,
@@ -1281,6 +1291,7 @@ void runtime_observability_set_health_phase(
 
 /* ---- helpers ---- */
 
+#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 static ad7606_acquisition_status_t status_now(void)
 {
     ad7606_acquisition_status_t status;
@@ -1301,7 +1312,6 @@ static void assert_fully_released(void)
     assert(!s_sem_live);
 }
 
-#if !defined(AD7606_ACQUISITION_RUNTIME_TEST_SUPPORT_ONLY)
 /* ---- tests ---- */
 
 static void test_bounded_preflight_and_power_deferral(void)

@@ -28,6 +28,7 @@
 #include "esp_clk_tree.h"
 #include "clk_ctrl_os.h"
 #include "esp_private/gpio.h"
+#include "i2c_pin_setup.h"
 #include "esp_private/esp_gpio_reserve.h"
 #if SOC_LP_I2C_SUPPORTED
 #include "hal/rtc_io_ll.h"
@@ -306,7 +307,7 @@ esp_err_t i2c_select_periph_clock(i2c_bus_handle_t handle, soc_module_clk_t clk_
     }
 
     if (need_pm_lock) {
-        sprintf(handle->pm_lock_name, "I2C_%d", handle->port_num); // e.g. PORT_0
+        snprintf(handle->pm_lock_name, sizeof(handle->pm_lock_name), "I2C_%d", handle->port_num);
         ret  = esp_pm_lock_create(pm_lock_type, 0, handle->pm_lock_name, &handle->pm_lock);
         ESP_RETURN_ON_ERROR(ret, TAG, "create pm lock failed");
     }
@@ -332,30 +333,14 @@ static esp_err_t s_hp_i2c_pins_config(i2c_bus_handle_t handle)
     }
 
     // SDA pin configurations
-    ESP_RETURN_ON_ERROR(gpio_set_level(handle->sda_num, 1), TAG, "i2c sda pin set level failed");
-    gpio_input_enable(handle->sda_num);
-    gpio_od_enable(handle->sda_num);
-    if (handle->pull_up_enable) {
-        gpio_pullup_en(handle->sda_num);
-    } else {
-        gpio_pullup_dis(handle->sda_num);
-    }
-    gpio_pulldown_dis(handle->sda_num);
-    gpio_func_sel(handle->sda_num, PIN_FUNC_GPIO);
+    ESP_RETURN_ON_ERROR(i2c_setup_open_drain_pin(handle->sda_num, handle->pull_up_enable),
+                        TAG, "i2c sda pin setup failed");
     esp_rom_gpio_connect_out_signal(handle->sda_num, i2c_periph_signal[port_id].sda_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(handle->sda_num, i2c_periph_signal[port_id].sda_in_sig, 0);
 
     // SCL pin configurations
-    ESP_RETURN_ON_ERROR(gpio_set_level(handle->scl_num, 1), TAG, "i2c scl pin set level failed");
-    gpio_input_enable(handle->scl_num);
-    gpio_od_enable(handle->scl_num);
-    if (handle->pull_up_enable) {
-        gpio_pullup_en(handle->scl_num);
-    } else {
-        gpio_pullup_dis(handle->scl_num);
-    }
-    gpio_pulldown_dis(handle->scl_num);
-    gpio_func_sel(handle->scl_num, PIN_FUNC_GPIO);
+    ESP_RETURN_ON_ERROR(i2c_setup_open_drain_pin(handle->scl_num, handle->pull_up_enable),
+                        TAG, "i2c scl pin setup failed");
     esp_rom_gpio_connect_out_signal(handle->scl_num, i2c_periph_signal[port_id].scl_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(handle->scl_num, i2c_periph_signal[port_id].scl_in_sig, 0);
 

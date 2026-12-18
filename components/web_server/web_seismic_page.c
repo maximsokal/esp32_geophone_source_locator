@@ -20,16 +20,18 @@ esp_err_t web_seismic_page_send(
         return ESP_ERR_INVALID_STATE;
     }
 
-    httpd_resp_set_type(
+    esp_err_t err = httpd_resp_set_type(
         request,
         "text/html; charset=utf-8"
     );
+    if (err != ESP_OK) return err;
 
-    httpd_resp_set_hdr(
+    err = httpd_resp_set_hdr(
         request,
         "Cache-Control",
         "no-store"
     );
+    if (err != ESP_OK) return err;
 
     return
         httpd_resp_send(
