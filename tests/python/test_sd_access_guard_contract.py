@@ -21,6 +21,8 @@ FUNCTION = re.compile(r"^[A-Za-z_][^\n;{}]*\(([^;{}]|\n)*?\)\s*\n?\{", re.M)
 
 # Helpers whose callers hold the guard (or that run before any other task can touch the card).
 GUARD_HELD_BY_CALLER = {
+    # write_new_record and both locked list paths are checked below.
+    "components/localization_run_store/localization_run_store.c::file_absent",
     "components/localization_run_store/localization_run_store.c::localization_run_store_list_locked",
     "components/localization_run_store/localization_run_store.c::localization_run_store_list_picks_locked",
     "components/object_recovery/object_recovery_fs.c::object_recovery_fs_unlink_if_exists",
@@ -137,6 +139,16 @@ def test_listing_a_sessions_records_takes_the_guard_for_every_caller():
     wrappers take the guard (board log 2026-11-15 22:06: unguarded stat from the web handler, spi_hal_setup_trans assert)."""
     path = ROOT / "components/localization_run_store/localization_run_store.c"
     bodies = dict(functions(path.read_text(encoding="utf-8").replace(chr(13) + chr(10), chr(10))))
+    for helper, expected in (
+        ("file_absent", {"write_new_record", "attempt_visible"}),
+        ("attempt_visible", {"localization_run_store_list_locked", "localization_run_store_list_picks_locked"}),
+    ):
+        call_pattern = re.compile(r"\b" + helper + r"\s*\(")
+        assert {name for name, body in bodies.items() if call_pattern.search(body)} == expected
+    writer = bodies["write_new_record"]
+    assert writer.index("storage_manager_operation_begin()") < writer.index("file_absent(") < writer.index(
+        "storage_manager_operation_end()"
+    )
     for kind in ("list", "list_picks"):
         wrapper = bodies[f"localization_run_store_{kind}_internal"]
         locked = f"localization_run_store_{kind}_locked"

@@ -344,8 +344,14 @@ static void preview_without_scan(void)
     render_fake_runs[0].computed_at_ms = 1000U;
     render_fake_runs[0].source_position.x_m = 1.0;
     render_fake_runs[0].source_position.y_m = 2.0;
-    render_fake_runs[0].source_position.z_m = -1.0;
+    render_fake_runs[0].source_position.z_m = 0.0;
     render_fake_run_count = 1U;
+    render_fake_runs[0].dimensionality = LOCALIZATION_DIMENSIONALITY_INSUFFICIENT;
+    render_preview_load_for_test(&ready, &fallback, &sensors, &sources);
+    assert(ready && fallback && sensors == OBJECT_STORE_POD_COUNT && sources == 0U);
+
+    /* All fixture pods lie on the same plane. */
+    render_fake_runs[0].dimensionality = LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
     render_preview_load_for_test(&ready, &fallback, &sensors, &sources);
     assert(ready && fallback && sensors == OBJECT_STORE_POD_COUNT && sources == 1U);   /* P8.2 */
 

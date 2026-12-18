@@ -647,6 +647,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.directions": "Measured directions",
   "workflow.ranging.failed": "Distance measurement failed",
   "workflow.ranging.failure_reason": "Failure reason",
+  "workflow.ranging.layout_distance": "XYZ {mm} mm → {metres} m",
   "workflow.ranging.live": "Measuring",
   "workflow.ranging.pair_cause.cable_exceeded": "longer than the cable allows",
   "workflow.ranging.pair_cause.directions_disagree": "the two directions contradict each other",

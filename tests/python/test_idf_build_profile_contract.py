@@ -237,8 +237,19 @@ def test_keypad_default_and_startup_source_gate_cover_runtime_consumers():
     assert any("app_storage_boot_ui_ensure_display_initialized()" in block for block in display_blocks)
     assert any("app_storage_boot_ui_ensure_initialized()" in block for block in display_blocks)
     assert any("ui_init()" in block for block in display_blocks)
-    assert sum(block.count("ui_boot_set_stage(") for block in display_blocks) == 3
-    assert "POCKETBEAGLE STORAGE..." not in startup
+    assert sum(block.count("ui_boot_set_stage(") for block in display_blocks) == 4
+    assert startup.count("ui_boot_set_stage(") == 6
+    assert re.search(
+        r'#if APP_DISPLAY_ENABLED && CONFIG_PB2_REMOTE_STORAGE\s+'
+        r'ui_boot_set_stage\("POCKETBEAGLE USB\.\.\."\);\s+'
+        r'#elif APP_DISPLAY_ENABLED\s+ui_boot_set_stage\(',
+        startup,
+    )
+    assert re.search(
+        r'#if CONFIG_PB2_REMOTE_STORAGE\s+app_startup_log_elapsed\("local_services_ready",[^#]+'
+        r'#if APP_DISPLAY_ENABLED\s+ui_boot_set_stage\("POCKETBEAGLE STORAGE\.\.\."\);\s+#endif',
+        startup,
+    )
     assert any(
         "keypad_stop_event_monitor()" in block
         for block in _guarded_keypad_blocks(shutdown)

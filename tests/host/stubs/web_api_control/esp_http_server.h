@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-#include "esp_err.h"
+#include <esp_err.h>
 
 #ifdef _MSC_VER
 #include <BaseTsd.h>

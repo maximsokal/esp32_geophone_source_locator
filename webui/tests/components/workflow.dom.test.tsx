@@ -98,7 +98,7 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     expect(field.value).toBe('5');
     fireEvent.change(x,{target:{value:'3.12'}});
     expect(field.value).toBe(locale==='uk'?'5,1':'5.1');
-    expect(screen.getByText(/XYZ 5073 mm .* m$/)).toBeDefined();
+    expect(screen.getByText(locale === 'uk' ? 'XYZ 5073 мм → 5,1 м' : 'XYZ 5073 mm → 5.1 m')).toBeDefined();
     fireEvent.change(x,{target:{value:'0'}});
     expect(field.value).toBe('4');
     fireEvent.change(field,{target:{value:'4.2'}});

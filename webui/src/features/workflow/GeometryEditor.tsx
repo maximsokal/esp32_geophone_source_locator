@@ -161,7 +161,7 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
           {t('map.apply_xy')}</button> : <p>{t('map.other_nodes')}</p>}
       </details>)}
     </>}
-    <div className="geo-tools"><strong>MAIN 🔒</strong>{stations.map(p =>
+    <div className="geo-tools"><strong>{t('map.main_locked')}</strong>{stations.map(p =>
       <button type="button" key={p.id} aria-pressed={selected === p.id} onClick={() => select(p.id)}>{label(p.id)}</button>)}</div>
     <div className="geo-columns">
       <div>
@@ -228,7 +228,7 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
       onClick={()=>void save(false)}>{t('map.save')}</button>}
     {!layout.confirmed && <button type="button" disabled={busy || conflict || !!model.issue || (revisioned && !matches)} onClick={() => void save(true)}>{t('map.confirm')}</button>}
     {links.some(p=>p.problem) && <p className="geo-key">{t('map.link_help')}</p>}
-    <table><thead><tr><th>G</th><th>XYZ</th><th>BLE</th><th>Δ</th></tr></thead>
+    <table><thead><tr><th>G</th><th>{t('map.xyz')}</th><th>{t('map.ble')}</th><th>{t('map.delta')}</th></tr></thead>
       <tbody>{links.map(({a,b,mm,problem}) => {
         const pair = progress?.pairs?.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
         const raw = pair?.manual ? pair.automatic_distance_mm : pair?.distance_mm;

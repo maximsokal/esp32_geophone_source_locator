@@ -647,6 +647,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "workflow.ranging.directions": "Виміряні напрямки",
   "workflow.ranging.failed": "Не вдалося виміряти відстані",
   "workflow.ranging.failure_reason": "Причина невдачі",
+  "workflow.ranging.layout_distance": "XYZ {mm} мм → {metres} м",
   "workflow.ranging.live": "Вимірюємо",
   "workflow.ranging.pair_cause.cable_exceeded": "довше, ніж дозволяє кабель",
   "workflow.ranging.pair_cause.directions_disagree": "два напрямки суперечать один одному",

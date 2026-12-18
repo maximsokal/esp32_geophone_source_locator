@@ -12,7 +12,7 @@ error.body.0	Internal error
 error.body.1	Details: calc_settings_invalid
 result_unavailable.title	RESULT
 result_unavailable.hint	UP/DOWN select OK run LEFT back RIGHT 3D
-result_unavailable.body.0	Source calculated successfully
+result_unavailable.body.0	No valid source for this calculation
 result_unavailable.body.1	Waveform segment unavailable
 result_unavailable.body.2	G1: —
 result_unavailable.body.3	G2: —

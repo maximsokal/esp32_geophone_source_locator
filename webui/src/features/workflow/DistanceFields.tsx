@@ -61,7 +61,7 @@ export default function DistanceFields({ close, layoutMm, pair, generation, star
       value={value} disabled={pending} onChange={event => { setDraft(event.target.value); setError(null); }}
       onKeyDown={event => { if (event.key === 'Escape') close(); }} />
     {layoutMm != null && initial !== layoutMm && draft === null &&
-      <p>XYZ {layoutMm} mm {'\u2192'} {value || '?'} m</p>}
+      <p>{t('workflow.ranging.layout_distance', { mm: layoutMm, metres: value || '?' })}</p>}
     <p>{t('workflow.distance.hint')}</p>
     {error !== null && <p role="alert">{error}</p>}
     <button type="submit" disabled={pending}>{t(pending ? 'workflow.distance.saving' : 'workflow.distance.save')}</button>

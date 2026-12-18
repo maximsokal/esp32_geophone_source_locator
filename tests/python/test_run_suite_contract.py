@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -63,8 +64,13 @@ def test_all_suite_keeps_hardware_hil_out_of_automatic_run():
 
 def test_all_suite_requires_emulator_build_then_low_memory_s1():
     source = (REPO_ROOT / "tools" / "run_suite.ps1").read_text(encoding="utf-8")
-    branch = source[source.index('if ($Suite -eq "All") {\n    Invoke-SuiteStep -Name "ESP Unity build"'):]
-    branch = branch[:branch.index('\n}\n')]
+    match = re.search(
+        r'^(?P<indent>[ \t]*)if \(\$Suite -eq "All"\) \{\n'
+        r'[ \t]+Invoke-SuiteStep -Name "ESP Unity build".*?^(?P=indent)\}$',
+        source, re.MULTILINE | re.DOTALL,
+    )
+    assert match, "missing All branch starting with ESP Unity build"
+    branch = match.group()
     build = 'Invoke-SuiteStep -Name "ESP emulator build"'
     smoke = 'Invoke-SuiteStep -Name "ESP32-S3 low-memory startup emulator"'
     assert source.count(build) == source.count(smoke) == 1

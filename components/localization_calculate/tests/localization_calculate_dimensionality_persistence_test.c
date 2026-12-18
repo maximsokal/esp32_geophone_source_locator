@@ -24,6 +24,7 @@
 #include "seismic_buffer.h"
 #include "seismic_recorder.h"
 #include "storage_manager.h"
+#include "reset_run_store.h"
 
 #define FIX_SAMPLE_RATE_HZ 50000U
 #define FIX_PULSE_WIDTH 80U
@@ -353,6 +354,7 @@ static void prepare_session_directory(const char *session_id)
         path, sizeof(path), "%s/%s/sessions/%s", STORAGE_MANAGER_OBJECTS_PATH, MATRIX_OBJECT_ID, session_id
     );
     ensure_dir(path);
+    assert(reset_fixture_runs(path));
 }
 
 static void write_unusable_scan(const char *session_id)

@@ -12,7 +12,7 @@ error.body.0	Внутрішня помилка
 error.body.1	Деталі: calc_settings_invalid
 result_unavailable.title	Результат
 result_unavailable.hint	UP/DOWN вибір OK дія LEFT назад RIGHT 3D
-result_unavailable.body.0	Джерело успішно визначено
+result_unavailable.body.0	Немає достовірного джерела для цього розрахунку
 result_unavailable.body.1	Фрагмент хвильової форми недоступний
 result_unavailable.body.2	G1: —
 result_unavailable.body.3	G2: —

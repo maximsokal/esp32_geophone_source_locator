@@ -181,7 +181,7 @@ def test_max460_workflow_tests_are_in_main_and_manifest_targets():
         assert name in web_workflow
     assert "resumes a workflow step from the device snapshot after a browser reload" in scanner_workflow
     assert "returns a staged workflow scan to the workflow" in scanner_workflow
-    assert "marks the staged scan complete and returns to RECORD_READY after upload" in scanner_workflow
+    assert "marks the staged scan complete and returns to SCAN_REVIEW after upload" in scanner_workflow
 
     manifests = {
         "coverage-wf1.json": {"workflow_core", "workflow_service", "workflow_control_http", "workflow_status_json"},

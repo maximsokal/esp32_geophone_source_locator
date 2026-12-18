@@ -83,7 +83,8 @@ esp_err_t ranging_radio_pause_init(void)
     if (s_running) return ESP_OK;
     const ranging_radio_ops_t ops = {op_running, op_stop, op_start, op_now_ms, NULL};
     ranging_radio_core_init(&s_core, &ops, RADIO_PAUSE_GRACE_MS, RADIO_PAUSE_RETRY_MS, RADIO_PAUSE_START_TRIES);
-    s_request = s_ack = 0U;
+    s_ack = 0U;
+    s_request = 0U;
     s_state = RANGING_RADIO_IDLE;
     if (xTaskCreate(radio_pause_task, "radio_pause", RADIO_PAUSE_STACK_BYTES, NULL, RADIO_PAUSE_PRIORITY, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;

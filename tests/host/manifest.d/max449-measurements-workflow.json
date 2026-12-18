@@ -17,7 +17,7 @@
       ],
       "include_dirs": [
         "components/ui",
-        "components/workflow_service/include", "tests/host/stubs/ranging_radio_pause", "components/ranging_radio_pause/include",
+        "components/workflow_service/include", "components/ranging_radio_pause/include",
         "components/measurement_service/include",
         "components/object_service/include",
         "components/object_format/include",
@@ -30,7 +30,7 @@
         "components/keypad/include",
         "components/nrf_topology_service/include",
         "components/ui_i18n/include",
-        "tests/host/stubs/ui_navigation",
+        "tests/host/stubs/ui_navigation", "tests/host/stubs/ranging_radio_pause",
         "tests/host/stubs/ui_event_dispatcher",
         "tests/host/stubs/runtime_observability"
       ],
@@ -55,7 +55,7 @@
       ],
       "include_dirs": [
         "components/ui",
-        "components/workflow_service/include", "tests/host/stubs/ranging_radio_pause", "components/ranging_radio_pause/include",
+        "components/workflow_service/include", "components/ranging_radio_pause/include",
         "components/measurement_service/include",
         "components/object_service/include",
         "components/object_format/include",
@@ -68,7 +68,7 @@
         "components/keypad/include",
         "components/nrf_topology_service/include",
         "components/ui_i18n/include",
-        "tests/host/stubs/ui_navigation",
+        "tests/host/stubs/ui_navigation", "tests/host/stubs/ranging_radio_pause",
         "tests/host/stubs/ui_event_dispatcher",
         "tests/host/stubs/runtime_observability"
       ],
@@ -93,7 +93,7 @@
       ],
       "include_dirs": [
         "components/ui",
-        "components/workflow_service/include", "tests/host/stubs/ranging_radio_pause", "components/ranging_radio_pause/include",
+        "components/workflow_service/include", "components/ranging_radio_pause/include",
         "components/measurement_service/include",
         "components/object_service/include",
         "components/object_format/include",
@@ -106,7 +106,7 @@
         "components/keypad/include",
         "components/nrf_topology_service/include",
         "components/ui_i18n/include",
-        "tests/host/stubs/ui_navigation",
+        "tests/host/stubs/ui_navigation", "tests/host/stubs/ranging_radio_pause",
         "tests/host/stubs/ui_event_dispatcher",
         "tests/host/stubs/runtime_observability"
       ],
@@ -246,7 +246,7 @@
       ],
       "include_dirs": [
         "components/ui",
-        "components/workflow_service/include", "tests/host/stubs/ranging_radio_pause", "components/ranging_radio_pause/include",
+        "components/workflow_service/include", "components/ranging_radio_pause/include",
         "components/measurement_service/include",
         "components/object_service/include",
         "components/object_format/include",
@@ -259,7 +259,7 @@
         "components/keypad/include",
         "components/nrf_topology_service/include",
         "components/ui_i18n/include",
-        "tests/host/stubs/ui_navigation",
+        "tests/host/stubs/ui_navigation", "tests/host/stubs/ranging_radio_pause",
         "tests/host/stubs/ui_event_dispatcher",
         "tests/host/stubs/runtime_observability"
       ],

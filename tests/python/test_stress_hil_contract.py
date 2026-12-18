@@ -107,8 +107,12 @@ def test_stress_hil_runner_separates_replay_target_and_physical_evidence():
 
 def test_idf_monitor_forces_utf8_for_redirected_uart_logs():
     runner = IDF_RUNNER.read_text(encoding="utf-8")
-    assert '$env:PYTHONUTF8 = "1"' in runner
-    assert '$env:PYTHONIOENCODING = "utf-8"' in runner
+    helper = IDF_RUNNER.with_name("tool_encoding.ps1").read_text(encoding="utf-8")
+    setup = helper.split("function Set-ToolUtf8 {", 1)[1].split("\n}", 1)[0]
+    assert runner.index('. (Join-Path $PSScriptRoot "tool_encoding.ps1")') < runner.index(". Set-ToolUtf8")
+    assert runner.index(". Set-ToolUtf8") < runner.index(". Restore-ToolEncoding $previousEncoding")
+    assert '$env:PYTHONUTF8 = "1"' in setup
+    assert '$env:PYTHONIOENCODING = "utf-8"' in setup
 
 
 def test_host_stress_runner_is_a_thin_alias_for_the_virtual_board_runner():

@@ -239,10 +239,14 @@ static workflow_command_result_t model_apply(
             }
             break;
         case WORKFLOW_COMMAND_CONFIRM:
-            if (state->step == WORKFLOW_STEP_RANGING_RESULT && state->ranging_ok) {
-                state->scan_choice = WORKFLOW_SCAN_CHOICE_NONE;
-                state->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
-            } else if (state->step == WORKFLOW_STEP_RANGING_RESULT) next = WORKFLOW_STEP_COUNT;
+            if (state->step == WORKFLOW_STEP_RANGING_RESULT) {
+                if (!state->ranging_ok) {
+                    next = WORKFLOW_STEP_COUNT;
+                } else if (state->scan_upload_status != WORKFLOW_SCAN_UPLOAD_VERIFIED) {
+                    state->scan_choice = WORKFLOW_SCAN_CHOICE_NONE;
+                    state->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
+                }
+            }
             break;
         case WORKFLOW_COMMAND_SCAN_START:
             if (state->step == WORKFLOW_STEP_SCAN_CHOICE || state->step == WORKFLOW_STEP_SCAN_REVIEW ||
@@ -252,7 +256,8 @@ static workflow_command_result_t model_apply(
             }
             break;
         case WORKFLOW_COMMAND_SCAN_SKIP:
-            if (state->step == WORKFLOW_STEP_SCAN_CHOICE || state->step == WORKFLOW_STEP_SCAN_REVIEW || state->step == WORKFLOW_STEP_GEOMETRY_CHOICE) {
+            /* From review, ranging supplements the existing scan. */
+            if (state->step == WORKFLOW_STEP_SCAN_CHOICE || state->step == WORKFLOW_STEP_GEOMETRY_CHOICE) {
                 state->scan_choice = WORKFLOW_SCAN_CHOICE_NO;
                 state->scan_upload_status = WORKFLOW_SCAN_UPLOAD_NONE;
             }

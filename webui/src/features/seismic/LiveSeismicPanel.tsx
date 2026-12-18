@@ -140,8 +140,10 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
         <small>1 s · n={preview.samples} · µV · {t('seismic.preview_gaps')} {preview.gaps}</small>
         {preview.channels.map((c, i) => (
           <div key={i}>
-            G{i + 1} ← V{c.input} · min {Math.round(c.min_uv)} · max {Math.round(c.max_uv)}
-            {' '}· Δ {Math.round(c.span_uv)} · RMS AC {Math.round(c.rms_uv)}
+            {t('seismic.preview_channel', {
+              channel: i + 1, input: c.input, min: Math.round(c.min_uv), max: Math.round(c.max_uv),
+              span: Math.round(c.span_uv), rms: Math.round(c.rms_uv),
+            })}
             {c.max_uv === c.min_uv && ` · ${t('seismic.preview_flat')}`}
           </div>
         ))}

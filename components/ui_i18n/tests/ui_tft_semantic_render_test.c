@@ -166,6 +166,7 @@ static void make_workflow_case(
         state->result_data_ready = true;
         state->result_waveform_available = true;
         state->result_source_valid = true;
+        state->result_source_3d = true;
         for (size_t i = 0U; i < OBJECT_STORE_POD_COUNT; ++i) {
             state->result_geometry.pods[i].computed = true;
         }

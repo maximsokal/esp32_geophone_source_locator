@@ -53,6 +53,7 @@
 #include "seismic_recorder_geometry_policy.h"
 #include "seismic_recorder_search_volume.h"
 #include "storage_manager.h"
+#include "reset_run_store.h"
 #include "web_server_internal.h"
 
 #include "esp_log.h"
@@ -545,6 +546,32 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
     return ESP_OK;
 }
 
+esp_err_t object_store_layout_history(const char *id, uint32_t start, object_store_layout_page_t *page)
+{
+    if (id == NULL || page == NULL || start != 0U) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memset(page, 0, sizeof(*page));
+    return ESP_OK;
+}
+
+bool workflow_service_layout_members(const char *object_id, uint8_t ids[5][10])
+{
+    (void)object_id;
+    (void)ids;
+    return false; /* No tag layout in the synthetic session. */
+}
+
+bool power_control_is_shutdown_requested(void) { return false; }
+bool web_server_try_begin_mutation(void) { return !power_control_is_shutdown_requested(); }
+void web_server_end_mutation(void) {}
+
+esp_err_t httpd_resp_send_custom_err(httpd_req_t *request, const char *status, const char *message)
+{
+    esp_err_t err = httpd_resp_set_status(request, status);
+    return err == ESP_OK ? httpd_resp_send(request, message, (ssize_t)strlen(message)) : err;
+}
+
 esp_err_t httpd_register_uri_handler(httpd_handle_t server, const httpd_uri_t *uri)
 {
     (void)server;
@@ -628,6 +655,7 @@ static void e2e_prepare_run_store(const char *session_id)
     );
     e2e_require(written > 0 && (size_t)written < sizeof(path), "run-store setup", "session path overflow");
     e2e_ensure_directory(path);
+    e2e_require(reset_fixture_runs(path), "run-store setup", "cannot reset fixture runs");
 
     written = snprintf(
         path, sizeof(path), "%s/%s/sessions/%s/occupancy-v1.bin",
