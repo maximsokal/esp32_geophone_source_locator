@@ -1,11 +1,11 @@
 ---
 name: lintobot
-description: MANDATORY after you edit or create any source file in this repository, and before you report a task as done, commit, or hand work to another agent. Runs the local Lintobot AI linter (Ollama model d1) on the files you changed and tells you what to review. Also use when asked to run lintobot, read its report, or add or change a rule in lintobot.yml. Skipping it is a process failure.
+description: MANDATORY after you edit or create any source file in this repository, and before you report a task as done, commit, or hand work to another agent. Runs the Lintobot AI linter (Gemini Decision 2 via a local adapter) on the files you changed and tells you what to review. Also use when asked to run lintobot, read its report, or add or change a rule in lintobot.yml. Skipping it is a process failure.
 ---
 
 # lintobot
 
-Lintobot checks the plain-language rules in `lintobot.yml` against a file with a local decision model (`d1` in Ollama) and returns only a probability that each rule is broken. No code leaves this computer.
+Lintobot checks the plain-language rules in `lintobot.yml` against a file with a decision model (Gemini Decision 2 through a local adapter) and returns only a probability that each rule is broken. The file content is sent to Google.
 
 It is a signal, not a verdict. It never replaces the project's tests, builds or real-hardware checks.
 
@@ -28,7 +28,8 @@ if ($f) { lintobot @f --no-shell --format pretty } else { 'no changed source fil
 
 - Never run bare `lintobot`, `lintobot .` or `lintobot --diff` here: the walk over the whole tree crashes (`EPERM scandir` or `Maximum call stack size exceeded`). Explicit file paths work.
 - `--dry-run` shows the exact questions and sends nothing. Add `--no-cache` to force a fresh answer.
-- Needs Ollama running with the model `d1` (`ollama list`) and these variables, already set for the user: `LINTOBOT_MODEL=typesafe/d1`, `LINTOBOT_BASE_URL=http://127.0.0.1:11434/v1/systemone`, `LINTOBOT_API_KEY=ollama`. A shell started before they were set does not have them: set them for the process or open a new shell.
+- Needs the Gemini adapter running (it starts at Windows logon; check with `Get-NetTCPConnection -LocalPort 11436 -State Listen`, start with `& $HOME\.lintobot\start-gemini-adapter.ps1`) and these user variables, already set: `LINTOBOT_MODEL=typesafe/gemini-decision-2`, `LINTOBOT_BASE_URL=http://127.0.0.1:11436/v1/systemone`, `LINTOBOT_API_KEY=local-adapter`. A shell started before they were set does not have them: set them for the process or open a new shell. Code is sent to Google (free tier). Do not run it on files with secrets, personal data or user data from `state/`, `books/`, `dubs/`.
+- Local fallback with no network: `. $HOME\.lintobot\use-ollama.ps1` (model `d1` in Ollama; noisier, many false positives).
 - A large file is checked in parts and takes up to a minute.
 
 ## Exit codes
@@ -38,7 +39,7 @@ if ($f) { lintobot @f --no-shell --format pretty } else { 'no changed source fil
 | 0 | No errors (warnings may exist) | Review the warnings, then continue |
 | 1 | At least one rule looks broken | Review each finding |
 | 2 | Bad config, bad usage or no model set | Fix the setup; report `BLOCKED` with the exact error |
-| 3 | Model unreachable or checks skipped | Start Ollama and retry; if it still fails, report `BLOCKED` |
+| 3 | Model unreachable or checks skipped | Start the adapter and retry; if it still fails, report `BLOCKED` |
 
 A run that exited 2 or 3 is not a pass. Never write "lintobot passed" for it.
 
