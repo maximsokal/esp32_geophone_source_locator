@@ -2,10 +2,12 @@ import { useLocale, useT } from '../../i18n';
 import { formatDistance } from '../../i18n/format';
 import { useEffect, useState } from 'react';
 import type { DeviceStatus } from '../../domain/device';
+import { nodeName } from '../../domain/layoutFeedback';
+import { isWeakRanging } from './workflowViewModel';
 
 // Historical observations never have a RangingPairStatus shape. Only the current
 // device response can supply inputs for the geometry editor and manual distances.
-type Distance = { a: number; b: number; mm: number };
+export type Distance = { a: number; b: number; mm: number; confidence?: number };
 type Attempt = { owner: string; scope: string; start: number; boot: number; pairs: Distance[] };
 const key = 'workflow.ble.history.v1';
 const limit = 6;
@@ -28,7 +30,7 @@ function read(): Attempt[] {
   return [];
 }
 
-function useRangingHistory(status: DeviceStatus | null): Attempt[] {
+function useRangingHistory(status: DeviceStatus | null, applicable: boolean): Attempt[] {
   const workflow = status?.workflow;
   const layout = workflow?.layout;
   const progress = status?.ranging?.available ? status.ranging.progress : undefined;
@@ -52,7 +54,8 @@ function useRangingHistory(status: DeviceStatus | null): Attempt[] {
     // attempt separately, even when the height reference has been refreshed.
     if (inResults && scope && progress?.complete && !progress.active) {
       const pairs = (progress.pairs ?? []).filter(pair => pair.state === 'valid' && !pair.manual)
-        .map(pair => ({ a: pair.node_a, b: pair.node_b, mm: pair.distance_mm })).filter(validDistance);
+        .map(pair => ({ a: pair.node_a, b: pair.node_b, mm: pair.distance_mm, confidence: pair.confidence }))
+        .filter(validDistance);
       const seen = stored.some(item => item.scope === scope && item.start === start &&
         Math.abs(item.boot - boot) <= clockToleranceMs);
       if (pairs.length && !seen) {
@@ -72,7 +75,8 @@ function useRangingHistory(status: DeviceStatus | null): Attempt[] {
     progress.pairs?.some(pair => pair.state === 'valid' && pair.distance_mm > 0);
   if (changed) {
     const latest = history.find(item => item.owner === owner && (!start || item.start === start));
-    if (latest && !visibleProgress) attempts.set(latest.start, latest);
+    // Otherwise the panel already lists the visible run; the editor needs it here to apply it.
+    if (latest && (!visibleProgress || applicable)) attempts.set(latest.start, latest);
   } else {
     for (const item of history) {
       if (item.scope === scope && (item.start < start || (!inResults && item.start === start))) {
@@ -86,17 +90,22 @@ function useRangingHistory(status: DeviceStatus | null): Attempt[] {
     for (const entry of workflow.ranging_history.slice(0, 2)) {
       const at = entry?.started_at_ms;
       if (!Number.isSafeInteger(at) || at <= 0 || at > uptime || (start && at > start) ||
-          ((inResults || visibleProgress) && at === start) || !Array.isArray(entry.pairs)) continue;
+          ((inResults || (visibleProgress && !applicable)) && at === start) || !Array.isArray(entry.pairs)) continue;
       const pairs = entry.pairs.slice(0, 10).map(pair =>
-        ({ a: pair?.node_a, b: pair?.node_b, mm: pair?.distance_mm })).filter(validDistance);
+        ({ a: pair?.node_a, b: pair?.node_b, mm: pair?.distance_mm, confidence: pair?.confidence }))
+        .filter(validDistance);
       if (pairs.length) attempts.set(at, { owner, scope: 'device', start: at, boot: Date.now() - uptime, pairs });
     }
   }
   return [...attempts.values()].sort((a, b) => b.start - a.start);
 }
 
-export default function RangingHistory({ status }: { status: DeviceStatus }) {
-  const history = useRangingHistory(status);
+export default function RangingHistory({ status, onApply }: {
+  status: DeviceStatus;
+  /** Present while the layout editor can take the distances of one earlier run. */
+  onApply?: (pairs: Distance[]) => void;
+}) {
+  const history = useRangingHistory(status, onApply !== undefined);
   const workflow = status.workflow;
   const { locale } = useLocale();
   const t = useT();
@@ -107,9 +116,11 @@ export default function RangingHistory({ status }: { status: DeviceStatus }) {
     {history.map(attempt => <section key={attempt.start}>
       <h4>{new Date(attempt.boot + attempt.start).toLocaleString(locale === 'uk' ? 'uk-UA' : 'en-US')}</h4>
       {attempt.pairs.map(pair => <p key={pair.a + '-' + pair.b}>
-        {t('workflow.ranging.pair_distance', { a: pair.a, b: pair.b })}{' '}
+        {t('workflow.ranging.pair_distance', { a: nodeName(pair.a), b: nodeName(pair.b) })}{' '}
         {formatDistance(locale, pair.mm / 1000, 3)}
+        {isWeakRanging(pair) && <> <small>{t('workflow.ranging.weak')}</small></>}
       </p>)}
+      {onApply && <button type="button" onClick={() => onApply(attempt.pairs)}>{t('workflow.ranging.apply')}</button>}
     </section>)}
   </details>;
 }

@@ -318,6 +318,12 @@ export function isStorageAvailabilityError(reason: unknown): boolean {
       (body as { storage_unavailable?: unknown }).storage_unavailable === true));
 }
 
+/** A `storage_busy` 503: the SD-backed status cache is being rebuilt and the same read succeeds shortly. */
+export function isStorageBusyError(reason: unknown): boolean {
+  return isStorageAvailabilityError(reason) &&
+    (reason as { responseBody: { storage_busy?: unknown } }).responseBody.storage_busy === true;
+}
+
 async function performJsonRequest<T>(
   url: string,
   context: ApiRequestContext,

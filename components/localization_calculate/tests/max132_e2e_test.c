@@ -499,15 +499,12 @@ esp_err_t httpd_resp_set_status(httpd_req_t *request, const char *status)
     return ESP_OK;
 }
 
+/* IDF takes an httpd_err_code_t here: a status number is none of its values and answers 500. */
 esp_err_t httpd_resp_send_err(httpd_req_t *request, int status, const char *message)
 {
+    (void)status;
     (void)message;
-    if (request == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    request->response_status = status == 400 ? "400 Bad Request" :
-        status == 404 ? "404 Not Found" :
-        status == 422 ? "422 Unprocessable Entity" : "500 Internal Server Error";
+    request->response_status = "500 Internal Server Error";
     return ESP_OK;
 }
 

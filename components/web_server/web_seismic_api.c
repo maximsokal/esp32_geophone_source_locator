@@ -1,4 +1,5 @@
 #include "web_server_internal.h"
+#include "web_http_error.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -221,7 +222,7 @@ static esp_err_t web_seismic_handler(
             &requested_span_ms,
             &requested_points,
             &legacy_frame_count) != ESP_OK) {
-        return httpd_resp_send_err(request, 400, "span_ms and max_points must be valid numeric values");
+        return web_send_error(request, 400, "span_ms and max_points must be valid numeric values");
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
@@ -229,20 +230,20 @@ static esp_err_t web_seismic_handler(
     pb2_preview_get_status(&preview);
     const uint32_t generation = preview.generation;
     if (preview.state != PB2_PREVIEW_LIVE)
-        return httpd_resp_send_err(request, 503, "PB2 preview unavailable");
+        return web_send_error(request, 503, "PB2 preview unavailable");
 #endif
     seismic_frame_t latest_frame;
     size_t latest_count = 0U;
     seismic_buffer_info_t info;
     esp_err_t err = seismic_buffer_copy_latest(&latest_frame, 1U, &latest_count, &info);
     if (err != ESP_OK) {
-        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
+        return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
     }
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
     /* The ring is committed frame by frame. Never expose a partial USB block. */
     if (info.total_frames != preview.published_frames)
-        return httpd_resp_send_err(request, 503, "PB2 preview changing");
+        return web_send_error(request, 503, "PB2 preview changing");
 #endif
     const uint64_t requested_frames = legacy_frame_count > 0U
         ? legacy_frame_count
@@ -264,7 +265,7 @@ static esp_err_t web_seismic_handler(
         ? NULL
         : heap_caps_malloc(chunk_capacity * sizeof(*chunk), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (chunk_capacity > 0U && chunk == NULL) {
-        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+        return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
     }
 
     const size_t frame_count = frame_capacity;
@@ -342,7 +343,7 @@ static esp_err_t web_seismic_handler(
                 bucket_initialized
             )) {
             heap_caps_free(chunk);
-            return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
+            return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
         }
 
         int64_t timestamp_us = 0;
@@ -366,7 +367,7 @@ static esp_err_t web_seismic_handler(
                 );
                 if (err != ESP_OK || dropped != 0U || chunk_count == 0U) {
                     heap_caps_free(chunk);
-                    return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
+                    return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
                 }
                 frames_copied += chunk_count;
                 chunk_offset = 0U;
@@ -388,14 +389,14 @@ static esp_err_t web_seismic_handler(
                     take
                 )) {
                 heap_caps_free(chunk);
-                return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
+                return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
             }
             point_frames_copied += take;
             chunk_offset += take;
         }
         if (!seismic_envelope_accumulator_finish(&reducer, false)) {
             heap_caps_free(chunk);
-            return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
+            return web_send_error(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Seismic buffer unavailable");
         }
 
         if (point > 0U) web_json_writer_write(&writer, ",");
@@ -476,7 +477,7 @@ static esp_err_t web_seismic_saved_handler(
         &requested_points
     );
     if (err != ESP_OK) {
-        return httpd_resp_send_err(
+        return web_send_error(
             request,
             400,
             "object_id, session_id and numeric range parameters are required"
@@ -488,7 +489,7 @@ static esp_err_t web_seismic_saved_handler(
         sizeof(*points)
     );
     if (points == NULL) {
-        return httpd_resp_send_err(
+        return web_send_error(
             request,
             500,
             "Out of memory"
@@ -508,7 +509,7 @@ static esp_err_t web_seismic_saved_handler(
     );
     if (err != ESP_OK) {
         free(points);
-        return httpd_resp_send_err(
+        return web_send_error(
             request,
             web_seismic_saved_http_status(err),
             err == ESP_ERR_INVALID_STATE

@@ -1,6 +1,8 @@
 import { deriveLayout, type Station } from './geometryDraft';
 import type { RangingPairStatus } from './device';
 
+export const nodeName = (id: number) => id ? 'G' + id : 'MAIN';
+
 export function stationText(station: Station) {
   const m = (mm: number | null) => mm == null ? '?' : (mm / 1000).toFixed(3);
   return `G${station.id}  X ${m(station.x)}  Y ${m(station.y)}  Z ${m(station.z)} m`;

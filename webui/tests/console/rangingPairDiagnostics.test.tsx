@@ -101,7 +101,7 @@ it.each(['en', 'uk'] as const)('shows the failed pair with both directions, the 
   expect(html).toContain(side(`885 ${locale === 'uk' ? 'см' : 'cm'}`, '1', '3'));
   expect(html).toContain(side(`642 ${locale === 'uk' ? 'см' : 'cm'}`, '9', '10'));
   // The failed pair still has no published distance; the valid ones are untouched and carry no explanation.
-  expect(html).toContain(`${translate(locale, 'workflow.ranging.pair_distance', { a: '0', b: '4' })}: ${translate(locale, 'workflow.ranging.pair_unavailable')}`);
+  expect(html).toContain(`${translate(locale, 'workflow.ranging.pair_distance', { a: 'MAIN', b: 'G4' })}: ${translate(locale, 'workflow.ranging.pair_unavailable')}`);
   expect(html.match(/data-pair-cause=/g)).toHaveLength(1);
 });
 

@@ -170,6 +170,28 @@ describe('DeviceConsoleApp scanner chunk boundary', () => {
     expect(renderer.root.findAllByType('button').some((button) => textOf(button) === translate('en', 'workflow.action.gps_skip'))).toBe(true);
   });
 
+  it('offers a page reload, not a raw import error, when the scanner could not be loaded', async () => {
+    const browser = stubBrowser();
+    const choice = deviceStatus(false);
+    choice.workflow = { step: 'SCAN_CHOICE', generation: 70, allowed_actions: ['SCAN_START', 'BACK'],
+      object_id: 'OBJ_0001', session_id: null } as DeviceStatus['workflow'];
+    api.fetchDeviceStatus.mockResolvedValue(choice);
+
+    const renderer = await mountConsole();
+    await act(async () => { await settleReact(); await settleReact(); });
+    await act(async () => {
+      renderer.root.findByType(WorkflowPanel).props.onStartFreshScan('OBJ_0001', null, 70);
+      await settleReact();
+    });
+
+    const panel = renderer.root.findByType(WorkflowPanel);
+    expect(panel.props.scanLaunchError).toBe(translate('en', 'console.scanner.chunk_load_failed'));
+    const reload = renderer.root.findAllByType('button')
+      .find((button) => textOf(button) === translate('en', 'console.scanner.reload_page'))!;
+    await act(async () => { reload.props.onClick(); });
+    expect((browser.window.location as { reload: unknown }).reload).toHaveBeenCalledTimes(1);
+  });
+
   it('opens the phone scanner when a fresh device snapshot enters SCANNING', async () => {
     stubBrowser();
     const choice = deviceStatus(false);

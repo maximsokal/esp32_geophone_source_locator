@@ -219,6 +219,8 @@ export interface DeviceWorkflowStatus {
     saved_tags?: boolean;
     saved_revision?: number;
     saved_mm?: number[];
+    /** The barometer height moved after the layout was made: Z was updated, nothing was discarded. */
+    height_shifted?: boolean;
     confirmed: boolean;
     tags: boolean;
     revision_ms: number;

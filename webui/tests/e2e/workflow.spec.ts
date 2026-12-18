@@ -242,10 +242,10 @@ test('manual pair correction sends the current revision and displays its source'
     api.status.workflow!.generation += 1;
     await route.fulfill({ json: { ok: true, workflow: api.status.workflow } });
   });
-  await page.getByRole('button', { name: 'Enter distance manually: Nodes 3–4', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter distance manually: G3–G4', exact: true }).click();
   await page.locator('.workflow-ranging input[inputmode=decimal]').fill('2.5');
   await page.getByRole('button', { name: catalog.en['workflow.distance.save'], exact: true }).click();
-  await expect(page.getByText('Nodes 3–4: 250 cm (manual)', { exact: true })).toBeVisible();
+  await expect(page.getByText('G3–G4: 250 cm (manual)', { exact: true })).toBeVisible();
   await expect(page.getByText(catalog.en['workflow.ranging.success'], { exact: true })).toBeVisible();
   await expect(page.locator('[data-command="CONFIRM"]')).toBeEnabled();
   expect(api.controls).toHaveLength(1);
@@ -514,8 +514,8 @@ test('calibration, placement and radio ranging show the current stage and receiv
     if (step === 'RANGING_RESULT') {
       await expect(page.getByText(catalog.en['workflow.ranging.wait'])).toHaveCount(0);
       await expect(page.getByRole('progressbar', { name: 'Valid pairs: 1 of 2.' })).toHaveAttribute('value', '50');
-      await expect(page.getByText('Nodes 1\u20132: 123 cm')).toBeVisible();
-      await expect(page.getByText('Nodes 1\u20133: Not measured')).toBeVisible();
+      await expect(page.getByText('G1\u2013G2: 123 cm')).toBeVisible();
+      await expect(page.getByText('G1\u2013G3: Not measured')).toBeVisible();
     }
   }
 });

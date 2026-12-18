@@ -355,6 +355,24 @@ describe('MAX-452 sensor guidance and freshness schema', () => {
     expect(() => normalizeDeviceStatus(malformed)).toThrow();
   });
 
+  it.each(['en', 'uk'] as const)('does not report a fault for a barometer not sampled yet or a PB2 converter in %s', (locale) => {
+    const status = statusFor('SENSOR_CHECK', ['GO_CALIBRATION'], 1);
+    status.main!.sensor_present = { bmp280: true };
+    status.main!.sensor_valid = { bmp280: false };
+    status.hardware!.modules = [];
+    status.acquisition.preview = { source: 'PB2', state: 'live' } as never;
+    const word = (key: 'ready' | 'unavailable' | 'error') => translate(locale, `workflow.preflight.${key}`);
+    const html = () => workflowHtml(status, locale);
+    const main = () => html().slice(html().indexOf('workflow-node-list'), html().indexOf('INA3221'));
+    expect(main()).toContain(word('unavailable'));
+    expect(main()).not.toContain(word('error'));
+    expect(html()).toContain(`AD7606: ${word('ready')}`);
+    status.main!.height_reference = { state: 'sensor_invalid', generation: 1, relative_z_mm: 0 };
+    expect(main()).toContain(word('error'));
+    status.acquisition.preview = { source: 'PB2', state: 'offline' } as never;
+    expect(html()).toContain(`AD7606: ${word('unavailable')}`);
+  });
+
   it.each(['en', 'uk'] as const)('keeps GO_CALIBRATION available with limited-solution guidance in %s', (locale) => {
     for (const remotes of [0, 1, 2]) {
       const html = workflowHtml(statusFor('SENSOR_CHECK', ['GO_CALIBRATION'], remotes), locale);
@@ -416,7 +434,7 @@ describe('MAX-452 workflow reason localization', () => {
     const ranging = statusFor('RANGING');
     if (ranging.ranging?.progress) ranging.ranging.progress.failure_reason = 'pair_failed:1-2';
     expect(workflowHtml(ranging, locale)).toContain(
-      translate(locale, 'workflow.ranging.reason.pair_failed', { pair: '1-2' }),
+      translate(locale, 'workflow.ranging.reason.pair_failed', { pair: 'G1-G2' }),
     );
   });
 });

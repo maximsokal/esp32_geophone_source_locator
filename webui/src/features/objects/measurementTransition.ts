@@ -1,3 +1,4 @@
+import { isStorageBusyError } from '../../api/deviceApi';
 import type { DeviceStatus } from '../../domain/device';
 
 export type MeasurementTransitionAction = 'measurement_start' | 'measurement_stop';
@@ -66,6 +67,25 @@ export function measurementControlLocked(status: DeviceStatus): boolean {
 export function isStorageCacheIdle(status: DeviceStatus): boolean {
   /* Missing fields on older firmware keep the existing cache-idle behavior. */
   return status.storage_available === false || status.storage_busy !== true;
+}
+
+/** A busy storage cache is a wait, not a failure the operator should see. */
+export async function retryWhileStorageBusy<T>(
+  read: () => Promise<T>,
+  wanted: () => boolean = () => true,
+  options: MeasurementTransitionWaitOptions = {},
+): Promise<T> {
+  const now = options.now ?? (() => Date.now());
+  const sleep = options.sleep ?? defaultSleep;
+  const deadline = now() + (options.timeoutMs ?? STORAGE_CACHE_IDLE_TIMEOUT_MS);
+  while (true) {
+    try {
+      return await read();
+    } catch (reason) {
+      if (!isStorageBusyError(reason) || !wanted() || now() >= deadline) throw reason;
+    }
+    await sleep(options.intervalMs ?? 4 * MEASUREMENT_TRANSITION_POLL_MS);
+  }
 }
 
 export async function waitForStorageCacheIdle(

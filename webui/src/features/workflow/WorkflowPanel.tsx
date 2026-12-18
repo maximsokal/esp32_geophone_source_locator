@@ -7,6 +7,7 @@ import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, typ
 import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
 import { SearchVolumeProjection } from '../../components/SearchVolumeProjection';
 import { scannerStorageActionsDisabled } from '../objects/measurementTransition';
+import { nodeName } from '../../domain/layoutFeedback';
 import type { PhoneLocationInput } from '../../domain/device';
 import { ensureLazyI18nCatalog, useLocale, useT, type I18nKey } from '../../i18n';
 import { formatDuration, formatDistance, formatNumber, formatPercent } from '../../i18n/format';
@@ -89,6 +90,8 @@ interface Props {
   scanLaunchLoading?: boolean;
   scanLaunchPending?: boolean;
   scanLaunchError?: string | null;
+  /** Present when only a page reload can clear `scanLaunchError`. */
+  onReloadPage?: () => void;
   /** Starts/stops the geophone signal preview; without it the live-signal toggle is not offered. */
   onAcquisition?: (running: boolean) => Promise<void>;
   /** Chooses the recording sample rate of the next run; without it the selector is not offered. */
@@ -102,7 +105,7 @@ function rangingReasonLabel(reason: string, t: (key: I18nKey, params?: Readonly<
   if (normalized === 'timeout' || normalized === 'geometry_inconsistent' || normalized === 'insufficient_nodes')
     return t(`workflow.ranging.reason.${normalized}`);
   const pair = normalized.match(/^(pair_failed|cable_exceeded|directions_disagree):(.+)$/);
-  if (pair) return t(`workflow.ranging.reason.${pair[1]}` as I18nKey, { pair: pair[2] });
+  if (pair) return t(`workflow.ranging.reason.${pair[1]}` as I18nKey, { pair: pair[2].replace(/\d+/g, id => nodeName(Number(id))) });
   const triangle = normalized.match(/^triangle_inconsistent:(.+)$/);
   if (triangle !== null) return t('workflow.ranging.reason.triangle_inconsistent', { nodes: triangle[1] });
   const node = normalized.match(/^geometry_(?:unsolved|uncertain):(.+)$/);
@@ -185,7 +188,6 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const lost = progress?.direction_lost ?? 0;
   const attempted = progress?.direction_attempted ?? 0;
   const count = (mask: number) => directions?.filter((_, i) => mask & (1 << i)).length ?? 0;
-  const nodeName = (id: number) => id === 0 ? 'MAIN' : 'G' + id;
   const groups = [
     [t('workflow.ranging.live'), live],
     [t('workflow.ranging.queued'), ~(measured | live | attempted)],
@@ -241,13 +243,13 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
       {(residual ?? Infinity) < 2147483647 && <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>}
       {coverage && summary.failed.length > 0 && (
           <p role="status" className="workflow-ranging-summary" data-valid-pairs={summary.valid} data-total-pairs={summary.total}>
-            {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${pair.a}\u2013${pair.b}`).join(', ') })}
+            {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${nodeName(pair.a)}\u2013${nodeName(pair.b)}`).join(', ') })}
           </p>
       )}
       {pairs.map((pair, index) => {
         const layoutMm = layoutPairs[pair.node_a*10+pair.node_b];
         return <div key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
-          {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}:{' '}
+          {t('workflow.ranging.pair_distance', { a: nodeName(pair.node_a), b: nodeName(pair.node_b) })}:{' '}
           {pair.state === 'cable_exceeded'
             ? `${cmText(pair.distance_mm, locale, 'nearest')} \u2014 ${t('workflow.ranging.cable_exceeded')}`
             : pair.state === 'valid' && pair.distance_mm >= 0
@@ -275,7 +277,7 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
               {(diagnostics.forward !== null || diagnostics.reverse !== null) && (
                 <p className="workflow-ranging-quality workflow-ranging-diag">
                   {t('workflow.ranging.pair_diag', {
-                    a: pair.node_a, b: pair.node_b, forward: side(diagnostics.forward), reverse: side(diagnostics.reverse),
+                    a: nodeName(pair.node_a), b: nodeName(pair.node_b), forward: side(diagnostics.forward), reverse: side(diagnostics.reverse),
                   })}
                 </p>
               )}
@@ -375,20 +377,25 @@ function SensorPreflight({ status }: { status: DeviceStatus | null }) {
   );
   const rail = status?.power?.channels?.find((channel) => channel.id === 3);
   const adc = status?.hardware?.modules.find((module) => module.id === 'ad7606');
+  // In the PB2 split the converter is wired to the PocketBeagle: its preview stream is the only evidence.
+  const preview = status?.acquisition?.preview;
+  const pb2Adc = preview?.source === 'PB2' ? preview.state : undefined;
   return (
     <div className="workflow-node-list">
       <p>{t('workflow.preflight.main', {
         barometer: healthText(status?.main !== undefined,
           status?.main?.sensor_valid?.bmp280 === true,
-          status?.main?.sensor_present?.bmp280 === true && status?.main?.sensor_valid?.bmp280 === false),
+          // A barometer not sampled yet is not an error: the firmware says when it gave up on the sensor.
+          status?.main?.height_reference?.state === 'sensor_invalid'),
         power: healthText(status?.power?.stale !== true, status?.power?.valid === true),
         rail: rail?.valid === true && rail.stale !== true
           ? `${formatNumber(locale, rail.voltage_v, { maximumFractionDigits: 2 })} V${
             rail.overcurrent_latched === true || rail.overcurrent === 'critical'
               ? ` (${t('workflow.preflight.error')})` : ''}`
           : t('workflow.preflight.unavailable'),
-        adc: healthText(adc !== undefined && adc.state !== 'unknown', adc?.state === 'present',
-          adc?.state === 'fault' || adc?.state === 'absent'),
+        adc: pb2Adc !== undefined ? healthText(pb2Adc === 'live', true)
+          : healthText(adc !== undefined && adc.state !== 'unknown', adc?.state === 'present',
+            adc?.state === 'fault' || adc?.state === 'absent'),
       })}</p>
       {(status?.pods ?? []).map((pod) => {
         const health = pod.sensor_health;
@@ -545,6 +552,7 @@ export default function WorkflowPanel({
   scanLaunchLoading = false,
   scanLaunchPending = false,
   scanLaunchError = null,
+  onReloadPage,
   onAcquisition,
   onSampleRate,
   onOpenRecordings,
@@ -552,7 +560,9 @@ export default function WorkflowPanel({
   const t = useT();
   const workflow = status?.workflow;
   const { locale } = useLocale();
-  const previousPairs = workflow?.step === 'LAYOUT_READY' && workflow.reason === 'ranging_geometry_changed' &&
+  // With the layout editor shown, its history lists these distances with "apply".
+  const editorShown = !!workflow?.layout && workflow.allowed_actions.includes('CONFIRM_LAYOUT');
+  const previousPairs = !editorShown && workflow?.step === 'LAYOUT_READY' && workflow.reason === 'ranging_geometry_changed' &&
     status?.ranging?.available && status.ranging.progress?.complete && !status.ranging.progress.active
     ? status.ranging.progress.pairs?.filter(pair => pair.state === 'valid' && pair.distance_mm > 0) : undefined;
   const scope = JSON.stringify([workflow?.object_id, workflow?.step, workflow?.generation,
@@ -796,13 +806,14 @@ export default function WorkflowPanel({
           <h3>{t('workflow.ranging.previous')}</h3>
           <p>{t('workflow.ranging.previous_note')}</p>
           {previousPairs.map(pair => <p key={pair.node_a + '-' + pair.node_b}>
-            {t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b })}{' '}
+            {t('workflow.ranging.pair_distance', { a: nodeName(pair.node_a), b: nodeName(pair.node_b) })}{' '}
             {formatDistance(locale, pair.distance_mm / 1000, 3)}
           </p>)}
         </section>}
         {notice !== null && <p className="console-alert" role="status">{t(notice)}</p>}
         {error !== null && <p className="console-error" role="alert">{t('workflow.command_failed', { error })}</p>}
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
+        {onReloadPage && <button type="button" onClick={onReloadPage}>{t('console.scanner.reload_page')}</button>}
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
           {onOpenRecordings !== undefined && workflow?.object_id &&
             (workflow.step === 'STOPPED' || workflow.step === 'RESULT') && (

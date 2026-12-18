@@ -615,6 +615,7 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
         if (!cJSON_AddBoolToObject(layout, "saved", map->saved) ||
             !cJSON_AddBoolToObject(layout, "saved_tags", map->saved_tags) ||
             !cJSON_AddNumberToObject(layout, "saved_revision", map->saved_revision)) return false;
+        if (map->height_shifted && !cJSON_AddBoolToObject(layout, "height_shifted", true)) return false;
         if (map->saved) {
             cJSON *xyz = cJSON_AddArrayToObject(layout, "saved_mm");
             if (!xyz) return false;

@@ -212,16 +212,17 @@ describe('workflow view model (MAX-296)', () => {
         pairs: [
           { node_a: 1, node_b: 2, state: 'valid', distance_mm: 1100, spread_mm: 300, confidence: 900,
             valid_samples: 5, attempts: 7, single_direction: false, direction_disagreement_mm: 200 },
-          { node_a: 1, node_b: 3, state: 'valid', distance_mm: 2000, spread_mm: 10, confidence: 900,
+          { node_a: 1, node_b: 3, state: 'valid', distance_mm: 2000, spread_mm: 10, confidence: 300,
             valid_samples: 3, attempts: 3, single_direction: true, direction_disagreement_mm: 0 },
         ],
       },
     };
     const html = panelHtml(status);
-    expect(html).toMatch(/Nodes 1–2: 110 cm<\/p>/);   // 1100 mm
+    expect(html).toMatch(/G1–G2: 110 cm<\/p>/);   // 1100 mm
     expect(html).toContain('Forward and reverse measurements differ by 20 cm');
     expect(html).toContain('Failed attempts: 2');
     expect(html).toContain('Measured in one direction only');
+    expect(html.match(/weak, check by tape/g)).toHaveLength(1);   // only the 300 pair is below the gate
     expect(html).not.toContain('differ by 0');
   });
 
@@ -997,8 +998,8 @@ it('keeps manual distance outcome unknown after a dropped reply and refreshes wi
 
 
 it.each([
-  ['cable_exceeded:0-1', 'The distance of pair 0-1 is longer than the cable allows; measure again or enter it manually.'],
-  ['directions_disagree:1-4', 'Pair 1-4: the two directions measured different distances; measure again.'],
+  ['cable_exceeded:0-1', 'The distance of pair MAIN-G1 is longer than the cable allows; measure again or enter it manually.'],
+  ['directions_disagree:1-4', 'Pair G1-G4: the two directions measured different distances; measure again.'],
   ['triangle_inconsistent:1-2-4',
     'Distances between nodes 1-2-4 cannot form a triangle, so at least one of them is wrong; measure again.'],
 ])('explains the ranging failure %s in plain words instead of an unknown reason', (reason, english) => {

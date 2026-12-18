@@ -1017,7 +1017,7 @@ static void enter_verified_scan_review(void)
     assert(command(WORKFLOW_COMMAND_SCAN_COMPLETE, false, false) == WORKFLOW_COMMAND_RESULT_OK);
 }
 
-static void test_removed_scan_does_not_keep_review_after_height_shift(void)
+static void test_removed_scan_does_not_keep_review_after_motion(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
     s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
@@ -1025,7 +1025,7 @@ static void test_removed_scan_does_not_keep_review_after_height_shift(void)
     enter_verified_scan_review();
     assert(try_snapshot().has_scan);
     workflow_test_staged_scan_present = false;
-    s_cache[1].sensor.relative_z_mm -= 400;
+    s_cache[1].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_MOVING;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1063,7 +1063,7 @@ static void test_common_drift_preserves_scan_review(void)
     memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
 }
 
-static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
+static void test_scan_height_shift_keeps_tag_layout(void)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
     s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
@@ -1071,50 +1071,21 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     enter_verified_scan_review();
     const workflow_snapshot_t before = try_snapshot();
     assert(before.layout.tags && before.has_scan);
-    workflow_test_scan_read_failed = outage;
     s_cache[1].sensor.relative_z_mm -= 400;
-    for (unsigned i = 0; i < 30; ++i) {
-        s_now_ms += 2000U;
-        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
-        assert(workflow_service_poll() == ESP_OK);
-        const workflow_snapshot_t current = try_snapshot();
-        assert(current.step == WORKFLOW_STEP_SCAN_REVIEW);
-        assert(current.has_scan == !workflow_test_scan_read_failed);
-        if (current.generation != before.generation) workflow_test_scan_read_failed = false;
-        assert(!(current.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_START_RECORDING)));
-    }
-    const workflow_snapshot_t rebuilt = try_snapshot();
-    assert(rebuilt.layout.available && !rebuilt.layout.saved && !rebuilt.layout.tag_hint_mask);
-    assert(rebuilt.layout.baro_mm[1] == before.layout.baro_mm[1] - 400);
-    /* A second shift must also invalidate a manual draft without tags or history. */
-    s_cache[1].sensor.relative_z_mm += 350;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
         assert(workflow_service_poll() == ESP_OK);
     }
     const workflow_snapshot_t after = try_snapshot();
-    assert(after.step == WORKFLOW_STEP_SCAN_REVIEW && after.has_scan);
-    assert(after.generation != rebuilt.generation);
-    assert(rebuilt.generation != before.generation && after.layout.available && after.layout.height_mask == 15U);
-    assert(!after.layout.confirmed && !after.layout.tags && !after.layout.tag_hint_mask);
-    assert(after.layout.baro_mm[1] == before.layout.baro_mm[1] - 50);
-    assert(after.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_SCAN_SKIP));
-    workflow_command_params_t params = {.has_generation=true, .expected_generation=before.generation,
-        .has_layout=true, .layout_revision=after.layout.saved_revision};
+    assert(after.step == WORKFLOW_STEP_SCAN_REVIEW && after.has_scan && after.layout.tags);
+    assert(after.generation == before.generation);
+    assert(after.layout.baro_mm[1] == before.layout.baro_mm[1] - 400 && after.layout.height_shifted);
+    assert(!memcmp(after.layout.xyz, before.layout.xyz, sizeof(after.layout.xyz)));
+    workflow_command_params_t params = {.has_generation = true, .expected_generation = after.generation,
+        .has_layout = true, .use_tags = true, .layout_revision = after.layout.saved_revision};
     snprintf(params.layout_object, sizeof(params.layout_object), "%s", after.object_id);
-    memcpy(params.layout_xyz, before.layout.xyz, sizeof(params.layout_xyz));
-    for (unsigned i=0; i<4; ++i) params.layout_xyz[i][2] = after.layout.baro_mm[i];
-    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
-    params.expected_generation = after.generation;
-    /* A fresh status can arrive while the editor still holds a different layout. */
-    params.layout_revision = after.layout.saved_revision + 1U;
-    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_STALE);
-    const workflow_snapshot_t rejected = try_snapshot();
-    assert(rejected.generation == after.generation && rejected.step == WORKFLOW_STEP_SCAN_REVIEW);
-    assert(rejected.layout.saved_revision == after.layout.saved_revision);
-    assert(memcmp(rejected.layout.xyz, after.layout.xyz, sizeof(after.layout.xyz)) == 0);
-    params.layout_revision = after.layout.saved_revision;
+    memcpy(params.layout_xyz, after.layout.xyz, sizeof(params.layout_xyz));
     assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
     params.expected_generation = try_snapshot().generation;
     params.layout_revision = try_snapshot().layout.saved_revision;
@@ -1143,14 +1114,6 @@ static void test_g2_moved_between_scan_save_and_confirmation(void)
 
     /* G2 moves, then comes to rest before the operator confirms. */
     assert(s_cache[1].identity.node_id == 2U);
-    /* CONFIRM can arrive before the next poll. A single shifted reading
-     * should block confirmation but must not permanently discard the scan. */
-    s_now_ms += 1000U;
-    s_cache[1].esp_receipt_uptime_ms = s_now_ms;
-    s_cache[1].sensor.relative_z_mm += 500;
-    assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
-    assert(try_snapshot().step == WORKFLOW_STEP_SCAN_REVIEW);
-    s_cache[1].sensor.relative_z_mm -= 500;
     s_cache[1].sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_MOVING;
     for (unsigned i = 0; i < 3; ++i) {
         s_now_ms += 1600U;
@@ -1553,6 +1516,73 @@ static void enter_confirmed_record_ready(void)
     assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY);
     s_accepted_main_generation = s_height_generation;
     s_invalidate_ranging_calls = 0U;   /* count only what happens after the setup is confirmed */
+}
+
+/* The barometer drifts while nothing moves. It may change Z, never discard what was measured or placed. */
+static void test_height_drift_keeps_saved_layout(bool retry)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    enter_geometry_choice();
+    assert(command(WORKFLOW_COMMAND_SCAN_SKIP, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    refresh_placement_gate();
+    assert(command(WORKFLOW_COMMAND_CALCULATE_POSITIONS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    s_ranging_progress.complete = true;
+    s_ranging_progress.active = false;
+    s_ranging_progress.partial = true;
+    s_ranging_progress.retry_available = true;
+    s_ranging_progress.updated_at_ms = s_ranging_progress.started_at_ms + 100U;
+    s_ranging_progress.pair_count = 1U;
+    s_ranging_progress.pairs[0] = (nrf_cs_pair_result_t){.node_a=0, .node_b=1,
+        .state=NRF_CS_PAIR_VALID, .distance_mm=2300};
+    assert(workflow_service_poll() == ESP_OK);
+    const workflow_snapshot_t before = try_snapshot();
+    assert(before.step == WORKFLOW_STEP_RANGING_RESULT && before.layout.available);
+    workflow_command_params_t params = {.has_generation = true, .expected_generation = before.generation,
+        .has_layout = true, .layout_revision = before.layout.saved_revision,
+        .ranging_started_at_ms = s_ranging_progress.started_at_ms,
+        .ranging_updated_at_ms = s_ranging_progress.updated_at_ms};
+    snprintf(params.layout_object, sizeof(params.layout_object), "%s", before.object_id);
+    for (unsigned i = 0; i < 4; ++i) {
+        params.layout_xyz[i][0] = (i & 1) ? 1000 : -1000;
+        params.layout_xyz[i][1] = i >= 2 ? -1500 : 1500;
+        params.layout_xyz[i][2] = before.layout.baro_mm[i];
+    }
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(!try_snapshot().layout.height_shifted);
+    if (retry) {
+        assert(command(WORKFLOW_COMMAND_RETRY, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+        params.ranging_started_at_ms = params.ranging_updated_at_ms = 0U;
+    }
+    const workflow_step_t step = try_snapshot().step;
+    assert(step == (retry ? WORKFLOW_STEP_LAYOUT_READY : WORKFLOW_STEP_RANGING_RESULT));
+    const unsigned invalidations = s_invalidate_ranging_calls;
+
+    s_cache[1].sensor.relative_z_mm -= 400;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+
+    const workflow_snapshot_t drift = try_snapshot();
+    assert(drift.step == step && s_invalidate_ranging_calls == invalidations);
+    assert(drift.layout.available && drift.layout.saved);
+    assert(drift.layout.baro_mm[1] == before.layout.baro_mm[1] - 400);
+    assert(drift.layout.height_shifted);
+    assert(s_placed_heights.valid && s_placed_heights.height_rel_main_mm[1] == drift.layout.baro_mm[1]);
+    params.expected_generation = drift.generation;
+    params.layout_revision = drift.layout.saved_revision;
+    /* The old Z is refused, the updated one saves and confirms. */
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    params.layout_xyz[1][2] = drift.layout.baro_mm[1];
+    assert(command_with_params(WORKFLOW_COMMAND_SAVE_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(!try_snapshot().layout.height_shifted);
+    params.expected_generation = try_snapshot().generation;
+    params.layout_revision = try_snapshot().layout.saved_revision;
+    assert(command_with_params(WORKFLOW_COMMAND_CONFIRM_LAYOUT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_RECORD_READY && try_snapshot().layout.confirmed);
+    workflow_service_shutdown();
 }
 
 static void test_layout_invalidation_refreshes_editable_heights(void)
@@ -4186,11 +4216,12 @@ int main(void)
     test_gps_failure_back_skip_and_late_callback_generation();
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
     test_layout_invalidation_refreshes_editable_heights();
+    test_height_drift_keeps_saved_layout(false);
+    test_height_drift_keeps_saved_layout(true);
     test_tag_height_intervals();
     test_common_drift_preserves_scan_review();
-    test_removed_scan_does_not_keep_review_after_height_shift();
-    test_scan_height_shift_rebuilds_manual_layout_in_review(false);
-    test_scan_height_shift_rebuilds_manual_layout_in_review(true);
+    test_removed_scan_does_not_keep_review_after_motion();
+    test_scan_height_shift_keeps_tag_layout();
     test_g2_moved_between_scan_save_and_confirmation();
     test_explicit_layout_without_ble();
     test_scan_choice_requires_explicit_skip_before_recording();

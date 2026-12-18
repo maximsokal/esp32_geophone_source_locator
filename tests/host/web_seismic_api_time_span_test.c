@@ -111,11 +111,20 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
 }
 
 
+/* IDF takes an httpd_err_code_t here: a status number is none of its values and answers 500. */
 esp_err_t httpd_resp_send_err(httpd_req_t *request, int status, const char *message)
 {
+    (void)status;
     (void)message;
-    if (request != NULL) request->error_status = (unsigned)status;
+    if (request != NULL) request->error_status = 500U;
     return ESP_FAIL;
+}
+
+esp_err_t httpd_resp_send_custom_err(httpd_req_t *request, const char *status, const char *message)
+{
+    (void)message;
+    if (request != NULL) request->error_status = (unsigned)strtoul(status, NULL, 10);
+    return ESP_OK;
 }
 
 
@@ -371,11 +380,26 @@ static void test_chunked_output_and_allocation_at_supported_rates(void)
 }
 
 
+static void test_rejected_query_answers_400(void)
+{
+    char body[64] = { 0 };
+    httpd_req_t request = {
+        .uri = "/api/seismic",
+        .query = "span_ms=abc",
+        .response_body = body,
+        .response_capacity = sizeof(body),
+    };
+    (void)s_live_uri.handler(&request);
+    assert(request.error_status == 400U);
+}
+
+
 int main(void)
 {
     assert(seismic_buffer_init() == ESP_OK);
     assert(web_seismic_api_register((httpd_handle_t)(uintptr_t)1U) == ESP_OK);
     test_chunked_output_and_allocation_at_supported_rates();
+    test_rejected_query_answers_400();
     puts("web seismic chunked time-span API tests passed");
     return 0;
 }

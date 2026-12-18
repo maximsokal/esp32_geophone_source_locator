@@ -3,6 +3,7 @@ import { sendWorkflowCommand } from '../../api/deviceApi';
 import type { DeviceWorkflowStatus, RangingPairStatus } from '../../domain/device';
 import { useLocale, useT } from '../../i18n';
 import { lengthInput, metresText } from '../../domain/lengthInput';
+import { nodeName } from '../../domain/layoutFeedback';
 
 export interface Props {
   close: () => void;
@@ -26,7 +27,7 @@ export default function DistanceFields({ close, layoutMm, pair, generation, star
   const value = draft ?? (initial > 0 ? metresText(initial / 1000, locale) : '');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const label = t('workflow.ranging.pair_distance', { a: pair.node_a, b: pair.node_b });
+  const label = t('workflow.ranging.pair_distance', { a: nodeName(pair.node_a), b: nodeName(pair.node_b) });
   const save = async (): Promise<void> => {
     const distance = draft === null ? initial : lengthInput(draft, 'distance');
     if (distance == null || !Number.isSafeInteger(distance) || distance <= 0 || distance > 2147483647) {

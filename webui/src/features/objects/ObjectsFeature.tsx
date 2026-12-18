@@ -43,6 +43,8 @@ interface Props {
   onPreselectConsumed?: () => void;
   busy: boolean;
   error: string | null;
+  /** Present when only a page reload can clear the error. */
+  onReloadPage?: () => void;
   onSelect: (id: string) => void;
   onCreate: (name: string) => Promise<boolean>;
   onActivate: (id: string) => Promise<void>;
@@ -176,6 +178,7 @@ export default function ObjectsFeature(props: Props) {
   return (
     <section className="console-page object-layout">
       {error !== null && <div className="console-alert" role="alert">{error}</div>}
+      {props.onReloadPage && <button type="button" onClick={props.onReloadPage}>{t('console.scanner.reload_page')}</button>}
 
       <aside className="console-card object-list-card">
         <div className="card-heading">

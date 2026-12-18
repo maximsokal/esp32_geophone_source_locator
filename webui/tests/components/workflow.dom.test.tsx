@@ -110,13 +110,15 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
       props.status!.ranging = { available: true, progress: { active: false, complete: true,
         partial: true, started_at_ms: start, updated_at_ms: start + 150000, membership_generation: 1,
         main_height_reference_generation: 1, pairs: pairs.map(([node_a, node_b, distance_mm]) => ({
-          node_a, node_b, distance_mm, state: distance_mm ? 'valid' : 'retry_exhausted',
+          node_a, node_b, distance_mm, confidence: distance_mm ? 300 : 0,
+          state: distance_mm ? 'valid' : 'retry_exhausted',
         } as RangingPairStatus)) } };
       return props;
     };
     const first = makeResult(166984, [[1,3,3177],[1,4,4459],[2,3,1643],[3,4,4494]]);
     const initial = renderUi(<WorkflowPanel {...first} />, locale);
     await waitFor(() => expect(localStorage.getItem('workflow.ble.history.v1')).toContain('4494'));
+    expect(localStorage.getItem('workflow.ble.history.v1')).toContain('"confidence":300');
     const changed = panelProps('LAYOUT_READY', ['BACK']);
     changed.status!.system.uptime_ms = 560000;
     Object.assign(changed.status!.workflow!, { object_id: 'OBJ_0001', session_id: null,
@@ -150,6 +152,28 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     next.status!.ranging!.progress!.membership_generation = 2;
     current.rerender(<WorkflowPanel {...next} />);
     expect(current.container.querySelector('details')).toBeNull();
+  });
+
+  it('applies a previous measurement from the history to the layout editor', async () => {
+    const props = panelProps('RANGING_RESULT', ['SAVE_LAYOUT', 'CONFIRM_LAYOUT']);
+    Object.assign(props.status!.workflow!, { object_id: 'OBJ_0001', session_id: null,
+      layout: { confirmed: false, tags: false, revision_ms: 0, saved: false, saved_revision: 0,
+        nodes: [1, 2, 3, 4].map(id => ({ id, cable: 6000, baro: 0 })) },
+      ranging_history: [{ started_at_ms: 166984, pairs: [[0, 1, 3000, 900], [0, 4, 4000, 300], [1, 4, 5000, 900]]
+        .map(([node_a, node_b, distance_mm, confidence]) => ({ node_a, node_b, distance_mm, confidence })) }] });
+    props.status!.system.uptime_ms = 560000;
+    props.status!.ranging = { available: true, progress: { complete: true, started_at_ms: 380974,
+      updated_at_ms: 390000, pairs: [] } };
+    const view = renderUi(<WorkflowPanel {...props} />, locale);
+    const x = await screen.findByLabelText('X (m)') as HTMLInputElement;
+    expect(x.value).toBe('');
+    const list = (await screen.findByText(t('workflow.ranging.previous'), { exact: false })).closest('details')!;
+    expect(list.textContent!.split(t('workflow.ranging.weak'))).toHaveLength(2);
+    await userEvent.setup().click(await screen.findByRole('button', { name: t('workflow.ranging.apply'), hidden: true }));
+    expect(screen.getByText(translate(locale, 'map.weak_pairs', { pairs: 'MAIN\u2013G4' }))).toBeTruthy();
+    expect(x.value).toBe('3');
+    expect(view.container.querySelector('details')!.textContent).toContain('MAIN\u2013G1');
+    expect(props.sendCommand).not.toHaveBeenCalled();
   });
 
   it('keeps solved neighbours and fills the reversed pair from the viewport draft', async () => {

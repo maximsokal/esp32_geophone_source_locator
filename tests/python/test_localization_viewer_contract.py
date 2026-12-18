@@ -71,6 +71,7 @@ def test_geometry_read_failure_does_not_fail_the_request():
 
     after_geometry_read = source[read_index:read_index + 400]
     assert "return httpd_resp_send_err" not in after_geometry_read
+    assert "return web_send_error" not in after_geometry_read
 
 
 def test_geometry_appears_before_runs_in_response_order():
@@ -102,6 +103,7 @@ def test_cs_pairs_read_failure_does_not_fail_the_request():
     )
     after_read = source[read_index:read_index + 400]
     assert "return httpd_resp_send_err" not in after_read
+    assert "return web_send_error" not in after_read
 
 
 def test_response_field_order_is_geometry_then_cs_pairs_then_picks_then_runs():
@@ -123,6 +125,7 @@ def test_picks_listing_failure_does_not_fail_the_request():
     )
     after_list = source[list_index:list_index + 400]
     assert "return httpd_resp_send_err" not in after_list
+    assert "return web_send_error" not in after_list
 
 
 def test_pick_record_schema_exists_and_is_decoupled_from_object_store():

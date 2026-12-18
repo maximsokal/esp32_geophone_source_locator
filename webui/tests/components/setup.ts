@@ -12,6 +12,7 @@ const jsonResponses = new Map<string, unknown>();
 beforeAll(loadUkrainianCatalog);
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   unexpectedRequests.length = 0;
   consoleErrors.length = 0;
   jsonResponses.clear();

@@ -448,16 +448,12 @@ esp_err_t httpd_resp_set_status(httpd_req_t *request, const char *status)
     return ESP_OK;
 }
 
+/* IDF takes an httpd_err_code_t here: a status number is none of its values and answers 500. */
 esp_err_t httpd_resp_send_err(httpd_req_t *request, int status, const char *message)
 {
+    (void)status;
     (void)message;
-    if (status == 400) request->response_status = "400 Bad Request";
-    else if (status == 404) request->response_status = "404 Not Found";
-    else if (status == 422) request->response_status = "422 Unprocessable Entity";
-    else if (status == 409) request->response_status = "409 Conflict";
-    else if (status == 413) request->response_status = "413 Payload Too Large";
-    else if (status == 503) request->response_status = "503 Service Unavailable";
-    else request->response_status = "500 Internal Server Error";
+    request->response_status = "500 Internal Server Error";
     return ESP_OK;
 }
 

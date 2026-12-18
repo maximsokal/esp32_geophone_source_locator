@@ -252,13 +252,20 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
     return ESP_OK;
 }
 
+/* IDF takes an httpd_err_code_t here: a status number is none of its values and answers 500. */
 esp_err_t httpd_resp_send_err(httpd_req_t *request, int status, const char *message)
 {
+    (void)status;
     (void)message;
-    if (request != NULL) {
-        request->error_status = (unsigned)status;
-    }
+    if (request != NULL) request->error_status = 500U;
     return ESP_FAIL;
+}
+
+esp_err_t httpd_resp_send_custom_err(httpd_req_t *request, const char *status, const char *message)
+{
+    (void)message;
+    if (request != NULL) request->error_status = (unsigned)strtoul(status, NULL, 10);
+    return ESP_OK;
 }
 
 esp_err_t httpd_register_uri_handler(httpd_handle_t server, const httpd_uri_t *uri)
@@ -389,6 +396,24 @@ static void test_recorder_binary_and_web_json_share_the_same_frames(void)
     assert(strstr(saved_response, "\"frame_count\":20") != NULL);
     assert(strstr(saved_response, "18005.371") != NULL);
     assert(strstr(saved_response, "-12054.443") != NULL);
+
+    /* A refused request says why in its status, not only in its text. */
+    httpd_req_t incomplete_request = {
+        .uri = "/api/seismic/session",
+        .query = "object_id=OBJ_0001",
+        .response_body = saved_response,
+        .response_capacity = sizeof(saved_response),
+    };
+    (void)web_seismic_saved_handler(&incomplete_request);
+    assert(incomplete_request.error_status == 400U);
+    httpd_req_t missing_request = {
+        .uri = "/api/seismic/session",
+        .query = "object_id=OBJ_0001&session_id=S000099",
+        .response_body = saved_response,
+        .response_capacity = sizeof(saved_response),
+    };
+    (void)web_seismic_saved_handler(&missing_request);
+    assert(missing_request.error_status == 404U);
 
     char response[8192] = { 0 };
     httpd_req_t request = {

@@ -32,6 +32,7 @@ import {
 import {
   measurementTransitionErrorMessage,
   measurementTransitionNeedsSessionRefresh,
+  retryWhileStorageBusy,
   waitForStorageCacheIdle,
   waitForMeasurementTransition,
 } from './features/objects/measurementTransition';
@@ -246,7 +247,9 @@ export default function DeviceConsoleApp() {
       return null;
     }
     try {
-      const next = await fetchDeviceStatus(true, undefined, { owner, preemptible: true });
+      const next = await retryWhileStorageBusy(
+        () => fetchDeviceStatus(true, undefined, { owner, preemptible: true }),
+        () => requestOwnerRef.current === owner && epoch === objectRefreshEpoch.current);
       if (requestOwnerRef.current !== owner || epoch !== objectRefreshEpoch.current) return null;
 
       if (next.storage_available === false) {
@@ -300,7 +303,9 @@ export default function DeviceConsoleApp() {
 
     try {
       /* Sessions are an SD model of one object; do not re-read every object profile. */
-      const next = await fetchDeviceStatus(false, objectId, { owner, preemptible: true });
+      const next = await retryWhileStorageBusy(
+        () => fetchDeviceStatus(false, objectId, { owner, preemptible: true }),
+        () => requestOwnerRef.current === owner && epoch === sessionRefreshEpoch.current);
       if (requestOwnerRef.current !== owner || epoch !== sessionRefreshEpoch.current) return true;
       setStatus(next);
       if (next.storage_available === false) {
@@ -707,13 +712,17 @@ export default function DeviceConsoleApp() {
       return;
     }
     const prepared = scanPreparationRef.current;
-    const reject = (cause: string, error: unknown): void => {
-      clientDiagnostics.warn('XR_ONE_TAP_FAILED', { cause, objectId, sessionId, generation, error: String(error) });
+    const reject = (cause: string, error: unknown, logged: unknown = error): void => {
+      clientDiagnostics.warn('XR_ONE_TAP_FAILED', { cause, objectId, sessionId, generation, error: String(logged) });
       setScanLaunchError(error);
       void clientDiagnostics.flush();
     };
-    if (prepared === null || 'error' in prepared) {
-      reject('preparation', prepared === null ? TranslatedError.fromKey('console.loading_xr') : prepared.error);
+    if (prepared === null) {
+      reject('preparation', TranslatedError.fromKey('console.loading_xr'));
+      return;
+    }
+    if ('error' in prepared) {
+      reject('preparation', TranslatedError.fromKey('console.scanner.chunk_load_failed'), prepared.error);
       return;
     }
     if (!prepared.supported) {
@@ -877,6 +886,9 @@ export default function DeviceConsoleApp() {
   const apiOnline = status !== null && linkError === null;
   const apiLabel = status === null && linkError === null ? t('console.api_connecting') : apiOnline ? t('console.api_link') : t('console.api_error');
   const scanLaunchMessage = scanLaunchError === null ? null : boundErrorText(formatErrorText(locale, scanLaunchError));
+  // A failed import() is remembered by the browser for the page's life: only a reload brings the scanner back.
+  const reloadForScanner = scanLaunchError !== null && scanPreparation !== null && 'error' in scanPreparation
+    ? () => window.location.reload() : undefined;
   const pageErrorReason = workspaceError ?? linkError;
   const pageError = pageErrorReason === null ? null : boundErrorText(formatErrorText(locale, pageErrorReason));
 
@@ -943,6 +955,7 @@ export default function DeviceConsoleApp() {
           onPreselectConsumed={() => setPreselectSessionId(null)}
           busy={busy}
           error={scanLaunchMessage ?? pageError}
+          onReloadPage={reloadForScanner}
           onSelect={setSelectedId}
           onCreate={(name) => runControl('create_object', name ? { name } : {})}
           onActivate={async (id) => { await runControl('activate_object', { object_id: id }); }}
@@ -1001,6 +1014,7 @@ export default function DeviceConsoleApp() {
           scanLaunchLoading={scanPreparation === null}
           scanLaunchPending={scanStarting}
           scanLaunchError={scanLaunchMessage}
+          onReloadPage={reloadForScanner}
           onAcquisition={setPreview}
           onSampleRate={async (sampleRateHz) => {
             await runControl('set_sample_rate', { sample_rate_hz: sampleRateHz });

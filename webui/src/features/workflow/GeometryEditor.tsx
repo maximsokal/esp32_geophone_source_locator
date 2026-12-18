@@ -1,16 +1,22 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import type { DeviceWorkflowStatus, RangingProgressStatus } from '../../domain/device';
-import { classifyLinks, stationText } from '../../domain/layoutFeedback';
-import { rebuildDraft, deriveLayout, type Station } from '../../domain/geometryDraft';
+import type { DeviceWorkflowStatus, RangingPairStatus, RangingProgressStatus } from '../../domain/device';
+import { classifyLinks, nodeName as label, stationText } from '../../domain/layoutFeedback';
+import { rebuildDraft, deriveLayout, seedFromRanges, type Station } from '../../domain/geometryDraft';
 import { sendWorkflowCommand } from '../../api/deviceApi';
 import { fetchLayoutHistory, type LayoutHistoryEntry } from '../../api/layoutHistory';
-import { useLocale, useT } from '../../i18n';
+import { useLocale, useT, type I18nKey } from '../../i18n';
+import { isWeakRanging, rangingPairDiagnostics } from './workflowViewModel';
+import type { Distance } from './RangingHistory';
 
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
 
 const GeometryViewport = lazy(() => import('./GeometryViewport'));
 
+/** Distances of one earlier run the operator asked to use; a new object asks again. */
+export interface AppliedRanging { pairs: Distance[] }
+
 interface Props {
+  applied?: AppliedRanging;
   onPairs?: (pairs: Record<string, number | null>) => void;
   workflow: DeviceWorkflowStatus;
   progress?: RangingProgressStatus;
@@ -18,12 +24,26 @@ interface Props {
   onRefresh: () => Promise<boolean>;
 }
 
-const label = (id: number) => id ? 'G' + id : 'MAIN';
 const coord = (text: string) => /^-?\d{1,3}([.,]\d{1,3})?$/.test(text) ? Math.round(Number(text.replace(',', '.')) * 1000) : null;
 type Fields = { x: string; y: string };
 const fields = (x?: number | null, y?: number | null) => ({ x: x == null ? '' : String(x / 1000), y: y == null ? '' : String(y / 1000) });
+type Draft = (Fields & { pin: boolean })[];
 
-export default function GeometryEditor({ workflow, progress, onPairs, onSaved, onRefresh }: Props) {
+// The panel remounts the editor on every workflow generation and on leaving the screen; the operator's
+// draft must survive both (and a page reload).
+const draftKey = 'workflow.geometry.draft.v1';
+interface StoredDraft { owner: string; run: number; manual: boolean; draft: Draft; pairs: RangingPairStatus[] | null }
+function recallDraft(owner: string): StoredDraft | null {
+  try {
+    const item = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null') as StoredDraft | null;
+    if (item?.owner === owner && Array.isArray(item.draft) && item.draft.length === 4 &&
+        item.draft.every(p => typeof p?.x === 'string' && typeof p.y === 'string' && typeof p.pin === 'boolean') &&
+        (item.pairs === null || Array.isArray(item.pairs))) return item;
+  } catch { /* Storage may be denied or damaged. */ }
+  return null;
+}
+
+export default function GeometryEditor({ workflow, progress, applied, onPairs, onSaved, onRefresh }: Props) {
   const layout = workflow.layout!;
   const t = useT();
   const { locale } = useLocale();
@@ -32,30 +52,45 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   const [revisions, setRevisions] = useState<LayoutHistoryEntry[] | null>(null);
   const hints = layout.nodes.filter(n => Number.isInteger(n.hint_x) && Number.isInteger(n.hint_y));
   const [selected, select] = useState(1);
-  const [manual, setManual] = useState(!layout.tags);
   const [top, setTop] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
-  const [original] = useState(() => layout.nodes.map((n,i) => {
-    const p = progress?.complete && progress.geometry?.nodes.find(node => node.node_id === n.id && node.solved);
+  const owner = JSON.stringify([workflow.object_id, layout.nodes.map(n => [n.id, n.cable])]);
+  const run = progress?.started_at_ms;
+  const solved = progress?.complete ? progress.geometry?.nodes.filter(node => node.solved && node.node_id) ?? [] : [];
+  // With no solved BLE run, the layout saved by hand is what the operator last set.
+  const reopened = !layout.confirmed && !layout.tags && !solved.length && !!saved && !layout.saved_tags;
+  const [original] = useState<Draft>(() => layout.nodes.map((n,i) => {
+    if (reopened) return {...fields(saved![3*i], saved![3*i+1]),pin:true};
+    const p = solved.find(node => node.node_id === n.id);
     const initial = layout.confirmed || layout.tags ? fields(n.x, n.y) : p ? fields(p.x_mm, p.y_mm) : fields();
     return {...initial,pin:false};
   }));
-  const [draft, setDraft] = useState(original);
-  const [history, setHistory] = useState<typeof original[]>([]);
+  // A newer BLE run supersedes the kept draft.
+  const [stored] = useState(() => {
+    const item = layout.confirmed ? null : recallDraft(owner);
+    return item && (!run || item.run === run) ? item : null;
+  });
+  const [manual, setManual] = useState(stored?.manual ?? !layout.tags);
+  const [initial] = useState<Draft>(() => stored?.draft ?? original);
+  const [draft, setDraft] = useState(initial);
+  const [pairs, setPairs] = useState<RangingPairStatus[] | null>(stored?.pairs ?? null);
+  const [history, setHistory] = useState<{ draft: Draft; pairs: RangingPairStatus[] | null }[]>([]);
+  const observed = pairs ?? (progress?.complete ? progress.pairs ?? [] : []);
+  const weak = observed.filter(p => p.state === 'valid' && isWeakRanging(p));
   const locked = busy || layout.confirmed || !manual;
   const pinned = new Set(draft.flatMap((p,i) => p.pin ? [i+1] : []));
   const input: Station[] = layout.nodes.map((n,i) => ({id:n.id,cable:n.cable,
     x:coord(draft[i].x), y:coord(draft[i].y), z:!manual || layout.confirmed ? n.z ?? null : n.baro}));
   // Start from the firmware's geometry. Once an operator fixes a point,
   // rebuild all other estimates from measured ranges in the new frame.
-  const solution = rebuildDraft(input,pinned,progress?.complete ? progress.pairs ?? [] : []);
+  const solution = rebuildDraft(input,pinned,observed);
   const stations = !manual || layout.confirmed || !pinned.size ? input : solution.stations;
   const active = stations[selected-1];
   const activeFields = pinned.has(selected) ? draft[selected-1] : fields(active.x,active.y);
   const model = deriveLayout(stations);
-  const links = classifyLinks(stations,progress?.complete ? progress.pairs ?? [] : [],model);
+  const links = classifyLinks(stations,observed,model);
   const pairSignature = JSON.stringify(Object.fromEntries(model.pairs.flatMap(({a,b,mm}) => [[10*a+b,mm],[10*b+a,mm]])));
   useEffect(() => {
     if (manual && pinned.size && !layout.confirmed) onPairs?.(JSON.parse(pairSignature));
@@ -65,7 +100,32 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   const xyz = stations.flatMap(p=>[p.x!,p.y!,p.z!]);
   const matches = !!saved && layout.saved_tags === !manual && saved.every((v,i)=>v===xyz[i]);
   const metre = (mm: number | null) => mm === null ? '?' : (mm / 1000).toLocaleString(locale, { maximumFractionDigits: 3 }) + ' m';
-  const remember = () => setHistory(prev => [...prev.slice(-30), draft]);
+  const remember = () => setHistory(prev => [...prev.slice(-30), {draft, pairs}]);
+  useEffect(() => {
+    if (!applied) return;
+    const next = applied.pairs.map(p =>
+      ({node_a:p.a,node_b:p.b,distance_mm:p.mm,confidence:p.confidence,state:'valid'} as RangingPairStatus));
+    const seeds = seedFromRanges(layout.nodes.map(n => ({id:n.id,cable:n.cable,x:null,y:null,z:n.baro})), next);
+    remember();
+    setPairs(next);
+    setManual(true);
+    setRevisions(null);
+    setDraft(layout.nodes.map(n => {
+      const seed = seeds.get(n.id);
+      return seed ? {...fields(seed.x,seed.y),pin:true} : {...fields(),pin:false};
+    }));
+  }, [applied]);
+  useEffect(() => {
+    if (layout.confirmed) return;
+    try {
+      if (!pairs && manual === !layout.tags && JSON.stringify(draft) === JSON.stringify(original)) {
+        sessionStorage.removeItem(draftKey);
+      } else {
+        sessionStorage.setItem(draftKey, JSON.stringify(
+          { owner, run: run ?? stored?.run ?? 0, manual, draft, pairs } satisfies StoredDraft));
+      }
+    } catch { /* The editor works without storage. */ }
+  }, [draft, manual, pairs]);
   async function browse() {
     if (revisions) { setRevisions(null); return; }
     setBusy(true);
@@ -83,6 +143,7 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
   }
   function startDraft(source?: number[] | 'scan') {
     remember();
+    setPairs(null);
     setManual(true);
     setRevisions(null);
     setDraft(layout.nodes.map((n,i) => {
@@ -143,6 +204,13 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
     {workflow.step === 'SCAN_REVIEW' && !layout.tags && <p role="alert">{t('map.failed')}</p>}
     <h3>{t(manual ? 'map.manual' : 'map.tags')}</h3>
     {!layout.confirmed && <>
+      {layout.height_shifted && <p role="status">{t('map.height_shifted')}</p>}
+      {pairs ? <p role="status">{t(pairs.some(p => !p.node_a || !p.node_b) ? 'map.applied' : 'map.applied_no_main')}</p>
+        : manual && !matches && draft === initial && (stored || reopened) && <p role="status">{t('map.restored')}</p>}
+      {weak.length > 0 && <p role="status">{t('map.weak_pairs',
+        {pairs: weak.map(p => label(p.node_a) + '\u2013' + label(p.node_b)).join(', ')})}</p>}
+    </>}
+    {!layout.confirmed && <>
       {workflow.step === 'SCAN_REVIEW' && !layout.tags && hints.length < 4 &&
         <p>{t('map.scan_missing',{nodes:layout.nodes.filter(n=>!hints.includes(n)).map(n=>label(n.id)).join(', ')})}</p>}
       {hints.length > 0 && !layout.tags && <button type="button" disabled={busy} onClick={()=>startDraft('scan')}>
@@ -200,7 +268,12 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
             setDraft(draft.map(p=>({...p,pin:true})));
             setManual(true);
           }}>{t('map.manual')}</button> : <>
-            <button type="button" disabled={busy || !history.length} onClick={() => { setDraft(history[history.length-1]); setHistory(history.slice(0,-1)); }}>{t('map.undo')}</button>
+            <button type="button" disabled={busy || !history.length} onClick={() => {
+              const last = history[history.length-1];
+              setDraft(last.draft);
+              setPairs(last.pairs);
+              setHistory(history.slice(0,-1));
+            }}>{t('map.undo')}</button>
             <button type="button" disabled={busy || (!pinned.has(selected) && (active.x===null || active.y===null))}
               onClick={() => {
                 remember();
@@ -209,6 +282,7 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
               }}>{t(pinned.has(selected) ? 'map.clear' : 'map.pin')}</button>
             <button type="button" disabled={busy} onClick={() => {
               setDraft(layout.tags ? layout.nodes.map(n=>({...fields(n.x,n.y),pin:false})) : original);
+              setPairs(null);
               setHistory([]);
               setManual(!layout.tags);
             }}>{t('map.reset')}</button>
@@ -230,13 +304,18 @@ export default function GeometryEditor({ workflow, progress, onPairs, onSaved, o
     {links.some(p=>p.problem) && <p className="geo-key">{t('map.link_help')}</p>}
     <table><thead><tr><th>G</th><th>{t('map.xyz')}</th><th>{t('map.ble')}</th><th>{t('map.delta')}</th></tr></thead>
       <tbody>{links.map(({a,b,mm,problem}) => {
-        const pair = progress?.pairs?.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
+        const pair = observed.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
         const raw = pair?.manual ? pair.automatic_distance_mm : pair?.distance_mm;
-        const observed = raw && raw > 0 ? raw : null;
+        const range = raw && raw > 0 ? raw : null;
+        // A rejected distance is shown with its reason, or it reads as a usable one.
+        const rejected = pair && !pair.manual && pair.state !== 'valid'
+          ? rangingPairDiagnostics(pair)?.cause ?? (pair.state === 'cable_exceeded' ? 'cable_exceeded' : null) : null;
         return <tr key={a*10+b} data-issue={problem ?? undefined}><th>{label(a)}–{label(b)}{problem && <small>{t(({
             missing:'map.missing', cable:'map.too_far', duplicate:'map.duplicate', collinear:'map.collinear', ble:'map.no_ble',
-          } as const)[problem])}</small>}</th><td>{metre(mm)}</td><td>{metre(observed)}</td>
-          <td>{metre(observed && mm !== null ? mm - observed : null)}</td></tr>;
+          } as const)[problem])}</small>}</th><td>{metre(mm)}</td><td>{metre(range)}
+          {rejected && <small>{t(`workflow.ranging.pair_cause.${rejected}` as I18nKey)}</small>}
+          {pair?.state === 'valid' && isWeakRanging(pair) && <small>{t('workflow.ranging.weak')}</small>}</td>
+          <td>{metre(range && mm !== null ? mm - range : null)}</td></tr>;
       })}</tbody>
     </table>
   </section>;

@@ -176,6 +176,8 @@ typedef struct {
     int32_t saved_xyz[4][3];
     bool saved;
     bool saved_tags;
+    /* A settled barometer height left the baseline: Z was updated, nothing was discarded. */
+    bool height_shifted;
     uint64_t revision_ms;
     uint8_t height_mask;
     uint8_t tag_hint_mask;

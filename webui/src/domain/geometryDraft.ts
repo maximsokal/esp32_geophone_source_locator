@@ -115,6 +115,38 @@ function candidates(links: Link[], limit: number): XY[] {
   return result;
 }
 
+/** Start points from MAIN-relative ranges alone. Ranges cannot tell azimuth or mirror, so one station
+ * goes on +X and a second one on the +Y side; the operator drags them to match the site and
+ * rebuildDraft derives the others. Empty without a distance to MAIN. */
+export function seedFromRanges(input: readonly Station[], pairs: readonly RangingPairStatus[]) {
+  const range = (a: number, b: number) => pairs.find(p => p.state === 'valid' && p.distance_mm > 0 &&
+    ((p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a)))?.distance_mm;
+  const flat = (distance: number, dz: number) => Math.sqrt(Math.max(0, distance ** 2 - dz ** 2));
+  const reach = input.flatMap(p => {
+    const distance = range(0, p.id);
+    const limit = cableRadius(p.cable, p.z);
+    if (distance === undefined || limit === null) return [];
+    const radius = flat(distance, p.z!);
+    return radius <= limit + 750 ? [{ id: p.id, z: p.z!, radius: Math.min(radius, limit) }] : [];
+  });
+  const seeds = new Map<number, XY>();
+  const links = (id: number) => reach.filter(other => range(id, other.id) !== undefined).length;
+  const [first] = [...reach].sort((a, b) => links(b.id) - links(a.id) || a.id - b.id);
+  if (!first) return seeds;
+  seeds.set(first.id, { x: Math.trunc(first.radius), y: 0 });
+  let second: { id: number; x: number; y: number } | undefined;
+  for (const other of reach) {
+    const distance = range(first.id, other.id);
+    if (distance === undefined || first.radius < 1) continue;
+    const x = (first.radius ** 2 + other.radius ** 2 - flat(distance, other.z - first.z) ** 2) / (2 * first.radius);
+    const clamped = Math.max(-other.radius, Math.min(other.radius, x));
+    const y = Math.sqrt(Math.max(0, other.radius ** 2 - clamped ** 2));
+    if (!second || y > second.y) second = { id: other.id, x: clamped, y };
+  }
+  if (second) seeds.set(second.id, { x: Math.trunc(second.x), y: Math.trunc(second.y) });
+  return seeds;
+}
+
 export function rebuildDraft(input: readonly Station[], pinned: ReadonlySet<number>, pairs: readonly RangingPairStatus[]) {
   const stations = input.map(p=>pinned.has(p.id) ? {...p} : {...p,x:null,y:null});
   const options: XY[][] = Array.from({length:5},()=>[]);

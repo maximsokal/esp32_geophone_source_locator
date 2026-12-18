@@ -19,7 +19,16 @@ export function workflowNumberText(value: unknown, locale: I18nLocale = 'en'): s
     : WORKFLOW_UNKNOWN;
 }
 
+/** The device's ranging gate. It still keeps a pair below it when nothing better exists (300), and such a distance
+ *  can be far off. */
+const RANGING_MIN_CONFIDENCE = 500;
+
+export function isWeakRanging(pair: { confidence?: number; manual?: boolean }): boolean {
+  return !pair.manual && pair.confidence !== undefined && pair.confidence < RANGING_MIN_CONFIDENCE;
+}
+
 export type RangingPairQualityNote =
+  | { key: 'workflow.ranging.weak' }
   | { key: 'workflow.ranging.pair_one_direction' }
   | { key: 'workflow.ranging.pair_disagreement'; value: number }
   | { key: 'workflow.ranging.pair_failed_attempts'; count: number };
@@ -34,9 +43,12 @@ export function rangingPairQualityNotes(pair: {
   attempts: number;
   single_direction: boolean;
   direction_disagreement_mm: number;
+  confidence?: number;
+  manual?: boolean;
 }): RangingPairQualityNote[] {
   const notes: RangingPairQualityNote[] = [];
   if (pair.state === 'valid') {
+    if (isWeakRanging(pair)) notes.push({ key: 'workflow.ranging.weak' });
     if (pair.single_direction) notes.push({ key: 'workflow.ranging.pair_one_direction' });
     else if (Number.isFinite(pair.direction_disagreement_mm) && pair.direction_disagreement_mm > 0) {
       notes.push({ key: 'workflow.ranging.pair_disagreement', value: pair.direction_disagreement_mm });

@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchDeviceStatus } from '../../src/api/deviceApi';
+import { fullDeviceStatus } from './fixtures/deviceStatusFull';
 import type { DeviceStatus } from '../../src/domain/device';
 import {
   isMeasurementTransitionComplete,
   isStorageCacheIdle,
+  retryWhileStorageBusy,
   measurementControlLocked,
   measurementOwnsRecorder,
   measurementTransitionErrorMessage,
@@ -190,5 +193,34 @@ describe('measurement transition polling', () => {
 
     expect(result.measurement?.state).toBe('ERROR');
     expect(measurementTransitionErrorMessage(result)).toBe('measurement service error');
+  });
+});
+
+describe('a busy storage cache', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('is read again instead of being reported as an error', async () => {
+    let requests = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => ++requests < 3 ? json({ storage_busy: true }, 503) : json(fullDeviceStatus())));
+    const sleep = vi.fn(async () => undefined);
+    const status = await retryWhileStorageBusy(() => fetchDeviceStatus(true), () => true, { sleep });
+    expect(status.system).toBeDefined();
+    expect(requests).toBe(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it('still reports a missing card and a superseded read at once', async () => {
+    let body: unknown = { storage_unavailable: true };
+    const fetchMock = vi.fn(async () => json(body, 503));
+    vi.stubGlobal('fetch', fetchMock);
+    const sleep = vi.fn(async () => undefined);
+    await expect(retryWhileStorageBusy(() => fetchDeviceStatus(true), () => true, { sleep })).rejects.toThrow('503');
+    body = { storage_busy: true };
+    await expect(retryWhileStorageBusy(() => fetchDeviceStatus(true), () => false, { sleep })).rejects.toThrow('503');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

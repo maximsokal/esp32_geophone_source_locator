@@ -1,4 +1,5 @@
 #include "web_server_internal.h"
+#include "web_http_error.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -257,13 +258,13 @@ static esp_err_t web_localization_settings_handler(httpd_req_t *request, const c
 
     if (read_err != ESP_OK && read_err != ESP_ERR_NOT_FOUND) {
         free(settings);
-        return httpd_resp_send_err(request, 500, "Calculation settings unavailable");
+        return web_send_error(request, 500, "Calculation settings unavailable");
     }
     cJSON *presets_container = cJSON_CreateObject();
     if (presets_container == NULL) {
         free(settings);
         cJSON_free(resolved_settings);
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
     cJSON *presets = cJSON_AddArrayToObject(presets_container, "presets");
     bool presets_ok = presets != NULL;
@@ -290,7 +291,7 @@ static esp_err_t web_localization_settings_handler(httpd_req_t *request, const c
         cJSON_free(resolved_settings);
         cJSON_free(presets_json);
         cJSON_free(standard_json);
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
 
     const char *settings_value = valid ? resolved_settings : "null";
@@ -302,7 +303,7 @@ static esp_err_t web_localization_settings_handler(httpd_req_t *request, const c
         cJSON_free(resolved_settings);
         cJSON_free(presets_json);
         cJSON_free(standard_json);
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
     snprintf(body, body_size,
         "{\"ok\":true,\"settings\":%s,\"presets\":%s,\"standard_processing\":%s}",
@@ -322,7 +323,7 @@ static esp_err_t web_localization_job_status_handler(httpd_req_t *request)
 {
     char *json = NULL;
     if (localization_job_status_json(&json) != ESP_OK || json == NULL) {
-        return httpd_resp_send_err(request, 500, "Localization job status unavailable");
+        return web_send_error(request, 500, "Localization job status unavailable");
     }
     httpd_resp_set_type(request, "application/json; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
@@ -452,14 +453,14 @@ static esp_err_t web_localization_export_meta_handler(
 {
     seismic_recorder_session_summary_t summary;
     const esp_err_t summary_err = web_localization_export_summary(object_id, session_id, &summary);
-    if (summary_err == ESP_ERR_INVALID_STATE) return httpd_resp_send_err(request, 409, "Session is not finished");
-    if (summary_err != ESP_OK) return httpd_resp_send_err(request, web_localization_http_status(summary_err), "Session unavailable");
+    if (summary_err == ESP_ERR_INVALID_STATE) return web_send_error(request, 409, "Session is not finished");
+    if (summary_err != ESP_OK) return web_send_error(request, web_localization_http_status(summary_err), "Session unavailable");
 
     object_store_geometry_t geometry;
     memset(&geometry, 0, sizeof(geometry));
     seismic_recorder_localization_geometry_source_t source = SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING;
     if (seismic_recorder_read_session_localization_geometry(object_id, session_id, &geometry, &source, NULL) != ESP_OK) {
-        return httpd_resp_send_err(request, 404, "Session geometry unavailable");
+        return web_send_error(request, 404, "Session geometry unavailable");
     }
 
     cJSON *root = cJSON_CreateObject();
@@ -476,11 +477,11 @@ static esp_err_t web_localization_export_meta_handler(
             : "channel_sounding") == NULL ||
         !localization_transfer_add_geometry(root, &geometry)) {
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    if (body == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (body == NULL) return web_send_error(request, 500, "Out of memory");
     httpd_resp_set_type(request, "application/json; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     const esp_err_t err = httpd_resp_send(request, body, HTTPD_RESP_USE_STRLEN);
@@ -497,14 +498,14 @@ static esp_err_t web_localization_export_samples_handler(
 {
     seismic_recorder_session_summary_t summary;
     const esp_err_t summary_err = web_localization_export_summary(object_id, session_id, &summary);
-    if (summary_err == ESP_ERR_INVALID_STATE) return httpd_resp_send_err(request, 409, "Session is not finished");
-    if (summary_err != ESP_OK) return httpd_resp_send_err(request, web_localization_http_status(summary_err), "Session unavailable");
-    if (storage_bulk_admission_is_protected()) return httpd_resp_send_err(request, 503, "Recording in progress");
+    if (summary_err == ESP_ERR_INVALID_STATE) return web_send_error(request, 409, "Session is not finished");
+    if (summary_err != ESP_OK) return web_send_error(request, web_localization_http_status(summary_err), "Session unavailable");
+    if (storage_bulk_admission_is_protected()) return web_send_error(request, 503, "Recording in progress");
 
     char path[160];
     const int written = snprintf(path, sizeof(path), "%s/%s/sessions/%s/samples.bin",
                                  STORAGE_MANAGER_OBJECTS_PATH, object_id, session_id);
-    if (written <= 0 || (size_t)written >= sizeof(path)) return httpd_resp_send_err(request, 400, "Path too long");
+    if (written <= 0 || (size_t)written >= sizeof(path)) return web_send_error(request, 400, "Path too long");
 
     web_localization_export_chunk_t chunk = {
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -513,11 +514,11 @@ static esp_err_t web_localization_export_samples_handler(
         .buffer = malloc(WEB_LOCALIZATION_EXPORT_CHUNK_BYTES), .capacity = WEB_LOCALIZATION_EXPORT_CHUNK_BYTES,
         .open_path = path,
     };
-    if (chunk.buffer == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (chunk.buffer == NULL) return web_send_error(request, 500, "Out of memory");
     esp_err_t err = storage_bulk_admission_run_chunk(web_localization_export_open_chunk, &chunk);
     if (err != ESP_OK) {
         free(chunk.buffer);
-        return httpd_resp_send_err(request, err == ESP_ERR_NOT_FOUND ? 404 : 503, "samples.bin unavailable");
+        return web_send_error(request, err == ESP_ERR_NOT_FOUND ? 404 : 503, "samples.bin unavailable");
     }
 
     char length[24];
@@ -564,23 +565,23 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     if (web_localization_runs_reject_if_storage_unavailable(request, &storage_response)) return storage_response;
     const size_t body_size = (size_t)request->content_len;
     if (body_size == 0U || body_size > WEB_LOCALIZATION_IMPORT_MAX_BYTES) {
-        return httpd_resp_send_err(request, 413, "Result size is not accepted");
+        return web_send_error(request, 413, "Result size is not accepted");
     }
     char *body = malloc(body_size + 1U);
-    if (body == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (body == NULL) return web_send_error(request, 500, "Out of memory");
     size_t received = 0U;
     while (received < body_size) {
         const int count = httpd_req_recv(request, body + received, body_size - received);
         if (count <= 0) {
             free(body);
-            return httpd_resp_send_err(request, 400, "Result upload interrupted");
+            return web_send_error(request, 400, "Result upload interrupted");
         }
         received += (size_t)count;
     }
     body[received] = '\0';
     cJSON *root = cJSON_Parse(body);
     free(body);
-    if (root == NULL) return httpd_resp_send_err(request, 400, "Result is not JSON");
+    if (root == NULL) return web_send_error(request, 400, "Result is not JSON");
 
     const cJSON *object_item = cJSON_GetObjectItemCaseSensitive(root, "object_id");
     const cJSON *session_item = cJSON_GetObjectItemCaseSensitive(root, "session_id");
@@ -591,7 +592,7 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     if (!cJSON_IsString(object_item) || !cJSON_IsString(session_item) || !cJSON_IsArray(runs_item) ||
         strlen(object_item->valuestring) >= sizeof(object_id) || strlen(session_item->valuestring) >= sizeof(session_id)) {
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, 422, "object_id, session_id and runs are required");
+        return web_send_error(request, 422, "object_id, session_id and runs are required");
     }
     snprintf(object_id, sizeof(object_id), "%s", object_item->valuestring);
     snprintf(session_id, sizeof(session_id), "%s", session_item->valuestring);
@@ -599,20 +600,20 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     const int run_count = cJSON_GetArraySize(runs_item);
     if (run_count <= 0 || (size_t)run_count > LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION) {
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, 422, "Run count is not accepted");
+        return web_send_error(request, 422, "Run count is not accepted");
     }
     seismic_recorder_session_summary_t summary;
     const esp_err_t summary_err = web_localization_export_summary(object_id, session_id, &summary);
     if (summary_err != ESP_OK) {
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, summary_err == ESP_ERR_INVALID_STATE ? 409 : 404, "Session is not finished or unknown");
+        return web_send_error(request, summary_err == ESP_ERR_INVALID_STATE ? 409 : 404, "Session is not finished or unknown");
     }
     localization_job_status_t job;
     localization_job_get_status(&job);
     if ((job.state == LOCALIZATION_JOB_QUEUED || job.state == LOCALIZATION_JOB_RUNNING) &&
         strcmp(job.object_id, object_id) == 0 && strcmp(job.session_id, session_id) == 0) {
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, 409, "The device is calculating this session");
+        return web_send_error(request, 409, "The device is calculating this session");
     }
 
     localization_run_record_t *records = calloc((size_t)run_count, sizeof(*records));
@@ -621,7 +622,7 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
         free(records);
         free(picks);
         cJSON_Delete(root);
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
     const bool has_picks = cJSON_IsObject(picks_item);
     esp_err_t err = localization_transfer_decode(object_id, session_id, runs_item, run_count, picks_item, records, picks);
@@ -647,7 +648,7 @@ static esp_err_t web_localization_import_handler(httpd_req_t *request)
     free(records);
     free(picks);
     if (err != ESP_OK) {
-        return httpd_resp_send_err(request, err == ESP_ERR_NO_MEM ? 500 : 422, "Result was not accepted");
+        return web_send_error(request, err == ESP_ERR_NO_MEM ? 500 : 422, "Result was not accepted");
     }
     char reply[96];
     (void)snprintf(reply, sizeof(reply), "{\"ok\":true,\"runs\":%d,\"picks\":%s,\"computed_at_ms\":%" PRIu64 "}", run_count, has_picks ? "true" : "false", generation);
@@ -714,7 +715,7 @@ static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, co
         }
     }
     if (reason == NULL && err != ESP_OK) {
-        if (err == ESP_ERR_NO_MEM) return httpd_resp_send_err(request, 500, "Out of memory");
+        if (err == ESP_ERR_NO_MEM) return web_send_error(request, 500, "Out of memory");
         reason = err == ESP_ERR_INVALID_STATE ? "geometry_unavailable" : "unavailable";
     }
 
@@ -740,7 +741,7 @@ static esp_err_t web_localization_search_volume_handler(httpd_req_t *request, co
     }
     char *body = ok ? cJSON_PrintUnformatted(root) : NULL;
     cJSON_Delete(root);
-    if (body == NULL) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (body == NULL) return web_send_error(request, 500, "Out of memory");
     httpd_resp_set_type(request, "application/json; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     const esp_err_t sent = httpd_resp_send(request, body, HTTPD_RESP_USE_STRLEN);
@@ -775,21 +776,21 @@ static esp_err_t web_localization_layouts_handler(httpd_req_t *request, const ch
     char query[160], revision[160];
     uint32_t start = 0;
     if (web_localization_query_copy(request, query, sizeof(query)) != ESP_OK)
-        return httpd_resp_send_err(request, 400, "Invalid layout query");
+        return web_send_error(request, 400, "Invalid layout query");
     if (httpd_query_key_value(query, "revision", revision, sizeof(revision)) == ESP_OK) {
         for (const char *p = revision; *p; ++p) {
             if (*p < '0' || *p > '9' || start > (UINT32_MAX - (uint32_t)(*p-'0')) / 10U)
-                return httpd_resp_send_err(request, 400, "Invalid revision");
+                return web_send_error(request, 400, "Invalid revision");
             start = start * 10U + (uint32_t)(*p-'0');
         }
-        if (!start) return httpd_resp_send_err(request, 400, "Invalid revision");
+        if (!start) return web_send_error(request, 400, "Invalid revision");
     }
     object_store_layout_page_t *page = calloc(1, sizeof(*page));
-    if (!page) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (!page) return web_send_error(request, 500, "Out of memory");
     esp_err_t err = object_store_layout_history(id, start, page);
     if (err != ESP_OK) {
         free(page);
-        return httpd_resp_send_err(request, err == ESP_ERR_INVALID_ARG ? 400 :
+        return web_send_error(request, err == ESP_ERR_INVALID_ARG ? 400 :
             err == ESP_ERR_NOT_FOUND ? 404 : 500, "Layout history unavailable");
     }
     uint8_t ids[5][10];
@@ -804,7 +805,7 @@ static esp_err_t web_localization_layouts_handler(httpd_req_t *request, const ch
     free(page);
     char *body = ok ? cJSON_PrintUnformatted(root) : NULL;
     cJSON_Delete(root);
-    if (!body) return httpd_resp_send_err(request, 500, "Out of memory");
+    if (!body) return web_send_error(request, 500, "Out of memory");
     httpd_resp_set_type(request, "application/json; charset=utf-8");
     httpd_resp_set_hdr(request, "Cache-Control", "no-store");
     err = httpd_resp_send(request, body, HTTPD_RESP_USE_STRLEN);
@@ -836,7 +837,7 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
     char session_id[LOCALIZATION_RUN_SESSION_ID_SIZE] = {0};
 
     if (web_localization_runs_request_options(request, object_id, session_id) != ESP_OK) {
-        return httpd_resp_send_err(request, 400, "object_id and session_id are required");
+        return web_send_error(request, 400, "object_id and session_id are required");
     }
 
     if (search_volume_requested) {
@@ -847,14 +848,14 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
     if (web_localization_export_mode(request, export_mode)) {
         if (strcmp(export_mode, "meta") == 0) return web_localization_export_meta_handler(request, object_id, session_id);
         if (strcmp(export_mode, "samples") == 0) return web_localization_export_samples_handler(request, object_id, session_id);
-        return httpd_resp_send_err(request, 400, "Unknown export mode");
+        return web_send_error(request, 400, "Unknown export mode");
     }
 
     localization_run_record_t *records = calloc(
         LOCALIZATION_RUN_STORE_MAX_RUNS_PER_SESSION, sizeof(*records)
     );
     if (records == NULL) {
-        return httpd_resp_send_err(request, 500, "Out of memory");
+        return web_send_error(request, 500, "Out of memory");
     }
 
     size_t record_count = 0U;
@@ -869,7 +870,7 @@ static esp_err_t web_localization_runs_handler(httpd_req_t *request)
      * existing 404/422/500 behavior. */
     if (list_err != ESP_OK && !(list_err == ESP_FAIL && run_list_status.partial_error)) {
         free(records);
-        return httpd_resp_send_err(
+        return web_send_error(
             request,
             web_localization_http_status(list_err),
             list_err == ESP_ERR_NOT_FOUND
