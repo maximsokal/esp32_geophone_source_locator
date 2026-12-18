@@ -1,0 +1,114 @@
+# Lintobot rules for the ESP32 geophone source locator.
+# Source of the rules: AGENTS.md (sections 5, 6, 8). Findings are signals to review, not proof.
+# Model: local d1 via Ollama (LINTOBOT_MODEL / LINTOBOT_BASE_URL are set in the user environment).
+
+files:
+  # ---- Firmware C (ESP-IDF components and main) ----
+  - pattern: "components/**/*.c"
+    except: ["components/**/third_party/**", "components/**/vendor/**"]
+    rules:
+      - "no hardcoded secrets, passwords, tokens or Wi-Fi credentials":
+          error: 0.85
+      - "no blocking delay or busy wait inside an interrupt handler":
+          criteria:
+            yes: An ISR or IRAM_ATTR function calls vTaskDelay, printf/ESP_LOGx, malloc, a mutex take without FromISR, or loops waiting on a flag
+            no: ISR code only reads registers, sets a flag or queues data with FromISR calls
+      - "every return value of an ESP-IDF call (esp_err_t) is checked or deliberately ignored":
+          warning: 0.8
+          error: false
+      - "no magic numbers for pins, timings, buffer sizes or sample rates; they are named constants or Kconfig values":
+          warning: 0.85
+          error: false
+      - "no unbounded buffer writes: copies and formatting use sizes (memcpy with a checked length, snprintf, not strcpy or sprintf)":
+          error: 0.9
+      - "comments explain why, not what the next line does":
+          warning: 0.9
+          error: false
+      - "units are stated in names or comments for physical values (ms, us, Hz, m/s, g)":
+          warning: 0.9
+          error: false
+
+  - pattern: "main/**/*.c"
+    rules:
+      - "no hardcoded secrets, passwords, tokens or Wi-Fi credentials":
+          error: 0.85
+      - "file is focused on one thing (startup wiring or one task)":
+          whole: true
+          warning: 0.85
+          error: false
+      - "every return value of an ESP-IDF call (esp_err_t) is checked or deliberately ignored":
+          warning: 0.8
+          error: false
+
+  - pattern: "components/**/*.h"
+    except: ["components/**/third_party/**", "components/**/vendor/**"]
+    rules:
+      - "public functions and structs have a short comment saying units and ownership of pointers":
+          warning: 0.85
+          error: false
+      - "no function bodies or global variable definitions in the header unless static inline":
+          warning: 0.85
+
+  # ---- Host-side Python (tools, tests) ----
+  - pattern: "tools/**/*.py"
+    rules:
+      - "no hardcoded absolute user paths or secrets":
+          error: 0.85
+      - "no bare except and no silently swallowed exceptions":
+          warning: 0.8
+      - "no magic numbers for physical constants or thresholds; they are named":
+          warning: 0.9
+          error: false
+
+  - pattern: "tests/**/*.py"
+    rules:
+      - "no test is skipped, xfailed or has an assertion removed without a written reason":
+          warning: 0.75
+      - "the test checks real behavior; it does not only assert that a mock was called":
+          warning: 0.8
+          error: false
+      - "expected values come from an independent oracle and are not a copy of the production formula":
+          warning: 0.85
+          error: false
+      - "no hardcoded expected output copied from the code under test":
+          warning: 0.85
+          error: false
+
+  # ---- Web UI (TypeScript / React) ----
+  - pattern: "webui/src/**/*.ts"
+    rules:
+      - "no hardcoded user-facing strings; text goes through the i18n layer":
+          warning: 0.85
+          error: false
+      - "no `any` type and no ts-ignore without a reason":
+          warning: 0.8
+          error: false
+      - "async results are guarded against stale responses (ignored or aborted when a newer request exists)":
+          warning: 0.9
+          error: false
+      - "no hardcoded secrets or device addresses":
+          error: 0.85
+
+  - pattern: "webui/src/**/*.tsx"
+    rules:
+      - "no hardcoded user-facing strings; text goes through the i18n layer":
+          warning: 0.85
+          error: false
+      - "no `any` type and no ts-ignore without a reason":
+          warning: 0.8
+          error: false
+      - "component is focused on one view or one piece of state":
+          whole: true
+          warning: 0.9
+          error: false
+      - "effects clean up timers, listeners and subscriptions they create":
+          warning: 0.85
+          error: false
+
+  - pattern: "webui/tests/**/*.ts"
+    rules:
+      - "no test is skipped or has an assertion removed without a written reason":
+          warning: 0.75
+      - "snapshots are not regenerated or loosened to hide a regression":
+          warning: 0.85
+          error: false

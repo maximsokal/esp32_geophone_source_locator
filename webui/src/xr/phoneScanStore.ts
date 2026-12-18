@@ -30,7 +30,10 @@ export async function resolveCloud(object: string, ref: Uint8Array | null): Prom
   if (ref.length !== 52 || view.getUint32(48,true) !== crc32(ref.subarray(0,48))) throw Error('invalid_phone_reference');
   const sha = Array.from(ref.subarray(16,48), x => x.toString(16).padStart(2,'0')).join('');
   const bytes = await access(object, sha).catch(() => { throw Error('phone_storage'); });
-  if (!bytes) throw Error('phone_cloud_missing');
+  if (!bytes) {
+    const scanId = 'scan-crc32:' + view.getUint32(12, true).toString(16).padStart(8, '0');
+    throw Object.assign(Error('phone_cloud_missing'), { scanId });
+  }
   const id = createScanIdentity(bytes);
   if (!isCloud(bytes) || bytes.length !== view.getUint32(8,true) ||
       id.crc32 !== view.getUint32(12,true) || id.sha256 !== sha)

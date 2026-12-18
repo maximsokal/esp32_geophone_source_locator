@@ -1083,6 +1083,7 @@ static void workflow_service_ranging_start(void)
         workflow_service_ranging_done(false, false, "insufficient_nodes");
         return;
     }
+    ESP_LOGI(TAG, "RANGING_START wifi=%s", s_core.ranging_keep_wifi ? "kept_by_user" : "pause_requested");
     if (s_core.ranging_keep_wifi) {         /* the user chose to measure with the radio on: it is never touched */
         workflow_service_ranging_start_now();
         return;
@@ -1560,6 +1561,38 @@ static void workflow_service_placement_publish_mean(
 
 static void workflow_prepare_layout(void);
 
+/* Heights share MAIN as reference. Only remove a coherent shift seen
+ * on at least three channels. Never mask motion or identity changes. */
+static void workflow_service_placement_common_shift(const int64_t *shift_mm, uint8_t known_mask, int64_t *common_mm)
+{
+    int64_t sorted[NRF_TOPOLOGY_REMOTE_COUNT];
+    size_t count = 0U;
+    for (size_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        if (!(known_mask & (1U << channel))) continue;
+        size_t at = count++;
+        while (at > 0U && sorted[at - 1U] > shift_mm[channel]) {
+            sorted[at] = sorted[at - 1U];
+            --at;
+        }
+        sorted[at] = shift_mm[channel];
+    }
+    if (count < 3U || sorted[count - 1U] - sorted[0] > WORKFLOW_PLACEMENT_MAX_SHIFT_MM) {
+        *common_mm = 0;
+        return;
+    }
+    *common_mm = (count & 1U) ? sorted[count / 2U] : (sorted[count / 2U - 1U] + sorted[count / 2U]) / 2;
+}
+
+static bool workflow_shift_exceeded(const int64_t *shifts, uint8_t mask)
+{
+    int64_t common = 0;
+    workflow_service_placement_common_shift(shifts, mask, &common);
+    for (unsigned i = 0; i < NRF_TOPOLOGY_REMOTE_COUNT; ++i) {
+        if ((mask & (1U << i)) && llabs(shifts[i] - common) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM) return true;
+    }
+    return false;
+}
+
 static void workflow_service_placement_poll(bool collect_samples)
 {
     workflow_placement_snapshot_t *status = &s_placement.status;
@@ -1660,6 +1693,8 @@ static void workflow_service_placement_poll(bool collect_samples)
     const bool watch = workflow_watching_draft(s_core.step);
     s_poll_scratch.draft_blocked = watch && !topology_valid;
     s_poll_scratch.ranging_height_shift = false;
+    int64_t raw_shift[NRF_TOPOLOGY_REMOTE_COUNT] = {0}, stable_shift[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
+    uint8_t raw_mask = 0, stable_mask = 0;
     bool assigned[NRF_TOPOLOGY_REMOTE_COUNT] = { false };
     int32_t height_bound_mm[NRF_TOPOLOGY_REMOTE_COUNT] = {0};
     nrf_topology_placement_heights_t placed = { .valid = main_height_valid, .generation = main_generation };
@@ -1736,12 +1771,9 @@ static void workflow_service_placement_poll(bool collect_samples)
             /* Pressure drift can block confirmation of stale heights without
              * destroying the BLE distances or preventing a retry. */
             if (watch && node->height_rel_main_mm_valid && s_poll_scratch.layout_heights.node_valid[channel] &&
-                cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms &&
-                llabs((int64_t)node->height_rel_main_mm -
-                      s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
-            {
-                if (s_core.step == WORKFLOW_STEP_RANGING_RESULT) s_poll_scratch.ranging_height_shift = true;
-                else s_poll_scratch.draft_blocked = true;
+                cache->esp_receipt_uptime_ms > s_poll_scratch.draft_since_ms) {
+                raw_shift[channel] = (int64_t)node->height_rel_main_mm - s_poll_scratch.layout_heights.height_rel_main_mm[channel];
+                raw_mask |= (uint8_t)(1U << channel);
             }
             const workflow_placement_reason_t blocker = !cache_current
                 ? WORKFLOW_PLACEMENT_REASON_NODE_STALE
@@ -1766,12 +1798,9 @@ static void workflow_service_placement_poll(bool collect_samples)
             node->sample_count = (uint8_t)history->sample_count;
             workflow_service_placement_publish_mean(history, node);
             if (watch && node->stable && node->height_rel_main_mm_valid &&
-                s_poll_scratch.layout_heights.node_valid[channel] &&
-                llabs((int64_t)node->height_rel_main_mm -
-                      s_poll_scratch.layout_heights.height_rel_main_mm[channel]) > WORKFLOW_PLACEMENT_MAX_SHIFT_MM)
-            {
-                if (s_core.step == WORKFLOW_STEP_RANGING_RESULT) s_poll_scratch.ranging_height_shift = true;
-                else s_poll_scratch.draft_changed = true;
+                s_poll_scratch.layout_heights.node_valid[channel]) {
+                stable_shift[channel] = (int64_t)node->height_rel_main_mm - s_poll_scratch.layout_heights.height_rel_main_mm[channel];
+                stable_mask |= (uint8_t)(1U << channel);
             }
             placed.node_valid[channel] = node->stable && node->height_rel_main_mm_valid;
             if (remote->node_id > 0U && remote->node_id <= NRF_TOPOLOGY_REMOTE_COUNT)
@@ -1793,6 +1822,14 @@ static void workflow_service_placement_poll(bool collect_samples)
         if (!assigned[channel]) {
             workflow_service_placement_reset_history(&s_placement.history[channel + 1U]);
         }
+    }
+    const bool stale_height = workflow_shift_exceeded(raw_shift, raw_mask);
+    const bool moved_height = workflow_shift_exceeded(stable_shift, stable_mask);
+    if (s_core.step == WORKFLOW_STEP_RANGING_RESULT) {
+        s_poll_scratch.ranging_height_shift = stale_height || moved_height;
+    } else {
+        s_poll_scratch.draft_blocked |= stale_height;
+        s_poll_scratch.draft_changed |= moved_height;
     }
     if (log_due) s_placement.next_log_ms = now_ms + WORKFLOW_PLACEMENT_LOG_PERIOD_MS;
     status->all_stable = all_stable;

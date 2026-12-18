@@ -190,6 +190,7 @@ export default function DeviceConsoleApp() {
     const previousStep = observedWorkflowStepRef.current;
     observedWorkflowStepRef.current = workflow?.step;
     if (workflow === undefined) return;
+    if (previousStep !== undefined && workflow.step !== previousStep) clientDiagnostics.info('WORKFLOW_STEP', { from: previousStep, to: workflow.step });
     if (workflow.step === 'SCANNING' && pendingScan.current !== null) return;
     if (workflow.step === 'SCANNING' && previousStep !== 'SCANNING') {
       workflowResumeAppliedRef.current = true;

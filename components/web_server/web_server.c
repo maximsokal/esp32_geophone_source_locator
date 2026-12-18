@@ -120,12 +120,13 @@ static void web_server_log_tls_heap(const char *stage)
     web_server_https_runtime_status(&clients, NULL, NULL, &fatal_alerts, NULL);
     ESP_LOGI(
         TAG,
-        "TLS_HEAP %s clients=%u free=%u largest=%u peer_alerts=%u",
+        "TLS_HEAP %s clients=%u free=%u largest=%u peer_alerts=%u min_internal=%u",
         stage,
         (unsigned)clients,
         (unsigned)free_internal,
         (unsigned)largest_internal,
-        (unsigned)fatal_alerts
+        (unsigned)fatal_alerts,
+        (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
     );
 }
 

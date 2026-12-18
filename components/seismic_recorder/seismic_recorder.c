@@ -1790,6 +1790,17 @@ static esp_err_t seismic_recorder_prepare_geometry(
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE
+/* Report wall time at each boundary, including failed RPCs. Never log payloads. */
+static void log_record_start_stage(const char *stage, int64_t *previous_us, esp_err_t result)
+{
+    const int64_t now = esp_timer_get_time();
+    const int64_t elapsed = now - *previous_us;
+    *previous_us = now;
+    ESP_LOGI(TAG, "START_STAGE stage=%s elapsed_us=%lld result=%d", stage, (long long)elapsed, (int)result);
+}
+#endif
+
 esp_err_t seismic_recorder_start(
     const char *object_id
 )
@@ -1963,6 +1974,10 @@ esp_err_t seismic_recorder_start(
 
     ESP_LOGI(TAG, "Preparing session for object=%s", object_id);
 
+#if CONFIG_PB2_REMOTE_STORAGE
+    int64_t stage_us = (int64_t)start_uptime_ms * 1000;
+    log_record_start_stage("prepare", &stage_us, ESP_OK);
+#endif
     err = seismic_recorder_fs_create_session(
         object_id,
         &acquisition,
@@ -1971,6 +1986,9 @@ esp_err_t seismic_recorder_start(
         &file,
         &format_version
     );
+#if CONFIG_PB2_REMOTE_STORAGE
+    log_record_start_stage("create_session", &stage_us, err);
+#endif
     if (err != ESP_OK) {
         free(profile);
         seismic_recorder_set_start_error(err);
@@ -2005,6 +2023,9 @@ esp_err_t seismic_recorder_start(
         "recording",
         &participation
     );
+#if CONFIG_PB2_REMOTE_STORAGE
+    log_record_start_stage("metadata", &stage_us, err);
+#endif
     if (err != ESP_OK) {
         free(profile);
         seismic_recorder_discard_uncommitted_session(
@@ -2022,9 +2043,12 @@ esp_err_t seismic_recorder_start(
         : ESP_FAIL;
 
 #if CONFIG_PB2_REMOTE_STORAGE
+    log_record_start_stage("search_volume", &stage_us, search_volume_status);
     xSemaphoreTake(s_remote_record_mutex, portMAX_DELAY);
+    log_record_start_stage("record_lock", &stage_us, ESP_OK);
     s_remote_start_settings = requested_settings;
     err = pb2_record_command(PB2_MSG_START_ACQUISITION, &initial_snapshot, &s_remote_start_settings, &remote);
+    log_record_start_stage("pb2_start_rpc", &stage_us, err);
     const bool unconfirmed = err != ESP_OK;
     if (!unconfirmed && remote.status != PB2_FS_OK) {
         err = pb2_record_status(remote.status);

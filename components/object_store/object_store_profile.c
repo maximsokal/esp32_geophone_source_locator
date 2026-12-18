@@ -8,6 +8,9 @@
 
 #include "cJSON.h"
 #include "cjson_alloc_guard.h"
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#endif
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "object_format.h"
@@ -25,9 +28,12 @@ static const char *TAG = "OBJECT_STORE_INDEX";
 
 /*
  * The SD card is authoritative, but serving /api/status must not re-open every
- * object.json. The cache is protected by the object-store mutex. At 32
- * profiles it is only a few KiB and avoids a multi-second FAT traversal.
+ * object.json. This mutex-protected task cache is 55.25 KiB on N16R8.
+ * It is never an ISR or DMA buffer. Keep internal RAM for networking.
  */
+#ifdef ESP_PLATFORM
+EXT_RAM_BSS_ATTR
+#endif
 static object_store_profile_t s_profile_index[OBJECT_STORE_MAX_OBJECTS];
 static uint64_t s_profile_index_generation[OBJECT_STORE_MAX_OBJECTS];
 static size_t s_profile_index_count = 0;

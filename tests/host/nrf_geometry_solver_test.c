@@ -792,6 +792,42 @@ static void test_zero_horizontal_first_remote_does_not_claim_rotation_axis(void)
     }
 }
 
+/* Board log 2026-12-17, run 1: pair 0-1 failed, node 1 had only 1-3 = 2572 and 1-4 = 3935. Its two mirror candidates
+ * are 2513 mm and 6002 mm from MAIN; G1's cable allows 5293 mm, so only the first is possible and the node is placed. */
+static void test_cable_cap_resolves_two_reference_mirror(void)
+{
+    nrf_geometry_node_input_t inputs[4] = {
+        {.node_id = 0U, .z_mm = 0},
+        {.node_id = 1U, .z_mm = -121, .max_anchor_distance_mm = 5293},
+        {.node_id = 3U, .z_mm = -279, .max_anchor_distance_mm = 5293},
+        {.node_id = 4U, .z_mm = -190, .max_anchor_distance_mm = 5293},
+    };
+    nrf_cs_pair_result_t pairs[5] = {
+        make_pair(0U, 3U, NRF_CS_PAIR_VALID, 4567),
+        make_pair(0U, 4U, NRF_CS_PAIR_VALID, 3192),
+        make_pair(3U, 4U, NRF_CS_PAIR_VALID, 4055),
+        make_pair(1U, 3U, NRF_CS_PAIR_VALID, 2572),
+        make_pair(1U, 4U, NRF_CS_PAIR_VALID, 3935),
+    };
+    nrf_geometry_solution_t solution;
+
+    assert(nrf_geometry_solver_solve_partial(inputs, 4U, pairs, 5U, &solution) == NRF_GEOMETRY_OK);
+    const nrf_geometry_node_position_t *node = find_node(&solution, 1U);
+    assert(node->solved);
+    const double from_main = sqrt((double)node->x_mm * node->x_mm + (double)node->y_mm * node->y_mm + 121.0 * 121.0);
+    assert(fabs(from_main - 2513.0) < 100.0);
+
+    /* Neither branch fits, including a cable shorter than the vertical drop. */
+    inputs[1].max_anchor_distance_mm = 120;
+    assert(nrf_geometry_solver_solve_partial(inputs, 4U, pairs, 5U, &solution) == NRF_GEOMETRY_OK);
+    assert(!find_node(&solution, 1U)->solved);
+
+    /* Both candidates within the cap: still a guess, still unsolved. */
+    inputs[1].max_anchor_distance_mm = 7000;
+    assert(nrf_geometry_solver_solve_partial(inputs, 4U, pairs, 5U, &solution) == NRF_GEOMETRY_OK);
+    assert(!find_node(&solution, 1U)->solved);
+}
+
 int main(void)
 {
     assert(!nrf_geometry_position_uncertainty_acceptable(-1));
@@ -824,5 +860,6 @@ int main(void)
     test_joint_mirror_resolution_through_shared_pair();
     test_zero_horizontal_first_remote_does_not_claim_rotation_axis();
     test_three_collinear_anchors_leave_independent_mirror_unsolved();
+    test_cable_cap_resolves_two_reference_mirror();
     return 0;
 }

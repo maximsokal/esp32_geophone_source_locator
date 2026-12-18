@@ -60,15 +60,16 @@ static bool rank_four_witness(const nrf_cs_pair_result_t pairs[10])
 
 static void solve(const point_t *points, unsigned count, bool biased, double scale, bool scale_z)
 {
+    assert(count <= 5U);
     nrf_geometry_node_input_t nodes[5];
     nrf_cs_pair_result_t pairs[10];
     size_t n = 0;
     for (unsigned i=0; i<count; ++i) {
-        nodes[i] = (nrf_geometry_node_input_t){.node_id=i,.z_mm=mm(height(points[i])*(scale_z ? scale : 1))};
+        nodes[i] = (nrf_geometry_node_input_t){.node_id=(nrf_cs_node_id_t)i,.z_mm=mm(height(points[i])*(scale_z ? scale : 1))};
         for (unsigned j=i+1; j<count; ++j) {
             double d = range(points[i],points[j]);
             if (biased && i==0 && j==3) d = 2.5;
-            pairs[n++] = (nrf_cs_pair_result_t){.node_a=i,.node_b=j,.state=NRF_CS_PAIR_VALID,
+            pairs[n++] = (nrf_cs_pair_result_t){.node_a=(nrf_cs_node_id_t)i,.node_b=(nrf_cs_node_id_t)j,.state=NRF_CS_PAIR_VALID,
                 .distance_mm=mm(d*scale),.spread_mm=33,.confidence=900,.valid_samples=18};
         }
     }

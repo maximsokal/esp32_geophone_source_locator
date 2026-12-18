@@ -29,6 +29,9 @@ extern "C" {
 typedef struct {
     nrf_cs_node_id_t node_id;
     int32_t z_mm;   /* relative altitude, 0 for MAIN, already subtracted */
+    /* Longest possible 3D distance from the anchor (its cable plus slack), 0 when unknown. A two-reference mirror
+     * ambiguity is resolved when exactly one candidate is within it. */
+    int32_t max_anchor_distance_mm;
 } nrf_geometry_node_input_t;
 
 typedef struct {

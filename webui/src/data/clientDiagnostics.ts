@@ -1,4 +1,4 @@
-import { deviceApiHasPendingRequest } from '../api/deviceApi';
+import { deviceApiHasPendingRequest, setDeviceApiOutcomeObserver, type DeviceApiOutcome } from '../api/deviceApi';
 
 type ClientLogLevel = 'INFO' | 'WARN' | 'ERROR';
 
@@ -269,9 +269,36 @@ export const clientDiagnostics = {
   flush,
 };
 
+/* A request this slow is worth a line even when it succeeded. */
+const API_SLOW_MS = 3000;
+/* While the link is down every poll fails: one line per request kind per interval, and the next line says how many were left out. */
+const API_LOG_INTERVAL_MS = 10000;
+const apiLogWindows = new Map<string, { atMs: number; suppressed: number }>();
+
+function reportApiOutcome(outcome: DeviceApiOutcome): void {
+  if (outcome.outcome === 'cancelled') return;
+  if (outcome.command) enqueue('INFO', 'WORKFLOW_COMMAND', outcome);
+  const total = outcome.durationMs + outcome.waitMs;
+  const name = outcome.outcome !== 'ok' ? 'API_FAILED' : outcome.bytes !== undefined ? 'API_TRANSFER' : total >= API_SLOW_MS ? 'API_SLOW' : null;
+  if (name === null) return;
+  if (name !== 'API_TRANSFER') {
+    const key = `${name} ${outcome.request}`;
+    const now = performance.now();
+    const slot = apiLogWindows.get(key);
+    if (slot !== undefined && now - slot.atMs < API_LOG_INTERVAL_MS) { slot.suppressed += 1; return; }
+    apiLogWindows.set(key, { atMs: now, suppressed: 0 });
+    if (slot !== undefined && slot.suppressed > 0) Object.assign(outcome, { suppressed: slot.suppressed });
+  }
+  const details = outcome.bytes !== undefined && outcome.durationMs > 0
+    ? { ...outcome, kBps: Math.round(outcome.bytes / outcome.durationMs) }
+    : outcome;
+  enqueue(name === 'API_TRANSFER' ? 'INFO' : 'WARN', name, details);
+}
+
 export function installClientDiagnostics(): void {
   if (installed) return;
   installed = true;
+  setDeviceApiOutcomeObserver(reportApiOutcome);
 
   const nativeWarn = console.warn.bind(console);
   const nativeError = console.error.bind(console);

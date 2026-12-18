@@ -198,6 +198,39 @@ interface ApiRequestContext {
   preemptionKind: 'bulk' | 'read' | null;
   ownerRetired: boolean;
   timedOut: boolean;
+  /** "METHOD /path" for the phone log, set by the request itself */
+  label?: string;
+  command?: string;
+  bytes?: number;
+  status?: number;
+}
+
+/** What the phone log learns of each finished request (clientDiagnostics decides what is worth a line). */
+export interface DeviceApiOutcome {
+  command?: string;
+  reply?: string;
+  request: string;
+  lane: ApiRequestLane;
+  outcome: 'ok' | 'failed' | 'timeout' | 'cancelled';
+  durationMs: number;
+  waitMs: number;
+  status?: number;
+  bytes?: number;
+  error?: string;
+}
+
+let apiOutcomeObserver: ((outcome: DeviceApiOutcome) => void) | null = null;
+
+export function setDeviceApiOutcomeObserver(observer: ((outcome: DeviceApiOutcome) => void) | null): void {
+  apiOutcomeObserver = observer;
+}
+
+/* The path and the action, never the object, session or scan ids of the query. */
+function requestLabel(method: string, url: string): string {
+  const [path, query = ''] = url.split('?');
+  const params = new URLSearchParams(query);
+  const kept = ['scan', 'kind', 'job', 'cmd'].filter((key) => params.has(key)).map((key) => `${key}=${params.get(key)}`);
+  return `${method} ${path}${kept.length > 0 ? `?${kept.join('&')}` : ''}`;
 }
 
 interface QueuedApiRequest {
@@ -209,6 +242,7 @@ interface QueuedApiRequest {
   preemptible: boolean;
   owner?: ApiRequestOwner;
   context?: ApiRequestContext;
+  queuedAtMs: number;
 }
 
 type QueuedApiRequestOptions = ApiRequestOptions;
@@ -292,6 +326,7 @@ async function performJsonRequest<T>(
   allowConflictResponse = false,
 ): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase();
+  context.label = requestLabel(method, url);
   const timeout = globalThis.setTimeout(() => {
     context.timedOut = true;
     context.controller.abort();
@@ -312,6 +347,7 @@ async function performJsonRequest<T>(
           ...(init.headers ?? {}),
         },
       });
+      context.status = response.status;
       text = await response.text();
     }
     catch (reason) {
@@ -376,10 +412,26 @@ function startNextApiRequest(): void {
   };
   request.context = context;
   activeApiRequest = request;
+  const startedAtMs = Date.now();
 
   const finish = (fulfilled: boolean, value: unknown): void => {
     pendingApiRequests = Math.max(0, pendingApiRequests - 1);
     activeApiRequest = null;
+    if (apiOutcomeObserver !== null) {
+      const cancelled = context.ownerRetired || context.preempted;
+      try {
+        apiOutcomeObserver({
+          ...(context.command ? { command: context.command, reply: fulfilled && isRecord(value)
+            ? (value.ok ? 'ok' : String(value.reason)) : 'unknown' } : {}),
+          request: context.label ?? 'request', lane: request.lane,
+          outcome: cancelled ? 'cancelled' : fulfilled ? 'ok' : context.timedOut ? 'timeout' : 'failed',
+          durationMs: Date.now() - startedAtMs, waitMs: startedAtMs - request.queuedAtMs,
+          ...(context.status === undefined ? {} : { status: context.status }),
+          ...(context.bytes === undefined ? {} : { bytes: context.bytes }),
+          ...(fulfilled || cancelled ? {} : { error: errorText(value).replace(/\?[^\s)]*/g, '') }),
+        });
+      } catch { /* the log never breaks a request */ }
+    }
     if (context.ownerRetired ||
         (request.isRead && request.owner !== undefined && retiredRequestOwners.has(request.owner))) {
       request.reject(new ApiRequestOwnerRetiredError());
@@ -431,6 +483,7 @@ function queuedApiRequest<T>(
       isRead: options.read ?? false,
       preemptible: options.preemptible ?? false,
       owner: options.owner,
+      queuedAtMs: Date.now(),
     };
     apiRequestQueues[lane].push(request);
 
@@ -496,6 +549,8 @@ async function performScanSave(
   scanSha256?: string,
 ): Promise<ControlResult> {
   const url = scanControlUrl('save', objectId, sessionId, kind, scanId, scanSha256);
+  context.label = requestLabel('POST', url);
+  context.bytes = artifact.byteLength;
   const timeout = globalThis.setTimeout(() => {
     context.timedOut = true;
     context.controller.abort();
@@ -519,6 +574,7 @@ async function performScanSave(
         },
         body,
       });
+      context.status = response.status;
     }
     catch (reason) {
       if (context.timedOut) {
@@ -576,6 +632,7 @@ async function performScanLoad(
   kind: ScanStoreKind = 'scan',
 ): Promise<Uint8Array | null> {
   const url = scanControlUrl('load', objectId, sessionId, kind);
+  context.label = requestLabel('POST', url);
   const timeout = globalThis.setTimeout(() => {
     context.timedOut = true;
     context.controller.abort();
@@ -590,6 +647,7 @@ async function performScanLoad(
         signal: context.controller.signal,
         headers: { Accept: 'application/octet-stream' },
       });
+      context.status = response.status;
       // Fetch resolves at headers. The body can still time out or disconnect.
       if (response.ok) {
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -599,6 +657,7 @@ async function performScanLoad(
         if (length !== null && !response.headers.has('Content-Encoding') && bytes.length !== Number(length)) {
           throw new Error('incomplete scan');
         }
+        context.bytes = bytes.length;
         return bytes;
       }
     }
@@ -868,6 +927,7 @@ export function sendWorkflowCommand(
       ...(location.altitude_m === null ? {} : { altitude_m: location.altitude_m }),
       ...(location.altitude_accuracy_m === null ? {} : { altitude_accuracy_m: location.altitude_accuracy_m }),
     };
+    context.command = command;
     const body = await performJsonRequest<unknown>('/api/control', context, {
       method: 'POST',
       body: JSON.stringify({ action: 'workflow_command', command, generation, ...gpsPayload, ...distance }),

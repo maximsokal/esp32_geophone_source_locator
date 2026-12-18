@@ -60,6 +60,44 @@ try {
   },obj);
   assert.deepEqual(await load('OBJ_0001'),original.bytes);
   await assert.rejects(load('OBJ_0002'), /phone_cloud_missing/);
+  // A second phone has no copy in IndexedDB. Serve only the reference and the TFT preview.
+  const preview = Buffer.from(await page.evaluate(async sourceScanCrc32 => {
+    const { encodeVoxelPreviewArtifact } = await import('/src/xr/voxelPreview.ts');
+    return Array.from(encodeVoxelPreviewArtifact({
+      sourceScanCrc32, geometryComputedAtMs: 0n, registration: null, origin: [0,0,0],
+      voxelSizeMeters: 0.25, dimensions: [2,1,1], voxelCount: 2, indexWidth: 2,
+      indices: new Uint32Array([0,1]), faceMasks: new Uint8Array([63,63]), coarseningSteps: 0,
+    }));
+  },stored.readUInt32LE(12)));
+  const guest = await browser.newPage();
+  guest.on('pageerror', error => console.error(error.message));
+  // Confirm that the real WebGL scene submits geometry, even when the overlay mounts first.
+  await guest.addInitScript(() => {
+    window.previewDraws = 0;
+    for (const key of ['drawArrays','drawElements']) {
+      const originalDraw = WebGL2RenderingContext.prototype[key];
+      WebGL2RenderingContext.prototype[key] = function (...args) {
+        if (args[0] === this.TRIANGLES && args[key === 'drawElements' ? 1 : 2] > 0) window.previewDraws++;
+        return originalDraw.apply(this, args);
+      };
+    }
+  });
+  const actions = [];
+  await guest.route('**/api/control?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    actions.push([params.get('scan'),params.get('kind')]);
+    return route.fulfill({ body:params.get('kind') === 'preview' ? preview : stored,contentType:'application/octet-stream' });
+  });
+  await guest.route('**/probe.html', route => route.fulfill({
+    body:'<html><body><script type="module" src="/tests/phone-preview.tsx"></script></body></html>',contentType:'text/html',
+  }));
+  await guest.goto(server.resolvedUrls.local[0] + 'probe.html');
+  await guest.locator('[data-voxel-kind="preview"][data-voxel-status="saved"]').waitFor({timeout:15000});
+  await guest.locator('canvas').waitFor({timeout:5000});
+  await guest.waitForFunction(() => window.previewDraws > 0, null, {timeout:5000});
+  assert.deepEqual(actions,[['load',null],['load','preview']]);
+  assert.match(await guest.locator('body').innerText(), /same browser/);
+  await guest.close();
   stored[17] ^= 1;
   await assert.rejects(load('OBJ_0001'), /invalid_phone_reference/);
   stored = Buffer.from(original.bytes);
@@ -67,7 +105,7 @@ try {
   await page.evaluate(() => Object.defineProperty(window,'indexedDB',{value:undefined}));
   await assert.rejects(save(), /phone_storage/);
   assert.deepEqual(writes,[52]);
-  console.log('Chromium PASS', original.size, 'cloud bytes, 52 uploaded, report model, reload, session promotion, isolation, corruption, legacy, unavailable storage');
+  console.log('Chromium PASS', original.size, 'cloud bytes, 52 uploaded, report model, guest preview WebGL, reload, session promotion, isolation, corruption, legacy, unavailable storage');
 } finally {
   await browser?.close();
   await server.close();

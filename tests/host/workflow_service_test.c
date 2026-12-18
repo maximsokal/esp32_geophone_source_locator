@@ -1025,7 +1025,7 @@ static void test_removed_scan_does_not_keep_review_after_height_shift(void)
     enter_verified_scan_review();
     assert(try_snapshot().has_scan);
     workflow_test_staged_scan_present = false;
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    s_cache[1].sensor.relative_z_mm -= 400;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1042,6 +1042,27 @@ static void test_removed_scan_does_not_keep_review_after_height_shift(void)
     assert(0 && "removed scan retained after geometry invalidation");
 }
 
+static void test_common_drift_preserves_scan_review(void)
+{
+    reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
+    s_topology.main.state = NRF_TOPOLOGY_NODE_ASSIGNED;
+    workflow_test_clear_proposal();
+    enter_verified_scan_review();
+    const workflow_snapshot_t before = try_snapshot();
+    assert(before.layout.tags && before.has_scan);
+    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400 + (int)ch * 10;
+    for (unsigned i = 0; i < 30; ++i) {
+        s_now_ms += 2000U;
+        for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
+        assert(workflow_service_poll() == ESP_OK);
+    }
+    const workflow_snapshot_t after = try_snapshot();
+    assert(after.step == WORKFLOW_STEP_SCAN_REVIEW && after.layout.tags);
+    assert(after.generation == before.generation && after.has_scan);
+    workflow_service_shutdown();
+    memset(&workflow_test_tags, 0, sizeof(workflow_test_tags));
+}
+
 static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
 {
     reset_fakes(true, MEASUREMENT_SERVICE_LIVE, 4U);
@@ -1051,7 +1072,7 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     const workflow_snapshot_t before = try_snapshot();
     assert(before.layout.tags && before.has_scan);
     workflow_test_scan_read_failed = outage;
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm -= 400;
+    s_cache[1].sensor.relative_z_mm -= 400;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -1066,7 +1087,7 @@ static void test_scan_height_shift_rebuilds_manual_layout_in_review(bool outage)
     assert(rebuilt.layout.available && !rebuilt.layout.saved && !rebuilt.layout.tag_hint_mask);
     assert(rebuilt.layout.baro_mm[1] == before.layout.baro_mm[1] - 400);
     /* A second shift must also invalidate a manual draft without tags or history. */
-    for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].sensor.relative_z_mm += 350;
+    s_cache[1].sensor.relative_z_mm += 350;
     for (unsigned i = 0; i < 30; ++i) {
         s_now_ms += 2000U;
         for (unsigned ch = 0; ch < 4; ++ch) s_cache[ch].esp_receipt_uptime_ms = s_now_ms;
@@ -4147,6 +4168,7 @@ int main(void)
     test_gps_skip_keeps_existing_location_and_marks_run_skipped();
     test_layout_invalidation_refreshes_editable_heights();
     test_tag_height_intervals();
+    test_common_drift_preserves_scan_review();
     test_removed_scan_does_not_keep_review_after_height_shift();
     test_scan_height_shift_rebuilds_manual_layout_in_review(false);
     test_scan_height_shift_rebuilds_manual_layout_in_review(true);

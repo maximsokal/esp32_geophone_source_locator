@@ -851,3 +851,26 @@ export function ScanPointCloudViewport({
     </div>
   </div>;
 }
+
+/** A read-only device preview has no cloud to reconstruct or register. */
+export function SavedPreviewViewport({ view }: { view: Extract<Esp32VoxelView, { kind: 'preview' }> }) {
+  const controls = useOrbitControlsOwner();
+  const { dimensions, origin, voxelSizeMeters } = view.artifact;
+  const centre = useMemo(() => ({
+    x: origin[0] + dimensions[0] * voxelSizeMeters / 2,
+    y: origin[1] + dimensions[1] * voxelSizeMeters / 2,
+    z: origin[2] + dimensions[2] * voxelSizeMeters / 2,
+  }), [dimensions, origin, voxelSizeMeters]);
+  const [picked, setPicked] = useState<VoxelPick | null>(null);
+  const hud = useMemo<CameraHudCommand>(() => ({ kind: 'fit', sequence: 0, target: null }), []);
+  const onEnd = useCallback(() => {}, []);
+  return <div className="viewport-shell scan-viewport">
+    <Canvas className="scan-webgl-canvas" camera={{ position: [3.2, 2.5, 3.6], fov: 50, near: 0.01, far: 120 }} dpr={[1, 1.5]}>
+      <Esp32VoxelScene view={view} centre={centre} onPick={setPicked} />
+      <CameraController command={{ preset: 'perspective', sequence: 0 }} extent={Math.hypot(...dimensions) * voxelSizeMeters}
+        onInteractionEnd={onEnd} controlsRef={controls} panMode={false} hud={hud} />
+    </Canvas>
+    <Esp32VoxelOverlay part="badge" view={view} picked={picked} />
+    <Esp32VoxelOverlay part="details" view={view} picked={picked} />
+  </div>;
+}

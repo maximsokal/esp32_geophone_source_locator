@@ -335,3 +335,33 @@ def test_the_memory_probe_under_the_ui_is_grouped_by_whether_the_acquisition_ran
     text = analyzer.format_report(report)
     assert "acquisition on (2 windows, worst): rodata 820, psram 150, internal 12 cycles per read" in text
     assert analyzer.analyze_text(healthy_log()).mem_probe_live == {}
+
+
+def test_field_diagnostics_distinguish_pause_request_from_confirmed_stop():
+    report = analyzer.analyze_text("""I (100) WORKFLOW: RANGING_START wifi=pause_requested
+I (200) WORKFLOW: RANGING_RESULT valid_pairs=4/10
+I (201) WORKFLOW: RANGING_PAIR 0-1 state=valid
+I (181) I2C_PROBE: I2C_PROBE_SUMMARY
+I (202) WORKFLOW: RANGING_PAIR 0-2 state=retry_exhausted
+W (300) RADIO_PAUSE: RADIO_PAUSE_STOP wifi_manager_stop=ESP_OK
+I (400) WORKFLOW: RANGING_RESULT valid_pairs=3/10
+W (500) RADIO_PAUSE: RADIO_PAUSE_START wifi_manager_start=ESP_OK
+I (510) WORKFLOW: RANGING_START wifi=kept_by_user
+I (600) WORKFLOW: RANGING_RESULT valid_pairs=6/10
+I (1) WORKFLOW: RANGING_RESULT valid_pairs=1/10
+""")
+    assert [x["wifi"] for x in report.ranging_runs] == ["unknown", "stop_confirmed", "kept_by_user", "unknown"]
+    assert report.ranging_runs[0]["main_pairs"] == {"0-1": "valid", "0-2": "retry_exhausted"}
+    assert report.ranging_runs[1]["main_pairs"] == {}
+
+
+def test_field_diagnostics_preserve_unknowns_and_separate_preview_loss():
+    report = analyzer.analyze_text("""I (100) WEB_SERVER: TLS_HEAP client_connected clients=2 free=4000 largest=1024
+I (105) WEB_SERVER: TLS_HEAP client_connected clients=2 free=1335 largest=512 min_internal=131
+I (110) PB2_BRIDGE: PB2_STATUS SUMMARY rate_hz=200000 written=42
+I (120) PB2_BRIDGE: PB2_STATUS STOP rate_hz=200000 written=100 writer_drop=0 dsp_preview_dropped=208
+""")
+    assert report.tls_min_free == {2: 1335}
+    assert report.min_internal == 131
+    assert report.pb2_stops == [dict(t_ms=120, rate_hz=200000, written=100, writer_drop=0, dsp_preview_dropped=208)]
+    assert analyzer.analyze_text("").min_internal is None

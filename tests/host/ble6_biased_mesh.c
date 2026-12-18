@@ -12,7 +12,8 @@ static void run(int bias)
     const nrf_cs_policy_t policy = {.pair_timeout_ms=2400, .max_attempts=2, .samples_per_pair=9,
         .min_confidence=500, .full_rotation=true, .require_both_directions=true};
     const nrf_cs_node_id_t ids[] = {0,1,2,3};
-    const nrf_geometry_node_input_t nodes[] = {{0,0},{1,0},{2,0},{3,1200}};
+    const nrf_geometry_node_input_t nodes[] = {{.node_id = 0, .z_mm = 0}, {.node_id = 1, .z_mm = 0}, {.node_id = 2, .z_mm = 0},
+        {.node_id = 3, .z_mm = 1200}};
     /* (0,0,0), (3000,0,0), (0,4000,0), (3000,4000,1200). */
     const int truth[4][4] = {{0,3000,4000,5142},{3000,0,5000,4176},
                              {4000,5000,0,3231},{5142,4176,3231,0}};

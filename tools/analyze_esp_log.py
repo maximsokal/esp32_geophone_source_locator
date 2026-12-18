@@ -93,6 +93,11 @@ class Report:
     mem_probe_live: dict[str, dict[str, int]] = field(default_factory=dict)   # by acq=0/1: the probe under the running UI
     mem_watch: list[dict[str, int]] = field(default_factory=list)
 
+    ranging_runs: list[dict] = field(default_factory=list)
+    tls_min_free: dict[int, int] = field(default_factory=dict)
+    min_internal: int | None = None
+    pb2_stops: list[dict[str, int]] = field(default_factory=list)
+
     def gate_status(self, gate: str) -> str:
         statuses = [f.status for f in self.findings if f.gate == gate]
         if FAIL in statuses:
@@ -482,6 +487,48 @@ def _mem_watch(entries: list[Entry]) -> list[dict[str, int]]:
     return events
 
 
+def _field_diagnostics(entries: list[Entry], report: Report) -> None:
+    """Only explicit radio events qualify a run. Missing counters stay absent."""
+    wifi = "unknown"
+    run = None
+    last = -1
+    for event in entries:
+        msg = event.message
+        # The serial stream interleaves older messages from the other core.
+        # Only compare timestamps within the workflow stream.
+        if event.tag in {"app_init", "cpu_start"} or (event.tag == "WORKFLOW" and event.t_ms < last):
+            wifi, run, last = "unknown", None, -1
+        if event.tag == "WORKFLOW":
+            last = event.t_ms
+        if event.tag == "RADIO_PAUSE" and msg.startswith(("RADIO_PAUSE_STOP ", "RADIO_PAUSE_START ")):
+            wifi = "stop_confirmed" if msg.startswith("RADIO_PAUSE_STOP wifi_manager_stop=ESP_OK") else "unknown"
+        elif event.tag == "WORKFLOW":
+            if msg.startswith("RANGING_START "):
+                run = None
+                wifi = "kept_by_user" if "wifi=kept_by_user" in msg else "unknown"
+            elif msg.startswith("RANGING_RESULT "):
+                pair_count = re.search(r"\bvalid_pairs=(\d+/\d+)", msg)
+                run = dict(t_ms=last, wifi=wifi, valid_pairs=pair_count[1] if pair_count else None, main_pairs={})
+                report.ranging_runs.append(run)
+                wifi = "unknown"
+            elif run is not None and (pair := re.match(r"RANGING_PAIR (0-\d+|\d+-0) state=(\w+)", msg)):
+                run["main_pairs"][pair[1]] = pair[2]
+        elif event.tag == "WEB_SERVER" and msg.startswith("TLS_HEAP "):
+            fields = dict(re.findall(r"\b(\w+)=(\d+)\b", msg))
+            if "clients" in fields and "free" in fields:
+                n, free = int(fields["clients"]), int(fields["free"])
+                report.tls_min_free[n] = min(free, report.tls_min_free.get(n, free))
+            if "min_internal" in fields:
+                low = int(fields["min_internal"])
+                report.min_internal = low if report.min_internal is None else min(low, report.min_internal)
+        elif event.tag == "PB2_BRIDGE" and msg.startswith("PB2_STATUS STOP "):
+            keys = {"record_epoch", "rate_hz", "adc_frames", "read_frames", "written", "missed", "overrun",
+                    "writer_drop", "dropped", "sd_errors", "dsp_preview_dropped", "record_status", "write_Bps"}
+            report.pb2_stops.append(dict(t_ms=event.t_ms, **{
+                k: int(v) for k, v in re.findall(r"\b(\w+)=(-?\d+)\b", msg) if k in keys
+            }))
+
+
 def analyze_text(text: str, path: str = "<memory>", *, min_fps_ratio: float = DEFAULT_MIN_FPS_RATIO,
                  max_render_us: int = DEFAULT_MAX_RENDER_US, max_node_gap_ms: int = DEFAULT_MAX_NODE_GAP_MS,
                  min_idle1_share: float = DEFAULT_MIN_IDLE1_SHARE,
@@ -490,6 +537,7 @@ def analyze_text(text: str, path: str = "<memory>", *, min_fps_ratio: float = DE
                  max_placement_ms: int = DEFAULT_MAX_PLACEMENT_MS) -> Report:
     entries = tokenize(text)
     report = Report(path=path, windows=find_windows(entries))
+    _field_diagnostics(entries, report)
     report.findings.append(_gate_g0(text))
     for window in report.windows:
         report.findings.append(_gate_g1(entries, window))
@@ -542,6 +590,12 @@ def format_report(report: Report) -> str:
     for event in report.mem_watch:
         lines.append(f"   info MEM_WATCH {event['t_ms'] / 1000:.1f}s: dma_free {event['from']} -> {event['to']} "
                      f"({event['to'] - event['from']:+d}), {event['tasks']} tasks")
+    if report.tls_min_free:
+        lines.append(f"   TLS minimum free bytes by client count {report.tls_min_free}, boot low {report.min_internal}")
+    for run in report.ranging_runs:
+        lines.append(f"   ranging {run}")
+    for stop in report.pb2_stops:
+        lines.append(f"   PB2 STOP {stop}")
     lines.append("   gates: " + ", ".join(f"{g}={s}" for g, s in report.gates().items()))
     return "\n".join(lines)
 
@@ -570,7 +624,9 @@ def main(argv: list[str] | None = None) -> int:
             {"path": r.path, "windows": [asdict(w) for w in r.windows], "gates": r.gates(),
              "findings": [asdict(f) for f in r.findings], "adc_words": r.adc_words,
              "adc_rate_channels": r.adc_rate_channels, "render_profile": r.render_profile,
-             "mem_probe": r.mem_probe, "mem_probe_live": r.mem_probe_live, "mem_watch": r.mem_watch}
+             "mem_probe": r.mem_probe, "mem_probe_live": r.mem_probe_live, "mem_watch": r.mem_watch,
+             "ranging_runs": r.ranging_runs, "tls_min_free": r.tls_min_free,
+             "min_internal": r.min_internal, "pb2_stops": r.pb2_stops}
             for r in reports], indent=2) + "\n", encoding="utf-8")
     codes = [r.exit_code() for r in reports]
     return 1 if 1 in codes else 0 if 0 in codes else 2

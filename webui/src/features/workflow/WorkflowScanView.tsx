@@ -46,6 +46,29 @@ const DISPLAY = displayForScanMode('mesh');
 /** The staged scan of a placement that has no recording yet lives under this session id. */
 export const STAGING_SESSION_ID = 'staging';
 
+const SavedPreviewViewport = lazy(() => import('../../components/ScanPointCloudViewport')
+  .then(module => ({ default: module.SavedPreviewViewport })));
+
+function PhoneMissingPreview({ objectId, sessionId, scanId, retry }: {
+  objectId: string; sessionId: string; scanId: string; retry: () => void;
+}) {
+  const t = useT();
+  const voxels = useSavedEsp32Voxels({ objectId, sessionId, scanId, kind: 'preview' });
+  return <section className="workflow-scan3d">
+    <h3>{t('scan.representation.esp32_preview')}</h3>
+    <p role="status">{t('scan.storage.phone_missing')}</p>
+    <Esp32VoxelLoadStatus state={voxels} />
+    {voxels.view?.kind === 'preview' && <ViewportFailureBoundary
+      diagnosticEvent="WORKFLOW_SCAN_VIEW_RENDERER_FAILED"
+      renderFailure={() => <p role="alert">{t('workflow.scan3d.unavailable')}</p>}>
+      <Suspense fallback={<p role="status">{t('workflow.scan3d.loading')}</p>}>
+        <SavedPreviewViewport view={voxels.view} />
+      </Suspense>
+    </ViewportFailureBoundary>}
+    <button type="button" onClick={retry}>{t('scan.retry.load')}</button>
+  </section>;
+}
+
 interface Props {
   objectId: string;
   /** The recording's session; null or empty before the recording exists, when the scan is still in staging. */
@@ -70,6 +93,7 @@ interface Loaded {
 type State =
   | { phase: 'loading' }
   | { phase: 'none' }
+  | { phase: 'preview'; objectId: string; sessionId: string; scanId: string }
   | { phase: 'failed' }
   | { phase: 'ready'; data: Loaded };
 
@@ -200,6 +224,11 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
         });
       } catch (reason) {
         if (cancelled || reason instanceof ScanDecodeCancelledError) return;
+        if (reason instanceof Error && reason.message === 'phone_cloud_missing' &&
+            'scanId' in reason && typeof reason.scanId === 'string' && /^scan-crc32:[a-f0-9]{8}$/.test(reason.scanId)) {
+          setState({ phase: 'preview', objectId, sessionId: effectiveSession, scanId: reason.scanId });
+          return;
+        }
         clientDiagnostics.warn('WORKFLOW_SCAN_VIEW_FAILED', { objectId, sessionId: effectiveSession, error: reason instanceof Error ? reason.message : String(reason) });
         setState({ phase: 'failed' });
       } finally {
@@ -218,6 +247,11 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
   );
   const markers = useMemo(() => data?.tags === null || data === null ? [] : tagLayoutMarkers(data.tags), [data]);
 
+  if (state.phase === 'preview') {
+    if (state.objectId !== objectId || state.sessionId !== effectiveSession) return null;
+    return <PhoneMissingPreview key={state.scanId} objectId={objectId} sessionId={effectiveSession}
+      scanId={state.scanId} retry={() => retry(n => n + 1)} />;
+  }
   if (state.phase === 'none') return null;
   if (state.phase === 'loading') return <p role="status">{t('workflow.scan3d.loading')}</p>;
   if (state.phase === 'failed') return <div>

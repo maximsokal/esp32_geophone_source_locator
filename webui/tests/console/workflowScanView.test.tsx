@@ -31,6 +31,7 @@ vi.mock('../../src/xr/scanDecodeClient', async (importOriginal) => {
   };
 });
 vi.mock('../../src/components/ScanPointCloudViewport', () => ({
+  SavedPreviewViewport: (props: unknown) => { h.viewport = props; return null; },
   ScanPointCloudViewport: (props: unknown) => { h.viewport = props; return null; },
 }));
 vi.mock('../../src/i18n', async (importOriginal) => {
@@ -186,6 +187,18 @@ describe('ESP32 voxels in the embedded scan view (issue #44)', () => {
     await act(async () => { select.props.onChange({ target: { value } }); });
     await flush();
   };
+
+  it.each([true, false])('missing phone storage uses only the matching read-only preview (matching=%s)', async matching => {
+    h.loadScan.mockRejectedValue(Object.assign(new Error('phone_cloud_missing'), { scanId: SCAN_ID }));
+    h.loadPreview.mockResolvedValue(preview(matching ? crc : crc + 1));
+    await mount({ sessionId: 'S000001', finished: false });
+    expect(h.loadPreview).toHaveBeenCalledWith('OBJ_0001', 'S000001');
+    expect(h.loadScan).toHaveBeenCalledTimes(1);
+    expect(h.loadTags).not.toHaveBeenCalled();
+    expect(text()).toContain('same browser');
+    if (matching) expect(h.viewport.view.artifact.voxelCount).toBe(2);
+    else expect(h.viewport).toBeNull();
+  });
 
   it('offers the same representation select, shows the mesh first, and reads nothing from the device until a representation is chosen', async () => {
     await mount({ sessionId: null, finished: false });
