@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { fetchLocalizationRuns, isRequestCancellation, loadObjectScanArtifact, retryPreemptedRead } from '../../api/deviceApi';
 import type { ObjectProfile, RecordingSessionSummary } from '../../domain/device';
 import { buildRecordingReport } from '../../domain/reportModel';
-import { decodeScanArtifact } from '../../xr/scanArtifact';
+import { decodeScanArtifactWithIdentity } from '../../xr/scanArtifact';
+import { resolveDeviceScan } from '../../xr/deviceScanUpload';
 import ReportView from './ReportView';
 import { ensureLazyI18nCatalog, loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../i18n';
 
@@ -65,7 +66,10 @@ export async function openRecordingReport(
   let positions: Float32Array | null = null;
   try {
     const artifact = await loadObjectScanArtifact(object.id, session.session_id);
-    if (artifact !== null) positions = decodeScanArtifact(artifact).positions;
+    if (artifact !== null) {
+      const resolved = await resolveDeviceScan(decodeScanArtifactWithIdentity(artifact));
+      positions = resolved.dense ? resolved.snapshot.positions : null;
+    }
   }
   catch {
     positions = null;

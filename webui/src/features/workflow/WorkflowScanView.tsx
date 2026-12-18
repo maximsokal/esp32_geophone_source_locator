@@ -17,6 +17,7 @@ import {
 } from '../../api/deviceApi';
 import { readScanTags } from '../../xr/readScanTags';
 import { takeStagedScan } from '../../xr/workflowScanHandoff';
+import { resolveDeviceScan } from '../../xr/deviceScanUpload';
 import type { ViewCommand } from '../../components/SceneViewport';
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
 import { clientDiagnostics } from '../../data/clientDiagnostics';
@@ -185,7 +186,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
         }
         if (cancelled) return;
         if (artifact === null) { setState({ phase: 'none' }); return; }
-        const decoded = await decoder.decode(artifact, { transferInput: true, budgetLimitBytes: SCAN_DECODE_TRANSIENT_BUDGET_BYTES });
+        const decoded = await resolveDeviceScan(await decoder.decode(artifact, { transferInput: true, budgetLimitBytes: SCAN_DECODE_TRANSIENT_BUDGET_BYTES }));
         if (cancelled) return;
         if (decoded.snapshot.pointCount <= 0) { setState({ phase: 'none' }); return; }
         const scanId = decoded.identity.frameId;

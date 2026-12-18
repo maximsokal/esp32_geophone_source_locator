@@ -36,6 +36,7 @@ import {
 } from './xr/registrationApplicability';
 import { bindRegistrationToScan, decideContinuationRegistration, type RegistrationAgreement } from './xr/registrationCompose';
 import { rememberStagedScan } from './xr/workflowScanHandoff';
+import { prepareDeviceScanUpload, rememberLocalDenseScan, resolveDeviceScan } from './xr/deviceScanUpload';
 import { ScanTransfer } from './components/ScanTransfer';
 import { ScanPersistenceController, SCAN_STORAGE_BLOCKED_MESSAGE, scanPersistenceSessionId, type PreparedDerivatives, type ScanPersistenceState } from './xr/scanPersistence';
 import { esp32SolverState, esp32VoxelPreviewState } from './xr/esp32VoxelStatus';
@@ -967,8 +968,13 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
             return;
           }
           scanDecodePreviousPhase.current = null;
-          const restored = decodedResult.snapshot;
-          const loadedIdentity = decodedResult.identity;
+          const resolvedScan = await resolveDeviceScan(decodedResult);
+          if (cancelled || generation !== storageGeneration.current || decodeOwnerGeneration !== scanDecodeOwnerGeneration.current) {
+            releaseScanDecodeResult(decodedResult);
+            return;
+          }
+          const restored = resolvedScan.snapshot;
+          const loadedIdentity = resolvedScan.identity;
           if (restored.pointCount <= 0) {
             releaseScanDecodeResult(decodedResult);
             decodedResult = null;
@@ -1520,8 +1526,22 @@ export default function App({ objectId, sessionId, status, preparedScan, onPrepa
     }
     clientDiagnostics.endOperation(encodeOpId, 'COMPLETE', { scanId: encoded.identity.frameId, bytes: encoded.bytes.byteLength });
     scanEncodePreviousPhase.current = null;
-    const artifact = encoded.bytes;
-    const identity = encoded.identity;
+    /* The ESP32 gets the scan only as an identity file; voxels and node positions are bound to it. The points stay on this phone. */
+    const deviceUpload = prepareDeviceScanUpload(snapshot, encoded);
+    const artifact = deviceUpload.upload.bytes;
+    const identity = deviceUpload.upload.identity;
+    try { await rememberLocalDenseScan(identity, deviceUpload.localDense.bytes); }
+    catch (reason) {
+      clientDiagnostics.warn('SCAN_LOCAL_DENSE_COPY_FAILED', { objectId, sessionId: scanSessionId, error: reason instanceof Error ? reason.message : String(reason) });
+    }
+    clientDiagnostics.info('SCAN_DEVICE_UPLOAD_SLIM', { scanId: identity.frameId, uploadBytes: artifact.byteLength, denseBytes: encoded.bytes.byteLength });
+    if (encodeGeneration !== scanEncodeOwnerGeneration.current ||
+        scanEncodeOwner.current.objectId !== encodeOwner.objectId ||
+        scanEncodeOwner.current.sessionId !== encodeOwner.sessionId ||
+        generation !== storageGeneration.current) {
+      releaseScanEncodeResult(encoded);
+      return;
+    }
 
     const candidateId = identity.frameId;
     if (usedDraft !== undefined) consumedDraft.current = {record:usedDraft,scanId:candidateId};
