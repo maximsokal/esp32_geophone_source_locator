@@ -7,9 +7,16 @@
 #include "web_server_internal.h"
 #include "app_events.h"
 
-/* The embedded certificate symbols; the fake send never reads past the start. */
-const unsigned char root_ca_crt_start[] = "CERT";
-const unsigned char root_ca_crt_end[] = "";
+/* The embedded certificate: as in the firmware image, "start" and "end" bound one NUL-terminated blob. */
+#if defined(_MSC_VER)
+#pragma section("ca$a", read)
+#pragma section("ca$b", read)
+__declspec(allocate("ca$a")) const unsigned char root_ca_crt_start[8] = "CERTIFY";
+__declspec(allocate("ca$b")) const unsigned char root_ca_crt_end[8] = "";
+#else
+__asm__(".section .rodata\n.globl root_ca_crt_start\nroot_ca_crt_start:\n.asciz \"CERTIFY\"\n"
+        ".globl root_ca_crt_end\nroot_ca_crt_end:\n.previous\n");
+#endif
 
 typedef struct { char uri[32]; int method; esp_err_t (*handler)(httpd_req_t *); } route_t;
 static route_t s_routes[16];
