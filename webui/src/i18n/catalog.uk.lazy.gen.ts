@@ -774,6 +774,7 @@ export const ukLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "seismic.loading": "Завантаження збереженої хвильової форми…",
   "seismic.next_range": "Наступний діапазон",
   "seismic.no_samples": "Відліків ще немає",
+  "seismic.no_signal": "Немає сигналу (лише шум АЦП)",
   "seismic.overview": "Огляд",
   "seismic.preview_channel": "G{channel} ← V{input} · мін. {min} · макс. {max} · Δ {span} · RMS AC {rms}",
   "seismic.preview_flat": "Сталий рівень",

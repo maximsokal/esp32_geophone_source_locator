@@ -102,7 +102,9 @@ bool nrf_geometry_range_offset_apply(const nrf_cs_pair_result_t *pairs, size_t p
 
 static int32_t degraded_candidate_distance(const nrf_cs_pair_result_t *pair)
 {
-    if (pair->state != NRF_CS_PAIR_RETRY_EXHAUSTED || (pair->scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) ||
+    const bool rejected_as_weak = pair->state == NRF_CS_PAIR_RETRY_EXHAUSTED ||
+        (pair->state == NRF_CS_PAIR_DIRECTIONS_DISAGREE && pair->confidence < NRF_GEOMETRY_SOLID_CONFIDENCE);
+    if (!rejected_as_weak || (pair->scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) ||
         pair->diag_samples[0] < NRF_GEOMETRY_DEGRADED_MIN_SAMPLES ||
         pair->diag_samples[1] < NRF_GEOMETRY_DEGRADED_MIN_SAMPLES ||
         pair->diag_distance_mm[0] <= 0 || pair->diag_distance_mm[1] <= 0) {

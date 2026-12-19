@@ -8,6 +8,7 @@ static nrf_cs_measurement_t golden_measurement(unsigned execution,unsigned attem
 
 static int32_t coords[5][3];
 static bool all_timeout;
+static uint16_t golden_confidence = 900U;
 #ifdef WORKFLOW_CYCLE_FIXTURE
 #include "workflow_cycle_fixture.h"
 static workflow_cycle_pair_t *captured;
@@ -30,7 +31,7 @@ static nrf_cs_measurement_t golden_measurement(unsigned execution,unsigned attem
     const nrf_cs_cycle_step_t step=g_nodes[0].rt.steps[execution];
     if(all_timeout)return (nrf_cs_measurement_t){.outcome=NRF_CS_OUTCOME_TIMEOUT};
     return (nrf_cs_measurement_t){.outcome=NRF_CS_OUTCOME_SUCCESS,
-        .distance_mm=oracle_distance(step.initiator,step.reflector),.confidence=900};
+        .distance_mm=oracle_distance(step.initiator,step.reflector),.confidence=golden_confidence};
 }
 
 static uint32_t scenario(size_t count,uint32_t rate,bool fail,const nrf_cs_policy_t *policy,
@@ -121,13 +122,16 @@ static uint32_t scenario(size_t count,uint32_t rate,bool fail,const nrf_cs_polic
 
 #ifdef WORKFLOW_CYCLE_FIXTURE
 bool workflow_cycle_fixture(uint32_t timeout_ms, uint8_t attempts, uint16_t min_confidence,
-    uint8_t samples, bool full, bool relay, bool both, bool timeout, workflow_cycle_pair_t pairs[6])
+    uint8_t samples, bool full, bool relay, bool both, bool timeout, uint16_t measured_confidence,
+    workflow_cycle_pair_t pairs[6])
 {
     const nrf_cs_policy_t policy = {.pair_timeout_ms=timeout_ms, .max_attempts=attempts,
         .min_confidence=min_confidence, .samples_per_pair=samples, .full_rotation=full,
         .relay_order=relay, .require_both_directions=both};
     captured = pairs;
+    golden_confidence = measured_confidence;
     (void)scenario(4, 50000, timeout, &policy, 100, !timeout);
+    golden_confidence = 900U;
     captured = NULL;
     return geometry_ok;
 }

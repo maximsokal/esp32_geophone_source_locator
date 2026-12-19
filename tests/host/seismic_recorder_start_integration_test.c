@@ -1058,7 +1058,7 @@ int main(void)
     fake_frozen_ranging.pairs[9].provider_quality_flags = NRF_CS_PROVIDER_METHOD_IFFT;
     assert(fake_frozen_ranging.pairs[2].distance_mm == 5243);
     fake_profile_cable_length_m = 4.9f;
-    assert(seismic_recorder_start("OBJ_0008") == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_start("OBJ_0008") == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     fake_frozen_ranging.geometry.range_offset_mm = 1000;
     fake_frozen_ranging.geometry.range_offset_manual = true;
     for (unsigned i = 0U; i < 2U; ++i) {
@@ -1210,6 +1210,25 @@ int main(void)
         if (setjmp(worker_finished) == 0) { fake_recorder_task(NULL); assert(false); }
         assert(final_metadata_written && strcmp(last_metadata_status, "complete") == 0);
     }
+
+    /*
+     * Editing a cable length after the layout was confirmed must not block START while the confirmed positions still
+     * fit. The sensors sit sqrt(1000^2 + 1500^2 + 600^2) = 1897 mm from MAIN.
+     */
+    for (unsigned longer = 0U; longer < 2U; ++longer) {
+        fake_profile_cable_length_m = longer ? 6.0f : 2.0f;
+        assert(seismic_recorder_start("OBJ_0010") == ESP_OK);
+        assert(seismic_recorder_stop() == ESP_OK);
+        final_metadata_written = false;
+        if (setjmp(worker_finished) == 0) { fake_recorder_task(NULL); assert(false); }
+        assert(final_metadata_written && strcmp(last_metadata_status, "complete") == 0);
+    }
+    /* A cable that no longer reaches a sensor refuses START with its own reason, and nothing is stored. */
+    fake_profile_cable_length_m = 1.5f;
+    last_geometry_set = false;
+    assert(seismic_recorder_start("OBJ_0010") == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
+    assert(!last_geometry_set);
+    fake_profile_cable_length_m = 5.0f;
     fake_frozen_ranging = prior;
 
     /* A reused partial graph may predate the current cable limits: MAIN--node1 is missing. */
@@ -1266,14 +1285,14 @@ int main(void)
     fake_profile_cable_length_m = 5.75f;
     last_geometry_set = false;
     fake_confirm_current_geometry();
-    assert(seismic_recorder_start("OBJ_0011") == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_start("OBJ_0011") == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     assert(!last_geometry_set);
     /* The MAIN edge explains at most one bin: a 5.5 m cable is 501 mm short of the measured 6001 mm. */
     fake_frozen_ranging.pairs[0].state = NRF_CS_PAIR_VALID;
     fake_frozen_ranging.pairs[0].distance_mm = 6001;
     fake_profile_cable_length_m = 5.5f;
     fake_confirm_current_geometry();
-    assert(seismic_recorder_start("OBJ_0011") == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_start("OBJ_0011") == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     assert(!last_geometry_set);
     fake_frozen_ranging.pairs[0].state = NRF_CS_PAIR_RETRY_EXHAUSTED;
     fake_frozen_ranging.pairs[0].distance_mm = 0;
@@ -1281,13 +1300,13 @@ int main(void)
     last_geometry_set = false;
     fake_confirm_current_geometry();
     const esp_err_t cable_start_result = seismic_recorder_start("OBJ_0011");
-    if (cable_start_result != ESP_ERR_INVALID_STATE) {
+    if (cable_start_result != SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE) {
         fprintf(stderr, "cable START=%d persisted=%d node1=(%ld,%ld,%ld)\n",
                 (int)cable_start_result, last_geometry_set,
                 (long)last_geometry.pods[0].x_mm, (long)last_geometry.pods[0].y_mm,
                 (long)last_geometry.pods[0].z_mm);
     }
-    assert(cable_start_result == ESP_ERR_INVALID_STATE);
+    assert(cable_start_result == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     assert(fake_autonomous_requests == before_coincident);
     assert(!last_geometry_set);
     assert(fake_frozen_ranging.pairs[0].state == NRF_CS_PAIR_RETRY_EXHAUSTED);

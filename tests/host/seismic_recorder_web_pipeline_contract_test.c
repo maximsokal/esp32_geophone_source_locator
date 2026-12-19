@@ -31,6 +31,7 @@ size_t strnlen(const char *string, size_t max_length);
 
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "stubs/object_store_profile/cJSON.h"
 #include "object_store.h"
 #include "seismic_buffer.h"
 #include "seismic_recorder_internal.h"
@@ -594,11 +595,103 @@ static void test_public_reader_invalid_lod_never_breaks_raw(void)
 }
 
 
+/* A board that has been up for an hour writes 10-digit microsecond timestamps. The response must still be one valid
+ * JSON document: a piece longer than the writer's limit used to be left out without any error. */
+static void test_saved_response_is_valid_json_after_long_uptime(void)
+{
+    remove_layout();
+    make_layout();
+    storage_begin_calls = 0U;
+    storage_end_calls = 0U;
+    fake_complete_metadata = true;
+    fake_samples_written = 20U;
+    fake_format_version = SEISMIC_RECORDER_BINARY_VERSION_V2;
+
+    const int64_t uptime_us = 3600LL * 1000000LL;
+    seismic_frame_t frames[20] = { 0 };
+    uint64_t sample_indices[20];
+    fill_saved_frames(frames, 20U);
+    for (size_t i = 0U; i < 20U; ++i) {
+        frames[i].timestamp_us += uptime_us;
+        sample_indices[i] = i + 1U;
+    }
+    const seismic_acquisition_snapshot_t acquisition = {
+        .source_name = "AD7606",
+        .sample_rate_hz = 500U,
+        .bus_clock_hz = 10000000U,
+        .channel_count = SEISMIC_CHANNEL_COUNT,
+        .oversampling_ratio = 4U,
+        .input_range_v = 5.0f,
+    };
+    char session_id[SEISMIC_RECORDER_SESSION_ID_SIZE] = { 0 };
+    FILE *samples_file = NULL;
+    uint16_t format_version = 0U;
+    size_t written = 0U;
+    assert(seismic_recorder_fs_create_session("OBJ_0001", &acquisition, SEISMIC_CHANNEL_COUNT, session_id,
+                                              &samples_file, &format_version) == ESP_OK);
+    assert(seismic_recorder_fs_write_frames(samples_file, frames, sample_indices, 20U, &written) == ESP_OK);
+    assert(written == 20U);
+    assert(seismic_recorder_fs_close(samples_file) == ESP_OK);
+
+    static char saved[32768];
+    saved[0] = '\0';
+    httpd_req_t request = {
+        .uri = "/api/seismic/session",
+        .query = "object_id=OBJ_0001&session_id=S000001&start_frame=0&frame_count=20&points=20",
+        .response_body = saved,
+        .response_capacity = sizeof(saved),
+    };
+    assert(web_seismic_saved_handler(&request) == ESP_OK);
+    cJSON *root = cJSON_Parse(saved);
+    assert(root != NULL);
+    const cJSON *end = cJSON_GetObjectItemCaseSensitive(root, "end_timestamp_us");
+    assert(cJSON_IsNumber(end) && end->valuedouble == (double)(uptime_us + 20 * 2000));
+    assert(cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(root, "cadence")));
+    const cJSON *count = cJSON_GetObjectItemCaseSensitive(root, "count");
+    const cJSON *points = cJSON_GetObjectItemCaseSensitive(root, "points");
+    assert(cJSON_IsNumber(count) && cJSON_GetArraySize(points) == count->valueint && count->valueint > 0);
+    cJSON_Delete(root);
+    remove_layout();
+}
+
+
+static void test_json_writer_never_drops_a_piece_silently(void)
+{
+    static char body[4096];
+    char value[1024];
+    memset(value, 'x', sizeof(value));
+
+    /* Longer than the old 128-byte limit, shorter than the writer's buffer. */
+    body[0] = '\0';
+    httpd_req_t request = { .response_body = body, .response_capacity = sizeof(body) };
+    web_json_writer_t writer;
+    web_json_writer_init(&writer, &request);
+    assert(web_json_writer_write(&writer, "[") == ESP_OK);
+    for (unsigned i = 0U; i < 3U; ++i) {
+        assert(web_json_writer_printf(&writer, "\"%.*s\",", 500, value) == ESP_OK);
+    }
+    assert(web_json_writer_write(&writer, "0]") == ESP_OK);
+    assert(web_json_writer_finish(&writer) == ESP_OK);
+    assert(strlen(body) == 1U + 3U * 503U + 2U);
+
+    /* A piece that cannot be written at all fails the whole response instead of leaving a hole in it. */
+    body[0] = '\0';
+    httpd_req_t oversized = { .response_body = body, .response_capacity = sizeof(body) };
+    web_json_writer_init(&writer, &oversized);
+    assert(web_json_writer_write(&writer, "{") == ESP_OK);
+    assert(web_json_writer_printf(&writer, "\"%.*s\"", WEB_JSON_WRITER_BUFFER_SIZE, value) != ESP_OK);
+    assert(web_json_writer_write(&writer, "}") != ESP_OK);
+    assert(web_json_writer_finish(&writer) != ESP_OK);
+}
+
+
 int main(void)
 {
     assert(seismic_recorder_lod_reader_contract_main() == 0);
     test_recorder_binary_and_web_json_share_the_same_frames();
     test_public_reader_invalid_lod_never_breaks_raw();
+    test_saved_response_is_valid_json_after_long_uptime();
+    test_json_writer_never_drops_a_piece_silently();
     puts("seismic recorder/web pipeline contract tests passed");
     return 0;
 }

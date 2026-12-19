@@ -774,6 +774,7 @@ export const enLazy: Readonly<Partial<Record<I18nKey, string>>> = {
   "seismic.loading": "Loading saved waveform…",
   "seismic.next_range": "Next range",
   "seismic.no_samples": "No samples yet",
+  "seismic.no_signal": "No signal (ADC noise only)",
   "seismic.overview": "Overview",
   "seismic.preview_channel": "G{channel} ← V{input} · min {min} · max {max} · Δ {span} · RMS AC {rms}",
   "seismic.preview_flat": "Constant level",

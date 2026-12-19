@@ -249,7 +249,8 @@ def test_console_record_button_uses_the_async_measurement_state_machine():
     cache_idle = source.index("await waitForStorageCacheIdle(", refresh_gate)
     assert refresh_gate < cache_idle < refresh
     assert "const confirmedObjectId = selectedId" in source[refresh_gate:refresh]
-    assert "measurementTransitionErrorMessage(transitionStatus)" in source
+    assert "measurementTransitionError(transitionStatus)" in source
+    assert "const message = measurementTransitionErrorMessage(status);" in transition_source
     assert "status.measurement?.busy !== true" in transition_source
     assert "status.storage_busy !== true" in transition_source
 

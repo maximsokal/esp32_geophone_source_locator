@@ -356,7 +356,7 @@ esp_err_t seismic_recorder_geometry_check_cable_pairs(
                  (pair->node_b == topology->main.node_id && pair->node_a == node)) &&
                 pair->distance_mm > 0 &&
                 nrf_topology_pair_exceeds_cable(pair->distance_mm, limits_mm[channel], pair->scheduler_quality_flags)) {
-                return ESP_ERR_INVALID_STATE;
+                return SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE;
             }
         }
     }
@@ -369,7 +369,7 @@ esp_err_t seismic_recorder_geometry_check_cable_pairs(
         if (nrf_topology_pair_exceeds_cable_sum(
                 pair->distance_mm, limit_of_node(topology, limits_mm, pair->node_a),
                 limit_of_node(topology, limits_mm, pair->node_b), pair->scheduler_quality_flags)) {
-            return ESP_ERR_INVALID_STATE;
+            return SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE;
         }
     }
     return ESP_OK;
@@ -402,7 +402,7 @@ esp_err_t seismic_recorder_geometry_check_cable_radius(
             pairs, pair_count, topology->main.node_id, topology->remotes[channel].node_id, limits_mm[channel]);
         if (radius2 > cable_bound_mm * cable_bound_mm) {
             if (bad_node != NULL) *bad_node = topology->remotes[channel].node_id;
-            return ESP_ERR_INVALID_STATE;
+            return SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE;
         }
     }
     return ESP_OK;

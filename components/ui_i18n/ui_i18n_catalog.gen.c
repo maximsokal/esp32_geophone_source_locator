@@ -62,6 +62,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "DELETE FAILED", /* measurement.delete_failed */
     "DELETING SESSION...", /* measurement.deleting_session */
     "ADC DATA? DIGITAL  %s", /* measurement.digital_fault */
+    "CHECK CABLE   OK RETRY", /* measurement.error_layout_cable */
     "ERROR %s   OK RETRY", /* measurement.error_retry */
     "UP/DN SCROLL/SEL  OK ACT  LEFT BACK", /* measurement.footer */
     "TFT GRAPHS OFF  ADC+SD ON", /* measurement.graphs_off */
@@ -582,6 +583,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "НЕ ВДАЛОСЯ ВИДАЛИТИ", /* measurement.delete_failed */
     "ВИДАЛЕННЯ СЕАНСУ...", /* measurement.deleting_session */
     "ADC ЦИФР. ЗАВАДА  %s", /* measurement.digital_fault */
+    "КАБЕЛЬ?   OK ПОВТОРИТИ", /* measurement.error_layout_cable */
     "ПОМИЛКА %s   OK ПОВТОРИТИ", /* measurement.error_retry */
     "UP/DN ОГЛЯД/ВИБ  OK ДІЯ  LEFT НАЗАД", /* measurement.footer */
     "ГРАФІКИ TFT ВИМК.  ADC+SD УВІМК.", /* measurement.graphs_off */

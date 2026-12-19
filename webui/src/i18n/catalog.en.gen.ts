@@ -103,6 +103,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "console.error.cache_timeout": "Storage cache did not become idle within {duration} ms.",
   "console.error.geolocation_unsupported": "This browser does not support geolocation.",
   "console.error.gps_unavailable": "Phone GPS is unavailable: {detail}",
+  "console.error.layout_beyond_cable": "a confirmed sensor position is farther from MAIN than its cable reaches. Check the cable lengths, or confirm the sensor layout again.",
   "console.error.measurement_failed": "The measurement service reported an error.",
   "console.error.object_store_unavailable": "Object database unavailable: {detail}",
   "console.error.phone_gps_not_saved": "ESP32 did not accept the GPS fix.",

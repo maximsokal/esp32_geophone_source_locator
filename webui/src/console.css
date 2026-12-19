@@ -59,6 +59,7 @@ summary:focus-visible, [tabindex="0"]:focus-visible {
 .seismic-link--connected { color: var(--ui-warning); }
 .seismic-link--ready { color: var(--ui-good); }
 .seismic-link--measuring { color: var(--ui-link-measuring); }
+.seismic-quiet { grid-column: 2; color: var(--ui-warning); }
 .console-dl div { flex-wrap: wrap; }
 .console-dl dd { margin-inline-start: auto; }
 .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-action-gap); }

@@ -233,6 +233,28 @@ static void test_degraded_pairs_need_agreeing_directions_and_enough_samples(void
     assert(edge[0].state == NRF_CS_PAIR_VALID && edge[1].state == NRF_CS_PAIR_RETRY_EXHAUSTED);
 }
 
+/* Samples the gate accepts make a pair whose directions differ by more than 300 mm end as
+ * DIRECTIONS_DISAGREE. Below the solid level it is still the same weak evidence as before. */
+static void test_weak_disagreeing_pairs_are_still_rescued(void)
+{
+    nrf_cs_pair_result_t p[4] = {low_conf(1, 3, 2801, 3210, 9, 9), low_conf(1, 4, 2801, 3210, 9, 9),
+                                 low_conf(2, 3, 2000, 3500, 9, 9), low_conf(2, 4, 2801, 3210, 9, 9)};
+    for (size_t i = 0; i < 4; ++i) {
+        p[i].state = NRF_CS_PAIR_DIRECTIONS_DISAGREE;
+    }
+    p[0].confidence = 400;
+    p[1].confidence = 500; /* solid readings that contradict each other stay rejected */
+    p[2].confidence = 400; /* too far apart even for the weak rule */
+    p[3].confidence = 499;
+    assert(nrf_geometry_degraded_pairs_promote(p, 4) == 2);
+    assert(p[0].state == NRF_CS_PAIR_VALID && p[0].distance_mm == 3005);
+    assert(p[0].confidence == NRF_GEOMETRY_DEGRADED_CONFIDENCE);
+    assert((p[0].scheduler_quality_flags & NRF_CS_QUALITY_DEGRADED) != 0);
+    assert(p[1].state == NRF_CS_PAIR_DIRECTIONS_DISAGREE && p[1].confidence == 500);
+    assert(p[2].state == NRF_CS_PAIR_DIRECTIONS_DISAGREE);
+    assert(p[3].state == NRF_CS_PAIR_VALID);
+}
+
 static void test_degraded_pairs_are_left_out_when_the_triangle_is_impossible(void)
 {
     /* 3-4 is 1000 mm and valid; 1-3 = 3000 and 1-4 = 6000 cannot both be true (6000 > 3000 + 1000 + slack). */
@@ -285,6 +307,7 @@ int main(void)
     test_bad_arguments();
     test_degraded_pairs_rescue_the_board_log_case();
     test_degraded_pairs_need_agreeing_directions_and_enough_samples();
+    test_weak_disagreeing_pairs_are_still_rescued();
     test_degraded_pairs_are_left_out_when_the_triangle_is_impossible();
     test_degraded_pairs_ignore_other_states_and_survive_offset();
     return 0;

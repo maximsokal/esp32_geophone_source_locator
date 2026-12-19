@@ -8,12 +8,14 @@ import {
   retryWhileStorageBusy,
   measurementControlLocked,
   measurementOwnsRecorder,
+  measurementTransitionError,
   measurementTransitionErrorMessage,
   measurementTransitionNeedsSessionRefresh,
   scannerStorageActionsDisabled,
   waitForStorageCacheIdle,
   waitForMeasurementTransition,
 } from '../../src/features/objects/measurementTransition';
+import { formatErrorText } from '../../src/i18n';
 
 function status(state: string, busy = false, storageBusy = false): DeviceStatus {
   return {
@@ -102,6 +104,19 @@ describe('measurement transition polling', () => {
     expect(result.measurement?.busy).toBe(false);
     expect(reads).toBe(2);
     expect(measurementTransitionErrorMessage(result)).toBe('measurement service error');
+  });
+
+  it('explains a START refused because a confirmed sensor is beyond its cable', () => {
+    const failed = (lastError: number, name: string): DeviceStatus => {
+      const result = status('ERROR');
+      return { ...result, measurement: { ...result.measurement!, last_error: lastError, last_error_name: name } };
+    };
+    // SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE in seismic_recorder.h; ESP-IDF has no name for it.
+    expect(formatErrorText('en', measurementTransitionError(failed(0x13001, 'UNKNOWN ERROR'))))
+      .toContain('farther from MAIN than its cable reaches');
+    expect(measurementTransitionError(failed(0x103, 'ESP_ERR_INVALID_STATE'))?.message)
+      .toBe('ESP_ERR_INVALID_STATE');
+    expect(measurementTransitionError(status('RECORDING'))).toBeNull();
   });
 
   it('refreshes sessions only after STOP, never at START completion', () => {

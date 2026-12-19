@@ -103,6 +103,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "console.error.cache_timeout": "Кеш сховища не перейшов у стан спокою за {duration} мс.",
   "console.error.geolocation_unsupported": "Цей браузер не підтримує геолокацію.",
   "console.error.gps_unavailable": "Дані GPS телефона недоступні: {detail}",
+  "console.error.layout_beyond_cable": "підтверджене положення датчика далі від MAIN, ніж дозволяє його кабель. Перевірте довжини кабелів або підтвердьте розташування датчиків знову.",
   "console.error.measurement_failed": "Служба вимірювань повідомила про помилку.",
   "console.error.object_store_unavailable": "База даних об’єктів недоступна: {detail}",
   "console.error.phone_gps_not_saved": "ESP32 не прийняв координати GPS.",

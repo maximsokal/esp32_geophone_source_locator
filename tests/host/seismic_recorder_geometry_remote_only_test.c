@@ -134,12 +134,12 @@ static void remote_only_cable_admission_bounds_a_pair_by_the_sum_of_its_cables(v
 
     assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == ESP_OK); /* automatic: bin allowance */
     pair.distance_mm += 1;
-    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
 
     pair = valid_pair(1U, 2U, 1600, NRF_CS_QUALITY_MANUAL); /* manual: exact */
     assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == ESP_OK);
     pair.distance_mm = 1601;
-    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &pair, 1U, k_800) == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
 
     /* A pair that was not measured says nothing about the cables. */
     pair = valid_pair(1U, 2U, 99999, 0U);
@@ -157,7 +157,7 @@ static void main_present_cable_admission_keeps_the_main_edge_rule(void)
     nrf_cs_pair_result_t edge = valid_pair(0U, 1U, 800 + (int32_t)NRF_TOPOLOGY_CABLE_MEASUREMENT_SLACK_MM, 0U);
     assert(seismic_recorder_geometry_check_cable_pairs(&topology, &edge, 1U, k_800) == ESP_OK);
     edge.distance_mm += 1;
-    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &edge, 1U, k_800) == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_geometry_check_cable_pairs(&topology, &edge, 1U, k_800) == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     /* Pairs between two REMOTEs are not bounded by the sum rule while MAIN is present (the legacy behaviour). */
     nrf_cs_pair_result_t between = valid_pair(1U, 2U, 5000, 0U);
     assert(seismic_recorder_geometry_check_cable_pairs(&topology, &between, 1U, k_800) == ESP_OK);
@@ -181,7 +181,7 @@ static void cable_radius_applies_only_with_main(void)
     const object_store_geometry_t far = geometry_with_node_at(0U, 2500);
 
     assert(seismic_recorder_geometry_check_cable_radius(&with_main, &near, NULL, 0U, k_800, &bad) == ESP_OK);
-    assert(seismic_recorder_geometry_check_cable_radius(&with_main, &far, NULL, 0U, k_800, &bad) == ESP_ERR_INVALID_STATE);
+    assert(seismic_recorder_geometry_check_cable_radius(&with_main, &far, NULL, 0U, k_800, &bad) == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE);
     assert(bad == 1U);
     /* The origin of a REMOTE_ONLY geometry is a REMOTE: its distance from the origin is no cable. */
     bad = 0xEEU;

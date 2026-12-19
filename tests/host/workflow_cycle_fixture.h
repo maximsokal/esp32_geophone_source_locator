@@ -11,4 +11,5 @@ typedef struct {
 } workflow_cycle_pair_t;
 
 bool workflow_cycle_fixture(uint32_t timeout_ms, uint8_t attempts, uint16_t min_confidence,
-    uint8_t samples, bool full, bool relay, bool both, bool timeout, workflow_cycle_pair_t pairs[6]);
+    uint8_t samples, bool full, bool relay, bool both, bool timeout, uint16_t measured_confidence,
+    workflow_cycle_pair_t pairs[6]);

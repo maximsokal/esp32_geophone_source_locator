@@ -20,6 +20,7 @@
 #include "esp_timer.h"
 #include "device_status.h"
 #include "nrf_topology_service.h"
+#include "seismic_recorder.h"
 
 #include "ui_measurement_trace.h"
 #include "ui_perf_policy.h"
@@ -1315,12 +1316,16 @@ void ui_measurements_refresh_locked(void)
         }
 
         case MEASUREMENT_SERVICE_ERROR:
-            ui_utf8_format(
-                text,
-                sizeof(text),
-                ui_tr(UI_I18N_KEY_MEASUREMENT_ERROR_RETRY),
-                esp_err_to_name(measurement.last_error)
-            );
+            if (measurement.last_error == SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE) {
+                ui_utf8_format(text, sizeof(text), "%s", ui_tr(UI_I18N_KEY_MEASUREMENT_ERROR_LAYOUT_CABLE));
+            } else {
+                ui_utf8_format(
+                    text,
+                    sizeof(text),
+                    ui_tr(UI_I18N_KEY_MEASUREMENT_ERROR_RETRY),
+                    esp_err_to_name(measurement.last_error)
+                );
+            }
             action_color = UI_COLOR_ERROR;
             break;
 

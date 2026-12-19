@@ -1173,6 +1173,11 @@
       "uk": "ПОМИЛКА %s   OK ПОВТОРИТИ",
       "max_len": 25
     },
+    "measurement.error_layout_cable": {
+      "en": "CHECK CABLE   OK RETRY",
+      "uk": "КАБЕЛЬ?   OK ПОВТОРИТИ",
+      "max_len": 25
+    },
     "measurement.wait_leaving": {
       "en": "PLEASE WAIT - LEAVING...",
       "uk": "ЗАЧЕКАЙТЕ — ВИХІД...",

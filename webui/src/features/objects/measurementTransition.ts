@@ -1,11 +1,14 @@
 import { isStorageBusyError } from '../../api/deviceApi';
 import type { DeviceStatus } from '../../domain/device';
+import { TranslatedError } from '../../i18n';
 
 export type MeasurementTransitionAction = 'measurement_start' | 'measurement_stop';
 
 export const MEASUREMENT_TRANSITION_POLL_MS = 250;
 export const MEASUREMENT_TRANSITION_TIMEOUT_MS = 30_000;
 export const STORAGE_CACHE_IDLE_TIMEOUT_MS = 30_000;
+/* SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE in seismic_recorder.h. */
+const RECORDER_ERR_LAYOUT_BEYOND_CABLE = 0x13001;
 
 type ReadStatus = () => Promise<DeviceStatus>;
 
@@ -144,6 +147,16 @@ export function measurementTransitionErrorMessage(status: DeviceStatus): string 
   }
 
   return null;
+}
+
+/** The error a finished transition ended with, explained where the firmware sends a bare code. */
+export function measurementTransitionError(status: DeviceStatus): Error | null {
+  const message = measurementTransitionErrorMessage(status);
+  if (message === null) return null;
+  const code = status.measurement === undefined ? status.recording?.last_error : status.measurement.last_error;
+  return code === RECORDER_ERR_LAYOUT_BEYOND_CABLE
+    ? TranslatedError.fromKey('console.error.layout_beyond_cable')
+    : new Error(message);
 }
 
 export async function waitForMeasurementTransition(

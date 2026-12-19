@@ -79,7 +79,7 @@ static BaseType_t seismic_recorder_task_create(
 /* Keep the fallback cycle at the approved workflow ranging policy. */
 #define SEISMIC_RECORDER_GEOMETRY_CS_PAIR_TIMEOUT_MS 2400U
 #define SEISMIC_RECORDER_GEOMETRY_CS_MAX_ATTEMPTS       2U
-#define SEISMIC_RECORDER_GEOMETRY_CS_MIN_CONFIDENCE   500U
+#define SEISMIC_RECORDER_GEOMETRY_CS_MIN_CONFIDENCE   400U
 #define SEISMIC_RECORDER_GEOMETRY_CS_POLL_MS            50U
 /* MAX-206: accepted samples per pair (median + MAD outlier rejection)
  * instead of trusting one procedure; the cycle budget scales with it. */
@@ -1502,11 +1502,12 @@ static esp_err_t seismic_recorder_prepare_geometry(
         ESP_LOGE(TAG, "START rejected: confirmed geometry unavailable or changed");
         return ESP_ERR_INVALID_STATE;
     }
-    if (frozen_ranging.pair_count > NRF_CS_MAX_PAIRS) return ESP_ERR_INVALID_STATE;
+    if (frozen_ranging.pair_count > NRF_CS_MAX_PAIRS) {
+        ESP_LOGE(TAG, "START rejected: confirmed geometry has %u pairs", (unsigned)frozen_ranging.pair_count);
+        return ESP_ERR_INVALID_STATE;
+    }
     const bool independent = frozen_ranging.layout_source == NRF_LAYOUT_MANUAL ||
         frozen_ranging.layout_source == NRF_LAYOUT_APRILTAG;
-    if (independent && memcmp(frozen_ranging.cable_mm, limits, sizeof(frozen_ranging.cable_mm)) != 0)
-        return ESP_ERR_INVALID_STATE;
     cycle.complete = true;
     cycle.result = NRF_CS_AUTHORITY_COMPLETE;
     cycle.membership_generation = frozen_ranging.membership_generation;
@@ -1516,8 +1517,10 @@ static esp_err_t seismic_recorder_prepare_geometry(
         /* Keep raw observations in session_cs_pairs. They are not constraints on the accepted survey. */
         cycle.pair_count = 0U;
     } else if (frozen_ranging.geometry.range_offset_manual) {
-        if (frozen_ranging.geometry.node_count == 0U || frozen_ranging.geometry.node_count > NRF_CS_MAX_NODES)
+        if (frozen_ranging.geometry.node_count == 0U || frozen_ranging.geometry.node_count > NRF_CS_MAX_NODES) {
+            ESP_LOGE(TAG, "START rejected: range offset for %u nodes", (unsigned)frozen_ranging.geometry.node_count);
             return ESP_ERR_INVALID_STATE;
+        }
         nrf_geometry_node_input_t offset_nodes[NRF_CS_MAX_NODES];
         for (size_t i = 0U; i < frozen_ranging.geometry.node_count; ++i) {
             offset_nodes[i] = (nrf_geometry_node_input_t){
@@ -1531,15 +1534,20 @@ static esp_err_t seismic_recorder_prepare_geometry(
         }
         if (!nrf_geometry_range_offset_apply(frozen_ranging.pairs, cycle.pair_count, offset_nodes,
                                               frozen_ranging.geometry.node_count,
-                                              frozen_ranging.geometry.range_offset_mm, cycle.pairs))
+                                              frozen_ranging.geometry.range_offset_mm, cycle.pairs)) {
+            ESP_LOGE(TAG, "START rejected: range offset could not be applied");
             return ESP_ERR_INVALID_STATE;
+        }
     } else {
         memcpy(cycle.pairs, frozen_ranging.pairs, cycle.pair_count * sizeof(cycle.pairs[0]));
     }
 
     /* With MAIN: every MAIN edge within its cable. Without MAIN (REMOTE_ONLY): every pair within the sum of its two cables. */
     if (!independent) err = seismic_recorder_geometry_check_cable_pairs(&topology, cycle.pairs, cycle.pair_count, limits);
-    if (err != ESP_OK) return err;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "START rejected: a measured distance is longer than its cable err=0x%x", (unsigned)err);
+        return err;
+    }
 
     seismic_recorder_geometry_channel_status_t channels[NRF_TOPOLOGY_REMOTE_COUNT];
     memset(channels, 0, sizeof(channels));
@@ -1608,8 +1616,11 @@ static esp_err_t seismic_recorder_prepare_geometry(
     }
 
     nrf_geometry_solution_t solution = {0};
-    if (input_count != frozen_ranging.geometry.node_count || input_count > NRF_GEOMETRY_MAX_NODES)
+    if (input_count != frozen_ranging.geometry.node_count || input_count > NRF_GEOMETRY_MAX_NODES) {
+        ESP_LOGE(TAG, "START rejected: %u nodes present, confirmed geometry has %u", (unsigned)input_count,
+            (unsigned)frozen_ranging.geometry.node_count);
         return ESP_ERR_INVALID_STATE;
+    }
     solution.node_count = input_count;
     solution.max_residual_mm = frozen_ranging.geometry.max_residual_mm;
     solution.inconsistent_pair_count = frozen_ranging.geometry.inconsistent_pair_count;
@@ -1619,7 +1630,10 @@ static esp_err_t seismic_recorder_prepare_geometry(
         const nrf_topology_ranging_node_t *accepted = NULL;
         for (size_t j = 0U; j < frozen_ranging.geometry.node_count; ++j) {
             if (frozen_ranging.geometry.nodes[j].node_id == inputs[i].node_id) {
-                if (accepted != NULL) return ESP_ERR_INVALID_STATE;
+                if (accepted != NULL) {
+                    ESP_LOGE(TAG, "START rejected: confirmed geometry lists node %u twice", (unsigned)inputs[i].node_id);
+                    return ESP_ERR_INVALID_STATE;
+                }
                 accepted = &frozen_ranging.geometry.nodes[j];
             }
         }
@@ -1684,8 +1698,9 @@ static esp_err_t seismic_recorder_prepare_geometry(
     err = seismic_recorder_geometry_check_cable_radius(
         &topology, &geometry, cycle.pairs, cycle.pair_count, limits, &cable_bad_node);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "START rejected: CS geometry exceeds cable node=%u", (unsigned)cable_bad_node);
-        return ESP_ERR_INVALID_STATE;
+        ESP_LOGE(TAG, "START rejected: node %u is farther from MAIN than its cable err=0x%x",
+            (unsigned)cable_bad_node, (unsigned)err);
+        return err;
     }
 
     err = object_store_set_geometry(object_id, &geometry);
@@ -1831,15 +1846,27 @@ esp_err_t seismic_recorder_start(
 #if CONFIG_PB2_REMOTE_STORAGE
     pb2_record_result_t remote;
     err = pb2_record_command(PB2_MSG_RECORD_QUERY, NULL, NULL, &remote);
-    if (err != ESP_OK) return err;
-    if (remote.status != PB2_FS_OK) return pb2_record_status(remote.status);
-    if (remote.state == PB2_RECORD_ACTIVE) return ESP_ERR_INVALID_STATE;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "START rejected: PB2 did not answer err=%s", esp_err_to_name(err));
+        return err;
+    }
+    if (remote.status != PB2_FS_OK) {
+        ESP_LOGE(TAG, "START rejected: PB2 storage status=%u", (unsigned)remote.status);
+        return pb2_record_status(remote.status);
+    }
+    if (remote.state == PB2_RECORD_ACTIVE) {
+        ESP_LOGE(TAG, "START rejected: PB2 is already recording");
+        return ESP_ERR_INVALID_STATE;
+    }
 #if CONFIG_PB2_ADC_OWNER_BEAGLE
     /* Latch the next recording rate once, including retries and metadata. */
     acquisition.sample_rate_hz = seismic_acquisition_get_sample_rate();
 #endif
     if ((acquisition.input_range_v != 5.0f && acquisition.input_range_v != 10.0f) ||
         acquisition.sample_rate_hz == 0U || acquisition.oversampling_ratio == 0U) {
+        ESP_LOGE(TAG, "START rejected: ADC settings rate=%u oversampling=%u range_mv=%u",
+            (unsigned)acquisition.sample_rate_hz, (unsigned)acquisition.oversampling_ratio,
+            (unsigned)(acquisition.input_range_v * 1000.0f));
         return ESP_ERR_INVALID_STATE;
     }
     const pb2_record_start_settings_t requested_settings = {

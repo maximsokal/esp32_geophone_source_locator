@@ -15,6 +15,9 @@ import { NODE_LINK_STATUS_KEYS, nodeLinkClass, waveformLinkStatus } from '../sen
 const LIVE_REFRESH_MS = 500;
 const LIVE_ERROR_BACKOFF_MIN_MS = 1500;
 const LIVE_ERROR_BACKOFF_MAX_MS = 10000;
+/* Peak-to-peak level below which a channel shows converter noise only. An unconnected AD7606 input measured up to
+ * 13 codes, about 2 mV on the 5 V range; a tapped geophone gives volts. */
+const NO_SIGNAL_SPAN_UV = 5000;
 
 interface Props {
   preview?: Pb2Preview;
@@ -93,14 +96,24 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
     if (!active || snapshot === null || snapshot.points.length === 0) return [];
     const rangeStartUs = snapshot.points[0].timestamp_us;
     const rangeEndUs = snapshot.points[snapshot.points.length - 1].end_timestamp_us;
-    return [0, 1, 2, 3].map((channel) => envelopePolylinePoints(
+    const draw = (channel: number, scaleUv?: number) => envelopePolylinePoints(
       snapshot.points,
       channel,
       720,
       120,
       rangeStartUs,
       rangeEndUs,
-    ));
+      scaleUv,
+    );
+    /* One scale for all four channels: scaled alone, the noise of a dead input looks like a signal. */
+    const scaleUv = Math.max(...[0, 1, 2, 3].map((channel) => draw(channel).scale_uv));
+    return [0, 1, 2, 3].map((channel) => {
+      const line = draw(channel, scaleUv);
+      const quiet = line.max !== '' &&
+        Math.max(...snapshot.points.map((point) => point.channels[channel].max_uv)) -
+        Math.min(...snapshot.points.map((point) => point.channels[channel].min_uv)) < NO_SIGNAL_SPAN_UV;
+      return { ...line, quiet };
+    });
   }, [active, snapshot]);
 
   const source = !preview ? snapshot?.source : statusStale || mismatch || preview.state === 'stale'
@@ -132,6 +145,7 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
               <path d={lines[index]?.min ?? ''} className={`saved-seismic-line saved-min channel-${index + 1}`} />
               <path d={lines[index]?.max ?? ''} className={`saved-seismic-line saved-max channel-${index + 1}`} />
             </svg>
+            {lines[index]?.quiet && <small className="seismic-quiet">{t('seismic.no_signal')}</small>}
           </div>
           );
         })}

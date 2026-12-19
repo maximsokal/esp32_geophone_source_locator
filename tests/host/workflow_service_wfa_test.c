@@ -238,7 +238,7 @@ esp_err_t nrf_topology_service_request_cs_cycle(const nrf_cs_policy_t *policy)
     assert(policy != NULL);
     assert(policy->pair_timeout_ms == 2400U || policy->pair_timeout_ms == 4000U);     /* 1.5 x the longest attempt measured on the bench */
     assert(policy->max_attempts == 2U);
-    assert(policy->min_confidence == 500U);
+    assert(policy->min_confidence == 400U);
     assert(policy->samples_per_pair == 9U);
     ++s_cs_requests;
     ++s_cycle.cycle_id;
@@ -785,7 +785,7 @@ static void test_ranging_start_is_invalidated_and_nonblocking(void)
     /* Three remotes: the cycle is short enough for the relaxed 4 s attempt budget (workflow_ranging_budget.h). */
     assert(s_ranging_policy.pair_timeout_ms == 4000U);
     assert(s_ranging_policy.max_attempts == 2U);
-    assert(s_ranging_policy.min_confidence == 500U);
+    assert(s_ranging_policy.min_confidence == 400U);
     assert(s_ranging_policy.samples_per_pair == 9U);
     assert(get_workflow_snapshot().step == WORKFLOW_STEP_RANGING);
     assert(s_ranging_progress_calls == 2U);
@@ -932,7 +932,7 @@ static void test_a_failed_start_and_a_retry_also_go_through_the_radio(void)
     workflow_service_shutdown();
 }
 
-static void test_workflow_four_node_cycle(bool timeout)
+static void test_workflow_four_node_cycle(bool timeout, uint16_t measured_confidence)
 {
     reset_fakes();
     reset_radio(false);
@@ -948,7 +948,10 @@ static void test_workflow_four_node_cycle(bool timeout)
     workflow_cycle_pair_t pairs[6];
     s_ranging_progress.success = workflow_cycle_fixture(p->pair_timeout_ms, p->max_attempts,
         p->min_confidence, p->samples_per_pair, p->full_rotation, p->relay_order,
-        p->require_both_directions, timeout, pairs);
+        p->require_both_directions, timeout, measured_confidence, pairs);
+    /* 400 is what a node reports for a distance that nothing else confirms; below it the node saw the two
+     * estimates disagree or lost the signal. */
+    assert(p->min_confidence == 400U);
     s_ranging_progress.pair_count = 6;
     for (size_t i = 0; i < 6; ++i) {
         s_ranging_progress.pairs[i] = (nrf_cs_pair_result_t){.node_a=pairs[i].a, .node_b=pairs[i].b,
@@ -1328,8 +1331,9 @@ static void test_ranging_back_and_retry_race(void)
 
 static void test_max460_layout_success_failure_reason_retry_and_back(void)
 {
-    test_workflow_four_node_cycle(false);
-    test_workflow_four_node_cycle(true);
+    test_workflow_four_node_cycle(false, 400U);
+    test_workflow_four_node_cycle(false, 900U);
+    test_workflow_four_node_cycle(true, 900U);
     test_ranging_success_and_confirm_preserve_frozen_result();
     test_ranging_failure_reasons_propagate();
     test_ranging_partial_pairs_are_saved();

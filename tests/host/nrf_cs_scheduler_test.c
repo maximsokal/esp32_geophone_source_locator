@@ -586,6 +586,36 @@ static void test_contradicting_directions_are_not_a_valid_pair(void)
     assert(pair.state == NRF_CS_PAIR_DIRECTIONS_DISAGREE);
 }
 
+/* A contradiction is only as trustworthy as its weaker side. The ESP32 may still accept a weak contradicting pair as a
+ * weak distance (nrf_geometry_degraded_pairs_promote), and a mean would hide that one side was weak. */
+static void test_contradicting_directions_report_the_weaker_confidence(void)
+{
+    const uint16_t sides[2][2] = { { 887U, 400U }, { 900U, 800U } };
+    const uint16_t expected[2] = { 400U, 800U };
+    for (size_t c = 0U; c < 2U; ++c) {
+        nrf_cs_scheduler_t scheduler;
+        nrf_cs_policy_t policy = test_policy(1U);
+        const nrf_cs_node_id_t nodes[] = { 0U, 1U, 2U };
+        nrf_cs_step_t step;
+        policy.min_confidence = 400U;
+        policy.full_rotation = true;
+        policy.samples_per_pair = 3U;
+        assert(nrf_cs_scheduler_init(&scheduler, &policy) == NRF_CS_OK);
+        assert(nrf_cs_scheduler_start_cycle(&scheduler, nodes, 3U) == NRF_CS_OK);
+        for (size_t sample = 0U; sample < 6U; ++sample) {
+            const size_t direction = sample / 3U;
+            assert(nrf_cs_scheduler_next_step(&scheduler, &step) == NRF_CS_STEP_READY);
+            assert(step.pair_index == 0U);
+            const nrf_cs_measurement_t measurement =
+                success_measurement(direction == 0U ? 3000 : 3400, sides[c][direction]);
+            assert(nrf_cs_scheduler_complete_step(&scheduler, &step, &measurement) == NRF_CS_OK);
+        }
+        const nrf_cs_pair_result_t *pair = nrf_cs_scheduler_pair_at(&scheduler, 0U);
+        assert(pair->state == NRF_CS_PAIR_DIRECTIONS_DISAGREE);
+        assert(pair->confidence == expected[c]);
+    }
+}
+
 /* The production policy takes nine samples per direction: the scheduler has to hold them and tell a wrong one from the
  * majority (two of the eighteen samples are far off and are dropped as outliers, not averaged in). */
 static void test_nine_samples_per_direction_drop_the_outliers(void)
@@ -1120,6 +1150,7 @@ int main(void)
     test_full_rotation_has_both_orders_in_canonical_sequence();
     test_full_rotation_pair_combine_and_direction_failures();
     test_contradicting_directions_are_not_a_valid_pair();
+    test_contradicting_directions_report_the_weaker_confidence();
     test_nine_samples_per_direction_drop_the_outliers();
     test_spread_never_claims_zero_for_several_samples();
     test_a_direction_with_too_few_samples_is_left_out();

@@ -322,7 +322,9 @@ static BaseType_t workflow_service_receive_async(workflow_async_command_t *item)
 static const nrf_cs_policy_t s_workflow_ranging_policy = {
     .pair_timeout_ms = WORKFLOW_RANGING_PAIR_BUDGET_MS,
     .max_attempts = 2U,
-    .min_confidence = 500U,
+    /* A node reports 400 for a distance nothing else confirms, which is the usual reading on the bench. Below 500 the
+     * result is still shown as weak; see NRF_GEOMETRY_SOLID_CONFIDENCE. */
+    .min_confidence = 400U,
     .samples_per_pair = 9U,
     .full_rotation = true,
     /* Each execution starts as soon as the previous one lets go; the slots above are only the worst case. */

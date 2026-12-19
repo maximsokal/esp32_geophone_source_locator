@@ -36,10 +36,10 @@ describe.each(['single', 'dual'])('PB2 %s', profile => {
       expect(view.container.textContent).toContain(`G${ch+1} ← V${inputs[ch]}`);
       const y = path!.split('M ').slice(1, 5).map(x => Number(x.split(' ')[1]));
       expect(y).toHaveLength(4);
+      // One scale for all four channels: the strongest one (G4) fills the plot, the others stay in proportion.
       y.forEach((value, i) => {
         if (i !== ch) expect(value).toBe(60);
-        else if (ch % 2) expect(value).toBeGreaterThan(100);
-        else expect(value).toBeLessThan(20);
+        else expect(value).toBeCloseTo(60 - (peaks[ch] / (1_250_000 * 1.15)) * 52.8, 0);
       });
     });
     // A status reply can overtake the last waveform request or vice versa.
@@ -51,5 +51,30 @@ describe.each(['single', 'dual'])('PB2 %s', profile => {
     expect(view.container.textContent).toContain('stale');
     view.rerender(<LiveSeismicPanel preview={{ ...preview, state: 'waiting', invalid_map: true }} />);
     expect(view.container.textContent).toContain('Invalid PB2 input map');
+  });
+});
+
+describe('live plot', () => {
+  it('draws every channel on one scale and marks the ones that carry only ADC noise', async () => {
+    // G1 is shaken, G3 is weak but real, G2 and G4 read converter noise (G4 around an offset).
+    const levels = (i: number): [number, number][] => [
+      [-400_000, 400_000], [-1_000, 1_000], i === 0 ? [0, 5_000] : [0, 0], i % 2 ? [4_000, 4_000] : [4_900, 4_900],
+    ];
+    const { preview_generation: unused, ...snapshot } = impulse;
+    void unused;
+    respondJson('/api/seismic?span_ms=440&max_points=220', {
+      ...snapshot,
+      points: snapshot.points.map((point, i) => ({
+        ...point, channels: levels(i).map(([min_uv, max_uv], ch) => ({ id: ch + 1, min_uv, max_uv })),
+      })),
+    });
+    const view = renderUi(<LiveSeismicPanel />);
+    const rows = () => Array.from(view.container.querySelectorAll('.seismic-row'));
+    const heights = (ch: number) => rows()[ch].querySelector('path.saved-max')!.getAttribute('d')!
+      .split('M ').slice(1).map(x => Number(x.split(' ')[1]));
+    await waitFor(() => expect(rows()[0].querySelector('path.saved-max')!.getAttribute('d')).toContain('M '));
+    for (const y of heights(0)) expect(y).toBeLessThan(20);
+    for (const y of heights(1)) expect(Math.abs(y - 60)).toBeLessThan(1);
+    expect(rows().map(row => row.textContent!.includes('No signal'))).toEqual([false, true, false, true]);
   });
 });

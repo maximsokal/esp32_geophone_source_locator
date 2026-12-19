@@ -105,30 +105,45 @@ esp_err_t web_json_writer_printf(
     ...
 )
 {
-    char text[128];
-
-    va_list args;
-
-    va_start(args, format);
-
-    int length =
-        vsnprintf(
-            text,
-            sizeof(text),
-            format,
-            args
-        );
-
-    va_end(args);
-
     if (
-        length < 0 ||
-        length >= (int)sizeof(text)
+        writer == NULL ||
+        format == NULL
     ) {
-        return ESP_ERR_INVALID_SIZE;
+        return ESP_ERR_INVALID_ARG;
     }
 
-    return web_json_writer_write(writer, text);
+    if (writer->status != ESP_OK) {
+        return writer->status;
+    }
+
+    /* Format into the free part of the buffer, then once more into the emptied one. A piece longer than the whole
+     * buffer fails the response: leaving it out would send broken JSON, and the callers do not check each piece. */
+    for (unsigned attempt = 0U; attempt < 2U; ++attempt) {
+        const size_t space = sizeof(writer->buffer) - writer->length;
+        va_list args;
+
+        va_start(args, format);
+        const int length = vsnprintf(writer->buffer + writer->length, space, format, args);
+        va_end(args);
+
+        if (length >= 0 && (size_t)length < space) {
+            writer->length += (size_t)length;
+            return ESP_OK;
+        }
+
+        if (length < 0 || writer->length == 0U) {
+            break;
+        }
+
+        const esp_err_t err = web_json_writer_flush(writer);
+
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+
+    writer->status = ESP_ERR_INVALID_SIZE;
+    return writer->status;
 }
 
 

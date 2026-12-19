@@ -13,6 +13,10 @@
 #define SEISMIC_RECORDER_SESSION_ID_SIZE  16
 #define SEISMIC_RECORDER_SOURCE_NAME_SIZE 24
 #define SEISMIC_RECORDER_MAX_SESSIONS     32
+/* START refused: a confirmed position puts a sensor farther from MAIN than its cable now reaches. The value is part of the
+ * status API (measurement.last_error); it is outside the ESP-IDF error ranges. */
+#define SEISMIC_RECORDER_ERR_LAYOUT_BEYOND_CABLE ((esp_err_t)0x13001)
+
 #define SEISMIC_RECORDER_HARDWARE_ID_MAX  8U
 
 

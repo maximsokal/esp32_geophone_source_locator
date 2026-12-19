@@ -30,7 +30,7 @@ import {
   type ObjectSelectionMode,
 } from './features/objects/objectSelection';
 import {
-  measurementTransitionErrorMessage,
+  measurementTransitionError,
   measurementTransitionNeedsSessionRefresh,
   retryWhileStorageBusy,
   waitForStorageCacheIdle,
@@ -614,11 +614,11 @@ export default function DeviceConsoleApp() {
             ?? null;
           await refreshSessions(confirmedObjectId);
         }
-        const transitionError = measurementTransitionErrorMessage(transitionStatus);
+        const transitionError = measurementTransitionError(transitionStatus);
         if (transitionError !== null) {
           throw TranslatedError.fromKey('console.error.transition_failed', {
             action,
-            transitionError: new Error(transitionError),
+            transitionError,
           });
         }
       }
