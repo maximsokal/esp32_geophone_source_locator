@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "seismic_recorder_lod_store",
+      "sources": [
+        "components/seismic_recorder/seismic_recorder_lod.c",
+        "components/seismic_recorder/seismic_recorder_lod_store.c",
+        "components/seismic_recorder/tests/seismic_recorder_lod_store_test.c"
+      ],
+      "include_dirs": [
+        "components/seismic_recorder/tests/stubs",
+        "components/seismic_recorder",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/storage_manager/include",
+        "components/seismic_buffer/include"
+      ],
+      "libraries": [
+        "m"
+      ]
+    },
+    {
+      "name": "object_recovery_run",
+      "sources": [
+        "components/object_format/object_format.c",
+        "components/object_recovery/object_recovery.c",
+        "components/object_recovery/tests/object_recovery_run_test.c"
+      ],
+      "include_dirs": [
+        "components/object_recovery/tests/stubs/run",
+        "components/object_recovery",
+        "components/object_recovery/include",
+        "components/storage_manager/include",
+        "components/seismic_recorder/include",
+        "components/object_store/include",
+        "components/object_format/include",
+        "components/seismic_buffer/include",
+        "components/object_recovery/tests/stubs"
+      ],
+      "defines": [
+        "OBJECT_RECOVERY_CAPTURE_LOGS=1"
+      ]
+    }
+  ]
+}

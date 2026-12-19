@@ -22,6 +22,8 @@
 #define TEST_RECORDING_SETTLE_MS 12000U
 #define TEST_RECORDING_RECORD_MS 10000U
 #define TEST_RECORDING_POLL_MS 200U
+/* The emulator stops at the last marker: leave time for a late panic or a low-stack report to show. */
+#define TEST_RECORDING_EXIT_SETTLE_MS 10000U
 /* After the board's recording the scenario records again at another rate, the way the user does after "Record again". */
 #define TEST_RECORDING_SECOND_RATE_HZ 2000U
 #define TEST_RECORDING_SECOND_RECORD_MS 5000U
@@ -302,6 +304,9 @@ static void scenario_task(void *argument)
 done:
     ballast_release(&s_dma_ballast);
     ballast_release(&s_psram_ballast);
+    runtime_observability_request_snapshot("recording-scenario-settled");
+    vTaskDelay(pdMS_TO_TICKS(TEST_RECORDING_EXIT_SETTLE_MS));
+    ESP_LOGI(TAG, "settled");
     vTaskDeleteWithCaps(NULL);
 }
 

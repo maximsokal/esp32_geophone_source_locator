@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_debug_bridge_logic",
+      "sources": [
+        "components/pb2_debug_bridge/pb2_debug_stream.c",
+        "components/pb2_debug_bridge/pb2_debug_bench_gate.c",
+        "components/pb2_debug_bridge/tests/pb2_debug_bridge_logic_test.c"
+      ],
+      "include_dirs": ["components/pb2_debug_bridge"]
+    }
+  ]
+}

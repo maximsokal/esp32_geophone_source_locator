@@ -656,6 +656,7 @@ def evaluate_s10(log_text: str, extra: dict[str, Any] | None = None) -> tuple[bo
         "TEST_RECORDING: stopped state=REVIEW",
         "TEST_RECORDING: calculation job=",
         "TEST_RECORDING: DONE",
+        "TEST_RECORDING: settled",
     )
     positions = []
     for stage in stages:
@@ -901,6 +902,9 @@ def build_emulator_argv(
     if scenario in ("S1", "S10"):
         # These offline cases need no host port forwarding. Avoid auto-selecting TAP.
         argv.extend(("--net", "user"))
+        if scenario == "S10":
+            # Printed after pass and after fail; the timeout stays as the ceiling for a hang.
+            argv.extend(("--exit-on", "TEST_RECORDING: settled"))
     elif scenario == "S9":
         argv.append("--no-panic-intercept")
     elif scenario == "S2":

@@ -777,6 +777,8 @@ def test_evaluate_s10_accepts_a_clean_recording():
     (lambda log: log.replace("TEST_RECORDING: dma ballast", "TEST_RECORDING: dma nothing"), "missing recording marker: TEST_RECORDING: dma ballast"),
     (lambda log: log.replace("TEST_RECORDING: setup seeded\n", ""), "missing recording marker: TEST_RECORDING: setup seeded"),
     (lambda log: log.replace("TEST_FLASH_STORAGE mounted", "storage absent"), "missing recording marker: TEST_FLASH_STORAGE mounted"),
+    # The run ends on this marker; without it the cleanup after DONE was never observed.
+    (lambda log: log.replace("TEST_RECORDING: settled", "cut here"), "missing recording marker: TEST_RECORDING: settled"),
 ])
 def test_evaluate_s10_rejects_broken_recordings(mutation, expected):
     ok, reasons = smoke.evaluate_s10(mutation(read_log("s10_recording_ok.log")))
@@ -792,6 +794,24 @@ def test_evaluate_s10_ignores_low_stack_of_idf_system_tasks_and_of_the_boot():
     early = "W (610) RUNTIME_OBSERVABILITY: RUNTIME_TASK_LOW_STACK name=ina3221 stack_free=640\n" + read_log("s10_recording_ok.log")
     ok, reasons = smoke.evaluate_s10(early)
     assert ok, reasons
+
+
+def test_s10_ends_on_the_settled_marker_and_keeps_the_timeout_as_a_ceiling():
+    # DONE appears about 100 s into the run; without an exit marker the emulator idled to the 300 s timeout.
+    argv, timeout, _ = smoke.build_emulator_argv("S10", "emu", "image.bin", "app.elf")
+    assert argv[argv.index("--exit-on") + 1] == "TEST_RECORDING: settled"
+    assert timeout == 300
+    for scenario in ("S1", "S2", "S3", "S4", "S9"):
+        assert "--exit-on" not in smoke.build_emulator_argv(scenario, "emu", "image.bin", "app.elf")[0]
+
+
+def test_scenario_firmware_prints_the_exit_marker_after_cleanup_on_pass_and_fail():
+    source = Path("main/app_test_recording.c").read_text(encoding="utf-8")
+    tail = source[source.index("\ndone:\n"):source.index("void app_test_recording_scenario_start")]
+    order = ("ballast_release(&s_psram_ballast)", 'runtime_observability_request_snapshot("recording-scenario-settled")',
+             "vTaskDelay(pdMS_TO_TICKS(TEST_RECORDING_EXIT_SETTLE_MS))", 'ESP_LOGI(TAG, "settled")', "vTaskDeleteWithCaps")
+    positions = [tail.index(item) for item in order]
+    assert positions == sorted(positions)
 
 
 def test_s10_is_an_explicit_scenario_on_its_own_recording_image():

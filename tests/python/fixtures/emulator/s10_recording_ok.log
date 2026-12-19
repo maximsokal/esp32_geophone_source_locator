@@ -85,6 +85,7 @@ I (109111) MEASUREMENT_SERVICE: STACK_HWM task=measurement_service stage=after-s
 I (109111) TEST_RECORDING: second stopped rate=2000 samples=10380 dropped=0
 I (109111) TEST_RECORDING: sd dma bounce failures=0
 I (109111) TEST_RECORDING: DONE
+I (119111) TEST_RECORDING: settled
 I (109131) RUNTIME_OBSERVABILITY: RUNTIME_TASK rank=4 name=seismic_recorde core=0 priority_current=3 priority_base=3 inherited=0 runtime_delta_us=652590 cpu=9.8 stack_free=7892
 I (109131) RUNTIME_OBSERVABILITY: RUNTIME_TASK rank=9 name=measurement_ser core=0 priority_current=3 priority_base=3 inherited=0 runtime_delta_us=2660 cpu=0.0 stack_free=7612
 I (169131) RUNTIME_OBSERVABILITY: RUNTIME_TASK rank=5 name=seismic_recorde core=0 priority_current=3 priority_base=3 inherited=0 runtime_delta_us=114061 cpu=0.1 stack_free=7892

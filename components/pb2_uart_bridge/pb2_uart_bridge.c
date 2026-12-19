@@ -73,6 +73,10 @@ _Static_assert(PB2_USB_TX_BUFFER_BYTES >= PB2_PROTO_MAX_COBS_BYTES + 1U,
 
 static bool s_initialized = false;
 static uint64_t s_cursor = 0ULL;
+/* Local preview decimation spans polls: a poll rarely ends on a multiple of
+ * the factor, and the receiver expects index = previous + factor. */
+static uint64_t s_preview_next_index = 0ULL;
+static bool s_preview_gap_pending = false;
 static uint32_t s_seq = 1U;
 static uint32_t s_boot_epoch = 0U;
 #if CONFIG_PB2_REMOTE_STORAGE
@@ -1199,6 +1203,8 @@ static void set_session_epoch(uint32_t session_epoch)
     ++s_session_generation;
 #endif
     s_session_epoch = session_epoch;
+    s_preview_next_index = 0ULL;
+    s_preview_gap_pending = false;
 #if CONFIG_PB2_REMOTE_STORAGE
     portEXIT_CRITICAL(&s_shutdown_mux);
 #endif
@@ -1655,6 +1661,8 @@ static __attribute__((noinline)) esp_err_t send_local_preview(void) {
     );
 
     if (err == ESP_ERR_INVALID_STATE) {
+        /* Nothing was streamed yet: the ring is not ready, not rebuilt. */
+        if (s_cursor == 0ULL) return ESP_OK;
         s_cursor = 0ULL;
         set_session_epoch(s_session_epoch + 1U);
         s_stats.active_geometry_revision = 0U;
@@ -1668,6 +1676,7 @@ static __attribute__((noinline)) esp_err_t send_local_preview(void) {
 
     if (dropped > 0ULL) {
         s_stats.buffer_gaps += dropped;
+        s_preview_gap_pending = true;
     }
 
     const uint32_t decimation = (info.sample_rate_hz > CONFIG_PB2_UART_PREVIEW_TARGET_HZ)
@@ -1676,11 +1685,9 @@ static __attribute__((noinline)) esp_err_t send_local_preview(void) {
 
     pb2_preview_block_t blk;
     memset(&blk, 0, sizeof(blk));
-    blk.first_sample_index = indices[0];
-    blk.first_timestamp_us = (uint64_t)frames[0].timestamp_us;
     blk.source_sample_rate_hz = info.sample_rate_hz;
     blk.decimation_factor = (uint16_t)decimation;
-    blk.block_flags = (dropped > 0ULL) ? PB2_PREVIEW_FLAG_GAP_BEFORE : 0U;
+    blk.block_flags = s_preview_gap_pending ? PB2_PREVIEW_FLAG_GAP_BEFORE : 0U;
     blk.clock_domain = PB2_CLOCK_ESP32_US;
     blk.sample_format = PB2_SAMPLE_FMT_FLOAT32_UV;
     blk.channel_count = PB2_PROTO_CHANNEL_COUNT;
@@ -1689,7 +1696,16 @@ static __attribute__((noinline)) esp_err_t send_local_preview(void) {
     }
 
     uint16_t out_frames = 0U;
-    for (size_t i = 0U; i < count; i += decimation) {
+    for (size_t i = 0U; i < count; ++i) {
+        /* A step back larger than the factor means the source restarted. */
+        if (indices[i] < s_preview_next_index && indices[i] + decimation >= s_preview_next_index) {
+            continue;
+        }
+        if (out_frames == 0U) {
+            blk.first_sample_index = indices[i];
+            blk.first_timestamp_us = (uint64_t)frames[i].timestamp_us;
+        }
+        s_preview_next_index = indices[i] + decimation;
         for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
             blk.samples_uv[out_frames][ch] = frames[i].channel_uv[ch];
         }
@@ -1706,6 +1722,7 @@ static __attribute__((noinline)) esp_err_t send_local_preview(void) {
         return ESP_FAIL;
     }
 
+    s_preview_gap_pending = false;
     const esp_err_t tx_err = send_frame_nonblocking(PB2_MSG_PREVIEW_BLOCK, payload, plen);
     if (tx_err == ESP_OK) {
         ++s_stats.preview_blocks_tx;

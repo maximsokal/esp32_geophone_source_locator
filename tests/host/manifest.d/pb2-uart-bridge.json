@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "pb2_uart_bridge",
+      "sources": [
+        "components/pb2_uart_bridge/pb2_uart_bridge.c",
+        "components/pb2_uart_bridge/pb2_bridge_policy.c",
+        "components/pb2_protocol/pb2_protocol.c",
+        "components/pb2_protocol/pb2_cobs.c",
+        "components/pb2_protocol/pb2_crc32c.c",
+        "components/pb2_uart_bridge/tests/pb2_uart_bridge_host_test.c"
+      ],
+      "include_dirs": [
+        "components/pb2_uart_bridge/tests/stubs",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include",
+        "components/seismic_buffer/include"
+      ]
+    },
+    {
+      "name": "pb2_uart_bridge_remote",
+      "sources": [
+        "components/pb2_uart_bridge/pb2_uart_bridge.c",
+        "components/pb2_uart_bridge/pb2_bridge_policy.c",
+        "components/pb2_protocol/pb2_protocol.c",
+        "components/pb2_protocol/pb2_cobs.c",
+        "components/pb2_protocol/pb2_crc32c.c",
+        "components/pb2_uart_bridge/tests/pb2_uart_bridge_remote_host_test.c"
+      ],
+      "include_dirs": [
+        "components/pb2_uart_bridge/tests/stubs_remote",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include",
+        "components/seismic_buffer/include"
+      ],
+      "defines": [
+        "ESP_PLATFORM=1"
+      ]
+    }
+  ]
+}
