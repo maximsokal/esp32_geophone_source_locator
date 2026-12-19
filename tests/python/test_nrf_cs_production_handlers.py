@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("mutation", ["production", "cleanup-no-retry", "cleanup-no-overflow-wakeup", "foreign-final-hint", "missing-turn-wakeup", "early-reflector-advertising", "stale-turn-on-restart", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup"])
+@pytest.mark.parametrize("mutation", ["production", "cleanup-no-retry", "cleanup-no-overflow-wakeup", "foreign-final-hint", "missing-turn-wakeup", "early-reflector-advertising", "stale-turn-on-restart", "accept-raw-rtt", "global-contrast", "drop-phase", "overwrite-stock", "lost-connect-status", "lost-hci-reason", "missing-rf-summary", "missing-method", "missing-queue-timing", "stale-timing-context", "disabled-is-enabled", "unfrozen-local", "unfrozen-peer", "missing-radio-stop", "missing-radio-disconnect", "missing-cancel", "foreign-cancel", "queued-cancel-starts", "cancel-not-submitted", "forget-live-disconnect", "cleanup-no-fallback", "no-disconnect-retry", "busy-execute-no-retry-request", "silence-accept-not-recorded", "silence-disconnect-not-recorded", "silence-ignores-live-link", "silence-ignores-queued-disconnect", "retry-request-not-consumed", "normal-disconnect-releases", "double-relay-release", "lost-adv-recycle", "lost-adv-delay", "lost-disconnect-no-deadline", "lost-disconnect-no-worker", "lost-incoming-no-mailbox", "lost-incoming-no-release", "lost-incoming-not-cleared", "lost-incoming-new-owner", "forget-advertising-stop", "scan-after-stop-error", "procedure-loses-config", "cold-reset-expects-zero", "local-counter-unchecked", "peer-counter-unchecked", "ready-counter-unchecked", "warm-reset-active", "warm-reset-unfrozen", "warm-reset-same-counter", "sdk-ras", "sdk-ignore-step-count", "sdk-ignore-terminal", "sdk-rx-reset", "sdk-early-idle", "sdk-ignore-get-error", "sdk-disconnect-no-free", "sdk-alloc-no-reset", "payload-counter-unchecked", "payload-config-unchecked", "local-config-unchecked", "enable-config-unchecked", "phase-check-bypass", "phase-local-bypass", "phase-enable-bypass", "phase-peer-bypass", "phase-ready-bypass", "phase-overwritten-bypass", "overflow-error-not-saved", "overflow-error-not-drained", "measurement-commit-error-bypass", "overflow-error-overwrite-first", "overflow-error-foreign", "overflow-error-no-wakeup", "mtu-error-accepted", "features-error-accepted", "security-error-accepted", "capabilities-error-accepted", "config-error-accepted", "cs-security-error-accepted", "missing-service-ignored", "discovery-error-ignored"])
 def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutation):
     build_root = ROOT / ".test-build"
     build_root.mkdir(exist_ok=True)
@@ -73,6 +73,8 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
         (1, "runtime_reset_procedure"), (1, "runtime_reset_ranging"), (1, "runtime_counter_matches"),
         (1, "ranging_data_received_cb"), (1, "ranging_data_ready_cb"), (1, "ranging_data_overwritten_cb"),
         (1, "runtime_take_cancel"), (1, "nrf_cs_pair_runtime_zephyr_cancel"),
+        (1, "mtu_exchange_cb"), (1, "ras_features_read_cb"), (1, "discovery_service_not_found_cb"), (1, "discovery_error_found_cb"),
+        (3, "security_changed_cb"), (3, "remote_capabilities_cb"), (3, "config_complete_cb"), (3, "cs_security_complete_cb"),
         (5, "cycle_final_hint"), (5, "cycle_peer_released"),
         (4, "connected_cb"), (4, "disconnected_cb"),
         (2, "runtime_emit_rf_diagnostics"), (2, "report_ranging_header"),
@@ -104,6 +106,23 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
             end += 1
         body = source[start:end]
         original_digest = hashlib.sha256(body.encode()).hexdigest()
+        accepted_errors = {"mtu-error-accepted": ("mtu_exchange_cb", "err == 0U ?"),
+            "features-error-accepted": ("ras_features_read_cb", "err == 0 ?"),
+            "security-error-accepted": ("security_changed_cb", "err == 0 ?"),
+            "capabilities-error-accepted": ("remote_capabilities_cb", "status == BT_HCI_ERR_SUCCESS ?"),
+            "config-error-accepted": ("config_complete_cb", "status == BT_HCI_ERR_SUCCESS && config != NULL"),
+            "cs-security-error-accepted": ("cs_security_complete_cb", "status == BT_HCI_ERR_SUCCESS ?"),
+            "missing-service-ignored": ("discovery_service_not_found_cb", "if (runtime_active_step_for_conn(conn, &step)) {"),
+            "discovery-error-ignored": ("discovery_error_found_cb", "if (runtime_active_step_for_conn(conn, &step)) {")}
+        if mutation in accepted_errors and name == accepted_errors[mutation][0]:
+            condition = accepted_errors[mutation][1]
+            assert condition in body
+            replacement = ("if (step.attempt_id != 0U && runtime_active_step_for_conn(conn, &step)) {"
+                           if condition.startswith("if ") else
+                           "1 ?" if condition.endswith("?") else "config != NULL")
+            if condition.startswith("if "):
+                body = body.replace("nrf_cs_step_t step;", "nrf_cs_step_t step = {0};")
+            body = body.replace(condition, replacement)
         if mutation == "lost-connect-status" and name == "connected_cb":
             condition = "RUNTIME_EVENT_CONNECT_FAILED, &step, phase, (int)err"
             assert condition in body
@@ -437,7 +456,15 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
                     "cold-reset-expects-zero": "Assertion failed: s_rf_tx_power==NRF_CS_RF_UNAVAILABLE && !s_local_data_frozen && !s_peer_data_frozen",
                     "local-counter-unchecked": "s_count==0 && s_local_steps.len==0",
                     "peer-counter-unchecked": "s_count==0 && s_local_steps.len==0",
-                    "ready-counter-unchecked": "s_count==0 && s_local_steps.len==0"}[mutation]
+                    "ready-counter-unchecked": "s_count==0 && s_local_steps.len==0",
+                    "mtu-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "features-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "security-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "capabilities-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "config-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "cs-security-error-accepted": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "missing-service-ignored": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP",
+                    "discovery-error-ignored": "nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP"}[mutation]
         # MinGW and glibc put the failed C expression in different wrappers.
         # Preserve the exact predicate (including a leading logical negation).
         output_text = re.sub(r"Assertion [\x60'](.+?)' failed\.", r"Assertion failed: \1", result.stdout)

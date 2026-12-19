@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "nrf_cs_pair_adapter.h"
+#include "nrf_cs_pair_runtime_zephyr_bridge.h"
 
 enum {
     CALL_CONNECT = 0,
@@ -560,8 +561,91 @@ static void test_prepared_entry_keeps_validation_and_terminal_contract(void)
     }
 }
 
+/* Events in the order the link reaches them; event i is delivered in phase CONNECTING + i. */
+static nrf_cs_pair_adapter_result_t deliver(nrf_cs_pair_adapter_t *adapter, const nrf_cs_step_t *step, unsigned event)
+{
+    switch (event) {
+    case 0U: return nrf_cs_pair_adapter_connected(adapter, step);
+    case 1U: return nrf_cs_pair_adapter_security_ready(adapter, step);
+    case 2U: return nrf_cs_pair_adapter_mtu_ready(adapter, step);
+    case 3U: return nrf_cs_pair_adapter_discovery_ready(adapter, step);
+    case 4U: return nrf_cs_pair_adapter_features_ready(adapter, step, true);
+    case 5U: return nrf_cs_pair_adapter_capabilities_ready(adapter, step);
+    case 6U: return nrf_cs_pair_adapter_config_ready(adapter, step);
+    default: return nrf_cs_pair_adapter_cs_security_ready(adapter, step);
+    }
+}
+
+/* Exactly one cleanup and one TRANSPORT_ERROR/TIMEOUT, no later event may revive the attempt, and the next one starts. */
+static void assert_failed_once(fake_backend_t *fake, nrf_cs_pair_adapter_t *adapter, const nrf_cs_step_t *step,
+    nrf_cs_outcome_t outcome)
+{
+    assert(nrf_cs_pair_adapter_phase(adapter) == NRF_CS_PAIR_PHASE_CLEANUP);
+    assert(fake->calls[CALL_CLEANUP] == 1U && fake->completions == 0U);
+    for (unsigned event = 0U; event < 8U; ++event)
+        assert(deliver(adapter, step, event) == NRF_CS_PAIR_ADAPTER_ERR_STATE);
+    assert(nrf_cs_pair_adapter_transport_error(adapter, step) == NRF_CS_PAIR_ADAPTER_ERR_STATE);
+    assert(nrf_cs_pair_adapter_cleanup_complete(adapter, step) == NRF_CS_PAIR_ADAPTER_COMPLETED);
+    assert(fake->completions == 1U && fake->calls[CALL_CLEANUP] == 1U);
+    assert(fake->completed_measurement.outcome == outcome);
+    assert(fake->completed_measurement.distance_mm == 0 && fake->completed_measurement.confidence == 0U);
+    assert(!nrf_cs_pair_adapter_is_active(adapter));
+
+    nrf_cs_step_t next = make_step(step->attempt_id + 1U);
+    fake->fail_call = -1;
+    assert(nrf_cs_pair_adapter_execute(adapter, 3U, &next, completed, fake) == NRF_CS_PAIR_ADAPTER_OK);
+    drive_to_procedure(adapter, &next, true);
+}
+
+static void test_every_backend_call_failure_ends_the_attempt_once(void)
+{
+    for (int call = CALL_CONNECT; call <= CALL_PROCEDURE; ++call) {
+        fake_backend_t fake = {0};
+        nrf_cs_pair_adapter_t adapter;
+        nrf_cs_step_t step = make_step(400U);
+
+        fake.fail_call = call;
+        adapter = make_adapter(&fake);
+        assert(nrf_cs_pair_adapter_execute(&adapter, 3U, &step, completed, &fake) == NRF_CS_PAIR_ADAPTER_OK);
+        for (unsigned event = 0U; event < 8U && adapter.phase != NRF_CS_PAIR_PHASE_CLEANUP; ++event)
+            assert(deliver(&adapter, &step, event) == NRF_CS_PAIR_ADAPTER_OK);
+        /* Nothing past the failed operation was asked of the radio. */
+        for (int later = call + 1; later < CALL_CLEANUP; ++later) assert(fake.calls[later] == 0U);
+        assert_failed_once(&fake, &adapter, &step, NRF_CS_OUTCOME_TRANSPORT_ERROR);
+    }
+}
+
+/* A stack error callback, a lost link and the budget timer, each in every phase. */
+static void test_every_phase_survives_error_disconnect_and_timeout(void)
+{
+    for (unsigned phase = 0U; phase <= 8U; ++phase) {
+        for (unsigned fault = 0U; fault < 3U; ++fault) {
+            fake_backend_t fake = {0};
+            nrf_cs_pair_adapter_t adapter;
+            nrf_cs_step_t step = make_step(500U);
+
+            fake.fail_call = -1;
+            adapter = make_adapter(&fake);
+            assert(nrf_cs_pair_adapter_execute(&adapter, 3U, &step, completed, &fake) == NRF_CS_PAIR_ADAPTER_OK);
+            for (unsigned event = 0U; event < phase; ++event)
+                assert(deliver(&adapter, &step, event) == NRF_CS_PAIR_ADAPTER_OK);
+            assert(adapter.phase == (nrf_cs_pair_phase_t)(NRF_CS_PAIR_PHASE_CONNECTING + phase));
+            const nrf_cs_pair_adapter_result_t result = fault == 0U
+                ? nrf_cs_pair_adapter_transport_error(&adapter, &step)
+                : fault == 1U ? nrf_cs_pair_runtime_bridge_dispatch(&adapter, NRF_CS_PAIR_BRIDGE_DISCONNECTED,
+                                    &step, false, NULL)
+                              : nrf_cs_pair_adapter_timeout(&adapter, &step);
+            assert(result == NRF_CS_PAIR_ADAPTER_OK);
+            assert_failed_once(&fake, &adapter, &step,
+                fault == 2U ? NRF_CS_OUTCOME_TIMEOUT : NRF_CS_OUTCOME_TRANSPORT_ERROR);
+        }
+    }
+}
+
 int main(void)
 {
+    test_every_backend_call_failure_ends_the_attempt_once();
+    test_every_phase_survives_error_disconnect_and_timeout();
     test_success_path_is_bounded_and_ordered();
     test_on_demand_path_is_selected_from_feature_result();
     test_timeout_becomes_scheduler_timeout_only_after_cleanup();

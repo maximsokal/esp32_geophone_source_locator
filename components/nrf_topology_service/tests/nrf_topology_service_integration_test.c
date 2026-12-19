@@ -189,6 +189,10 @@ static unsigned s_nack_read_calls;
 static unsigned s_nack_byte_read_calls;
 static unsigned s_probe_calls;
 static bool s_scl_stuck;
+/* Every nRF target stretches SCL past the transfer timeout on its own transactions; TCA and INA3221 answer. */
+static bool s_nrf_holds_scl;
+static unsigned s_nrf_held_transfers;
+static bool s_nrf_upstream_answers;      /* MAIN is fine, only the targets behind the TCA hold */
 #if SENSOR_BUS_HAS_TCA_RESET
 static bool s_downstream_scl_held;
 static bool s_hold_after_select_verify;
@@ -569,16 +573,37 @@ static sim_device_t *device_of(i2c_bus_device_handle_t handle)
     return d;
 }
 
+static bool node_visible(const sim_node_t *node);
 static void fake_i2c_transaction_elapsed(void)
 {
     s_fake_subtick_us += s_fake_transaction_duration_us;
 }
 
+/* A target behind the open TCA channel drives this address (only a fitted node can stretch SCL). */
+static bool behind_mux_answers(uint8_t address)
+{
+    for (int i = 0; i < MAX_NODES; ++i) {
+        if (s_nodes[i].channel != UPSTREAM_CHANNEL && s_nodes[i].address == address && node_visible(&s_nodes[i])) return true;
+    }
+    return false;
+}
+
+static bool nrf_times_out(uint8_t address, int timeout_ms)
+{
+    if (!s_nrf_holds_scl || address < NRF_UPSTREAM_ADDRESS_DISCOVERY || address > NRF_UPSTREAM_ADDRESS_REMOTE ||
+        (s_nrf_upstream_answers && !behind_mux_answers(address))) {
+        return false;
+    }
+    ++s_nrf_held_transfers;
+    s_fake_subtick_us += (uint64_t)timeout_ms * 1000U;
+    return true;
+}
+
 esp_err_t i2c_master_receive(
     i2c_master_dev_handle_t device, uint8_t *data, size_t data_len, int timeout_ms)
 {
-    (void)timeout_ms;
     sim_device_t *target = device_of((i2c_bus_device_handle_t)device);
+    if (nrf_times_out(target->address, timeout_ms)) return ESP_ERR_TIMEOUT;
     if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET || target->address == TCA_ADDRESS)) {
         fake_i2c_transaction_elapsed();
         return ESP_ERR_TIMEOUT;
@@ -608,8 +633,8 @@ esp_err_t i2c_master_transmit_receive(
     size_t read_size,
     int timeout_ms)
 {
-    (void)timeout_ms;
     assert(write_buffer != NULL && write_size == 1U);
+    if (nrf_times_out(device_of((i2c_bus_device_handle_t)device)->address, timeout_ms)) return ESP_ERR_TIMEOUT;
     if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET ||
                         device_of((i2c_bus_device_handle_t)device)->address == TCA_ADDRESS)) {
         fake_i2c_transaction_elapsed();
@@ -628,8 +653,8 @@ esp_err_t i2c_master_transmit(
     int timeout_ms)
 {
     sim_device_t *target = device_of((i2c_bus_device_handle_t)device);
-    (void)timeout_ms;
     assert(data != NULL && data_len > 0U);
+    if (nrf_times_out(target->address, timeout_ms)) return ESP_ERR_TIMEOUT;
     if (s_scl_stuck && (SENSOR_BUS_HAS_TCA_RESET || target->address == TCA_ADDRESS)) {
 #if SENSOR_BUS_HAS_TCA_RESET
         if (target->address == TCA_ADDRESS && data_len == 1U && data[0] == 0U) ++s_close_while_held;
@@ -1302,7 +1327,7 @@ esp_err_t sensor_bus_lines_probe(i2c_bus_handle_t bus, uint8_t address)
         address <= NRF_UPSTREAM_ADDRESS_REMOTE) {
         ++s_direct_nrf_probe_calls;
     }
-    if (s_scl_stuck) {
+    if (s_scl_stuck || nrf_times_out(address, (int)SENSOR_BUS_TRANSACTION_TIMEOUT_MS)) {
         return ESP_ERR_TIMEOUT;
     }
     if (s_reselection_probe_armed && address == NRF_UPSTREAM_ADDRESS_DISCOVERY) {
@@ -5361,6 +5386,9 @@ static void reset_world(void)
     s_last_notify_wait_ms = 0U;
     s_max_bus_owner_hold_ms = 0U;
     s_bus_owner_log_count = 0U;
+    s_nrf_holds_scl = false;
+    s_nrf_upstream_answers = false;
+    s_nrf_held_transfers = 0U;
     s_critical_depth = 0;
     s_in_worker = false;
     s_stop_waiting = false;
@@ -5772,6 +5800,69 @@ static void test_topology_and_sensor_refresh_holds_stay_within_budget(void)
     assert(s_bus_owner_log_count >= NRF_TOPOLOGY_REMOTE_COUNT);
     assert(s_max_bus_owner_hold_ms <= SENSOR_BUS_OWNER_MAX_HOLD_MS);
     assert(s_seen.tca_available && !s_seen.tca_fault && !s_seen.bus_busy);
+    assert(s_tca_control == 0U && s_collisions == 0U);
+}
+
+static int64_t s_held_started_us, s_held_elapsed_us;
+static void hold_every_nrf_and_refresh(void)
+{
+    capture();
+    assert(s_seen.main.state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    s_nrf_holds_scl = true;
+    s_nrf_held_transfers = 0U;
+    s_max_bus_owner_hold_ms = 0U;
+    s_held_started_us = sensor_bus_lines_now_us();
+    request_topology_refresh_for_test();
+}
+
+static void release_every_nrf_and_refresh(void)
+{
+    s_held_elapsed_us = sensor_bus_lines_now_us() - s_held_started_us;
+    printf("nRF hold SCL: main_answers=%u transfers=%u elapsed_ms=%lld max_hold_ms=%u\n", s_nrf_upstream_answers ? 1U : 0U,
+        s_nrf_held_transfers, (long long)(s_held_elapsed_us / 1000), (unsigned)s_max_bus_owner_hold_ms);
+    fflush(stdout);
+    assert(s_tca_control == 0U);          /* no channel is left open behind a failed node */
+    s_nrf_holds_scl = false;
+    request_topology_refresh_for_test();
+}
+
+/* The time budget of a whole poll when nRF targets hold SCL, either all nine (the MAIN timeout ends the sweep) or
+ * all eight behind the TCA (the worst case: every channel is tried). One sweep must finish inside the reconcile
+ * period, never hold the bus longer than the owner budget, and everything must rejoin once the lines behave. */
+static void test_whole_poll_stays_bounded_when_nrf_targets_hold_scl(bool upstream_answers)
+{
+    reset_world();
+    s_tick = 500000U;
+    s_tca_present = true;
+    node_boot(&s_nodes[0], UPSTREAM_CHANNEL, 0x11U);
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        node_boot(&s_nodes[channel + 1U], channel, (uint8_t)(0x20U + channel));
+    }
+    s_nrf_upstream_answers = upstream_answers;
+
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, hold_every_nrf_and_refresh);
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, release_every_nrf_and_refresh);
+    script(EV_WAIT_MS, 5000U, NULL);
+    script(EV_WAIT_MS, 5000U, NULL);
+    script(EV_WAIT_MS, 10U, NULL);
+    script(EV_ACTION, 0U, capture);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+
+    if (upstream_answers) {
+        assert(s_nrf_held_transfers >= NRF_TOPOLOGY_REMOTE_COUNT);    /* every channel was tried */
+    } else {
+        assert(s_nrf_held_transfers >= 1U && s_nrf_held_transfers <= 3U);
+    }
+    assert(s_held_elapsed_us < 4000000);
+    assert(s_max_bus_owner_hold_ms <= SENSOR_BUS_OWNER_MAX_HOLD_MS);
+    assert(s_seen.tca_available && !s_seen.tca_fault);
+    assert(s_seen.main.state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        assert(s_seen.remotes[channel].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    }
     assert(s_tca_control == 0U && s_collisions == 0U);
 }
 
@@ -6644,6 +6735,8 @@ static void test_legacy_profile(void)
     test_autonomous_ranging_rejects_bad_requests();
 #endif
     test_mux_discovery_timeouts_escalate_and_rejoin();
+    test_whole_poll_stays_bounded_when_nrf_targets_hold_scl(false);
+    test_whole_poll_stays_bounded_when_nrf_targets_hold_scl(true);
     test_main_timeout_preserves_stale_topology_until_recovery();
     test_main_timeout_does_not_extend_stale_topology_lifetime();
     test_main_timeout_without_a_previous_topology();
@@ -6704,6 +6797,8 @@ int main(int argc, char **argv)
     (void)argv;
     (void)test_legacy_profile;
     test_imu_capture_and_replaced_response();
+    test_whole_poll_stays_bounded_when_nrf_targets_hold_scl(false);
+    test_whole_poll_stays_bounded_when_nrf_targets_hold_scl(true);
     test_hardware_reset_recovery(false, true, false, false);
     test_hardware_reset_recovery(true, true, false, false);
     test_hardware_reset_recovery(false, false, true, false);

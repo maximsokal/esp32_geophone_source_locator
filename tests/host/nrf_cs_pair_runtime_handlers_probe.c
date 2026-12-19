@@ -95,6 +95,12 @@ struct bt_conn_le_cs_subevent_result {
     struct net_buf_simple *step_data_buf;
 };
 struct bt_conn { unsigned refs; };
+struct bt_conn_le_cs_config { uint8_t channel_map[10]; uint8_t id; unsigned role; };
+#define BT_CONN_LE_CS_ROLE_REFLECTOR 1
+typedef int bt_security_t;
+enum bt_security_err { BT_SECURITY_ERR_SUCCESS = 0 };
+struct bt_conn_le_cs_capabilities { int unused; };
+struct bt_gatt_exchange_params { int unused; };
 struct k_work { int unused; };
 struct k_work_delayable { struct k_work work; };
 #include "production_types.inc"
@@ -118,7 +124,7 @@ static bool s_auto_accept_enable=true;
 static uint16_t s_iq_counts[CS_DE_NUM_CHANNELS];
 static float s_iq_ifft_scratch[2U * 512U];
 static cs_de_report_t s_de_report;
-static struct {uint8_t channel_map[10];} s_cs_config;
+static struct bt_conn_le_cs_config s_cs_config;
 static bool s_ras_skip,s_ras_malformed,s_ras_bad_paths;
 static bool s_ras_full_coverage;    /* a tone on every one of the 75 slots instead of the 16 lowest (no wide hole) */
 static bool s_ras_identity_from_payload;
@@ -566,6 +572,14 @@ static void cleanup_work_handler(struct k_work *work);
 #include "nrf_cs_pair_runtime_zephyr_execute.inc"
 #include "nrf_cs_pair_runtime_zephyr_set_radio_enabled.inc"
 #include "procedure_enable_complete_cb.inc"
+#include "mtu_exchange_cb.inc"
+#include "ras_features_read_cb.inc"
+#include "discovery_service_not_found_cb.inc"
+#include "discovery_error_found_cb.inc"
+#include "security_changed_cb.inc"
+#include "remote_capabilities_cb.inc"
+#include "config_complete_cb.inc"
+#include "cs_security_complete_cb.inc"
 #include "nrf_cs_pair_runtime_zephyr_is_progress_required.inc"
 #include "nrf_cs_pair_runtime_zephyr_is_busy.inc"
 #include "nrf_cs_pair_runtime_zephyr_incoming_idle_ms.inc"
@@ -2225,6 +2239,112 @@ static void test_real_ras_parser(void)
     real_parser=false;
 }
 #endif
+/* Every stack callback that carries a failure, delivered in the phase that waits for it. The callbacks and the worker
+ * are the production bodies; only the stack below them is fake. */
+typedef enum {
+    CB_SECURITY, CB_MTU, CB_DISCOVERY_MISSING, CB_DISCOVERY_ERROR, CB_FEATURES, CB_CAPABILITIES, CB_CONFIG,
+    CB_CS_SECURITY, CB_COUNT
+} stack_cb_t;
+/* events: how many link events bring the adapter to the waiting phase. */
+static const struct { unsigned events; int error; } s_stack_cb[CB_COUNT] = {
+    [CB_SECURITY] = {1U, 9}, [CB_MTU] = {2U, 0x0e}, [CB_DISCOVERY_MISSING] = {3U, -ENOENT},
+    [CB_DISCOVERY_ERROR] = {3U, -ENOMEM}, [CB_FEATURES] = {4U, -EIO}, [CB_CAPABILITIES] = {5U, 0x1a},
+    [CB_CONFIG] = {6U, 0x0c}, [CB_CS_SECURITY] = {7U, 0x05},
+};
+static struct bt_conn_le_cs_config s_radio_config;
+static void fire_stack_cb(stack_cb_t cb, struct bt_conn *conn, int error)
+{
+    switch (cb) {
+    case CB_SECURITY: security_changed_cb(conn, 2, (enum bt_security_err)error); break;
+    case CB_MTU: mtu_exchange_cb(conn, (uint8_t)error, NULL); break;
+    case CB_DISCOVERY_MISSING: discovery_service_not_found_cb(conn, NULL); break;
+    case CB_DISCOVERY_ERROR: discovery_error_found_cb(conn, error, NULL); break;
+    case CB_FEATURES: ras_features_read_cb(conn, RAS_FEAT_REALTIME_RD, error); break;
+    case CB_CAPABILITIES: remote_capabilities_cb(conn, (uint8_t)error, NULL); break;
+    case CB_CONFIG: config_complete_cb(conn, (uint8_t)error, &s_radio_config); break;
+    default: cs_security_complete_cb(conn, (uint8_t)error); break;
+    }
+}
+static void reach_phase(unsigned events)
+{
+    const runtime_event_type_t phases[] = {RUNTIME_EVENT_CONNECTED, RUNTIME_EVENT_SECURITY_READY,
+        RUNTIME_EVENT_MTU_READY, RUNTIME_EVENT_DISCOVERY_READY, RUNTIME_EVENT_FEATURES_READY,
+        RUNTIME_EVENT_CAPABILITIES_READY, RUNTIME_EVENT_CONFIG_READY, RUNTIME_EVENT_CS_SECURITY_READY};
+    start(0);
+    for (unsigned i = 0; i < events; ++i) deliver(phases[i], &s_timeout_step);
+    assert(nrf_cs_pair_adapter_phase(&s_adapter) == (nrf_cs_pair_phase_t)(NRF_CS_PAIR_PHASE_CONNECTING + events));
+    s_count = s_taken = 0;
+}
+static void run_posted(stack_cb_t cb, struct bt_conn *conn, int error)
+{
+    s_capture_posts = true;
+    fire_stack_cb(cb, conn, error);
+    s_capture_posts = false;
+    event_work_handler(NULL);
+}
+static void assert_attempt_failed(int error)
+{
+    assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP);
+    assert(s_error_events == 1 && s_last_error == (uint32_t)error);
+    cleanup_work_handler(NULL);
+    assert(s_callbacks == 1 && s_outcome == NRF_CS_OUTCOME_TRANSPORT_ERROR);
+    assert(!nrf_cs_pair_adapter_is_active(&s_adapter));
+}
+static void test_stack_failure_callbacks_end_the_attempt(void)
+{
+    struct bt_conn foreign = {0};
+    for (unsigned i = 0; i < CB_COUNT; ++i) {
+        const stack_cb_t cb = (stack_cb_t)i;
+        reach_phase(s_stack_cb[i].events);
+        run_posted(cb, &foreign, s_stack_cb[i].error);
+        assert(s_count == 0U && s_callbacks == 0); /* another link's failure is not ours */
+        assert(nrf_cs_pair_adapter_phase(&s_adapter) != NRF_CS_PAIR_PHASE_CLEANUP);
+        run_posted(cb, &s_connection, s_stack_cb[i].error);
+        assert_attempt_failed(s_stack_cb[i].error);
+    }
+    /* Success callbacks move on by exactly one phase. Discovery success needs a GATT database and is not here. */
+    for (unsigned i = 0; i < CB_COUNT; ++i) {
+        const stack_cb_t cb = (stack_cb_t)i;
+        if (cb == CB_DISCOVERY_MISSING || cb == CB_DISCOVERY_ERROR) continue;
+        reach_phase(s_stack_cb[i].events);
+        run_posted(cb, &s_connection, 0);
+        assert(nrf_cs_pair_adapter_phase(&s_adapter) ==
+            (nrf_cs_pair_phase_t)(NRF_CS_PAIR_PHASE_CONNECTING + s_stack_cb[i].events + 1U));
+        assert(s_callbacks == 0 && s_error_events == 0);
+    }
+    /* A config event that reports success without a config is a failure, not a ready link. */
+    reach_phase(6U);
+    s_capture_posts = true;
+    config_complete_cb(&s_connection, BT_HCI_ERR_SUCCESS, NULL);
+    s_capture_posts = false;
+    event_work_handler(NULL);
+    assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP);
+    cleanup_work_handler(NULL);
+    assert(s_callbacks == 1 && s_outcome == NRF_CS_OUTCOME_TRANSPORT_ERROR);
+}
+static void test_security_failures_outside_their_phase(void)
+{
+    /* Encryption or CS security lost while the procedure runs still ends the attempt. */
+    const stack_cb_t late[] = {CB_SECURITY, CB_CS_SECURITY};
+    for (unsigned i = 0; i < 2U; ++i) {
+        reach_phase(8U);
+        run_posted(late[i], &s_connection, s_stack_cb[late[i]].error);
+        assert_attempt_failed(s_stack_cb[late[i]].error);
+    }
+    /* A repeated "security ready" later on must not push the adapter further. */
+    reach_phase(4U);
+    run_posted(CB_SECURITY, &s_connection, 0);
+    assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_FEATURES && s_callbacks == 0);
+    /* The reflector's incoming link has no attempt of its own: its pairing failure is the initiator's to report. */
+    struct bt_conn incoming = {0};
+    reach_phase(8U);
+    s_incoming_conn = &incoming;
+    run_posted(CB_SECURITY, &incoming, 9);
+    run_posted(CB_CS_SECURITY, &incoming, 0x05);
+    assert(s_count == 0U && s_callbacks == 0);
+    assert(nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_PROCEDURE);
+    s_incoming_conn = NULL;
+}
 int main(void)
 {
 #if defined(PROBE_SDK_RAS)
@@ -2584,5 +2704,7 @@ int main(void)
     test_measurement_waits_for_accepted_enable();
     printf("console trace hooks verified\n");
     printf("PRODUCTION_HANDLER_ACCEPTANCE_GAPS=%u\n",gaps);
+    test_stack_failure_callbacks_end_the_attempt();
+    test_security_failures_outside_their_phase();
     return gaps?1:0;
 }

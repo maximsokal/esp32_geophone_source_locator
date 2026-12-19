@@ -744,6 +744,10 @@ static esp_err_t begin_transfer(fake_master_device_t *device, int timeout_ms)
     assert(device != NULL && device->active);
     ++s_transfers[task_index()];
     ++s_addr_transfers[device->address];
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+    /* pb2-split wiring: INA3221 and BMP280 are on I2C1, TCA9548A and the nRF nodes on I2C0. */
+    assert(device->local == (device->address == INA_ADDR || device->address == BMP_ADDR));
+#endif
     if (!device->local && g_fake_lines.scl_held) {
         sensor_bus_lines_delay_us((uint32_t)timeout_ms * 1000U);
         return ESP_ERR_TIMEOUT;
@@ -1422,6 +1426,35 @@ static void phase_shutdown(void)
 }
 
 #if CONFIG_APP_SPLIT_SENSOR_I2C
+/* I2C0 sessions (write, wait for the nRF reply, read; three reads time out) do not delay INA3221 on I2C1. */
+static void phase_ina_samples_during_nrf_sessions(void)
+{
+    const size_t log_mark = s_log_count;
+    const unsigned invalid_before = s_power_invalid_calls;
+    unsigned timed_out = 0U;
+    s_topology_enabled = false;
+    ina3221_monitor_request_fast_sampling(10000U);
+    sim_run_ms(1100U);                                /* let the worker pick up the 20 ms period */
+    for (unsigned i = 0U; i < 100U; ++i) {
+        assert(sensor_bus_owner_acquire() == ESP_OK);
+        assert(sensor_bus_write_byte(s_remote, 0x11U, 1U) == ESP_OK);
+        const unsigned samples = ina_measurements();
+        sim_run_ms(30U);
+        assert(ina_measurements() > samples && s_lock.owner == &s_main_token);
+        uint8_t reply[4] = {0};
+        if (i == 40U || i == 41U || i == 70U) s_timeout_faults[REMOTE_ADDR] = 1;
+        if (sensor_bus_read_bytes(s_remote, 0x10U, sizeof(reply), reply) != ESP_OK) ++timed_out;
+        sensor_bus_owner_release();
+    }
+    assert(timed_out == 3U && s_timeout_faults[REMOTE_ADDR] == 0);
+    assert(rail(INA3221_MONITOR_RAIL_BATTERY).valid && s_power_invalid_calls == invalid_before);
+    assert(log_count_since(log_mark, "INA3221_BUS_BUSY_SKIPPED") == 0U);
+    assert(log_count_since(log_mark, "INA3221 read failed") == 0U);
+    s_topology_enabled = true;
+    s_topo_next_us = NOW_US();
+    sim_run_ms(11000U);                               /* the fast-sampling window expires */
+}
+
 static void test_split_bus_under_held_tca_channel(void)
 {
     setup_world();
@@ -1439,6 +1472,7 @@ static void test_split_bus_under_held_tca_channel(void)
     s_topology_enabled = true;
     s_topo_next_us = NOW_US();
     sim_run_ms(12000U);
+    phase_ina_samples_during_nrf_sessions();
     const main_barometer_reading_t bmp = baro_reading();
     assert(bmp.bmp280_present && bmp.height_reference_state == MAIN_BAROMETER_REFERENCE_VALID);
     assert(bmp.height_reference_generation == 1U && s_bmp.forced_writes >= 3U && s_bmp.duplicate_reads == 0U);
