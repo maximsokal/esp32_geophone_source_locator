@@ -2408,9 +2408,42 @@
       "name": "web_wifi_setup_route_integration",
       "sources": [
         "components/web_server/web_route_capacity.c",
+        "components/web_server/web_request_origin.c",
         "tests/host/web_wifi_setup_route_integration_test.c"
       ],
       "include_dirs": [
+        "tests/host/stubs/seismic_pipeline",
+        "components/web_server"
+      ]
+    },
+    {
+      "name": "web_https_onboarding",
+      "sources": [
+        "components/web_server/web_https_onboarding.c",
+        "components/web_server/web_https_onboarding_ui.c",
+        "components/web_server/web_request_origin.c",
+        "tests/host/stubs/object_store_profile/cJSON.c",
+        "tests/host/web_https_onboarding_test.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/web_onboarding",
+        "components/app_events/include",
+        "components/app_config/include",
+        "tests/host/stubs/object_store_profile",
+        "tests/host/stubs/seismic_pipeline",
+        "components/web_server"
+      ],
+      "defines": ["WEB_SERVER_ROOT_CA_EMBEDDED=1"]
+    },
+    {
+      "name": "web_wifi_setup_page",
+      "sources": [
+        "tests/host/web_wifi_setup_page_test.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/web_onboarding",
+        "components/app_events/include",
+        "components/app_config/include",
         "tests/host/stubs/seismic_pipeline",
         "components/web_server"
       ]

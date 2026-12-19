@@ -403,18 +403,23 @@ export default function DeviceConsoleApp() {
       schedule(workflowStatusPollDelay(workflowStepRef.current, ok, failures));
     };
 
+    // The link may be back: forget the error backoff and read at once (a read already in flight schedules the next).
+    const resume = (): void => {
+      wasAllowed = true;
+      failures = 0;
+      clearTimer();
+      void poll();
+    };
     const onEnvironmentChange = (): void => {
-      const allowed = pollingAllowed();
-      if (!allowed) {
+      if (!pollingAllowed()) {
         wasAllowed = false;
         clearTimer();
         return;
       }
-      if (!wasAllowed) {
-        wasAllowed = true;
-        clearTimer();
-        void poll();
-      }
+      if (!wasAllowed) resume();
+    };
+    const onOnline = (): void => {
+      if (pollingAllowed()) resume();
     };
 
     const visibilityDocument = typeof document === 'undefined' ? undefined : document;
@@ -423,7 +428,7 @@ export default function DeviceConsoleApp() {
       visibilityDocument.addEventListener('visibilitychange', onEnvironmentChange);
     }
     if (typeof browserWindow?.addEventListener === 'function') {
-      browserWindow.addEventListener('online', onEnvironmentChange);
+      browserWindow.addEventListener('online', onOnline);
       browserWindow.addEventListener('offline', onEnvironmentChange);
     }
 
@@ -465,7 +470,7 @@ export default function DeviceConsoleApp() {
         visibilityDocument.removeEventListener('visibilitychange', onEnvironmentChange);
       }
       if (typeof browserWindow?.removeEventListener === 'function') {
-        browserWindow.removeEventListener('online', onEnvironmentChange);
+        browserWindow.removeEventListener('online', onOnline);
         browserWindow.removeEventListener('offline', onEnvironmentChange);
       }
     };

@@ -359,6 +359,7 @@ idf_component_register(
         "web_wifi_setup_decode.c"
         "web_https_onboarding.c"
         "web_https_onboarding_ui.c"
+        "web_request_origin.c"
 
     INCLUDE_DIRS
         "include"

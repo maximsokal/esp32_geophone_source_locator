@@ -107,6 +107,11 @@ esp_err_t wifi_manager_save_sta_credentials(const char *ssid, const char *passwo
     ++saves; return save_failure ? ESP_FAIL : ESP_OK;
 }
 esp_err_t wifi_manager_connect_saved(void) { ++connections; return ESP_OK; }
+esp_err_t wifi_manager_enter_setup_mode(void) { assert(!"Saved network connects in every capture"); return ESP_FAIL; }
+/* No capture sends an Origin header: the foreign-origin refusals are covered by the host route tests. */
+size_t httpd_req_get_hdr_value_len(httpd_req_t *request, const char *field) { assert(request && field); return 0; }
+esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *request, const char *field, char *value, size_t size)
+{ (void)request; (void)field; (void)value; (void)size; return ESP_ERR_NOT_FOUND; }
 esp_err_t app_events_post(app_event_type_t event, int32_t value) { assert(event > 0 && value >= 0); ++events; return ESP_OK; }
 void vTaskDelay(unsigned ticks) { assert(ticks == 750); }
 const char *web_static_asset_data(web_static_asset_id_t asset)
@@ -210,6 +215,8 @@ int main(int argc, char **argv)
     capture(manifest, argv[2], "ca-legacy", handler("/setup/ca"), "", 200, ESP_OK);
     capture(manifest, argv[2], "wifi-needs-ca", handler("/setup"), "", 302, ESP_OK);
     capture(manifest, argv[2], "wifi-ca-required", handler("/api/wifi/setup"), "", 403, ESP_ERR_INVALID_STATE);
+    /* No certificate is embedded here, so stand in for the successful download the confirmation requires. */
+    web_https_onboarding_note_ca_downloaded();
     active_query = "installed=1";
     capture(manifest, argv[2], "ca-confirmed", handler("/setup/ca"), "", 200, ESP_OK);
     active_query = "";

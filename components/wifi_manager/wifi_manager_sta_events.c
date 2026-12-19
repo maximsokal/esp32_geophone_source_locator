@@ -270,6 +270,9 @@ static bool wifi_manager_sta_live_ip(
 }
 
 
+#define WIFI_STA_UNVERIFIED_RETRY_MS 2000U
+
+
 static void wifi_manager_sta_handle_start(void)
 {
     const wifi_manager_sta_admission_t started =
@@ -306,6 +309,15 @@ static void wifi_manager_sta_handle_disconnect(wifi_err_reason_t reason)
 
     bool live_associated = false;
     if (!wifi_manager_sta_live_association_query(&live_associated)) {
+        /* Nothing can be concluded about the link, so no state changes. A retry is still armed: without one the
+         * station waits for some other Wi-Fi event, which may never come. */
+        const wifi_manager_reconnect_decision_t unverified = {
+            .delay_ms = WIFI_STA_UNVERIFIED_RETRY_MS,
+            .reconnect_class = WIFI_MANAGER_RECONNECT_TRANSIENT,
+            .reason = reason,
+            .generation = started.generation,
+        };
+        wifi_manager_sta_request_reconnect(&started, &unverified);
         return;
     }
 

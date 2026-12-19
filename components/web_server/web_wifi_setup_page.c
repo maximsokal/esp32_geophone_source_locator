@@ -21,17 +21,31 @@ static const char *TAG =
     "input{display:block;width:100%}button{white-space:normal}h2{line-height:1.2}" \
     "</style></head><body>"
 
+#define WIFI_SETUP_FORM \
+    "<p>Enter this phone's hotspot name and password.</p>" \
+    "<form method=post action='/api/wifi/setup'>" \
+    "<p><label>Hotspot name<br>" \
+    "<input name=ssid maxlength=32 required></label></p>" \
+    "<p><label>Hotspot password<br>" \
+    "<input name=password type=password maxlength=63></label></p>" \
+    "<button type=submit>Save hotspot</button>" \
+    "</form></body></html>"
+
 static const char s_setup_page[] =
     WIFI_SETUP_PAGE_HEAD
     "<h2>GeoLocator Wi-Fi Setup</h2>"
-    "<p>Enter this phone's hotspot name and password.</p>"
-    "<form method=post action='/api/wifi/setup'>"
-    "<p><label>Hotspot name<br>"
-    "<input name=ssid maxlength=32 required></label></p>"
-    "<p><label>Hotspot password<br>"
-    "<input name=password type=password maxlength=63></label></p>"
-    "<button type=submit>Save hotspot</button>"
-    "</form></body></html>";
+    WIFI_SETUP_FORM;
+
+
+static const char s_setup_failed_page[] =
+    WIFI_SETUP_PAGE_HEAD
+    "<h2>GeoLocator Wi-Fi Setup</h2>"
+    "<p role=alert>GeoLocator could not switch to the hotspot. Save the settings again.<br>"
+    "<span lang=uk>Не вдалося перемкнутися на точку доступу. Збережіть налаштування ще раз.</span></p>"
+    WIFI_SETUP_FORM;
+
+
+static bool s_switch_failed;
 
 
 static const char s_saved_page[] =
@@ -76,13 +90,19 @@ static esp_err_t web_wifi_setup_page_send(
 }
 
 
+void web_wifi_setup_page_note_switch_failed(bool failed)
+{
+    s_switch_failed = failed;
+}
+
+
 esp_err_t web_wifi_setup_page_send_form(
     httpd_req_t *request
 )
 {
     return web_wifi_setup_page_send(
         request,
-        s_setup_page
+        s_switch_failed ? s_setup_failed_page : s_setup_page
     );
 }
 

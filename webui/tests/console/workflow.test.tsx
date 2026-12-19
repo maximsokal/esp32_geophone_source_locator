@@ -968,6 +968,9 @@ describe('workflow operator actions', () => {
       expect(workflowStatusPollDelay(step, false, 1)).toBe(1000);
       expect(workflowStatusPollDelay(step, false, 4)).toBe(5000);
     }
+    // The radio is off while the nodes range: the link is expected to drop and to come back by itself.
+    expect(workflowStatusPollDelay('RANGING', false, 1)).toBe(1000);
+    expect(workflowStatusPollDelay('RANGING', false, 4)).toBe(5000);
   });
 });
 

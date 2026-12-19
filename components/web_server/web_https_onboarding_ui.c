@@ -185,6 +185,7 @@ static esp_err_t web_onboarding_ca_download_handler(
     );
 
     if (err == ESP_OK) {
+        web_https_onboarding_note_ca_downloaded();
         (void)app_events_post(
             APP_EVENT_TLS_CA_DOWNLOADED,
             0

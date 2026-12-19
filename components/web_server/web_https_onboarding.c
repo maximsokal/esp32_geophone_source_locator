@@ -56,10 +56,10 @@ static const char s_ca_page[] =
     ONBOARDING_PAGE_HEAD("GeoLocator Root CA")
     "<h2>GeoLocator HTTPS certificate</h2>"
     "<p>Download the public GeoLocator Root CA certificate from this ESP32.</p>"
-    "<p><a href='/setup/ca.crt'>Download GeoLocator Root CA</a></p>"
+    "<p><a href='/setup/ca-download'>Download GeoLocator Root CA</a></p>"
     "<div class=note><b>Important:</b> only the public CA certificate is downloaded. The Root CA private key never leaves the development computer.</div>"
     "<p>Install the downloaded CA certificate in the phone's certificate/security settings. The exact menu wording varies by Android version and vendor.</p>"
-    "<p>After Android confirms the CA installation, return to this page and continue.</p>"
+    "<p>After Android confirms the CA installation, return to this page and continue. Download the certificate here first: continuing does nothing until this device has sent it.</p>"
     "<p><a href='/setup/ca?installed=1'>I installed the CA - continue</a></p></body></html>";
 
 
@@ -128,6 +128,12 @@ static esp_err_t web_onboarding_send_html(
 }
 
 
+void web_https_onboarding_note_ca_downloaded(void)
+{
+    s_ca_downloaded = true;
+}
+
+
 static bool web_onboarding_query_is_installed(
     httpd_req_t *request
 )
@@ -179,7 +185,8 @@ static esp_err_t web_onboarding_ca_page_handler(
     httpd_req_t *request
 )
 {
-    if (web_onboarding_query_is_installed(request)) {
+    /* The confirmation counts only after the certificate has actually left the device. */
+    if (web_onboarding_query_is_installed(request) && s_ca_downloaded) {
         s_ca_install_confirmed =
             true;
 
@@ -256,8 +263,7 @@ static esp_err_t web_onboarding_ca_file_handler(
         return err;
     }
 
-    s_ca_downloaded =
-        true;
+    web_https_onboarding_note_ca_downloaded();
 
     ESP_LOGI(
         TAG,
@@ -468,6 +474,10 @@ static esp_err_t web_onboarding_verify_report_handler(
     httpd_req_t *request
 )
 {
+    if (!web_request_is_same_origin(request)) {
+        return httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, "Request from another origin");
+    }
+
     if (!web_onboarding_nonce_matches(request)) {
         return httpd_resp_send_err(
             request,

@@ -234,6 +234,26 @@ afterEach(() => {
 });
 
 describe('DeviceConsoleApp status polling', () => {
+  it.each(['online', 'visibility'] as const)('drops the error backoff and reads at once when the link may be back (%s)', async (resume) => {
+    const browser = stubBrowser();
+    api.fetchDeviceStatus.mockResolvedValue(deviceStatus({ step: 'IDLE' }));
+    await mountApp();
+    api.fetchDeviceStatus.mockRejectedValue(new Error('link down'));
+    for (let attempt = 0; attempt < 4; attempt += 1) await fireNextTimer(browser);
+    expect(nextTimer(browser)?.delay).toBe(30000);
+
+    const reads = fastStatusReadCount();
+    if (resume === 'online') {
+      await act(async () => { browser.dispatchWindow('online'); await settleReact(); });
+    } else {
+      await setHidden(browser, true);
+      await setHidden(browser, false);
+    }
+    expect(fastStatusReadCount()).toBe(reads + 1);
+    expect(browser.timers.size).toBe(1);
+    expect(nextTimer(browser)?.delay).toBe(10000);      // one failure again, not the fifth
+  });
+
   // Expected RED on old code: the old poll does not pause while the document is hidden.
   it('keeps baseline cadence, pauses hidden polling, and performs one refresh on visibility resume', async () => {
     const browser = stubBrowser();
@@ -372,8 +392,9 @@ describe('DeviceConsoleApp status polling', () => {
     unmount(renderer);
   });
 
-  // Expected RED on old code: there is no online resume read while preserving the failed poll's backoff.
-  it('keeps failure backoff and makes one prompt online refresh after an offline pause', async () => {
+  // The backoff restarts on reconnect: kept from before the pause, it left the phone waiting up to 30 s after every
+  // distance measurement.
+  it('makes one prompt online refresh after an offline pause and restarts the failure backoff', async () => {
     const browser = stubBrowser();
     api.fetchDeviceStatus.mockImplementation((includeObjects = false) => includeObjects
       ? Promise.resolve(deviceStatus())
@@ -390,7 +411,7 @@ describe('DeviceConsoleApp status polling', () => {
     await act(async () => { browser.dispatchWindow('online'); await settleReact(); });
     expect(fastStatusReadCount()).toBe(2);
     expect(browser.timers.size).toBe(1);
-    expect(nextTimer(browser)?.delay).toBe(20000);
+    expect(nextTimer(browser)?.delay).toBe(10000);
   });
 
   // Expected RED on old code: the periodic tick issues a status request while a write is unresolved.

@@ -430,6 +430,35 @@ static void test_sta_rejects_stale_or_invalid_observations(void)
     assert(s_sta_connected_events == 1U);
 }
 
+/* The driver cannot say whether the station is still associated: the state is not touched, but a reconnect must
+ * still be armed, otherwise nothing retries until some other Wi-Fi event happens to arrive. */
+static void test_sta_disconnect_with_failed_association_query_still_retries(void)
+{
+    reset_observations();
+    wifi_manager_sta_events_set_connect_enabled(true);
+    s_sta_association_result = ESP_OK;
+    s_live_ip.addr = 0x04030201U;
+    dispatch(IP_EVENT, IP_EVENT_STA_GOT_IP, NULL);
+    assert(wifi_manager_sta_has_ip());
+
+    s_sta_association_result = ESP_FAIL;
+    dispatch(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, NULL);
+    assert(wifi_manager_sta_has_ip() && s_sta_disconnected_events == 0U);   /* unverified: nothing is published */
+    assert(s_connect_calls == 0U && s_reconnect_timer.active);
+    assert(s_reconnect_timer.timeout_us == 2000000U);
+    esp_timer_test_fire();
+    assert(s_connect_calls == 1U);
+
+    dispatch(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, NULL);
+    assert(s_reconnect_timer.active);
+    wifi_manager_sta_events_set_connect_enabled(false);                     /* mode change retires the retry */
+    assert(!s_reconnect_timer.active);
+    esp_timer_test_fire();
+    assert(s_connect_calls == 1U);
+    dispatch(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, NULL);
+    assert(!s_reconnect_timer.active);
+}
+
 static void test_setup_client_presence_ready_and_disconnect(void)
 {
     reset_observations();
@@ -500,6 +529,7 @@ int main(void)
     init_event_registrations();
     test_sta_start_ip_disconnect_reconnect();
     test_sta_rejects_stale_or_invalid_observations();
+    test_sta_disconnect_with_failed_association_query_still_retries();
     test_setup_client_presence_ready_and_disconnect();
     test_setup_ignores_stale_client_and_disabled_events();
     puts("wifi manager event runtime tests passed");

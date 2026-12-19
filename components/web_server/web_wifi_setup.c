@@ -93,6 +93,11 @@ static esp_err_t web_wifi_setup_post_handler(
         return web_wifi_setup_send_shutdown_conflict(request);
     }
 
+    if (!web_request_is_same_origin(request)) {
+        httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, "Request from another origin");
+        return ESP_ERR_INVALID_STATE;
+    }
+
     if (
         !wifi_manager_is_setup_mode()
     ) {
@@ -231,8 +236,18 @@ static esp_err_t web_wifi_setup_post_handler(
             esp_err_to_name(err)
         );
 
+        /* A failed switch leaves the radio off and the phone with nothing to connect to. Bring the setup access
+         * point back; its form says what happened. */
+        web_wifi_setup_page_note_switch_failed(true);
+        const esp_err_t setup_err = wifi_manager_enter_setup_mode();
+        if (setup_err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to return to setup AP: %s", esp_err_to_name(setup_err));
+        }
+
         return ESP_OK;
     }
+
+    web_wifi_setup_page_note_switch_failed(false);
 
     ESP_LOGI(
         TAG,

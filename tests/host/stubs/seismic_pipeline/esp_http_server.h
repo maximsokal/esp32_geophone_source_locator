@@ -22,6 +22,7 @@ typedef struct httpd_req_t {
     const char *content_type;
     const char *cache_control;
     unsigned error_status;
+    size_t content_len;
 } httpd_req_t;
 
 typedef struct {
@@ -38,6 +39,9 @@ typedef struct {
 #define HTTPD_403_FORBIDDEN 403
 #define HTTPD_500_INTERNAL_SERVER_ERROR 500
 
+int httpd_req_recv(httpd_req_t *request, char *buffer, size_t length);
+size_t httpd_req_get_hdr_value_len(httpd_req_t *request, const char *field);
+esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *request, const char *field, char *value, size_t size);
 size_t httpd_req_get_url_query_len(httpd_req_t *request);
 esp_err_t httpd_req_get_url_query_str(httpd_req_t *request, char *buffer, size_t buffer_size);
 esp_err_t httpd_query_key_value(const char *query, const char *key, char *value, size_t value_size);

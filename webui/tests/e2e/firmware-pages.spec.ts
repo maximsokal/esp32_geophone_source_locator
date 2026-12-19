@@ -94,7 +94,7 @@ test('CA unavailable has the production failure message', async ({ page }) => {
 
 test('legacy CA page confirms installation with the actual confirmation response', async ({ page }) => {
   await openPhonePage(page, '/setup/ca');
-  await expect(page.getByRole('link', { name: 'Download GeoLocator Root CA', exact: true })).toHaveAttribute('href', '/setup/ca.crt');
+  await expect(page.getByRole('link', { name: 'Download GeoLocator Root CA', exact: true })).toHaveAttribute('href', '/setup/ca-download');
   await page.getByRole('link', { name: 'I installed the CA - continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'CA installation confirmed', exact: true })).toBeVisible();
   await assertFirmwareLayout(page);

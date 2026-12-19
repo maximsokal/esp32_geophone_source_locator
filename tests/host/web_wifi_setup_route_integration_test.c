@@ -20,6 +20,10 @@ static unsigned s_connect_calls;
 static unsigned s_delay_calls;
 static unsigned s_app_event_posts;
 static char s_last_status[32];
+static const char *s_origin;
+static const char *s_host = "192.168.4.1";
+static esp_err_t s_connect_result;
+static unsigned s_enter_setup_calls, s_switch_failed_notes, s_forbidden;
 
 static void reset_behavior(void)
 {
@@ -34,6 +38,35 @@ static void reset_behavior(void)
     s_delay_calls = 0U;
     s_app_event_posts = 0U;
     s_last_status[0] = '\0';
+    s_origin = NULL;
+    s_connect_result = ESP_OK;
+    s_enter_setup_calls = s_switch_failed_notes = s_forbidden = 0U;
+}
+
+static const char *header_value(const char *field)
+{
+    return strcmp(field, "Origin") == 0 ? s_origin : (strcmp(field, "Host") == 0 ? s_host : NULL);
+}
+size_t httpd_req_get_hdr_value_len(httpd_req_t *request, const char *field)
+{
+    (void)request;
+    return header_value(field) == NULL ? 0U : strlen(header_value(field));
+}
+esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *request, const char *field, char *value, size_t size)
+{
+    (void)request;
+    if (header_value(field) == NULL || strlen(header_value(field)) >= size) return ESP_FAIL;
+    memcpy(value, header_value(field), strlen(header_value(field)) + 1U);
+    return ESP_OK;
+}
+esp_err_t wifi_manager_enter_setup_mode(void)
+{
+    ++s_enter_setup_calls;
+    return ESP_OK;
+}
+void web_wifi_setup_page_note_switch_failed(bool failed)
+{
+    if (failed) ++s_switch_failed_notes;
 }
 
 esp_err_t web_server_route_tracking_register(const char *uri, int method)
@@ -95,7 +128,7 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *buffer, ssize_
 esp_err_t httpd_resp_send_err(httpd_req_t *request, int status, const char *message)
 {
     (void)request;
-    (void)status;
+    if (status == HTTPD_403_FORBIDDEN) ++s_forbidden;
     (void)message;
     return ESP_OK;
 }
@@ -121,7 +154,7 @@ esp_err_t wifi_manager_save_sta_credentials(const char *ssid, const char *passwo
 esp_err_t wifi_manager_connect_saved(void)
 {
     ++s_connect_calls;
-    return ESP_OK;
+    return s_connect_result;
 }
 
 esp_err_t app_events_post(int event, int value)
@@ -235,6 +268,28 @@ int main(void)
     assert(s_app_event_posts == 1U);
     assert(s_delay_calls == 1U);
     assert(s_connect_calls == 1U);
+
+    assert(s_enter_setup_calls == 0U && s_switch_failed_notes == 0U);
+
+    /* A page of another origin cannot write the hotspot; the device's own form can. */
+    const char *const foreign[] = {"http://evil.example", "null", "http://192.168.4.1.evil.example",
+        "http://192.168.4.10", "192.168.4.1"};
+    for (size_t i = 0U; i < sizeof(foreign) / sizeof(foreign[0]); ++i) {
+        reset_behavior();
+        s_origin = foreign[i];
+        (void)s_wifi_post_handler(&request);
+        assert(s_forbidden == 1U && s_read_calls == 0U && s_save_calls == 0U && s_connect_calls == 0U);
+    }
+    reset_behavior();
+    s_origin = "http://192.168.4.1";
+    assert(s_wifi_post_handler(&request) == ESP_OK);
+    assert(s_forbidden == 0U && s_save_calls == 1U && s_connect_calls == 1U);
+
+    /* The switch to the hotspot failed: the radio is off, so the setup access point comes back and says so. */
+    reset_behavior();
+    s_connect_result = ESP_FAIL;
+    assert(s_wifi_post_handler(&request) == ESP_OK);
+    assert(s_connect_calls == 1U && s_switch_failed_notes == 1U && s_enter_setup_calls == 1U);
 
     reset_behavior();
     s_shutdown_after_read = true;

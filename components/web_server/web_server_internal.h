@@ -180,3 +180,9 @@ esp_err_t web_https_onboarding_secure_register(httpd_handle_t server);
 esp_err_t web_https_onboarding_ui_bootstrap_register(httpd_handle_t server);
 esp_err_t web_https_onboarding_ui_secure_register(httpd_handle_t server);
 bool web_https_onboarding_ca_install_confirmed(void);
+/* The root CA was sent in full; until then the "installed" confirmation is ignored. Kept in RAM only. */
+void web_https_onboarding_note_ca_downloaded(void);
+/* False when a browser page of another origin sent the request. A request without Origin is not from such a page. */
+bool web_request_is_same_origin(httpd_req_t *request);
+/* Selects the setup form that reports a failed switch to the saved network. Kept in RAM only. */
+void web_wifi_setup_page_note_switch_failed(bool failed);

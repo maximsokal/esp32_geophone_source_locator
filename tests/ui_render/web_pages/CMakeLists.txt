@@ -6,6 +6,7 @@ set(WEB "${REPO_ROOT}/components/web_server")
 add_executable(web_pages
     ../web_pages_harness.c
     "${WEB}/web_wifi_setup_page.c"
+    "${WEB}/web_request_origin.c"
     "${WEB}/web_wifi_setup.c"
     "${WEB}/web_wifi_setup_request.c"
     "${WEB}/web_wifi_setup_form.c"
