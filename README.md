@@ -61,6 +61,28 @@ PRU1 drives the converter; the pad configuration is in `PocketBeagle2/config/boa
 - the default profile is `SERIAL_DUAL_DOUT` (DOUTA + DOUTB), channels 1, 2, 5, 6, up to 200 kHz; `SERIAL_SINGLE_DOUT` gives channels 1-4 up to 80 kHz;
 - P2.20 is a reserved conflict and must stay unused.
 
+### Geophone preamplifiers (AD620)
+
+Each geophone has its own AD620 preamplifier module feeding one AD7606 input:
+
+| Geophone | AD7606 input | AD620 gain |
+| --- | --- | ---: |
+| G1 | V1 | x1000 |
+| G2 | V2 | x1000 |
+| G3 | V5 | x1000 |
+| G4 | V6 | x1000 |
+
+Bench status on 2026-12-19, as reported by the owner: the soldering was checked and found correct, and all four modules were calibrated to x1000.
+
+Calibration input, a DC divider from USB power: `USB +5 V -- 220 kOhm --+-- 100 Ohm -- USB GND`, with the preamplifier input taken from the middle point (about 2.27 mV). The gain trimmer of each module was set for 2.270 V at the output, then the zero was trimmed. Before trimming the modules read between about 2.8 V and 3.5 V. One module (not recorded which) keeps a zero offset of 0.1 V. The USB voltage and the resistor values were not measured, so the absolute gain has their tolerance.
+
+At x1000 on the +/-5 V range, referred to the preamplifier input:
+
+- one ADC code (about 152.6 uV at the ADC) is about 0.153 uV;
+- the ADC clips above about +/-5 mV. The preamplifier may saturate earlier, depending on its supply, so strong impacts close to a geophone can clip.
+
+Recorded and displayed voltages are AD7606 input voltages; the firmware does not divide them by the gain.
+
 ### PocketBeagle 2 A1 <-> ESP32-S3
 
 The link is **USB**: PB2 USB1 is the host, the ESP32-S3 native USB Serial/JTAG is the CDC device (`303a:1001`). It carries the binary PB2 protocol (preview, localization, geometry, storage, shutdown).
