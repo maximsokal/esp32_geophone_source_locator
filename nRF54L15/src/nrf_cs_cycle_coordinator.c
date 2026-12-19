@@ -12,6 +12,8 @@ typedef struct {
     uint32_t request_id;
     uint32_t go_request[NRF_CS_MAX_NODES];
     uint8_t turn_nodes;
+    uint32_t turn_wanted; /* bit e: execution e ended without telling e + 1 */
+    uint8_t turn_sends[NRF_CS_CYCLE_MAX_STEPS];
     uint8_t last_progress;
     uint64_t advanced_ms[NRF_CS_MAX_NODES];
     uint8_t high_water[NRF_CS_MAX_NODES];
@@ -256,24 +258,41 @@ static bool relay_results_ready(coord_t *coord, nrf_cs_node_id_t main_node)
 /* Keep the original slot deadline as the fallback for incomplete or absent status. */
 /* STATUS already checks the source port with its GO request id.
  * Bind the grant to the destination GO too, even if TCA selection is stale. */
-static void forward_missing_turn(coord_t *coord, nrf_cs_node_id_t source, const nrf_cs_cycle_status_t *st)
+static void note_missing_turn(coord_t *coord, nrf_cs_node_id_t source, const nrf_cs_cycle_status_t *st)
 {
     const nrf_cs_scheduler_t *s = coord->scheduler;
     if (!st->pending_turn || !st->turn_supported || st->pending_turn >= s->execution_count ||
         (st->state != NRF_CS_CYCLE_STATE_RUNNING && st->state != NRF_CS_CYCLE_STATE_COMPLETE)) return;
     const uint8_t e = (uint8_t)(st->pending_turn - 1U);
-    const nrf_cs_node_id_t target = s->executions[e].reflector;
-    if (s->executions[e].initiator != source || s->executions[e + 1U].initiator != target ||
-        ((coord->report->turn_written_mask | coord->report->turn_failed_mask) & (1U << e)) || should_abort(coord)) return;
-    const size_t i = node_index(s, target);
-    if (i == SIZE_MAX || !(coord->turn_nodes & (1U << i))) return;
-    const nrf_cs_cycle_turn_t turn = {coord->go_request[i], s->cycle_id, e, source};
-    uint8_t frame[NRF_CS_CYCLE_TURN_LENGTH];
-    if (nrf_cs_cycle_encode_turn(&turn, frame) == 0 &&
-        write_with_retries(coord, target, frame, sizeof(frame), NRF_CS_COORD_WRITE_TRIES) == 0)
-        coord->report->turn_written_mask |= 1U << e;
-    else
-        coord->report->turn_failed_mask |= 1U << e;
+    if (s->executions[e].initiator != source || s->executions[e + 1U].initiator != s->executions[e].reflector) return;
+    coord->turn_wanted |= UINT32_C(1) << e;
+}
+
+/* A bus ACK does not prove the node accepted the frame (bad CRC is dropped
+ * silently), and a noise burst can outlast one write. Send again on a later
+ * poll until the target is seen in its window; a repeated grant is ignored. */
+static void send_missing_turns(coord_t *coord)
+{
+    const nrf_cs_scheduler_t *s = coord->scheduler;
+    for (uint8_t e = 0U; e + 1U < s->execution_count; ++e) {
+        const uint32_t bit = UINT32_C(1) << e;
+        if (!(coord->turn_wanted & bit) || coord->turn_sends[e] >= NRF_CS_COORD_TURN_SENDS) continue;
+        const nrf_cs_node_id_t target = s->executions[e].reflector;
+        const size_t i = node_index(s, target);
+        if (i == SIZE_MAX || !(coord->turn_nodes & (1U << i))) continue;
+        if (coord->turn_sends[e] && coord->report->last_window[i] > e) continue;
+        if (should_abort(coord)) return;
+        const nrf_cs_cycle_turn_t turn = {coord->go_request[i], s->cycle_id, e, s->executions[e].initiator};
+        uint8_t frame[NRF_CS_CYCLE_TURN_LENGTH];
+        ++coord->turn_sends[e];
+        if (nrf_cs_cycle_encode_turn(&turn, frame) == 0 &&
+            write_with_retries(coord, target, frame, sizeof(frame), NRF_CS_COORD_WRITE_TRIES) == 0) {
+            coord->report->turn_written_mask |= bit;
+            coord->report->turn_failed_mask &= ~bit;
+        } else if (!(coord->report->turn_written_mask & bit)) {
+            coord->report->turn_failed_mask |= bit;
+        }
+    }
 }
 
 /* Monitor only STATUS. Selecting a result page changes the TWIS reply until
@@ -289,12 +308,17 @@ static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t s
     uint8_t counts[NRF_CS_MAX_NODES] = {0};
     uint32_t accepted = 0U;
     uint8_t finished = 0U;
+    /* Silence caused by the bus is not a stall: a poll that hears nobody does
+     * not age the progress. Bounded, so a dead bus still ends the wait. */
+    uint32_t noise_left = coord->report->window_ms;
+    uint64_t polled = start;
     while (now_ms(coord) < start + run_ms) {
         for (unsigned tick = 0; tick < 10U && now_ms(coord) < start + run_ms; ++tick) {
             if (should_abort(coord)) return NRF_CS_COORD_ERR_ABORTED;
             pause_ms(coord, 100U);
         }
         uint32_t measuring = 0U;
+        bool heard = false;
         ++coord->report->polls;
         for (size_t i = 0; i < s->node_count; ++i) {
             const nrf_cs_node_id_t node = s->nodes[i];
@@ -302,7 +326,8 @@ static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t s
             nrf_cs_cycle_status_t st;
             if (!read_status(coord, node, &st) ||
                 st.pairs_total != s->execution_count) continue;
-            forward_missing_turn(coord, node, &st);
+            heard = true;
+            note_missing_turn(coord, node, &st);
             coord->report->last_window[i] = st.pairs_done;
             if (st.tracking) {
                 coord->report->tracking_mask |= (uint8_t)(1U << i);
@@ -328,6 +353,14 @@ static int wait_monitored(coord_t *coord, nrf_cs_node_id_t main_node, uint64_t s
                 if (st.measuring && st.pairs_done == e) measuring |= 1U << e;
             }
         }
+        const uint64_t now = now_ms(coord);
+        if (!heard) {
+            const uint32_t blind = now - polled < noise_left ? (uint32_t)(now - polled) : noise_left;
+            noise_left -= blind;
+            advanced += blind;
+        }
+        polled = now;
+        send_missing_turns(coord);
         coord->report->accepted_mask = accepted;
         coord->ops->directions(coord->ops->context, accepted, measuring);
         uint8_t pending = 0U;

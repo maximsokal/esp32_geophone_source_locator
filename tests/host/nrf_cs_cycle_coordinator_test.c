@@ -110,6 +110,8 @@ static bool no_link;
 static unsigned lost_execution, grants_accepted;
 static uint64_t failed_at, next_at;
 static unsigned turn_writes, turn_fault;
+/* Line noise: no STATUS read gets through in [from, to). */
+static uint64_t g_noise_from_ms, g_noise_to_ms;
 static void tick_nodes(void)
 {
     for (size_t n = 0U; n < g_node_count; ++n) {
@@ -197,6 +199,10 @@ static int fake_write(void *context, nrf_cs_node_id_t node, const uint8_t *frame
         ++turn_writes;
         if (turn_fault == 3 || (turn_fault == 1 && turn_writes == 1)) return -1;
         assert(turn.execution == lost_execution);
+        /* Acknowledged on the wire, then dropped by the node: bad CRC. */
+        if (turn_fault == 5 && turn_writes == 1) return 0;
+        /* A noise burst that outlasts every try of one hand-off. */
+        if (turn_fault == 6 && turn_writes <= NRF_CS_COORD_WRITE_TRIES) return -1;
         if (nrf_cs_cycle_runtime_grant(&sim->rt, &turn)) ++grants_accepted;
         /* Delivery succeeded but the controller did not observe the ACK. */
         if (turn_fault == 4 && turn_writes == 1) return -1;
@@ -260,6 +266,7 @@ static int fake_read(void *context, nrf_cs_node_id_t node, uint8_t *frame, size_
     log_op(node, false, 0U);
     if (sim == NULL) return -1;
     if (node == g_main && g_main_unreadable && length == NRF_CS_CYCLE_STATUS_LENGTH) return -1;
+    if (length == NRF_CS_CYCLE_STATUS_LENGTH && g_now >= g_noise_from_ms && g_now < g_noise_to_ms) return -1;
     memset(frame, 0, length);
     if (sim->reply_selected && length == NRF_CS_CYCLE_RESULT_LENGTH) {
         g_now += g_result_latency_ms;
@@ -355,6 +362,7 @@ static void setup(size_t node_count, nrf_cs_node_id_t *ids)
     g_always_fail_mask = 0U;
     g_relay_releases = false;
     g_main_complete_seen_ms = 0U;
+    g_noise_from_ms = g_noise_to_ms = 0U;
     for (size_t n = 0U; n < node_count; ++n) {
         ids[n] = (nrf_cs_node_id_t)(10U * (n + 1U));
         g_nodes[n].id = ids[n];
@@ -1309,20 +1317,54 @@ static void test_no_link_on_turn(unsigned execution, unsigned fault)
     if (fault == 2 || fault == 3) {
         assert(failed_at && !next_at && rc == NRF_CS_COORD_PARTIAL);
         assert(report.turn_written_mask == 0 && report.turn_failed_mask == (fault == 2 ? 0U : (1U << execution)));
-        assert(turn_writes == (fault == 2 ? 0U : NRF_CS_COORD_WRITE_TRIES));
+        assert(turn_writes == (fault == 2 ? 0U : NRF_CS_COORD_TURN_SENDS * NRF_CS_COORD_WRITE_TRIES));
         no_link = false;
         return;
     }
     assert(report.turn_written_mask == (1U << execution) && report.turn_failed_mask == 0);
-    assert(turn_writes == (fault == 0 ? 1U : 2U));
+    assert(turn_writes == (fault == 0 ? 1U : fault == 6 ? NRF_CS_COORD_WRITE_TRIES + 1U : 2U));
     assert(grants_accepted == 1U);
-    assert(failed_at && next_at > failed_at && next_at - failed_at < 3050U);
+    assert(failed_at && next_at > failed_at && next_at - failed_at < (fault >= 5 ? 5050U : 3050U));
     assert(rc == NRF_CS_COORD_OK && report.collected_mask == 0x1fU);
     no_link = false;
 }
 
+/* Monitored relay under I2C noise. dead: the bus never comes back. */
+static void test_status_noise(bool dead)
+{
+    const nrf_cs_policy_t policy = {.pair_timeout_ms=2400U, .max_attempts=2U, .min_confidence=500U,
+        .samples_per_pair=9U, .full_rotation=true, .relay_order=true, .require_both_directions=true};
+    nrf_cs_scheduler_t s;
+    nrf_cs_cycle_collected_t out;
+    nrf_cs_cycle_report_t report;
+    nrf_cs_node_id_t ids[NRF_CS_MAX_NODES];
+    setup(5U, ids);
+    g_relay_releases = true;
+    g_ble_latency_ms = 500U;
+    g_noise_from_ms = g_now + 30000U;
+    g_noise_to_ms = dead ? UINT64_MAX : g_noise_from_ms + 10000U;
+    start_scheduler(&s, ids, 5U, &policy);
+    nrf_cs_cycle_coordinator_ops_t ops = g_ops;
+    ops.directions = observe_directions;
+    const int rc = nrf_cs_cycle_coordinate(&ops, &s, g_main, 100U, &out, &report);
+    printf("status noise dead=%u rc=%d waited=%u\n", dead, rc, (unsigned)report.waited_ms);
+    if (dead) {
+        /* Forgiveness is bounded: one window on top of the ordinary idle limit. */
+        assert(rc == NRF_CS_COORD_PARTIAL);
+        assert(report.waited_ms < 30000U + report.window_ms + 2U * policy.pair_timeout_ms + 4000U);
+        return;
+    }
+    assert(rc == NRF_CS_COORD_OK && report.collected_mask == 0x1FU);
+    assert(nrf_cs_cycle_replay(&s, out.nodes, out.node_count) == 0);
+    for (size_t i = 0; i < 10; ++i) assert(nrf_cs_scheduler_pair_at(&s, i)->state == NRF_CS_PAIR_VALID);
+}
+
 int main(void)
 {
+    test_status_noise(false);
+    test_status_noise(true);
+    test_no_link_on_turn(11, 5);
+    test_no_link_on_turn(11, 6);
     for (unsigned e = 0; e < 19; ++e) {
         test_no_link_on_turn(e, 0);
         test_no_link_on_turn(e, 1);

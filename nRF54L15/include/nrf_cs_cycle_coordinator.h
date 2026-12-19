@@ -42,6 +42,8 @@ extern "C" {
 #define NRF_CS_COORD_WRITE_TRIES 3U
 #define NRF_CS_COORD_GO_TRIES 2U
 #define NRF_CS_COORD_PAGE_TRIES 6U
+/* Status polls on which one missing hand-off may be sent. */
+#define NRF_CS_COORD_TURN_SENDS 3U
 /* Tries per node for a release that must not hold up an abort (shutdown, BACK). */
 #define NRF_CS_COORD_RELEASE_TRIES 2U
 #define NRF_CS_COORD_RETRY_PAUSE_MS 300U
