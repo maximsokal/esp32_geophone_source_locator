@@ -19,6 +19,8 @@ export function normalizeSeismicSnapshot(value: unknown): SeismicSnapshot {
   const bufferedFrames = payload.buffered_frames;
   const totalFrames = payload.total_frames;
   const rawPoints = payload.points;
+  const { first_index, last_index, source_stride } = payload;
+  const indexed = first_index !== undefined || last_index !== undefined || source_stride !== undefined;
 
   if (
     typeof source !== 'string' ||
@@ -37,9 +39,20 @@ export function normalizeSeismicSnapshot(value: unknown): SeismicSnapshot {
   ) {
     throw new Error('ESP seismic API returned an invalid snapshot shape.');
   }
+  let indices = {};
+  if (indexed) {
+    if (!isNonNegativeInteger(first_index) || !isNonNegativeInteger(last_index) ||
+      !isNonNegativeInteger(source_stride) || source_stride === 0 ||
+      !Number.isSafeInteger(first_index) || !Number.isSafeInteger(last_index) ||
+      last_index - first_index !== Math.max(0, frameCount - 1) * source_stride) {
+      throw new Error('Invalid preview sample indices.');
+    }
+    indices = { first_index, last_index, source_stride };
+  }
   const points = normalizeSeismicEnvelopePoints(rawPoints, count);
 
   return {
+    ...indices,
     source,
     ...(generation === undefined ? {} : { preview_generation: generation }),
     sample_rate_hz: sampleRate,

@@ -15,9 +15,15 @@ import { NODE_LINK_STATUS_KEYS, nodeLinkClass, waveformLinkStatus } from '../sen
 const LIVE_REFRESH_MS = 500;
 const LIVE_ERROR_BACKOFF_MIN_MS = 1500;
 const LIVE_ERROR_BACKOFF_MAX_MS = 10000;
-/* Peak-to-peak level below which a channel shows converter noise only. An unconnected AD7606 input measured up to
- * 13 codes, about 2 mV on the 5 V range; a tapped geophone gives volts. */
-const NO_SIGNAL_SPAN_UV = 5000;
+// Four of the old 320 ms blocks. At 500 Hz each point keeps five samples' extrema.
+const LIVE_SPAN_MS = 1280;
+const LOW_VARIATION_UV = 5000;
+
+function missingFrames(previous: SeismicSnapshot | null, next: SeismicSnapshot): number {
+  if (!previous || previous.preview_generation !== next.preview_generation ||
+      previous.sample_rate_hz !== next.sample_rate_hz) return 0;
+  return Math.max(0, next.total_frames - next.frame_count - previous.total_frames);
+}
 
 interface Props {
   preview?: Pb2Preview;
@@ -32,6 +38,7 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
   const { locale } = useLocale();
   const t = useT();
   const [response, setSnapshot] = useState<SeismicSnapshot | null>(null);
+  const [missed, setMissed] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const active = !preview || (!statusStale && preview.state === 'live');
@@ -39,7 +46,9 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
   const mismatch = response !== null && response.preview_generation !== generation;
   const snapshot = mismatch || !active ? null : response;
   useEffect(() => {
+    let previous: SeismicSnapshot | null = null;
     setSnapshot(null);
+    setMissed(0);
     setError(null);
     if (!active) return;
     let cancelled = false;
@@ -60,12 +69,25 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
       }
 
       try {
-        const next = await fetchSeismic({ spanMs: 440, maxPoints: 220, owner });
+        const started = performance.now();
+        let next = await fetchSeismic({ spanMs: LIVE_SPAN_MS, maxPoints: 128, owner });
         if (cancelled) return;
+        // Recover a slow request from the ring once. Do not join across resets.
+        const missing = missingFrames(previous, next);
+        if (missing && next.sample_rate_hz > 0 && next.buffered_frames > next.frame_count) {
+          const spanMs = LIVE_SPAN_MS * 2 + Math.ceil(missing * 1000 / next.sample_rate_hz);
+          next = await fetchSeismic({ spanMs, maxPoints: 128, owner });
+          if (cancelled) return;
+        }
+        if (next.preview_generation === generation) {
+          const lost = missingFrames(previous, next);
+          if (lost) setMissed((n) => n + lost);
+          previous = next;
+        }
         consecutiveFailures = 0;
         setSnapshot(next);
         setError(null);
-        schedule(LIVE_REFRESH_MS);
+        schedule(Math.max(100, LIVE_REFRESH_MS - (performance.now() - started)));
       }
       catch (reason) {
         if (cancelled || reason instanceof ApiRequestOwnerRetiredError) return;
@@ -96,23 +118,11 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
     if (!active || snapshot === null || snapshot.points.length === 0) return [];
     const rangeStartUs = snapshot.points[0].timestamp_us;
     const rangeEndUs = snapshot.points[snapshot.points.length - 1].end_timestamp_us;
-    const draw = (channel: number, scaleUv?: number) => envelopePolylinePoints(
-      snapshot.points,
-      channel,
-      720,
-      120,
-      rangeStartUs,
-      rangeEndUs,
-      scaleUv,
-    );
-    /* One scale for all four channels: scaled alone, the noise of a dead input looks like a signal. */
-    const scaleUv = Math.max(...[0, 1, 2, 3].map((channel) => draw(channel).scale_uv));
     return [0, 1, 2, 3].map((channel) => {
-      const line = draw(channel, scaleUv);
-      const quiet = line.max !== '' &&
-        Math.max(...snapshot.points.map((point) => point.channels[channel].max_uv)) -
-        Math.min(...snapshot.points.map((point) => point.channels[channel].min_uv)) < NO_SIGNAL_SPAN_UV;
-      return { ...line, quiet };
+      const line = envelopePolylinePoints(snapshot.points, channel, 720, 120, rangeStartUs, rangeEndUs, undefined, true);
+      const low = Math.min(...snapshot.points.map((point) => point.channels[channel].min_uv));
+      const high = Math.max(...snapshot.points.map((point) => point.channels[channel].max_uv));
+      return { ...line, low, high };
     });
   }, [active, snapshot]);
 
@@ -142,14 +152,23 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
             >G{index + 1}{linkLabel === undefined ? null : <span className="sr-only"> {linkLabel}</span>}</span>
             <svg viewBox="0 0 720 120" role="img" aria-label={t('seismic.live_waveform', { number: index + 1 })} preserveAspectRatio="none">
               <line x1="0" y1="60" x2="720" y2="60" className="seismic-zero" />
+              {lines[index]?.range && <path d={lines[index].range} className={`saved-seismic-line seismic-range channel-${index + 1}`} />}
               <path d={lines[index]?.min ?? ''} className={`saved-seismic-line saved-min channel-${index + 1}`} />
               <path d={lines[index]?.max ?? ''} className={`saved-seismic-line saved-max channel-${index + 1}`} />
             </svg>
-            {lines[index]?.quiet && <small className="seismic-quiet">{t('seismic.no_signal')}</small>}
+            {lines[index] && <small className="seismic-scale">
+              ±{Math.round(lines[index].scale_uv)} µV
+              {lines[index].low === lines[index].high
+                ? ` · ${t('seismic.preview_flat')} ${Math.round(lines[index].low)} µV`
+                : lines[index].high - lines[index].low < LOW_VARIATION_UV
+                  ? ` · ${t('seismic.low_variation')}` : ''}
+            </small>}
           </div>
           );
         })}
       </div>
+      {snapshot?.first_index !== undefined && <small>#{snapshot.first_index}–{snapshot.last_index} · Δ{snapshot.source_stride}</small>}
+      {snapshot && missed > 0 && <p className="console-error">{t('seismic.missed_frames', { count: missed })}</p>}
       {preview && active && !mismatch && <div>
         <small>1 s · n={preview.samples} · µV · {t('seismic.preview_gaps')} {preview.gaps}</small>
         {preview.channels.map((c, i) => (

@@ -10,6 +10,18 @@
 
 namespace pb2::acquisition {
 
+// Consumed before the producer can reuse a slot. Indices are PRU conversion
+// numbers, including any gaps, not positions in the downsampled preview.
+struct AdcTrace {
+    std::uint64_t first = 0, last = 0, first_us = 0, last_us = 0;
+    std::uint32_t count = 0, gaps = 0, bad_first = 0, bad_pair = 0, bad_map = 0;
+    std::uint8_t mismatch_mask = 0;
+    std::array<std::int16_t, 8> low{}, high{}, latest{};
+    std::array<std::uint64_t, 8> low_index{}, high_index{};
+    void add(const SampleFrame& frame, const pb2_pru_trace_t& sample);
+    std::string summary() const;
+};
+
 struct PruDrainStats {
     std::uint64_t blocks_read = 0;
     std::uint64_t frames_read = 0;
@@ -84,7 +96,7 @@ public:
 
     /// Drain up to `max_blocks` (0 = unlimited) from the PBR2 ring into `out` as SampleFrames.
     /// Returns number of SampleFrames appended to `out`.
-    std::size_t drain(std::size_t max_blocks, std::vector<SampleFrame>& out);
+    std::size_t drain(std::size_t max_blocks, std::vector<SampleFrame>& out, AdcTrace* trace = nullptr);
 
     PruDrainStats snapshot_stats() const noexcept;
 

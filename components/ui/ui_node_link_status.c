@@ -2,18 +2,19 @@
 
 #include "ui_theme.h"
 
+/* Channel G(k) is the geophone on node G(k)'s cable, as for localization pods. */
 const ui_node_link_node_slot_t ui_node_link_channel_node_map[4] = {
-    UI_NODE_LINK_NODE_MAIN,
     UI_NODE_LINK_NODE_G1,
     UI_NODE_LINK_NODE_G2,
     UI_NODE_LINK_NODE_G3,
+    UI_NODE_LINK_NODE_G4,
 };
 
 ui_node_link_node_slot_t ui_node_link_node_for_channel(uint8_t channel)
 {
     return channel < 4U
         ? ui_node_link_channel_node_map[channel]
-        : UI_NODE_LINK_NODE_G4;
+        : UI_NODE_LINK_NODE_MAIN;
 }
 
 int8_t ui_node_link_channel_for_node(ui_node_link_node_slot_t node)

@@ -78,6 +78,8 @@ bool pb2_uart_bridge_service_hello(void);
 void pb2_uart_bridge_tick(uint64_t now_ms);
 /* Single consumer in the PB2 policy task, separate from USB polling. */
 void pb2_uart_bridge_log_diagnostics(void);
+/* NUL-terminated ADC window for the same policy task, independent of SUMMARY. */
+bool pb2_uart_bridge_take_adc8(char out[PB2_PROTO_MAX_PAYLOAD + 1U], uint32_t *lost);
 void pb2_uart_bridge_get_stats(pb2_uart_bridge_stats_t *out_stats);
 void pb2_uart_bridge_clear_reconnect_flag(void);
 void pb2_uart_bridge_clear_reconnect_hello_flag(void);

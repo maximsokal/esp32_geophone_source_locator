@@ -4,6 +4,7 @@ export interface SavedEnvelopePolyline {
   min: string;
   max: string;
   scale_uv: number;
+  range?: string;
 }
 
 export function envelopePolylinePoints(
@@ -15,6 +16,7 @@ export function envelopePolylinePoints(
   rangeEndUs: number,
   /** Draw on this scale instead of the channel's own, to compare channels. */
   commonScaleUv?: number,
+  showRange = false,
 ): SavedEnvelopePolyline {
   if (
     points.length === 0 ||
@@ -62,7 +64,17 @@ export function envelopePolylinePoints(
     return `M ${toX(point.timestamp_us).toFixed(1)} ${toY(value).toFixed(1)} L ${toX(point.end_timestamp_us).toFixed(1)} ${toY(value).toFixed(1)}`;
   }).join(' ');
 
+  // Connect extrema inside the same time bucket only. Joining neighbouring
+  // buckets would draw a signal across missing samples.
+  const range = showRange ? points.map((point) => {
+    const { min_uv, max_uv } = point.channels[channelIndex];
+    if (min_uv === max_uv) return '';
+    const x = toX(point.timestamp_us + (point.end_timestamp_us - point.timestamp_us) / 2);
+    return `M ${x.toFixed(1)} ${toY(min_uv).toFixed(1)} V ${toY(max_uv).toFixed(1)}`;
+  }).join(' ').trim() : '';
+
   return {
+    ...(range ? { range } : {}),
     min: segmentPath('min_uv'),
     max: segmentPath('max_uv'),
     scale_uv,

@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
     CHECK(len > 0 && vfs->close(fd) == 0);
     const std::string final(json, len);
     CHECK(final.find(R"("status":"complete")") != std::string::npos);
-    CHECK(final.find(R"("samples_written":)" + std::to_string(rate) + "}") != std::string::npos);
+    CHECK(final.find(R"("samples_written":)" + std::to_string(rate) + R"(,"missing_samples":0})") != std::string::npos);
     await([&] { return starts >= 3; });
     std::ifstream file(session / "samples.bin", std::ios::binary);
     auto le = [&](unsigned bytes) {

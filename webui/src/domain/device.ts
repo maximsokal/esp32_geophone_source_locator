@@ -741,6 +741,9 @@ export type DevicePowerState =
   | 'UNKNOWN';
 
 export interface SeismicSnapshot {
+  first_index?: number;
+  last_index?: number;
+  source_stride?: number;
   preview_generation?: number;
   source: string;
   sample_rate_hz: number;

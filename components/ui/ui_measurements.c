@@ -30,7 +30,6 @@
 #endif
 
 
-#define UI_MEASUREMENT_MIN_SCALE_UV   1000.0f
 #define UI_MEASUREMENT_CHART_HEIGHT 42
 /* The channel value lines change with every sample; redrawing them at the chart rate doubles the dirty area. */
 #define UI_MEASUREMENT_LABEL_PERIOD_US 1000000U
@@ -111,10 +110,8 @@ static int32_t s_trace_max[
     UI_MEASUREMENT_TRACE_POINTS
 ];
 
-static float s_scale_uv =
-    UI_MEASUREMENT_MIN_SCALE_UV;
-
-static int32_t s_last_applied_scale_uv = 0;
+static float s_scale_uv[SEISMIC_CHANNEL_COUNT];
+static int32_t s_last_applied_scale_uv[SEISMIC_CHANNEL_COUNT];
 static bool s_last_transport_fault = false;
 static bool s_last_digital_interference = false;
 
@@ -213,12 +210,10 @@ static esp_err_t ui_measurements_reduce_preview(
     const seismic_buffer_info_t *snapshot,
     bool load_limited,
     uint64_t budget_started_us,
-    size_t *frame_count_out,
-    float *peak_out
+    size_t *frame_count_out
 )
 {
     *frame_count_out = 0U;
-    *peak_out = 0.0f;
     const size_t available_frames = ui_measurements_preview_buffer_limit(snapshot);
     const size_t frame_count = requested_frames < available_frames
         ? requested_frames
@@ -286,45 +281,14 @@ static esp_err_t ui_measurements_reduce_preview(
     }
 
     *frame_count_out = copied_total;
-    *peak_out = ui_measurement_trace_accumulator_finish(
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    s_preview_reducer.preserve_level = true;
+#endif
+    (void)ui_measurement_trace_accumulator_finish(
         &s_preview_reducer, s_trace_min, s_trace_max,
         s_preview_latest, s_preview_min, s_preview_max
     );
     return ESP_OK;
-}
-
-
-static int32_t ui_measurements_round_to_i32(float value)
-{
-    if (value >= 0.0f) {
-        return (int32_t)(value + 0.5f);
-    }
-
-    return (int32_t)(value - 0.5f);
-}
-
-
-static int32_t ui_measurements_update_scale(
-    float max_abs_uv
-)
-{
-    float target = max_abs_uv * 1.25f;
-
-    if (target < UI_MEASUREMENT_MIN_SCALE_UV) {
-        target = UI_MEASUREMENT_MIN_SCALE_UV;
-    }
-
-    if (target >= s_scale_uv) {
-        s_scale_uv = target;
-    }
-    else {
-        s_scale_uv =
-            (s_scale_uv * 0.95f) +
-            (target * 0.05f);
-    }
-
-    int32_t scale = ui_measurements_round_to_i32(s_scale_uv);
-    return scale > 0 ? scale : 1;
 }
 
 
@@ -521,7 +485,10 @@ void ui_measurements_refresh_charts_locked(
     else if (err == ESP_OK && preview.published_frames != buffer_info.total_frames) return;
     if (last_window != preview.generation || err != ESP_OK) {
         s_last_chart_generation = UINT64_MAX;
-        if (last_window != preview.generation) s_last_label_refresh_us = 0U;
+        if (last_window != preview.generation) {
+            s_last_label_refresh_us = 0U;
+            memset(s_scale_uv, 0, sizeof(s_scale_uv));
+        }
         last_window = preview.generation;
     }
 #endif
@@ -535,7 +502,6 @@ void ui_measurements_refresh_charts_locked(
         return;
     }
     const int64_t reduce_started_us = esp_timer_get_time();
-    float max_abs_uv = 0.0f;
     if (err == ESP_OK) {
         size_t requested_frames = ui_measurements_preview_frames_for_rate(buffer_info.sample_rate_hz);
         requested_frames = ui_perf_policy_preview_frame_limit(requested_frames, load_limited);
@@ -544,8 +510,7 @@ void ui_measurements_refresh_charts_locked(
             &buffer_info,
             load_limited,
             (uint64_t)refresh_started_us,
-            &frame_count,
-            &max_abs_uv
+            &frame_count
         );
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
         pb2_preview_get_status(&preview);
@@ -574,15 +539,11 @@ void ui_measurements_refresh_charts_locked(
 
     if (err != ESP_OK) {
         frame_count = 0U;
-        max_abs_uv = ui_measurement_trace_reduce(NULL, 0U, s_trace_min, s_trace_max);
+        (void)ui_measurement_trace_reduce(NULL, 0U, s_trace_min, s_trace_max);
         memset(s_preview_latest, 0, sizeof(s_preview_latest));
         memset(s_preview_min, 0, sizeof(s_preview_min));
         memset(s_preview_max, 0, sizeof(s_preview_max));
     }
-    const int32_t scale_uv =
-        ui_measurements_update_scale(max_abs_uv);
-
-    const bool scale_changed = s_last_applied_scale_uv != scale_uv;
     const int64_t chart_started_us = esp_timer_get_time();
     for (size_t channel = 0; channel < SEISMIC_CHANNEL_COUNT; ++channel) {
         lv_obj_t *chart = context->measurement_charts[channel];
@@ -592,7 +553,10 @@ void ui_measurements_refresh_charts_locked(
             context->measurement_max_series[channel];
 
         if (chart != NULL && min_series != NULL && max_series != NULL) {
-            if (scale_changed) {
+            const int32_t scale_uv = ui_measurement_channel_scale(
+                s_preview_min[channel], s_preview_max[channel], &s_scale_uv[channel]);
+            if (s_last_applied_scale_uv[channel] != scale_uv) {
+                s_last_applied_scale_uv[channel] = scale_uv;
                 lv_chart_set_axis_range(
                     chart,
                     LV_CHART_AXIS_PRIMARY_Y,
@@ -702,7 +666,6 @@ void ui_measurements_refresh_charts_locked(
     const uint64_t label_us =
         (uint64_t)(esp_timer_get_time() - (uint64_t)label_started_us);
 
-    s_last_applied_scale_uv = scale_uv;
     s_last_transport_fault = transport_fault;
     s_last_digital_interference = digital_interference;
 
@@ -800,7 +763,8 @@ void ui_measurements_create_charts_locked(lv_obj_t *screen, int y)
     context->measurement_graphs = NULL;
 #if UI_MEASUREMENTS_GRAPHS_ENABLED
     s_last_chart_generation = UINT64_MAX;
-    s_last_applied_scale_uv = 0;
+    memset(s_scale_uv, 0, sizeof(s_scale_uv));
+    memset(s_last_applied_scale_uv, 0, sizeof(s_last_applied_scale_uv));
     s_last_transport_fault = false;
     s_last_digital_interference = false;
     s_last_chart_refresh_us = 0U;

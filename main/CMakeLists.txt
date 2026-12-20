@@ -28,6 +28,7 @@ idf_component_register(
     SRCS
         ${APP_ENTRY}
         app_pb2_live_localization.c
+        app_cable_watch.c
         app_build_config_guard.c
         app_startup.c
         app_startup_module_policy.c

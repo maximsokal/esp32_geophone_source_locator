@@ -93,6 +93,7 @@ struct PipelineConfig {
 };
 
 struct AdcDiagnostics {
+    pb2::acquisition::AdcTrace trace;
     std::uint32_t count = 0;
     std::array<std::int16_t, 4> raw{}, minimum{}, maximum{};
     bool requested = false;
@@ -181,7 +182,7 @@ private:
                                      bool drain_now);
     void maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                  const pb2::acquisition::SampleFrame* frames,
-                                 std::size_t count);
+                                 std::size_t count, bool full_rate = false);
 
     PipelineConfig cfg_{};
     GeometryConfig active_geometry_{};

@@ -223,6 +223,11 @@ def test_dual_probe_128(forced: int) -> None:
     a = [-1] * 8 if forced == 64 else words
     b = [-1] * 8 if forced == 128 else words[4:] + words[:4]
     assert data == a + b
+    # v4 prefix remains fixed. The first sidecar slot must describe ring sample 0.
+    version, *trace = struct.unpack("<I8hBB", _mem_read(sim, SHM_ADDR + 9880, 22))
+    assert version == 1
+    assert trace[:8] == a
+    assert trace[8:] == [1, 255 if forced else 0]
     assert not adc.faults()
     assert _send_cmd(sim, 4, 4, max_steps=450_000) == 5
     assert _read_all_blocks(sim)[0][2][0] == (a[0], a[1], b[0], b[1])

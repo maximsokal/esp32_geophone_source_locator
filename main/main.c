@@ -46,6 +46,9 @@ static const char *TAG =
 #include <string.h>
 #if CONFIG_PB2_REMOTE_STORAGE
 #include "app_pb2_live_localization.h"
+#include "app_cable_watch.h"
+#include "pb2_preview.h"
+#include <inttypes.h>
 #include "esp_timer.h"
 #endif
 
@@ -461,6 +464,92 @@ static void pb2_uart_bridge_task(void *arg)
 }
 
 #if CONFIG_PB2_REMOTE_STORAGE
+/* Single owner in pb2_policy. Use the previous hardware identity when a
+ * missing node no longer supplies one. No I2C traffic or change to geometry. */
+static void pb2_cable_diagnostics(void)
+{
+    static char line[PB2_PROTO_MAX_PAYLOAD + 1U];
+    static cable_watch_t watch;
+    static nrf_topology_snapshot_t topology;
+    static char ids[4][NRF_UPSTREAM_PROTOCOL_HW_ID_MAX * 2U + 1U];
+    static unsigned connected, known, step, slot;
+    static uint32_t lost;
+    static uint64_t next_check, deadline;
+    const uint64_t now = (uint64_t)esp_timer_get_time() / 1000U;
+    uint32_t drops;
+    const bool received = pb2_uart_bridge_take_adc8(line, &drops);
+    if (!received && now < next_check) return;
+    next_check = now + 200U;
+    pb2_preview_status_t preview;
+    pb2_preview_get_status(&preview);
+    const bool live = preview.state == PB2_PREVIEW_LIVE && preview.source_rate_hz == 500U;
+    if (received) ESP_LOGI(TAG, "PB2_STATUS %s gen=%u rx_lost=%u", line, (unsigned)preview.generation, (unsigned)drops);
+    if (!live || watch.generation != preview.generation || drops != lost || (watch.pending && now >= deadline)) {
+        if (watch.pending) ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=interrupted", step, slot);
+        cable_watch_reset(&watch, preview.generation);
+    }
+    lost = drops;
+    if (!live) return;
+    if (nrf_topology_service_get_snapshot(&topology) == ESP_OK && !topology.stale &&
+        !topology.bus_busy && topology.tca_available && !topology.tca_fault) {
+        for (unsigned i = 0; i < 4; ++i) {
+            const nrf_topology_node_snapshot_t *node = &topology.remotes[i];
+            const unsigned bit = 1U << i;
+            const bool up = node->state == NRF_TOPOLOGY_NODE_ASSIGNED;
+            if (!up && node->state != NRF_TOPOLOGY_NODE_ABSENT) continue;
+            if (up) {
+                static const char hex[] = "0123456789ABCDEF";
+                unsigned n = 0;
+                for (; n < node->hardware_id_length && n < sizeof(node->hardware_id); ++n) {
+                    ids[i][2*n] = hex[node->hardware_id[n] >> 4];
+                    ids[i][2*n+1] = hex[node->hardware_id[n] & 15U];
+                }
+                ids[i][2*n] = 0;
+            }
+            const bool change = (known & bit) && ((connected & bit) != 0U) != up;
+            if (!change && (known & bit)) continue;
+            if (change && watch.pending) {
+                ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=link_changed", step, slot);
+                cable_watch_reset(&watch, preview.generation);
+            }
+            if (change && !up) { ++step; slot = i + 1U; }
+            ESP_LOGI(TAG, "CABLE step=%u event=%s nrf=G%u tca=%u hw=%s gen=%u last=%" PRIu64,
+                     step, change ? (up ? "UP" : "DOWN") : (up ? "PRESENT" : "ABSENT"),
+                     i + 1U, i, ids[i][0] ? ids[i] : "unknown", (unsigned)preview.generation,
+                     preview.last_source_index);
+            known |= bit;
+            if (change && !up) {
+                if (connected == 15U && cable_watch_start(&watch)) deadline = now + 5500U;
+                else ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=baseline", step, slot);
+            }
+            if (up) {
+                connected |= bit;
+                if (change) cable_watch_reset(&watch, preview.generation);
+            } else connected &= ~bit;
+        }
+    }
+    if (!received) return;
+    cable_window_t window;
+    if (!cable_window_parse(line, &window) || (watch.count && window.first != watch.last + 1U)) {
+        if (watch.pending) ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=adc_gap", step, slot);
+        cable_watch_reset(&watch, preview.generation);
+        return;
+    }
+    uint8_t mask;
+    if (!cable_watch_observe(&watch, &window, &mask)) return;
+    if (!mask || (mask & (mask - 1U))) {
+        ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=activity v_mask=0x%02x", step, slot, (unsigned)mask);
+        return;
+    }
+    unsigned v = 1U;
+    while (mask != 1U) { mask >>= 1; ++v; }
+    const char *plot = "none";
+    static const char *const names[] = {"G1", "G2", "G3", "G4"};
+    for (unsigned i = 0; i < 4; ++i) if (preview.channels[i].input == v) plot = names[i];
+    ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u hw=%s candidate=V%u plot=%s before=%u after=%u last=%" PRIu64,
+             step, slot, ids[slot-1U], v, plot, (unsigned)watch.before[v-1U], (unsigned)watch.after[v-1U], watch.last);
+}
+
 static void pb2_policy_task(void *arg)
 {
     (void)arg;
@@ -468,6 +557,7 @@ static void pb2_policy_task(void *arg)
         pb2_live_location_t location;
         const bool has_location = xQueueReceive(s_pb2_location_queue, &location, pdMS_TO_TICKS(50U)) == pdTRUE;
         pb2_uart_bridge_log_diagnostics();
+        pb2_cable_diagnostics();
         if (power_control_is_shutdown_requested()) continue;
         if (has_location) {
             pb2_bridge_on_localization(&location.result, &location.generation);

@@ -1041,7 +1041,8 @@
       "en": "G{channel} ← V{input} · min {min} · max {max} · Δ {span} · RMS AC {rms}",
       "uk": "G{channel} ← V{input} · мін. {min} · макс. {max} · Δ {span} · RMS AC {rms}"
     },
-    "seismic.no_signal": { "en": "No signal (ADC noise only)", "uk": "Немає сигналу (лише шум АЦП)" },
+    "seismic.low_variation": { "en": "Low variation (<5 mV)", "uk": "Малий розмах (<5 мВ)" },
+    "seismic.missed_frames": { "en": "Display missed {count} samples", "uk": "Пропущено відліків на графіку: {count}" },
     "seismic.preview_flat": { "en": "Constant level", "uk": "Сталий рівень" },
     "seismic.live_heading": { "en": "LIVE GEOPHONES", "uk": "ПОТОЧНІ ГЕОФОНИ" },
     "seismic.waiting_acquisition": { "en": "waiting for acquisition", "uk": "очікування збору даних" },

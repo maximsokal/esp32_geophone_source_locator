@@ -18,6 +18,8 @@ typedef struct {
 typedef struct {
     pb2_preview_state_t state;
     uint64_t published_frames;
+    uint64_t last_source_index;
+    uint32_t source_stride;
     uint32_t generation, age_ms, rate_hz, samples, source_rate_hz;
     uint64_t gaps;
     uint8_t invalid_map;

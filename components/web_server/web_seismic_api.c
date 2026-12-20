@@ -10,6 +10,9 @@
 #include "seismic_buffer.h"
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
 #include "pb2_preview.h"
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
+#endif
 #endif
 #include "seismic_envelope.h"
 #include "seismic_recorder.h"
@@ -298,7 +301,12 @@ static esp_err_t web_seismic_handler(
         info.sample_rate_hz
     );
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
-    web_json_writer_printf(&writer, "\"preview_generation\":%" PRIu32 ",", generation);
+    const uint64_t last_index = preview.last_source_index;
+    const uint64_t first_index = frame_count ?
+        last_index - (uint64_t)(frame_count - 1U) * preview.source_stride : last_index;
+    web_json_writer_printf(&writer, "\"preview_generation\":%" PRIu32 ",\"first_index\":%" PRIu64
+                           ",\"last_index\":%" PRIu64 ",\"source_stride\":%" PRIu32 ",",
+                           generation, first_index, last_index, preview.source_stride);
 #endif
     web_json_writer_printf(
         &writer,
@@ -428,7 +436,15 @@ static esp_err_t web_seismic_handler(
     if (preview.state != PB2_PREVIEW_LIVE || generation != preview.generation)
         return ESP_FAIL; /* Close an incomplete response rather than mixing two sessions. */
 #endif
-    return web_json_writer_finish(&writer);
+    const esp_err_t result = web_json_writer_finish(&writer);
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE && defined(ESP_PLATFORM)
+    if (result == ESP_OK) {
+        ESP_LOGI("ADC_WEB", "gen=%" PRIu32 " first=%" PRIu64 " last=%" PRIu64 " n=%u stride=%" PRIu32
+                 " points=%u", generation, first_index, last_index, (unsigned)frame_count,
+                 preview.source_stride, (unsigned)point_count);
+    }
+#endif
+    return result;
 }
 
 

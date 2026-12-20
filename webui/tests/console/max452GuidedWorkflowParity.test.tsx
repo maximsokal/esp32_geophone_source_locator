@@ -236,17 +236,17 @@ describe('MAX-452 recording bypass and sensor status display', () => {
   it.each(['en', 'uk'] as const)('renders four localized link states, colors and CH-to-node mapping in %s', (locale) => {
     const status = statusFor('RECORD_READY');
     (status as unknown as { node_links: unknown[] }).node_links = [
-      { channel: 1, node: 'MAIN', status: 'NOT_CONNECTED' },
-      { channel: 2, node: 'G1', status: 'CONNECTED' },
-      { channel: 3, node: 'G2', status: 'READY' },
-      { channel: 4, node: 'G3', status: 'MEASURING' },
+      { channel: 1, node: 'G1', status: 'NOT_CONNECTED' },
+      { channel: 2, node: 'G2', status: 'CONNECTED' },
+      { channel: 3, node: 'G3', status: 'READY' },
+      { channel: 4, node: 'G4', status: 'MEASURING' },
     ];
     const html = sensorsHtml(status, locale);
     const rows = [
-      ['CH1', 'MAIN', 'not-connected', 'sensors.node_link.not_connected'],
-      ['CH2', 'G1', 'connected', 'sensors.node_link.connected'],
-      ['CH3', 'G2', 'ready', 'sensors.node_link.ready'],
-      ['CH4', 'G3', 'measuring', 'sensors.node_link.measuring'],
+      ['CH1', 'G1', 'not-connected', 'sensors.node_link.not_connected'],
+      ['CH2', 'G2', 'connected', 'sensors.node_link.connected'],
+      ['CH3', 'G3', 'ready', 'sensors.node_link.ready'],
+      ['CH4', 'G4', 'measuring', 'sensors.node_link.measuring'],
     ] as const;
     for (const [channel, node, color, key] of rows) {
       expect(html).toContain(channel);
@@ -260,7 +260,7 @@ describe('MAX-452 recording bypass and sensor status display', () => {
 
   it.each(['en', 'uk'] as const)('shows stale STATUS as a warning instead of ready or disconnected in %s', (locale) => {
     const status = statusFor('RECORD_READY');
-    status.node_links = [{ channel: 2, node: 'G1', status: 'STALE' }];
+    status.node_links = [{ channel: 1, node: 'G1', status: 'STALE' }];
     status.pods[0].node_link_status = 'STALE';
     const html = sensorsHtml(status, locale);
     expect(html).toContain('node-link-status--connected');
@@ -273,10 +273,10 @@ describe('MAX-452 recording bypass and sensor status display', () => {
   it.each(['en', 'uk'] as const)('does not present a last-known READY/MEASURING link as fresh after a failed status fetch in %s', (locale) => {
     const status = statusFor('RECORD_READY');
     status.node_links = [
-      { channel: 1, node: 'MAIN', status: 'NOT_CONNECTED' },
-      { channel: 2, node: 'G1', status: 'READY' },
-      { channel: 3, node: 'G2', status: 'MEASURING' },
-      { channel: 4, node: 'G3', status: 'BOGUS' },
+      { channel: 1, node: 'G1', status: 'NOT_CONNECTED' },
+      { channel: 2, node: 'G2', status: 'READY' },
+      { channel: 3, node: 'G3', status: 'MEASURING' },
+      { channel: 4, node: 'G4', status: 'BOGUS' },
     ];
     status.pods[0].state = 'READY';
     const fresh = sensorsHtml(status, locale);

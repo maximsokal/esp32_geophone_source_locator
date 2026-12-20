@@ -281,8 +281,9 @@ def test_page_controls_and_every_i18n_key_have_english_and_ukrainian_text():
     assert "pending.sheet.copies_per_tag" in source
     assert translations["en"]["bind"] == "Bind"
     assert translations["uk"]["bind"] == "Прив’язати"
-    # MAX-438: four ADC channels CH1..CH4 -> MAIN, G1, G2, G3; G4 has no ADC channel.
-    assert "CH1 = MAIN, CH2 = G1, CH3 = G2, CH4 = G3" in translations["en"]["connection_order"]
+    # The four ADC channels are the geophones on the G1..G4 node cables; MAIN has none.
+    assert "CH1 = G1, CH2 = G2, CH3 = G3, CH4 = G4" in translations["en"]["connection_order"]
+    assert "CH1 = G1, CH2 = G2, CH3 = G3, CH4 = G4" in translations["uk"]["connection_order"]
     assert "CH5" not in translations["en"]["connection_order"]
     assert "CH5" not in translations["uk"]["connection_order"]
     assert not re.search(r'<(?:script|link)[^>]+(?:https?:)?//', source, re.IGNORECASE)

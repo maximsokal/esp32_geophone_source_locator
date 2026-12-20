@@ -543,6 +543,32 @@ bool pb2_check_recordings_for_maintenance(const std::string& root) {
     return found_latest;
 }
 
+std::string pb2::acquisition::AdcTrace::summary() const {
+    if (!count) return {};
+    std::ostringstream out;
+    out << "ADC8 v=" << PB2_PRU_TRACE_VERSION << " first=" << first << " last=" << last
+        << " n=" << count << " gaps=" << gaps << " frst_bad=" << bad_first
+        << " ab_bad=" << bad_pair << " map_bad=" << bad_map << " span=";
+    for (unsigned i = 0; i < 8; ++i) {
+        if (i) out << ',';
+        out << high[i] - low[i];
+    }
+    out << " ab_mask=" << unsigned(mismatch_mask) << " us=" << first_us << ',' << last_us;
+    const auto field = [&](const char* name, const auto& values) {
+        out << ' ' << name << '=';
+        for (unsigned i = 0; i < 8; ++i) {
+            if (i) out << ',';
+            out << values[i];
+        }
+    };
+    field("A12345678", latest);
+    field("lo", low);
+    field("hi", high);
+    field("lo_at", low_index);
+    field("hi_at", high_index);
+    return out.str();
+}
+
 namespace pb2::runtime {
 
 std::string AdcDiagnostics::summary() const {
@@ -649,6 +675,16 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     std::mutex samples_mutex;
     std::mutex capture_mutex;
     PipelineReport capture_report;
+    std::deque<acquisition::AdcTrace> trace_windows;
+    std::uint64_t trace_dropped = 0;
+    const auto keep_trace = [&](const acquisition::AdcTrace& trace) {
+        if (!trace.count) return;
+        if (trace_windows.size() == 4U) {
+            trace_windows.pop_front();
+            ++trace_dropped;
+        }
+        trace_windows.push_back(trace);
+    };
     std::vector<acquisition::SampleFrame> samples;
     std::vector<acquisition::SampleFrame> batch;
     std::vector<std::uint8_t> fs_response;
@@ -699,16 +735,24 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         return pending && committed.load(std::memory_order_acquire) != 0U &&
                !capture_finished.load() && !record_stop_requested && !poweroff;
     };
-    auto clear_link = [&] {
+    auto clear_link = [&](bool discard_trace = true) {
         clear_storage_verification();
         waiters.clear();
         pending_preview_frames_.clear();
         diagnostics_enabled = false;
+        if (discard_trace) {
+            std::lock_guard<std::mutex> guard(capture_mutex);
+            trace_windows.clear();
+        }
         invalidate_localization();
     };
     std::atomic<std::uint64_t> preview_dropped{0};
-    auto keep_samples = [&](const std::vector<acquisition::SampleFrame>& incoming) {
-        std::unique_lock<std::mutex> guard(samples_mutex, std::try_to_lock);
+    auto keep_samples = [&](const std::vector<acquisition::SampleFrame>& incoming, bool live) {
+        // Preview can wait for the vector swap. A high-rate recording must
+        // never block its PRU consumer on the display.
+        std::unique_lock<std::mutex> guard(samples_mutex, std::defer_lock);
+        if (live) guard.lock();
+        else (void)guard.try_lock();
         if (!guard.owns_lock()) {
             preview_dropped.fetch_add(incoming.size(), std::memory_order_relaxed);
             return;
@@ -722,18 +766,28 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
         samples.insert(samples.end(), first, incoming.end());
     };
-    auto source_configuration = [&] {
+    auto source_configuration = [&](bool live) {
         PipelineConfig source = cfg_;
         source.max_frames = 0U;
         source.uart_device.clear();
         source.uart_fd = -1;
         source.record_base_path.clear();
-        source.record_preview = keep_samples;
+        source.record_preview = [&, live](const auto& frames) { keep_samples(frames, live); };
         source.capture_progress = [&](const PipelineReport& report) {
             std::lock_guard<std::mutex> guard(capture_mutex);
             capture_report = report;
+            keep_trace(report.adc.trace);
         };
         return source;
+    };
+    // A partial 500 Hz preview block must not be relabelled as recording data
+    // (or vice versa), even if two sessions happen to have adjacent indices.
+    const auto reset_preview_source = [&] {
+        pending_preview_frames_.clear();
+        preview_sample_accum_ = 0;
+        pending_preview_gap_before_ = false;
+        std::lock_guard<std::mutex> guard(samples_mutex);
+        samples.clear();
     };
     auto begin_recording = [&](const Record& wanted) {
         source_stop.store(record_stop_requested);
@@ -743,14 +797,11 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         recording_started = Clock::now();
         cfg_.sample_rate_hz = wanted.rate;
         dsp_report = {};
-        {
-            std::lock_guard<std::mutex> guard(samples_mutex);
-            samples.clear();
-            preview_dropped.store(0, std::memory_order_relaxed);
-        }
+        reset_preview_source();
+        preview_dropped.store(0, std::memory_order_relaxed);
         capture_report = {};
         reset_dsp_windows();
-        auto source = source_configuration();
+        auto source = source_configuration(false);
         recorder = std::async(std::launch::async, [&, source, wanted]() mutable {
             Record result = wanted;
             const std::string dir = session_dir(cfg_.storage_root, wanted.path);
@@ -830,7 +881,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             fs_request.clear();
             fs_response.clear();
             fs_reply_pending = false;
-            clear_link();
+            // A first HELLO enables the peer's diagnostics. Only a change
+            // from a known peer invalidates windows collected on this link.
+            clear_link(link_boot != 0U);
             link_boot = hdr.boot_epoch;
         }
         if (hdr.msg_type == PB2_MSG_HELLO &&
@@ -1154,6 +1207,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         if (preview_source.valid() && preview_source.wait_for(0s) == std::future_status::ready) {
             const auto report = preview_source.get();
             capture_report = report;
+            keep_trace(report.adc.trace);
             pru_stop_failed = report.pru_stop_failed;
             retry_preview = Clock::now() + 1s;
             if (!report.error_message.empty() && !pending && !poweroff) {
@@ -1195,11 +1249,12 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         if (poweroff && !pending && !lookup.valid() && !preview_source.valid() && !archive.valid()) break;
         if (!pending && !preview_source.valid() && !poweroff && !stop_requested.load() && Clock::now() >= retry_preview) {
             source_stop.store(false);
+            reset_preview_source();
             cfg_.sample_rate_hz = preview_rate;
             reset_dsp_windows();
-            auto source = source_configuration();
+            auto source = source_configuration(true);
             const char* probe = std::getenv("PB2_ADC_PROBE");
-            source.preview_probe = probe && std::strcmp(probe, "1") == 0;
+            source.preview_probe = !probe || std::strcmp(probe, "1") == 0;
             preview_source = std::async(std::launch::async, [source, &source_stop] {
                 return RuntimePipeline(source).run(source_stop);
             });
@@ -1233,7 +1288,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
             if (!batch.empty()) {
                 if (localization_active) run_dsp_window(batch.data(), batch.size(), uart, dsp_report);
-                maybe_send_uart_summary(uart, batch.data(), batch.size());
+                maybe_send_uart_summary(uart, batch.data(), batch.size(), preview_source.valid() && preview_rate == 500U);
                 batch.clear();
             }
             // Allow at most one bulk reply in the transmit queue. A partial frame must
@@ -1262,6 +1317,29 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             const auto now = Clock::now();
             if (diagnostics_enabled && !poweroff && uart.pending_tx_frames() == 0U &&
                 (diagnostic_event || now >= next_diagnostic)) send_diagnostic(now);
+            // Send separately from the five-second status to fit the wire limit.
+            if (diagnostics_enabled && !poweroff && uart.pending_tx_frames() == 0U) {
+                std::optional<acquisition::AdcTrace> trace;
+                std::uint64_t dropped = 0;
+                {
+                    std::lock_guard<std::mutex> guard(capture_mutex);
+                    if (!trace_windows.empty()) {
+                        trace = trace_windows.front();
+                        trace_windows.pop_front();
+                        dropped = trace_dropped;
+                    }
+                }
+                if (trace) {
+                    const auto line = trace->summary() + " lost=" + std::to_string(dropped);
+                    auto hdr = new_reply(PB2_MSG_STORAGE_STATUS, static_cast<std::uint16_t>(line.size()));
+                    hdr.flags = PB2_STORAGE_DIAGNOSTICS_V1;
+                    if (line.size() > PB2_PROTO_MAX_PAYLOAD ||
+                        !uart.enqueue_frame(hdr, reinterpret_cast<const std::uint8_t*>(line.data()))) {
+                        std::lock_guard<std::mutex> guard(capture_mutex);
+                        ++trace_dropped;
+                    }
+                }
+            }
         } else {
             std::this_thread::sleep_for(2ms);
         }

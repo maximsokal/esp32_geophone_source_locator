@@ -12,12 +12,16 @@
 typedef struct
 {
     seismic_envelope_accumulator_t envelope;
+    bool preserve_level;
     float bucket_min[SEISMIC_CHANNEL_COUNT * UI_MEASUREMENT_TRACE_POINTS];
     float bucket_max[SEISMIC_CHANNEL_COUNT * UI_MEASUREMENT_TRACE_POINTS];
     bool bucket_initialized[UI_MEASUREMENT_TRACE_POINTS];
 
 } ui_measurement_trace_accumulator_t;
 
+
+#define UI_MEASUREMENT_MIN_SCALE_UV 1000.0f
+int32_t ui_measurement_channel_scale(float minimum, float maximum, float *previous);
 
 bool ui_measurement_trace_accumulator_begin(
     ui_measurement_trace_accumulator_t *accumulator,

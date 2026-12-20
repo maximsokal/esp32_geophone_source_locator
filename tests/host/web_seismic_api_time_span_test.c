@@ -171,12 +171,14 @@ esp_err_t seismic_recorder_read_session(
 esp_err_t test_request_preview_json(char *output, size_t capacity)
 {
     httpd_req_t request = {
-        .uri = "/api/seismic", .query = "span_ms=440&max_points=220",
+        .uri = "/api/seismic", .query = "span_ms=1280&max_points=128",
         .response_body = output, .response_capacity = capacity
     };
     if (web_seismic_api_register((httpd_handle_t)(uintptr_t)1U) != ESP_OK || !s_live_uri.handler)
         return ESP_FAIL;
-    return s_live_uri.handler(&request);
+    const esp_err_t result = s_live_uri.handler(&request);
+    /* The handler answers a refused request itself and returns ESP_OK. */
+    return request.error_status != 0U ? ESP_FAIL : result;
 }
 #else
 static void push_synthetic_frames(uint32_t sample_rate_hz, size_t count)

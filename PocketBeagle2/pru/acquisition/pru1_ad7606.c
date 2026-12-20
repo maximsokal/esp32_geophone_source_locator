@@ -164,7 +164,7 @@ static uint8_t config_is_valid(volatile pb2_pru_shared_t *shm) {
 
 /* Preview only. Sample both lanes together in the low phase, after BUSY.
  * One uninterrupted CS, eight MSB-first words per lane. */
-static void read_probe(volatile pb2_pru_shared_t *shm, int16_t *ch) {
+static void read_probe(volatile pb2_pru_shared_t *shm, int16_t *ch, uint16_t row) {
     uint32_t word, bit, first = 0U;
     const uint32_t seq = shm->probe_seq;
     shm->probe_seq = seq + 1U;
@@ -190,6 +190,19 @@ static void read_probe(volatile pb2_pru_shared_t *shm, int16_t *ch) {
     ch[1] = shm->probe_words[1];
     ch[2] = shm->probe_words[8];
     ch[3] = shm->probe_words[9];
+    /* The producer owns write_block_idx through flush_block. Even when full,
+     * this is the reserved empty slot. Do not touch the high-rate read loop. */
+    {
+        volatile pb2_pru_trace_t *trace = &shm->trace[shm->write_block_idx][row];
+        uint32_t mismatch = 0U;
+        for (word = 0U; word < 8U; ++word) {
+            const int16_t value = shm->probe_words[word];
+            trace->input[word] = value;
+            if (value != shm->probe_words[8U + ((word + 4U) & 7U)]) mismatch |= 1U << word;
+        }
+        trace->first_mask = (uint8_t)first;
+        trace->mismatch_mask = (uint8_t)mismatch;
+    }
     shm->probe_first = first;
     shm->probe_seq = seq + 2U;
 }
@@ -203,6 +216,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
     const uint8_t dual = shm->profile == PB2_PRU_PROFILE_DUAL_DOUT;
     const uint8_t probe = dual && shm->sample_rate_hz == 500U && shm->probe_request == PB2_PRU_PROBE_128;
     shm->probe_request = 0U;
+    shm->trace_version = probe ? PB2_PRU_TRACE_VERSION : 0U;
     const uint8_t use_read_during_conv = dual && !probe;
     const uint8_t clock_250 = shm->pru_clock_hz == 250000000U;
     void (*const read_adc)(int16_t*) = use_read_during_conv
@@ -336,7 +350,7 @@ static void run_acquisition(volatile pb2_pru_shared_t *shm) {
                 }
             }
             int16_t ch[PB2_PRU_CHANNEL_COUNT];
-            if (probe) read_probe(shm, ch);
+            if (probe) read_probe(shm, ch, acc.frame_count);
             else read_adc(ch);
             push_sample(shm, &acc, conv_idx, convst_tick, ch);
         }

@@ -564,13 +564,13 @@ void RuntimePipeline::flush_pending_preview_block(pb2::transport::UartTransport&
 
 void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uart,
                                               const pb2::acquisition::SampleFrame* frames,
-                                              std::size_t count) {
+                                              std::size_t count, bool full_rate) {
     if (!uart.is_open() || count == 0U) {
         return;
     }
 
     const std::uint32_t target_hz = (cfg_.preview_target_hz > 0U) ? cfg_.preview_target_hz : 100U;
-    const std::uint32_t decimation = (cfg_.sample_rate_hz > target_hz)
+    const std::uint32_t decimation = (!full_rate && cfg_.sample_rate_hz > target_hz)
                                          ? (cfg_.sample_rate_hz / target_hz)
                                          : 1U;
 
@@ -883,10 +883,11 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                     update_pru_report();
                     cfg_.capture_progress(report);
                     report.adc.count = report.adc.probes = report.adc.bad_first = 0;
+                    report.adc.trace = {};
                 }
             }
             batch.clear();
-            const std::size_t got = consumer.drain(16U, batch);
+            const std::size_t got = consumer.drain(16U, batch, report.adc.requested ? &report.adc.trace : nullptr);
             if (got > 0U) {
                 if (is_live && cfg_.record_preview && !cfg_.durable_recording &&
                     cfg_.profile == pb2::acquisition::AdcWiringProfile::SerialDualDout) {
@@ -924,7 +925,7 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
                 if (report.error_message.empty()) report.error_message = "PRU STOP->DRAIN->STOPPED timed out";
             }
             batch.clear();
-            if (consumer.drain(0U, batch) > 0U) {
+            if (consumer.drain(0U, batch, report.adc.requested ? &report.adc.trace : nullptr) > 0U) {
                 process_batch(batch);
             }
         }

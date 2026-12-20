@@ -182,13 +182,15 @@ static bool web_status_json_add_position(
 
 static bool web_status_json_add_node_links(cJSON *root, bool recording, uint64_t now_ms)
 {
-    static const char *const node_names[] = {"MAIN", "G1", "G2", "G3"};
+    /* Channel G(k) is the geophone on node slot k, like pod k below. */
+    static const char *const node_names[] = {"G1", "G2", "G3", "G4"};
     cJSON *links = cJSON_AddArrayToObject(root, "node_links");
     if (links == NULL) return false;
 
     for (size_t i = 0U; i < sizeof(node_names) / sizeof(node_names[0]); ++i) {
         nrf_node_link_status_input_t input = {0};
-        const esp_err_t snapshot_err = nrf_topology_service_get_node_status_snapshot((uint8_t)i, &input);
+        const esp_err_t snapshot_err =
+            nrf_topology_service_get_node_status_snapshot((uint8_t)(i + 1U), &input);
         const nrf_node_link_status_t status = snapshot_err == ESP_OK
             ? nrf_node_link_status_evaluate(&input, now_ms, recording)
             : NRF_NODE_LINK_STATUS_NOT_CONNECTED;

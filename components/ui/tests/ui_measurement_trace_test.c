@@ -210,8 +210,30 @@ static void test_preview_span_is_time_based(void)
 }
 
 
+static void test_live_axes_and_dc(void)
+{
+    seismic_frame_t frames[2] = {0};
+    frames[0].channel_uv[0] = -3400000.0f;
+    frames[0].channel_uv[1] = frames[1].channel_uv[1] = 227966.0f;
+    frames[1].channel_uv[2] = 500031.0f;
+    int32_t lo[4][UI_MEASUREMENT_TRACE_POINTS], hi[4][UI_MEASUREMENT_TRACE_POINTS];
+    float low[4], high[4], scale[4] = {0};
+    ui_measurement_trace_accumulator_t acc;
+    assert(ui_measurement_trace_accumulator_begin(&acc, 2));
+    acc.preserve_level = true;
+    assert(ui_measurement_trace_accumulator_add(&acc, 0, frames, 2));
+    assert(ui_measurement_trace_accumulator_finish(&acc, lo, hi, NULL, low, high) == 3400000.0f);
+    assert(lo[1][46] == 227966 && hi[1][47] == 227966 && hi[2][47] == 500031);
+    const int32_t expected[] = {4250000, 284958, 625039, 1000};
+    for (size_t i = 0; i < 4; ++i)
+        assert(ui_measurement_channel_scale(low[i], high[i], &scale[i]) == expected[i]);
+    assert(ui_measurement_channel_scale(0, 0, &scale[0]) > 4000000);
+    assert(ui_measurement_channel_scale(0, 0, &scale[3]) == 1000);
+}
+
 int main(void)
 {
+    test_live_axes_and_dc();
     test_empty_input_clears_trace();
     test_short_window_is_right_aligned();
     test_bucket_keeps_min_and_max_envelope();

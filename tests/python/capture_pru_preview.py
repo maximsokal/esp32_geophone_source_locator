@@ -17,14 +17,17 @@ def capture(directory: Path, dual: bool, *, recording_rate: int | None = None) -
         return values
 
     sim = pru._make_sim_with_pru1(pru.PRU_ELF)
+    probe = dual and not recording_rate
     adc = pru.Ad7606DeviceModel(sample_generator=inputs, core_clock_hz=200_000_000,
-                                expected_sclk_edges=32 if dual else 64)
+                                expected_sclk_edges=128 if probe else (32 if dual else 64))
     sim.attach_device("pru1", adc)
     pru._wait_for_boot(sim)
     sim.memory.write(pru.SHM_ADDR + pru.OFF_PROFILE, bytes([int(dual)]))
     for offset, value in [(pru.OFF_OWNER, 2), (pru.OFF_RATE, recording_rate or 500), (pru.OFF_SESSION_EPOCH, 42),
                           (pru.OFF_IEP_HZ, 200_000_000), (pru.OFF_PRU_HZ, 200_000_000)]:
         sim.memory.write(pru.SHM_ADDR + offset, struct.pack("<I", value))
+    if probe:
+        sim.memory.write(pru.SHM_ADDR + pru.OFF_PRU_HZ + 4, struct.pack("<I", 0x41444338))
     for cmd in (1, 2, 3):
         assert pru._send_cmd(sim, cmd, cmd) == cmd
     # For the USB recording test retain a short, non-aligned tail at both rates.
@@ -41,6 +44,11 @@ def capture(directory: Path, dual: bool, *, recording_rate: int | None = None) -
         assert memory[48:52] == bytes([1, 2, 5, 6])
     expected = [tuple(inputs(i)[v] for v in pins) for i in range(len(frames))]
     assert frames == expected
+    if probe:
+        # More than one ring block, including a strong V4 absent from the plots.
+        trace = pru._mem_read(sim, pru.SHM_ADDR + 9884, len(frames) * 18)
+        for i, row in enumerate(struct.iter_unpack("<8hBB", trace)):
+            assert row == (*inputs(i), 1, 0), (i, row)
     name = "dual" if dual else "single"
     if recording_rate:
         name = f"record-{recording_rate}"

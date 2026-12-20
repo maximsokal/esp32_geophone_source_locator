@@ -317,7 +317,10 @@ bool PruRingConsumer::start_acquisition(std::uint32_t sample_rate_hz,
     }
     if (cur == PB2_PRU_STATE_ACQUIRING || cur == PB2_PRU_STATE_DRAINING) return false;
     shm_->probe_request = probe ? PB2_PRU_PROBE_128 : 0U;
-    if (probe) shm_->probe_seq = 0U;
+    if (probe) {
+        shm_->probe_seq = 0U;
+        shm_->trace_version = 0U; // older PRU binaries will leave this unset
+    }
     shm_->profile = static_cast<std::uint8_t>(profile);
     shm_->adc_owner = PB2_PRU_OWNER_BEAGLE;
     shm_->sample_rate_hz = sample_rate_hz;
@@ -345,7 +348,30 @@ bool PruRingConsumer::stop_acquisition(std::uint32_t timeout_ms) {
     return send_command(PB2_PRU_CMD_STOP, PB2_PRU_STATE_STOPPED, timeout_ms);
 }
 
-std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFrame>& out) {
+void AdcTrace::add(const SampleFrame& frame, const pb2_pru_trace_t& sample) {
+    const auto index = frame.source_sample_index;
+    if (!count) {
+        first = index;
+        first_us = frame.timestamp_us;
+    }
+    if ((count && index != last + 1U) || (frame.flags & PB2_PRU_BLK_FLAG_GAP_BEFORE)) ++gaps;
+    last = index;
+    last_us = frame.timestamp_us;
+    if (sample.first_mask != 1U) ++bad_first;
+    if (sample.mismatch_mask) ++bad_pair;
+    mismatch_mask |= sample.mismatch_mask;
+    for (unsigned i = 0; i < 8; ++i) {
+        const auto value = sample.input[i];
+        latest[i] = value;
+        if (!count || value < low[i]) { low[i] = value; low_index[i] = index; }
+        if (!count || value > high[i]) { high[i] = value; high_index[i] = index; }
+    }
+    if (frame.channels[0] != latest[0] || frame.channels[1] != latest[1] ||
+        frame.channels[2] != latest[4] || frame.channels[3] != latest[5]) ++bad_map;
+    ++count;
+}
+
+std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFrame>& out, AdcTrace* trace) {
     if (!is_valid()) {
         return 0;
     }
@@ -357,6 +383,7 @@ std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFra
     std::uint32_t r = load_acquire_u32(&shm_->read_block_idx) & (PB2_PRU_BLOCK_CAPACITY - 1U);
     const std::uint32_t w = load_acquire_u32(&shm_->write_block_idx) & (PB2_PRU_BLOCK_CAPACITY - 1U);
 
+    if (trace && shm_->trace_version != PB2_PRU_TRACE_VERSION) trace = nullptr;
     std::size_t blocks_drained = 0;
     std::size_t frames_appended = 0;
 
@@ -387,6 +414,7 @@ std::size_t PruRingConsumer::drain(std::size_t max_blocks, std::vector<SampleFra
             frame.flags = (i == 0U && (blk.flags & PB2_PRU_BLK_FLAG_GAP_BEFORE) != 0U)
                               ? PB2_PRU_BLK_FLAG_GAP_BEFORE
                               : 0U;
+            if (trace) trace->add(frame, shm_->trace[r][i]);
             out.push_back(frame);
             frames_appended++;
         }

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "tests": [
+    {
+      "name": "cable_watch",
+      "sources": ["main/app_cable_watch.c", "tests/host/cable_watch_test.c"],
+      "include_dirs": ["main"]
+    }
+  ]
+}

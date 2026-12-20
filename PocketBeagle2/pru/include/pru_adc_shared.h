@@ -64,6 +64,15 @@ typedef struct {
     int16_t channels[PB2_PRU_BLOCK_FRAMES][PB2_PRU_CHANNEL_COUNT];
 } pb2_pru_block_t;
 
+/* A complete conversion in DOUTA order. Bit k means that the independent
+ * DOUTB copy of input k+1 disagreed. Indexed by the existing block and row. */
+#define PB2_PRU_TRACE_VERSION 1U
+typedef struct {
+    int16_t input[8];
+    uint8_t first_mask;
+    uint8_t mismatch_mask;
+} pb2_pru_trace_t;
+
 typedef struct {
     uint32_t magic;
     uint16_t version;
@@ -100,7 +109,11 @@ typedef struct {
     volatile uint32_t probe_seq; /* odd during publication, zero until first result */
     volatile uint32_t probe_first;
     volatile int16_t probe_words[16]; /* A then B, in shift order */
+    volatile uint32_t trace_version;
+    pb2_pru_trace_t trace[PB2_PRU_BLOCK_CAPACITY][PB2_PRU_BLOCK_FRAMES];
 } pb2_pru_shared_t;
+typedef char pb2_assert_trace_offset[(offsetof(pb2_pru_shared_t, trace) == 9884U &&
+    sizeof(pb2_pru_trace_t) == 18U) ? 1 : -1];
 
 #define PB2_PRU_PROBE_128 0x41444338U
 typedef char pb2_assert_probe_offset[(offsetof(pb2_pru_shared_t, probe_seq) == 9840U) ? 1 : -1];

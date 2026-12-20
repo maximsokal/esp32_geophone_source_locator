@@ -27,6 +27,7 @@ static bool g_recording_called;
 static bool g_workflow_called;
 static int64_t g_now_us;
 static uint64_t g_node_status_age_ms;
+static uint8_t g_unassigned_node_slot;
 
 static bool g_acquisition_running;
 static bool g_acquisition_healthy;
@@ -62,6 +63,7 @@ static void reset_fakes(void)
     g_workflow_called = false;
     g_now_us = 1234567;
     g_node_status_age_ms = 0U;
+    g_unassigned_node_slot = UINT8_MAX;
     g_measurement_recording = false;
 
     g_acquisition_running = true;
@@ -122,7 +124,7 @@ int32_t nrf_topology_service_get_node_status_snapshot(
         return ESP_ERR_INVALID_ARG;
     }
     *snapshot = (nrf_node_link_status_input_t) {
-        .assigned = true,
+        .assigned = node_slot != g_unassigned_node_slot,
         .status_valid = true,
         .status_identity_matches = true,
         .lifecycle = NRF_UPSTREAM_LIFECYCLE_READY,
@@ -774,7 +776,7 @@ static void test_node_link_status_is_added_to_pods(void)
     fill_status();
     cJSON *root = build_json(false, NULL);
     cJSON *links = object_item(root, "node_links");
-    static const char *const nodes[] = {"MAIN", "G1", "G2", "G3"};
+    static const char *const nodes[] = {"G1", "G2", "G3", "G4"};
     assert(cJSON_GetArraySize(links) == 4);
     for (size_t channel = 0U; channel < 4U; ++channel) {
         cJSON *link = cJSON_GetArrayItem(links, (int)channel);
@@ -786,6 +788,15 @@ static void test_node_link_status_is_added_to_pods(void)
     assert(pod != NULL);
     assert(strcmp(string_item(pod, "node_link_status"), "READY") == 0);
     cJSON_Delete(root);
+
+    /* Channel 4 reports node slot 4 (G4), not slot 3. */
+    g_unassigned_node_slot = 4U;
+    root = build_json(false, NULL);
+    links = object_item(root, "node_links");
+    assert(strcmp(string_item(cJSON_GetArrayItem(links, 3), "status"), "NOT_CONNECTED") == 0);
+    assert(strcmp(string_item(cJSON_GetArrayItem(links, 2), "status"), "READY") == 0);
+    cJSON_Delete(root);
+    g_unassigned_node_slot = UINT8_MAX;
 
     g_measurement_recording = true;
     root = build_json(false, NULL);

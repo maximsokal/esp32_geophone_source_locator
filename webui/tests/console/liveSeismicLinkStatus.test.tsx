@@ -7,10 +7,10 @@ import { nodeLinkClass, waveformLinkStatus } from '../../src/features/sensors/no
 import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
 
 const links: DeviceNodeLink[] = [
-  { channel: 4, node: 'G3', status: 'MEASURING' },
-  { channel: 1, node: 'MAIN', status: 'NOT_CONNECTED' },
-  { channel: 3, node: 'G2', status: 'READY' },
-  { channel: 2, node: 'G1', status: 'CONNECTED' },
+  { channel: 4, node: 'G4', status: 'MEASURING' },
+  { channel: 1, node: 'G1', status: 'NOT_CONNECTED' },
+  { channel: 3, node: 'G3', status: 'READY' },
+  { channel: 2, node: 'G2', status: 'CONNECTED' },
 ];
 
 function live(locale: I18nLocale, nodeLinks: DeviceNodeLink[] | undefined, statusStale = false): string {
@@ -36,8 +36,8 @@ describe('Live graph link status (TFT parity: API channel n -> waveform n-1)', (
   it('does not guess for missing, duplicated or out-of-range channels', () => {
     const odd: DeviceNodeLink[] = [
       { channel: 0, node: 'X', status: 'READY' },
-      { channel: 2, node: 'G1', status: 'READY' },
-      { channel: 2, node: 'G1b', status: 'MEASURING' },
+      { channel: 2, node: 'G2', status: 'READY' },
+      { channel: 2, node: 'G2b', status: 'MEASURING' },
       { channel: 9, node: 'Y', status: 'READY' },
     ];
     expect([0, 1, 2, 3].map((i) => waveformLinkStatus(odd, i))).toEqual([null, null, null, null]);

@@ -27,7 +27,7 @@ export function nodeLinkClass(status: string, stale: boolean): string {
 }
 
 /*
- * node_links.channel is 1-based (1 = MAIN, 2..4 = G1..G3); the Live graphs are
+ * node_links.channel is 1-based (channel n = node Gn); the Live graphs are
  * 0-based and labelled G1..G4. Match the TFT: waveform i shows link channel i+1.
  * Missing or duplicated channels yield null (neutral), never a guess.
  */

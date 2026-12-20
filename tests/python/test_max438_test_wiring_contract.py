@@ -76,7 +76,7 @@ def test_ui_status_cases_are_reachable_and_registered():
     test_names = (
         "test_status_widget_changes_only_when_status_changes",
         "test_status_colors_and_text_keys",
-        "test_channel_to_node_map_and_g4_unmapped",
+        "test_channel_to_node_map_and_main_unmapped",
     )
     for name in test_names:
         _assert_test_is_called_from_main(UI_TEST, name)

@@ -175,6 +175,9 @@ static _Atomic uint32_t s_rpc_timeouts;
 static portMUX_TYPE s_diagnostic_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t s_diagnostic_status[PB2_PROTO_MAX_PAYLOAD];
 static uint16_t s_diagnostic_len;
+static PB2_FRAME_STORAGE char s_adc8[PB2_PROTO_MAX_PAYLOAD];
+static uint16_t s_adc8_len;
+static uint32_t s_adc8_lost;
 typedef struct {
     pb2_uart_bridge_stats_t bridge;
     bool usb_connected;
@@ -552,6 +555,9 @@ static void preview_reset_with_map(pb2_preview_state_t state, bool invalid_map)
 {
     const uint32_t generation = s_window.generation + 1U;
     memset(&s_window, 0, sizeof(s_window));
+    portENTER_CRITICAL(&s_diagnostic_mux);
+    s_adc8_len = 0;
+    portEXIT_CRITICAL(&s_diagnostic_mux);
     s_window.generation = generation;
     s_window.gaps = s_preview_gap_blocks;
     s_window.invalid_map = invalid_map;
@@ -574,12 +580,21 @@ static void preview_reset(pb2_preview_state_t state)
 
 static bool valid_map(const uint8_t *m)
 {
-    return m[0] == 1 && m[1] == 2 && ((m[2] == 3 && m[3] == 4) || (m[2] == 5 && m[3] == 6));
+    /* Keep the sender's declared inputs, including alternate PB2 builds.
+     * Never reorder received samples based on nRF link status. */
+    static const uint8_t maps[][PB2_PROTO_CHANNEL_COUNT] = {
+        {1, 2, 3, 4}, {2, 1, 6, 5}, {1, 2, 5, 6},
+    };
+    for (size_t i = 0; i < sizeof(maps) / sizeof(maps[0]); ++i) {
+        if (memcmp(m, maps[i], sizeof(maps[i])) == 0) return true;
+    }
+    return false;
 }
 
 static bool valid_preview(const pb2_preview_block_t *b, uint32_t rate)
 {
     if (!b->frame_count || !b->decimation_factor || b->source_sample_rate_hz < b->decimation_factor ||
+        b->first_sample_index > UINT64_MAX - (uint64_t)b->frame_count * b->decimation_factor ||
         rate > sizeof(s_values) / sizeof(s_values[0]) || b->sample_format != PB2_SAMPLE_FMT_INT16_ADC ||
         !valid_map(b->channel_map)) return false;
     for (size_t i = 0; i < b->frame_count; ++i) {
@@ -596,6 +611,8 @@ static void preview_publish(const pb2_preview_block_t *b)
     s_block_ms = s_now_ms;
     s_next_index = b->first_sample_index + (uint64_t)b->frame_count * b->decimation_factor;
     s_window.published_frames += b->frame_count;
+    s_window.last_source_index = s_next_index - b->decimation_factor;
+    s_window.source_stride = b->decimation_factor;
     s_window.state = PB2_PREVIEW_LIVE;
     s_window.rate_hz = s_configured_preview_rate_hz;
     s_window.source_rate_hz = b->source_sample_rate_hz;
@@ -655,6 +672,7 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
             !(block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE)) ++s_preview_gap_blocks;
         if ((block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ||
             s_configured_preview_rate_hz != eff_rate_hz || s_next_index != block->first_sample_index ||
+            s_window.source_stride != dec || s_window.source_rate_hz != block->source_sample_rate_hz ||
             memcmp(s_stats.last_preview_channel_map, block->channel_map, PB2_PROTO_CHANNEL_COUNT)) {
             preview_reset(PB2_PREVIEW_WAITING);
         }
@@ -805,6 +823,16 @@ static void on_rx_frame(const pb2_frame_header_t *hdr, const uint8_t *payload, v
             !s_stats.peer_connected || hdr->boot_epoch != s_stats.peer_boot_epoch) return;
         for (uint16_t i = 0; i < hdr->payload_len; ++i) {
             if (payload[i] < 0x20U || payload[i] > 0x7eU) return;
+        }
+        if (hdr->payload_len >= 5U && memcmp(payload, "ADC8 ", 5U) == 0) {
+            if (!s_preview_link_ready || !s_usb_connected || !hdr->session_epoch ||
+                hdr->session_epoch != s_session_epoch) return;
+            portENTER_CRITICAL(&s_diagnostic_mux);
+            if (s_adc8_len) ++s_adc8_lost;
+            memcpy(s_adc8, payload, hdr->payload_len);
+            s_adc8_len = hdr->payload_len;
+            portEXIT_CRITICAL(&s_diagnostic_mux);
+            return;
         }
         portENTER_CRITICAL(&s_diagnostic_mux);
         memcpy(s_diagnostic_status, payload, hdr->payload_len);
@@ -1316,6 +1344,18 @@ void pb2_uart_bridge_tick(uint64_t now_ms) {
 }
 
 #if CONFIG_PB2_REMOTE_STORAGE
+bool pb2_uart_bridge_take_adc8(char out[PB2_PROTO_MAX_PAYLOAD + 1U], uint32_t *lost)
+{
+    portENTER_CRITICAL(&s_diagnostic_mux);
+    const uint16_t len = s_adc8_len;
+    if (len) memcpy(out, s_adc8, len);
+    *lost = s_adc8_lost;
+    s_adc8_len = 0;
+    portEXIT_CRITICAL(&s_diagnostic_mux);
+    out[len] = 0;
+    return len != 0U;
+}
+
 void pb2_uart_bridge_log_diagnostics(void) {
     static uint8_t status[PB2_PROTO_MAX_PAYLOAD];
     portENTER_CRITICAL(&s_diagnostic_mux);

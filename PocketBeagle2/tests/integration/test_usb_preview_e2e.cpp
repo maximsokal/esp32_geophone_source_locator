@@ -32,6 +32,11 @@ static void check_charts(const seismic_frame_t *frames, size_t count, const std:
     pb2_preview_get_status(&p);
     const auto generation = std::string("\"preview_generation\":") + std::to_string(p.generation) + ",";
     CHECK(std::strstr(json, generation.c_str()));
+    const auto idx = std::string("\"first_index\":") +
+        std::to_string(p.last_source_index - (count - 1) * p.source_stride) +
+        ",\"last_index\":" + std::to_string(p.last_source_index) + ",\"source_stride\":" +
+        std::to_string(p.source_stride);
+    CHECK(std::strstr(json, idx.c_str()));
     const char *cursor = json;
     int32_t lo[4][48]{}, hi[4][48]{};
     CHECK(count <= 48);
@@ -88,7 +93,8 @@ static void replay(const std::string &base, bool dual, int fd)
     pb2_preview_status_t status{};
     pb2_preview_get_status(&status);
     CHECK(status.state == PB2_PREVIEW_LIVE && status.samples == n);
-    CHECK(status.channels[2].input == (dual ? 5 : 3) && status.channels[3].input == (dual ? 6 : 4));
+    static const uint8_t dual_inputs[4] = {1, 2, 5, 6}; // G1..G4 per schematic
+    for (int ch = 0; ch < 4; ++ch) CHECK(status.channels[ch].input == (dual ? dual_inputs[ch] : ch + 1));
     seismic_frame_t frames[32]{};
     seismic_buffer_info_t info{};
     uint64_t cursor = 0, indices[32]{}, dropped = 0;
@@ -153,6 +159,20 @@ int main(int argc, char **argv) {
         deliver(PB2_MSG_CAPABILITIES, 42, buffer, size);
     };
     capabilities();
+    uint32_t lost = 0;
+    char line[PB2_PROTO_MAX_PAYLOAD + 1]{};
+    const auto report = [&](uint32_t session, const char *text) {
+        deliver(PB2_MSG_STORAGE_STATUS, session, reinterpret_cast<const uint8_t*>(text), std::strlen(text));
+    };
+    report(41, "ADC8 old");
+    CHECK(!pb2_uart_bridge_take_adc8(line, &lost));
+    report(42, "ADC8 one");
+    report(42, "SUMMARY two");
+    CHECK(pb2_uart_bridge_take_adc8(line, &lost) && !std::strcmp(line, "ADC8 one") && lost == 0);
+    CHECK(!pb2_uart_bridge_take_adc8(line, &lost));
+    report(42, "ADC8 three");
+    report(42, "ADC8 four");
+    CHECK(pb2_uart_bridge_take_adc8(line, &lost) && !std::strcmp(line, "ADC8 four") && lost == 1);
     const bool swap = argc == 2 && std::strcmp(argv[1], "--swap-g2-g3") == 0;
     const bool bench = argc == 2 && std::strcmp(argv[1], "--benchmark") == 0;
     if (argc == 2 && !swap && !bench) {
@@ -162,20 +182,22 @@ int main(int argc, char **argv) {
     const int16_t codes[] = {1024, -2048, 4096, -8192};
     uint64_t now = 100;
     pb2_preview_status_t status{};
-    for (int scenario = 0; scenario < 3; ++scenario) {
+    /* 0: single V1..V4; 1, 2: dual V1,V2,V5,V6; 3: alternate sender V2,V1,V6,V5. */
+    for (int scenario = 0; scenario < 4; ++scenario) {
         const int dual = scenario != 0;
         pb2_preview_block_t block{};
         block.first_sample_index = 100;
         block.first_timestamp_us = 123000;
-        block.source_sample_rate_hz = scenario == 2 ? 200000 : 500;
-        block.decimation_factor = scenario == 2 ? 2000 : 5;
+        block.source_sample_rate_hz = scenario >= 2 ? 200000 : 500;
+        block.decimation_factor = scenario >= 2 ? 2000 : 5;
         block.frame_count = 32;
         block.block_flags = PB2_PREVIEW_FLAG_GAP_BEFORE;
         block.clock_domain = PB2_CLOCK_PB2_PRU_US;
         block.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
         block.channel_count = 4;
+        static const uint8_t wired[4] = {2, 1, 6, 5};
         for (int ch = 0; ch < 4; ++ch) {
-            block.channel_map[ch] = ch + 1 + ((dual && ch >= 2) ? 2 : 0);
+            block.channel_map[ch] = scenario == 3 ? wired[ch] : ch + 1 + ((dual && ch >= 2) ? 2 : 0);
             block.samples_uv[ch][ch] = codes[ch];
         }
         if (swap)

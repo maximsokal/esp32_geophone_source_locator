@@ -17,6 +17,17 @@ static int32_t ui_measurement_trace_round_to_i32(float value)
 }
 
 
+int32_t ui_measurement_channel_scale(float minimum, float maximum, float *previous)
+{
+    const float low = ui_measurement_trace_absf(minimum);
+    const float high = ui_measurement_trace_absf(maximum);
+    float target = (low > high ? low : high) * 1.25f;
+    if (target < UI_MEASUREMENT_MIN_SCALE_UV) target = UI_MEASUREMENT_MIN_SCALE_UV;
+    *previous = target >= *previous ? target : *previous * 0.95f + target * 0.05f;
+    return ui_measurement_trace_round_to_i32(*previous);
+}
+
+
 static void ui_measurement_trace_clear(
     int32_t trace[SEISMIC_CHANNEL_COUNT][UI_MEASUREMENT_TRACE_POINTS]
 )
@@ -78,7 +89,7 @@ float ui_measurement_trace_accumulator_finish(
     ui_measurement_trace_clear(trace_max);
     if (
         accumulator == NULL || trace_min == NULL || trace_max == NULL ||
-        !seismic_envelope_accumulator_finish(&accumulator->envelope, true)
+        !seismic_envelope_accumulator_finish(&accumulator->envelope, !accumulator->preserve_level)
     ) {
         return 0.0f;
     }

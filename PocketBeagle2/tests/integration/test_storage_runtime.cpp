@@ -376,7 +376,7 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
     CHECK(simulated.open_file(cfg.pru_path, true));
     auto* shm = simulated.get();
     std::atomic<bool> done{false};
-    std::atomic<bool> allow_block{false};
+    std::atomic<bool> allow_block{false}, next_preview{false};
     std::atomic<unsigned> starts{0U};
     std::thread pru([&] {
         std::uint32_t acknowledged = 0U;
@@ -422,12 +422,33 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
                 if (starts.load() == 1U) {
                     for (auto& frame : block.channels) frame[0] = frame[1] = -1;
                     block.channels[0][2] = 42;
+                    shm->trace_version = 1U;
+                    for (auto& row : shm->trace[0]) {
+                        row.input[0] = row.input[1] = -1;
+                        row.first_mask = 1;
+                    }
+                    shm->trace[0][0].input[4] = 42;
+                    shm->trace[0][11].input[3] = -32768;
+                    shm->trace[0][2].input[5] = 32767; // intentional mapping error
+                    shm->trace[0][5].first_mask = 0;
+                    shm->trace[0][3].mismatch_mask = 8;
                 } else {
                     block.channels[0][0] = 42;
                 }
                 __atomic_store_n(&shm->total_frames, PB2_PRU_BLOCK_FRAMES, __ATOMIC_RELAXED);
                 __atomic_store_n(&shm->write_block_idx, 1U, __ATOMIC_RELEASE);
                 published = true;
+            }
+            if (acquiring && starts.load() == 1U && next_preview.exchange(false)) {
+                for (unsigned r = 1; r <= 2; ++r) {
+                    auto& block = shm->blocks[r];
+                    block.frame_count = PB2_PRU_BLOCK_FRAMES;
+                    block.first_sample_index = r * PB2_PRU_BLOCK_FRAMES;
+                    block.channels[11][2] = -1494;
+                    for (auto& row : shm->trace[r]) row.first_mask = 1;
+                    shm->trace[r][11].input[4] = -1494;
+                }
+                __atomic_store_n(&shm->write_block_idx, 3U, __ATOMIC_RELEASE);
             }
             std::this_thread::sleep_for(200us);
         }
@@ -445,6 +466,26 @@ void check_first_pru_block(PipelineConfig cfg, const std::string& base) {
     const auto summary = peer.diagnostics("SUMMARY ");
     CHECK(summary.find("raw1256=-1,-1,0,0 DOUTA=FFFF DOUTB=vary") != std::string::npos);
     CHECK(summary.find("B56781234=0,0,0,0,123,-456,0,0") != std::string::npos);
+    const auto trace = peer.diagnostics("ADC8 ");
+    CHECK(trace.find("v=1 first=0 last=15 n=16 gaps=0 frst_bad=1 ab_bad=1 map_bad=1") != std::string::npos);
+    CHECK(trace.find("span=0,0,0,32768,42,32767,0,0 ab_mask=8") != std::string::npos);
+    CHECK(trace.find("hi_at=0,0,0,0,0,2,0,0") != std::string::npos);
+    CHECK(trace.find("lo_at=0,0,0,11,1,0,0,0") != std::string::npos);
+    next_preview.store(true);
+    bool seen_preview = false;
+    for (unsigned attempt = 0; !seen_preview && attempt < 100; ++attempt) {
+        peer.wire.poll_once(10, [&](const pb2_frame_header_t& h, const uint8_t* payload) {
+            if (h.msg_type != PB2_MSG_PREVIEW_BLOCK) return;
+            pb2_preview_block_t block{};
+            CHECK(pb2_decode_preview_block(payload, h.payload_len, &block) == PB2_PROTO_OK);
+            CHECK(block.source_sample_rate_hz == 500 && block.decimation_factor == 1);
+            CHECK(block.first_sample_index == 16 && block.frame_count == 32);
+            CHECK(block.samples_uv[11][2] == -1494 && block.samples_uv[27][2] == -1494);
+            CHECK(block.samples_uv[10][2] == 0 && block.samples_uv[12][2] == 0);
+            seen_preview = true;
+        });
+    }
+    CHECK(seen_preview);
     auto data = path_request(kSessionA, true);
     const auto start = peer.header(PB2_MSG_START_ACQUISITION, data.size());
     CHECK(peer.wire.enqueue_frame(start, data.data()));
