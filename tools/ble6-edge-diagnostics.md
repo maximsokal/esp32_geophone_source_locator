@@ -1,5 +1,7 @@
 # Five-node BLE range diagnostics
 
+Do not ask the operator for tape measurements or hand-entered reference distances. Use the logged observations. Label rejected or reused pairs explicitly. A check that includes a rejected distance is a diagnostic counterexample only, never a replacement for accepted geometry.
+
 Run offline with Python 3.13 and mpmath 1.3.0 (also required by the Python regression).
 Install mpmath in the test environment with `python -m pip install mpmath==1.3.0`.
 No device access, barometer inputs, edge deletion, recording decisions or solver configuration changes.

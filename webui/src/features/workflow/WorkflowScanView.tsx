@@ -1,7 +1,7 @@
 import { currentAttempt } from '../../domain/currentLocalization';
 import { watchLocalization } from '../../domain/localizationUpdate';
 import { selectLocalizationSources } from '../../xr/sourceHighlight';
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import '../../scan.css';
 import {
   ApiRequestPreemptedError,
@@ -75,6 +75,9 @@ interface Props {
   sessionId: string | null;
   /** The calculation has run for this session (it can have a source to show). */
   finished: boolean;
+  /** A result page already read this attempt. Keep the scan and the distances in sync. */
+  listing?: LocalizationRunListing;
+  fallback?: ReactNode;
 }
 
 interface Loaded {
@@ -105,6 +108,7 @@ function geometryIsFromTagLayout(listing: LocalizationRunListing): boolean {
 /** Everything the view needs besides the scan itself; never throws, a missing piece only hides its part. */
 async function loadCompanions(
   objectId: string, sessionId: string, scanId: string, finished: boolean, cancelled: () => boolean,
+  supplied?: LocalizationRunListing,
 ): Promise<Pick<Loaded, 'tags' | 'tagError' | 'runs' | 'registration' | 'sourceUnplaced'>> {
   let tags: TagPositionsArtifact | null = null;
   let tagError: Loaded['tagError'] = 'read';
@@ -122,7 +126,8 @@ async function loadCompanions(
 
   let listing: LocalizationRunListing | null = null;
   try {
-    listing = await retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId));
+    listing = supplied?.object_id === objectId && supplied.session_id === sessionId
+      ? supplied : await retryPreemptedRead(() => fetchLocalizationRuns(objectId, sessionId));
   } catch (reason) {
     if (!isRequestCancellation(reason)) clientDiagnostics.warn('WORKFLOW_SCAN_RUNS_UNREADABLE', { objectId, sessionId, error: reason instanceof Error ? reason.message : String(reason) });
   }
@@ -150,7 +155,7 @@ async function loadCompanions(
  * The 3D scan of the placement on the recording page: the scan mesh, MAIN and the geophones where the tags put them, and, once the
  * calculation has run, the source of the seismic event. It reads what the phone already saved on the ESP32 and changes nothing.
  */
-export default function WorkflowScanView({ objectId, sessionId, finished }: Props) {
+export default function WorkflowScanView({ objectId, sessionId, finished, listing, fallback }: Props) {
   const t = useT();
   useLazyI18n();
   const [attempt,retry] = useState(0);
@@ -161,13 +166,14 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
   const [representation, setRepresentation] = useState<ScanRepresentation>('mesh');
   const effectiveSession = sessionId !== null && sessionId !== '' ? sessionId : STAGING_SESSION_ID;
 
-  useEffect(() => watchLocalization(objectId, effectiveSession, () => retry((n) => n + 1)), [objectId, effectiveSession]);
+  useEffect(() => listing ? undefined : watchLocalization(objectId, effectiveSession, () => retry((n) => n + 1)),
+    [objectId, effectiveSession, listing]);
   useEffect(() => {
     let cancelled = false;
     const prior = cache.current;
     if (prior && prior.objectId === objectId && prior.session === effectiveSession && prior.attempt === attempt) {
       setReadingTags(true);
-      void loadCompanions(objectId, effectiveSession, prior.data.scanId, finished, () => cancelled)
+      void loadCompanions(objectId, effectiveSession, prior.data.scanId, finished, () => cancelled, listing)
         .then(companions => {
           if (cancelled) return;
           const data = {...prior.data,...companions};
@@ -213,7 +219,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
         if (cancelled) return;
         if (decoded.snapshot.pointCount <= 0) { setState({ phase: 'none' }); return; }
         const scanId = decoded.identity.frameId;
-        const companions = await loadCompanions(objectId, effectiveSession, scanId, finished, () => cancelled);
+        const companions = await loadCompanions(objectId, effectiveSession, scanId, finished, () => cancelled, listing);
         if (cancelled) return;
         const data = { snapshot: decoded.snapshot, scanId, ...(decoded.identity.sha256 === undefined ? {} : { scanSha256: decoded.identity.sha256 }), ...companions };
         cache.current = {objectId,session:effectiveSession,attempt,data};
@@ -236,7 +242,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
       }
     })();
     return () => { cancelled = true; decoder.dispose(); };
-  }, [objectId, effectiveSession, finished, attempt, tagAttempt]);
+  }, [objectId, effectiveSession, finished, attempt, tagAttempt, listing]);
 
   const data = state.phase === 'ready' ? state.data : null;
   /* The same representation choice as the scanner result: the voxels are read back from the ESP32 for THIS scan only. */
@@ -249,12 +255,13 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
 
   if (state.phase === 'preview') {
     if (state.objectId !== objectId || state.sessionId !== effectiveSession) return null;
-    return <PhoneMissingPreview key={state.scanId} objectId={objectId} sessionId={effectiveSession}
-      scanId={state.scanId} retry={() => retry(n => n + 1)} />;
+    return <>{fallback}<PhoneMissingPreview key={state.scanId} objectId={objectId} sessionId={effectiveSession}
+      scanId={state.scanId} retry={() => retry(n => n + 1)} /></>;
   }
-  if (state.phase === 'none') return null;
+  if (state.phase === 'none') return fallback ?? null;
   if (state.phase === 'loading') return <p role="status">{t('workflow.scan3d.loading')}</p>;
   if (state.phase === 'failed') return <div>
+    {fallback}
     <p role="alert">{t('workflow.scan3d.unavailable')}</p>
     <button type="button" onClick={()=>retry(n=>n+1)}>{t('scan.retry.load')}</button>
   </div>;
@@ -297,6 +304,7 @@ export default function WorkflowScanView({ objectId, sessionId, finished }: Prop
           onClick={() => retryTags(n=>n+1)}>{t('xr.recovery.retry')}</button>
       </div> : <p>{loaded.tags === null ? t('workflow.scan3d.no_tags') : t('workflow.scan3d.sensors', { count: loaded.tags.nodes.length })}</p>}
       {sourceNote !== null && <p role="status">{sourceNote}</p>}
+      {loaded.registration === null && fallback}
     </section>
   );
 }

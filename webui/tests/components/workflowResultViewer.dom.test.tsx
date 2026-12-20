@@ -6,6 +6,9 @@ import { ensureLazyI18nCatalog, translate } from '../../src/i18n';
 import { renderUi } from './setup';
 
 const api = vi.hoisted(() => ({ listing: vi.fn(), scan: vi.fn(), waveform: vi.fn() }));
+vi.mock('../../src/features/objects/LocalizationOverlayScene', () => ({
+  default: ({model}: {model: unknown}) => <output data-testid="result-scene">{JSON.stringify(model)}</output>,
+}));
 vi.mock('../../src/api/deviceApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/api/deviceApi')>()),
   fetchScanInfo: api.scan,
@@ -82,10 +85,28 @@ it.each(['en', 'uk'] as const)('warns on a partial listing until a complete refr
   expect(screen.queryByText(warning)).toBeNull();
 });
 
+it('plots the saved BLE coordinates in metres and the current source even if waveform reading fails', async () => {
+  api.listing.mockResolvedValue({ ...listing, geometry: { available: true, pods: [
+    { pod: 1, computed: true, x_mm: -1250, y_mm: 600, z_mm: -30 },
+    { pod: 2, computed: false },
+    { pod: 3, computed: true, x_mm: 500, y_mm: -700, z_mm: 200 },
+  ] }, runs: [{ ...run, dimensionality: 'capable_3d' }, { ...run, method_name: 'failed', solved: false }] });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  const model = JSON.parse((await screen.findByTestId('result-scene')).textContent!);
+  expect(model.sensors).toMatchObject([
+    { label: 'MAIN', position: { x_m: 0, y_m: 0, z_m: 0 } },
+    { label: 'G1', position: { x_m: -1.25, y_m: .6, z_m: -.03 } },
+    { label: 'G3', position: { x_m: .5, y_m: -.7, z_m: .2 } },
+  ]);
+  expect(model.sectors).toMatchObject([{ position: run.source_position, emphasis: 'selected' }]);
+  expect(screen.getByText(/1 \/ 2/)).toBeTruthy();
+});
+
 it('keeps a planar result when waveform loading fails, then invalidates it on a failed rerun', async () => {
   api.listing.mockResolvedValue(listing);
   renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
   expect(await screen.findByText(/tdoa.*2D/)).toBeTruthy();
+  expect(JSON.parse((await screen.findByTestId('result-scene')).textContent!).sectors[0].dimensionality).toBe('planar_2d');
   expect(screen.getByText(translate('en', 'workflow.result.waveform_unavailable'))).toBeTruthy();
   const reads = api.listing.mock.calls.length;
   const waves = api.waveform.mock.calls.length;
@@ -100,6 +121,7 @@ it('keeps a planar result when waveform loading fails, then invalidates it on a 
   await screen.findByText(translate('en', 'workflow.result.waveform_unavailable'));
   expect(screen.queryByText(/tdoa/)).toBeNull();
   expect(api.waveform).toHaveBeenCalledTimes(waves);
+  expect(screen.queryByTestId('result-scene')).toBeNull();
 });
 
 it('does not borrow an old position when only new picks are available', async () => {

@@ -222,7 +222,7 @@ describe('workflow view model (MAX-296)', () => {
     expect(html).toContain('Forward and reverse measurements differ by 20 cm');
     expect(html).toContain('Failed attempts: 2');
     expect(html).toContain('Measured in one direction only');
-    expect(html.match(/weak, check by tape/g)).toHaveLength(1);   // only the 300 pair is below the gate
+    expect(html.match(/low BLE confidence/g)).toHaveLength(1);   // only the 300 pair is below the gate
     expect(html).not.toContain('differ by 0');
   });
 
@@ -1001,7 +1001,7 @@ it('keeps manual distance outcome unknown after a dropped reply and refreshes wi
 
 
 it.each([
-  ['cable_exceeded:0-1', 'The distance of pair MAIN-G1 is longer than the cable allows; measure again or enter it manually.'],
+  ['cable_exceeded:0-1', 'The BLE distance of pair MAIN-G1 is longer than the cable allows. Retry Bluetooth ranging.'],
   ['directions_disagree:1-4', 'Pair G1-G4: the two directions measured different distances; measure again.'],
   ['triangle_inconsistent:1-2-4',
     'Distances between nodes 1-2-4 cannot form a triangle, so at least one of them is wrong; measure again.'],

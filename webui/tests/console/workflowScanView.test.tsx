@@ -70,7 +70,7 @@ const listing = (source: string, runs: unknown[] = [run()]) => ({
 let renderer: ReactTestRenderer | null = null;
 const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 const text = () => JSON.stringify(renderer?.toJSON() ?? null);
-async function mount(props: { sessionId: string | null; finished: boolean }) {
+async function mount(props: Omit<Parameters<typeof WorkflowScanView>[0], 'objectId'>) {
   await act(async () => { renderer = create(createElement(WorkflowScanView, { objectId: 'OBJ_0001', ...props })); });
   await flush();
 }
@@ -91,6 +91,22 @@ afterEach(() => { act(() => { renderer?.unmount(); }); renderer = null; });
 import { loadLazyI18nCatalog as __loadLazyI18nForDirectTest } from '../../src/i18n';
 beforeAll(async () => { await __loadLazyI18nForDirectTest(); });
 describe('3D scan on the recording page', () => {
+  it('uses the same attempt as the distance table and avoids a duplicate sensor scene', async () => {
+    await mount({ sessionId: 'S000001', finished: true, fallback: 'sensor-frame',
+      listing: listing('apriltag_layout') as unknown as NonNullable<Parameters<typeof WorkflowScanView>[0]['listing']> });
+    expect(h.fetchRuns).not.toHaveBeenCalled();
+    expect(h.viewport.registrationArtifact?.valid).toBe(true);
+    expect(h.viewport.localizationRuns[0].source_position).toEqual(run().source_position);
+    expect(text()).not.toContain('sensor-frame');
+  });
+
+  it('keeps a separate sensor view when the scan has no matching registration', async () => {
+    h.fetchRuns.mockResolvedValue(listing('channel_sounding'));
+    await mount({ sessionId: 'S000001', finished: true, fallback: 'sensor-frame' });
+    expect(h.viewport.registrationArtifact).toBeNull();
+    expect(text()).toContain('sensor-frame');
+  });
+
   it('before the recording exists it reads the staged scan, shows MAIN and the geophones where the tags put them, and promises the source', async () => {
     await mount({ sessionId: null, finished: false });
     expect(h.loadScan).toHaveBeenCalledWith('OBJ_0001', 'staging');

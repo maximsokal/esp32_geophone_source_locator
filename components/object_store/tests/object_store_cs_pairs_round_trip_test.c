@@ -234,6 +234,54 @@ static void test_cs_pairs_write_close_reopen_round_trip(void)
     assert(reloaded.ranging_pairs.pairs[1].distance_mm == 6001);
 }
 
+static void test_full_ranging_and_recording_evidence_coexist(void)
+{
+    set_metadata("{\"schema_version\":1,\"id\":\"OBJ_0001\",\"name\":\"FIELD\"}");
+    const object_store_location_t location = {
+        .valid = true, .latitude = 51.5, .longitude = -0.12, .accuracy_m = 5.0f,
+        .altitude_valid = true, .altitude_m = 100.5, .altitude_accuracy_m = 3.0f,
+        .captured_at_ms = 1700000000000ULL, .source = "PHONE_GPS",
+    };
+    assert(object_store_set_location("OBJ_0001", &location) == ESP_OK);
+    object_store_geometry_t geometry = {0};
+    for (size_t i = 0; i < OBJECT_STORE_POD_COUNT; ++i) {
+        assert(object_store_set_cable_length("OBJ_0001", i, 5.0f) == ESP_OK);
+        geometry.pods[i] = (object_store_pod_geometry_t){
+            .computed = true, .leveled = true, .x_mm = 1000 + (int32_t)i * 500,
+            .y_mm = -2200, .z_mm = -120, .computed_at_ms = 670000U,
+        };
+    }
+    assert(object_store_set_geometry("OBJ_0001", &geometry) == ESP_OK);
+    object_store_cs_pairs_t survey = {0};
+    for (uint8_t a = 0; a < OBJECT_STORE_POD_COUNT; ++a) {
+        for (uint8_t b = a + 1U; b <= OBJECT_STORE_POD_COUNT; ++b) {
+            survey.pairs[survey.pair_count++] = (object_store_cs_pair_t){
+                .node_a = a, .node_b = b, .valid = true, .state = "valid",
+                .distance_mm = 3100 + 100 * a + b, .confidence = 400U, .attempts = 20U,
+                .valid_samples = 18U, .spread_mm = 125, .rejected_samples = 2U,
+            };
+        }
+    }
+    assert(survey.pair_count == 10U);
+    assert(object_store_set_ranging_pairs("OBJ_0001", &survey) == ESP_OK);
+    object_store_cs_pairs_t recording = survey;
+    recording.pairs[1].valid = false;
+    recording.pairs[1].distance_mm = 5186;
+    snprintf(recording.pairs[1].state, sizeof(recording.pairs[1].state), "directions_disagree");
+    const esp_err_t saved = object_store_set_cs_pairs("OBJ_0001", &recording);
+    printf("Full mesh profile bytes=%zu save=%d\n", strlen(persisted_json), (int)saved);
+    fflush(stdout);
+    assert(saved == ESP_OK);
+    object_store_profile_cache_reset();
+    object_store_profile_t reopened;
+    assert(object_store_get_profile("OBJ_0001", &reopened) == ESP_OK);
+    assert_cs_pairs_equal(&survey, &reopened.ranging_pairs);
+    assert_cs_pairs_equal(&recording, &reopened.cs_pairs);
+    assert(reopened.geometry.pods[3].x_mm == 2500);
+    assert(reopened.location.valid && reopened.location.captured_at_ms == location.captured_at_ms);
+    assert(reopened.cable_lengths_m[3] == 5.0f);
+}
+
 static void test_cs_pairs_clear_with_null(void)
 {
     set_metadata("{\"schema_version\":1,\"id\":\"OBJ_0001\",\"name\":\"FIELD\"}");
@@ -283,6 +331,7 @@ static void test_object_with_no_cs_pairs_key_defaults_to_empty(void)
 int main(void)
 {
     test_cs_pairs_write_close_reopen_round_trip();
+    test_full_ranging_and_recording_evidence_coexist();
     test_cs_pairs_clear_with_null();
     test_old_and_malformed_cs_pairs_are_safe();
     test_object_with_no_cs_pairs_key_defaults_to_empty();

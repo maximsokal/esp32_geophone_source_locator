@@ -15,6 +15,7 @@ import { isPlanarSector, type LocalizationOverlayModel } from '../../domain/loca
 
 interface Props {
   model: LocalizationOverlayModel;
+  showLayout?: boolean;
 }
 
 function toThree(x: number, y: number, z: number): [number, number, number] {
@@ -27,26 +28,29 @@ function sceneExtent(model: LocalizationOverlayModel): number {
     extent = Math.max(extent, Math.abs(s.position.x_m), Math.abs(s.position.y_m), Math.abs(s.position.z_m));
   }
   for (const s of model.sectors) {
-    extent = Math.max(extent, Math.abs(s.position.x_m) + s.radiusM, Math.abs(s.position.y_m) + s.radiusM);
+    extent = Math.max(extent, Math.abs(s.position.x_m) + s.radiusM, Math.abs(s.position.y_m) + s.radiusM,
+      Math.abs(s.position.z_m) + s.radiusM);
   }
   return extent;
 }
 
 function Controls({ extent, controlsRef }: { extent: number; controlsRef: OrbitControlsRef }) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const controls = useOwnedOrbitControls(controlsRef);
   useEffect(() => {
     controls.enableDamping = true;
-    camera.position.set(extent * 1.4, extent * 1.2, extent * 1.4);
+    const distance = extent * Math.max(1, size.height / Math.max(1, size.width));
+    camera.position.set(1.4, 1.2, 1.4).setLength(distance * 3.1);
     controls.target.set(0, 0, 0);
     controls.update();
-  }, [camera, controls, extent]);
+  }, [camera, controls, extent, size.width, size.height]);
   useFrame(() => controls.update());
   return null;
 }
 
-export default function LocalizationOverlayScene({ model }: Props) {
+export default function LocalizationOverlayScene({ model, showLayout = false }: Props) {
   const extent = sceneExtent(model);
+  const labelHeight = 0.036;
   const controlsOwner = useOrbitControlsOwner();
   return (
     <Canvas className="localization-overlay-canvas" camera={{ fov: 45, near: 0.05, far: extent * 20 }}>
@@ -55,12 +59,24 @@ export default function LocalizationOverlayScene({ model }: Props) {
       <gridHelper args={[Math.ceil(extent * 2.5), Math.ceil(extent * 2.5), uiTheme.muted, uiTheme.panelAlt]} />
       <Controls extent={extent} controlsRef={controlsOwner} />
 
-      {model.sensors.map((sensor) => (
-        <mesh key={`sensor-${sensor.pod}`} position={toThree(sensor.position.x_m, sensor.position.y_m, sensor.position.z_m)}>
-          <boxGeometry args={[0.18, 0.18, 0.18]} />
-          <meshStandardMaterial color={sensor.pod === 0 ? uiTheme.text : uiTheme.muted} />
-        </mesh>
-      ))}
+      {model.sensors.map((sensor) => {
+        const end = new THREE.Vector3(...toThree(sensor.position.x_m, sensor.position.y_m, sensor.position.z_m));
+        const length = end.length();
+        return <group key={sensor.pod}>
+          {showLayout && length > 0 && <mesh position={end.clone().multiplyScalar(.5)}
+            quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().normalize())}>
+            <cylinderGeometry args={[0.012, 0.012, length, 6]} />
+            <meshBasicMaterial color={uiTheme.muted} />
+          </mesh>}
+          <group position={end}>
+            <mesh>
+              <boxGeometry args={[0.18, 0.18, 0.18]} />
+              <meshStandardMaterial color={sensor.pod === 0 ? uiTheme.text : uiTheme.muted} />
+            </mesh>
+            {showLayout && <SourceMethodLabel method={sensor.label} height={labelHeight} fixedSize />}
+          </group>
+        </group>;
+      })}
 
       {model.sectors.map((sector, index) => {
         const selected = sector.emphasis === 'selected';
@@ -94,7 +110,7 @@ export default function LocalizationOverlayScene({ model }: Props) {
                 <meshBasicMaterial color={sector.color} transparent opacity={selected ? 0.9 : 0.3} side={THREE.DoubleSide} />
               </mesh>
             )}
-            <SourceMethodLabel method={sector.method} planar={planar} height={0.09} row={index} />
+            <SourceMethodLabel method={sector.method} planar={planar} height={showLayout ? labelHeight : 0.09} row={index} fixedSize={showLayout} />
             {/* Centre marker keeps overlapping sectors distinguishable. */}
             <mesh>
               <sphereGeometry args={[Math.min(0.06, sector.radiusM / 3), 12, 8]} />

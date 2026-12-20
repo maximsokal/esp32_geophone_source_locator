@@ -17,7 +17,9 @@
 #include "object_store_internal.h"
 #include "storage_manager.h"
 
-#define OBJECT_STORE_JSON_BUFFER_SIZE 5120
+/* object.json retains both 10-pair surveys, four pod positions, cable
+ * settings and location together. Use the same bound on read and write. */
+#define OBJECT_STORE_JSON_BUFFER_SIZE 8192U
 #define OBJECT_STORE_SETTINGS_BUFFER_SIZE 1024U
 #define OBJECT_STORE_SETTINGS_PATH STORAGE_MANAGER_ROOT_PATH "/settings.json"
 #define OBJECT_STORE_MIN_CABLE_LENGTH_M 0.1f

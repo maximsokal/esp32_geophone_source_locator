@@ -239,10 +239,10 @@ it('names the weak distances of an applied run and marks them in the table', asy
   await ensureLazyI18nCatalog();
   renderUi(editor(manualWorkflow(), { applied: { pairs: [{ a: 0, b: 1, mm: 3000, confidence: 300 },
     { a: 0, b: 2, mm: 3000, confidence: 900 }, { a: 1, b: 2, mm: 6000 }] } }));
-  expect(screen.getByText('Weak distances, check them with a tape measure: MAIN–G1.')).toBeTruthy();
-  expect(rowOf('MAIN–G1').textContent).toContain('weak, check by tape');
-  expect(rowOf('MAIN–G2').textContent).not.toContain('weak');
-  expect(rowOf('G1–G2').textContent).not.toContain('weak');
+  expect(screen.getByText('Low confidence in BLE distances for MAIN–G1.')).toBeTruthy();
+  expect(rowOf('MAIN–G1').textContent).toContain('low BLE confidence');
+  expect(rowOf('MAIN–G2').textContent).not.toContain('low BLE confidence');
+  expect(rowOf('G1–G2').textContent).not.toContain('low BLE confidence');
 });
 
 it('marks a weak distance of the live run, but not a typed or a rejected one', async () => {
@@ -252,9 +252,9 @@ it('marks a weak distance of the live run, but not a typed or a rejected one', a
     { node_a: 0, node_b: 2, state: 'valid', distance_mm: 3000, confidence: 300, manual: true },
     { node_a: 0, node_b: 3, state: 'cable_exceeded', distance_mm: 6656, confidence: 300 }] } as never;
   renderUi(editor(manualWorkflow(), { progress }));
-  expect(screen.getByText('Weak distances, check them with a tape measure: MAIN–G1.')).toBeTruthy();
-  expect(rowOf('MAIN–G2').textContent).not.toContain('weak');
-  expect(rowOf('MAIN–G3').textContent).not.toContain('weak');
+  expect(screen.getByText('Low confidence in BLE distances for MAIN–G1.')).toBeTruthy();
+  expect(rowOf('MAIN–G2').textContent).not.toContain('low BLE confidence');
+  expect(rowOf('MAIN–G3').textContent).not.toContain('low BLE confidence');
 });
 
 it('warns about a shifted barometer height without discarding coordinates', async () => {

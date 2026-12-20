@@ -2064,6 +2064,7 @@ export const i18nKeys = [
   "workflow.result.failure.record_again",
   "workflow.result.load_failed",
   "workflow.result.loading",
+  "workflow.result.methods_solved",
   "workflow.result.reason",
   "workflow.result.remote_distance",
   "workflow.result.sensor_distances",

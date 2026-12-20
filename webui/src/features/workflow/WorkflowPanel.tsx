@@ -487,7 +487,11 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
         <progress max={100} value={section.progress ?? undefined} aria-label={t('workflow.calculating.progress')} />
       </div>
     );
-    case 'result': return (
+    case 'result': {
+      const objectId = status?.workflow?.object_id ?? null;
+      const sessionId = status?.workflow?.session_id ?? null;
+      const showScan = status?.workflow?.has_scan && !scannerStorageActionsDisabled(status);
+      return (
       <div>
         <p>{t(section.success ? 'workflow.result.success' : resultFailureKey(section.calculationClass))}</p>
         {section.identicalChannels && (
@@ -503,14 +507,17 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
         {section.reason?.trim() && <p>{t('workflow.result.reason')}: {section.reason}</p>}
         {section.success && (
           <Suspense fallback={<p role="status">{t('workflow.result.loading')}</p>}>
-            <WorkflowResultViewer key={status?.workflow?.generation}
-            objectId={status?.workflow?.object_id ?? null}
-            sessionId={status?.workflow?.session_id ?? null}
+            <WorkflowResultViewer key={status?.workflow?.generation} objectId={objectId} sessionId={sessionId}
+              {...(showScan && objectId && sessionId ? {
+                renderScan: (listing, fallback) => <WorkflowScanView objectId={objectId} sessionId={sessionId}
+                  finished {...(listing ? {listing} : {})} fallback={fallback} />,
+              } : {})}
             />
           </Suspense>
         )}
       </div>
     );
+    }
     case 'geometry': return status?.workflow?.step === 'SCAN_REVIEW' && !status.workflow.layout
       ? <p role="status">{t('workflow.layout.waiting')}</p> : null;
     case 'idle': return <p>{t('workflow.idle.instruction')}</p>;
@@ -870,7 +877,8 @@ export default function WorkflowPanel({
             />
           </>
         )}
-        {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && !scannerStorageActionsDisabled(status) && (
+        {workflow?.has_scan === true && workflow.object_id && SCAN_VIEW_STEPS.has(workflow.step) && !scannerStorageActionsDisabled(status) &&
+          !model.sections.some(section => section.kind === 'result' && section.success && workflow.session_id) && (
           <WorkflowScanView key={workflow.generation}
             objectId={workflow.object_id}
             sessionId={STAGED_SCAN_STEPS.has(workflow.step) ? null : workflow.session_id ?? null}

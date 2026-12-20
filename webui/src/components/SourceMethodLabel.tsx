@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { uiTheme } from '../theme';
 
 /** Labels stay camera-facing and own only their canvas texture. */
-export function SourceMethodLabel({ method, planar, height, row = 0 }: {
-  method: string; planar: boolean; height: number; row?: number;
+export function SourceMethodLabel({ method, planar, height, row = 0, fixedSize = false }: {
+  method: string; planar?: boolean; height: number; row?: number; fixedSize?: boolean;
 }) {
-  const label = method + (planar ? ' · 2D' : ' · 3D');
+  const label = planar === undefined ? method : method + (planar ? ' · 2D' : ' · 3D');
   const texture = useMemo(() => {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
@@ -29,7 +29,7 @@ export function SourceMethodLabel({ method, planar, height, row = 0 }: {
   useEffect(() => () => texture?.dispose(), [texture]);
   if (!texture) return null;
   return <sprite name={label} position={[0, height * (1.7 + row * 1.1), 0]}
-    scale={[height * texture.image.width / 44, height, 1]} renderOrder={85}>
-    <spriteMaterial map={texture} depthTest={false} depthWrite={false} transparent />
+    scale={[height * texture.image.width / 44, height, 1]} center={fixedSize ? [.5, -.25] : [.5, .5]} renderOrder={85}>
+    <spriteMaterial map={texture} sizeAttenuation={!fixedSize} depthTest={false} depthWrite={false} transparent />
   </sprite>;
 }
