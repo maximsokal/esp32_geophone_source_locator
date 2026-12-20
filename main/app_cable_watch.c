@@ -30,7 +30,7 @@ bool cable_window_parse(const char *text, cable_window_t *window)
             value > UINT16_MAX) return false;
         window->span[i] = (uint16_t)value;
     }
-    return *text == ' ' || *text == 0;
+    return decimal(&text, " ab_mask=", &value) && value == 0 && (*text == ' ' || *text == 0);
 }
 
 void cable_watch_reset(cable_watch_t *watch, uint32_t generation)
@@ -85,4 +85,63 @@ bool cable_watch_observe(cable_watch_t *watch, const cable_window_t *window, uin
     }
     watch->pending = false;
     return true;
+}
+
+static bool signed_vector(const char **text, const char *prefix, int16_t values[8])
+{
+    for (unsigned i = 0; i < 8; ++i) {
+        const char *start = i ? "," : prefix;
+        if (strncmp(*text, start, strlen(start))) return false;
+        *text += strlen(start);
+        const bool negative = **text == '-';
+        if (negative) ++*text;
+        uint64_t raw;
+        if (!decimal(text, "", &raw) || raw > (negative ? 32768U : 32767U)) return false;
+        values[i] = (int16_t)(negative ? -(int32_t)raw : (int32_t)raw);
+    }
+    return true;
+}
+
+bool cable_adc8_parse(const char *text, const cable_window_t *window, pb2_adc8_t *out)
+{
+    const char *cursor = strstr(text, " A12345678=");
+    if (!cursor || !signed_vector(&cursor, " A12345678=", out->latest) ||
+        !signed_vector(&cursor, " lo=", out->low) || !signed_vector(&cursor, " hi=", out->high)) return false;
+    for (unsigned i = 0; i < 8; ++i) {
+        if (out->low[i] > out->latest[i] || out->latest[i] > out->high[i] ||
+            out->high[i] - out->low[i] != window->span[i]) return false;
+    }
+    for (unsigned edge = 0; edge < 2; ++edge) {
+        for (unsigned i = 0; i < 8; ++i) {
+            uint64_t index;
+            if (!decimal(&cursor, i ? "," : (edge ? " hi_at=" : " lo_at="), &index) ||
+                index < window->first || index > window->last) return false;
+        }
+    }
+    uint64_t lost;
+    if (!decimal(&cursor, " lost=", &lost) || *cursor) return false;
+    out->first = window->first;
+    out->last = window->last;
+    return true;
+}
+
+void cable_watch_result(const cable_watch_t *watch, uint8_t mask, pb2_cable_event_t *event)
+{
+    /* A large relative drop with residual activity is a clue only. Use a
+     * stricter 16x ratio here than the quiet gate and flag competing drops. */
+    const uint8_t quiet = mask;
+    for (unsigned i = 0; i < 8; ++i) {
+        if (watch->after[i] > 32U && watch->before[i] >= 16U * watch->after[i])
+            mask |= (uint8_t)(1U << i);
+    }
+    event->input = 0;
+    event->before = event->after = 0;
+    event->result = PB2_CABLE_UNCLEAR;
+    if (!mask || (mask & (mask - 1U))) return;
+    unsigned i = 0;
+    while ((mask >>= 1U) != 0U) ++i;
+    event->result = quiet ? PB2_CABLE_QUIET : PB2_CABLE_DROP;
+    event->input = (uint8_t)(i + 1U);
+    event->before = watch->before[i];
+    event->after = watch->after[i];
 }

@@ -126,6 +126,7 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
     });
   }, [active, snapshot]);
 
+  const adc = snapshot?.adc8;
   const source = !preview ? snapshot?.source : statusStale || mismatch || preview.state === 'stale'
     ? t('seismic.preview_stale') : preview.invalid_map ? t('seismic.preview_map')
       : preview.state === 'offline' ? t('seismic.preview_offline')
@@ -138,14 +139,33 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
         <small>{preview && active ? `${preview.rate_hz} Hz · ${preview.age_ms} ms` : !preview && snapshot?.sample_rate_hz ? `${formatNumber(locale, snapshot.sample_rate_hz)} Hz` : '—'}</small>
       </div>
       {error !== null && <p className="console-error">{error}</p>}
+      {adc && <small className="cable-note">{t('seismic.wiring_note')}</small>}
       <div className="seismic-stack">
         {[0, 1, 2, 3].map((index) => {
+          const cable = adc?.cables[index];
+          const input = preview?.channels[index]?.input;
+          const responses = adc?.cables.flatMap((item, port) =>
+            item.input && item.input === input ? [`G${port + 1} (#${item.step})`] : []);
+          const plot = preview?.channels.findIndex(c => c.input === cable?.input) ?? -1;
           const linkStatus = waveformLinkStatus(nodeLinks, index);
           const statusKey = linkStatus === null ? undefined : NODE_LINK_STATUS_KEYS[linkStatus];
           const linkLabel = linkStatus === null ? undefined
             : statusKey === undefined ? t('sensors.node_link.unknown', { status: linkStatus }) : t(statusKey);
           return (
           <div className="seismic-row" key={index}>
+            {cable && <div className="cable-route">
+              <strong>{t('seismic.wiring', { number: index + 1 })}</strong>
+              <span className={`seismic-link--${linkStatus === null ? 'unknown' : nodeLinkClass(linkStatus, statusStale)}`}>
+                nRF{index + 1} · TCA{index} · {cable.id || '—'} {linkLabel}
+              </span>
+              <span>P{index + 1} · U{[6, 9, 12, 15][index]} → V{[1, 2, 5, 6][index]}</span>
+              {cable.step > 0 && <span className="cable-event">
+                {t('seismic.reaction')} #{cable.step} · @{cable.down_at} · {' '}
+                {cable.result === 'quiet' ? t('seismic.quiet') : cable.result === 'drop' ? t('seismic.drop')
+                  : cable.result === 'wait' ? t('seismic.observing') : t('seismic.unclear')}
+                {cable.input > 0 && ` V${cable.input} · ${plot < 0 ? t('seismic.no_plot') : 'G' + (plot + 1)} · ${cable.before} → ${cable.after}`}
+              </span>}
+            </div>}
             <span
               className={`seismic-link seismic-link--${linkStatus === null ? 'unknown' : nodeLinkClass(linkStatus, statusStale)}`}
               title={linkLabel}
@@ -157,16 +177,37 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
               <path d={lines[index]?.max ?? ''} className={`saved-seismic-line saved-max channel-${index + 1}`} />
             </svg>
             {lines[index] && <small className="seismic-scale">
+              {preview?.channels[index] && `V${preview.channels[index].input} · `}
               ±{Math.round(lines[index].scale_uv)} µV
               {lines[index].low === lines[index].high
                 ? ` · ${t('seismic.preview_flat')} ${Math.round(lines[index].low)} µV`
                 : lines[index].high - lines[index].low < LOW_VARIATION_UV
                   ? ` · ${t('seismic.low_variation')}` : ''}
+              {responses && responses.length > 0 && <b className="cable-source">
+                {t('seismic.correlated', { input: input ?? 0, cable: responses.join(', ') })}
+              </b>}
             </small>}
           </div>
           );
         })}
       </div>
+      {adc && <section className="adc8-panel">
+        <strong>{t('seismic.inputs')}</strong> <small>#{adc.first}–{adc.last} · 500 Hz</small>
+        <small>{t('seismic.codes')}</small>
+        <div className="adc8-grid">
+          {adc.inputs.map(([lo, latest, hi], i) => {
+            const plot = preview?.channels.findIndex(c => c.input === i + 1) ?? -1;
+            return <div key={i} className="adc8-input">
+              <strong>V{i + 1} {plot >= 0 ? `· G${plot + 1}` : ''}</strong>
+              <span>{lo} / {latest} / {hi}</span>
+              <b>Δ{hi - lo}</b>
+              <div className="adc8-track" aria-hidden="true"><i style={{
+                marginLeft: `${(lo + 32768) * 100 / 65536}%`, width: `${(hi - lo) * 100 / 65536}%`,
+              }} /></div>
+            </div>;
+          })}
+        </div>
+      </section>}
       {snapshot?.first_index !== undefined && <small>#{snapshot.first_index}–{snapshot.last_index} · Δ{snapshot.source_stride}</small>}
       {snapshot && missed > 0 && <p className="console-error">{t('seismic.missed_frames', { count: missed })}</p>}
       {preview && active && !mismatch && <div>

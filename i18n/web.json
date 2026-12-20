@@ -1037,6 +1037,17 @@
     "seismic.preview_gaps": { "en": "Gaps", "uk": "Пропуски" },
     "seismic.preview_offline": { "en": "PB2 offline", "uk": "Немає зв’язку з PB2" },
     "seismic.preview_stale": { "en": "Last signal is stale", "uk": "Останній сигнал застарів" },
+    "seismic.correlated": { "en": "V{input} weakened when cable {cable} went offline", "uk": "V{input} ослаб під час від’єднання кабелю {cable}" },
+    "seismic.wiring": { "en": "Cable G{number} · geophone G{number}", "uk": "Кабель G{number} · геофон G{number}" },
+    "seismic.reaction": { "en": "Last disconnect", "uk": "Останнє від’єднання" },
+    "seismic.quiet": { "en": "Quiet", "uk": "Затих" },
+    "seismic.drop": { "en": "Attenuated", "uk": "Ослаб" },
+    "seismic.unclear": { "en": "Unresolved", "uk": "Не визначено" },
+    "seismic.observing": { "en": "Measuring…", "uk": "Вимірювання…" },
+    "seismic.no_plot": { "en": "off plot", "uk": "поза графіками" },
+    "seismic.inputs": { "en": "AD7606 · all inputs", "uk": "AD7606 · усі входи" },
+    "seismic.codes": { "en": "ADC codes · min / last / max · peak to peak", "uk": "Коди АЦП · мін / останній / макс · розмах" },
+    "seismic.wiring_note": { "en": "Colour indicates nRF link. P and U show the schematic. Drops are observations only.", "uk": "Колір показує зв’язок nRF. P та U вказано за схемою. Спад сигналу — лише спостереження." },
     "seismic.preview_channel": {
       "en": "G{channel} ← V{input} · min {min} · max {max} · Δ {span} · RMS AC {rms}",
       "uk": "G{channel} ← V{input} · мін. {min} · макс. {max} · Δ {span} · RMS AC {rms}"

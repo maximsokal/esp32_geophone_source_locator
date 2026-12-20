@@ -1048,6 +1048,10 @@
       "uk": "вимірює",
       "max_len": 13
     },
+    "measurement.cable": { "en": "Cable", "uk": "Кабель", "max_len": 8 },
+    "measurement.adc_codes": { "en": "ADC codes", "uk": "Коди АЦП", "max_len": 10 },
+    "measurement.attenuated": { "en": "Drop", "uk": "Спад", "max_len": 5 },
+    "measurement.quiet": { "en": "Quiet", "uk": "Тихо", "max_len": 5 },
     "measurement.link_legend": {
       "en": "LINK",
       "uk": "ЗВ’ЯЗ.",

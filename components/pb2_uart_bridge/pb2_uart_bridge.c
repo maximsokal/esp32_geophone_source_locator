@@ -538,6 +538,30 @@ static void signal_shutdown_waiter(void) {
 /* Single producer (pb2_usb). Readers take only the published snapshot. */
 static portMUX_TYPE s_preview_mux = portMUX_INITIALIZER_UNLOCKED;
 static pb2_preview_status_t s_preview_status;
+static pb2_adc8_t s_adc8_window;
+enum { ADC8_SOURCE_HZ = 500, ADC8_MAX_AGE_SECONDS = 2 };
+
+void pb2_adc8_publish(const pb2_adc8_t *window)
+{
+    portENTER_CRITICAL(&s_preview_mux);
+    if (window) s_adc8_window = *window;
+    else s_adc8_window.generation = 0;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
+
+bool pb2_adc8_read(const pb2_preview_status_t *preview, pb2_adc8_t *out)
+{
+    if (preview->state != PB2_PREVIEW_LIVE || preview->invalid_map ||
+        preview->source_rate_hz != ADC8_SOURCE_HZ || preview->source_stride != 1U) return false;
+    portENTER_CRITICAL(&s_preview_mux);
+    *out = s_adc8_window;
+    portEXIT_CRITICAL(&s_preview_mux);
+    /* ADC8 is emitted once per second. Never show a future or expired window. */
+    return out->generation != 0 && out->generation == preview->generation &&
+           out->last <= preview->last_source_index &&
+           preview->last_source_index - out->last <= ADC8_MAX_AGE_SECONDS * preview->source_rate_hz;
+}
+
 static PB2_FRAME_STORAGE pb2_preview_status_t s_window;
 static PB2_FRAME_STORAGE float s_values[500][PB2_PROTO_CHANNEL_COUNT];
 static uint64_t s_next_index, s_block_ms;

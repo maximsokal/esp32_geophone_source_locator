@@ -52,6 +52,9 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "SAVE   > DELETE   3D", /* measurement.action_delete */
     "SAVE    DELETE   >3D", /* measurement.action_preview */
     "> SAVE   DELETE   3D", /* measurement.action_save */
+    "ADC codes", /* measurement.adc_codes */
+    "Drop", /* measurement.attenuated */
+    "Cable", /* measurement.cable */
     "CH%u DATA? DIGITAL", /* measurement.channel_digital */
     "CH%u  --", /* measurement.channel_empty */
     "FLAT", /* measurement.channel_flat */
@@ -95,6 +98,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "RESOLVING OBJECT...", /* measurement.object_resolving */
     "PB2 STALE", /* measurement.preview_stale */
     "PB2 NO DATA", /* measurement.preview_wait */
+    "Quiet", /* measurement.quiet */
     "REC %s  %lus  %luHz", /* measurement.recording */
     "OK STOP   S:%llu   DROP:%llu", /* measurement.recording_status */
     "%s S:%llu D:%llu", /* measurement.review_counts */
@@ -573,6 +577,9 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "ЗБЕРЕГТИ   > ВИДАЛИТИ   3D", /* measurement.action_delete */
     "ЗБЕРЕГТИ   ВИДАЛИТИ   >3D", /* measurement.action_preview */
     "> ЗБЕРЕГТИ   ВИДАЛИТИ   3D", /* measurement.action_save */
+    "Коди АЦП", /* measurement.adc_codes */
+    "Спад", /* measurement.attenuated */
+    "Кабель", /* measurement.cable */
     "CH%u ЦИФР. ЗАВАДА", /* measurement.channel_digital */
     "CH%u  --", /* measurement.channel_empty */
     "СТАЛ", /* measurement.channel_flat */
@@ -616,6 +623,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "ПОШУК ОБ’ЄКТА...", /* measurement.object_resolving */
     "PB2 ЗАСТАРІЛО", /* measurement.preview_stale */
     "PB2 НЕМАЄ ДАНИХ", /* measurement.preview_wait */
+    "Тихо", /* measurement.quiet */
     "ЗАПИС %s  %luс  %luГц", /* measurement.recording */
     "OK ЗУПИНИТИ   S:%llu   ВТРАТИ:%llu", /* measurement.recording_status */
     "%s S:%llu ВТР:%llu", /* measurement.review_counts */

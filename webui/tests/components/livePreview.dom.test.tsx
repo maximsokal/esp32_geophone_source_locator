@@ -5,6 +5,8 @@ import type { Pb2Preview } from '../../src/domain/device';
 import LiveSeismicPanel from '../../src/features/seismic/LiveSeismicPanel';
 import { respondJson, renderUi } from './setup';
 
+import { normalizeSeismicSnapshot } from '../../src/api/liveSeismic';
+
 const peaks = [156250, -312500, 625000, -1250000];
 const impulse = {
   source: 'AD7606', preview_generation: 1, sample_rate_hz: 500, count: 4, frame_count: 4,
@@ -14,6 +16,46 @@ const impulse = {
     channels: peaks.map((value, ch) => ({ id: ch + 1, min_uv: i === ch ? value : 0, max_uv: i === ch ? value : 0 })),
   })),
 };
+
+const cables = ['ABCDEF01', 'ABCDEF02', 'ABCDEF03', 'ABCDEF04'].map((id, i) => ({
+  id, step: i + 1, down_at: 10 + i, result: ['unclear', 'quiet', 'drop', 'quiet'][i],
+  input: [0, 1, 4, 5][i], before: [0, 25174, 26845, 44198][i], after: [0, 18, 339, 14][i],
+}));
+const adc8 = { first: 0, last: 495, inputs: Array.from({ length: 8 }, (_, i) => [-100-i, i, 100+i]), cables };
+const diagnostic = { ...impulse, first_index: 492, last_index: 495, source_stride: 1, adc8 };
+
+it('keeps nRF identity, ADC slot and observed attenuation distinct', async () => {
+  respondJson('/api/seismic?span_ms=1280&max_points=128', diagnostic);
+  const preview: Pb2Preview = {
+    state: 'live', source: 'PB2', gaps: 0, invalid_map: false, rate_hz: 500, samples: 496, generation: 1, age_ms: 0,
+    channels: [1,2,5,6].map(input => ({ input, min_uv: -1, max_uv: 2, span_uv: 3, rms_uv: 1 })),
+  };
+  const view = renderUi(<LiveSeismicPanel preview={preview} />);
+  await waitFor(() => expect(view.container.querySelectorAll('.adc8-input')).toHaveLength(8));
+  await waitFor(() => expect(view.container.querySelector('.cable-route')?.textContent).toContain('Unresolved'));
+  const routes = Array.from(view.container.querySelectorAll('.cable-route'), el => el.textContent);
+  expect(routes[0]).toContain('Cable G1');
+  expect(routes[1]).toMatch(/G2.*TCA1.*ABCDEF02.*U9.*V2.*V1.*G1/);
+  expect(routes[2]).toMatch(/G3.*TCA2.*ABCDEF03.*V5.*attenuated.*V4.*26845.*339/i);
+  const graphs = view.container.querySelectorAll('.seismic-row');
+  expect(graphs[0].textContent).toContain('V1 weakened when cable G2 (#2) went offline');
+  expect(graphs[2].textContent).toContain('V5 weakened when cable G4 (#4) went offline');
+  expect(graphs[1].querySelector('.cable-source')).toBeNull();
+  expect(routes[3]).toMatch(/G4.*V6.*V5.*G3/);
+  expect(view.container.querySelectorAll('.adc8-input')[7].textContent).toContain('V8');
+  view.rerender(<LiveSeismicPanel preview={preview} statusStale />);
+  expect(view.container.querySelector('.adc8-input')).toBeNull();
+  expect(view.container.textContent).not.toContain('ABCDEF');
+});
+
+it('ignores broken diagnostics without losing the waveform', () => {
+  for (const bad of [{ ...adc8, inputs: adc8.inputs.slice(1) }, { ...adc8, last: 999 },
+    { ...adc8, cables: cables.slice(1) }, { ...adc8, inputs: adc8.inputs.map(() => [2, 1, 3]) }]) {
+    const parsed = normalizeSeismicSnapshot({ ...diagnostic, adc8: bad });
+    expect(parsed).not.toHaveProperty('adc8');
+    expect(parsed.points).toHaveLength(4);
+  }
+});
 
 describe.each(['single', 'dual'])('PB2 %s', profile => {
   it('plots signed pulses on separate paths and clears stale traces even when the count has not changed', async () => {

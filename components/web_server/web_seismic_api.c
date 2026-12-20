@@ -213,6 +213,32 @@ static esp_err_t web_seismic_saved_request_options(
 }
 
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+static void write_adc8(web_json_writer_t *writer, const pb2_preview_status_t *preview)
+{
+    pb2_adc8_t d;
+    if (!pb2_adc8_read(preview, &d)) return;
+    web_json_writer_printf(writer, "\"adc8\":{\"first\":%" PRIu64 ",\"last\":%" PRIu64 ",\"inputs\":[",
+                           d.first, d.last);
+    for (unsigned i = 0; i < 8; ++i)
+        web_json_writer_printf(writer, "%s[%d,%d,%d]", i ? "," : "", d.low[i], d.latest[i], d.high[i]);
+    web_json_writer_write(writer, "],\"cables\":[");
+    static const char *const results[] = {
+        [PB2_CABLE_IDLE] = "idle", [PB2_CABLE_WAIT] = "wait", [PB2_CABLE_UNCLEAR] = "unclear",
+        [PB2_CABLE_QUIET] = "quiet", [PB2_CABLE_DROP] = "drop",
+    };
+    for (unsigned i = 0; i < 4; ++i) {
+        const pb2_cable_event_t *e = &d.cables[i];
+        web_json_writer_printf(writer,
+            "%s{\"id\":\"%.16s\",\"step\":%" PRIu32 ",\"down_at\":%" PRIu64
+            ",\"result\":\"%s\",\"input\":%u,\"before\":%u,\"after\":%u}",
+            i ? "," : "", e->id, e->step, e->down_at, results[e->result],
+            (unsigned)e->input, (unsigned)e->before, (unsigned)e->after);
+    }
+    web_json_writer_write(writer, "]},");
+}
+#endif
+
 static esp_err_t web_seismic_handler(
     httpd_req_t *request
 )
@@ -307,6 +333,7 @@ static esp_err_t web_seismic_handler(
     web_json_writer_printf(&writer, "\"preview_generation\":%" PRIu32 ",\"first_index\":%" PRIu64
                            ",\"last_index\":%" PRIu64 ",\"source_stride\":%" PRIu32 ",",
                            generation, first_index, last_index, preview.source_stride);
+    write_adc8(&writer, &preview);
 #endif
     web_json_writer_printf(
         &writer,

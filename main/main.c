@@ -471,7 +471,9 @@ static void pb2_cable_diagnostics(void)
     static char line[PB2_PROTO_MAX_PAYLOAD + 1U];
     static cable_watch_t watch;
     static nrf_topology_snapshot_t topology;
-    static char ids[4][NRF_UPSTREAM_PROTOCOL_HW_ID_MAX * 2U + 1U];
+    static pb2_adc8_t diag;
+    _Static_assert(NRF_UPSTREAM_PROTOCOL_HW_ID_MAX * 2U + 1U <= sizeof(diag.cables[0].id),
+                   "nRF identity exceeds cable diagnostic field");
     static unsigned connected, known, step, slot;
     static uint32_t lost;
     static uint64_t next_check, deadline;
@@ -485,10 +487,19 @@ static void pb2_cable_diagnostics(void)
     const bool live = preview.state == PB2_PREVIEW_LIVE && preview.source_rate_hz == 500U;
     if (received) ESP_LOGI(TAG, "PB2_STATUS %s gen=%u rx_lost=%u", line, (unsigned)preview.generation, (unsigned)drops);
     if (!live || watch.generation != preview.generation || drops != lost || (watch.pending && now >= deadline)) {
-        if (watch.pending) ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=interrupted", step, slot);
+        if (watch.pending) {
+            diag.cables[slot-1U].result = PB2_CABLE_UNCLEAR;
+            ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=interrupted", step, slot);
+        }
         cable_watch_reset(&watch, preview.generation);
     }
     lost = drops;
+    if (!live || diag.generation != preview.generation) {
+        memset(&diag, 0, sizeof(diag));
+        diag.generation = preview.generation;
+        known = connected = 0;
+        pb2_adc8_publish(NULL);
+    }
     if (!live) return;
     if (nrf_topology_service_get_snapshot(&topology) == ESP_OK && !topology.stale &&
         !topology.bus_busy && topology.tca_available && !topology.tca_fault) {
@@ -497,29 +508,50 @@ static void pb2_cable_diagnostics(void)
             const unsigned bit = 1U << i;
             const bool up = node->state == NRF_TOPOLOGY_NODE_ASSIGNED;
             if (!up && node->state != NRF_TOPOLOGY_NODE_ABSENT) continue;
+            pb2_cable_event_t *event = &diag.cables[i];
             if (up) {
+                char id[sizeof(event->id)] = {0};
                 static const char hex[] = "0123456789ABCDEF";
                 unsigned n = 0;
                 for (; n < node->hardware_id_length && n < sizeof(node->hardware_id); ++n) {
-                    ids[i][2*n] = hex[node->hardware_id[n] >> 4];
-                    ids[i][2*n+1] = hex[node->hardware_id[n] & 15U];
+                    id[2*n] = hex[node->hardware_id[n] >> 4];
+                    id[2*n+1] = hex[node->hardware_id[n] & 15U];
                 }
-                ids[i][2*n] = 0;
+                if (strcmp(id, event->id) != 0) {
+                    if (known & bit) {
+                        if (watch.pending) diag.cables[slot-1U].result = PB2_CABLE_UNCLEAR;
+                        cable_watch_reset(&watch, preview.generation);
+                    }
+                    memset(event, 0, sizeof(*event));
+                    memcpy(event->id, id, sizeof(id));
+                }
             }
             const bool change = (known & bit) && ((connected & bit) != 0U) != up;
             if (!change && (known & bit)) continue;
             if (change && watch.pending) {
+                diag.cables[slot-1U].result = PB2_CABLE_UNCLEAR;
                 ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=link_changed", step, slot);
                 cable_watch_reset(&watch, preview.generation);
             }
-            if (change && !up) { ++step; slot = i + 1U; }
+            if (change && !up) {
+                ++step;
+                slot = i + 1U;
+            }
             ESP_LOGI(TAG, "CABLE step=%u event=%s nrf=G%u tca=%u hw=%s gen=%u last=%" PRIu64,
                      step, change ? (up ? "UP" : "DOWN") : (up ? "PRESENT" : "ABSENT"),
-                     i + 1U, i, ids[i][0] ? ids[i] : "unknown", (unsigned)preview.generation,
+                     i + 1U, i, event->id[0] ? event->id : "unknown", (unsigned)preview.generation,
                      preview.last_source_index);
             known |= bit;
             if (change && !up) {
-                if (connected == 15U && cable_watch_start(&watch)) deadline = now + 5500U;
+                event->step = step;
+                event->down_at = preview.last_source_index;
+                event->input = 0;
+                event->before = event->after = 0;
+                event->result = PB2_CABLE_UNCLEAR;
+                if (connected == 15U && cable_watch_start(&watch)) {
+                    event->result = PB2_CABLE_WAIT;
+                    deadline = now + 5500U;
+                }
                 else ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=baseline", step, slot);
             }
             if (up) {
@@ -528,26 +560,41 @@ static void pb2_cable_diagnostics(void)
             } else connected &= ~bit;
         }
     }
-    if (!received) return;
+    if (!received) {
+        if (diag.last) pb2_adc8_publish(&diag);
+        return;
+    }
     cable_window_t window;
-    if (!cable_window_parse(line, &window) || (watch.count && window.first != watch.last + 1U)) {
-        if (watch.pending) ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=adc_gap", step, slot);
+    if (!cable_window_parse(line, &window) || !cable_adc8_parse(line, &window, &diag) ||
+        (watch.count && window.first != watch.last + 1U)) {
+        if (watch.pending) {
+            diag.cables[slot-1U].result = PB2_CABLE_UNCLEAR;
+            ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=adc_gap", step, slot);
+        }
         cable_watch_reset(&watch, preview.generation);
+        diag.last = 0;
+        pb2_adc8_publish(NULL);
         return;
     }
     uint8_t mask;
-    if (!cable_watch_observe(&watch, &window, &mask)) return;
-    if (!mask || (mask & (mask - 1U))) {
+    if (!cable_watch_observe(&watch, &window, &mask)) {
+        pb2_adc8_publish(&diag);
+        return;
+    }
+    pb2_cable_event_t *event = &diag.cables[slot-1U];
+    cable_watch_result(&watch, mask, event);
+    pb2_adc8_publish(&diag);
+    if (!event->input) {
         ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u ambiguous=activity v_mask=0x%02x", step, slot, (unsigned)mask);
         return;
     }
-    unsigned v = 1U;
-    while (mask != 1U) { mask >>= 1; ++v; }
+    const unsigned v = event->input;
     const char *plot = "none";
     static const char *const names[] = {"G1", "G2", "G3", "G4"};
     for (unsigned i = 0; i < 4; ++i) if (preview.channels[i].input == v) plot = names[i];
-    ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u hw=%s candidate=V%u plot=%s before=%u after=%u last=%" PRIu64,
-             step, slot, ids[slot-1U], v, plot, (unsigned)watch.before[v-1U], (unsigned)watch.after[v-1U], watch.last);
+    ESP_LOGI(TAG, "CABLE_RESULT step=%u nrf=G%u hw=%s %s=V%u plot=%s before=%u after=%u last=%" PRIu64,
+             step, slot, event->id, event->result == PB2_CABLE_QUIET ? "candidate" : "attenuated",
+             v, plot, (unsigned)event->before, (unsigned)event->after, watch.last);
 }
 
 static void pb2_policy_task(void *arg)

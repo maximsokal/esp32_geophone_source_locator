@@ -628,10 +628,15 @@ void ui_measurements_refresh_charts_locked(
         else if (err == ESP_OK && frame_count > 0U) {
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
             const pb2_preview_channel_t *c = &preview.channels[channel];
-            const unsigned phase = (unsigned)((refresh_now_us / 2000000U) % 4U);
+            /* Keep all four voltage statistics and add the cable legend in live view. */
+            const unsigned phase = (unsigned)((refresh_now_us / 2000000U) %
+                (context->measurement_listen_only ? 5U : 4U));
             const float values[] = {c->min_uv, c->max_uv, c->max_uv - c->min_uv, c->rms_uv};
             const char *names[] = {"min", "max", "pp", "RMS"};
-            if (c->min_uv == c->max_uv && phase == 3U) {
+            if (phase == 4U) {
+                ui_utf8_format(text, sizeof(text), "G%u P%u V%u nRF%u", (unsigned)channel + 1U,
+                               (unsigned)channel + 1U, (unsigned)c->input, (unsigned)channel + 1U);
+            } else if (c->min_uv == c->max_uv && phase == 3U) {
                 ui_utf8_format(text, sizeof(text), "G%u V%u %s", (unsigned)channel + 1U, (unsigned)c->input,
                                ui_tr(UI_I18N_KEY_MEASUREMENT_CHANNEL_FLAT));
             } else {
@@ -934,7 +939,13 @@ static void ui_measurements_refresh_link_status_locked(bool recording)
         lv_chart_series_t *minimum = context->measurement_min_series[channel];
         lv_chart_series_t *maximum = context->measurement_max_series[channel];
         if (chart != NULL && minimum != NULL && maximum != NULL) {
+            /* In the wiring view only the nRF label follows digital link health. */
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+            const lv_color_t color = lv_color_hex(context->measurement_listen_only
+                ? UI_COLOR_ACCENT : color_hex);
+#else
             const lv_color_t color = lv_color_hex(color_hex);
+#endif
             lv_chart_set_series_color(chart, minimum, color);
             lv_chart_set_series_color(chart, maximum, color);
         }
@@ -949,6 +960,65 @@ static void ui_measurements_refresh_link_status_locked(bool recording)
     }
 }
 
+
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+/* In the existing scroll area, below the five position rows. */
+enum { ROUTE_ROWS = 3 * SEISMIC_CHANNEL_COUNT, ADC_ROWS = ROUTE_ROWS + 1 + 8 };
+static lv_obj_t *s_adc_rows[ADC_ROWS];
+
+static void ui_refresh_adc_rows(const pb2_preview_status_t *preview)
+{
+    pb2_adc8_t d;
+    const bool valid = pb2_adc8_read(preview, &d);
+    char text[72];
+    static const unsigned amp[] = {6, 9, 12, 15};
+    static const unsigned expected[] = {1, 2, 5, 6};
+    for (unsigned i = 0; i < SEISMIC_CHANNEL_COUNT; ++i) {
+        const unsigned row = 3U * i;
+        ui_utf8_format(text, sizeof(text), "%s G%u  P%u  U%u > V%u",
+                       ui_tr(UI_I18N_KEY_MEASUREMENT_CABLE), i+1U, i+1U, amp[i], expected[i]);
+        (void)ui_measurements_label_set_if_changed(s_adc_rows[row], text);
+        const pb2_cable_event_t *event = &d.cables[i];
+        ui_utf8_format(text, sizeof(text), "nRF%u TCA%u  %s", i+1U, i,
+                       valid && event->id[0] ? event->id : "-");
+        (void)ui_measurements_label_set_if_changed(s_adc_rows[row+1], text);
+        (void)ui_measurements_text_color_set_if_changed(s_adc_rows[row+1],
+            ui_node_link_status_color(ui_context()->measurement_link_status[i]));
+        if (!valid || !event->step) {
+            text[0] = 0;
+        } else if (!event->input) {
+            ui_utf8_format(text, sizeof(text), "#%u  %s", (unsigned)event->step,
+                event->result == PB2_CABLE_WAIT ? "..." : "?");
+        } else {
+            const char *plot = "-";
+            static const char *const plots[] = {"G1", "G2", "G3", "G4"};
+            for (unsigned j = 0; j < SEISMIC_CHANNEL_COUNT; ++j)
+                if (preview->channels[j].input == event->input) plot = plots[j];
+            ui_utf8_format(text, sizeof(text), "#%u %s V%u/%s %u>%u", (unsigned)event->step,
+                ui_tr(event->result == PB2_CABLE_DROP ? UI_I18N_KEY_MEASUREMENT_ATTENUATED :
+                      UI_I18N_KEY_MEASUREMENT_QUIET), (unsigned)event->input, plot,
+                (unsigned)event->before, (unsigned)event->after);
+        }
+        (void)ui_measurements_label_set_if_changed(s_adc_rows[row+2], text);
+    }
+    if (valid) {
+        ui_utf8_format(text, sizeof(text), "%s  #%" PRIu64 "  pp",
+                       ui_tr(UI_I18N_KEY_MEASUREMENT_ADC_CODES), d.last);
+    } else {
+        ui_utf8_format(text, sizeof(text), "AD7606 V1-V8  -");
+    }
+    (void)ui_measurements_label_set_if_changed(s_adc_rows[ROUTE_ROWS], text);
+    for (unsigned i = 0; i < 8; ++i) {
+        if (valid) {
+            ui_utf8_format(text, sizeof(text), "V%u  %d..%d  pp%u", i + 1U,
+                           (int)d.low[i], (int)d.high[i], (unsigned)(d.high[i] - d.low[i]));
+        } else {
+            text[0] = 0;
+        }
+        (void)ui_measurements_label_set_if_changed(s_adc_rows[ROUTE_ROWS+1+i], text);
+    }
+}
+#endif
 
 void ui_render_measurements_locked(void)
 {
@@ -1033,6 +1103,16 @@ void ui_render_measurements_locked(void)
             UI_COLOR_TEXT);
     }
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (context->measurement_listen_only) {
+        for (unsigned row = 0; row < ADC_ROWS; ++row) {
+            s_adc_rows[row] = ui_create_label_locked(content, 10, 244 + 20 * (int)row, 300, "",
+                row == ROUTE_ROWS ? UI_COLOR_ACCENT :
+                row < ROUTE_ROWS && row % 3 == 2 ? UI_COLOR_WARNING : UI_COLOR_TEXT);
+        }
+        (void)ui_measurements_label_set_if_changed(context->measurement_link_legend, "nRF");
+    }
+#endif
     context->measurement_health = ui_create_label_locked(
         screen,
         12,
@@ -1078,6 +1158,13 @@ void ui_measurements_refresh_locked(void)
         measurement_err == ESP_OK &&
         measurement.state == MEASUREMENT_SERVICE_RECORDING);
 
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    pb2_preview_status_t p = {0};
+    if (context->measurement_listen_only) {
+        pb2_preview_get_status(&p);
+        ui_refresh_adc_rows(&p);
+    }
+#endif
     char text[128];
 
     if (measurement_err != ESP_OK) {
@@ -1130,10 +1217,12 @@ void ui_measurements_refresh_locked(void)
         }
     }
 
-    const unsigned long sample_rate_hz =
-        acquisition_err == ESP_OK
-            ? (unsigned long)acquisition.sample_rate_hz
-            : 0UL;
+    unsigned long sample_rate_hz = acquisition_err == ESP_OK
+        ? (unsigned long)acquisition.sample_rate_hz : 0UL;
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    if (context->measurement_listen_only && measurement.state != MEASUREMENT_SERVICE_RECORDING &&
+        p.state == PB2_PREVIEW_LIVE) sample_rate_hz = (unsigned long)p.rate_hz;
+#endif
 
     if (measurement.state == MEASUREMENT_SERVICE_RECORDING) {
         ui_utf8_format(
@@ -1354,8 +1443,6 @@ void ui_measurements_refresh_locked(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
     if (context->measurement_listen_only) {
-        pb2_preview_status_t p;
-        pb2_preview_get_status(&p);
         if (p.state == PB2_PREVIEW_LIVE) {
             ui_utf8_format(text, sizeof(text), "PB2 %uHz 1s n=%u uV GAP=%u", (unsigned)p.rate_hz,
                            (unsigned)p.samples, (unsigned)p.gaps);

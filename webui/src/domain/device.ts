@@ -740,7 +740,25 @@ export type DevicePowerState =
   | 'BATTERY_CRITICAL'
   | 'UNKNOWN';
 
+export interface CableObservation {
+  id: string;
+  step: number;
+  down_at: number;
+  result: 'idle' | 'wait' | 'unclear' | 'quiet' | 'drop';
+  input: number;
+  before: number;
+  after: number;
+}
+
+export interface AdcWindow {
+  first: number;
+  last: number;
+  inputs: [number, number, number][]; // min, last and max in raw ADC codes, V1 through V8
+  cables: CableObservation[]; // port order, independent of the analog map
+}
+
 export interface SeismicSnapshot {
+  adc8?: AdcWindow;
   first_index?: number;
   last_index?: number;
   source_stride?: number;

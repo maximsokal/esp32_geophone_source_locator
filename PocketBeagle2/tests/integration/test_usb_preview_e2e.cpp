@@ -179,6 +179,51 @@ int main(int argc, char **argv) {
         replay(std::string(argv[1]) + "/single", false, fd[1]);
         replay(std::string(argv[1]) + "/dual", true, fd[1]);
     }
+    // Check diagnostic publication separately from the normal four graph samples.
+    {
+        pb2_preview_block_t block{};
+        block.first_sample_index = 468;
+        block.first_timestamp_us = 936000;
+        block.source_sample_rate_hz = 500;
+        block.decimation_factor = 1;
+        block.frame_count = 32;
+        block.block_flags = PB2_PREVIEW_FLAG_GAP_BEFORE;
+        block.clock_domain = PB2_CLOCK_PB2_PRU_US;
+        block.sample_format = PB2_SAMPLE_FMT_INT16_ADC;
+        block.channel_count = 4;
+        const uint8_t inputs[] = {1,2,5,6};
+        std::copy_n(inputs, 4, block.channel_map);
+        uint8_t data[PB2_PROTO_MAX_PAYLOAD];
+        uint16_t size = 0;
+        CHECK(pb2_encode_preview_block(&block, data, sizeof(data), &size) == PB2_PROTO_OK);
+        deliver(PB2_MSG_PREVIEW_BLOCK, 42, data, size);
+        pb2_preview_status_t preview{};
+        pb2_preview_get_status(&preview);
+        CHECK(preview.last_source_index == 499 && preview.source_stride == 1);
+        pb2_adc8_t adc{}, copy{};
+        adc.generation = preview.generation;
+        adc.last = 499;
+        adc.low[3] = -32768;
+        adc.latest[3] = -101;
+        adc.high[3] = 32767;
+        adc.cables[2] = {"ABCD1234", 3, 400, PB2_CABLE_DROP, 4, 26845, 339};
+        pb2_adc8_publish(&adc);
+        char response[16384]{};
+        CHECK(test_request_preview_json(response, sizeof(response)) == ESP_OK);
+        CHECK(std::strstr(response, "\"inputs\":[[0,0,0],[0,0,0],[0,0,0],[-32768,-101,32767]"));
+        CHECK(std::strstr(response, "\"id\":\"ABCD1234\",\"step\":3,\"down_at\":400,\"result\":\"drop\",\"input\":4"));
+        CHECK(pb2_adc8_read(&preview, &copy) && copy.latest[3] == -101);
+        auto changed = preview;
+        ++changed.generation;
+        CHECK(!pb2_adc8_read(&changed, &copy));
+        changed = preview;
+        changed.last_source_index = 498;
+        CHECK(!pb2_adc8_read(&changed, &copy));
+        changed.last_source_index = 1500;
+        CHECK(!pb2_adc8_read(&changed, &copy));
+        pb2_adc8_publish(nullptr);
+        CHECK(!pb2_adc8_read(&preview, &copy));
+    }
     const int16_t codes[] = {1024, -2048, 4096, -8192};
     uint64_t now = 100;
     pb2_preview_status_t status{};
