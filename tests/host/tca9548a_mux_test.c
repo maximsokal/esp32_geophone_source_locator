@@ -13,6 +13,8 @@ typedef struct {
     unsigned read_calls;
     unsigned fail_write_call;
     unsigned second_fail_write_call;
+    unsigned defer_write_call;
+    esp_err_t defer_error;
     unsigned fail_read_call;
     unsigned second_fail_read_call;
     unsigned forced_read_call;
@@ -34,6 +36,7 @@ static esp_err_t fake_write(
     (void)channel;
     assert(io != NULL);
     ++io->write_calls;
+    if (io->defer_write_call == io->write_calls) return io->defer_error;
     if (io->fail_write_call == io->write_calls ||
         io->second_fail_write_call == io->write_calls) {
         return ESP_FAIL;
@@ -274,6 +277,42 @@ static void test_successful_close_auto_clears_prior_mux_fault(void)
     assert_mux_state(&mux, TCA9548A_MUX_STATE_CLOSED);
 }
 
+static void test_deferred_close_never_exposes_another_route(esp_err_t deferred)
+{
+    /* The select reached the wire, its readback timed out, and the owner
+     * could not issue the cleanup write. The original route is still open. */
+    fake_io_t io = {.fail_read_call = 2U, .defer_write_call = 3U, .defer_error = deferred};
+    tca9548a_mux_t mux = make_mux(&io);
+    assert(tca9548a_mux_select(&mux, 7U) == ESP_ERR_TIMEOUT);
+    assert(io.control == 0x80U && mux.possible_channel == 7);
+    assert_mux_state(&mux, TCA9548A_MUX_STATE_SELECTED);
+    assert(tca9548a_mux_get_selected_channel(&mux) == 7);
+
+    io.defer_write_call = io.write_calls + 1U;
+    assert(tca9548a_mux_select(&mux, 0U) == deferred);
+    assert(io.control == 0x80U && io.write_calls == 4U && io.read_calls == 2U);
+    assert(tca9548a_mux_get_selected_channel(&mux) == 7);
+    assert(tca9548a_mux_select(&mux, 0U) == ESP_OK);
+    assert(io.control == 0x01U && io.write_calls == 6U && io.read_calls == 4U);
+    assert(tca9548a_mux_close(&mux) == ESP_OK && io.control == 0U);
+}
+
+static void test_stuck_bus_reset_timeout_keeps_channel_attribution(void)
+{
+    fake_io_t io = {0};
+    tca9548a_mux_t mux = make_mux(&io);
+    assert(tca9548a_mux_select(&mux, 0U) == ESP_OK);
+    tca9548a_mux_latch_bus_stuck(&mux);
+    io.fail_read_call = io.read_calls + 1U;
+    assert(tca9548a_mux_verify_reset(&mux) == ESP_ERR_TIMEOUT);
+    assert_mux_state(&mux, TCA9548A_MUX_STATE_FAULT);
+    assert(tca9548a_mux_get_fault_reason(&mux) == TCA9548A_MUX_FAULT_BUS_STUCK);
+    assert(mux.possible_channel == 0 && tca9548a_mux_get_selected_channel(&mux) == -1);
+    io.control = 0U;
+    assert(tca9548a_mux_verify_reset(&mux) == ESP_OK);
+    assert(mux.possible_channel == -1 && tca9548a_mux_get_fault_reason(&mux) == TCA9548A_MUX_FAULT_NONE);
+}
+
 static void test_reset_requires_closed_readback(void)
 {
     fake_io_t io = {0};
@@ -294,6 +333,9 @@ static void test_reset_requires_closed_readback(void)
 
 int main(void)
 {
+    test_deferred_close_never_exposes_another_route(SENSOR_BUS_ERR_MUTEX_BUSY);
+    test_deferred_close_never_exposes_another_route(SENSOR_BUS_ERR_OWNER_HOLD_BUDGET);
+    test_stuck_bus_reset_timeout_keeps_channel_attribution();
     test_reset_requires_closed_readback();
     test_i2c_bus_adapter_uses_control_byte_without_register_address();
     test_select_closes_then_opens_one_channel();

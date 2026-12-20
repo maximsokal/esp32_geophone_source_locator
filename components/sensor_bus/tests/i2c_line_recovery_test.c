@@ -16,6 +16,7 @@ typedef struct
     bool ctrl_scl_released;
     int sda_release_after_clocks; /* 0 = not holding, -1 = forever */
     bool scl_held_forever;
+    int hold_scl_on_pulse;
     int scl_held_for_us;          /* finite clock stretch */
     int rising_edges;
     int scl_driven_low_count;
@@ -81,6 +82,9 @@ static void set_scl(void *ctx, bool released)
          * algorithm must never do. */
         assert(!bus->scl_held_forever);
         ++bus->scl_driven_low_count;
+        if (bus->scl_driven_low_count == bus->hold_scl_on_pulse) {
+            bus->scl_held_forever = true;
+        }
     }
     bus->ctrl_scl_released = released;
     observe(bus);
@@ -153,6 +157,26 @@ static void test_sda_stuck_forever_gives_up_after_nine_clocks(void)
     assert(bus.scl_driven_low_count == (int)I2C_LINE_MAX_CLEAR_CLOCKS);
     /* Lines are released, never left driven by the controller. */
     assert(bus.ctrl_sda_released && bus.ctrl_scl_released);
+}
+
+static void test_scl_held_during_clear_or_stop_releases_both_lines(void)
+{
+    /* SDA frees on the first clock. Pulse two is the attempted STOP. */
+    for (int pulse = 1; pulse <= 2; ++pulse) {
+        bus_t bus = idle_bus();
+        bus.sda_release_after_clocks = 1;
+        bus.hold_scl_on_pulse = pulse;
+        const i2c_line_io_t io = io_for(&bus);
+        const i2c_line_report_t r = i2c_line_recover(&io);
+        assert(r.result == I2C_LINES_SCL_STUCK && r.clocks == 1U);
+        assert(bus.scl_driven_low_count == pulse && bus.stop_conditions == 0);
+        assert(bus.ctrl_sda_released && bus.ctrl_scl_released);
+        assert(bus.elapsed_us <= I2C_LINE_SCL_STRETCH_WAIT_US + I2C_LINE_POLL_US +
+                                 5U * I2C_LINE_HALF_PERIOD_US);
+        bus.scl_held_forever = false;
+        bus.sda_release_after_clocks = 0;
+        assert(i2c_line_recover(&io).result == I2C_LINES_IDLE);
+    }
 }
 
 static void test_scl_stuck_is_never_clocked(void)
@@ -237,6 +261,7 @@ int main(void)
     test_sda_stuck_mid_byte_is_released_with_stop();
     test_sda_stuck_forever_gives_up_after_nine_clocks();
     test_scl_stuck_is_never_clocked();
+    test_scl_held_during_clear_or_stop_releases_both_lines();
     test_finite_clock_stretch_is_tolerated();
     test_missing_io_is_reported_as_fault();
     test_backoff();

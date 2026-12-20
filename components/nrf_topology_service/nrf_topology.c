@@ -546,7 +546,12 @@ static void channel_select_failed(
     if (controller->channel_select_failures[channel] < UINT8_MAX) {
         controller->channel_select_failures[channel]++;
     }
-    const uint8_t threshold = controller->remote_confirmed_valid[channel] ? 2U : 1U;
+    /* An unplug revokes the identity, not the history of a working socket.
+     * On reset-equipped boards the next scan must still verify the mux
+     * closed before opening any route. Never retry inline on a stuck bus. */
+    const bool retry = controller->remote_confirmed_valid[channel] ||
+        (SENSOR_BUS_HAS_TCA_RESET && controller->channel_had_device[channel]);
+    const uint8_t threshold = retry ? 2U : 1U;
     const uint8_t failures = controller->channel_select_failures[channel];
     if (failures < threshold) {
         return;
@@ -576,10 +581,9 @@ void nrf_topology_note_channel_io_fault(nrf_topology_controller_t *controller, u
     channel_select_failed(controller, channel, now_ms);
 }
 
-/* A device answered through the channel: the only proof that the channel works. */
-static void channel_device_answered(nrf_topology_controller_t *controller, uint8_t channel)
+/* A reply alone cannot forgive a channel that repeatedly fails to close. */
+static void channel_transaction_completed(nrf_topology_controller_t *controller, uint8_t channel)
 {
-    controller->channel_had_device[channel] = true;
     controller->channel_select_failures[channel] = 0U;
     controller->channel_quarantined_until_ms[channel] = 0U;
     controller->channel_quarantined_with_node[channel] = false;
@@ -602,18 +606,29 @@ static bool close_mux_or_fault(const nrf_topology_io_t *io, nrf_topology_snapsho
     return true;
 }
 
-/* Closes the mux after a channel was used. A close that fails now means this channel has latched the bus. */
-static bool close_channel_or_fault(
+typedef enum {
+    ROUTE_UNCERTAIN,
+    ROUTE_CLOSED,
+    ROUTE_RESET_CLOSED,
+} route_close_t;
+
+static route_close_t close_channel_or_fault(
     nrf_topology_controller_t *controller,
     const nrf_topology_io_t *io,
     nrf_topology_snapshot_t *snapshot,
     uint8_t channel)
 {
     const bool closed = close_mux_or_fault(io, snapshot);
-    if (!closed && !snapshot->bus_busy) {
-        channel_select_failed(controller, channel, io->now_ms(io->context));
+    if (snapshot->bus_busy) return ROUTE_UNCERTAIN;
+    if (closed) return ROUTE_CLOSED;
+    channel_select_failed(controller, channel, io->now_ms(io->context));
+    if (io->mux_reset_closed && io->mux_reset_closed(io->context, channel)) {
+        /* Reset isolated the faulty route. Keep its strike, but don't
+         * report a global fault or discard the other channels. */
+        snapshot->tca_fault = false;
+        return ROUTE_RESET_CLOSED;
     }
-    return closed;
+    return ROUTE_UNCERTAIN;
 }
 
 static void scan_remote_channel(
@@ -652,31 +667,38 @@ static void scan_remote_channel(
     const main_verify_t main_verdict = main_assigned
         ? verify_known_main(io, &snapshot->main, &snapshot->bus_busy)
         : MAIN_VERIFY_OK;
-    if (main_verdict == MAIN_VERIFY_BUSY) {
-        node->state = NRF_TOPOLOGY_NODE_UNKNOWN;
-        (void)close_mux_or_fault(io, snapshot);
+    if (main_verdict != MAIN_VERIFY_OK) {
         *continue_scan = false;
-        return;
-    }
-    if (main_verdict == MAIN_VERIFY_TRANSPORT_ERROR) {
-        node->state = NRF_TOPOLOGY_NODE_TRANSPORT_ERROR;
-        (void)close_mux_or_fault(io, snapshot);
-        *continue_scan = false;
-        return;
-    }
-    if (main_verdict == MAIN_VERIFY_LOST) {
+        const route_close_t close = close_channel_or_fault(controller, io, snapshot, channel);
+        if (main_verdict != MAIN_VERIFY_LOST) {
+            node->state = main_verdict == MAIN_VERIFY_BUSY
+                ? NRF_TOPOLOGY_NODE_UNKNOWN : NRF_TOPOLOGY_NODE_TRANSPORT_ERROR;
+            if (close == ROUTE_RESET_CLOSED && !topology_abort_requested(io)) {
+                const main_verify_t direct = verify_known_main(io, &snapshot->main, &snapshot->bus_busy);
+                *continue_scan = direct == MAIN_VERIFY_OK;
+                if (!*continue_scan) {
+                    snapshot->main.state = direct == MAIN_VERIFY_TRANSPORT_ERROR
+                        ? NRF_TOPOLOGY_NODE_TRANSPORT_ERROR : NRF_TOPOLOGY_NODE_UNKNOWN;
+                }
+            }
+            return;
+        }
         node->state = NRF_TOPOLOGY_NODE_CONFLICT;
         node->conflict_reason = (uint8_t)NRF_TOPOLOGY_CONFLICT_MAIN_LOST_DURING_SCAN;
-        *main_lost = true;
-        (void)close_mux_or_fault(io, snapshot);
-        *continue_scan = false;
+        /* MAIN and a booting REMOTE can both answer at 0x30. Never try
+         * direct discovery until the mux has actually been closed. */
+        *main_lost = close != ROUTE_UNCERTAIN;
+        if (!*main_lost) {
+            snapshot->main.state = snapshot->bus_busy
+                ? NRF_TOPOLOGY_NODE_UNKNOWN : NRF_TOPOLOGY_NODE_TRANSPORT_ERROR;
+        }
         return;
     }
 
     if (probe_status(io, NRF_UPSTREAM_ADDRESS_DISCOVERY, &discovery_present,
                      &discovery_status, &read_error, &snapshot->bus_busy) != ESP_OK) {
         node->state = read_error;
-        if (!close_channel_or_fault(controller, io, snapshot, channel) || snapshot->bus_busy ||
+        if (close_channel_or_fault(controller, io, snapshot, channel) == ROUTE_UNCERTAIN ||
             read_error == NRF_TOPOLOGY_NODE_UNKNOWN) {
             *continue_scan = false;
         }
@@ -685,7 +707,7 @@ static void scan_remote_channel(
     if (probe_status(io, NRF_UPSTREAM_ADDRESS_REMOTE, &remote_present,
                      &remote_status, &read_error, &snapshot->bus_busy) != ESP_OK) {
         node->state = read_error;
-        if (!close_channel_or_fault(controller, io, snapshot, channel) || snapshot->bus_busy ||
+        if (close_channel_or_fault(controller, io, snapshot, channel) == ROUTE_UNCERTAIN ||
             read_error == NRF_TOPOLOGY_NODE_UNKNOWN) {
             *continue_scan = false;
         }
@@ -693,7 +715,7 @@ static void scan_remote_channel(
     }
 
     if (discovery_present || remote_present) {
-        channel_device_answered(controller, channel);
+        controller->channel_had_device[channel] = true;
     }
     if (discovery_present && remote_present) {
         conflict_from_status(
@@ -736,8 +758,11 @@ static void scan_remote_channel(
         node->state = NRF_TOPOLOGY_NODE_ABSENT;
     }
 
-    if (!close_channel_or_fault(controller, io, snapshot, channel) || snapshot->bus_busy) {
+    const route_close_t close = close_channel_or_fault(controller, io, snapshot, channel);
+    if (close == ROUTE_UNCERTAIN) {
         *continue_scan = false;
+    } else if (close == ROUTE_CLOSED && (discovery_present || remote_present)) {
+        channel_transaction_completed(controller, channel);
     }
 }
 
@@ -945,7 +970,7 @@ esp_err_t nrf_topology_reconcile(
             &main_lost,
             &continue_scan);
         if (main_lost) {
-            /* Close was attempted by scan_remote_channel. Reconcile direct MAIN before any new 0x30 access. */
+            /* The remote route is closed. Reconcile direct MAIN before any new 0x30 access. */
             main_result = reconcile_main(controller, io, snapshot);
             (void)main_result;
             break;

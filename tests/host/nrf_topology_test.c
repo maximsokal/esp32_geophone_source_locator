@@ -59,6 +59,7 @@ typedef struct {
     bool extra_discovery[NRF_TOPOLOGY_REMOTE_COUNT];
     fake_node_t extra_discovery_node[NRF_TOPOLOGY_REMOTE_COUNT];
     bool main_reboots_on_channel;
+    bool defer_close_on_reboot;
     uint8_t reboot_channel;
     unsigned discovery_reads;
     unsigned main_reads;
@@ -67,6 +68,8 @@ typedef struct {
     /* MAIN reads that fail while a channel is open: count left and the error to return. */
     unsigned main_open_channel_failures;
     esp_err_t main_open_channel_error;
+    uint8_t routed_error_address;
+    esp_err_t routed_read_error;
     /* A socket whose wiring holds the bus: selecting the channel fails with this error. */
     esp_err_t select_error[NRF_TOPOLOGY_REMOTE_COUNT];
     unsigned selects_per_channel[NRF_TOPOLOGY_REMOTE_COUNT];
@@ -205,6 +208,7 @@ static esp_err_t fake_select(void *context, uint8_t channel)
         bus->main.request_id = 0U;
         bus->main.result = NRF_UPSTREAM_RESULT_OK;
         bus->main_reboots_on_channel = false;
+        bus->busy_next_close = bus->defer_close_on_reboot;
     }
     return ESP_OK;
 }
@@ -236,6 +240,9 @@ static esp_err_t fake_read_status(void *context, uint8_t address, nrf_upstream_s
     fake_bus_t *bus = context;
     bus->now_ms += bus->read_cost_ms;
     bus->status_reads++;
+    if (bus->selected_channel == 0 && address == bus->routed_error_address) {
+        return bus->routed_read_error;
+    }
     if (address == NRF_UPSTREAM_ADDRESS_DISCOVERY) {
         bus->discovery_reads++;
         unsigned count = 0U;
@@ -675,6 +682,36 @@ static void test_main_reboot_during_remote_scan_closes_before_discovery_reconcil
     assert(bus.main.assign_writes == 1U);
     assert(bus.collision_reads == 0U);
     assert(bus.select_calls == 3U);
+}
+
+static void test_main_reboot_never_discovers_through_unclosed_mux(bool deferred)
+{
+    fake_bus_t bus;
+    nrf_topology_snapshot_t snapshot;
+    nrf_topology_controller_t controller = make_controller();
+    init_bus(&bus, true);
+    bus.main.mode = FAKE_MAIN;
+    bus.main.result = NRF_UPSTREAM_RESULT_OK;
+    fake_set_hw(&bus.main, 0x11U);
+    bus.main_reboots_on_channel = true;
+    bus.reboot_channel = 0U;
+    bus.remote[0].mode = FAKE_UNASSIGNED;
+    fake_set_hw(&bus.remote[0], 0x22U);
+    bus.defer_close_on_reboot = deferred;
+    bus.fail_close_after_select = !deferred;
+    nrf_topology_io_t io = make_io(&bus);
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(bus.discovery_reads_while_selected == 0U && bus.collision_reads == 0U);
+    assert(bus.main.assign_writes == 0U && bus.remote[0].assign_writes == 0U);
+    assert(snapshot.main.state != NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(snapshot.bus_busy == deferred && snapshot.tca_fault == !deferred);
+    assert(controller.channel_select_failures[0] == (deferred ? 0U : 1U));
+    bus.fail_close_after_select = false;
+    bus.now_ms += NRF_TOPOLOGY_CHANNEL_QUARANTINE_BASE_MS;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(bus.main.mode == FAKE_MAIN && bus.remote[0].mode == FAKE_REMOTE);
+    assert(bus.main.assign_writes == 1U && bus.remote[0].assign_writes == 1U);
+    assert(bus.collision_reads == 0U && bus.selected_channel == -1);
 }
 
 static void test_remote_discovery_and_runtime_same_channel_is_conflict(void)
@@ -1125,6 +1162,56 @@ static void test_transient_main_read_error_during_scan_is_retried(void)
     }
 }
 
+static void test_remote_probe_error_closes_route(uint8_t address, esp_err_t error)
+{
+    fake_bus_t bus;
+    nrf_topology_snapshot_t snapshot;
+    nrf_topology_controller_t controller = make_controller();
+    setup_assigned_main_and_remotes(&bus);
+    bus.routed_error_address = address;
+    bus.routed_read_error = error;
+    nrf_topology_io_t io = make_io(&bus);
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(bus.selected_channel == -1 && !snapshot.tca_fault);
+    assert(controller.channel_select_failures[0] == 0U);
+    if (error == ESP_ERR_TIMEOUT) {
+        assert(!snapshot.bus_busy && snapshot.remotes[0].state == NRF_TOPOLOGY_NODE_TRANSPORT_ERROR);
+        assert(snapshot.remotes[1].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    } else {
+        assert(snapshot.bus_busy && bus.select_calls == 1U);
+        assert(snapshot.remotes[0].state == NRF_TOPOLOGY_NODE_UNKNOWN);
+    }
+    bus.routed_error_address = 0U;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(!snapshot.bus_busy && snapshot.remotes[0].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+}
+
+static bool reset_closes_route_but_main_is_gone(void *context, uint8_t channel)
+{
+    fake_bus_t *bus = context;
+    assert(bus->selected_channel == channel);
+    bus->selected_channel = -1;
+    bus->main.mode = FAKE_ABSENT;
+    return true;
+}
+
+static void test_main_must_still_answer_after_route_reset(void)
+{
+    fake_bus_t bus;
+    nrf_topology_snapshot_t snapshot;
+    nrf_topology_controller_t controller = make_controller();
+    setup_assigned_main_and_remotes(&bus);
+    bus.main_open_channel_failures = 2U;
+    bus.main_open_channel_error = ESP_ERR_TIMEOUT;
+    bus.fail_close_after_select = true;
+    nrf_topology_io_t io = make_io(&bus);
+    io.mux_reset_closed = reset_closes_route_but_main_is_gone;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(!snapshot.tca_fault && bus.selected_channel == -1);
+    assert(bus.select_calls == 1U && bus.discovery_reads_while_selected == 0U);
+    assert(snapshot.main.state != NRF_TOPOLOGY_NODE_ASSIGNED);
+}
+
 /* MAIN that stays unreadable on an open channel is a transport error, never a conflict. */
 static void test_persistent_main_read_error_during_scan_is_not_a_conflict(void)
 {
@@ -1143,6 +1230,19 @@ static void test_persistent_main_read_error_during_scan_is_not_a_conflict(void)
         assert(snapshot.remotes[channel].state != NRF_TOPOLOGY_NODE_CONFLICT);
     }
     assert(bus.selected_channel == -1);
+    assert(controller.channel_select_failures[0] == 0U);
+
+    /* The same read error followed by a real close failure must isolate
+     * the open socket, otherwise it blocks every later channel each pass. */
+    bus.fail_close_after_select = true;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(snapshot.tca_fault && bus.selected_channel == 0);
+    bus.fail_close_after_select = false;
+    bus.main_open_channel_failures = 0U;
+    bus.now_ms += 5000U;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(snapshot.quarantined_channels == 1U);
+    assert(snapshot.remotes[3].state == NRF_TOPOLOGY_NODE_ASSIGNED);
 }
 
 /* The bench of 2026-11-10: no MAIN nRF, nodes on channels 0, 2 and 3, channel 1 an empty socket that hangs the bus. */
@@ -1359,6 +1459,37 @@ static void test_mux_close_failure_is_counted_against_the_selected_channel(void)
         NRF_TOPOLOGY_CHANNEL_QUARANTINE_BASE_MS);
 }
 
+static void test_answer_before_repeated_close_failure_does_not_clear_backoff(void)
+{
+    fake_bus_t bus;
+    nrf_topology_snapshot_t snapshot;
+    nrf_topology_controller_t controller = make_controller();
+    init_bench_with_bad_channel_1(&bus);
+    bus.select_error[1] = ESP_OK;
+    nrf_topology_io_t io = make_io(&bus);
+    bus.now_ms = 1000U;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert_bench_nodes_assigned(&snapshot);
+
+    bus.fail_close_after_select = true;
+    for (unsigned pass = 0; pass < 2U; ++pass) {
+        bus.now_ms += 5000U;
+        assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+        assert(snapshot.tca_fault && bus.selected_channel == 0);
+        bus.selected_channel = -1; /* recovered between passes */
+    }
+    bus.fail_close_after_select = false;
+    bus.now_ms += 5000U;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert(snapshot.quarantined_channels == 1U);
+    assert(bus.selects_per_channel[0] == 3U);
+    assert(snapshot.remotes[2].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    bus.now_ms += NRF_TOPOLOGY_CHANNEL_QUARANTINE_BASE_MS;
+    assert(nrf_topology_reconcile(&controller, &io, &snapshot) == ESP_OK);
+    assert_bench_nodes_assigned(&snapshot);
+    assert(controller.channel_select_failures[0] == 0U);
+}
+
 static void test_quarantined_channel_is_used_again_once_a_select_succeeds(void)
 {
     fake_bus_t bus;
@@ -1466,11 +1597,17 @@ int main(void)
     test_intermittent_socket_is_not_forgiven_by_a_select_that_works();
     test_channel_that_once_carried_a_device_is_never_switched_off();
     test_mux_close_failure_is_counted_against_the_selected_channel();
+    test_answer_before_repeated_close_failure_does_not_clear_backoff();
     test_quarantined_channel_is_used_again_once_a_select_succeeds();
     test_confirmed_node_channel_gets_one_retry_before_quarantine();
     test_busy_bus_on_select_is_not_a_bad_channel();
     test_transient_main_read_error_during_scan_is_retried();
     test_persistent_main_read_error_during_scan_is_not_a_conflict();
+    test_main_must_still_answer_after_route_reset();
+    test_remote_probe_error_closes_route(NRF_UPSTREAM_ADDRESS_DISCOVERY, ESP_ERR_TIMEOUT);
+    test_remote_probe_error_closes_route(NRF_UPSTREAM_ADDRESS_DISCOVERY, SENSOR_BUS_ERR_MUTEX_BUSY);
+    test_remote_probe_error_closes_route(NRF_UPSTREAM_ADDRESS_REMOTE, ESP_ERR_TIMEOUT);
+    test_remote_probe_error_closes_route(NRF_UPSTREAM_ADDRESS_REMOTE, SENSOR_BUS_ERR_OWNER_HOLD_BUDGET);
     test_main_with_stale_request_result_stays_assigned();
     test_remote_with_stale_request_result_stays_assigned();
     test_remote_stale_result_does_not_mask_real_conflicts();
@@ -1488,6 +1625,8 @@ int main(void)
     test_initial_mux_close_failure_main_read_errors_stay_truthful();
     test_mux_stuck_open_after_remote_scan_keeps_main_visible();
     test_main_reboot_during_remote_scan_closes_before_discovery_reconcile();
+    test_main_reboot_never_discovers_through_unclosed_mux(false);
+    test_main_reboot_never_discovers_through_unclosed_mux(true);
     test_remote_discovery_and_runtime_same_channel_is_conflict();
     test_pending_assignment_times_out_with_bounded_polls();
     test_assignment_deadline_includes_io_and_late_completion_recovers();

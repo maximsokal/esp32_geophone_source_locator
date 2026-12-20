@@ -195,6 +195,7 @@ static unsigned s_nrf_held_transfers;
 static bool s_nrf_upstream_answers;      /* MAIN is fine, only the targets behind the TCA hold */
 #if SENSOR_BUS_HAS_TCA_RESET
 static bool s_downstream_scl_held;
+static uint8_t s_held_channel;
 static bool s_hold_after_select_verify;
 static bool s_reset_wired;
 static unsigned s_reset_pulses;
@@ -613,7 +614,8 @@ esp_err_t i2c_master_receive(
         err = i2c_bus_read_byte(
             (i2c_bus_device_handle_t)device, NULL_I2C_MEM_ADDR, data);
 #if SENSOR_BUS_HAS_TCA_RESET
-        if (err == ESP_OK && s_downstream_scl_held && s_hold_after_select_verify && *data == 0x04U) {
+        if (err == ESP_OK && s_downstream_scl_held && s_hold_after_select_verify &&
+            *data == (1U << s_held_channel)) {
             s_scl_stuck = true;
         }
 #endif
@@ -715,7 +717,9 @@ esp_err_t i2c_bus_write_byte(i2c_bus_device_handle_t device, uint8_t mem_address
     }
     s_tca_control = data;
 #if SENSOR_BUS_HAS_TCA_RESET
-    if (s_downstream_scl_held && !s_hold_after_select_verify && data == 0x04U) s_scl_stuck = true;
+    if (s_downstream_scl_held && !s_hold_after_select_verify && data == (1U << s_held_channel)) {
+        s_scl_stuck = true;
+    }
 #endif
     ++s_tca_writes;
     return ESP_OK;
@@ -6577,9 +6581,88 @@ static void arm_held_downstream(void)
     request_topology_refresh_for_test();
 }
 
+static void unplug_before_mux_fault(void)
+{
+    capture();
+    assert(s_seen.remotes[s_held_channel].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[s_held_channel].hardware_id[2] == 0x33U);
+    s_nodes[2].present = false;
+    request_topology_refresh_for_test();
+}
+
+static void replug_during_mux_fault(void)
+{
+    capture();
+    assert(s_seen.remotes[s_held_channel].state == NRF_TOPOLOGY_NODE_ABSENT);
+    assert(!s_seen_cache[s_held_channel].response_valid);
+    node_boot(&s_nodes[2], s_held_channel, 0x73U);
+    /* A new identity on another route detects a stale cached success. */
+    node_boot(&s_nodes[3], s_nodes[3].channel, 0x74U);
+    arm_held_downstream();
+}
+
+static void release_after_verified_reset(void)
+{
+    assert(s_reset_pulses == 1U && !s_scl_stuck && s_tca_control == 0U);
+    capture();
+    assert(!s_seen.tca_fault && !s_seen.bus_busy);
+    assert(s_seen.remotes[s_held_channel].state != NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.main.state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[s_nodes[3].channel].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[s_nodes[3].channel].hardware_id[2] == 0x74U);
+    s_downstream_scl_held = false;
+}
+
+/* A clean unplug invalidates identity. A transient SCL hold on replug must
+ * not strand the replacement behind the empty-socket timeout. */
+static void test_mux_hotplug_after_absence(uint8_t channel, bool persistent, bool delay_hold)
+{
+    reset_world();
+    const uint8_t next = (channel + 1U) % NRF_TOPOLOGY_REMOTE_COUNT;
+    const uint8_t other = (channel + 2U) % NRF_TOPOLOGY_REMOTE_COUNT;
+    s_held_channel = channel;
+    s_tick = 500000U;
+    s_tca_present = true;
+    s_reset_wired = true;
+    s_hold_after_select_verify = delay_hold;
+    s_reset_pulses = 0U;
+    s_close_while_held = 0U;
+    s_downstream_scl_held = false;
+    node_boot(&s_nodes[0], UPSTREAM_CHANNEL, 0x11U);
+    node_boot(&s_nodes[1], other, 0x22U);
+    node_boot(&s_nodes[2], channel, 0x33U);
+    node_boot(&s_nodes[3], next, 0x44U);
+    script_waits(15U, 1000U);
+    script(EV_ACTION, 0U, unplug_before_mux_fault);
+    script_waits(7U, 1000U);
+    script(EV_ACTION, 0U, replug_during_mux_fault);
+    script_waits(2U, 1000U);
+    if (!persistent) script(EV_ACTION, 0U, release_after_verified_reset);
+    script_waits(12U, 1000U);
+    script(EV_ACTION, 0U, capture);
+    script(EV_STOP, 0U, NULL);
+    run_service();
+    assert(!s_scl_stuck && s_tca_control == 0U && s_collisions == 0U);
+    assert(!s_seen.tca_fault && s_seen.main.state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[other].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen.remotes[next].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+    assert(s_seen_cache[other].response_valid && s_seen_cache[next].response_valid);
+    if (persistent) {
+        assert(s_reset_pulses == 2U);
+        assert(s_seen.quarantined_channels == (1U << channel));
+        assert(s_seen.remotes[channel].state != NRF_TOPOLOGY_NODE_ASSIGNED);
+    } else {
+        assert(s_reset_pulses == 1U);
+        assert(s_seen.remotes[channel].state == NRF_TOPOLOGY_NODE_ASSIGNED);
+        assert(s_seen.remotes[channel].hardware_id[2] == 0x73U);
+        assert(s_seen_cache[channel].response_valid && s_seen.quarantined_channels == 0U);
+    }
+}
+
 static void test_hardware_reset_recovery(bool cold, bool reset_wired, bool apply_hold, bool delay_hold)
 {
     reset_world();
+    s_held_channel = 2U;
     s_tick = 500000U;
     s_tca_present = true;
     s_reset_wired = reset_wired;
@@ -6804,6 +6887,12 @@ int main(int argc, char **argv)
     test_hardware_reset_recovery(false, false, true, false);
     test_hardware_reset_recovery(false, true, true, false);
     test_hardware_reset_recovery(false, true, true, true);
+    for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+        test_mux_hotplug_after_absence(channel, false, false);
+        test_mux_hotplug_after_absence(channel, true, false);
+        test_mux_hotplug_after_absence(channel, false, true);
+        test_mux_hotplug_after_absence(channel, true, true);
+    }
 #else
 #if defined(NRF_TOPOLOGY_SERVICE_TEST_RANGING)
     if (argc > 1) {

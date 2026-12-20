@@ -27,10 +27,11 @@
  * about every 8 s and the sixth hit was the fatal one.
  *
  * A channel whose select failed is therefore left alone for a while: 60 s after the failure that triggers the
- * quarantine, doubling with each further failure up to one hour. A channel that carried a confirmed node is given
- * one retry first (the shared bus does time out now and then); an unconfirmed channel is quarantined at once.
+ * quarantine, doubling with each further failure up to one hour. A confirmed node gets one retry on the next
+ * scan. On boards with a TCA reset line a previously responsive socket also gets that retry after unplug,
+ * without retaining the old identity. A socket that never answered is quarantined at once.
  *
- * Only a device that ANSWERED through the channel ends the quarantine and clears the failure count. A select that
+ * Only a device reply followed by a successful close clears the failure count. A select that
  * merely succeeded does not: a socket that holds the bus does so intermittently (board log 2026-11-13: channel 1
  * hung the bus at 5.8 s, 72 s, 133 s and 254 s because every select that happened to work reset the count, so the
  * wait never grew beyond a minute). A close that fails while a channel is selected is counted against that channel.
@@ -140,6 +141,8 @@ typedef struct {
     uint64_t (*now_ms)(void *context);
     void (*sleep_ms)(void *context, uint32_t delay_ms);
     bool (*abort_requested)(void *context);
+    /* Optional. A failed close may have been followed by a verified hardware reset. */
+    bool (*mux_reset_closed)(void *context, uint8_t channel);
 } nrf_topology_io_t;
 
 typedef struct {

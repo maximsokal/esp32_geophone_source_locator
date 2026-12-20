@@ -2475,6 +2475,14 @@ static TickType_t tick_wait_until_period(TickType_t now, TickType_t last, TickTy
 }
 
 #if SENSOR_BUS_HAS_TCA_RESET
+static bool platform_mux_reset_closed(void *context, uint8_t channel)
+{
+    const nrf_topology_platform_t *platform = context;
+    return channel < NRF_TOPOLOGY_REMOTE_COUNT &&
+        (platform->recovered_faulty_channels & (1U << channel)) != 0U &&
+        tca9548a_mux_get_state(&platform->mux) == TCA9548A_MUX_STATE_CLOSED;
+}
+
 static void platform_apply_mux_faults(nrf_topology_platform_t *platform,
                                       nrf_topology_controller_t *controller,
                                       const uint8_t *failures_before_pass)
@@ -2553,6 +2561,9 @@ static bool service_run_topology_reconcile(
             .context = platform,
             .tca_available = tca_available,
             .tca_fault = tca_fault,
+#if SENSOR_BUS_HAS_TCA_RESET
+            .mux_reset_closed = platform_mux_reset_closed,
+#endif
             .mux_close = platform_mux_close,
             .mux_select = platform_mux_select,
             .read_status = platform_read_status,
