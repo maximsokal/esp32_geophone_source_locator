@@ -523,7 +523,7 @@ test('calibration, placement and radio ranging show the current stage and receiv
 
 test.describe('Ukrainian ranging text', () => {
   test.use({ appLocale: 'uk' });
-  test('shows progress and labels a missing pair', async ({ page, api }) => {
+  test('shows a missing pair, then keeps the valid distance while retrying the reverse direction', async ({ page, api }) => {
     Object.assign(api.status.workflow!, { step: 'RANGING', allowed_actions: ['BACK'] });
     Object.assign(api.status.ranging!.progress!, {
       active: true, complete: false, pairs_done: 1, pairs_total: 2,
@@ -532,8 +532,33 @@ test.describe('Ukrainian ranging text', () => {
     });
     await page.goto('/');
     await expect(page.getByText(catalog.uk['workflow.ranging.wait'])).toBeVisible();
-    await expect(page.getByText(catalog.uk['workflow.ranging.pair_unavailable'], { exact: false })).toBeVisible();
-    await expect(page.getByText('\u0412\u0443\u0437\u043b\u0438 0\u20131:', { exact: false })).toBeVisible();
+    const panel = page.locator('.workflow-ranging');
+    const missing = panel.getByRole('row').filter({ hasText: 'MAIN–G1' });
+    await expect(missing).toContainText(catalog.uk['workflow.ranging.unresolved']);
+    await expect(missing).not.toContainText(catalog.uk['workflow.ranging.pair_unavailable']);
+    const workflow = api.status.workflow!;
+    const progress = api.status.ranging!.progress!;
+    const kept = { ...progress.pairs![0]!, node_b: 2, state: 'valid', distance_mm: 3732, confidence: 400, valid_samples: 3 };
+    Object.assign(progress, { active: false, complete: true, success: false, partial: true,
+      retry_available: true, pairs: [progress.pairs![0], kept], started_at_ms: 100, updated_at_ms: 150 });
+    Object.assign(workflow, { step: 'RANGING_RESULT', allowed_actions: ['RETRY', 'BACK'] });
+    await expect(panel.getByText('MAIN–G2: 373 см')).toBeVisible();
+    api.overrides.set('POST /api/control', async route => {
+      expect(route.request().postDataJSON()).toMatchObject({ action: 'workflow_command', command: 'RETRY' });
+      Object.assign(workflow, { step: 'RANGING', generation: workflow.generation + 1, allowed_actions: ['BACK'] });
+      Object.assign(progress, { active: true, complete: false, partial: false, retry_available: false,
+        started_at_ms: 200, updated_at_ms: 210, pairs_done: 0, pairs_total: 1,
+        direction_ids: [256], direction_live: 1, direction_done: 0, direction_attempted: 0, direction_lost: 0,
+        pairs: [{ ...progress.pairs![0], state: 'pending' }, kept] });
+      await route.fulfill({ json: { ok: true, workflow } });
+    });
+    await page.getByRole('button', { name: catalog.uk['workflow.action.retry_missing'] }).click();
+    await expect(missing).toContainText('G1 → MAIN');
+    const retained = panel.getByRole('row').filter({ hasText: 'MAIN–G2' });
+    await expect(retained).toContainText('373 см');
+    await expect(retained).toContainText(catalog.uk['workflow.ranging.weak']);
+    await expect(panel.locator('progress')).toHaveAttribute('value', '0');
+    await expect(page.locator('[data-command="CONFIRM"]')).toHaveCount(0);
   });
 });
 
@@ -598,7 +623,7 @@ for (const locale of ['en', 'uk'] as const) {
         await route.fulfill({ json: { ok: true, workflow: api.status.workflow } });
       });
       await page.goto('/');
-      await page.getByRole('button', { name: /0.2/ }).click();
+      await page.getByRole('button', { name: t['workflow.distance.edit'] + ': MAIN–G2', exact: true }).click();
       const distance = page.locator('.workflow-ranging input[inputmode=decimal]');
       await expect(distance).toHaveValue(locale === 'uk' ? '6,001' : '6.001');
       await scenarioScreenshot(page, `${locale}-manual-distance-entry`);
@@ -615,11 +640,12 @@ for (const locale of ['en', 'uk'] as const) {
       await expect(page.getByText(t['workflow.ranging.partial'], { exact: true })).toBeVisible();
       await expect(page.locator('[data-command="CONFIRM"]')).toHaveCount(0);
       await scenarioScreenshot(page, `${locale}-manual-distance-still-partial`);
-      await page.getByRole('button', { name: /1.2/ }).click();
+      const editMissing = page.getByRole('button', { name: t['workflow.distance.edit'] + ': G1–G2', exact: true });
+      await editMissing.click();
       await expect(distance).toHaveValue('');
       await page.getByRole('button', { name: t['workflow.distance.cancel'], exact: true }).click();
       expect(api.controls).toHaveLength(2);
-      await page.getByRole('button', { name: /1.2/ }).click();
+      await editMissing.click();
       await distance.fill('1');
       await page.getByRole('button', { name: t['workflow.distance.save'], exact: true }).click();
       await expect(page.getByText(t['workflow.ranging.success'], { exact: true })).toBeVisible();

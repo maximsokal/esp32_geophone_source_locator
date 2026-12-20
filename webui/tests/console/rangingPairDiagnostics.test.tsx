@@ -62,6 +62,50 @@ const BENCH_PAIRS = [
     diag_ab_samples: 9, diag_ba_samples: 9, diag_ab_accepted: 9, diag_ba_accepted: 9 },
 ];
 
+it('keeps accepted pairs during a reverse-only retry and labels progress with the actual endpoints', () => {
+  const status = statusFor('RANGING');
+  status.ranging = { available: true, progress: {
+    active: true, pairs_done: 0, pairs_total: 1, direction_ids: [1024], direction_live: 1, direction_done: 0,
+    pairs: [{ ...BENCH_PAIRS[0]!, confidence: 400 }, { ...BENCH_PAIRS[1]!, state: 'pending' }, BENCH_PAIRS[2]!],
+  } };
+  const html = panelHtml(status);
+  expect(html).toContain('Valid pairs: 2 of 3.');
+  expect(html).toContain('498 cm');
+  expect(html).toContain('low BLE confidence');
+  expect(html).toContain('G4 → MAIN');
+  expect(html).toContain('410 cm');
+  expect(html).not.toContain('Not measured');
+  expect(html).not.toContain('data-pair-cause');
+  expect(html).not.toContain('885 cm');
+  expect(html).not.toContain('data-command="CONFIRM"');
+});
+
+it('shows forward and reverse diagnostics during repair without counting them as a valid range', () => {
+  const status = statusFor('RANGING');
+  status.ranging = { available: true, progress: { active: true, pairs: [BENCH_PAIRS[1]!] } };
+  const html = panelHtml(status);
+  expect(html).toContain('Valid pairs: 0 of 1.');
+  expect(html).toContain('885 cm');
+  expect(html).toContain('642 cm');
+  expect(html).toContain('data-pair-state="error"');
+});
+
+it('distinguishes ongoing, received, missing and queued directions from a calculated distance', () => {
+  const status = statusFor('RANGING');
+  status.ranging = {available: true, progress: { active: true,
+    direction_ids: [256, 1, 1024, 4, 772, 1027], direction_done: 3, direction_live: 4, direction_attempted: 8,
+    direction_lost: 12, pairs: BENCH_PAIRS.map(pair => ({ ...pair, state: 'pending' })),
+  }};
+  const html = panelHtml(status);
+  expect(html).toContain('data-pair-state="received"');
+  expect(html).toContain('data-pair-state="live"');
+  expect(html).toContain('Still missing');
+  expect(html).toContain('Queued');
+  expect(html).not.toContain('Not measured');
+  expect(html).not.toContain('498 cm');
+  expect(html).toContain('value="33.33333333333333"');
+});
+
 it('keeps the numbers of a pair that has no distance, and the cause, in the view model', () => {
   expect(rangingPairDiagnostics(BENCH_PAIRS[0])).toBeNull();                       // a valid pair needs no explanation
   expect(rangingPairDiagnostics(BENCH_PAIRS[1])).toEqual({

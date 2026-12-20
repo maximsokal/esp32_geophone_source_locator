@@ -47,6 +47,9 @@ typedef struct {
     bool available;
     bool partial;
     uint64_t started_at_ms, updated_at_ms;
+    size_t direction_count;
+    uint16_t direction_ids[2U * UI_WORKFLOW_RANGING_MAX_PAIRS];
+    uint32_t direction_live, direction_done, direction_lost;
     size_t pairs_done;
     size_t pairs_total;
     bool residual_valid;
@@ -58,6 +61,7 @@ typedef struct {
     struct {
         uint8_t node_a, node_b;
         bool valid;
+        uint16_t confidence;
         bool cable_exceeded;
         bool manual;
         int32_t distance_mm;
@@ -155,6 +159,7 @@ typedef struct {
     ui_i18n_key_t notice_key;
     ui_workflow_model_line_t material_action_line;
     size_t line_count;
+    size_t ranging_header_lines;
     ui_workflow_model_line_t lines[UI_WORKFLOW_MODEL_MAX_LINES];
     size_t action_count;
     uint32_t actions_mask;

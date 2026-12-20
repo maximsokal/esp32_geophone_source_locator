@@ -556,6 +556,43 @@ static void test_calibration_result_selection_after_run(const char *language)
     assert(render_command_count == before + 1U && render_last_command == WORKFLOW_COMMAND_PLACE_SENSORS);
 }
 
+static void test_ranging_retry_screens(const char *language)
+{
+    prepare(WORKFLOW_STEP_RANGING, 4U);
+    render_ranging_available = true;
+    render_ranging_progress = (nrf_topology_ranging_progress_t){
+        .active = true, .pairs_done = 2U, .pairs_total = 6U,
+        .direction_count = 6U, .direction_ids = {0x0200U, 0x0002U, 0x0300U, 0x0003U, 0x0004U, 0x0400U},
+        .direction_live = 1U, .direction_done = 6U, .direction_lost = 50U, .direction_attempted = 18U,
+        .solution_residual_mm = INT32_MAX, .pair_count = 5U,
+        .pairs = {
+            {.node_a = 0U, .node_b = 1U, .state = NRF_CS_PAIR_VALID, .confidence = 400U, .distance_mm = 3732},
+            {.node_a = 0U, .node_b = 2U, .state = NRF_CS_PAIR_PENDING},
+            {.node_a = 0U, .node_b = 3U, .state = NRF_CS_PAIR_PENDING},
+            {.node_a = 0U, .node_b = 4U, .state = NRF_CS_PAIR_PENDING},
+            {.node_a = 1U, .node_b = 3U, .state = NRF_CS_PAIR_VALID, .confidence = 1000U, .distance_mm = 2335},
+        },
+    };
+    ui_workflow_build_ranging_view(s_workflow);
+    ui_workflow_update(s_workflow, render_now_ms);
+    assert(s_workflow->model.line_count == 8U);
+    assert(s_workflow->model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_LIVE);
+    assert(s_workflow->model.lines[3].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_LOST);
+    assert(s_workflow->model.lines[4].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_QUALITY);
+    char name[96];
+    (void)snprintf(name, sizeof(name), "%s_ranging_retry_page1", language);
+    capture(name, true);
+    ui_workflow_screen_handle_key_locked(KEYPAD_KEY_RIGHT);
+    assert(s_workflow->ranging_line_offset == 4U);
+    assert(strstr(lv_label_get_text(s_workflow->line_labels[0]), "2/6") != NULL);
+    assert(strstr(lv_label_get_text(s_workflow->line_labels[2]), "MAIN > G2") != NULL);
+    (void)snprintf(name, sizeof(name), "%s_ranging_retry_page2", language);
+    capture(name, true);
+    ui_workflow_screen_handle_key_locked(KEYPAD_KEY_RIGHT);
+    assert(s_workflow->ranging_line_offset == 0U);
+    render_ranging_available = false;
+}
+
 static void test_ranging_result_screens(const char *language)
 {
     static const char *outcomes[] = {"success", "partial", "failed", "cable_exceeded", "pair_diagnostics", "partial_usable"};
@@ -631,9 +668,10 @@ static void test_ranging_result_screens(const char *language)
                 if (strstr(text, ui_tr(UI_I18N_KEY_TFT_WORKFLOW_RANGING_CAUSE_LOW_CONFIDENCE)) != NULL) cause_shown = true;
                 for (size_t i = 0U; i < UI_WORKFLOW_RANGING_MAX_PAIRS; ++i) {
                     char expected[16];
-                    (void)snprintf(expected, sizeof(expected), "%u-%u:",
-                        (unsigned)render_ranging_progress.pairs[i].node_a,
-                        (unsigned)render_ranging_progress.pairs[i].node_b);
+                    const char *labels[] = {"MAIN", "G1", "G2", "G3", "G4"};
+                    (void)snprintf(expected, sizeof(expected), "%s-%s:",
+                        labels[render_ranging_progress.pairs[i].node_a],
+                        labels[render_ranging_progress.pairs[i].node_b]);
                     if (strstr(text, expected) != NULL) pair_mask |= 1U << i;
                 }
             }
@@ -795,6 +833,7 @@ int main(int argc, char **argv)
         test_ranging_wifi_screens(language);
         test_calibration_result_selection_after_run(language);
         test_placement_blocked_screens(language);
+        test_ranging_retry_screens(language);
         test_ranging_result_screens(language);
         test_critical_battery_screens(language);
         prepare(WORKFLOW_STEP_STOPPED, 4U);

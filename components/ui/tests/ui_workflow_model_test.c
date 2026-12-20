@@ -344,7 +344,7 @@ static void test_a_ranging_pair_without_a_distance_shows_both_directions_and_the
     set_pair(&ranging, 3U, 3U, 4U, false, false, false, 0, 0U, 0U, 0U, 0, 0);                   /* an old device: nothing reported */
     build(&snapshot, &state, &ranging, &model);
 
-    size_t diag_rows = 0U, cause_rows = 0U, plain_rows = 0U;
+    size_t diag_rows = 0U, cause_rows = 0U, plain_rows = 0U, missing_rows = 0U;
     const ui_workflow_model_line_t *diag = NULL, *half = NULL;
     for (size_t i = 0U; i < model.line_count; ++i) {
         if (model.lines[i].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIR_DIAG) {
@@ -355,11 +355,13 @@ static void test_a_ranging_pair_without_a_distance_shows_both_directions_and_the
             ++cause_rows;
         } else if (model.lines[i].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE) {
             ++plain_rows;
+        } else if (model.lines[i].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_MISSING) {
+            ++missing_rows;
         }
     }
     assert(diag_rows == 2U && cause_rows == 2U);
-    assert(plain_rows == 2U);                       /* the valid pair and the pair that reported nothing keep the distance row */
-    assert(strcmp(diag->args[0], "0") == 0 && strcmp(diag->args[1], "4") == 0);
+    assert(plain_rows == 1U && missing_rows == 1U);
+    assert(strcmp(diag->args[0], "MAIN") == 0 && strcmp(diag->args[1], "G4") == 0);
     assert(strcmp(diag->args[2], "885") == 0 && strcmp(diag->args[3], "642") == 0);           /* cm, rounded */
     assert(half != NULL && half->arg_keys[2] == UI_I18N_KEY_TFT_WORKFLOW_VALUE_UNKNOWN);       /* the direction with no result */
     assert(strcmp(half->args[3], "463") == 0);
@@ -374,6 +376,52 @@ static void test_a_ranging_pair_without_a_distance_shows_both_directions_and_the
     set_pair(&ranging, 1U, 1U, 2U, true, false, true, 1500, 0U, 3U, 0U, 9000, 0);
     build(&snapshot, &state, &ranging, &model);
     for (size_t i = 0U; i < model.line_count; ++i) assert(model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIR_DIAG);
+}
+
+static void test_retry_keeps_accepted_distances_and_hides_unmeasured_rows(void)
+{
+    workflow_snapshot_t snapshot = make_snapshot(WORKFLOW_STEP_RANGING);
+    ui_workflow_model_state_t state = {0};
+    ui_workflow_ranging_t ranging = {.available = true, .pairs_done = 1U, .pairs_total = 4U, .pair_count = 3U};
+    ui_workflow_model_t model;
+    set_pair(&ranging, 0U, 0U, 1U, true, false, false, 3732, 0U, 0U, 0U, 0, 0);
+    set_pair(&ranging, 1U, 0U, 2U, false, false, false, 0, 0U, 0U, 0U, 0, 0);
+    set_pair(&ranging, 2U, 0U, 4U, false, true, false, 7422, 5U, 0U, 0U, 0, 0);
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 4U);
+    assert(model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE);
+    assert(strcmp(model.lines[2].args[0], "MAIN") == 0);
+    assert(strcmp(model.lines[2].args[1], "G1") == 0);
+    assert(strcmp(model.lines[2].args[2], "373") == 0);
+    assert(model.lines[3].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_CABLE_EXCEEDED);
+    assert(strcmp(model.lines[3].args[2], "742") == 0);
+
+    ranging.pairs[0].confidence = 400U;
+    ranging.direction_count = 4U;
+    ranging.direction_ids[0] = 0x0200U;
+    ranging.direction_ids[1] = 0x0002U;
+    ranging.direction_ids[2] = 0x0304U;
+    ranging.direction_ids[3] = 0x0100U;
+    ranging.direction_live = 1U;
+    ranging.direction_lost = 7U; /* G2 -> MAIN live, MAIN -> G2 recovered, G3 -> G4 exhausted */
+    ranging.direction_done = 10U;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.ranging_header_lines == 2U && model.line_count == 7U);
+    assert(model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_LIVE);
+    assert(strcmp(model.lines[2].args[0], "G2") == 0 && strcmp(model.lines[2].args[1], "MAIN") == 0);
+    assert(model.lines[3].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_LOST);
+    assert(model.lines[4].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_QUALITY);
+    assert(strcmp(model.lines[4].args[3], "400") == 0);
+    assert(model.lines[6].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_COLLECTED);
+    assert(strcmp(model.lines[6].args[0], "MAIN") == 0 && strcmp(model.lines[6].args[1], "G2") == 0);
+
+    set_pair(&ranging, 1U, 0U, 2U, false, false, false, 0, 4U, 3U, 3U, 4365, 6145);
+    ranging.direction_live = 0U;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 7U);
+    assert(model.lines[5].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_CAUSE_DIRECTIONS_DISAGREE);
+    for (size_t i = 0U; i < model.line_count; ++i)
+        assert(model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_COLLECTED);
 }
 
 static void test_sensor_counts(void)
@@ -649,13 +697,10 @@ static void test_unknown_values_and_ranging_sigma(void)
     ranging.sigma_mm[0] = INT32_MAX;
     build(&snapshot, &state, &ranging, &model);
     /* The nodes range over radio on their own: the screen says so right under the pair counter. */
-    assert(model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIRS);
+    assert(model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_COUNT);
     assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT_PERCENT);
     assert(strcmp(model.lines[1].args[0], "40") == 0); /* 2 of 5 windows */
-    assert(model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_SIGMA);
-    assert(model.lines[2].arg_keys[1] == UI_I18N_KEY_TFT_WORKFLOW_VALUE_UNKNOWN);
-    assert(strcmp(model.lines[2].args[1], "0") != 0);
-    assert(model.line_count == 3U);
+    assert(model.line_count == 2U); /* no empty uncertainty rows while measuring */
 
     /* The plan holds one execution per ordered pair of the connected nodes: 3 nodes 6, 4 nodes 12,
      * 5 nodes 20. The same three finished windows are a smaller share of a bigger network. */
@@ -693,10 +738,10 @@ static void test_unknown_values_and_ranging_sigma(void)
     assert(strcmp(model.lines[1].args[0], "100") == 0);
     ranging.pairs_total = 0U;
     build(&snapshot, &state, &ranging, &model);
-    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT);
+    assert(model.line_count == 1U && model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT);
     ranging.available = false;
     build(&snapshot, &state, &ranging, &model);
-    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT);
+    assert(model.line_count == 1U && model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT);
 
     snapshot = make_snapshot(WORKFLOW_STEP_RECORDING);
     build(&snapshot, &state, &ranging, &model);
@@ -1200,11 +1245,12 @@ static void test_ranging_result_displays_pair_values(void)
     build(&snapshot, &state, &ranging, &model);
     size_t found = 0U;
     for (size_t i = 0U; i < model.line_count; ++i) {
-        if (model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE) continue;
-        assert(strcmp(model.lines[i].args[0], "0") == 0);
-        assert(strcmp(model.lines[i].args[1], found == 0U ? "1" : "2") == 0);
-        if (found == 0U) assert(strcmp(model.lines[i].args[2], "123") == 0);   /* 1234 mm, shown in centimetres */
-        else assert(model.lines[i].arg_keys[2] != UI_I18N_KEY_COUNT);
+        if (model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE &&
+            model.lines[i].key != UI_I18N_KEY_TFT_WORKFLOW_RANGING_MISSING) continue;
+        assert(strcmp(model.lines[i].args[0], "MAIN") == 0);
+        assert(strcmp(model.lines[i].args[1], found == 0U ? "G1" : "G2") == 0);
+        if (found == 0U) assert(strcmp(model.lines[i].args[2], "123") == 0);
+        else assert(model.lines[i].key == UI_I18N_KEY_TFT_WORKFLOW_RANGING_MISSING);
         ++found;
     }
     assert(found == 2U);
@@ -1643,6 +1689,7 @@ int main(void)
     test_the_scan_step_says_where_to_open_the_page();
     test_the_wifi_choice_before_the_distance_measurement_is_explicit();
     test_a_ranging_pair_without_a_distance_shows_both_directions_and_the_cause();
+    test_retry_keeps_accepted_distances_and_hides_unmeasured_rows();
     test_sensor_counts();
     test_remote_slot_layout_is_fixed();
     test_left_behavior_each_step();

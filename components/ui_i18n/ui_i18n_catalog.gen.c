@@ -377,6 +377,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "State changed", /* tft.workflow.preview.stop_error */
     "OK twice: stop recording", /* tft.workflow.preview.stop_hint */
     "Stopping recording...", /* tft.workflow.preview.stop_pending */
+    "Over cable limit: %s-%s", /* tft.workflow.ranging.cable */
     "%s-%s: %s cm > cable", /* tft.workflow.ranging.cable_exceeded */
     "longer than the cable", /* tft.workflow.ranging.cause.cable_exceeded */
     "the two ways disagree", /* tft.workflow.ranging.cause.directions_disagree */
@@ -384,13 +385,21 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "one way: too few results", /* tft.workflow.ranging.cause.few_samples */
     "one way: low confidence", /* tft.workflow.ranging.cause.low_confidence */
     "one way: no result", /* tft.workflow.ranging.cause.no_measurement */
+    "%s > %s: measured", /* tft.workflow.ranging.collected */
+    "Measurements %s/%s", /* tft.workflow.ranging.count */
     "%s-%s: %s cm", /* tft.workflow.ranging.distance */
     "Measurement failed", /* tft.workflow.ranging.failed */
-    "%s-%s: -- (%s / %s cm)", /* tft.workflow.ranging.pair_diag */
+    "%s > %s: measuring", /* tft.workflow.ranging.live */
+    "%s > %s: no data", /* tft.workflow.ranging.lost */
+    "%s-%s: no result", /* tft.workflow.ranging.missing */
+    "No measurements", /* tft.workflow.ranging.no_results */
+    "%s-%s: %s / %s cm", /* tft.workflow.ranging.pair_diag */
     "Measurements %s/%s residual %s cm", /* tft.workflow.ranging.pairs */
     "Partially measured", /* tft.workflow.ranging.partial */
+    "%s-%s: %s cm  Q %s/1000", /* tft.workflow.ranging.quality */
     "%s sigma:%s cm", /* tft.workflow.ranging.sigma */
     "Layout built, unverified", /* tft.workflow.ranging.success */
+    "No result: %s-%s", /* tft.workflow.ranging.unavailable */
     "Ranging by radio, keep still", /* tft.workflow.ranging.wait */
     "Ranging %s%%, keep still", /* tft.workflow.ranging.wait_percent */
     "Wi-Fi is turning back on", /* tft.workflow.ranging.wifi_back */
@@ -458,8 +467,8 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "LAYOUT READY", /* tft.workflow.title.layout_ready */
     "OBJECT", /* tft.workflow.title.object */
     "SENSOR PLACEMENT", /* tft.workflow.title.placement */
-    "BLUETOOTH RANGING", /* tft.workflow.title.ranging */
-    "RANGING RESULT", /* tft.workflow.title.ranging_result */
+    "BLE RANGING", /* tft.workflow.title.ranging */
+    "BLE RESULT", /* tft.workflow.title.ranging_result */
     "READY TO RECORD", /* tft.workflow.title.record_ready */
     "RECORDING", /* tft.workflow.title.recording */
     "RESULT", /* tft.workflow.title.result */
@@ -902,6 +911,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Стан змінився", /* tft.workflow.preview.stop_error */
     "OK двічі: зупинити запис", /* tft.workflow.preview.stop_hint */
     "Зупинення запису...", /* tft.workflow.preview.stop_pending */
+    "Понад ліміт кабелю: %s-%s", /* tft.workflow.ranging.cable */
     "%s-%s: %s см > кабель", /* tft.workflow.ranging.cable_exceeded */
     "довше за кабель", /* tft.workflow.ranging.cause.cable_exceeded */
     "напрямки не збігаються", /* tft.workflow.ranging.cause.directions_disagree */
@@ -909,13 +919,21 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "в один бік: замало результатів", /* tft.workflow.ranging.cause.few_samples */
     "в один бік: низька довіра", /* tft.workflow.ranging.cause.low_confidence */
     "в один бік: немає результату", /* tft.workflow.ranging.cause.no_measurement */
+    "%s > %s: виміряно", /* tft.workflow.ranging.collected */
+    "Виміри %s/%s", /* tft.workflow.ranging.count */
     "%s-%s: %s см", /* tft.workflow.ranging.distance */
     "Вимірювання не вдалося", /* tft.workflow.ranging.failed */
-    "%s-%s: -- (%s / %s см)", /* tft.workflow.ranging.pair_diag */
+    "%s > %s: вимірюємо", /* tft.workflow.ranging.live */
+    "%s > %s: немає даних", /* tft.workflow.ranging.lost */
+    "%s-%s: без результату", /* tft.workflow.ranging.missing */
+    "Немає вимірів", /* tft.workflow.ranging.no_results */
+    "%s-%s: %s / %s см", /* tft.workflow.ranging.pair_diag */
     "Виміри %s/%s нев’язка %s см", /* tft.workflow.ranging.pairs */
     "Частково виміряно", /* tft.workflow.ranging.partial */
+    "%s-%s: %s см  Q %s/1000", /* tft.workflow.ranging.quality */
     "%s сигма:%s см", /* tft.workflow.ranging.sigma */
     "Побудовано. Не перевірено", /* tft.workflow.ranging.success */
+    "Немає результату: %s-%s", /* tft.workflow.ranging.unavailable */
     "Вимірювання по радіо, не чіпати", /* tft.workflow.ranging.wait */
     "Вимірювання %s%%, не чіпати", /* tft.workflow.ranging.wait_percent */
     "Wi-Fi вмикається знову", /* tft.workflow.ranging.wifi_back */
@@ -983,8 +1001,8 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "СХЕМА ГОТОВА", /* tft.workflow.title.layout_ready */
     "Об’єкт", /* tft.workflow.title.object */
     "Розміщення датчиків", /* tft.workflow.title.placement */
-    "Вимірювання дальності", /* tft.workflow.title.ranging */
-    "Результат дальності", /* tft.workflow.title.ranging_result */
+    "Виміри BLE", /* tft.workflow.title.ranging */
+    "Результат BLE", /* tft.workflow.title.ranging_result */
     "Готово до запису", /* tft.workflow.title.record_ready */
     "Запис", /* tft.workflow.title.recording */
     "Результат", /* tft.workflow.title.result */

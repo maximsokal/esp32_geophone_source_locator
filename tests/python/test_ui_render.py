@@ -233,16 +233,17 @@ def test_ranging_outcomes_have_reviewed_pages_and_exact_pair_values(screens, loc
     first_lines = [node["text"] for node in _visible(pages[0]) if node["role"].startswith("line_")]
     assert first_lines[0] == entries[f"tft.workflow.ranging.{status}"][locale]
     texts = [node["text"] for frame in pages for node in _visible(frame) if node["role"].startswith("line_")]
-    pair_lines = [text for text in texts if re.match(r"^[0-4]-[0-4]:", text)]
+    pair_lines = [text for text in texts if re.match(r"^(?:MAIN|G[1-4])-G[1-4]:", text)]
     expected = []
     for a in range(4):
         for b in range(a + 1, 5):
             index = len(expected)
             missing = outcome == "failed" or (outcome == "partial" and index == 3)
             exceeded = outcome == "cable_exceeded" and index == 3
-            value = entries["tft.workflow.value.unknown"][locale] if missing else _cm(6001 if exceeded else 1234 + index)
-            key = "cable_exceeded" if exceeded else "distance"
-            expected.append(entries[f"tft.workflow.ranging.{key}"][locale] % (str(a), str(b), value))
+            labels = ("MAIN" if a == 0 else f"G{a}", f"G{b}")
+            key = "missing" if missing else "cable_exceeded" if exceeded else "distance"
+            values = labels if missing else (*labels, _cm(6001 if exceeded else 1234 + index))
+            expected.append(entries[f"tft.workflow.ranging.{key}"][locale] % values)
     assert pair_lines == expected
     action = "confirm" if outcome == "success" else "retry"
     for frame in pages:
@@ -269,7 +270,7 @@ def test_manual_distance_entry_rejection_saving_and_completed_pages(screens, loc
         assert frame["golden"] and frame["comparison"] == 1
     def texts(frame):
         return [node.get("text", "") for node in _visible(frame)]
-    assert entries["tft.workflow.distance.pair"][locale] % ("0", "4") in texts(captures[f"{locale}_ranging_manual_pair"])
+    assert entries["tft.workflow.distance.pair"][locale] % ("MAIN", "G4") in texts(captures[f"{locale}_ranging_manual_pair"])
     assert entries["tft.workflow.distance.value"][locale] % "6.0" in texts(captures[f"{locale}_ranging_manual_value"])
     assert entries["tft.workflow.distance.rejected"][locale] in texts(captures[f"{locale}_ranging_manual_rejected"])
     assert entries["tft.workflow.distance.saving"][locale] in texts(captures[f"{locale}_ranging_manual_saving"])
@@ -277,7 +278,7 @@ def test_manual_distance_entry_rejection_saving_and_completed_pages(screens, loc
     assert len(saved) > 1
     assert all(frame["golden"] and frame["comparison"] == 1 for frame in saved)
     assert entries["tft.workflow.ranging.success"][locale] in texts(saved[0])
-    assert entries["tft.workflow.distance.manual"][locale] % ("0", "4", _cm(1500)) in [text for frame in saved for text in texts(frame)]
+    assert entries["tft.workflow.distance.manual"][locale] % ("MAIN", "G4", _cm(1500)) in [text for frame in saved for text in texts(frame)]
     assert not any("cable_exceeded" in text for frame in saved for text in texts(frame))
 
 

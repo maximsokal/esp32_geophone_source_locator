@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import type { WorkflowStep } from '../../../src/domain/device';
+import type { RangingPairStatus, WorkflowStep } from '../../../src/domain/device';
 import { catalog } from './device';
 import type { DeviceApi } from './api';
 import { openSection, type Locale, type Section } from '../helpers/layout';
@@ -26,7 +26,7 @@ export interface VisualState {
   width: number;
   height: number;
   step?: WorkflowStep;
-  variant?: 'loading' | 'empty' | 'warning' | 'error' | 'disconnected' | 'confirmation' | 'long' | 'wifi-pending' | 'wifi-off' | 'wifi-back' | 'scan-refinement' | 'pair-failed' | 'partial-usable' | 'channel-health';
+  variant?: 'loading' | 'empty' | 'warning' | 'error' | 'disconnected' | 'confirmation' | 'long' | 'wifi-pending' | 'wifi-off' | 'wifi-back' | 'scan-refinement' | 'pair-failed' | 'partial-usable' | 'channel-health' | 'live-pairs' | 'retry-pairs';
 }
 
 export const visualStates: VisualState[] = [];
@@ -37,7 +37,7 @@ for (const locale of ['en', 'uk'] as const) {
   };
   for (const section of ['home', 'objects', 'sensors', 'scanner'] as const) add(section, section);
   for (const step of Object.keys(workflowActions) as WorkflowStep[]) {
-    add(`workflow-${step.toLowerCase().replaceAll('_', '-')}`, 'workflow', undefined, 393, 852, 'critical', step);
+    add(`workflow-${step.toLowerCase().replaceAll('_', '-')}`, 'workflow', step === 'RANGING' ? 'live-pairs' : undefined, 393, 852, 'critical', step);
   }
   add('home-loading', 'home', 'loading');
   add('objects-empty', 'objects', 'empty');
@@ -48,6 +48,7 @@ for (const locale of ['en', 'uk'] as const) {
   /* The Wi-Fi radio goes off while the nodes range and comes back by itself: what the page says at each moment. */
   add('workflow-ranging-wifi-pending', 'workflow', 'wifi-pending', 393, 852, 'critical', 'RANGING');
   add('workflow-ranging-wifi-off', 'workflow', 'wifi-off', 393, 852, 'critical', 'RANGING');
+  add('workflow-ranging-retry', 'workflow', 'retry-pairs', 393, 852, 'critical', 'RANGING');
   add('workflow-ranging-result-wifi-back', 'workflow', 'wifi-back', 393, 852, 'critical', 'RANGING_RESULT');
   /* A cycle where five pairs are valid and one failed: the numbers of both directions and the cause are shown (bench 2026-11-03). */
   add('workflow-ranging-result-pair-failed', 'workflow', 'pair-failed', 393, 852, 'critical', 'RANGING_RESULT');
@@ -65,6 +66,34 @@ for (const locale of ['en', 'uk'] as const) {
   }
 }
 
+function liveRanging(retry: boolean) {
+  // Two directions per pair. A retry schedules only the three unresolved MAIN links.
+  const distances = [3732, 0, 5105, 0, 2181, 2335, 3694, 315, 3763, 2846];
+  const pairs: RangingPairStatus[] = [];
+  const direction_ids: number[] = [];
+  for (let a = 0; a < 4; ++a) {
+    for (let b = a + 1; b <= 4; ++b) {
+      const retained = retry && (a !== 0 || b === 1);
+      if (!retained) direction_ids.push(a * 256 + b, b * 256 + a);
+      const finished = retained || (!retry && a === 0 && b <= 3);
+      const failed = finished && !distances[pairs.length];
+      const valid = finished && !failed;
+      pairs.push({
+        node_a: a, node_b: b, state: failed ? 'directions_disagree' : valid ? 'valid' : 'pending',
+        distance_mm: valid ? distances[pairs.length] : 0, spread_mm: valid ? 90 : 0,
+        confidence: valid ? (a === 0 ? 400 : 900) : 0,
+        valid_samples: failed ? 13 : valid ? 18 : 0, attempts: finished ? 18 : 0,
+        single_direction: false, direction_disagreement_mm: failed ? 1780 : 0,
+        ...(failed ? { cause: 'directions_disagree', diag_ab_mm: 4365, diag_ba_mm: 6145,
+          diag_ab_samples: 9, diag_ba_samples: 4, diag_ab_accepted: 9, diag_ba_accepted: 4 } : {}),
+      });
+    }
+  }
+  const done = retry ? 1 : 7;
+  return { pairs, pairs_done: done, pairs_total: direction_ids.length, direction_ids,
+    direction_done: (1 << done) - 1, direction_live: 1 << done, direction_lost: 0, direction_attempted: 0 };
+}
+
 export async function prepareVisualState(page: Page, api: DeviceApi, state: VisualState) {
   const t = catalog[state.locale];
   if (state.section === 'scanner') api.status.workflow!.has_scan = true;
@@ -76,6 +105,9 @@ export async function prepareVisualState(page: Page, api: DeviceApi, state: Visu
   if ((state.step === 'RANGING' || state.step === 'RANGING_RESULT') && state.variant !== 'partial-usable') {
     const complete = state.step === 'RANGING_RESULT';
     Object.assign(api.status.ranging!.progress!, { active: !complete, complete, success: complete, pairs_done: complete ? 3 : 1, pairs_total: 3 });
+  }
+  if (state.variant === 'live-pairs' || state.variant === 'retry-pairs') {
+    Object.assign(api.status.ranging!.progress!, liveRanging(state.variant === 'retry-pairs'));
   }
   if (state.variant === 'wifi-pending' || state.variant === 'wifi-off' || state.variant === 'wifi-back') {
     api.status.ranging!.radio = state.variant === 'wifi-pending' ? 'pending' : state.variant === 'wifi-off' ? 'off' : 'resuming';
@@ -177,6 +209,24 @@ export async function prepareVisualState(page: Page, api: DeviceApi, state: Visu
     const name = t['workflow.ranging.pairs_valid'].replace('{valid}', String(valid)).replace('{total}', String(total));
     await expect(page.getByRole('progressbar', { name })).toHaveAttribute('value', String(valid / total * 100));
     await expect(page.getByText(name, { exact: false }).first()).toBeVisible();
+  } else if (state.variant === 'live-pairs' || state.variant === 'retry-pairs') {
+    const panel = page.locator('.workflow-ranging');
+    await expect(panel.getByRole('progressbar', { name: t['workflow.ranging.directions'] }))
+      .toHaveAttribute('value', String((state.variant === 'retry-pairs' ? 1 / 6 : 7 / 20) * 100));
+    await expect(panel).not.toContainText(t['workflow.ranging.pair_unavailable']);
+    const rows = panel.getByRole('table').locator('tbody tr');
+    await expect(rows).toHaveCount(state.variant === 'retry-pairs' ? 8 : 4);
+    await expect(rows.filter({ hasText: 'MAIN–G1' })).toContainText('400');
+    if (state.variant === 'retry-pairs') {
+      await expect(rows.filter({ hasText: 'G3–G4' })).toContainText('900');
+      await expect(rows.filter({ hasText: 'MAIN–G2' })).toContainText('G2 → MAIN');
+    } else {
+      const failed = rows.filter({ hasText: 'MAIN–G2' });
+      await expect(failed).toContainText(t['workflow.ranging.pair_cause.directions_disagree']);
+      await expect(failed).toContainText('437');
+      await expect(failed).toContainText('615');
+    }
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   } else if (state.step === 'RANGING') {
     await expect(page.getByText(/1 \/ 3 \(33\s?%\)/)).toBeVisible();
     await expect(page.getByRole('progressbar', { name: t['workflow.ranging.pairs'] })).toHaveAttribute('value', String(1 / 3 * 100));

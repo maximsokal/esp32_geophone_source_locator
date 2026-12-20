@@ -42,6 +42,45 @@
   width: 100%;
 }
 
+.workflow-ranging { min-width: 0; font-variant-numeric: tabular-nums; }
+.workflow-ranging p { margin-block: .45rem; }
+.workflow-direction-live, .workflow-live-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  margin-block: .55rem;
+  font-weight: 600;
+}
+.workflow-direction-live { color: var(--ui-accent); }
+.workflow-direction-live dd, .workflow-direction-list dd { margin: 0; }
+.workflow-direction-list { margin-block: .65rem; font-size: .85rem; }
+.workflow-direction-list summary { padding-block: .55rem; cursor: pointer; }
+.workflow-direction-list dt { margin-top: .5rem; font-weight: 600; }
+.workflow-live-pairs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .84rem;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--ui-text);
+}
+.workflow-live-pairs :is(td,th) { padding: .5rem .2rem; border-bottom: 1px solid #7896a448; }
+.workflow-live-pairs thead { color: var(--ui-muted); font-size: .79rem; }
+.workflow-live-pairs tbody th { white-space: nowrap; }
+.workflow-live-pairs :is(th,td):nth-child(2) { padding-inline: .55rem; white-space: nowrap; }
+.workflow-live-pairs td span { display: block; }
+.workflow-live-pairs td:last-child { overflow-wrap: anywhere; }
+.workflow-live-pairs tr[data-pair-state="live"] { background: var(--ui-panel-alt); }
+.workflow-ranging [data-pair-state="live"] { --pair-color: var(--ui-accent); }
+.workflow-ranging [data-pair-state="received"] { --pair-color: var(--ui-muted); }
+.workflow-ranging [data-pair-state="good"] { --pair-color: var(--ui-good); }
+.workflow-ranging [data-pair-state="weak"] { --pair-color: var(--ui-warning); }
+.workflow-ranging :is([data-pair-state="unresolved"],[data-pair-state="error"]) { --pair-color: #ff8995; }
+.workflow-live-pairs td:last-child, .workflow-pair-result > p:first-child { color: var(--pair-color); }
+.workflow-pair-result { padding-block: .4rem; border-bottom: 1px solid #7896a448; }
+.workflow-pair-result > p:first-child { font-weight: 600; }
+.workflow-pair-result .workflow-ranging-quality { margin-block: .2rem; font-size: .85rem; }
+
 .workflow-source-viewport {
   height: clamp(18rem, 55dvh, 36rem);
   width: 100%;

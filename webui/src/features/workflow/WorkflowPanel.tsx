@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 're
 import { clientDiagnostics } from '../../data/clientDiagnostics';
 import './workflow.css';
 import { confirmsScanStart } from '../../xr/scanLaunch';
-import type { DeviceStatus } from '../../domain/device';
+import type { DeviceStatus, RangingProgressStatus } from '../../domain/device';
 import { capturePhoneLocation, fetchSessionSearchVolume, retryPreemptedRead, type WorkflowCommandResult } from '../../api/deviceApi';
 import { searchVolumeIsProblem, searchVolumeTexts, type SearchVolumeState } from '../../domain/searchVolume';
 import { SearchVolumeProjection } from '../../components/SearchVolumeProjection';
@@ -17,6 +17,7 @@ import PhoneCalculation from './PhoneCalculation';
 import SampleRateSelect from '../objects/SampleRateSelect';
 import {
   cmText,
+  isWeakRanging,
   placementBlocker,
   placementReasonKey,
   rangingPairQualityNotes,
@@ -159,6 +160,52 @@ function PlacementSection({ value }: { value: Extract<WorkflowBodySection, { kin
 
 type LayoutPairs = Record<string, number | null>;
 
+function LiveRangingPairs({ progress }: { progress: RangingProgressStatus }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const ids = progress.direction_ids ?? [];
+  const rows = progress.pairs?.map(pair => {
+    const { node_a: a, node_b: b } = pair;
+    const mask = ids.reduce((bits, id, index) =>
+      id === (a << 8 | b) || id === (b << 8 | a) ? bits | (1 << index) : bits, 0);
+    const done = mask & (progress.direction_done ?? 0);
+    const live = mask & (progress.direction_live ?? 0);
+    const missing = mask & (progress.direction_attempted ?? 0) & ~done;
+    const valid = pair.state === 'valid';
+    const pending = pair.state === 'pending' || pair.state === 'unknown';
+    const diagnostics = pending ? null : rangingPairDiagnostics(pair);
+    const cause = diagnostics?.cause;
+    const state = valid ? (isWeakRanging(pair) || pair.single_direction ? 'weak' : 'good')
+      : !pending ? 'error' : live ? 'live' : missing ? 'unresolved' : done ? 'received' : 'queued';
+    const activeId = ids.find((_, index) => (live || missing || done) & (1 << index));
+    const status = pair.manual ? t('workflow.distance.manual')
+      : state === 'error' ? (cause ? t(`workflow.ranging.pair_cause.${cause}`) : t('workflow.ranging.unresolved'))
+      : pair.single_direction && valid ? t('workflow.ranging.pair_one_direction')
+      : state === 'received' && done !== mask ? '1 / 2'
+      : t(`workflow.ranging.${state}`);
+    const value = (valid || pair.state === 'cable_exceeded') && pair.distance_mm >= 0
+      ? cmText(pair.distance_mm, locale, 'nearest')
+      : activeId !== undefined && pending
+        ? done === mask && (done & (done - 1)) ? '↔' : nodeName(activeId >>> 8) + ' → ' + nodeName(activeId & 255)
+        : diagnostics && <>
+          {diagnostics.forward && <span>→ {cmText(diagnostics.forward.mm, locale, 'nearest')}</span>}
+          {diagnostics.reverse && <span>← {cmText(diagnostics.reverse.mm, locale, 'nearest')}</span>}
+        </>;
+    return { a, b, value, status, state, confidence: valid && !pair.manual ? pair.confidence : undefined };
+  }).filter(row => row.state !== 'queued') ?? [];
+  if (!rows.length) return null;
+  return <table className="workflow-live-pairs">
+    <thead><tr><th>{t('workflow.ranging.pair')}</th><th>{t('workflow.ranging.range')}</th>
+      <th>{t('workflow.ranging.status')}</th></tr></thead>
+    <tbody>{rows.map(row => <tr key={row.a + '-' + row.b} data-pair-state={row.state}>
+      <th scope="row">{nodeName(row.a)}–{nodeName(row.b)}</th>
+      <td>{row.value}</td>
+      <td>{row.status}{row.confidence !== undefined &&
+        <small title={t('workflow.ranging.confidence', { value: row.confidence })}> · {row.confidence}</small>}</td>
+    </tr>)}</tbody>
+  </table>;
+}
+
 function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved, onRefresh }: {
   layoutPairs: LayoutPairs;
   value: Extract<WorkflowBodySection, { kind: 'ranging' }>['value'];
@@ -178,7 +225,8 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
     </p></div>;
   }
   const progress = value?.available === true ? value.progress : undefined;
-  const lastResult = value?.last_result?.available === true ? value.last_result : undefined;
+  const lastResult = !progress?.active && value?.last_result?.available === true && !value.last_result.invalidated
+    ? value.last_result : undefined;
   const pairs = progress?.pairs ?? lastResult?.pairs ?? [];
   const summary = rangingPairsSummary(pairs);
   const coverage = summary.total > 0 && (progress?.complete || (!progress && lastResult));
@@ -189,7 +237,6 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const attempted = progress?.direction_attempted ?? 0;
   const count = (mask: number) => directions?.filter((_, i) => mask & (1 << i)).length ?? 0;
   const groups = [
-    [t('workflow.ranging.live'), live],
     [t('workflow.ranging.queued'), ~(measured | live | attempted)],
     [t('workflow.ranging.unresolved'), attempted & ~measured],
     [t('workflow.ranging.directions'), measured],
@@ -205,7 +252,7 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
     ? Math.max(0, Math.min(100, (done / total) * 100))
     : null;
   const geometry = progress?.geometry ?? lastResult?.geometry;
-  const failureReason = progress?.failure_reason?.trim() || workflowReason?.trim() || '';
+  const failureReason = progress?.active ? '' : progress?.failure_reason?.trim() || workflowReason?.trim() || '';
   const residual = progress?.solution_residual_mm ?? geometry?.residual_mm;
   return (
     <div className="workflow-ranging">
@@ -230,7 +277,19 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
         {lost !== 0 && <p role="status">{t('workflow.ranging.recover', {
           lost: String(count(lost)), saved: String(count(lost & measured)),
         })}</p>}
-        <dl className="workflow-direction-list">
+        {live !== 0 && <dl className="workflow-direction-live" aria-live="polite"><dt>{t('workflow.ranging.live')}</dt>
+          <dd>{directions.filter((_, i) => live & (1 << i)).map(id => nodeName(id >>> 8) + ' → ' + nodeName(id & 255)).join(', ')}</dd>
+        </dl>}
+      </>}
+      {progress?.active && summary.total > 0 && <>
+        <p className="workflow-live-summary">{t('workflow.ranging.pairs_valid', {
+          valid: workflowNumberText(summary.valid, locale), total: workflowNumberText(summary.total, locale),
+        })}</p>
+        <LiveRangingPairs progress={progress} />
+      </>}
+      {directions && <details className="workflow-direction-list">
+        <summary>{t('workflow.ranging.details')} · {t('workflow.ranging.queued')} {count(~(measured | live | attempted))}</summary>
+        <dl>
           {groups.map(([label, mask]) => {
             const items = directions.filter((_, i) => mask & (1 << i));
             return items.length ? <div key={label}>
@@ -239,16 +298,17 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
             </div> : null;
           })}
         </dl>
-      </>}
-      {(residual ?? Infinity) < 2147483647 && <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>}
+      </details>}
+      {!progress?.active && (residual ?? Infinity) < 2147483647 && <p>{t('workflow.ranging.residual')}: {cmText(residual, locale, 'nearest')}</p>}
       {coverage && summary.failed.length > 0 && (
           <p role="status" className="workflow-ranging-summary" data-valid-pairs={summary.valid} data-total-pairs={summary.total}>
             {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${nodeName(pair.a)}\u2013${nodeName(pair.b)}`).join(', ') })}
           </p>
       )}
-      {pairs.map((pair, index) => {
+      {!progress?.active && pairs.map((pair, index) => {
         const layoutMm = layoutPairs[pair.node_a*10+pair.node_b];
-        return <div key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
+        return <div className="workflow-pair-result" data-pair-state={pair.state !== 'valid' ? 'error' : isWeakRanging(pair) ? 'weak' : 'good'}
+          key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
           {t('workflow.ranging.pair_distance', { a: nodeName(pair.node_a), b: nodeName(pair.node_b) })}:{' '}
           {pair.state === 'cable_exceeded'
             ? `${cmText(pair.distance_mm, locale, 'nearest')} \u2014 ${t('workflow.ranging.cable_exceeded')}`
@@ -304,12 +364,13 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
         </div>;
       })}
       {failureReason !== '' && <p role="alert">{t('workflow.ranging.failure_reason')}: {rangingReasonLabel(failureReason, t)}</p>}
-      {(geometry?.nodes ?? []).map((node, index) => {
+      {!progress?.active && (geometry?.nodes ?? []).map((node, index) => {
         const uncertainty = rangingUncertaintyMm(node.uncertainty_mm);
+        if (node.node_id === 0 || !node.solved || uncertainty === null) return null;
         return (
           <p key={`${node.node_id}-${index}`}>
             {t('workflow.ranging.remote_sigma', { number: workflowNumberText(node.node_id, locale) })}:{' '}
-            {uncertainty === null ? WORKFLOW_UNKNOWN : cmText(uncertainty, locale, 'nearest')}
+            {cmText(uncertainty, locale, 'nearest')}
           </p>
         );
       })}
@@ -459,7 +520,7 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
     case 'ranging': return (
       <>
         {status?.workflow?.step === 'RANGING' && <p role="status">{t('workflow.ranging.wait')}</p>}
-        {status?.workflow?.layout_result !== null && status?.workflow?.layout_result !== undefined && (
+        {status?.workflow?.step !== 'RANGING' && status?.workflow?.layout_result !== null && status?.workflow?.layout_result !== undefined && (
           <p role="status">{t(status.workflow.layout_result ? 'workflow.layout.solved' : 'workflow.layout.unsolved')}</p>
         )}
         <RangingSection layoutPairs={layoutPairs} value={section.value} workflowReason={status?.workflow?.layout_reason}

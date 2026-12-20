@@ -18,7 +18,7 @@
     "deviceMemory": 8
   },
   "selection": {
-    "critical": 82,
+    "critical": 84,
     "extended": 20
   },
   "approval": {
@@ -160,12 +160,12 @@
         "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
       },
       "en-workflow-ranging-393x852.png": {
-        "sha256": "efe5a3fa1ab117c29692b1a624ccba59907de1af258f1d3bdf59b78bab6da46b",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "a4046bc512641424d34d5f9fa5993cb746e89e387ff6596f9392355ca8394f89",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-ranging-result-393x852.png": {
-        "sha256": "4e56be37015e2972e319093aef0d0329be1822dfa6aa7aa129da6ce46f0cd048",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "fb34d2bad174d10a6ae7006db69a51b92a0cc6a2c12f4308c0774e28da885cb6",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-record-ready-393x852.png": {
         "sha256": "32afe7dc1b7896db5f9357fd775e340af3f61188a042960a1ad6b27a952c93fa",
@@ -332,12 +332,12 @@
         "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
       },
       "uk-workflow-ranging-393x852.png": {
-        "sha256": "827f4bdbdc92776a2fd98dab88acafc5333f2ca9e18b7f5ff4c040228cb64754",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "81c1ddd5d5558c730c3c9e5d4d65d5600085279601038f1da5d91b4d948dbe25",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-workflow-ranging-result-393x852.png": {
-        "sha256": "bf33d5d4bd6f3709bf069203e04b036d14972dc9f29375579644b5b308eb03c2",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "bee97ad117d9bb8465f8bc036ef0362743c2a977305183abf0d386a3df99409e",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-workflow-record-ready-393x852.png": {
         "sha256": "bc69fc4f99fe9b88359ce2adf98e76ea7b971c5380429a60e39c51b0772ffbcb",
@@ -372,40 +372,40 @@
         "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
       },
       "en-workflow-ranging-result-wifi-back-393x852.png": {
-        "sha256": "9331cf9af3307c558e975cb98fe57d9a7c15687af2d734f26fd4211dbc521728",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "cfb59fec666d69bc0dfe1e75955c6be77063cb19edb5b9e6de2dd100a9206902",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-ranging-wifi-off-393x852.png": {
-        "sha256": "f909b5a3d2da3f9aecfc76f812591f706a90a3559aa396656465630638e9117f",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "df008e993ea7bae573a91cfda9ff34878e4638ba6a4ee56c065c36979bcfc7f3",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-ranging-wifi-pending-393x852.png": {
-        "sha256": "63165e1545195eb2f3d77b3c6b94e88b0af99ad9e5ee57aa4c661d0cbcc0a491",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "e04bde7f3532f36195236b9f941644cfc26947d032650816810ab3589caa25c9",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-scan-distance-refinement-393x852.png": {
         "sha256": "16ef887ae4162020679ba34577ef7fa9df396c4135361f3c5cbddfeb295e09f3",
         "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
       },
       "uk-workflow-ranging-result-wifi-back-393x852.png": {
-        "sha256": "76dda7b9003f34753cb10c1b267e506952c45ad16e11e91f1a0d7816b771cc87",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "0ac1a688c76072df7d3e3af682eeaa1d4bcfa0f59547c728616c527a35516cbe",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-workflow-ranging-wifi-off-393x852.png": {
-        "sha256": "29306c55f024b7b741755327b706c8ddd839e5f889f9948dc559d99bc81e284b",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "cafd98cdb837601d170d5d15abf79cbcabf351c830e1a338c301142f55b76952",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-workflow-ranging-wifi-pending-393x852.png": {
-        "sha256": "2ea834850f6137d3c2f98cd0b4ade8deded16b910db1dba0a9e06db0dff9a7da",
-        "candidateId": "99fa46fe7e7bcf2790984c5d885d74099dd0f92ffa1a19358693303a24386fd6"
+        "sha256": "c4fd0ccbd403792b03337d3cc9a73200483cf0963daf373d41fb00301864b813",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-ranging-result-pair-failed-393x852.png": {
-        "sha256": "17c5cb52f47caf8b398143a2b8d231e81cbcfedd114b619f479ad9ae752f9a61",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "428b55206a6af32ee536fcd4e741799826b609f27c9b39cf7e983ba3d871db8f",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "uk-workflow-ranging-result-pair-failed-393x852.png": {
-        "sha256": "1ca29c88c743ff47e802443634f833570e1b8d0afa4020fb0e94fb9055607d1e",
-        "candidateId": "0f17ff47d0663ff587c1d0dfe1679125dc9637a431bb2deb426a581c3ae52ecf"
+        "sha256": "e1a13e891cbeabdc2698b20a4b8788a38525cc33adc2b047e6879fc2b916f82c",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       },
       "en-workflow-result-channel-health-393x852.png": {
         "sha256": "1640bae5d32bb637df3265789a40ecef6d65a45cdb4a32aabb6685aa59b3201d",
@@ -430,6 +430,14 @@
       "uk-workflow-scan-review-393x852.png": {
         "sha256": "da17eb9888a193446ee89201fcb960070e8cee218344b59672133b911a8f8502",
         "candidateId": "520fdd2187a6af164f4f8d70dfc023aa135dc6d413a64b17791d2002287b17dc"
+      },
+      "en-workflow-ranging-retry-393x852.png": {
+        "sha256": "2e69aa8a3b9733079b21823dca1feb8294a6d7b6397f76862ffb64e1030e6bac",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
+      },
+      "uk-workflow-ranging-retry-393x852.png": {
+        "sha256": "c5bd983518af66ab958d7ac24f03b59d813a361b32573730812fb48372849bf1",
+        "candidateId": "95346f790cf08095ecaea712dabe5c3eb06348e1e7c23bb9973579deea1a687d"
       }
     }
   }

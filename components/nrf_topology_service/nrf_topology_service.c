@@ -2890,6 +2890,35 @@ static uint64_t cs_now_ms(void *context){return platform_now_ms(((nrf_cs_platfor
 
 static uint32_t service_node_cable_limit_mm(const nrf_topology_worker_state_t *worker, uint8_t node_id);
 
+static void apply_ranging_cable_limits(const nrf_topology_worker_state_t *worker,
+                                       nrf_cs_pair_result_t *pairs, size_t count)
+{
+    for (size_t i = 0U; i < count && i < NRF_CS_MAX_PAIRS; ++i) {
+        nrf_cs_pair_result_t *out = &pairs[i];
+        if (!worker->ranging_active || out->state != NRF_CS_PAIR_VALID) continue;
+        if (worker->snapshot.main.state != NRF_TOPOLOGY_NODE_ASSIGNED) {
+            /* No MAIN edge to check: a pair is bounded by the sum of its two cables. */
+            if (out->distance_mm > 0 && nrf_topology_pair_exceeds_cable_sum(
+                    out->distance_mm, service_node_cable_limit_mm(worker, out->node_a),
+                    service_node_cable_limit_mm(worker, out->node_b), out->scheduler_quality_flags)) {
+                out->state = NRF_CS_PAIR_CABLE_EXCEEDED;
+            }
+            continue;
+        }
+        for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
+            const nrf_topology_node_snapshot_t *remote = &worker->snapshot.remotes[channel];
+            const uint32_t limit = worker->ranging_cable_limits_mm[channel];
+            if (limit == 0U || remote->state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
+            if (((out->node_a == worker->snapshot.main.node_id && out->node_b == remote->node_id) ||
+                 (out->node_b == worker->snapshot.main.node_id && out->node_a == remote->node_id)) &&
+                out->distance_mm > 0 &&
+                nrf_topology_pair_exceeds_cable(out->distance_mm, limit, out->scheduler_quality_flags)) {
+                out->state = NRF_CS_PAIR_CABLE_EXCEEDED;
+            }
+        }
+    }
+}
+
 static void cs_publish(nrf_topology_worker_state_t *worker, bool active, int result)
 {
     nrf_cs_cycle_snapshot_t *snapshot = &worker->cs_cycle_snapshot;
@@ -2915,30 +2944,7 @@ static void cs_publish(nrf_topology_worker_state_t *worker, bool active, int res
                      (unsigned)degraded);
         }
     }
-    for (size_t i = 0U; i < snapshot->pair_count && i < NRF_CS_MAX_PAIRS; ++i) {
-        nrf_cs_pair_result_t *out = &snapshot->pairs[i];
-        if (!worker->ranging_active || out->state != NRF_CS_PAIR_VALID) continue;
-        if (worker->snapshot.main.state != NRF_TOPOLOGY_NODE_ASSIGNED) {
-            /* No MAIN edge to check: a pair is bounded by the sum of its two cables. */
-            if (out->distance_mm > 0 && nrf_topology_pair_exceeds_cable_sum(
-                    out->distance_mm, service_node_cable_limit_mm(worker, out->node_a),
-                    service_node_cable_limit_mm(worker, out->node_b), out->scheduler_quality_flags)) {
-                out->state = NRF_CS_PAIR_CABLE_EXCEEDED;
-            }
-            continue;
-        }
-        for (uint8_t channel = 0U; channel < NRF_TOPOLOGY_REMOTE_COUNT; ++channel) {
-            const nrf_topology_node_snapshot_t *remote = &worker->snapshot.remotes[channel];
-            const uint32_t limit = worker->ranging_cable_limits_mm[channel];
-            if (limit == 0U || remote->state != NRF_TOPOLOGY_NODE_ASSIGNED) continue;
-            if (((out->node_a == worker->snapshot.main.node_id && out->node_b == remote->node_id) ||
-                 (out->node_b == worker->snapshot.main.node_id && out->node_a == remote->node_id)) &&
-                out->distance_mm > 0 &&
-                nrf_topology_pair_exceeds_cable(out->distance_mm, limit, out->scheduler_quality_flags)) {
-                out->state = NRF_CS_PAIR_CABLE_EXCEEDED;
-            }
-        }
-    }
+    apply_ranging_cable_limits(worker, snapshot->pairs, snapshot->pair_count);
     portENTER_CRITICAL(&s_state_lock);
     s_cs_cycle_snapshot = *snapshot;
     s_cs_snapshot_valid = true;
@@ -3450,6 +3456,18 @@ static void service_ranging_clear_cancel_request(void)
     portENTER_CRITICAL(&s_state_lock);
     s_ranging_cancel_requested = false;
     portEXIT_CRITICAL(&s_state_lock);
+}
+
+/* Display only. The authority replays the captured attempts independently. */
+static void retain_retry_pairs(nrf_topology_ranging_progress_t *progress)
+{
+    if (!s_ranging_capture.retry) return;
+    for (size_t i = 0; i < progress->pair_count; ++i) {
+        const nrf_cs_pair_result_t *prior = &s_ranging_capture.previous[i];
+        nrf_cs_pair_result_t *pair = &progress->pairs[i];
+        if (prior->state == NRF_CS_PAIR_VALID &&
+            prior->node_a == pair->node_a && prior->node_b == pair->node_b) *pair = *prior;
+    }
 }
 
 /* A contradiction cannot be attributed to one endpoint. Otherwise keep a direction
@@ -3984,6 +4002,34 @@ static void log_ranging_samples(const nrf_cs_cycle_node_records_t *node, bool re
     }
 }
 
+/* Between two-node repairs the repair scheduler is idle. Replay into it only
+ * when another pair has all its records, never into the live authority. */
+static void preview_collected_pairs(nrf_topology_worker_state_t *worker, uint32_t settled)
+{
+    nrf_topology_ranging_progress_t *p = &worker->ranging_progress;
+    const nrf_cs_scheduler_t *plan = &s_ranging_capture.plan;
+    uint32_t ready = 0U, pending = 0U;
+    for (size_t i = 0; i < plan->execution_count; ++i) {
+        const uint32_t bit = 1U << plan->executions[i].pair_index;
+        if (settled & (1U << i)) ready |= bit;
+        else pending |= bit;
+    }
+    ready &= ~pending;
+    uint32_t fresh = ready;
+    for (size_t i = 0; i < p->pair_count; ++i) {
+        if (p->pairs[i].state != NRF_CS_PAIR_PENDING && p->pairs[i].state != NRF_CS_PAIR_UNKNOWN)
+            fresh &= ~(1U << i);
+    }
+    if (!fresh) return;
+    nrf_cs_scheduler_t *preview = &s_ranging_capture.repair;
+    *preview = worker->authority.scheduler;
+    if (nrf_cs_cycle_replay(preview, s_ranging_capture.slots, preview->execution_count) < 0) return;
+    apply_ranging_cable_limits(worker, preview->pairs, preview->pair_count);
+    for (size_t i = 0; i < p->pair_count && i < preview->pair_count; ++i) {
+        if (fresh & (1U << i)) p->pairs[i] = preview->pairs[i];
+    }
+}
+
 /* One bounded pass of independent two-node plans. No BLE handoff
  * between retries. Keep the better whole sample set for each direction. */
 static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle_coordinator_ops_t *ops)
@@ -3997,12 +4043,11 @@ static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle
         if (accepted_samples(&s_ranging_capture.slots[s_ranging_capture.original[i]], &plan->policy) >= target)
             saved |= 1U << i;
     p->direction_lost = ((1U << plan->execution_count) - 1U) & ~saved;
+    p->waiting = false;
+    if (p->direction_lost) preview_collected_pairs(ctx->worker, saved);
     cs_directions(ctx, saved, 0U);
     if (!p->direction_lost) return true;
-    *one = *plan;
-    one->node_count = 2U;
-    one->execution_count = 1U;
-    one->cycle_id = esp_random();
+    uint32_t repair_cycle = esp_random();
     for (size_t i = 0; i < plan->execution_count; ++i) {
         const uint32_t bit = 1U << i;
         if (!(p->direction_lost & bit)) continue;
@@ -4010,10 +4055,14 @@ static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle
         if (cs_coordinator_now_ms(ctx) >= ctx->deadline) break;
         const uint8_t original = s_ranging_capture.original[i];
         nrf_cs_cycle_node_records_t *slot = &s_ranging_capture.slots[original];
+        *one = *plan;
+        one->node_count = 2U;
+        one->execution_count = 1U;
         one->executions[0] = plan->executions[i];
         one->nodes[0] = one->executions[0].initiator;
         one->nodes[1] = one->executions[0].reflector;
-        do { ++one->cycle_id; } while (!one->cycle_id || one->cycle_id == plan->cycle_id);
+        do { ++repair_cycle; } while (!repair_cycle || repair_cycle == plan->cycle_id);
+        one->cycle_id = repair_cycle;
         ctx->retry_bit = bit;
         cs_directions(ctx, saved, bit);
         nrf_cs_cycle_report_t report;
@@ -4041,6 +4090,9 @@ static bool recover_directions(cs_coordinator_context_t *ctx, const nrf_cs_cycle
         ESP_LOGI(TAG, "RANGING_RETRY from=%u to=%u rc=%d saved=0x%05x",
             (unsigned)one->nodes[0], (unsigned)one->nodes[1], rc, (unsigned)saved);
         ctx->retry_bit = 0U;
+        p->waiting = false;
+        if (p->direction_attempted != p->direction_lost)
+            preview_collected_pairs(ctx->worker, saved | p->direction_attempted);
         cs_directions(ctx, saved, 0U);
     }
     return !cs_coordinator_should_abort(ctx);
@@ -4446,6 +4498,7 @@ static void service_worker(void *context)
                         &worker->snapshot, &worker->ranging_progress.topology_mode,
                         &worker->ranging_progress.anchor_node_id);
                     service_ranging_copy_cycle(worker);
+                    if (autonomous_request) retain_retry_pairs(&worker->ranging_progress);
                     (void)service_ranging_solve(
                         worker,
                         &worker->ranging_progress.geometry,
@@ -5574,6 +5627,7 @@ static esp_err_t service_ranging_request(
             ++pair_index;
         }
     }
+    retain_retry_pairs(&s_ranging_progress);
     portEXIT_CRITICAL(&s_state_lock);
 
     (void)xTaskNotifyGive(task);

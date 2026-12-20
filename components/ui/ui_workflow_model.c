@@ -415,6 +415,108 @@ static long long mm_to_cm_nearest(long long mm)
     return mm >= 0 ? (mm + 5) / 10 : -((-mm + 5) / 10);
 }
 
+static void set_pair_names(ui_workflow_model_line_t *row, uint8_t a, uint8_t b)
+{
+    const uint8_t nodes[] = {a, b};
+    for (size_t i = 0U; i < 2U; ++i) {
+        char label[8];
+        (void)snprintf(label, sizeof(label), "G%u", (unsigned)nodes[i]);
+        set_arg(row, i, nodes[i] == 0U ? "MAIN" : label);
+    }
+}
+
+/* Live radio windows are directional. Once a pair has a distance, show that instead of its two windows. */
+static void add_ranging_directions(ui_workflow_model_t *model, const ui_workflow_ranging_t *ranging,
+    uint32_t mask, ui_i18n_key_t key)
+{
+    for (size_t i = 0U; i < ranging->direction_count && i < 2U * UI_WORKFLOW_RANGING_MAX_PAIRS; ++i) {
+        if (!(mask & (1U << i))) continue;
+        const uint8_t a = (uint8_t)(ranging->direction_ids[i] >> 8U);
+        const uint8_t b = (uint8_t)ranging->direction_ids[i];
+        bool shown = false;
+        for (size_t j = 0U; j < ranging->pair_count && j < UI_WORKFLOW_RANGING_MAX_PAIRS; ++j) {
+            if ((ranging->pairs[j].node_a == a && ranging->pairs[j].node_b == b) ||
+                (ranging->pairs[j].node_a == b && ranging->pairs[j].node_b == a)) {
+                shown = ranging->pairs[j].valid || ranging->pairs[j].manual || ranging->pairs[j].cable_exceeded ||
+                    ranging->pairs[j].cause || ranging->pairs[j].diag_ab_samples || ranging->pairs[j].diag_ba_samples;
+                break;
+            }
+        }
+        if (!shown) set_pair_names(add_line(model, key), a, b);
+    }
+}
+
+static void add_ranging_reason(ui_workflow_model_t *model, const char *reason)
+{
+    if (strcmp(reason, "no_measurements") == 0) {
+        (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_NO_RESULTS);
+        return;
+    }
+    const char *pair = strchr(reason, ':');
+    if (pair != NULL) ++pair;
+    if (pair != NULL && strlen(pair) == 3U && pair[1] == '-' &&
+        pair[0] >= '0' && pair[0] <= '4' && pair[2] >= '0' && pair[2] <= '4') {
+        const bool cable = strncmp(reason, "cable_exceeded:", sizeof("cable_exceeded:") - 1U) == 0;
+        if (cable || strncmp(reason, "pair_missing:", sizeof("pair_missing:") - 1U) == 0 ||
+            strncmp(reason, "pair_failed:", sizeof("pair_failed:") - 1U) == 0) {
+            set_pair_names(add_line(model, cable ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_CABLE :
+                UI_I18N_KEY_TFT_WORKFLOW_RANGING_UNAVAILABLE), (uint8_t)(pair[0] - '0'), (uint8_t)(pair[2] - '0'));
+            return;
+        }
+    }
+    set_arg(add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_REASON), 0U, reason);
+}
+
+static void add_ranging_pairs(ui_workflow_model_t *model, const ui_workflow_ranging_t *ranging, bool active)
+{
+    for (size_t i = 0U; i < ranging->pair_count && i < UI_WORKFLOW_RANGING_MAX_PAIRS; ++i) {
+        char distance[16];
+        if (active && !ranging->pairs[i].valid && !ranging->pairs[i].manual && !ranging->pairs[i].cable_exceeded &&
+            !ranging->pairs[i].cause && !ranging->pairs[i].diag_ab_samples && !ranging->pairs[i].diag_ba_samples) continue;
+        /* A pair without a distance shows what each direction measured and why it was not used (bench 2026-11-03). */
+        const bool has_diag = !ranging->pairs[i].valid && !ranging->pairs[i].cable_exceeded && !ranging->pairs[i].manual &&
+            (ranging->pairs[i].diag_ab_samples > 0U || ranging->pairs[i].diag_ba_samples > 0U);
+        ui_workflow_model_line_t *row = add_line(model, has_diag
+            ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIR_DIAG
+            : ranging->pairs[i].manual
+            ? UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_MANUAL
+            : ranging->pairs[i].cable_exceeded
+            ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_CABLE_EXCEEDED
+            : !ranging->pairs[i].valid
+            ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_MISSING
+            : ranging->pairs[i].confidence > 0U
+            ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_QUALITY
+            : UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE);
+        set_pair_names(row, ranging->pairs[i].node_a, ranging->pairs[i].node_b);
+        if (has_diag) {
+            char forward[16], reverse[16];
+            if (ranging->pairs[i].diag_ab_samples > 0U) {
+                (void)snprintf(forward, sizeof(forward), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].diag_ab_mm));
+                set_arg(row, 2U, forward);
+            } else unknown_arg(row, 2U);
+            if (ranging->pairs[i].diag_ba_samples > 0U) {
+                (void)snprintf(reverse, sizeof(reverse), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].diag_ba_mm));
+                set_arg(row, 3U, reverse);
+            } else unknown_arg(row, 3U);
+            const ui_i18n_key_t cause = pair_cause_key(ranging->pairs[i].cause);
+            if (cause != UI_I18N_KEY_COUNT) (void)add_line(model, cause);
+            continue;
+        }
+        if (ranging->pairs[i].valid || ranging->pairs[i].cable_exceeded) {
+            (void)snprintf(distance, sizeof(distance), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].distance_mm));
+            set_arg(row, 2U, distance);
+            if (ranging->pairs[i].confidence > 0U && !ranging->pairs[i].manual && !ranging->pairs[i].cable_exceeded) {
+                char quality[8];
+                (void)snprintf(quality, sizeof(quality), "%u", (unsigned)ranging->pairs[i].confidence);
+                set_arg(row, 3U, quality);
+            }
+        } else {
+            const ui_i18n_key_t cause = pair_cause_key(ranging->pairs[i].cause);
+            if (cause != UI_I18N_KEY_COUNT && cause != UI_I18N_KEY_TFT_WORKFLOW_RANGING_CAUSE_DISCONNECTED) (void)add_line(model, cause);
+        }
+    }
+}
+
 static long mm_to_cm_up(long mm)
 {
     return mm <= 0 ? 0 : (mm + 9) / 10;
@@ -824,11 +926,9 @@ void ui_workflow_model_build(
         model->title_key = UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_EDIT;
         model->hint_key = state->distance_view == UI_WORKFLOW_DISTANCE_PAIR
             ? UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_PAIR_HINT : UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_VALUE_HINT;
-        char a[4], b[4], value[16], digit[12];
-        (void)snprintf(a, sizeof(a), "%u", (unsigned)ranging->pairs[state->distance_pair].node_a);
-        (void)snprintf(b, sizeof(b), "%u", (unsigned)ranging->pairs[state->distance_pair].node_b);
-        ui_workflow_model_line_t *pair = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_PAIR);
-        set_arg(pair, 0U, a); set_arg(pair, 1U, b);
+        char value[16], digit[12];
+        set_pair_names(add_line(model, UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_PAIR),
+            ranging->pairs[state->distance_pair].node_a, ranging->pairs[state->distance_pair].node_b);
         (void)snprintf(value, sizeof(value), "%lu.%lu", (unsigned long)(state->distance_mm / 1000U),
             (unsigned long)(state->distance_mm % 1000U / UI_WORKFLOW_DISTANCE_STEP_MM));
         ui_workflow_model_line_t *distance = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_VALUE);
@@ -978,49 +1078,32 @@ void ui_workflow_model_build(
             } else if (ranging != NULL && ranging->radio_state == UI_WORKFLOW_RADIO_OFF) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_OFF);
             }
-            if (ranging != NULL && ranging->available) {
-                (void)snprintf(done, sizeof(done), "%u", (unsigned)ranging->pairs_done);
-                (void)snprintf(total, sizeof(total), "%u", (unsigned)ranging->pairs_total);
-                if (ranging->residual_valid) (void)snprintf(residual, sizeof(residual), "%lld", mm_to_cm_nearest((long long)ranging->residual_mm));
-                else residual[0] = '\0';
-            } else {
-                done[0] = '\0';
-                total[0] = '\0';
-                residual[0] = '\0';
-            }
-            ui_workflow_model_line_t *pairs = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIRS);
-            if (ranging != NULL && ranging->available) {
-                set_arg(pairs, 0U, done);
-                set_arg(pairs, 1U, total);
-                if (ranging->residual_valid) set_arg(pairs, 2U, residual);
-                else unknown_arg(pairs, 2U);
-            } else {
-                unknown_arg(pairs, 0U);
-                unknown_arg(pairs, 1U);
-                unknown_arg(pairs, 2U);
-            }
             if (ranging != NULL && ranging->available && ranging->pairs_total > 0U) {
-                /* The nodes ranging on their own report which window of the plan is running. */
-                const size_t done_clamped = ranging->pairs_done < ranging->pairs_total
-                    ? ranging->pairs_done : ranging->pairs_total;
+                const size_t measured = ranging->pairs_done < ranging->pairs_total ? ranging->pairs_done : ranging->pairs_total;
+                (void)snprintf(done, sizeof(done), "%u", (unsigned)measured);
+                (void)snprintf(total, sizeof(total), "%u", (unsigned)ranging->pairs_total);
+                ui_workflow_model_line_t *count = add_line(model, ranging->residual_valid
+                    ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIRS : UI_I18N_KEY_TFT_WORKFLOW_RANGING_COUNT);
+                set_arg(count, 0U, done);
+                set_arg(count, 1U, total);
+                if (ranging->residual_valid) {
+                    (void)snprintf(residual, sizeof(residual), "%lld", mm_to_cm_nearest((long long)ranging->residual_mm));
+                    set_arg(count, 2U, residual);
+                }
                 char percent[8];
-                (void)snprintf(percent, sizeof(percent), "%u",
-                    (unsigned)((done_clamped * 100U) / ranging->pairs_total));
+                (void)snprintf(percent, sizeof(percent), "%u", (unsigned)((measured * 100U) / ranging->pairs_total));
                 set_arg(add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT_PERCENT), 0U, percent);
             } else {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WAIT);
             }
+            model->ranging_header_lines = model->line_count;
             if (ranging != NULL && ranging->available) {
-                for (size_t i = 0U; i < ranging->node_count && i < WORKFLOW_MAX_CALIBRATION_NODES; ++i) {
-                    ui_workflow_model_line_t *row = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_SIGMA);
-                    set_arg(row, 0U, ranging->nodes[i]);
-                    if (ranging->sigma_mm[i] == INT32_MAX) unknown_arg(row, 1U);
-                    else {
-                        char sigma[20];
-                        (void)snprintf(sigma, sizeof(sigma), "%lld", mm_to_cm_nearest((long long)ranging->sigma_mm[i]));
-                        set_arg(row, 1U, sigma);
-                    }
-                }
+                add_ranging_directions(model, ranging, ranging->direction_live, UI_I18N_KEY_TFT_WORKFLOW_RANGING_LIVE);
+                add_ranging_directions(model, ranging, ranging->direction_lost & ~(ranging->direction_live | ranging->direction_done),
+                    UI_I18N_KEY_TFT_WORKFLOW_RANGING_LOST);
+                add_ranging_pairs(model, ranging, true);
+                add_ranging_directions(model, ranging, ranging->direction_done & ~ranging->direction_live,
+                    UI_I18N_KEY_TFT_WORKFLOW_RANGING_COLLECTED);
             }
             break;
         }
@@ -1049,8 +1132,7 @@ void ui_workflow_model_build(
                     (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_SENSOR_INSUFFICIENT);
                     break;
                 }
-                ui_workflow_model_line_t *reason = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RESULT_REASON);
-                set_arg(reason, 0U, snapshot->reason);
+                add_ranging_reason(model, snapshot->reason);
             }
             if (ranging != NULL && ranging->radio_resume_failed) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_WIFI_RESUME_FAILED);
@@ -1062,59 +1144,22 @@ void ui_workflow_model_build(
                 char done[12], total[12], residual[20];
                 (void)snprintf(done, sizeof(done), "%u", (unsigned)ranging->pairs_done);
                 (void)snprintf(total, sizeof(total), "%u", (unsigned)ranging->pairs_total);
-                ui_workflow_model_line_t *pairs = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIRS);
+                ui_workflow_model_line_t *pairs = add_line(model, ranging->residual_valid
+                    ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIRS : UI_I18N_KEY_TFT_WORKFLOW_RANGING_COUNT);
                 set_arg(pairs, 0U, done);
                 set_arg(pairs, 1U, total);
                 if (ranging->residual_valid) {
                     (void)snprintf(residual, sizeof(residual), "%lld", mm_to_cm_nearest((long long)ranging->residual_mm));
                     set_arg(pairs, 2U, residual);
-                } else {
-                    unknown_arg(pairs, 2U);
                 }
-                for (size_t i = 0U; i < ranging->pair_count && i < UI_WORKFLOW_RANGING_MAX_PAIRS; ++i) {
-                    char a[4], b[4], distance[16];
-                    (void)snprintf(a, sizeof(a), "%u", (unsigned)ranging->pairs[i].node_a);
-                    (void)snprintf(b, sizeof(b), "%u", (unsigned)ranging->pairs[i].node_b);
-                    /* A pair without a distance shows what each direction measured and why it was not used (bench 2026-11-03). */
-                    const bool has_diag = !ranging->pairs[i].valid && !ranging->pairs[i].cable_exceeded && !ranging->pairs[i].manual &&
-                        (ranging->pairs[i].diag_ab_samples > 0U || ranging->pairs[i].diag_ba_samples > 0U);
-                    ui_workflow_model_line_t *row = add_line(model, has_diag
-                        ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIR_DIAG
-                        : ranging->pairs[i].manual
-                        ? UI_I18N_KEY_TFT_WORKFLOW_DISTANCE_MANUAL
-                        : ranging->pairs[i].cable_exceeded
-                        ? UI_I18N_KEY_TFT_WORKFLOW_RANGING_CABLE_EXCEEDED
-                        : UI_I18N_KEY_TFT_WORKFLOW_RANGING_DISTANCE);
-                    set_arg(row, 0U, a);
-                    set_arg(row, 1U, b);
-                    if (has_diag) {
-                        char forward[16], reverse[16];
-                        if (ranging->pairs[i].diag_ab_samples > 0U) {
-                            (void)snprintf(forward, sizeof(forward), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].diag_ab_mm));
-                            set_arg(row, 2U, forward);
-                        } else unknown_arg(row, 2U);
-                        if (ranging->pairs[i].diag_ba_samples > 0U) {
-                            (void)snprintf(reverse, sizeof(reverse), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].diag_ba_mm));
-                            set_arg(row, 3U, reverse);
-                        } else unknown_arg(row, 3U);
-                        const ui_i18n_key_t cause = pair_cause_key(ranging->pairs[i].cause);
-                        if (cause != UI_I18N_KEY_COUNT) (void)add_line(model, cause);
-                        continue;
-                    }
-                    if (ranging->pairs[i].valid || ranging->pairs[i].cable_exceeded) {
-                        (void)snprintf(distance, sizeof(distance), "%lld", mm_to_cm_nearest((long long)ranging->pairs[i].distance_mm));
-                        set_arg(row, 2U, distance);
-                    } else unknown_arg(row, 2U);
-                }
+                add_ranging_pairs(model, ranging, false);
                 for (size_t i = 0U; i < ranging->node_count && i < WORKFLOW_MAX_CALIBRATION_NODES; ++i) {
+                    if (ranging->sigma_mm[i] == INT32_MAX || !ranging->nodes[i][0] || strcmp(ranging->nodes[i], "MAIN") == 0) continue;
                     char sigma[20];
                     ui_workflow_model_line_t *row = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_RANGING_SIGMA);
                     set_arg(row, 0U, ranging->nodes[i]);
-                    if (ranging->sigma_mm[i] == INT32_MAX) unknown_arg(row, 1U);
-                    else {
-                        (void)snprintf(sigma, sizeof(sigma), "%lld", mm_to_cm_nearest((long long)ranging->sigma_mm[i]));
-                        set_arg(row, 1U, sigma);
-                    }
+                    (void)snprintf(sigma, sizeof(sigma), "%lld", mm_to_cm_nearest((long long)ranging->sigma_mm[i]));
+                    set_arg(row, 1U, sigma);
                 }
             }
             break;

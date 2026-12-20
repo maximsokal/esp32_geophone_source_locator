@@ -620,6 +620,14 @@ static void ui_workflow_build_ranging_view(ui_workflow_screen_state_t *state)
     state->ranging.partial = progress->partial;
     state->ranging.started_at_ms = progress->started_at_ms;
     state->ranging.updated_at_ms = progress->updated_at_ms;
+    state->ranging.direction_count = progress->direction_count < 2U * UI_WORKFLOW_RANGING_MAX_PAIRS
+        ? progress->direction_count : 2U * UI_WORKFLOW_RANGING_MAX_PAIRS;
+    for (size_t i = 0U; i < state->ranging.direction_count; ++i)
+        state->ranging.direction_ids[i] = progress->direction_ids[i];
+    state->ranging.direction_live = progress->direction_live;
+    state->ranging.direction_done = progress->direction_done;
+    /* Lost includes the whole repair queue. Only an attempted direction can have failed. */
+    state->ranging.direction_lost = progress->direction_lost & progress->direction_attempted;
     state->ranging.pairs_done = progress->pairs_done;
     state->ranging.pairs_total = progress->pairs_total;
     state->ranging.residual_valid = progress->solution_residual_mm != INT32_MAX;
@@ -633,6 +641,7 @@ static void ui_workflow_build_ranging_view(ui_workflow_screen_state_t *state)
             progress->pairs[i].distance_mm >= 0;
         state->ranging.pairs[i].cable_exceeded = progress->pairs[i].state == NRF_CS_PAIR_CABLE_EXCEEDED;
         state->ranging.pairs[i].manual = (progress->pairs[i].scheduler_quality_flags & NRF_CS_QUALITY_MANUAL) != 0U;
+        state->ranging.pairs[i].confidence = progress->pairs[i].confidence;
         state->ranging.pairs[i].distance_mm = progress->pairs[i].distance_mm;
         state->ranging.pairs[i].cause = (uint8_t)nrf_cs_pair_cause(&progress->pairs[i], NRF_CS_MIN_SAMPLES_PER_DIRECTION);
         state->ranging.pairs[i].diag_ab_samples = progress->pairs[i].diag_samples[0];
@@ -651,7 +660,8 @@ static void ui_workflow_build_ranging_view(ui_workflow_screen_state_t *state)
         } else {
             (void)snprintf(state->ranging.nodes[i], sizeof(state->ranging.nodes[i]), "G%u", (unsigned)node_id);
         }
-        state->ranging.sigma_mm[i] = progress->geometry.nodes[i].uncertainty_mm;
+        state->ranging.sigma_mm[i] = progress->geometry.nodes[i].solved
+            ? progress->geometry.nodes[i].uncertainty_mm : INT32_MAX;
     }
 }
 
@@ -1021,6 +1031,25 @@ static void ui_workflow_update_actions(ui_workflow_screen_state_t *state)
     }
 }
 
+static uint32_t ui_workflow_ranging_color(ui_i18n_key_t key)
+{
+    switch (key) {
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_LOST:
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_MISSING:
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_FAILED:
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_CABLE_EXCEEDED:
+            return UI_COLOR_ERROR;
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_PARTIAL:
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_PAIR_DIAG:
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_LIVE:
+            return UI_COLOR_WARNING;
+        case UI_I18N_KEY_TFT_WORKFLOW_RANGING_COLLECTED:
+            return UI_COLOR_GOOD;
+        default:
+            return UI_COLOR_TEXT;
+    }
+}
+
 static void ui_workflow_update_lines(ui_workflow_screen_state_t *state)
 {
     if (state->snapshot.step == WORKFLOW_STEP_RESULT &&
@@ -1041,11 +1070,16 @@ static void ui_workflow_update_lines(ui_workflow_screen_state_t *state)
     } else {
         for (size_t slot = 0U; slot < state->line_slots; ++slot) {
             char text[UI_WORKFLOW_MODEL_ARG_SIZE];
-            const size_t index = slot + (state->snapshot.step == WORKFLOW_STEP_RANGING_RESULT && !state->model.distance_picker_visible
-                ? state->ranging_line_offset : 0U);
+            const size_t index = slot + (slot >= state->model.ranging_header_lines ? state->ranging_line_offset : 0U);
             if (index < state->model.line_count) ui_workflow_format_line(&state->model.lines[index], text, sizeof(text));
             else text[0] = '\0';
             ui_workflow_set_label(state->line_labels[slot], text);
+            if (state->line_labels[slot] != NULL && index < state->model.line_count &&
+                (state->snapshot.step == WORKFLOW_STEP_RANGING || state->snapshot.step == WORKFLOW_STEP_RANGING_RESULT)) {
+                const lv_color_t color = lv_color_hex(ui_workflow_ranging_color(state->model.lines[index].key));
+                if (!lv_color_eq(lv_obj_get_style_text_color(state->line_labels[slot], 0), color))
+                    lv_obj_set_style_text_color(state->line_labels[slot], color, 0);
+            }
         }
     }
     if (state->progress_bar != NULL && state->snapshot.step == WORKFLOW_STEP_RANGING) {
@@ -1209,7 +1243,8 @@ static void ui_workflow_update(ui_workflow_screen_state_t *state, uint64_t now_m
     ui_workflow_prepare_material_model(state);
     ui_workflow_model_build(&state->snapshot, &state->ranging, &state->model_state, now_ms, &state->model);
     if (state->model.distance_picker_visible) state->ranging_line_offset = 0U;
-    if (state->ranging_line_offset >= state->model.line_count) state->ranging_line_offset = 0U;
+    if (state->ranging_line_offset + state->model.ranging_header_lines >= state->model.line_count)
+        state->ranging_line_offset = 0U;
     if (state->screen == NULL || state->rendered_step != state->snapshot.step ||
         state->rendered_material_picker != state->model.material_picker_visible ||
         state->rendered_distance_picker != state->model.distance_picker_visible ||
@@ -1226,6 +1261,8 @@ static void ui_workflow_update(ui_workflow_screen_state_t *state, uint64_t now_m
             }
         }
     }
+    if (state->snapshot.step == WORKFLOW_STEP_RANGING && state->model.line_count > state->line_slots)
+        state->model.hint_key = UI_I18N_KEY_TFT_WORKFLOW_HINT_RANGING_PAGES;
     ui_workflow_update_lines(state);
 }
 
@@ -1317,10 +1354,9 @@ void ui_workflow_screen_handle_key_locked(keypad_key_t key)
     }
     const uint64_t now_ms = (uint64_t)esp_timer_get_time() / 1000U;
     if (key == KEYPAD_KEY_RIGHT && s_workflow->model_state.distance_view == UI_WORKFLOW_DISTANCE_CLOSED &&
-        s_workflow->snapshot.step == WORKFLOW_STEP_RANGING_RESULT &&
-        s_workflow->line_slots > 0U && s_workflow->model.line_count > s_workflow->line_slots) {
-        s_workflow->ranging_line_offset += s_workflow->line_slots;
-        if (s_workflow->ranging_line_offset >= s_workflow->model.line_count) s_workflow->ranging_line_offset = 0U;
+        (s_workflow->snapshot.step == WORKFLOW_STEP_RANGING_RESULT || s_workflow->snapshot.step == WORKFLOW_STEP_RANGING) &&
+        s_workflow->line_slots > s_workflow->model.ranging_header_lines && s_workflow->model.line_count > s_workflow->line_slots) {
+        s_workflow->ranging_line_offset += s_workflow->line_slots - s_workflow->model.ranging_header_lines;
         ui_workflow_update(s_workflow, now_ms);
         return;
     }

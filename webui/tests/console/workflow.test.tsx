@@ -172,18 +172,19 @@ describe('workflow view model (MAX-296)', () => {
     expect(rangingUncertaintyMm(45)).toBe(45);
   });
 
-  it('renders unknown ranging uncertainty as an em dash', () => {
+  it('omits unknown uncertainty and the MAIN origin while collecting', () => {
     const status = statusFor('RANGING');
     (status as unknown as { ranging: unknown }).ranging = {
       available: true,
       progress: {
         pairs_done: 1,
         pairs_total: 1,
-        geometry: { nodes: [{ node_id: 2, uncertainty_mm: 2147483647 }] },
+        active: true,
+        geometry: { nodes: [{ node_id: 0, solved: true, uncertainty_mm: 0 }, { node_id: 2, uncertainty_mm: 2147483647 }] },
       },
     };
     const html = panelHtml(status);
-    expect(html).toContain('REMOTE 2 σ: —');
+    expect(html).not.toContain('σ');
     expect(html).not.toContain('2147483647');
   });
 

@@ -2760,6 +2760,25 @@ static unsigned total_cycle_ble_attempts(void)
     return total;
 }
 
+static bool s_live_pair_seen;
+
+static void observe_repair_progress(TickType_t ticks)
+{
+    sim_cycle_tick_nodes(ticks);
+    if (!s_audit_relay) return;
+    nrf_topology_ranging_progress_t p;
+    if (nrf_topology_service_ranging_get_progress(&p) != ESP_OK ||
+        !p.active || !p.direction_attempted || !p.direction_live) return;
+    for (size_t i = 0; i < p.pair_count; ++i) {
+        if (p.pairs[i].node_a == 0U && p.pairs[i].node_b == 1U && p.pairs[i].state == NRF_CS_PAIR_VALID) {
+            assert(p.pairs[i].distance_mm == 5000);
+            assert(p.pairs[i].valid_samples == 18U);
+            assert(!p.complete && !p.result_current);
+            s_live_pair_seen = true;
+        }
+    }
+}
+
 static void request_lost_turn(void)
 {
     nrf_cs_policy_t p = k_autonomous_policy;
@@ -2768,7 +2787,8 @@ static void request_lost_turn(void)
     p.samples_per_pair = 9U;
     p.max_attempts = 2U;
     assert(nrf_topology_service_ranging_start_autonomous(&p) == ESP_OK);
-    s_vtask_delay_hook = sim_cycle_tick_nodes;
+    s_live_pair_seen = false;
+    s_vtask_delay_hook = observe_repair_progress;
 }
 
 static void test_autonomous_lost_turn(bool legacy)
@@ -2862,6 +2882,7 @@ static void test_requeue_five_nodes(requeue_fault_t fault)
         assert(p.direction_done != 0U && p.direction_done != 0xfffffU);
     } else {
         assert(p.direction_lost == 0xffffeU);
+        assert(s_live_pair_seen);
         assert(total_cycle_ble_attempts() == 19U * 9U + 2U);
         /* The first nine belong to the original cycle, all other attempts
          * must be visible even when the repair did not improve the score. */
@@ -4892,6 +4913,33 @@ static void exercise_remote_only_manual_distance(void)
     }
 }
 
+static bool s_retry_observed;
+
+static void assert_retained_pairs(void)
+{
+    nrf_topology_ranging_progress_t p;
+    assert(nrf_topology_service_ranging_get_progress(&p) == ESP_OK);
+    assert(p.active && !p.complete && !p.result_current && !p.retry_available && p.pair_count == 6U);
+    for (size_t i = 0; i < p.pair_count; ++i) {
+        const nrf_cs_pair_result_t *saved = &s_ro_progress.pairs[i];
+        if (saved->state != NRF_CS_PAIR_VALID) {
+            assert(p.pairs[i].state == NRF_CS_PAIR_PENDING);
+            continue;
+        }
+        assert(p.pairs[i].state == NRF_CS_PAIR_VALID);
+        assert(p.pairs[i].node_a == saved->node_a && p.pairs[i].node_b == saved->node_b);
+        assert(p.pairs[i].distance_mm == saved->distance_mm && p.pairs[i].confidence == saved->confidence);
+        assert(p.pairs[i].scheduler_quality_flags == saved->scheduler_quality_flags);
+    }
+}
+
+static void observe_retry_progress(TickType_t ticks)
+{
+    assert_retained_pairs();
+    s_retry_observed = true;
+    sim_cycle_tick_nodes(ticks);
+}
+
 static void retry_reverse_direction(void)
 {
     assert(total_cycle_ble_attempts() == 12U);
@@ -4921,10 +4969,12 @@ static void retry_reverse_direction(void)
            s_ro_progress.result_current && s_ro_progress.retry_available && s_ro_progress.updated_at_ms == update);
     assert(nrf_topology_service_ranging_retry_autonomous_limited(
         &policy, s_ro_cfg.limits_mm, start, update) == ESP_OK);
+    assert_retained_pairs();
+    s_retry_observed = false;
     s_cs_fail_pair_index = -1;
     s_cs_fail_pair_mask = 0;
     s_cs_fail_reverse_only = false;
-    s_vtask_delay_hook = sim_cycle_tick_nodes;
+    s_vtask_delay_hook = observe_retry_progress;
 }
 
 static void test_retry_only_failed_direction(void)
@@ -4936,11 +4986,13 @@ static void test_retry_only_failed_direction(void)
     for (size_t i = 0U; i < 4U; ++i) cfg.limits_mm[i] = 2000U;
     run_remote_only_geometry(&cfg);
     assert(total_cycle_ble_attempts() == 13U && s_nodes[1].cycle_ble_attempts == 4U);
+    assert(s_retry_observed);
     assert(!s_ro_progress.retry_available && s_ro_progress.complete && s_ro_progress.success);
     for (size_t i = 0U; i < 6U; ++i) assert(s_ro_frozen.pairs[i].state == NRF_CS_PAIR_VALID);
     cfg.supplement = true;
     run_remote_only_geometry(&cfg);
     assert(total_cycle_ble_attempts() == 13U && s_nodes[2].cycle_ble_attempts == 4U);
+    assert(s_retry_observed);
     assert(s_ro_progress.success && !s_ro_progress.retry_available);
     assert(s_ro_frozen.pairs[0].scheduler_quality_flags & NRF_CS_QUALITY_MANUAL);
     assert(s_ro_frozen.pairs[0].distance_mm == 1000);
