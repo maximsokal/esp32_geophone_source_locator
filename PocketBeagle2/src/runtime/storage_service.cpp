@@ -134,7 +134,8 @@ bool write_exact(int fd, const void* data, std::size_t size) {
 
 // The archive worker never traverses paths supplied as filenames by the peer.
 // Pin every directory and publish in the same directory as the opened recording.
-bool run_archive(const std::string& root, const std::string& path, std::uint64_t attempt) {
+bool run_archive(const std::string& root, const std::string& path, std::uint64_t attempt,
+                 std::atomic<unsigned>* progress) {
     const auto split = path.find("/sessions/");
     constexpr std::size_t offset = sizeof("/geolocator/objects/") - 1;
     const auto object = path.substr(offset, split - offset);
@@ -180,7 +181,10 @@ bool run_archive(const std::string& root, const std::string& path, std::uint64_t
     Text config(cJSON_PrintUnformatted(field("config")), cJSON_free);
     std::string result;
     if (!geometry || !config || !pb2::calculate_archive(samples.fd, object, session, geometry.get(),
-        config.get(), attempt, horizontal, below, static_cast<std::uint32_t>(rate), written, result, obj.fd, dir.fd)) return false;
+        config.get(), attempt, horizontal, below, static_cast<std::uint32_t>(rate), written, result, obj.fd, dir.fd,
+        [](std::uint32_t value, void* ctx) {
+            static_cast<std::atomic<unsigned>*>(ctx)->store(value);
+        }, progress)) return false;
     Json output(cJSON_ParseWithOpts(result.c_str(), nullptr, true), cJSON_Delete);
     if (!output || !cJSON_AddStringToObject(output.get(), "object_id", object.c_str()) ||
         !cJSON_AddStringToObject(output.get(), "session_id", session.c_str()) ||
@@ -655,6 +659,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     std::atomic<bool> old_control_stop{false};
     std::future<PipelineReport> preview_source;
     std::future<Record> recorder;
+    // Must outlive the future even on early shutdown.
+    std::atomic<unsigned> archive_progress{0};
     std::future<bool> archive;
     std::uint64_t archive_attempt = 0;
     std::uint32_t archive_boot = 0;
@@ -982,7 +988,9 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                         archive_attempt = attempt;
                         archive_boot = link_boot;
                         try {
-                            archive = std::async(std::launch::async, run_archive, cfg_.storage_root, path, attempt);
+                            archive_progress.store(5);
+                            archive = std::async(std::launch::async, run_archive, cfg_.storage_root, path, attempt,
+                                                 &archive_progress);
                             status = PB2_ARCHIVE_RUNNING;
                         } catch (const std::exception&) {
                             status = PB2_ARCHIVE_FAILED;
@@ -995,7 +1003,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             pb2_storage_put_u32(reply, hdr.sequence);
             pb2_storage_put_u32(reply + 4, status);
             pb2_storage_put_u64(reply + 8, attempt);
-            uart.enqueue_frame(new_reply(PB2_MSG_ARCHIVE_STATUS, sizeof(reply)), reply);
+            auto header = new_reply(PB2_MSG_ARCHIVE_STATUS, sizeof(reply));
+            if (status == PB2_ARCHIVE_RUNNING) header.flags = static_cast<std::uint8_t>(archive_progress.load());
+            if (status == PB2_ARCHIVE_DONE) header.flags = 90;
+            uart.enqueue_frame(header, reply);
             return;
         }
         const bool start = hdr.msg_type == PB2_MSG_START_ACQUISITION;

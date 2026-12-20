@@ -11,6 +11,8 @@ enum {
     PB2_MSG_RECORD_RESULT = 0x27,
     PB2_MSG_ARCHIVE_SUBMIT = 0x28,
     PB2_MSG_ARCHIVE_POLL = 0x29,
+    /* STATUS flags carry work percent (1..90), 0 for legacy/no estimate.
+     * The v1 reply layout, attempt identity and terminal status stay unchanged. */
     PB2_MSG_ARCHIVE_STATUS = 0x2a,
     PB2_MSG_SHUTDOWN_SAFE = 0x32,
 };

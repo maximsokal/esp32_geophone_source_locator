@@ -41,13 +41,15 @@ int shared_scan(int object, int session) {
 }
 
 extern "C" char* pb2_archive_run(int, const char*, const char*, const char*, const char*,
-                                  std::uint64_t, double, double, std::uint32_t, std::uint64_t, int, int);
+                                  std::uint64_t, double, double, std::uint32_t, std::uint64_t, int, int,
+                                  void (*)(std::uint32_t, void*), void*);
 
 bool pb2::calculate_archive(int fd, const std::string& object, const std::string& session,
                             const std::string& geometry, const std::string& config,
                             std::uint64_t attempt, double horizontal, double below,
                             std::uint32_t rate, std::uint64_t samples, std::string& result,
-                            int object_dir, int session_dir) {
+                            int object_dir, int session_dir,
+                            void (*progress)(std::uint32_t, void*), void* context) {
     // The shared C kernel and the recorder callbacks have one owner per process.
     static std::mutex owner;
     std::unique_lock<std::mutex> lock(owner, std::try_to_lock);
@@ -63,7 +65,7 @@ bool pb2::calculate_archive(int fd, const std::string& object, const std::string
     File occupancy{artifact("occupancy-v1.bin")};
     File scan{occupancy.fd >= 0 ? artifact("scan-v1.bin") : -1};
     std::unique_ptr<char, decltype(&std::free)> json(pb2_archive_run(fd, object.c_str(), session.c_str(),
-        geometry.c_str(), config.c_str(), attempt, horizontal, below, rate, samples, occupancy.fd, scan.fd), std::free);
+        geometry.c_str(), config.c_str(), attempt, horizontal, below, rate, samples, occupancy.fd, scan.fd, progress, context), std::free);
     if (!json) return false;
     result.assign(json.get());
     return true;

@@ -208,6 +208,7 @@ typedef struct {
     uint8_t response_type;
     uint16_t request_len;
     uint16_t response_len;
+    uint8_t response_flags;
     uint32_t sequence;
     uint32_t generation;
     TickType_t last_send;
@@ -377,6 +378,7 @@ static void rpc_on_reply(const pb2_frame_header_t *hdr, const uint8_t *payload)
         }
         memcpy(rpc->response, payload, hdr->payload_len);
         rpc->response_len = hdr->payload_len;
+        rpc->response_flags = hdr->flags;
         if ((hdr->flags & PB2_FILE_FLAG_VERIFY_INFO) && hdr->msg_type == PB2_MSG_FILE_RESPONSE &&
             !rpc->receipt_only && rpc->generation == atomic_load(&s_rpc_generation) &&
             hdr->boot_epoch == s_stats.peer_boot_epoch && hdr->session_epoch == s_session_epoch &&
@@ -442,11 +444,11 @@ uint32_t pb2_uart_bridge_rpc_generation(void)
     return atomic_load(&s_rpc_generation);
 }
 
-esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t response_type,
+static esp_err_t rpc_with_flags(uint8_t request_type, uint8_t response_type,
                                            const uint8_t *request, uint16_t req_len,
                                            uint8_t *response, uint16_t resp_cap,
                                            uint16_t *resp_len, uint32_t timeout_ms,
-                                           uint32_t generation)
+                                           uint32_t generation, uint8_t *flags)
 {
     if (!response || !resp_len || (req_len && !request) || req_len > PB2_PROTO_MAX_PAYLOAD) {
         return ESP_ERR_INVALID_ARG;
@@ -498,6 +500,7 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
         result = ESP_ERR_INVALID_SIZE;
         if (rpc->response_len <= resp_cap) {
             *resp_len = rpc->response_len;
+            if (flags) *flags = rpc->response_flags;
             memcpy(response, rpc->response, *resp_len);
             result = ESP_OK;
         }
@@ -513,6 +516,16 @@ esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t respon
     xSemaphoreGive(rpc->caller);
     if (result == ESP_ERR_TIMEOUT) atomic_fetch_add(&s_rpc_timeouts, 1U);
     return result;
+}
+
+esp_err_t pb2_uart_bridge_rpc_at_generation(uint8_t request_type, uint8_t response_type,
+                                           const uint8_t *request, uint16_t req_len,
+                                           uint8_t *response, uint16_t resp_cap,
+                                           uint16_t *resp_len, uint32_t timeout_ms,
+                                           uint32_t generation)
+{
+    return rpc_with_flags(request_type, response_type, request, req_len, response, resp_cap,
+                          resp_len, timeout_ms, generation, NULL);
 }
 
 esp_err_t pb2_uart_bridge_rpc(uint8_t request_type, uint8_t response_type,
@@ -1916,8 +1929,9 @@ bool pb2_uart_bridge_archive_supported(void)
 #endif
 }
 
-static esp_err_t archive_rpc(uint8_t type, const char *object, const char *session, uint64_t attempt, bool *done)
+static esp_err_t archive_rpc(uint8_t type, const char *object, const char *session, uint64_t attempt, bool *done, uint8_t *percent)
 {
+    if (percent) *percent = 0;
     if (!done || !attempt || !object || !session) return ESP_ERR_INVALID_ARG;
     *done = false;
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_UART_BRIDGE_ENABLE
@@ -1928,13 +1942,15 @@ static esp_err_t archive_rpc(uint8_t type, const char *object, const char *sessi
     if (n < 0 || (size_t)n >= sizeof(request) - 8U) return ESP_ERR_INVALID_ARG;
     uint16_t length = 0;
     if (type == PB2_MSG_ARCHIVE_SUBMIT) s_archive_generation = pb2_uart_bridge_rpc_generation();
-    esp_err_t err = pb2_uart_bridge_rpc_at_generation(type, PB2_MSG_ARCHIVE_STATUS, request, (uint16_t)(n + 9),
-        reply, sizeof(reply), &length, 2000U, s_archive_generation);
+    uint8_t flags = 0;
+    esp_err_t err = rpc_with_flags(type, PB2_MSG_ARCHIVE_STATUS, request, (uint16_t)(n + 9),
+        reply, sizeof(reply), &length, 2000U, s_archive_generation, &flags);
     if (err != ESP_OK) return err;
     if (pb2_uart_bridge_rpc_generation() != s_archive_generation ||
         length != sizeof(reply) || pb2_storage_get_u64(reply + 8) != attempt) return ESP_ERR_INVALID_STATE;
     const uint32_t status = pb2_storage_get_u32(reply + 4);
     *done = status == PB2_ARCHIVE_DONE;
+    if (percent && (*done || status == PB2_ARCHIVE_RUNNING) && flags <= 90U) *percent = flags;
     return *done || status == PB2_ARCHIVE_RUNNING ? ESP_OK : ESP_FAIL;
 #else
     (void)type;
@@ -1945,10 +1961,16 @@ static esp_err_t archive_rpc(uint8_t type, const char *object, const char *sessi
 esp_err_t pb2_uart_bridge_archive_submit(const char *object, const char *session, uint64_t attempt)
 {
     bool done;
-    return archive_rpc(PB2_MSG_ARCHIVE_SUBMIT, object, session, attempt, &done);
+    return archive_rpc(PB2_MSG_ARCHIVE_SUBMIT, object, session, attempt, &done, NULL);
 }
 
 esp_err_t pb2_uart_bridge_archive_poll(const char *object, const char *session, uint64_t attempt, bool *done)
 {
-    return archive_rpc(PB2_MSG_ARCHIVE_POLL, object, session, attempt, done);
+    return archive_rpc(PB2_MSG_ARCHIVE_POLL, object, session, attempt, done, NULL);
+}
+
+esp_err_t pb2_uart_bridge_archive_poll_progress(const char *object, const char *session, uint64_t attempt,
+                                                bool *done, uint8_t *percent)
+{
+    return archive_rpc(PB2_MSG_ARCHIVE_POLL, object, session, attempt, done, percent);
 }

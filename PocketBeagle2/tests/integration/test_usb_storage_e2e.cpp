@@ -310,7 +310,9 @@ void check_archive(const fs::path& root, const char* session, unsigned rate)
     bool done = false;
     CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1234) == ESP_OK);
     CHECK(wait_for([&] {
-        CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1234, &done) == ESP_OK);
+        uint8_t percent = 255;
+        CHECK(pb2_uart_bridge_archive_poll_progress("OBJ_0001", session, 1234, &done, &percent) == ESP_OK);
+        CHECK(done ? percent == 90 : (percent >= 5 && percent <= 85));
         return done;
     }));
     const auto path = dir / "archive_result_1234.json";
@@ -337,7 +339,9 @@ void check_archive(const fs::path& root, const char* session, unsigned rate)
     }
     CHECK(located);
     cJSON_Delete(result);
-    CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1235, &done) == ESP_FAIL && !done);
+    uint8_t stale = 77;
+    CHECK(pb2_uart_bridge_archive_poll_progress("OBJ_0001", session, 1235, &done, &stale) == ESP_FAIL && !done);
+    CHECK(stale == 0);
     fs::remove(path);
     CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1234) == ESP_OK);
     CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1234, &done) == ESP_OK && done);

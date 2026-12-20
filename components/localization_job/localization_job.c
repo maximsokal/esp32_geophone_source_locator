@@ -54,8 +54,21 @@ static void stage_progress_hook(uint32_t percent, void *context)
 {
     (void)context;
     xSemaphoreTake(s_mutex, portMAX_DELAY);
+#if CONFIG_PB2_REMOTE_STORAGE
+    uint32_t job_id = 0;
+    /* Archive callbacks already cover the entire job, including ESP import. */
+    if (s_state.status.state == LOCALIZATION_JOB_RUNNING && percent < 100U &&
+        percent > s_state.status.progress_percent) {
+        s_state.status.progress_percent = percent;
+        job_id = s_state.status.job_id;
+    }
+#else
     localization_job_state_stage_progress(&s_state, percent, esp_timer_get_time());
+#endif
     xSemaphoreGive(s_mutex);
+#if CONFIG_PB2_REMOTE_STORAGE
+    if (job_id) ESP_LOGI(TAG, "LOC_PROGRESS job=%u percent=%u", (unsigned)job_id, (unsigned)percent);
+#endif
 }
 
 

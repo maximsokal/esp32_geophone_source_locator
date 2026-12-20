@@ -135,6 +135,37 @@ describe.each(['en', 'uk'] as const)('objects DOM %s', (locale) => {
   });
 });
 
+it('opens live signals above a draft and returns without any workflow or recorder command', async () => {
+  const user = userEvent.setup();
+  const status = readyStatus();
+  status.acquisition.preview = { state: 'waiting', source: 'PB2', gaps: 0, invalid_map: false,
+    rate_hz: 500, samples: 0, generation: 1, age_ms: 0, channels: [] };
+  const commands: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method === 'POST') commands.push(input);
+    return Response.json(status);
+  }));
+  renderUi(<DeviceConsoleApp />);
+  await screen.findByRole('heading', { name: 'Rescue locator console' });
+  const nav = within(screen.getByRole('navigation'));
+  await user.click(nav.getByRole('button', { name: 'Objects' }));
+  const draft = await screen.findByPlaceholderText('New object name');
+  await user.type(draft, 'Draft A');
+  // jsdom has no modal methods. Limit the DOM shim to this one instance.
+  const modal = document.querySelector<HTMLDialogElement>('dialog.signals-dialog')!;
+  if (!modal.showModal) {
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; modal.dispatchEvent(new Event('close')); };
+  }
+  await user.click(nav.getByRole('button', { name: 'Live signals' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Live signals' });
+  await user.click(within(dialog).getByRole('button', { name: 'Back' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByPlaceholderText('New object name')).toBe(draft);
+  expect((draft as HTMLInputElement).value).toBe('Draft A');
+  expect(commands).toEqual([]);
+});
+
 it('production console admits only one create request while the response is pending', async () => {
   const user = userEvent.setup();
   const status = readyStatus();

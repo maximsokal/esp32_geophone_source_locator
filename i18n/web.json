@@ -14,6 +14,7 @@
       "en": "Sensors",
       "uk": "Датчики"
     },
+    "nav.live": { "en": "Live signals", "uk": "Живі сигнали" },
     "workflow.nav": { "en": "Workflow", "uk": "Робочий процес" },
     "workflow.entry_button": { "en": "Start measurement", "uk": "Почати вимірювання" },
     "workflow.title.idle": { "en": "Idle", "uk": "Очікування" },

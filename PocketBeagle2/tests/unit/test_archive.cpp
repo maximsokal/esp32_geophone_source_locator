@@ -39,7 +39,9 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
     pb2::storage::GeoseisV2Writer writer;
     assert(writer.open(cfg));
     unlink(path);
-    std::vector<pb2::acquisition::SampleFrame> frames(clutter ? rate * 9 : late ? rate * 11 : rate / 10);
+    // Match the length and rate of S000008 in the second clutter case. The waveforms are synthetic.
+    const auto clutter_frames = rate == 200000 ? 1877360U : rate * 9;
+    std::vector<pb2::acquisition::SampleFrame> frames(clutter ? clutter_frames : late ? rate * 11 : rate / 10);
     for (unsigned ch = 0; ch < 4; ++ch) {
         const double distance = std::hypot(.25-(ch==1?2:0),.4-(ch==2?2:0),.3-(ch==3?2:0));
         const unsigned arrival = std::lround(((clutter ? 4.25 : late ? 10.5 : .01) + distance/(clutter ? 4000 : 340))*rate);
@@ -61,10 +63,20 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
     assert(writer.write_frames(frames.data(),frames.size()));
     writer.close();
     std::string json;
+    struct Progress { unsigned last = 0; bool scanning = false; bool solving = false; } progress;
+    const auto report = [](std::uint32_t value, void *ctx) {
+        auto& p = *static_cast<Progress*>(ctx);
+        assert(value >= p.last && value < 100);
+        p.scanning |= value > 5 && value < 40;
+        p.solving |= value > 40 && value < 85;
+        p.last = value;
+    };
     auto run = [&](unsigned hz, unsigned n) {
-        return pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,clutter ? concrete : settings,44000,0,0,hz,n,json);
+        progress = {};
+        return pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,clutter ? concrete : settings,44000,0,0,hz,n,json,-1,-1,report,&progress);
     };
     assert(run(rate,frames.size()));
+    if (clutter) assert(progress.scanning && progress.solving && progress.last == 85);
     if (rate == 200000 && output && !late) std::ofstream(output) << json;
     check_archive_import(json.c_str());
     auto root = cJSON_Parse(json.c_str());
@@ -158,4 +170,5 @@ int main(int argc, char** argv) {
     for (auto rate : {5000U,50000U,100000U,200000U}) check(rate,argc>1 ? argv[1] : nullptr);
     check(200000,nullptr,true);
     check(100000,nullptr,false,true);
+    check(200000,nullptr,false,true);
 }

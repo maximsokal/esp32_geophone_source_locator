@@ -191,7 +191,7 @@ function LiveRangingPairs({ progress }: { progress: RangingProgressStatus }) {
           {diagnostics.reverse && <span>← {cmText(diagnostics.reverse.mm, locale, 'nearest')}</span>}
         </>;
     return { a, b, value, status, state, confidence: valid && !pair.manual ? pair.confidence : undefined };
-  }).filter(row => row.state !== 'queued') ?? [];
+  }) ?? [];
   if (!rows.length) return null;
   return <table className="workflow-live-pairs">
     <thead><tr><th>{t('workflow.ranging.pair')}</th><th>{t('workflow.ranging.range')}</th>

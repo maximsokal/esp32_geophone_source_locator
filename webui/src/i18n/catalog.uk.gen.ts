@@ -213,6 +213,7 @@ export const uk: Readonly<Partial<Record<I18nKey, string>>> = {
   "leveling.unavailable_sensor_invalid": "Недоступно: помилка датчика",
   "leveling.valid": "Дійсне",
   "nav.home": "Головна",
+  "nav.live": "Живі сигнали",
   "nav.objects": "Об’єкти",
   "nav.sensors": "Датчики",
   "objects.accuracy": "Точність",

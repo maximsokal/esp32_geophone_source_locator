@@ -99,6 +99,8 @@ it('distinguishes ongoing, received, missing and queued directions from a calcul
   const html = panelHtml(status);
   expect(html).toContain('data-pair-state="received"');
   expect(html).toContain('data-pair-state="live"');
+  expect(html).toContain('data-pair-state="queued"');
+  expect(html.match(/<tr data-pair-state=/g)).toHaveLength(BENCH_PAIRS.length);
   expect(html).toContain('Still missing');
   expect(html).toContain('Queued');
   expect(html).not.toContain('Not measured');

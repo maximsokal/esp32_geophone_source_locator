@@ -213,6 +213,7 @@ export const en: Readonly<Partial<Record<I18nKey, string>>> = {
   "leveling.unavailable_sensor_invalid": "Unavailable: sensor invalid",
   "leveling.valid": "Valid",
   "nav.home": "Home",
+  "nav.live": "Live signals",
   "nav.objects": "Objects",
   "nav.sensors": "Sensors",
   "objects.accuracy": "Accuracy",

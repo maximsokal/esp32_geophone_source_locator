@@ -117,10 +117,12 @@ esp_err_t localization_pb2_run(const char *object, const char *session,
                                  STORAGE_MANAGER_OBJECTS_PATH, object, session, id);
     if (in_len < 0 || (size_t)in_len >= sizeof(input) || out_len < 0 || (size_t)out_len >= sizeof(output))
         return ESP_ERR_INVALID_SIZE;
+    if (config->stage_progress) config->stage_progress(1, config->stage_progress_context);
     esp_err_t err = prepare_input(input, object, session, id, config, budget_ms);
     if (err != ESP_OK) return err;
     const int64_t deadline = esp_timer_get_time() + ((int64_t)budget_ms + 30000) * 1000;
     bool done = false;
+    if (config->stage_progress) config->stage_progress(4, config->stage_progress_context);
     err = pb2_uart_bridge_archive_submit(object, session, attempt);
     while (!done && (err == ESP_OK || err == ESP_ERR_TIMEOUT)) {
         if (esp_timer_get_time() >= deadline) {
@@ -128,14 +130,20 @@ esp_err_t localization_pb2_run(const char *object, const char *session,
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(250));
-        err = pb2_uart_bridge_archive_poll(object, session, attempt, &done);
+        uint8_t percent = 0;
+        err = pb2_uart_bridge_archive_poll_progress(object, session, attempt, &done, &percent);
+        if (err == ESP_OK && config->stage_progress)
+            config->stage_progress(done ? 90U : percent ? percent : 5U, config->stage_progress_context);
     }
     remove_exchange_file(input);
     if (err != ESP_OK || !done) return err == ESP_OK ? ESP_FAIL : err;
     char *text = malloc(ARCHIVE_RESULT_MAX + 1U);
     if (!text) err = ESP_ERR_NO_MEM;
     else err = storage_manager_read_text(output, text, ARCHIVE_RESULT_MAX + 1U);
-    if (err == ESP_OK) err = localization_pb2_import(object, session, attempt, text, summary);
+    if (err == ESP_OK) {
+        if (config->stage_progress) config->stage_progress(95, config->stage_progress_context);
+        err = localization_pb2_import(object, session, attempt, text, summary);
+    }
     free(text);
     remove_exchange_file(output);
     return err;

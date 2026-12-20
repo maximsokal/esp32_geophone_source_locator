@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './console.css';
 import {
   capturePhoneLocation,
@@ -39,7 +39,7 @@ import {
 import SensorsFeature from './features/sensors/SensorsFeature';
 import PowerBanner from './components/PowerBanner';
 import StorageUnavailableBanner from './components/StorageUnavailableBanner';
-import { formatErrorText, TranslatedError, translate, useLocale, useT } from './i18n';
+import { ensureLazyI18nCatalog, formatErrorText, TranslatedError, translate, useLocale, useT } from './i18n';
 import type { ContinuationOutcome } from './xr/continuationOutcome';
 import ScannerFeatureHost, { preloadScannerFeature } from './features/scanner/ScannerFeatureHost';
 import { clientDiagnostics } from './data/clientDiagnostics';
@@ -76,6 +76,9 @@ function boundErrorText(message: string): string {
     ? message
     : `${message.slice(0, MAX_CONSOLE_ERROR_LENGTH - 1)}…`;
 }
+
+const LiveSeismicPanel = lazy(() =>
+  Promise.all([ensureLazyI18nCatalog(), import('./features/seismic/LiveSeismicPanel')]).then(([, module]) => module));
 
 function pollingAllowed(): boolean {
   if (typeof document !== 'undefined' &&
@@ -159,6 +162,8 @@ export default function DeviceConsoleApp() {
   const [continuationNotice, setContinuationNotice] = useState<ContinuationOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [webPreview, setWebPreview] = useState(false);
+  const signalsDialog = useRef<HTMLDialogElement>(null);
+  const [signalsOpen, setSignalsOpen] = useState(false);
   const storageUnavailable = status?.storage_available === false;
   const storageUnavailableRef = useRef(storageUnavailable);
   storageUnavailableRef.current = storageUnavailable;
@@ -909,6 +914,10 @@ export default function DeviceConsoleApp() {
           <button aria-pressed={screen === 'objects'} onClick={() => setScreen('objects')}>{t('nav.objects')}</button>
           <button aria-pressed={screen === 'sensors'} onClick={() => setScreen('sensors')}>{t('nav.sensors')}</button>
           <button aria-pressed={screen === 'workflow'} onClick={() => setScreen('workflow')}>{t('workflow.nav')}</button>
+          <button aria-haspopup="dialog" onClick={() => {
+            signalsDialog.current?.showModal();
+            setSignalsOpen(true);
+          }}>{t('nav.live')}</button>
         </nav>
         <div className="console-topbar-actions">
           <label className="locale-picker">
@@ -927,6 +936,19 @@ export default function DeviceConsoleApp() {
           <div className={`device-dot ${apiOnline ? 'online' : 'offline'}`}>{apiLabel}</div>
         </div>
       </header>
+      <dialog ref={signalsDialog} aria-label={t('nav.live')} className="signals-dialog"
+        onClose={() => setSignalsOpen(false)}>
+        {signalsOpen && <>
+          <div className="signals-heading">
+            <strong>{t('nav.live')}</strong>
+            <button onClick={() => signalsDialog.current?.close()}>{t('workflow.action.back')}</button>
+          </div>
+          <Suspense fallback={<p>{t('workflow.live.starting')}</p>}>
+            <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links}
+              statusStale={!apiOnline} />
+          </Suspense>
+        </>}
+      </dialog>
 
       <PowerBanner status={status} />
       <StorageUnavailableBanner status={status} />

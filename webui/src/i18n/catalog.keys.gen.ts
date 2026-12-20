@@ -480,6 +480,7 @@ export const i18nKeys = [
   "menu.objects",
   "menu.storage",
   "nav.home",
+  "nav.live",
   "nav.objects",
   "nav.sensors",
   "nrf_log.arg.allowed_silence_ms",

@@ -215,7 +215,8 @@ export async function prepareVisualState(page: Page, api: DeviceApi, state: Visu
       .toHaveAttribute('value', String((state.variant === 'retry-pairs' ? 1 / 6 : 7 / 20) * 100));
     await expect(panel).not.toContainText(t['workflow.ranging.pair_unavailable']);
     const rows = panel.getByRole('table').locator('tbody tr');
-    await expect(rows).toHaveCount(state.variant === 'retry-pairs' ? 8 : 4);
+    await expect(rows).toHaveCount(10);
+    await expect(panel.locator('tr[data-pair-state="queued"]')).toHaveCount(state.variant === 'retry-pairs' ? 2 : 6);
     await expect(rows.filter({ hasText: 'MAIN–G1' })).toContainText('400');
     if (state.variant === 'retry-pairs') {
       await expect(rows.filter({ hasText: 'G3–G4' })).toContainText('900');

@@ -215,8 +215,29 @@ static bool unique_geometry_fields(const cJSON *object)
     return true;
 }
 
+// Progress measures completed work. Leave room for transfer and import on ESP32.
+typedef struct {
+    void (*report)(uint32_t, void *);
+    void *context;
+} archive_progress_t;
+
+static void archive_scanned(uint32_t percent, void *ctx)
+{
+    archive_progress_t *p = ctx;
+    p->report(5U + percent * 35U / 100U, p->context);
+}
+
+static void archive_method(const char *name, bool completed, size_t count, size_t total, void *ctx)
+{
+    (void)name;
+    (void)completed;
+    archive_progress_t *p = ctx;
+    if (total && count <= total) p->report(40U + (uint32_t)(count * 45U / total), p->context);
+}
+
 char *pb2_archive_run(int fd, const char *object, const char *session, const char *geometry, const char *settings,
-                      uint64_t attempt, double horizontal, double below, uint32_t rate, uint64_t samples, int occupancy, int scan)
+                      uint64_t attempt, double horizontal, double below, uint32_t rate, uint64_t samples, int occupancy, int scan,
+                      void (*progress)(uint32_t, void *), void *context)
 {
     struct stat st;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0) return NULL;
@@ -294,6 +315,13 @@ char *pb2_archive_run(int fd, const char *object, const char *session, const cha
     esp_err_t err = localization_config_from_json(root, &config, &budget);
     cJSON_Delete(root);
     if (err != ESP_OK) return NULL;
+    archive_progress_t observer = {progress, context};
+    if (progress) {
+        config.stage_progress = archive_scanned;
+        config.stage_progress_context = &observer;
+        config.progress = archive_method;
+        config.progress_context = &observer;
+    }
     config.search_horizontal_m = horizontal;
     config.search_below_m = below;
     if (!budget) budget = LOCALIZATION_JOB_DEFAULT_BUDGET_MS;
