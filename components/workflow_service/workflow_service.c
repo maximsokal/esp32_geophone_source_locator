@@ -1648,6 +1648,7 @@ static void workflow_service_placement_poll(bool collect_samples)
 {
     workflow_placement_snapshot_t *status = &s_placement.status;
     memset(status, 0, sizeof(*status));
+    s_core.placement_reference_lost = false;
     const uint64_t now_ms = workflow_service_now_ms();
     const bool tracks_placement = workflow_service_tracks_placement(s_core.step);
     nrf_topology_service_set_env_demand(s_core.step == WORKFLOW_STEP_SENSOR_CHECK, tracks_placement);
@@ -1818,8 +1819,16 @@ static void workflow_service_placement_poll(bool collect_samples)
             if (environment_valid) {
                 node->altitude_asl_m = (double)cache->sensor.altitude_mm / 1000.0;
             }
+            /* A reboot clears both references. Levelling alone cannot restore the
+             * shared height origin. Require a fresh ENV reading before diagnosing it. */
+            const bool reference_lost = main_reference_valid && environment_valid &&
+                !reference_matches && cache->sensor.reference_state != NRF_UPSTREAM_REFERENCE_SENSOR_INVALID;
+            if (reference_lost && s_core.step == WORKFLOW_STEP_PLACEMENT) {
+                s_core.placement_reference_lost = true;
+            }
             const workflow_placement_reason_t blocker = !cache_current
                 ? WORKFLOW_PLACEMENT_REASON_NODE_STALE
+                : reference_lost ? WORKFLOW_PLACEMENT_REASON_NODE_REFERENCE
                 : !node->vertical ? WORKFLOW_PLACEMENT_REASON_NOT_VERTICAL
                 : main_blocker != WORKFLOW_PLACEMENT_REASON_STABLE ? main_blocker
                 : !environment_valid ? WORKFLOW_PLACEMENT_REASON_NODE_ENVIRONMENT
@@ -1851,6 +1860,13 @@ static void workflow_service_placement_poll(bool collect_samples)
             placed.node_id[channel] = remote->node_id;
             placed.height_rel_main_mm[channel] = (int32_t)node->height_rel_main_mm;
             if (take_samples) {
+                if (reference_lost && (!history->reason_logged || history->logged_reason != node->reason)) {
+                    ESP_LOGI(TAG, "PLACEMENT_REFERENCE node=%s tca=%u main_gen=%u ref_state=%u ref_gen=%u imu_state=%u imu_gen=%u orientation=%u",
+                        node->node, (unsigned)channel, (unsigned)main_generation,
+                        (unsigned)cache->sensor.reference_state, (unsigned)cache->sensor.reference_generation,
+                        (unsigned)cache->sensor.imu_cal_state, (unsigned)cache->sensor.imu_cal_generation,
+                        (unsigned)cache->sensor.orientation_state);
+                }
                 const uint64_t age = remote_now_ms - cache->esp_receipt_uptime_ms;
                 const int32_t age_ms = cache_read && remote_now_ms >= cache->esp_receipt_uptime_ms
                     ? (int32_t)(age > INT32_MAX ? INT32_MAX : age)

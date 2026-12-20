@@ -60,6 +60,18 @@ describe('placement stability on the web (parity with the TFT)', () => {
     expect(placementBlocker({ ...placement, per_node: placement.per_node.slice(0, 1) })).toBeNull();
   });
 
+  it('shows a lost reference ahead of a collecting node and offers calibration', () => {
+    const status = placementStatus(['GO_CALIBRATION', 'BACK']);
+    const placement = status.workflow!.placement;
+    const base = fullDeviceStatus().workflow!.placement.per_node[0];
+    Object.assign(placement, { all_stable: false, per_node: [
+      { ...base, node: 'G1', stable: false, reason: 'collecting' },
+      { ...base, node: 'G2', stable: false, reason: 'node_reference' },
+    ] });
+    expect(placementBlocker(placement)?.node).toBe('G2');
+    expect(workflowViewModel(status).actions[0].command).toBe('GO_CALIBRATION');
+  });
+
   it.each(['en', 'uk'] as const)('has a %s text for every firmware reason', (locale) => {
     for (const reason of PLACEMENT_REASONS) {
       const key = placementReasonKey(reason);

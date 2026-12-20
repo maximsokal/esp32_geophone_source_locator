@@ -395,10 +395,14 @@ static ui_i18n_key_t pair_cause_key(uint8_t cause)
 static const workflow_placement_node_t *placement_blocker(const workflow_snapshot_t *snapshot)
 {
     if (snapshot->placement.all_stable) return NULL;
+    const workflow_placement_node_t *first = NULL;
     for (size_t i = 0U; i < snapshot->placement.per_node_count && i < WORKFLOW_MAX_CALIBRATION_NODES; ++i) {
-        if (!snapshot->placement.per_node[i].stable) return &snapshot->placement.per_node[i];
+        const workflow_placement_node_t *node = &snapshot->placement.per_node[i];
+        if (node->stable) continue;
+        if (node->reason == WORKFLOW_PLACEMENT_REASON_NODE_REFERENCE) return node;
+        if (first == NULL) first = node;
     }
-    return NULL;
+    return first;
 }
 
 /*

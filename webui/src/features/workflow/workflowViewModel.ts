@@ -182,9 +182,11 @@ export function placementReasonKey(reason: string): I18nKey | null {
   return PLACEMENT_REASON_KEYS[reason] ?? null;
 }
 
-/** The first node that keeps the placement from being confirmed, or null when every node is stable. */
+/** A lost reference needs operator intervention even while earlier nodes settle. */
 export function placementBlocker(placement: WorkflowPlacementStatus): WorkflowPlacementNode | null {
-  return placement.per_node.find((node) => !node.stable) ?? null;
+  if (placement.all_stable) return null;
+  return placement.per_node.find((node) => !node.stable && node.reason === 'node_reference')
+    ?? placement.per_node.find((node) => !node.stable) ?? null;
 }
 
 export interface WorkflowViewModel {

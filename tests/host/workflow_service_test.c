@@ -3520,6 +3520,82 @@ static void test_placement_with_noisy_barometers_settles_and_reports_the_true_he
     workflow_service_shutdown();
 }
 
+static void test_placement_replug_needs_a_new_common_reference(void)
+{
+    begin_placement_without_samples(4U);
+    const uint64_t origin = s_now_ms;
+    run_placement_polls(16000U, origin, 0);
+    assert(try_snapshot().placement.all_stable);
+    const uint16_t original = s_height_generation;
+    const uint32_t recalibrate = WORKFLOW_ACTION(WORKFLOW_COMMAND_GO_CALIBRATION);
+    nrf_remote_sensor_cache_t *g2 = &s_cache[1];
+    g2->sensor.orientation_state = NRF_UPSTREAM_ORIENTATION_STATE_MOVING;
+    run_placement_polls(100U, origin, 0);
+    workflow_snapshot_t snapshot = try_snapshot();
+    assert(placement_node(&snapshot, "G2")->reason == WORKFLOW_PLACEMENT_REASON_NOT_VERTICAL);
+    assert(!(snapshot.allowed_actions & recalibrate));
+    assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+
+    g2->response_valid = false;
+    g2->sensor.reference_state = NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED;
+    g2->sensor.reference_generation = 0U;
+    g2->sensor.orientation_state = 0U;
+    run_placement_polls(100U, origin, 0);
+    snapshot = try_snapshot();
+    assert(placement_node(&snapshot, "G2")->reason == WORKFLOW_PLACEMENT_REASON_NODE_STALE);
+    assert(!(snapshot.allowed_actions & recalibrate));
+
+    /* A rebooted nRF reports pressure again, but both local references are gone. */
+    g2->response_valid = true;
+    g2->esp_receipt_uptime_ms = s_now_ms;
+    g2->sensor.pressure_pa = 99725U;
+    workflow_test_log_clear();
+    run_placement_polls(300U, origin, 0);
+    snapshot = try_snapshot();
+    assert(placement_node(&snapshot, "G2")->reason == WORKFLOW_PLACEMENT_REASON_NODE_REFERENCE);
+    assert(count_log_matches("PLACEMENT_STABILITY node=G2 stable=0 reason=node_reference trigger=change") == 1U);
+    assert(count_log_matches("PLACEMENT_REFERENCE node=G2 tca=1") == 1U);
+    assert(placement_node(&snapshot, "G2")->sample_count == 0U);
+    assert(placement_node(&snapshot, "G3")->stable);
+    assert(!snapshot.placement.all_stable && (snapshot.allowed_actions & recalibrate));
+    assert(!(snapshot.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED)));
+    assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    /* Revalidate at command time. A transient sensor fault or a restored
+     * reference must withdraw the shortcut, a different generation must not. */
+    g2->sensor.reference_state = NRF_UPSTREAM_REFERENCE_SENSOR_INVALID;
+    g2->sensor.reference_generation = original;
+    assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    g2->sensor.reference_state = NRF_UPSTREAM_REFERENCE_VALID;
+    assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) == WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    g2->sensor.reference_generation = original + 1U;
+    run_placement_polls(100U, origin, 0);
+    assert(try_snapshot().allowed_actions & recalibrate);
+    g2->sensor.reference_state = NRF_UPSTREAM_REFERENCE_NOT_ESTABLISHED;
+    g2->sensor.reference_generation = 0U;
+    assert(command(WORKFLOW_COMMAND_GO_CALIBRATION, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_CALIB_PREP);
+    assert(s_height_generation == original);
+    assert(command(WORKFLOW_COMMAND_SENSORS_PLACED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(s_height_generation != original);
+    s_device.main.height_reference.generation = s_height_generation;
+    feed_remote_sensor_refresh(0);
+    for (size_t i = 0U; i < 4U; ++i) {
+        s_cache[i].imu_command_generation = s_height_generation;
+        s_cache[i].imu_command_confirmed = true;
+        s_cache[i].sensor.imu_cal_generation = s_height_generation;
+        s_cache[i].sensor.imu_cal_state = NRF_UPSTREAM_IMU_CALIBRATION_CALIBRATED;
+    }
+    assert(workflow_service_poll() == ESP_OK);
+    assert(try_snapshot().step == WORKFLOW_STEP_CALIB_RESULT);
+    assert(command(WORKFLOW_COMMAND_PLACE_SENSORS, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(!try_snapshot().placement.all_stable);
+    run_placement_polls(16000U, s_now_ms, 0);
+    snapshot = try_snapshot();
+    assert(snapshot.placement.all_stable && !(snapshot.allowed_actions & recalibrate));
+    assert(command(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED, false, false) == WORKFLOW_COMMAND_RESULT_OK);
+    workflow_service_shutdown();
+}
+
 static void test_placement_reports_why_each_node_is_not_stable_and_logs_the_readings(void)
 {
     begin_placement_without_samples(3U);
@@ -4178,6 +4254,7 @@ int main(void)
     test_placement_becomes_stable_at_the_production_remote_refresh_cadence();
     test_placement_with_noisy_barometers_settles_and_reports_the_true_height();
     test_placement_reports_why_each_node_is_not_stable_and_logs_the_readings();
+    test_placement_replug_needs_a_new_common_reference();
     test_placement_survives_a_missed_device_status_read_but_not_a_long_outage();
 #else
 #error "unknown MAX449_CASE for workflow_service_test"
@@ -4251,6 +4328,7 @@ int main(void)
     test_remote_missing_environment_pauses_samples();
     test_main_does_not_count_repeated_cached_conversion();
     test_placement_reports_why_each_node_is_not_stable_and_logs_the_readings();
+    test_placement_replug_needs_a_new_common_reference();
     test_placement_survives_a_missed_device_status_read_but_not_a_long_outage();
     test_no_step_advances_without_a_command_fake_clock();
     test_staged_scan_remains_visible_across_session_creation();

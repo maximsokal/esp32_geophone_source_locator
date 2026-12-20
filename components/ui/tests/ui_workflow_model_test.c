@@ -1337,6 +1337,20 @@ static void test_placement_shows_continue_with_the_blocking_reason_and_live_sign
     build(&snapshot, &state, &ranging, &model);
     assert(model.lines[0].args[2][0] == '\0');
 
+    /* Waiting for G1 must not hide a lost reference on G2. */
+    workflow_snapshot_t reboot = snapshot;
+    set_placement_node(&reboot, 1U, "G1", false, WORKFLOW_PLACEMENT_REASON_COLLECTING, 2U, -1);
+    set_placement_node(&reboot, 2U, "G2", false, WORKFLOW_PLACEMENT_REASON_NODE_REFERENCE, 0U, -1);
+    reboot.allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_GO_CALIBRATION);
+    ui_workflow_model_state_t recovery = {0};
+    build(&reboot, &recovery, &ranging, &model);
+    assert(strcmp(model.lines[0].args[0], "G2") == 0);
+    assert(model.lines[0].arg_keys[1] == UI_I18N_KEY_TFT_WORKFLOW_PLACEMENT_REASON_NODE_REFERENCE);
+    assert(model.actions[0] == WORKFLOW_COMMAND_GO_CALIBRATION);
+    event = ui_workflow_model_handle_key(&reboot, &recovery, UI_WORKFLOW_KEY_OK, 550U);
+    assert(event.type == UI_WORKFLOW_EVENT_SEND_COMMAND);
+    assert(event.command == WORKFLOW_COMMAND_GO_CALIBRATION);
+
     /* Once the firmware allows it, Continue is the real command and OK sends it. */
     ui_workflow_model_state_t ready_state = {0};
     snapshot.allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED);

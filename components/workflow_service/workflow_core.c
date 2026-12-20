@@ -49,6 +49,7 @@ static workflow_sensor_sufficiency_t workflow_core_sufficiency(size_t assigned_r
 static uint32_t workflow_core_actions(
     workflow_step_t step,
     bool placement_ready,
+    bool placement_reference_lost,
     bool calibration_ok,
     bool ranging_ok,
     workflow_calculation_class_t calculation_class,
@@ -82,7 +83,8 @@ static uint32_t workflow_core_actions(
                 : WORKFLOW_COMMAND_RETRY);
             break;
         case WORKFLOW_STEP_PLACEMENT:
-            if (placement_ready) ADD_ACTION(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED);
+            if (placement_reference_lost) ADD_ACTION(WORKFLOW_COMMAND_GO_CALIBRATION);
+            else if (placement_ready) ADD_ACTION(WORKFLOW_COMMAND_PLACEMENT_CONFIRMED);
             ADD_ACTION(WORKFLOW_COMMAND_BACK);
             break;
         case WORKFLOW_STEP_GEOMETRY_CHOICE:
@@ -198,6 +200,7 @@ void workflow_core_reset_object(
         core->progress = WORKFLOW_PROGRESS_UNKNOWN;
         core->calculation_class = WORKFLOW_CALCULATION_CLASS_NONE;
         core->calibration_ok = false;
+        core->placement_reference_lost = false;
         core->ranging_ok = false;
         core->ranging_keep_wifi = false;
         core->calc_settings_ready = false;
@@ -291,7 +294,10 @@ workflow_command_result_t workflow_core_apply(
             if (core->step == WORKFLOW_STEP_OBJECT) next = WORKFLOW_STEP_SENSOR_CHECK;
             break;
         case WORKFLOW_COMMAND_GO_CALIBRATION:
-            if (core->step == WORKFLOW_STEP_SENSOR_CHECK) {
+            if (core->step == WORKFLOW_STEP_SENSOR_CHECK ||
+                (core->step == WORKFLOW_STEP_PLACEMENT && core->placement_reference_lost)) {
+                core->calibration_ok = false;
+                core->placement_reference_lost = false;
                 next = WORKFLOW_STEP_CALIB_PREP;
             }
             break;
@@ -329,7 +335,7 @@ workflow_command_result_t workflow_core_apply(
             break;
         case WORKFLOW_COMMAND_PLACEMENT_CONFIRMED:
             if (core->step == WORKFLOW_STEP_PLACEMENT) {
-                if (!placement_ready) {
+                if (!placement_ready || core->placement_reference_lost) {
                     workflow_core_set_reason(core, "placement_not_ready");
                     return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
                 }
@@ -623,6 +629,7 @@ void workflow_core_snapshot(
     snapshot->allowed_actions = workflow_core_actions(
         core->step,
         placement_ready,
+        core->placement_reference_lost,
         core->calibration_ok,
         core->ranging_ok,
         core->calculation_class,

@@ -370,6 +370,7 @@ typedef struct {
     int progress;
     workflow_calculation_class_t calculation_class;
     bool calibration_ok;
+    bool placement_reference_lost;
     bool ranging_ok;
     bool ranging_retry_available;
     bool ranging_keep_wifi;     /* the choice made on LAYOUT_READY: false = Wi-Fi goes off while the nodes range */
