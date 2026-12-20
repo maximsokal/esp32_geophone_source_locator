@@ -9,6 +9,7 @@
 .geo-map th:first-child { text-align:left; }
 .geo-tools { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; }
 .geo-map .geo-tools button { flex:1; min-width:2.5rem; width:auto; padding:.6rem .3rem; }
+.geo-map .geo-tools .geo-main { min-width:max-content; white-space:nowrap; }
 .geo-map button[aria-pressed=true] { outline:2px solid #dc7514; outline-offset:1px; }
 
 .geo-coordinates { display:block; font:600 .8rem monospace; padding:.45rem 0; }

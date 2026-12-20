@@ -5,7 +5,8 @@ import { rebuildDraft, deriveLayout, seedFromRanges, type Station } from '../../
 import { sendWorkflowCommand } from '../../api/deviceApi';
 import { fetchLayoutHistory, type LayoutHistoryEntry } from '../../api/layoutHistory';
 import { useLocale, useT, type I18nKey } from '../../i18n';
-import { isWeakRanging, rangingPairDiagnostics } from './workflowViewModel';
+import RangingPairControls from './RangingPairControls';
+import { isWeakRanging, rangingPairDiagnostics, rangingUncertaintyMm } from './workflowViewModel';
 import type { Distance } from './RangingHistory';
 
 import { ViewportFailureBoundary } from '../../components/ViewportFailureBoundary';
@@ -51,7 +52,8 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
   const saved = layout.saved && layout.saved_revision && layout.saved_mm?.length === 12 ? layout.saved_mm : null;
   const [revisions, setRevisions] = useState<LayoutHistoryEntry[] | null>(null);
   const hints = layout.nodes.filter(n => Number.isInteger(n.hint_x) && Number.isInteger(n.hint_y));
-  const [selected, select] = useState(1);
+  // MAIN (0) is the fixed origin. Only a toolbar choice arms a receiver for editing.
+  const [selected, select] = useState(0);
   const [top, setTop] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -78,6 +80,9 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
   const [pairs, setPairs] = useState<RangingPairStatus[] | null>(stored?.pairs ?? null);
   const [history, setHistory] = useState<{ draft: Draft; pairs: RangingPairStatus[] | null }[]>([]);
   const observed = pairs ?? (progress?.complete ? progress.pairs ?? [] : []);
+  const currentPairs = workflow.step === 'RANGING_RESULT' && progress?.complete && !progress.active
+    ? progress.pairs : undefined;
+  const showControls = !!currentPairs?.length;
   const weak = observed.filter(p => p.state === 'valid' && isWeakRanging(p));
   const locked = busy || layout.confirmed || !manual;
   const pinned = new Set(draft.flatMap((p,i) => p.pin ? [i+1] : []));
@@ -87,8 +92,8 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
   // rebuild all other estimates from measured ranges in the new frame.
   const solution = rebuildDraft(input,pinned,observed);
   const stations = !manual || layout.confirmed || !pinned.size ? input : solution.stations;
-  const active = stations[selected-1];
-  const activeFields = pinned.has(selected) ? draft[selected-1] : fields(active.x,active.y);
+  const active = selected === 0 ? null : stations[selected-1];
+  const activeFields = pinned.has(selected) ? draft[selected-1] : fields(active?.x,active?.y);
   const model = deriveLayout(stations);
   const links = classifyLinks(stations,observed,model);
   const pairSignature = JSON.stringify(Object.fromEntries(model.pairs.flatMap(({a,b,mm}) => [[10*a+b,mm],[10*b+a,mm]])));
@@ -107,6 +112,7 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
       ({node_a:p.a,node_b:p.b,distance_mm:p.mm,confidence:p.confidence,state:'valid'} as RangingPairStatus));
     const seeds = seedFromRanges(layout.nodes.map(n => ({id:n.id,cable:n.cable,x:null,y:null,z:n.baro})), next);
     remember();
+    select(0);
     setPairs(next);
     setManual(true);
     setRevisions(null);
@@ -143,6 +149,7 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
   }
   function startDraft(source?: number[] | 'scan') {
     remember();
+    select(0);
     setPairs(null);
     setManual(true);
     setRevisions(null);
@@ -153,7 +160,7 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
     }));
   }
   function update(id: number, change: Partial<Fields>) {
-    if (locked) return;
+    if (locked || !active || id !== active.id) return;
     const station = stations[id-1];
     setDraft(prev => prev.map((p,i)=>i+1===id ?
       {...(p.pin ? p : fields(station.x,station.y)),...change,pin:true} :
@@ -229,7 +236,9 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
           {t('map.apply_xy')}</button> : <p>{t('map.other_nodes')}</p>}
       </details>)}
     </>}
-    <div className="geo-tools"><strong>{t('map.main_locked')}</strong>{stations.map(p =>
+    <div className="geo-tools">
+      <button type="button" className="geo-main" aria-pressed={selected === 0} onClick={() => select(0)}>{t('map.main_locked')}</button>
+      {stations.map(p =>
       <button type="button" key={p.id} aria-pressed={selected === p.id} onClick={() => select(p.id)}>{label(p.id)}</button>)}</div>
     <div className="geo-columns">
       <div>
@@ -238,7 +247,7 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
             <ViewportFailureBoundary renderFailure={()=>fallback} diagnosticEvent="LAYOUT_VIEW_FAILED">
               <Suspense fallback={<p>{t('console.loading_xr')}</p>}>
                 <GeometryViewport links={links} {...solution} stations={stations} pinned={pinned} selected={selected} locked={locked}
-                  top={top} grid={grid} select={select} remember={remember} move={(id,x,y)=>update(id,fields(x,y))}/>
+                  top={top} grid={grid} remember={remember} move={(id,x,y)=>update(id,fields(x,y))}/>
               </Suspense>
             </ViewportFailureBoundary>}
         </div>
@@ -247,25 +256,27 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
           <button type="button" aria-pressed={top} onClick={()=>setTop(true)}>{t('scan.view.top')}</button>
           <span>{t('map.grid')} {metre(grid)}</span>
         </div>
-        <output className="geo-coordinates">{stationText(active)}</output>
-        {!locked && <p>{t('map.rotate')}</p>}
+        {active && <output className="geo-coordinates">{stationText(active)}</output>}
+        {!locked && active && <p>{t('map.rotate')}</p>}
       </div>
       <div>
-        {manual && !layout.confirmed && <p role="status">{t(pinned.has(selected) ? 'map.fixed' :
+        {!active && !locked && <p role="status">{t('map.position')}</p>}
+        {active && manual && !layout.confirmed && <p role="status">{t(pinned.has(selected) ? 'map.fixed' :
           active.x===null || active.y===null ? 'map.uncertain' : 'map.estimate')}</p>}
-        {!locked && !pinned.has(selected) && active.x===null && solution.options[selected].map((p,i)=>
+        {active && !locked && !pinned.has(selected) && active.x===null && solution.options[selected].map((p,i)=>
           <button type="button" key={i} onClick={()=>{remember();update(selected,fields(p.x,p.y));}}>
             {t('map.pin')} &middot; X {metre(p.x)} &middot; Y {metre(p.y)}
           </button>)}
-        <p>{label(selected)} · Z {metre(active.z)} · {t('map.cable')} {metre(active.cable)}</p>
-        {!manual && <p>{t('map.baro')} {metre(layout.nodes[selected-1].baro)}</p>}
-        {(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (m)
+        {active && <p>{label(selected)} · Z {metre(active.z)} · {t('map.cable')} {metre(active.cable)}</p>}
+        {active && !manual && <p>{t('map.baro')} {metre(layout.nodes[selected-1].baro)}</p>}
+        {active && (['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (m)
           <input type="text" inputMode="decimal" value={activeFields[axis]} readOnly={locked}
             onFocus={remember} onChange={e => update(selected, { [axis]: e.target.value })} />
         </label>)}
         {!layout.confirmed && <div className="geo-tools">
           {!manual ? <button type="button" disabled={busy} onClick={() => {
             setDraft(draft.map(p=>({...p,pin:true})));
+            select(0);
             setManual(true);
           }}>{t('map.manual')}</button> : <>
             <button type="button" disabled={busy || !history.length} onClick={() => {
@@ -274,23 +285,24 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
               setPairs(last.pairs);
               setHistory(history.slice(0,-1));
             }}>{t('map.undo')}</button>
-            <button type="button" disabled={busy || (!pinned.has(selected) && (active.x===null || active.y===null))}
+            {active && <button type="button" disabled={busy || (!pinned.has(selected) && (active.x===null || active.y===null))}
               onClick={() => {
                 remember();
                 if (pinned.has(selected)) setDraft(draft.map((p,i)=>i+1===selected ? {...fields(),pin:false} : p));
                 else update(selected,activeFields);
-              }}>{t(pinned.has(selected) ? 'map.clear' : 'map.pin')}</button>
+              }}>{t(pinned.has(selected) ? 'map.clear' : 'map.pin')}</button>}
             <button type="button" disabled={busy} onClick={() => {
               setDraft(layout.tags ? layout.nodes.map(n=>({...fields(n.x,n.y),pin:false})) : original);
               setPairs(null);
               setHistory([]);
+              select(0);
               setManual(!layout.tags);
             }}>{t('map.reset')}</button>
           </>}
         </div>}
       </div>
     </div>
-    {model.issue && <p role="status">{t(({ height: 'map.height', duplicate: 'map.duplicate', collinear: 'map.collinear', position: 'map.position', identity: 'map.identity', cable: 'map.too_far' } as const)[model.issue])}</p>}
+    {model.issue && (active || locked || model.issue !== 'position') && <p role="status">{t(({ height: 'map.height', duplicate: 'map.duplicate', collinear: 'map.collinear', position: 'map.position', identity: 'map.identity', cable: 'map.too_far' } as const)[model.issue])}</p>}
     {error && <p role="alert">{error}</p>}
     {model.issue && <p>{stations.filter(p=>p.z===null || p.x===null || p.y===null ||
       p.x*p.x+p.y*p.y+p.z*p.z>p.cable*p.cable).map(p=>label(p.id)+' ('+
@@ -302,9 +314,14 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
       onClick={()=>void save(false)}>{t('map.save')}</button>}
     {!layout.confirmed && <button type="button" disabled={busy || conflict || !!model.issue || (revisioned && !matches)} onClick={() => void save(true)}>{t('map.confirm')}</button>}
     {links.some(p=>p.problem) && <p className="geo-key">{t('map.link_help')}</p>}
-    <table><thead><tr><th>G</th><th>{t('map.xyz')}</th><th>{t('map.ble')}</th><th>{t('map.delta')}</th></tr></thead>
+    <table className={showControls ? "geo-results" : undefined}><thead><tr><th>G</th><th>{t('map.xyz')}</th><th>{t('map.ble')}</th><th>{t('map.delta')}</th>
+      {showControls && <th>{t('workflow.distance.value')}</th>}</tr></thead>
       <tbody>{links.map(({a,b,mm,problem}) => {
         const pair = observed.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
+        // Historical observations describe the draft. SET_DISTANCE always targets the live run.
+        const current = currentPairs?.find(p => (p.node_a === a && p.node_b === b) || (p.node_a === b && p.node_b === a));
+        const node = a === 0 ? progress?.geometry?.nodes.find(n => n.node_id === b && n.solved) : undefined;
+        const sigma = rangingUncertaintyMm(node?.uncertainty_mm);
         const raw = pair?.manual ? pair.automatic_distance_mm : pair?.distance_mm;
         const range = raw && raw > 0 ? raw : null;
         // A rejected distance is shown with its reason, or it reads as a usable one.
@@ -312,10 +329,21 @@ export default function GeometryEditor({ workflow, progress, applied, onPairs, o
           ? rangingPairDiagnostics(pair)?.cause ?? (pair.state === 'cable_exceeded' ? 'cable_exceeded' : null) : null;
         return <tr key={a*10+b} data-issue={problem ?? undefined}><th>{label(a)}–{label(b)}{problem && <small>{t(({
             missing:'map.missing', cable:'map.too_far', duplicate:'map.duplicate', collinear:'map.collinear', ble:'map.no_ble',
-          } as const)[problem])}</small>}</th><td>{metre(mm)}</td><td>{metre(range)}
-          {rejected && <small>{t(`workflow.ranging.pair_cause.${rejected}` as I18nKey)}</small>}
+          } as const)[problem])}</small>}</th>
+          <td>{metre(mm)}{sigma !== null && <small>σ {metre(sigma)}</small>}</td>
+          <td>{metre(range)}
+          {rejected && <small data-rejected={rejected}>{t(`workflow.ranging.pair_cause.${rejected}` as I18nKey)}</small>}
           {pair?.state === 'valid' && isWeakRanging(pair) && <small>{t('workflow.ranging.weak')}</small>}</td>
-          <td>{metre(range && mm !== null ? mm - range : null)}</td></tr>;
+          <td>{metre(range && mm !== null ? mm - range : null)}</td>
+          {showControls && <td className="pair-controls">
+            {current && <>
+              {(pairs || current.manual) && <strong>{label(a)}–{label(b)} · {metre(current.distance_mm)}
+                {current.manual && ' (' + t('workflow.distance.manual') + ')'}</strong>}
+              <RangingPairControls pair={current} progress={progress} workflow={workflow}
+                layoutMm={manual && pinned.size && !layout.confirmed ? mm : null}
+                inLayout={!pairs} onSaved={onSaved} onRefresh={onRefresh} />
+            </>}
+          </td>}</tr>;
       })}</tbody>
     </table>
   </section>;

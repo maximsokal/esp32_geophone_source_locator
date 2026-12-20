@@ -151,7 +151,8 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     delete next.status!.workflow!.ranging_history;
     next.status!.ranging!.progress!.membership_generation = 2;
     current.rerender(<WorkflowPanel {...next} />);
-    expect(current.container.querySelector('details')).toBeNull();
+    expect(current.container.contains(history)).toBe(false);
+    expect(screen.queryByText(t('workflow.ranging.previous'), { exact: false })).toBeNull();
   });
 
   it('applies a previous measurement from the history to the layout editor', async () => {
@@ -165,13 +166,16 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     props.status!.ranging = { available: true, progress: { complete: true, started_at_ms: 380974,
       updated_at_ms: 390000, pairs: [] } };
     const view = renderUi(<WorkflowPanel {...props} />, locale);
+    fireEvent.click(await screen.findByRole('button', { name: 'G1' }));
     const x = await screen.findByLabelText('X (m)') as HTMLInputElement;
     expect(x.value).toBe('');
     const list = (await screen.findByText(t('workflow.ranging.previous'), { exact: false })).closest('details')!;
     expect(list.textContent!.split(t('workflow.ranging.weak'))).toHaveLength(2);
     await userEvent.setup().click(await screen.findByRole('button', { name: t('workflow.ranging.apply'), hidden: true }));
     expect(screen.getByText(translate(locale, 'map.weak_pairs', { pairs: 'MAIN\u2013G4' }))).toBeTruthy();
-    expect(x.value).toBe('3');
+    expect(screen.queryByLabelText('X (m)')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'G1' }));
+    expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('3');
     expect(view.container.querySelector('details')!.textContent).toContain('MAIN\u2013G1');
     expect(props.sendCommand).not.toHaveBeenCalled();
   });
@@ -186,12 +190,17 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
       geometry:{nodes:[[2000,0],[0,4000],[-2000,0],[0,-4000]].map(([x_mm,y_mm],i)=>({
         node_id:i+1,solved:true,x_mm,y_mm}))}}}});
     renderUi(<WorkflowPanel {...props} />, locale);
+    fireEvent.click(await screen.findByRole('button', { name: 'G1' }));
     const x = await screen.findByLabelText('X (m)');
     fireEvent.change(x,{target:{value:'3'}});
     expect((screen.getByRole('button',{name:t('map.continue')}) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(screen.getByText(t('workflow.distance.edit')));
+    const edit = screen.getByRole('button',{name:t('workflow.distance.edit') + ': G2–G1'});
+    expect(edit.closest('tr')?.textContent).toContain('G1–G2');
+    expect(document.querySelector('.workflow-pair-result')).toBeNull();
+    fireEvent.click(edit);
     const field = await screen.findByLabelText((label)=>label.startsWith(t('workflow.distance.value'))) as HTMLInputElement;
     expect(field.value).toBe('5');
+    expect(field.closest('table')).toBe(x.closest('.geo-map')!.querySelector('table'));
     fireEvent.change(x,{target:{value:'3.12'}});
     expect(field.value).toBe(locale==='uk'?'5,1':'5.1');
     expect(screen.getByText(locale === 'uk' ? 'XYZ 5073 мм → 5,1 м' : 'XYZ 5073 mm → 5.1 m')).toBeDefined();

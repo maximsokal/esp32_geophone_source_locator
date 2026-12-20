@@ -4,6 +4,7 @@ import { workflowActions } from './fixtures/visual-states';
 import { driveJourneyXr, installJourneyXr, journeyXrState } from './fixtures/xr-session';
 import { decodeScanArtifact } from '../../src/xr/scanArtifact';
 import { createScanIdentity } from '../../src/xr/scanIdentity';
+import { crc32 } from '../../src/xr/crc32';
 import { decodeOccupancySolverArtifact } from '../../src/xr/occupancySolverArtifact';
 import type { WorkflowStep } from '../../src/domain/device';
 
@@ -39,6 +40,7 @@ for (const locale of ['en', 'uk'] as const) {
         };
         enter('OBJECT');
         let scanBytes: Uint8Array | null = null;
+        let scanRef: Buffer | null = null;
         let savedPoints = 0;
         let occupancyBytes: Uint8Array | null = null;
         let occupancyScanId: string | null = null;
@@ -54,9 +56,9 @@ for (const locale of ['en', 'uk'] as const) {
             if (query.get('scan') === 'info') {
               await route.fulfill({ json: scanBytes === null || kind !== 'scan'
                 ? { ok: false, error: 'ESP_ERR_NOT_FOUND' }
-                : { ok: true, bytes: scanBytes.length, id: createScanIdentity(scanBytes).frameId } });
+                : { ok: true, bytes: scanRef!.length, id: createScanIdentity(scanBytes).frameId } });
             } else if (query.get('scan') === 'load') {
-              const stored = kind === 'scan' ? scanBytes : kind === 'occupancy' ? occupancyBytes : null;
+              const stored = kind === 'scan' ? scanRef : kind === 'occupancy' ? occupancyBytes : null;
               if (stored === null) {
                 api.expectedHttpErrors.add('/api/control');
                 await route.fulfill({status:404,json:{ok:false,error:'ESP_ERR_NOT_FOUND'}});
@@ -70,11 +72,31 @@ for (const locale of ['en', 'uk'] as const) {
               const bytes = route.request().postDataBuffer()!;
               expect(bytes.byteLength).toBeGreaterThan(0);
               if (kind === 'scan') {
-                scanBytes = new Uint8Array(bytes);
+                // The ESP stores the reference. Check the actual point cloud retained by the phone.
+                expect(bytes.length).toBe(52);
+                expect(bytes.toString('ascii', 0, 8)).toBe('GXRREF01');
+                expect(bytes.readUInt32LE(48)).toBe(crc32(bytes.subarray(0, 48)));
+                const sha256 = bytes.toString('hex', 16, 48);
+                const cloud = await page.evaluate(([object, sha]) => new Promise<number[]>((resolve, reject) => {
+                  const open = indexedDB.open('geolocator-phone-scans');
+                  open.onerror = () => reject(open.error);
+                  open.onsuccess = () => {
+                    const db = open.result;
+                    const read = db.transaction('clouds').objectStore('clouds').get([object, sha]);
+                    read.onerror = () => reject(read.error);
+                    read.onsuccess = () => read.result ? resolve(Array.from(read.result)) : reject(Error('Missing phone scan'));
+                    db.close();
+                  };
+                }), [workflow.object_id!, sha256]);
+                scanBytes = new Uint8Array(cloud);
+                expect(createScanIdentity(scanBytes)).toMatchObject({
+                  byteLength: bytes.readUInt32LE(8), crc32: bytes.readUInt32LE(12), sha256,
+                });
+                scanRef = bytes;
                 const decoded = decodeScanArtifact(scanBytes);
                 savedPoints = decoded.pointCount;
-                expect(savedPoints, 'Finish must upload actual fused points, not an empty successful fixture').toBeGreaterThan(0);
-                await info.attach('captured-scan', { body: bytes, contentType: 'application/octet-stream' });
+                expect(savedPoints, 'Finish must preserve the actual fused points').toBeGreaterThan(0);
+                await info.attach('captured-scan', { body: Buffer.from(scanBytes), contentType: 'application/octet-stream' });
                 Object.assign(workflow, { has_scan: true, scan_upload_status: 'verified' });
               } else if (kind === 'occupancy') {
                 occupancyBytes = new Uint8Array(bytes);
@@ -191,6 +213,24 @@ for (const locale of ['en', 'uk'] as const) {
           expect((await journeyXrState(page)).active).toBe(false);
           await expect(page.locator('[data-command="START_RECORDING"]')).toHaveCount(0);
           const editor = page.locator('.geo-map');
+          const main = editor.getByRole('button', { name: t['map.main_locked'] });
+          const canvas = editor.locator('canvas');
+          const g1 = editor.getByRole('button', { name: 'G1', exact: true });
+          const spot = { position: { x: 205, y: 150 } };
+          await expect(main).toHaveAttribute('aria-pressed', 'true');
+          await canvas.tap(spot);
+          await expect(editor.getByRole('button', { name: t['map.undo'] })).toBeDisabled();
+          await g1.click();
+          await expect(editor.getByLabel('X (m)')).toHaveValue('');
+          await canvas.tap(spot);
+          await expect(editor.getByLabel('X (m)')).toHaveValue(/\d/);
+          const placed = await editor.locator('output').innerText();
+          await main.click();
+          await canvas.tap(spot); // Touching the placed marker must not arm G1 again.
+          await canvas.tap({ position: { x: 110, y: 150 } });
+          await expect(main).toHaveAttribute('aria-pressed', 'true');
+          await g1.click();
+          await expect(editor.locator('output')).toHaveText(placed);
           for (const id of ids) {
             await editor.getByRole('button',{name:'G'+id,exact:true}).click();
             await editor.getByLabel('X (m)').fill(String(mm[(id-1)*3]/1000));

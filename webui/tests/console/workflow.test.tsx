@@ -219,7 +219,7 @@ describe('workflow view model (MAX-296)', () => {
       },
     };
     const html = panelHtml(status);
-    expect(html).toMatch(/G1–G2: 110 cm<\/p>/);   // 1100 mm
+    expect(html).toContain('<th scope="row">G1–G2: 110 cm</th>');   // 1100 mm
     expect(html).toContain('Forward and reverse measurements differ by 20 cm');
     expect(html).toContain('Failed attempts: 2');
     expect(html).toContain('Measured in one direction only');
@@ -246,6 +246,16 @@ describe('workflow view model (MAX-296)', () => {
     const html = panelHtml(statusFor('CALCULATING', [], 0, { progress: null }));
     expect(html).toContain('—');
     expect(html).not.toContain('value="0"');
+  });
+
+  it('shows pending PB2 work and explains the truncated arrival failure', () => {
+    const pending = panelHtml(statusFor('CALCULATING', [], 0, { progress: 0 }));
+    expect(pending).not.toContain('value="0"');
+    expect(pending).not.toContain('0%');
+    const result = panelHtml(statusFor('RESULT', [], 4, { calculation_class: 'record_again',
+      reason: 'Method failures favor recording again (12 pick-related, 0 geome' }));
+    expect(result).not.toContain('0 geome');
+    expect(result).toContain('arrival times');
   });
 
   it.each([

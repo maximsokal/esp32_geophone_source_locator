@@ -14,7 +14,6 @@ type Props = ReturnType<typeof rebuildDraft> & {
   locked: boolean;
   top: boolean;
   grid: number;
-  select: (id:number) => void;
   remember: () => void;
   move: (id:number,x:number,y:number) => void;
 };
@@ -67,12 +66,12 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
   const { camera, gl, invalidate } = useThree();
   const controls = useOwnedOrbitControls(props.owner);
   const { stations, pinned, selected, options, regions, grid, top } = props;
-  const active = stations[selected-1];
+  const active = selected === 0 ? null : stations[selected-1];
   const extent = Math.max(1000,...stations.map(p=>p.cable));
   const factor = 3 / extent;
   const world = (x:number,y:number,z:number) => new THREE.Vector3(...toThree([x*factor,y*factor,z*factor]));
-  const radius = cableRadius(active.cable,active.z);
-  const uncertain = active.x===null || active.y===null;
+  const radius = active ? cableRadius(active.cable,active.z) : null;
+  const uncertain = active && (active.x===null || active.y===null);
   const latest = useRef(props);
   useLayoutEffect(()=>{latest.current=props;});
 
@@ -93,7 +92,9 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
     invalidate();
   },[camera,controls,top,invalidate]);
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    // In MAIN view only OrbitControls handles pointers, even over a receiver.
+    if (props.locked || selected === 0) return;
     const el = gl.domElement;
     const ray = new THREE.Raycaster();
     let gesture: { pointer:number; hit:number; x:number; y:number; moved:boolean } | undefined;
@@ -101,16 +102,15 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),camera);
     };
-    const place = (e:PointerEvent,id:number) => {
-      if (latest.current.locked) return;
+    const place = (e:PointerEvent) => {
       aim(e);
       // Ray through the pointer intersects the receiver's constant-height XY plane.
-      const h = latest.current.stations[id-1].z ?? 0;
+      const h = latest.current.stations[selected-1].z ?? 0;
       const pos = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-h*factor),new THREE.Vector3());
-      if (pos) latest.current.move(id,Math.round(pos.x/factor),Math.round(-pos.z/factor));
+      if (pos) latest.current.move(selected,Math.round(pos.x/factor),Math.round(-pos.z/factor));
     };
     const down = (e:PointerEvent) => {
-      if (gesture) { gesture.moved=true; return; }
+      if (gesture) { gesture=undefined; controls.enabled=true; return; }
       if (!e.isPrimary || e.button!==0) return;
       aim(e);
       let hit = -1, nearest = Infinity;
@@ -120,22 +120,22 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
         const distance = ray.ray.origin.distanceTo(at);
         if (distance < nearest && ray.ray.distanceToPoint(at) < .21) { nearest=distance; hit=p.id; }
       }
+      if (hit>=0 && hit!==selected) return;
       gesture = {pointer:e.pointerId,hit,x:e.clientX,y:e.clientY,moved:false};
-      if (hit>0) latest.current.select(hit);
       if (hit>=0) { controls.enabled=false; el.setPointerCapture(e.pointerId); }
     };
     const move = (e:PointerEvent) => {
       if (!gesture || gesture.pointer!==e.pointerId) return;
       if (!gesture.moved && Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<4) return;
-      if (!gesture.moved && gesture.hit>0 && !latest.current.locked) latest.current.remember();
+      if (!gesture.moved && gesture.hit>0) latest.current.remember();
       gesture.moved=true;
-      if (gesture.hit>0) place(e,gesture.hit);
+      if (gesture.hit>0) place(e);
     };
     const end = (e:PointerEvent) => {
       if (!gesture || gesture.pointer!==e.pointerId) return;
-      if (e.type==='pointerup' && gesture.hit<0 && !gesture.moved && !latest.current.locked) {
+      if (e.type==='pointerup' && gesture.hit<0 && !gesture.moved) {
         latest.current.remember();
-        place(e,latest.current.selected);
+        place(e);
       }
       gesture=undefined;
       controls.enabled=true;
@@ -146,7 +146,7 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
       controls.enabled=true;
       for(const [event,fn] of listeners) el.removeEventListener(event,fn,true);
     };
-  },[camera,controls,gl,factor]);
+  },[camera,controls,gl,factor,props.locked,selected]);
 
   const cells = Math.ceil(extent/grid);
   return <>
@@ -154,8 +154,8 @@ function Scene(props: Props & { owner: OrbitControlsRef }) {
     <gridHelper args={[2*cells*grid*factor,2*cells,'#7291a0','#547184']}/>
     <group position={[3.25,0,0]}><Label name="X"/></group>
     <group position={[0,0,-3.25]}><Label name="Y"/></group>
-    <mesh><boxGeometry args={[.27,.24,.27]}/><meshStandardMaterial color="#537b99"/><Label name="MAIN"/></mesh>
-    {radius!==null && <group position={[0,(active.z??0)*factor,0]}>
+    <mesh><boxGeometry args={[.27,.24,.27]}/><meshStandardMaterial color={selected===0?'#ff9237':'#537b99'}/><Label name="MAIN"/></mesh>
+    {active && radius!==null && <group position={[0,(active.z??0)*factor,0]}>
       <mesh rotation={[-Math.PI/2,0,0]}>
         <circleGeometry args={[radius*factor,96]}/>
         <meshBasicMaterial color="#18b4a0" transparent opacity={uncertain ? .18 : .06} depthWrite={false}/>

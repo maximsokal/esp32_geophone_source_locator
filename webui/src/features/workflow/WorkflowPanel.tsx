@@ -20,7 +20,6 @@ import {
   isWeakRanging,
   placementBlocker,
   placementReasonKey,
-  rangingPairQualityNotes,
   rangingPairDiagnostics,
   rangingPairsSummary,
   rangingUncertaintyMm,
@@ -34,7 +33,7 @@ import {
 } from './workflowViewModel';
 
 import './geometryEditor.css';
-import ManualDistanceForm from './ManualDistanceForm';
+import RangingPairControls from './RangingPairControls';
 const GeometrySection = lazy(() =>
   Promise.all([ensureLazyI18nCatalog(), import('./GeometrySection')]).then(([, module]) => module));
 const CalibrationSection = lazy(() =>
@@ -228,6 +227,8 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
   const lastResult = !progress?.active && value?.last_result?.available === true && !value.last_result.invalidated
     ? value.last_result : undefined;
   const pairs = progress?.pairs ?? lastResult?.pairs ?? [];
+  const inEditor = workflow?.step === 'RANGING_RESULT' && !!workflow.layout &&
+    workflow.allowed_actions.includes('CONFIRM_LAYOUT') && !!progress?.complete && !!progress.pairs?.length;
   const summary = rangingPairsSummary(pairs);
   const coverage = summary.total > 0 && (progress?.complete || (!progress && lastResult));
   const directions = progress?.active ? progress.direction_ids : undefined;
@@ -305,10 +306,11 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
             {t('workflow.ranging.pairs_failed', { pairs: summary.failed.map((pair) => `${nodeName(pair.a)}\u2013${nodeName(pair.b)}`).join(', ') })}
           </p>
       )}
-      {!progress?.active && pairs.map((pair, index) => {
+      {!progress?.active && !inEditor && pairs.length > 0 && <table className="pair-results"><tbody>
+        {pairs.map((pair, index) => {
         const layoutMm = layoutPairs[pair.node_a*10+pair.node_b];
-        return <div className="workflow-pair-result" data-pair-state={pair.state !== 'valid' ? 'error' : isWeakRanging(pair) ? 'weak' : 'good'}
-          key={`${pair.node_a}-${pair.node_b}-${index}`}><p>
+        return <tr data-pair-state={pair.state !== 'valid' ? 'error' : isWeakRanging(pair) ? 'weak' : 'good'}
+          key={`${pair.node_a}-${pair.node_b}-${index}`}><th scope="row">
           {t('workflow.ranging.pair_distance', { a: nodeName(pair.node_a), b: nodeName(pair.node_b) })}:{' '}
           {pair.state === 'cable_exceeded'
             ? `${cmText(pair.distance_mm, locale, 'nearest')} \u2014 ${t('workflow.ranging.cable_exceeded')}`
@@ -316,55 +318,12 @@ function RangingSection({ layoutPairs, value, workflowReason, workflow, onSaved,
               ? cmText(pair.distance_mm, locale, 'nearest') : t('workflow.ranging.pair_unavailable')}
           {layoutMm != null && ' XYZ '+layoutMm+' mm'}
           {pair.manual === true && ` (${t('workflow.distance.manual')})`}
-        </p>
-        {(() => {
-          const diagnostics = rangingPairDiagnostics(pair);
-          if (diagnostics === null) return null;
-          const side = (entry: typeof diagnostics.forward): string => entry === null
-            ? t('workflow.ranging.pair_diag_none')
-            : t('workflow.ranging.pair_diag_side', {
-              distance: cmText(entry.mm, locale, 'nearest'),
-              accepted: workflowNumberText(entry.accepted, locale),
-              samples: workflowNumberText(entry.samples, locale),
-            });
-          return (
-            <>
-              {diagnostics.cause !== null && (
-                <p className="workflow-ranging-quality" data-pair-cause={diagnostics.cause}>
-                  {t('workflow.ranging.pair_cause_label')}: {t(`workflow.ranging.pair_cause.${diagnostics.cause}` as I18nKey)}
-                </p>
-              )}
-              {(diagnostics.forward !== null || diagnostics.reverse !== null) && (
-                <p className="workflow-ranging-quality workflow-ranging-diag">
-                  {t('workflow.ranging.pair_diag', {
-                    a: nodeName(pair.node_a), b: nodeName(pair.node_b), forward: side(diagnostics.forward), reverse: side(diagnostics.reverse),
-                  })}
-                </p>
-              )}
-            </>
-          );
-        })()}
-        {rangingPairQualityNotes(pair).map((note) => (
-          <p key={note.key} className="workflow-ranging-quality">
-            {note.key === 'workflow.ranging.pair_disagreement'
-              ? t(note.key, { value: cmText(note.value, locale, 'nearest') })
-              : note.key === 'workflow.ranging.pair_failed_attempts'
-                ? t(note.key, { count: workflowNumberText(note.count, locale) })
-                : t(note.key)}
-          </p>
-        ))}
-        {workflow?.step === 'RANGING_RESULT' && progress?.complete === true &&
-          workflow.allowed_actions.some(action => action.toUpperCase() === 'SET_DISTANCE') &&
-          Number.isSafeInteger(progress.started_at_ms) && Number.isSafeInteger(progress.updated_at_ms) && (
-          <ManualDistanceForm
-            layoutMm={layoutMm}
-            pair={pair} generation={workflow.generation} startedAtMs={progress.started_at_ms!}
-            updatedAtMs={progress.updated_at_ms!} onSaved={onSaved} onRefresh={onRefresh} />
-        )}
-        </div>;
-      })}
+        </th><td>
+          <RangingPairControls {...{ pair, workflow, progress, layoutMm, onSaved, onRefresh }} />
+        </td></tr>;
+      })}</tbody></table>}
       {failureReason !== '' && <p role="alert">{t('workflow.ranging.failure_reason')}: {rangingReasonLabel(failureReason, t)}</p>}
-      {!progress?.active && (geometry?.nodes ?? []).map((node, index) => {
+      {!inEditor && !progress?.active && (geometry?.nodes ?? []).map((node, index) => {
         const uncertainty = rangingUncertaintyMm(node.uncertainty_mm);
         if (node.node_id === 0 || !node.solved || uncertainty === null) return null;
         return (
@@ -544,8 +503,9 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
     case 'record_error': return <p role="alert">{t('workflow.record_error.instruction')} {section.reason}</p>;
     case 'calculating': return (
       <div>
-        <p>{t('workflow.calculating.progress')}: {workflowNumberText(section.progress, locale)}{section.progress === null ? '' : '%'}</p>
-        <progress max={100} value={section.progress ?? undefined} aria-label={t('workflow.calculating.progress')} />
+        {section.progress === 0 ? <p role="status">{t('workflow.calculating.pending')}</p> :
+          <p>{t('workflow.calculating.progress')}: {workflowNumberText(section.progress, locale)}{section.progress === null ? '' : '%'}</p>}
+        <progress max={100} value={section.progress || undefined} aria-label={t('workflow.calculating.progress')} />
       </div>
     );
     case 'result': {
@@ -565,7 +525,9 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
             {t('workflow.result.channels_silent', { channels: section.silentChannels })}
           </p>
         )}
-        {section.reason?.trim() && <p>{t('workflow.result.reason')}: {section.reason}</p>}
+        {section.reason?.trim() && <p>{t('workflow.result.reason')}: {
+          section.reason.startsWith('Method failures favor recording again (')
+            ? t('workflow.result.arrivals') : section.reason}</p>}
         {section.success && (
           <Suspense fallback={<p role="status">{t('workflow.result.loading')}</p>}>
             <WorkflowResultViewer key={status?.workflow?.generation} objectId={objectId} sessionId={sessionId}

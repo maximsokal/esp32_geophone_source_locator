@@ -46,7 +46,8 @@ it('shows the manually saved layout again when no BLE run solved positions', asy
     saved_revision:19,saved_mm:[1001,2000,10,3000,4000,0,0,4000,0,3000,0,0],
     nodes:[1,2,3,4].map(id=>({id,cable:6000,baro:0}))}});
   renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
-  expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
+  expectMainLocked();
+  expect(at(1)[0]).toBe('1.001');
   expect(screen.getByText(/Earlier coordinates are shown/)).toBeTruthy();
 });
 
@@ -66,9 +67,9 @@ for (const restored of [false,true]) it('separates save and confirm, restored=' 
   renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
   const submit = (name:string) => screen.getByRole('button',{ name }) as HTMLButtonElement;
   if (restored) {
-    // The saved coordinates are there without any extra click.
-    expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
     expect(submit('Save layout').disabled).toBe(true);
+    expectMainLocked();
+    expect(at(1)[0]).toBe('1.001');
     fireEvent.focus(screen.getByLabelText('X (m)'));
     fireEvent.change(screen.getByLabelText('X (m)'),{target:{value:'1.2'}});
     expect(submit('Confirm geometry').disabled).toBe(true);
@@ -103,7 +104,8 @@ it('restores a manual save in SCAN_REVIEW even while the original tags remain av
   renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)} />, 'en');
   expect(screen.getByText('Saved layouts')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/#18/}));
-  expect((screen.getByLabelText('X (m)') as HTMLInputElement).value).toBe('1.001');
+  expectMainLocked();
+  expect(at(1)[0]).toBe('1.001');
   fireEvent.click(screen.getByRole('button',{name:'Confirm geometry'}));
   await waitFor(()=>expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({layout_revision:18,layout_source:'MANUAL_CAL',command:'CONFIRM_LAYOUT',layout_mm:mm});
@@ -155,9 +157,10 @@ it('starts a separate scan draft, restores only compatible history XY and keeps 
     return Response.json({ok:false,reason:'stale'});
   }));
   renderUi(<GeometryEditor workflow={workflow} onSaved={vi.fn()} onRefresh={vi.fn(async()=>true)}/>,'en');
-  const x=()=> (screen.getByLabelText('X (m)') as HTMLInputElement).value;
+  const x=()=> at(1)[0];
   expect(x()).toBe('');
   fireEvent.click(screen.getByRole('button',{name:/Start from verified scan points/}));
+  expectMainLocked();
   expect(x()).toBe('1.234');
   fireEvent.click(screen.getByRole('button',{name:'New blank layout'}));
   expect(x()).toBe('');
@@ -167,6 +170,7 @@ it('starts a separate scan draft, restores only compatible history XY and keeps 
   expect(await screen.findByText('Different sensor set')).toBeTruthy();
   fireEvent.click(screen.getByText(/#3 Manual placement/));
   fireEvent.click(screen.getByText('Use XY with current heights'));
+  expectMainLocked();
   expect(x()).toBe('2');
   fireEvent.click(screen.getByRole('button',{name:'Save layout'}));
   await waitFor(()=>expect(writes).toHaveLength(1));
@@ -186,13 +190,36 @@ const editor = (workflow: ReturnType<typeof manualWorkflow>, extra: Partial<Comp
 const field = (axis: 'X' | 'Y') => (screen.getByLabelText(axis + ' (m)') as HTMLInputElement).value;
 const at = (id: number) => { fireEvent.click(screen.getByRole('button', { name: 'G' + id })); return [field('X'), field('Y')]; };
 
+function expectMainLocked() {
+  expect(screen.getByRole('button', { name: /MAIN/, pressed: true })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^G[1-4]$/, pressed: true })).toBeNull();
+  expect(screen.queryByLabelText('X (m)')).toBeNull();
+  expect(screen.queryByLabelText('Y (m)')).toBeNull();
+}
+
+it('locks MAIN until a sensor is chosen and lets the operator return to viewing without losing edits', async () => {
+  await ensureLazyI18nCatalog();
+  renderUi(editor(manualWorkflow()), 'en');
+  expectMainLocked();
+  at(3);
+  fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '1.25' } });
+  fireEvent.click(screen.getByRole('button', { name: /MAIN/ }));
+  expectMainLocked();
+  expect(at(3)).toEqual(['1.25', '']);
+  fireEvent.click(screen.getByRole('button', { name: 'New blank layout' }));
+  expectMainLocked();
+  expect(at(3)).toEqual(['', '']);
+});
+
 it('keeps the manual draft when the panel remounts the editor', async () => {
   await ensureLazyI18nCatalog();
   const first = renderUi(editor(manualWorkflow()));
+  at(1);
   fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '1.5' } });
   fireEvent.change(screen.getByLabelText('Y (m)'), { target: { value: '2' } });
   first.unmount();
   renderUi(editor({ ...manualWorkflow(), generation: 8 }));
+  expectMainLocked();
   expect(at(1)).toEqual(['1.5', '2']);
 });
 
@@ -201,13 +228,16 @@ it('drops the kept draft once a newer BLE run has solved positions', async () =>
   const run = (started_at_ms: number, x_mm: number) => ({ complete: true, started_at_ms, updated_at_ms: started_at_ms,
     geometry: { nodes: [{ node_id: 1, solved: true, x_mm, y_mm: 1000 }] } }) as never;
   const first = renderUi(editor(manualWorkflow(), { progress: run(11, 1000) }));
+  at(1);
   fireEvent.change(screen.getByLabelText('X (m)'), { target: { value: '1.5' } });
   first.unmount();
   const same = renderUi(editor(manualWorkflow(), { progress: run(11, 1000) }));
-  expect(field('X')).toBe('1.5');
+  expectMainLocked();
+  expect(at(1)[0]).toBe('1.5');
   same.unmount();
   renderUi(editor(manualWorkflow(), { progress: run(12, 2000) }));
-  expect(field('X')).toBe('2');
+  expectMainLocked();
+  expect(at(1)[0]).toBe('2');
 });
 
 it('applies the distances of an earlier run to the scheme', async () => {

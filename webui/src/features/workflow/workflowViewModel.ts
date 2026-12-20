@@ -19,12 +19,11 @@ export function workflowNumberText(value: unknown, locale: I18nLocale = 'en'): s
     : WORKFLOW_UNKNOWN;
 }
 
-/** The device's ranging gate. It still keeps a pair below it when nothing better exists (300), and such a distance
- *  can be far off. */
-const RANGING_MIN_CONFIDENCE = 500;
+/** Display warning for the combined pair. Firmware filters individual observations separately. */
+const RANGING_WARNING_CONFIDENCE = 500;
 
 export function isWeakRanging(pair: { confidence?: number; manual?: boolean }): boolean {
-  return !pair.manual && pair.confidence !== undefined && pair.confidence < RANGING_MIN_CONFIDENCE;
+  return !pair.manual && pair.confidence !== undefined && pair.confidence < RANGING_WARNING_CONFIDENCE;
 }
 
 export type RangingPairQualityNote =

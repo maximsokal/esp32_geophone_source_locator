@@ -21,7 +21,13 @@ static constexpr auto settings = R"({"propagation_speed_mps":340,"propagation_sp
 "refine_lookback_samples":50,"refine_lookahead_samples":50,"refine_amplitude_fraction":0.5,
 "snr_signal_window_samples":20,"minimum_snr":3,"semblance_window_half_span_samples":10})";
 
-static void check(unsigned rate, const char* output, bool late = false) {
+static constexpr auto concrete = R"({"propagation_speed_mps":4000,"propagation_speed_uncertainty_mps":500,
+"timing_uncertainty_us":10,"sample_rate_hz":500,"noise_window_samples":50,
+"sta_window_samples":10,"lta_window_samples":100,"sta_lta_trigger_ratio":3,
+"refine_lookback_samples":10,"refine_lookahead_samples":10,"refine_amplitude_fraction":0.5,
+"snr_signal_window_samples":20,"minimum_snr":3,"semblance_window_half_span_samples":10})";
+
+static void check(unsigned rate, const char* output, bool late = false, bool clutter = false) {
     char path[] = "/tmp/pb2-archive-XXXXXX";
     int fd = mkstemp(path);
     assert(fd >= 0);
@@ -33,10 +39,10 @@ static void check(unsigned rate, const char* output, bool late = false) {
     pb2::storage::GeoseisV2Writer writer;
     assert(writer.open(cfg));
     unlink(path);
-    std::vector<pb2::acquisition::SampleFrame> frames(late ? rate * 11 : rate / 10);
+    std::vector<pb2::acquisition::SampleFrame> frames(clutter ? rate * 9 : late ? rate * 11 : rate / 10);
     for (unsigned ch = 0; ch < 4; ++ch) {
         const double distance = std::hypot(.25-(ch==1?2:0),.4-(ch==2?2:0),.3-(ch==3?2:0));
-        const unsigned arrival = std::lround(((late ? 10.5 : .01) + distance/340)*rate);
+        const unsigned arrival = std::lround(((clutter ? 4.25 : late ? 10.5 : .01) + distance/(clutter ? 4000 : 340))*rate);
         unsigned seed = 0x9e3779b9U ^ (ch*0x85ebca6bU+1);
         for (unsigned i = 0; i < frames.size(); ++i) {
             seed ^= seed << 13;
@@ -45,14 +51,18 @@ static void check(unsigned rate, const char* output, bool late = false) {
             auto& frame = frames[i];
             frame.source_sample_index = i;
             frame.timestamp_us = 5000000 + i*1000000ULL/rate;
-            frame.channels[ch] = i >= arrival && i < arrival+rate/2500 ? 10000 : int(seed%401)-200;
+            const unsigned early = rate/2 + ch * rate/3, trailing = 6*rate + ch * rate/3;
+            const bool unrelated = clutter && ((i >= early && i < early + rate/50) ||
+                                                (i >= trailing && i < trailing + rate/50));
+            frame.channels[ch] = unrelated ? 13000 :
+                i >= arrival && i < arrival+rate/(clutter ? 50 : 2500) ? 10000 : int(seed%401)-200;
         }
     }
     assert(writer.write_frames(frames.data(),frames.size()));
     writer.close();
     std::string json;
     auto run = [&](unsigned hz, unsigned n) {
-        return pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,settings,44000,0,0,hz,n,json);
+        return pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,clutter ? concrete : settings,44000,0,0,hz,n,json);
     };
     assert(run(rate,frames.size()));
     if (rate == 200000 && output && !late) std::ofstream(output) << json;
@@ -109,7 +119,7 @@ static void check(unsigned rate, const char* output, bool late = false) {
         close(session);
         fs::remove_all(base);
     }
-    if (!late) {
+    if (!late && !clutter) {
         // Check each level independently. A valid first value can mask a second key.
         const auto reject_duplicate = [&](const std::string& input) {
             assert(!pb2::calculate_archive(fd,"OBJ_0001","S000001",input,settings,44000,0,0,rate,frames.size(),json));
@@ -147,4 +157,5 @@ static void check(unsigned rate, const char* output, bool late = false) {
 int main(int argc, char** argv) {
     for (auto rate : {5000U,50000U,100000U,200000U}) check(rate,argc>1 ? argv[1] : nullptr);
     check(200000,nullptr,true);
+    check(100000,nullptr,false,true);
 }

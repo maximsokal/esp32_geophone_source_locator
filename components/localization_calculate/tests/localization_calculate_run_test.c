@@ -2139,6 +2139,30 @@ static void test_search_tie_goes_to_the_stronger_event_not_to_a_glitch(void)
     puts("  search: equal channel counts -> the stronger event, a glitch adds no strength -- OK");
 }
 
+/* Independent transients must not be combined into a source. */
+static void test_search_isolates_a_common_event_between_unrelated_triggers(void)
+{
+    static const float four[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    for (unsigned duration = 9; duration <= 15; duration += 6) {
+        reset_fakes();
+        prepare_quiet_recording(duration);
+        for (size_t ch = 0; ch < 4; ++ch) {
+            add_ramp_pulse_to_channel(ch, 200U + ch * 170U, 20U, 1.5f);
+            add_ramp_pulse_to_channel(ch, 3200U + ch * 170U, 20U, 1.5f);
+        }
+        localization_calculate_config_t config = search_test_config();
+        localization_calculate_summary_t summary;
+        assert(localization_calculate_run("OBJ01", "S000063", &config, 52063ULL, &summary) == ESP_OK);
+        assert(summary.methods_solved == 0U);
+        assert(!summary.recommendation.successful);
+        add_event(4.25, four);
+        assert(localization_calculate_run("OBJ01", "S000064", &config, 52064ULL, &summary) == ESP_OK);
+        assert_analysed_event_at(4.25, 4U);
+        assert(summary.methods_solved > 0U);
+        free_fixture_frames();
+    }
+}
+
 /* A long recording without any event: the analysis keeps the recording's start and solves nothing. */
 static void test_search_without_an_event_analyses_the_start(void)
 {
@@ -2796,6 +2820,7 @@ int main(void)
     test_scan_sha256_refuses_a_scan_with_the_same_crc32();
     test_unusable_scan_reports_constraint_not_applied();
     test_record_stop_then_localize_with_reserved_psram();
+    test_search_isolates_a_common_event_between_unrelated_triggers();
     test_search_prefers_the_event_more_channels_agree_on();
     test_search_tie_goes_to_the_stronger_event_not_to_a_glitch();
     test_search_without_an_event_analyses_the_start();

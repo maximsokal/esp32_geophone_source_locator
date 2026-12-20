@@ -928,14 +928,15 @@ typedef struct
     uint64_t best_first_pick;   /* absolute index of the earliest consistent pick of the best window */
     size_t best_count;
     double best_snr;
+    size_t best_span;
+    uint64_t next_short_start;
     esp_err_t err;
 } localization_event_search_t;
 
 
-static esp_err_t localization_event_search_score(localization_event_search_t *search, bool recording_end)
+static esp_err_t localization_event_score_span(
+    localization_event_search_t *search, size_t offset, size_t n, bool recording_end)
 {
-    const size_t n = search->filled;
-    search->unscored = 0U;
     if (n == 0U) {
         return ESP_OK;
     }
@@ -953,7 +954,7 @@ static esp_err_t localization_event_search_score(localization_event_search_t *se
         positions[ch] = localization_calculate_sensor_position(&search->geometry->pods[ch]);
         float *samples = search->channel[ch];
         for (size_t i = 0U; i < n; ++i) {
-            samples[i] = search->window[i].channel_uv[ch];
+            samples[i] = search->window[offset + i].channel_uv[ch];
         }
         const seismic_dsp_config_t dsp_config = {
             .sample_rate_hz = search->sample_rate_hz,
@@ -1011,18 +1012,45 @@ static esp_err_t localization_event_search_score(localization_event_search_t *se
     }
     /* Fewer than three consistent channels is noise or one channel's glitch, never an event. A window must beat the
      * best so far strictly, so of two equal events the earlier one stays. */
+    const bool full = n == search->filled;
+    const bool previous_full = search->best_span == search->window_frames;
     if (consistent_count >= 3U && (
-            !search->best_valid || consistent_count > search->best_count ||
-            (consistent_count == search->best_count && snr_sum > search->best_snr))) {
+            !search->best_valid || (full && !previous_full) ||
+            (full == previous_full && (consistent_count > search->best_count ||
+             (consistent_count == search->best_count && snr_sum > search->best_snr))))) {
         search->best_valid = true;
-        search->best_start = search->window_first_index;
-        search->best_first_pick = search->window_first_index + (uint64_t)first_pick;
+        search->best_span = full ? search->window_frames : n;
+        search->best_start = search->window_first_index + offset;
+        search->best_first_pick = search->best_start + (uint64_t)first_pick;
         search->best_count = consistent_count;
         search->best_snr = snr_sum;
     }
     return ESP_OK;
 }
 
+
+static esp_err_t localization_event_search_score(localization_event_search_t *search, bool recording_end)
+{
+    search->unscored = 0U;
+    esp_err_t err = localization_event_score_span(search, 0U, search->filled, recording_end);
+    /* Keep a successful normal search. Otherwise isolate bursts: unrelated crossings
+     * seconds apart make one long pick ambiguous. One second is the minimum analysis
+     * window and its half-hop covers the standard 100 ms noise + 2 x 200 ms LTA lead-in.
+     * Reuse the same buffers, SNR, ambiguity and physical consistency checks. */
+    const size_t span = search->sample_rate_hz;
+    if (err != ESP_OK || search->best_span == search->window_frames ||
+        span < 2U || span > search->window_frames / 2U || span >= search->filled) {
+        return err;
+    }
+    const uint64_t last = search->window_first_index + search->filled - span;
+    while (search->next_short_start <= last) {
+        const size_t offset = (size_t)(search->next_short_start - search->window_first_index);
+        err = localization_event_score_span(search, offset, span, false);
+        if (err != ESP_OK) return err;
+        search->next_short_start += span / 2U;
+    }
+    return ESP_OK;
+}
 
 static esp_err_t localization_event_search_append(
     localization_event_search_t *search,
@@ -1800,7 +1828,7 @@ esp_err_t localization_calculate_run(
         );
         return ESP_ERR_NO_MEM;
     }
-    const size_t frame_capacity = session_summary.samples_written < (uint64_t)max_window_frames
+    size_t frame_capacity = session_summary.samples_written < (uint64_t)max_window_frames
         ? (size_t)session_summary.samples_written
         : max_window_frames;
     if (frame_capacity == 0U) {
@@ -1812,7 +1840,9 @@ esp_err_t localization_calculate_run(
     uint64_t analysis_start_frame = 0U;
     bool search_epoch_known = false;
     int64_t search_epoch_us = 0;
-    if (session_summary.samples_written > (uint64_t)frame_capacity) {
+    bool isolated_event = false;
+    if (session_summary.samples_written > (uint64_t)frame_capacity ||
+        frame_capacity / 2U >= minimum_useful_frames) {
         localization_event_search_t search;
         memset(&search, 0, sizeof(search));
         search.config = config;
@@ -1847,7 +1877,7 @@ esp_err_t localization_calculate_run(
         free_channel_buffers(search.channel);
         heap_caps_free(search.window);
         heap_caps_free(chunk);
-        ESP_LOGI(TAG, "LOC_SEARCH session is longer than the %u-frame window: scanned %llu frames, repaired_samples=%u, hop=%u, event_found=%d, problem=%s, err=%s",
+        ESP_LOGI(TAG, "LOC_SEARCH window=%u scanned=%llu repaired_samples=%u hop=%u event_found=%d problem=%s err=%s",
                  (unsigned)frame_capacity, (unsigned long long)search.total_frames, (unsigned)search.repaired_samples,
                  (unsigned)search.hop_frames, search.best_valid ? 1 : 0, search.problem != NULL ? search.problem : "none", esp_err_to_name(err));
         if (search.problem != NULL && strcmp(search.problem, LOCALIZATION_RUN_REJECTION_REASON_SESSION_GAP) == 0) {
@@ -1874,7 +1904,11 @@ esp_err_t localization_calculate_run(
             const uint64_t lead_in = (uint64_t)config->pick_config.noise_window_samples +
                 2ULL * (uint64_t)config->pick_config.lta_window_samples;
             /* An event inside the first window keeps the long-standing analysis of the recording's start. */
-            analysis_start_frame = search.best_start == 0U ? 0U
+            isolated_event = search.best_span < frame_capacity;
+            /* Re-read exactly the winning short span. Extending it to the full
+             * capacity would reintroduce the competing trigger. */
+            frame_capacity = search.best_span;
+            analysis_start_frame = isolated_event ? search.best_start : search.best_start == 0U ? 0U
                 : search.best_first_pick > lead_in ? search.best_first_pick - lead_in : 0U;
             /* The search window counts the frames it interpolated for short holes; the file does not. Starting a few
              * frames early is harmless, starting late is not. */
@@ -1933,7 +1967,7 @@ esp_err_t localization_calculate_run(
     const bool analysis_window_truncated =
         session_summary.samples_written > (uint64_t)frame_count;
     const bool analysis_window_memory_limited =
-        analysis_limited_by_free_memory &&
+        !isolated_event && analysis_limited_by_free_memory &&
         session_summary.samples_written > (uint64_t)frame_count;
 
     /* --- Per-channel DC removal, energy, and arrival picking ------------- */
@@ -2539,7 +2573,9 @@ esp_err_t localization_calculate_run(
     localization_energy_baseline_result_t energy_result;
     memset(&energy_result, 0, sizeof(energy_result));
     esp_err_t energy_err = ESP_ERR_INVALID_STATE;
-    if (energy_window_known) {
+    /* A centroid of a lone trigger is just that receiver's position. Require
+     * the same event support as the cross-channel search before reporting it. */
+    if (energy_window_known && energy_channel_count >= 3U) {
         energy_err = localization_energy_baseline_estimate(
             energy_channels, energy_channel_count, &energy_result
         );
@@ -2554,6 +2590,11 @@ esp_err_t localization_calculate_run(
     if (!energy_window_known) {
         localization_calculate_set_rejection(
             &records[record_count], "no accepted arrival pick to define the event energy window",
+            LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN
+        );
+    } else if (energy_channel_count < 3U) {
+        localization_calculate_set_rejection(
+            &records[record_count], "fewer than 3 consistent arrival picks for the energy baseline",
             LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN
         );
     } else if (energy_err != ESP_OK) {
