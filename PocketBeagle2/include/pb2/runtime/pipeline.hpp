@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -65,6 +66,9 @@ struct PipelineConfig {
 
     std::string record_base_path;
     std::string storage_root;
+    // Only the production PB2 service opts into the board-wide CPU policy.
+    std::function<bool(bool)> set_cpu_busy;
+    std::string cpu_ready_marker;
     pb2::storage::GeoseisV2Metadata record_metadata{};
     std::uint64_t record_reserve_bytes = 64ULL * 1024ULL * 1024ULL;
     bool durable_recording = false;
@@ -151,7 +155,7 @@ public:
     explicit RuntimePipeline(const PipelineConfig& cfg);
 
     PipelineReport run(const std::atomic<bool>& stop_requested);
-    bool run_storage_service(const std::atomic<bool>& stop_requested);
+    bool run_storage_service(const std::atomic<bool>& stop_requested, int stop_fd = -1);
 
     /// Production UART RX handler (HELLO/PING/HEARTBEAT/GEOMETRY_UPDATE/SHUTDOWN_REQUEST).
     void handle_uart_rx_frame(pb2::transport::UartTransport& uart,
@@ -177,6 +181,7 @@ private:
                         std::size_t count,
                         pb2::transport::UartTransport& uart,
                         PipelineReport& report);
+    void flush_due_preview(pb2::transport::UartTransport& uart);
     void flush_pending_preview_block(pb2::transport::UartTransport& uart,
                                      std::uint32_t decimation,
                                      bool drain_now);
@@ -195,6 +200,9 @@ private:
     bool pending_preview_gap_before_ = false;
     bool has_last_sample_idx_ = false;
     std::uint64_t expected_next_sample_idx_ = 0U;
+    std::chrono::steady_clock::time_point preview_deadline_{};
+    std::uint32_t preview_stride_ = 1;
+    std::uint64_t preview_next_raw_ = 0;
     std::uint64_t preview_sample_accum_ = 0U;
     std::vector<pb2::acquisition::SampleFrame> pending_preview_frames_;
     std::deque<pb2::acquisition::SampleFrame> preview_ring_;

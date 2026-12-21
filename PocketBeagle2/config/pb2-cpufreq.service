@@ -1,0 +1,18 @@
+[Unit]
+Description=PocketBeagle 2 dynamic CPU frequency for startup and shutdown
+DefaultDependencies=no
+After=systemd-modules-load.service systemd-remount-fs.service
+Before=sysinit.target pb2-storage.service shutdown.target
+Conflicts=shutdown.target
+ConditionArchitecture=arm64
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=pb2-cpufreq
+ExecStart=/usr/sbin/modprobe -a cpufreq_dt cpufreq_ondemand cpufreq_powersave
+ExecStart=/bin/sh -ec 'echo ondemand > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor'
+ExecStop=/bin/sh -ec 'read mode < /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; [ "$$mode" = ondemand ] || echo ondemand > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor'
+
+[Install]
+WantedBy=sysinit.target

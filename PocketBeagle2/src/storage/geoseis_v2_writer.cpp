@@ -1,4 +1,5 @@
 #include "pb2/storage/geoseis_v2_writer.hpp"
+#include "pb2/storage/read_ahead.h"
 
 #include <algorithm>
 #include <chrono>
@@ -88,7 +89,7 @@ bool GeoseisV2Writer::check_free_space(std::size_t bytes) const {
     const std::string dir = (slash == std::string::npos) ? "." : cfg_.base_path.substr(0, slash);
     struct statvfs vfs {};
     if (::statvfs(dir.empty() ? "." : dir.c_str(), &vfs) != 0) {
-        return !cfg_.durable_recording;
+        return false;
     }
     const std::uint64_t avail = static_cast<std::uint64_t>(vfs.f_bavail) *
                                 static_cast<std::uint64_t>(vfs.f_frsize);
@@ -96,7 +97,7 @@ bool GeoseisV2Writer::check_free_space(std::size_t bytes) const {
 }
 
 bool GeoseisV2Writer::open(const GeoseisWriterConfig& cfg) {
-    close();
+    if (fd_ >= 0 && !close()) return false;
     if (cfg.base_path.empty() || cfg.sample_rate_hz == 0U) {
         return false;
     }
@@ -126,9 +127,9 @@ bool GeoseisV2Writer::open(const GeoseisWriterConfig& cfg) {
 bool GeoseisV2Writer::open_next_chunk() {
     if (fd_ >= 0) {
         const bool synced = (::fsync(fd_) == 0);
-        ::close(fd_);
+        const bool closed = ::close(fd_) == 0;
         fd_ = -1;
-        if (!synced) {
+        if (!synced || !closed) {
             return false;
         }
     }
@@ -173,8 +174,8 @@ bool GeoseisV2Writer::open_next_chunk() {
         const std::string parent = slash == std::string::npos ? "." : current_path_.substr(0, slash + 1U);
         const int dir_fd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
         const bool synced = dir_fd >= 0 && ::fsync(fd_) == 0 && ::fsync(dir_fd) == 0;
-        if (dir_fd >= 0) ::close(dir_fd);
-        if (!synced) {
+        const bool closed = dir_fd >= 0 && ::close(dir_fd) == 0;
+        if (!synced || !closed) {
             ::close(fd_);
             fd_ = -1;
             return false;
@@ -197,12 +198,14 @@ bool GeoseisV2Writer::flush_staging_block() {
 
     const std::size_t block_bytes = kGeoseisV2BlockHeaderBytes + staging_.size() * 8U;
     if (cfg_.durable_recording && !check_free_space(block_bytes)) {
+        block_write_failed_ = true;
         return false;
     }
     if (cfg_.enable_chunking && cfg_.max_chunk_bytes > 0 &&
         (chunk_bytes_ + block_bytes > cfg_.max_chunk_bytes)) {
         ++chunk_index_;
         if (!open_next_chunk()) {
+            block_write_failed_ = true;
             return false;
         }
     }
@@ -244,7 +247,10 @@ bool GeoseisV2Writer::flush_staging_block() {
     if (cfg_.durable_recording &&
         (total_frames_written_ - committed_frames_ >= cfg_.sample_rate_hz ||
          std::chrono::steady_clock::now() - last_sync_ >= std::chrono::seconds(1))) {
-        if (::fsync(fd_) != 0) return false;
+        if (::fsync(fd_) != 0) {
+            block_write_failed_ = true;
+            return false;
+        }
         committed_frames_ = total_frames_written_;
         last_sync_ = std::chrono::steady_clock::now();
     }
@@ -252,7 +258,7 @@ bool GeoseisV2Writer::flush_staging_block() {
 }
 
 bool GeoseisV2Writer::write_frames(const pb2::acquisition::SampleFrame* frames, std::size_t count) {
-    if (fd_ < 0 || (frames == nullptr && count > 0)) {
+    if (block_write_failed_ || fd_ < 0 || (frames == nullptr && count > 0)) {
         return false;
     }
 
@@ -286,18 +292,23 @@ bool GeoseisV2Writer::flush() {
         return false;
     }
     if (fd_ >= 0) {
-        if (::fsync(fd_) != 0) return false;
+        if (::fsync(fd_) != 0) {
+            block_write_failed_ = true;
+            return false;
+        }
         committed_frames_ = total_frames_written_;
     }
     return true;
 }
 
-void GeoseisV2Writer::close() {
-    if (fd_ >= 0) {
-        (void)flush();
-        ::close(fd_);
-        fd_ = -1;
-    }
+bool GeoseisV2Writer::close() {
+    if (fd_ < 0) return !block_write_failed_;
+    const bool synced = flush();
+    // close may report delayed I/O failure. Do not retry a released Linux fd.
+    const bool closed = ::close(fd_) == 0;
+    fd_ = -1;
+    block_write_failed_ = !synced || !closed;
+    return !block_write_failed_;
 }
 
 WriteLatencyStats GeoseisV2Writer::compute_latency_stats() const {
@@ -327,7 +338,7 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
     }
 
     struct stat st {};
-    if (::fstat(fd, &st) != 0) {
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0) {
         ::close(fd);
         return rep;
     }
@@ -339,7 +350,8 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
     }
 
     std::uint8_t hdr[kHeaderTotal]{};
-    if (::pread(fd, hdr, sizeof(hdr), 0) != static_cast<ssize_t>(sizeof(hdr))) {
+    pb2_read_ahead_t cache{};
+    if (!pb2_read_exact(&cache, fd, file_size, 0, hdr, sizeof(hdr))) {
         ::close(fd);
         return rep;
     }
@@ -356,9 +368,10 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
     std::uint64_t next_source_index = 0;
     while (off + kGeoseisV2BlockHeaderBytes <= file_size) {
         std::uint8_t bhdr[kGeoseisV2BlockHeaderBytes]{};
-        if (::pread(fd, bhdr, sizeof(bhdr), static_cast<off_t>(off)) !=
-            static_cast<ssize_t>(sizeof(bhdr))) {
-            break;
+        if (!pb2_read_exact(&cache, fd, file_size, off, bhdr, sizeof(bhdr))) {
+            // Never truncate a previously valid recording on a transient read failure.
+            ::close(fd);
+            return rep;
         }
         const std::uint16_t fc = get_u16_le(bhdr + 16);
         const std::uint16_t flags = get_u16_le(bhdr + 18);
@@ -392,8 +405,9 @@ GeoseisRecoveryReport recover_geoseis_v2_file(const std::string& path, bool trun
             return rep;
         }
     }
-    ::close(fd);
-    rep.ok = true;
+    // Sync the same inode that was scanned, without reopening the path.
+    const bool synced = !truncate_torn_tail || ::fsync(fd) == 0;
+    rep.ok = ::close(fd) == 0 && synced;
     return rep;
 }
 

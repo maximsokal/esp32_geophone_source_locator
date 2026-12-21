@@ -1,3 +1,4 @@
+import PlanarSourceNotice from '../objects/PlanarSourceNotice';
 import { currentAttempt, primaryResult } from '../../domain/currentLocalization';
 import { watchLocalization } from '../../domain/localizationUpdate';
 import { buildLocalizationOverlay, classifyRunCurrency, isConstrainedMethod, dimensionalityLabel } from '../../domain/localizationOverlay';
@@ -154,6 +155,7 @@ export default function WorkflowResultViewer({ objectId, sessionId, renderScan }
       })}</p>}
       {position && <p>{t('overlay.source_estimates')} · {['X', 'Y', 'Z'].slice(0, data.primary?.dimensionality === 'planar_2d' ? 2 : 3)
         .map((axis, i) => axis + ' ' + formatDistance(locale, [position.x_m, position.y_m, position.z_m][i])).join(' · ')}</p>}
+      <PlanarSourceNotice run={data.primary} picks={data.listing?.picks} />
       {renderScan ? renderScan(data.listing, scene) : scene}
       {data.material !== null && (
         <p>{t('workflow.material.run', { name: t(materialNameKey(data.material)) })}</p>

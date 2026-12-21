@@ -2,11 +2,40 @@
 #include "pb2/storage/geoseis_v2_writer.hpp"
 #include "pb2/cJSON.h"
 #include <cassert>
+#include <cerrno>
+#include <cstdio>
 #include <fstream>
 #include <filesystem>
 #include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
+
+// Count only reads on the pinned sample descriptor, excluding optional scan data.
+static int measured_fd = -1;
+static std::size_t calls, transferred;
+enum class ReadMode { regular, interrupted, partial, failed };
+static ReadMode read_mode = ReadMode::regular;
+extern "C" ssize_t __real_pread64(int, void*, size_t, off64_t);
+extern "C" ssize_t __wrap_pread64(int fd, void* out, size_t size, off64_t offset) {
+    if (fd == measured_fd) {
+        if (read_mode == ReadMode::interrupted) {
+            read_mode = ReadMode::partial;
+            errno = EINTR;
+            return -1;
+        }
+        if (read_mode == ReadMode::partial && size > 127) size = 127;
+        if (read_mode == ReadMode::failed) {
+            errno = EIO;
+            return -1;
+        }
+    }
+    const auto n = __real_pread64(fd, out, size, offset);
+    if (fd == measured_fd && n > 0) {
+        ++calls;
+        transferred += static_cast<std::size_t>(n);
+    }
+    return n;
+}
 
 extern "C" void check_archive_import(const char *text);
 
@@ -75,7 +104,17 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
         progress = {};
         return pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,clutter ? concrete : settings,44000,0,0,hz,n,json,-1,-1,report,&progress);
     };
+    measured_fd = fd;
+    calls = transferred = 0;
     assert(run(rate,frames.size()));
+    measured_fd = -1;
+    if (late || clutter) {
+        const auto bytes = static_cast<std::size_t>(lseek(fd,0,SEEK_END));
+        std::fprintf(stderr,"PB2 archive hz=%u frames=%zu file=%zu reads=%zu transferred=%zu\n",
+                     rate, frames.size(), bytes, calls, transferred);
+        assert(calls > 0 && calls <= bytes / 8192 + 2);
+        assert(transferred >= bytes && transferred <= bytes + bytes / 4);
+    }
     if (clutter) assert(progress.scanning && progress.solving && progress.last == 85);
     if (rate == 200000 && output && !late) std::ofstream(output) << json;
     check_archive_import(json.c_str());
@@ -156,6 +195,18 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
         assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",invalid,settings,44000,0,0,rate,frames.size(),json));
         assert(!json.empty());
     }
+    if (rate == 50000 && !clutter) {
+        // Reuse this exact descriptor and size across attempts. A populated
+        // buffer from the first attempt must never hide a subsequent I/O error.
+        measured_fd = fd;
+        read_mode = ReadMode::failed;
+        assert(!run(rate,frames.size()) && json.empty());
+        read_mode = ReadMode::interrupted;
+        assert(run(rate,frames.size()) && read_mode == ReadMode::partial);
+        check_archive_import(json.c_str());
+        read_mode = ReadMode::regular;
+        measured_fd = -1;
+    }
     assert(!run(rate-1,frames.size()) && json.empty());
     assert(!run(rate,frames.size()-1) && json.empty());
     const auto size = lseek(fd,0,SEEK_END);
@@ -166,7 +217,78 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
     close(fd);
 }
 
+// Four known positions, but G2 supplied no arrival. Do not compact G3/G4 into G2/G3.
+static void check_planar(unsigned mask, bool collinear = false) {
+    char path[] = "/tmp/pb2-xy-XXXXXX";
+    const int fd = mkstemp(path);
+    assert(fd >= 0);
+    pb2::storage::GeoseisWriterConfig cfg;
+    cfg.sample_rate_hz = 50000;
+    cfg.base_path = path;
+    cfg.allow_overwrite = true;
+    cfg.enable_chunking = false;
+    pb2::storage::GeoseisV2Writer writer;
+    assert(writer.open(cfg));
+    unlink(path);
+    std::string layout = R"({"geometry":{"geometry_source":0,"anchored":true,"pods":[
+        {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
+        {"computed":true,"leveled":true,"x_mm":0,"y_mm":0,"z_mm":2000,"computed_at_ms":1000},
+        {"computed":true,"leveled":true,"x_mm":2000,"y_mm":0,"z_mm":0,"computed_at_ms":1000},
+        {"computed":true,"leveled":true,"x_mm":0,"y_mm":2000,"z_mm":0,"computed_at_ms":1000}]}})";
+    const auto move = [&](std::string from, std::string to) {
+        layout.replace(layout.find(from), from.size(), to);
+    };
+    if (mask == 15) move(R"("x_mm":0,"y_mm":0,"z_mm":2000)", R"("x_mm":2000,"y_mm":2000,"z_mm":0)");
+    if (collinear) move(R"("x_mm":0,"y_mm":2000,"z_mm":0)", R"("x_mm":4000,"y_mm":0,"z_mm":0)");
+    std::vector<pb2::acquisition::SampleFrame> frames(5000);
+    for (unsigned i = 0; i < frames.size(); ++i) {
+        frames[i].source_sample_index = i;
+        frames[i].timestamp_us = 5000000ULL + i*20;
+        for (unsigned ch = 0; ch < 4; ++ch) {
+            const double x = ch==2 || ch==1 ? 2 : collinear && ch==3 ? 4 : 0;
+            const double y = ch==1 || (ch==3 && !collinear) ? 2 : 0;
+            const double d = std::hypot(.25-x, .4-y);
+            const unsigned onset = 500 + std::lround(d*50000/340);
+            frames[i].channels[ch] = !(mask & (1U<<ch)) ? 0 :
+                i >= onset && i < onset+20 ? 10000 : int(i%9)-4;
+        }
+    }
+    assert(writer.write_frames(frames.data(), frames.size()));
+    writer.close();
+    std::string json;
+    assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",layout.c_str(),settings,44000,0,0,50000,frames.size(),json));
+    close(fd);
+    auto root = cJSON_Parse(json.c_str());
+    assert(cJSON_GetArraySize(cJSON_GetObjectItem(root,"runs")) == 13);
+    const bool expect_xy = !collinear && (mask == 13 || mask == 15);
+    const auto summary = cJSON_GetObjectItem(root,"summary");
+    const auto successful = cJSON_GetObjectItem(summary,"successful");
+    assert(cJSON_IsBool(successful) && static_cast<bool>(cJSON_IsTrue(successful)) == expect_xy);
+    bool xy = false, joint = false;
+    cJSON *record;
+    cJSON_ArrayForEach(record, cJSON_GetObjectItem(root,"runs")) {
+        if (!cJSON_IsTrue(cJSON_GetObjectItem(record,"solved"))) continue;
+        assert(expect_xy);
+        assert(std::string(cJSON_GetObjectItem(record,"dimensionality")->valuestring) == "planar_2d");
+        assert(cJSON_GetObjectItem(record,"channel_mask_used")->valueint == static_cast<int>(mask));
+        const std::string method(cJSON_GetObjectItem(record,"method_name")->valuestring);
+        if (method != "robust_tdoa" && method != "joint_fusion") continue;
+        auto pos = cJSON_GetObjectItem(record,"source_position");
+        assert(std::hypot(cJSON_GetObjectItem(pos,"x_m")->valuedouble-.25,
+                          cJSON_GetObjectItem(pos,"y_m")->valuedouble-.4) < .1);
+        if (method == "joint_fusion") joint = true;
+        else xy = true;
+    }
+    assert(xy == expect_xy && joint == expect_xy);
+    cJSON_Delete(root);
+}
+
 int main(int argc, char** argv) {
+    check_planar(13);
+    check_planar(5);
+    check_planar(15);
+    check_planar(13, true);
+    if (argc == 2 && std::string(argv[1]) == "--planar") return 0;
     for (auto rate : {5000U,50000U,100000U,200000U}) check(rate,argc>1 ? argv[1] : nullptr);
     check(200000,nullptr,true);
     check(100000,nullptr,false,true);

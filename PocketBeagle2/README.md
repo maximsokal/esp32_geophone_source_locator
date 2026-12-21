@@ -20,6 +20,10 @@ metadata requests, the restored object ID in ESP32 memory and the published
 storage generation. See `.test-build/pb2-sd-emu/*-emu.log` and `*-node.log`.
 This exercises software restore without physical USB, microSD or ADC hardware.
 
+See [PB2 CPU policy, installation and rollback](cpufreq-ab.md) for #71.
+The installed profile uses powersave while idle or previewing and ondemand
+for Linux startup, acquisition through final close, source calculations and shutdown.
+
 ## PocketBeagle 2 A1 First-Boot Bring-up Sequence (Physical Hardware Only)
 > **Note:** Successful offline `fdtoverlay` verification does **not** prove Linux kernel driver binding on the physical board.
 
@@ -77,7 +81,50 @@ acquisition command. This uses the same Linux byte-stream interface as
 `pb2_node` retries the selected device path after late enumeration or a
 disconnect. The ESP32 repeats HELLO while waiting for the PB2 protocol peer.
 
+In service mode, a decoded ESP32 HELLO starts the live scope history. A
+missing device, an open tty alone or an empty HELLO does not start preview.
+A quiet connected ESP32 still needs samples. Losing the link stops preview
+only. An active recording retains the ADC until its normal stop sequence.
+With no active work, the service watches a missing USB path via inotify.
+Directory creation, a late symlink and shutdown signals wake the process.
+The watchdog retry is 5 seconds. An existing but unusable port, unavailable
+watch or missing signal descriptor keeps the 250 ms retry. Preview failures retry
+after 1, 2, 4, 8, 16 and then 30 seconds, with one log per fault transition.
+A new peer retries immediately. Samples resuming clear the fault.
+Run `ctest --test-dir build/host-debug -R 'pb2_idle_hotplug|pb2_preview_|pb2_record_first_block'`
+from PocketBeagle2 to check late attachment, retries and recovery.
+
+Preview batches close at 32 selected samples, on a discontinuity, or on
+the first transport tick at least 40 ms after the first sample was buffered.
+This is a batching target, not a screen latency guarantee. Read the source
+rate and integer stride from the wire. For example, 500 Hz targeting 120 Hz
+uses stride 4 (125 Hz). A dropped preview packet marks the next packet with
+GAP_BEFORE. Preview loss and raw recording loss are separate.
+
+In IDLE, STOPPED and FAULT, PRU1 waits 1024 core cycles between empty
+command polls. CONFIGURED and ARMED retain their short poll. This reduces
+shared RAM reads. It does not halt PRU1 or establish a power or temperature
+reduction. Test the built firmware with
+`python -m pytest -q tests/python/test_pru_ad7606_sim.py` from the repository root.
+
+### Recording completion and recovery
+
+STOP reports PB2_FS_IO if the writer fails during finalization. Query the
+session again to inspect salvaged frames in an INTERRUPTED recording.
+Recovery scans V2 block headers with a bounded 32 KiB buffer. Read errors
+and premature EOF inside the measured file size abort the scan before
+truncation. A partial last block can still be removed. The scan checks
+framing, not sample integrity. Run the host fault tests with
+`ctest --test-dir build/host-debug -R 'pb2_(record_close_error|geoseis_v2_tests|pipeline_tests)' --output-on-failure`.
+
 ### Archive calculation over USB
+
+During a single calculation the PB2 worker reads the pinned recording in
+32 KiB chunks. A successful full scan saves up to 128 V2 decoder positions
+in memory. The analysis window resumes from the nearest preceding position,
+including timestamp and gap state. These positions expire with the attempt.
+Nothing is written to the recording. This optimization does not cache the
+ESP32 waveform viewer or files across sessions.
 
 The storage service advertises `PB2_CAP_ARCHIVE_V1` in the CAPABILITIES header.
 This requires matching PB2 and ESP32 builds. The capability is independent

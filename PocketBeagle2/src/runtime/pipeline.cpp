@@ -246,6 +246,9 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
     if (!cfg_.enable_dsp || count == 0U) {
         return;
     }
+    // Rate and geometry are fixed for this delivery. Recompute on the next
+    // delivery so a geometry change never reuses a previous baseline.
+    report.dsp_window_samples = compute_dsp_window_samples();
     // A storage-service poll may deliver several complete windows at once.
     // Advance at most half the minimum window so arrivals survive batch boundaries.
     while (count) {
@@ -258,8 +261,7 @@ void RuntimePipeline::run_dsp_window(const pb2::acquisition::SampleFrame* frames
 
 void RuntimePipeline::analyze_dsp_batch(const pb2::acquisition::SampleFrame* frames, std::size_t count,
                                         pb2::transport::UartTransport& uart, PipelineReport& report) {
-    const std::size_t max_dsp_window = compute_dsp_window_samples();
-    report.dsp_window_samples = max_dsp_window;
+    const std::size_t max_dsp_window = report.dsp_window_samples;
     for (std::size_t i = 0; i < count; ++i) {
         const bool gap = ((frames[i].flags & PB2_PRU_BLK_FLAG_GAP_BEFORE) != 0U) ||
                          (has_last_sample_idx_ && frames[i].source_sample_index != expected_next_sample_idx_);
@@ -506,6 +508,12 @@ void RuntimePipeline::handle_uart_rx_frame(pb2::transport::UartTransport& uart,
     }
 }
 
+void RuntimePipeline::flush_due_preview(pb2::transport::UartTransport& uart) {
+    if (!pending_preview_frames_.empty() && std::chrono::steady_clock::now() >= preview_deadline_) {
+        flush_pending_preview_block(uart, preview_stride_, false);
+    }
+}
+
 void RuntimePipeline::flush_pending_preview_block(pb2::transport::UartTransport& uart,
                                                   std::uint32_t decimation,
                                                   bool drain_now) {
@@ -551,15 +559,16 @@ void RuntimePipeline::flush_pending_preview_block(pb2::transport::UartTransport&
 
     uint8_t payload_buf[PB2_PROTO_MAX_PAYLOAD];
     uint16_t payload_len = 0U;
+    bool queued = false;
     if (pb2_encode_preview_block(&msg, payload_buf, sizeof(payload_buf), &payload_len) == PB2_PROTO_OK) {
         hdr.payload_len = payload_len;
-        uart.enqueue_frame(hdr, payload_buf);
-        if (drain_now) {
+        queued = uart.enqueue_frame(hdr, payload_buf);
+        if (queued && drain_now) {
             (void)uart.drain_tx(50U);
         }
     }
     pending_preview_frames_.clear();
-    pending_preview_gap_before_ = false;
+    pending_preview_gap_before_ = !queued;
 }
 
 void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uart,
@@ -574,16 +583,21 @@ void RuntimePipeline::maybe_send_uart_summary(pb2::transport::UartTransport& uar
                                          ? (cfg_.sample_rate_hz / target_hz)
                                          : 1U;
 
+    flush_due_preview(uart);
     for (std::size_t i = 0; i < count; ++i) {
+        // Track raw continuity across full and timer-flushed packet boundaries,
+        // including a source gap that falls on an otherwise decimated sample.
+        if ((frames[i].flags & PB2_PRU_BLK_FLAG_GAP_BEFORE) ||
+            (preview_sample_accum_ && frames[i].source_sample_index != preview_next_raw_)) {
+            flush_pending_preview_block(uart, preview_stride_, false);
+            pending_preview_gap_before_ = true;
+            preview_sample_accum_ = 0;
+        }
+        preview_next_raw_ = frames[i].source_sample_index + 1;
         if ((preview_sample_accum_ % decimation) == 0U) {
-            if (!pending_preview_frames_.empty()) {
-                const std::uint64_t expected_idx =
-                    pending_preview_frames_.back().source_sample_index + decimation;
-                if (frames[i].source_sample_index != expected_idx) {
-                    /* Close current preview block before the gap so source indices stay exact */
-                    flush_pending_preview_block(uart, decimation, false);
-                    pending_preview_gap_before_ = true;
-                }
+            if (pending_preview_frames_.empty()) {
+                preview_stride_ = decimation;
+                preview_deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(40);
             }
             pending_preview_frames_.push_back(frames[i]);
         }
@@ -714,7 +728,10 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             })) {
             uart.close_device();
             pending_preview_frames_.clear();
+            preview_sample_accum_ = 0;
             pending_preview_gap_before_ = true;
+        } else {
+            flush_due_preview(uart);
         }
         report.uart_tx_frames = uart.stats().frames_tx;
         report.uart_rx_frames = uart.stats().frames_rx;
@@ -957,27 +974,23 @@ PipelineReport RuntimePipeline::run(const std::atomic<bool>& stop_requested) {
             report.writer_error = true;
             if (report.error_message.empty()) report.error_message = "GeoseisV2Writer write_frames failed";
         }
-        shutdown_fsm.on_event(pb2::power::ShutdownEvent::StorageFlushed);
-        if (!writer.flush()) {
+        if (!writer.close()) {
             report.writer_error = true;
-            if (report.error_message.empty()) report.error_message = "GeoseisV2Writer flush/fsync failed";
+            if (report.error_message.empty()) report.error_message = "GeoseisV2Writer flush/fsync/close failed";
         }
         if (cfg_.record_bytes) cfg_.record_bytes->store(writer.bytes_written(), std::memory_order_relaxed);
         report.frames_written = writer.frames_written();
         report.source_gap_samples = writer.gap_samples();
-        writer.close();
         if (cfg_.durable_recording && report.frames_written == 0U && report.error_message.empty()) {
             report.error_message = "Acquisition ended without recorded samples";
         }
-        shutdown_fsm.on_event(pb2::power::ShutdownEvent::SessionFinalized);
-        shutdown_fsm.on_event(pb2::power::ShutdownEvent::PruStopped);
-
         /* Verify frame balance without double counting */
         if (report.frames_acquired != (report.frames_written + report.writer_queue_dropped) &&
             report.error_message.empty()) {
             report.error_message = "Frame accounting mismatch (unannounced frame loss)";
         }
-    } else {
+    }
+    if (report.error_message.empty()) {
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::StorageFlushed);
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::SessionFinalized);
         shutdown_fsm.on_event(pb2::power::ShutdownEvent::PruStopped);

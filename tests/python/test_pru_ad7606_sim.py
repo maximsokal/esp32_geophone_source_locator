@@ -87,6 +87,46 @@ def _send_cmd(sim: Simulator, cmd: int, seq: int, max_steps: int = 2000) -> int:
     raise AssertionError(f"PRU1 did not ACK cmd={cmd} seq={seq}")
 
 
+def test_pru1_idle_mailbox_reads_and_late_configure(monkeypatch: pytest.MonkeyPatch) -> None:
+    sim = _make_sim_with_pru1(PRU_ELF)
+    adc = Ad7606DeviceModel(core_clock_hz=200_000_000)
+    sim.attach_device("pru1", adc)
+    _wait_for_boot(sim)
+    counters = sim.cores["pru1"].counters
+    read = sim.memory.read
+    polls = []
+
+    def observe(addr, length, **kwargs):
+        if addr <= SHM_ADDR + OFF_CMD_SEQ < addr + length:
+            polls.append(counters.cycles)
+        return read(addr, length, **kwargs)
+
+    monkeypatch.setattr(sim.memory, "read", observe)
+    start = counters.cycles
+    while counters.cycles - start < 20_000:
+        sim.step("pru1", count=20)
+    print(f"Idle command reads: {len(polls)} in {counters.cycles - start} cycles")
+    assert 1 <= len(polls) <= 21
+    assert not adc.convst_cycles and adc.reset_pulses == 0
+
+    # Issue CONFIGURE immediately after a poll, near the worst-case wait.
+    previous = len(polls)
+    for _ in range(1500):
+        sim.step("pru1", count=1)
+        if len(polls) > previous:
+            break
+    assert len(polls) > previous
+    sim.memory.write(SHM_ADDR + OFF_PROFILE, bytes([1]))
+    sim.memory.write(SHM_ADDR + OFF_OWNER, struct.pack("<I", 2))
+    sim.memory.write(SHM_ADDR + OFF_RATE, struct.pack("<I", 200_000))
+    sim.memory.write(SHM_ADDR + OFF_IEP_HZ, struct.pack("<I", 200_000_000))
+    start = counters.cycles
+    assert _send_cmd(sim, 1, 1) == 1
+    print(f"Late CONFIGURE acknowledgement: {counters.cycles - start} cycles")
+    assert counters.cycles - start <= 1500
+    assert not adc.convst_cycles and adc.reset_pulses == 0
+
+
 def _read_all_blocks(sim: Simulator) -> list[tuple[int, int, list[tuple[int, int, int, int]]]]:
     out = []
     w = struct.unpack("<I", _mem_read(sim, SHM_ADDR + OFF_WRITE_BLK, 4))[0]

@@ -642,9 +642,11 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
         const latest = latestPickRecord(picks);
         if (latest === null) return null;
         return (
-          <details className="settings-details">
+          <details className="settings-details" open={!latest.channels.some(c => c.status === 'accepted')}>
             <summary>{t('calc.arrival_picks', { count: formatNumber(locale, picks.length) })}</summary>
             <div className="session-list">
+              {latest.channels.length > 0 && latest.channels.every(c => c.status !== 'accepted') &&
+                <p role="status">{t('calc.no_arrivals')}</p>}
               {latest.session_epoch_known && latest.session_epoch_timestamp_us !== null && (
                 <small>{t('calc.session_epoch', { value: formatNumber(locale, latest.session_epoch_timestamp_us) })}</small>
               )}
@@ -830,7 +832,7 @@ export default function LocalizationCalculatePanel({ objectId, sessionId, sample
         <p className="overlay-note">{t('overlay.method_estimates_one_source')}</p>
       )}
       {currentRuns.length > 0 && (
-        <LocalizationOverlay runs={currentRuns} geometry={geometry} hasScan={hasScan} showMethodEstimateNote={false} />
+        <LocalizationOverlay runs={currentRuns} picks={picks} geometry={geometry} hasScan={hasScan} showMethodEstimateNote={false} />
       )}
 
       {(runs !== null || history.length > 0) && (

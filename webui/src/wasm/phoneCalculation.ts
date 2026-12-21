@@ -6,6 +6,7 @@ import {
 } from '../api/deviceApi';
 import type { KernelRecording, KernelResult } from './localizationKernel';
 import { parseSamplesFile } from './samplesFile';
+export { parseSamplesFile };
 
 /**
  * Calculate a finished session on the phone instead of on the ESP32: download the recording, run the firmware's own

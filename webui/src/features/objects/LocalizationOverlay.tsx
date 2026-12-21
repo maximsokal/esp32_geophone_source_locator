@@ -1,6 +1,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 
-import type { LocalizationRun, LocalizationSessionGeometry } from '../../api/deviceApi';
+import PlanarSourceNotice from './PlanarSourceNotice';
+import type { LocalizationPickRecord, LocalizationRun, LocalizationSessionGeometry } from '../../api/deviceApi';
 import {
   buildLocalizationOverlay,
   dimensionalityLabel,
@@ -20,6 +21,7 @@ const LocalizationOverlayScene = lazy(() =>
 
 interface Props {
   runs: LocalizationRun[];
+  picks?: LocalizationPickRecord[] | null;
   geometry: LocalizationSessionGeometry | null;
   /**
    * MAX-148: whether this session has a registered 3D scan (drives the
@@ -69,7 +71,7 @@ function unavailableReasonLabel(reason: string, t: ReturnType<typeof useT>): str
  * MAX-161: every persisted method of this recording in one scene; the
  * selected method is vivid, the others dim. Selecting never recomputes.
  */
-export default function LocalizationOverlay({ runs, geometry, hasScan = null, renderScene = true, showMethodEstimateNote = true }: Props) {
+export default function LocalizationOverlay({ runs, picks, geometry, hasScan = null, renderScene = true, showMethodEstimateNote = true }: Props) {
   const t = useT();
   const { locale } = useLocale();
   const base = useMemo(() => buildLocalizationOverlay(runs, geometry, null), [runs, geometry]);
@@ -80,6 +82,9 @@ export default function LocalizationOverlay({ runs, geometry, hasScan = null, re
   const variantModel = availability.available ? filterOverlayByVariant(base, variant) : base;
   const model = selected === null ? variantModel : selectOverlayMethod(variantModel, selected);
   const overlaps = overlappingSectors(model);
+  const selectedSector = model.sectors.find(sector => sector.method === model.selectedMethod);
+  const selectedRun = runs.find(run => run.method_name === selectedSector?.method &&
+    run.computed_at_ms === selectedSector.computedAtMs);
   const unavailableReason = availability.reason === null ? null : t(({
     checking_scan: 'overlay.checking_scan',
     no_scan: 'overlay.no_scan',
@@ -145,6 +150,7 @@ export default function LocalizationOverlay({ runs, geometry, hasScan = null, re
       {model.sectors.length > 0 && showMethodEstimateNote && (
         <p className="overlay-note">{t('overlay.method_estimates_one_source')}</p>
       )}
+      <PlanarSourceNotice run={selectedRun} picks={picks} />
       {model.sectors.length > 0 && renderScene && (
         <Suspense fallback={<p>{t('overlay.loading_3d')}</p>}>
           <LocalizationOverlayScene model={model} />

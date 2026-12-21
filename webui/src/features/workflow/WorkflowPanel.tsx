@@ -1,3 +1,4 @@
+import DownloadRecording from '../seismic/DownloadRecording';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clientDiagnostics } from '../../data/clientDiagnostics';
 import './workflow.css';
@@ -845,6 +846,9 @@ export default function WorkflowPanel({
         {scanLaunchError !== null && <p className="console-error" role="alert">{scanLaunchError}</p>}
         {onReloadPage && <button type="button" onClick={onReloadPage}>{t('console.scanner.reload_page')}</button>}
         {scanLaunchPending && <p role="status">{t('xr.starting_ar')}</p>}
+        {workflow?.object_id && workflow.session_id && workflow.step === 'RESULT' && (
+          <DownloadRecording key={scope+workflow.session_id} objectId={workflow.object_id} sessionId={workflow.session_id} />
+        )}
           {onOpenRecordings !== undefined && workflow?.object_id &&
             (workflow.step === 'STOPPED' || workflow.step === 'RESULT') && (
             <button

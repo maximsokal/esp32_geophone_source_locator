@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { primaryResult } from '../../src/domain/currentLocalization';
+import type { LocalizationRun } from '../../src/api/deviceApi';
+import { recordingRange } from '../../src/features/seismic/recordingRange';
 import { LocalizationKernel, type KernelRecording } from '../../src/wasm/localizationKernel';
 
 /**
@@ -19,7 +22,7 @@ const EMISSION_S = 0.01;
 const PULSE = 20;
 const NOISE_W = 50;
 
-function recording(options: { copyChannel?: [number, number] } = {}): KernelRecording {
+function recording(options: { copyChannel?: [number, number]; sourceZ?: number } = {}): KernelRecording {
   let state = 0x9e3779b9;
   const noise = (amplitude: number) => {
     state ^= state << 13; state >>>= 0;
@@ -28,7 +31,7 @@ function recording(options: { copyChannel?: [number, number] } = {}): KernelReco
     return amplitude * ((state % 20001) / 10000 - 1);
   };
   const arrivals = PODS.map((pod) => {
-    const distance = Math.hypot(pod[0] - SOURCE[0], pod[1] - SOURCE[1], pod[2] - SOURCE[2]);
+    const distance = Math.hypot(pod[0] - SOURCE[0], pod[1] - SOURCE[1], pod[2] - (options.sourceZ ?? SOURCE[2]));
     return Math.round((EMISSION_S + distance / SPEED) * RATE);
   });
   const length = Math.max(...arrivals) + PULSE + NOISE_W + 100;
@@ -80,6 +83,24 @@ const configJson = JSON.stringify({
 describe.skipIf(!built)('the firmware calculation in WebAssembly', () => {
   const load = () => LocalizationKernel.load(readFileSync(wasmPath));
 
+  it('localizes a selected nonzero range without modifying or rebasing its source', async () => {
+    const kernel = await load();
+    const data = recording();
+    const slice = recordingRange(data, 50, data.gapBefore.length - 10);
+    expect(slice.channelUv.buffer).not.toBe(data.channelUv.buffer);
+    expect(slice.sourceIndices[0]).toBe(50);
+    expect(slice.timestampsUs[0]).toBe(data.timestampsUs[50]);
+    expect(slice.channelUv[3]).toBe(data.channelUv[203]);
+    expect(() => recordingRange(data, 1, 1)).toThrow();
+    const result = kernel.run({ objectId: 'OBJ_0001', sessionId: 'S000001',
+      recording: slice, geometryJson, configJson, computedAtMs: 44000 });
+    expect(result.status).toBe(0);
+    const tdoa = (result.runs as Array<Record<string, any>>).find(r=>r.method_name === 'tdoa_gauss_newton');
+    expect(tdoa?.solved).toBe(true);
+    const p = tdoa!.source_position;
+    expect(Math.hypot(p.x_m-SOURCE[0],p.y_m-SOURCE[1],p.z_m-SOURCE[2])).toBeLessThan(0.2);
+  });
+
   it('localizes the known source with the firmware code', async () => {
     const kernel = await load();
     expect(kernel.checkConfig(configJson)).toBe(0);
@@ -97,6 +118,24 @@ describe.skipIf(!built)('the firmware calculation in WebAssembly', () => {
     expect(error).toBeLessThan(0.2);
     expect((result.picks as { channels: unknown[] }).channels).toHaveLength(4);
     expect(result.channelHealth).toEqual({ flatChannelMask: 0, identicalPairMask: 0 });
+  });
+
+  it('selects a planar viewport result when the elevated G4 has no arrival', async () => {
+    const kernel = await load();
+    const data = recording({ sourceZ: 0 });
+    for (let i = 3; i < data.channelUv.length; i += 4) data.channelUv[i] = 0;
+    const result = kernel.run({
+      objectId: 'OBJ_0001', sessionId: 'S000001', recording: data, geometryJson, configJson, computedAtMs: 44000,
+    });
+    expect(result.status).toBe(0);
+    const primary = primaryResult(result.runs as LocalizationRun[]);
+    expect(primary).toMatchObject({ dimensionality: 'planar_2d', channel_mask_used: 7, channel_mask_rejected: 8 });
+    expect(primary?.kind).toBe('joint_fusion');
+    expect(result.picks).toMatchObject({ channels: expect.arrayContaining([
+      expect.objectContaining({ channel: 4, participating: true, status: 'rejected_no_trigger' }),
+    ]) });
+    const point = primary!.source_position!;
+    expect(Math.hypot(point.x_m - SOURCE[0], point.y_m - SOURCE[1])).toBeLessThan(0.2);
   });
 
   it('reports two channels carrying one signal, as the firmware does', async () => {

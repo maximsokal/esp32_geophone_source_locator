@@ -25,6 +25,43 @@ vi.mock('../../src/domain/resultSegment', async (importOriginal) => ({
 const identity = { object_id: 'o', session_id: 's' };
 const run = { ...identity, computed_at_ms: 100, solved: true, method_name: 'tdoa', dimensionality: 'planar_2d',
   kind: 'individual_method', confidence_score: 0.8, source_position: { x_m: 3, y_m: 4, z_m: 12 } };
+it('shows only the geophones used for XY and identifies a missing onset', async () => {
+  api.listing.mockResolvedValue({
+    ...listing,
+    runs: [{ ...run, channel_mask_used: 13, channel_mask_rejected: 2 }],
+    picks: [{ ...identity, computed_at_ms: 100, channels: [
+      { channel: 2, participating: true, status: 'rejected_no_trigger' },
+    ] }],
+  });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  const notice = await screen.findByText(/G1, G3, G4/);
+  expect(notice.textContent).toContain('2D');
+  expect(notice.textContent).toContain('G2');
+  expect(notice.textContent).toContain('Height');
+  expect(JSON.parse((await screen.findByTestId('result-scene')).textContent!).sectors[0].dimensionality).toBe('planar_2d');
+});
+
+it('does not blame unstable signals when the four accepted sensors are planar', async () => {
+  api.listing.mockResolvedValue({ ...listing, runs: [{ ...run, channel_mask_used: 15, channel_mask_rejected: 0 }] });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  const notice = await screen.findByText(/G1, G2, G3, G4/);
+  expect(notice.textContent).toContain('Height');
+  expect(notice.textContent).not.toContain('No reliable arrival');
+});
+
+it('never attributes a previous missed arrival to a newer XY solution', async () => {
+  api.listing.mockResolvedValue({
+    ...listing,
+    runs: [{ ...run, channel_mask_used: 13, channel_mask_rejected: 2 }],
+    picks: [{ ...identity, computed_at_ms: 99, channels: [
+      { channel: 2, participating: true, status: 'rejected_no_trigger' },
+    ] }],
+  });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  const notice = await screen.findByText(/G1, G3, G4/);
+  expect(notice.textContent).not.toContain('G2');
+});
+
 const listing = { runs: [run], picks: [{ ...identity, computed_at_ms: 100, channels: [] }],
   geometry: { pods: [{ pod: 1, computed: true, x_mm: 0, y_mm: 0, z_mm: 0 }] } };
 

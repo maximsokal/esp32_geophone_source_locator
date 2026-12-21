@@ -8,6 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "cJSON.h"
+#include "pb2/storage/read_ahead.h"
 #include "localization_config.h"
 #include "localization_job.h"
 #include "localization_run_store.h"
@@ -20,6 +21,11 @@ static struct {
     seismic_recorder_tag_layout_t tags;
     char registration[SEISMIC_RECORDER_REGISTRATION_SCAN_ID_SIZE];
     uint64_t size;
+    // Only valid under this attempt's immutable file lease. The next attempt
+    // clears both the read-ahead and all decoder positions, even on fd reuse.
+    pb2_read_ahead_t cache;
+    seismic_recorder_samples_reader_t cursors[128];
+    size_t cursor_count;
     seismic_recorder_session_summary_t session;
     object_store_geometry_t geometry;
     cJSON *result;
@@ -58,15 +64,7 @@ static esp_err_t read_at(void *ctx, uint64_t offset, void *buffer, size_t bytes)
 {
     (void)ctx;
     if (offset > job.size || bytes > job.size - offset) return ESP_ERR_INVALID_SIZE;
-    while (bytes) {
-        ssize_t n = pread(job.fd, buffer, bytes, (off_t)offset);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return ESP_FAIL;
-        buffer = (char *)buffer + n;
-        offset += n;
-        bytes -= n;
-    }
-    return ESP_OK;
+    return pb2_read_exact(&job.cache, job.fd, job.size, offset, buffer, bytes) ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t seismic_recorder_get_session_summary(const char *object, const char *session,
@@ -103,7 +101,22 @@ static esp_err_t walk(uint64_t start, seismic_frame_t *frames, size_t capacity,
     seismic_recorder_samples_reader_t reader = {0};
     esp_err_t err = seismic_recorder_samples_reader_open(read_at, NULL, job.size, &job.session, &reader);
     if (err != ESP_OK) return err;
-    if (start && (err = seismic_recorder_samples_reader_skip(read_at, NULL, &reader, start)) != ESP_OK) return err;
+    // A V2 frame number cannot be converted to a byte offset by multiplication:
+    // blocks have variable lengths and may carry gaps. Resume a verified cursor.
+    const size_t limit = sizeof(job.cursors) / sizeof(job.cursors[0]);
+    const uint64_t stride = reader.logical_frame_count / limit + 1;
+    size_t saved = 0;
+    if (callback) job.cursor_count = 0;
+    if (start && reader.header.version == SEISMIC_RECORDER_BINARY_VERSION_V2) {
+        for (size_t i = job.cursor_count; i > 0; --i) {
+            if (job.cursors[i - 1].logical_frame_position <= start) {
+                reader = job.cursors[i - 1];
+                break;
+            }
+        }
+    }
+    const uint64_t skip = start - reader.logical_frame_position;
+    if (skip && (err = seismic_recorder_samples_reader_skip(read_at, NULL, &reader, skip)) != ESP_OK) return err;
     size_t pos = 0;
     if (stats) memset(stats, 0, sizeof(*stats));
     while (reader.logical_frame_position < reader.logical_frame_count && pos < capacity) {
@@ -114,6 +127,10 @@ static esp_err_t walk(uint64_t start, seismic_frame_t *frames, size_t capacity,
             &count, &first, &gap, stats ? rails : NULL, stats ? &examined : NULL);
         if (err != ESP_OK || !count) return ESP_ERR_INVALID_RESPONSE;
         if (callback) {
+            if (reader.header.version == SEISMIC_RECORDER_BINARY_VERSION_V2 &&
+                saved < limit && reader.logical_frame_position / stride > saved) {
+                job.cursors[saved++] = reader;
+            }
             err = callback(frames, count, first, gap, context);
             if (err != ESP_OK) return err;
         } else {
@@ -129,8 +146,10 @@ static esp_err_t walk(uint64_t start, seismic_frame_t *frames, size_t capacity,
         }
     }
     if (written) *written = pos;
-    return reader.logical_frame_position == reader.logical_frame_count
-        ? seismic_recorder_samples_reader_finish(read_at, NULL, &reader) : ESP_OK;
+    if (reader.logical_frame_position != reader.logical_frame_count) return ESP_OK;
+    err = seismic_recorder_samples_reader_finish(read_at, NULL, &reader);
+    if (callback && err == ESP_OK) job.cursor_count = saved;
+    return err;
 }
 
 esp_err_t seismic_recorder_scan_session(const char *object, const char *session, seismic_frame_t *buffer,

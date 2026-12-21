@@ -5,3 +5,5 @@ webui/src/i18n/*.gen.ts text eol=lf
 components/ui_i18n/**/*.gen.* text eol=lf
 i18n/*.json text eol=lf
 PocketBeagle2/scripts/deploy/*.sh text eol=lf
+
+PocketBeagle2/scripts/cpufreq-ab.bash text eol=lf

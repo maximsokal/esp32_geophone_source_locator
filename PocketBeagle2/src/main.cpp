@@ -4,11 +4,15 @@
 #include "pb2/runtime/pipeline.hpp"
 
 #include <atomic>
+#include <cerrno>
+#include <sys/eventfd.h>
+#include <unistd.h>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -16,9 +20,19 @@
 namespace {
 
 std::atomic<bool> g_stop_requested{false};
+static_assert(std::atomic<int>::is_always_lock_free);
+std::atomic<int> g_service_wake{-1};
 
 void handle_signal(int /*sig*/) {
     g_stop_requested.store(true, std::memory_order_release);
+    const int fd = g_service_wake.load(std::memory_order_relaxed);
+    if (fd >= 0) {
+        const int saved = errno;
+        const std::uint64_t one = 1;
+        const auto written = ::write(fd, &one, sizeof(one));
+        (void)written;
+        errno = saved;
+    }
 }
 
 void print_usage() {
@@ -200,8 +214,29 @@ int main(int argc, char* argv[]) {
             pcfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
         }
 
+        if (mode == "service" && storage_root == "/var/lib/geolocator" &&
+            ::access("/run/pb2-cpufreq", F_OK) == 0) {
+            pcfg.cpu_ready_marker = "/run/pb2-cpu-ready";
+            pcfg.set_cpu_busy = [](bool busy) {
+                constexpr auto governor = "/sys/devices/system/cpu/cpufreq/policy0/scaling_governor";
+                const char* mode_name = busy ? "ondemand" : "powersave";
+                std::ofstream out(governor);
+                out << mode_name << '\n';
+                out.close();
+                std::string current;
+                return out && (std::ifstream(governor) >> current) && current == mode_name;
+            };
+        }
         pb2::runtime::RuntimePipeline pipeline(pcfg);
-        if (mode == "service") return pipeline.run_storage_service(g_stop_requested) ? 0 : 1;
+        if (mode == "service") {
+            // A signal can land on any worker. Wake the disconnected service too.
+            const int wake = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+            g_service_wake.store(wake);
+            const bool ok = pipeline.run_storage_service(g_stop_requested, wake);
+            g_service_wake.store(-1);
+            if (wake >= 0) ::close(wake);
+            return ok ? 0 : 1;
+        }
         const auto report = pipeline.run(g_stop_requested);
         if (!report.ok) {
             std::cerr << "pipeline error: " << report.error_message << "\n";

@@ -17,6 +17,7 @@ export function envelopePolylinePoints(
   /** Draw on this scale instead of the channel's own, to compare channels. */
   commonScaleUv?: number,
   showRange = false,
+  centerOnRange = false,
 ): SavedEnvelopePolyline {
   if (
     points.length === 0 ||
@@ -30,7 +31,7 @@ export function envelopePolylinePoints(
     return { min: '', max: '', scale_uv: 1 };
   }
 
-  let maxAbs = 1;
+  let low = Infinity, high = -Infinity;
   let previousStart = -Infinity;
   let previousEnd = -Infinity;
   for (const point of points) {
@@ -49,11 +50,13 @@ export function envelopePolylinePoints(
     }
     previousStart = point.timestamp_us;
     previousEnd = point.end_timestamp_us;
-    maxAbs = Math.max(maxAbs, Math.abs(channel.min_uv), Math.abs(channel.max_uv));
+    low = Math.min(low, channel.min_uv);
+    high = Math.max(high, channel.max_uv);
   }
 
-  const scale_uv = commonScaleUv ?? maxAbs * 1.15;
-  const toY = (value: number): number => height / 2 - (value / scale_uv) * height * 0.44;
+  const center = centerOnRange ? (low + high) / 2 : 0;
+  const scale_uv = commonScaleUv ?? Math.max(1, high - center, center - low) * 1.15;
+  const toY = (value: number): number => height / 2 - ((value - center) / scale_uv) * height * 0.44;
   const spanUs = rangeEndUs - rangeStartUs;
   const toX = (timestampUs: number): number => spanUs > 0
     ? Math.min(width, Math.max(0, ((timestampUs - rangeStartUs) / spanUs) * width))

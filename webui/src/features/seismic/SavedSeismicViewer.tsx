@@ -7,6 +7,8 @@ import type {
 import { useLazyI18n, useLocale, useT } from '../../i18n';
 import { formatDuration, formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
+import DownloadRecording from './DownloadRecording';
+import RecordingReplay from './RecordingReplay';
 import './SavedSeismicViewer.css';
 
 interface Props {
@@ -38,6 +40,7 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
   const t = useT();
   const [snapshot, setSnapshot] = useState<SavedSeismicSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [centered, setCentered] = useState(true);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState({ start: 0, count: 0 });
   const viewer = useRef<HTMLElement>(null);
@@ -94,7 +97,8 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
       120,
       snapshot.start_timestamp_us,
       snapshot.end_timestamp_us,
-    )), [snapshot]);
+      undefined, false, centered,
+    )), [snapshot, centered]);
 
   const reloadOverview = (): void => load(0, 0);
   const zoomIn = (): void => {
@@ -133,6 +137,7 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
       </div>
 
       <div className="console-actions saved-seismic-controls">
+        <label><input type="checkbox" checked={centered} onChange={e => setCentered(e.target.checked)}/>{t('seismic.center_range')}</label>
         <button type="button" className="secondary" onClick={reloadOverview} disabled={loading}>{t('seismic.overview')}</button>
         <button type="button" className="secondary" onClick={zoomIn} disabled={loading || !canNavigate || windowCount <= 1}>{t('seismic.zoom_in')}</button>
         <button type="button" className="secondary" onClick={zoomOut} disabled={loading || !canNavigate || windowCount >= totalFrames}>{t('seismic.zoom_out')}</button>
@@ -140,6 +145,11 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
         <button type="button" className="secondary" onClick={() => move(1)} disabled={loading || !canNavigate || windowStart + windowCount >= totalFrames}>{t('seismic.next_range')}</button>
       </div>
 
+      {summary.samples_written > 0 && <>
+        <DownloadRecording key={'file'+objectId+sessionId} objectId={objectId} sessionId={sessionId}/>
+        <RecordingReplay key={'replay'+objectId+sessionId} objectId={objectId} sessionId={sessionId}
+          frames={summary.samples_written} rate={summary.sample_rate_hz}/>
+      </>}
       {loading && <p className="console-loading saved-seismic-message">{t('seismic.loading')}</p>}
       {error !== null && (
         <div className="console-error saved-seismic-message" role="alert">
@@ -166,7 +176,7 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
             <div><dt>{t('seismic.displayed_buckets')}</dt><dd>{formatNumber(locale, snapshot.count)}</dd></div>
             <div><dt>{t('seismic.duration')}</dt><dd>{snapshot.recording_ms_available ? formatDuration(snapshot.recording_ms) : t('seismic.unknown_after_recovery')}</dd></div>
             <div><dt>{t('seismic.dropped_frames')}</dt><dd>{snapshot.dropped_frames_available ? formatNumber(locale, snapshot.dropped_frames) : t('seismic.unknown_after_recovery')}</dd></div>
-            <div><dt>{t('seismic.cadence')}</dt><dd>{snapshot.cadence.available ? `${formatNumber(locale, snapshot.cadence.collapsed_periods)} ${t('seismic.collapsed')}` : t('seismic.unknown_after_recovery')}</dd></div>
+            <div><dt>{t('seismic.periods')}</dt><dd>{snapshot.cadence.available ? `${formatNumber(locale, snapshot.cadence.collapsed_periods)} ${t('seismic.collapsed')}` : t('seismic.no_cadence')}</dd></div>
           </dl>
           <div className="saved-seismic-stack">
             {[0, 1, 2, 3].map((channel) => {
@@ -185,7 +195,7 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
                     <small>{formatUv(min, locale)} … {formatUv(max, locale)}</small>
                   </div>
                   <svg viewBox="0 0 720 120" role="img" aria-label={t('seismic.saved_waveform', { number: channel + 1 })} preserveAspectRatio="none">
-                    <line x1="0" y1="60" x2="720" y2="60" className="seismic-zero" />
+                    {!centered && <line x1="0" y1="60" x2="720" y2="60" className="seismic-zero" />}
                     <path d={line?.min ?? ''} className={`saved-seismic-line saved-min channel-${channel + 1}`} />
                     <path d={line?.max ?? ''} className={`saved-seismic-line saved-max channel-${channel + 1}`} />
                   </svg>
@@ -195,8 +205,8 @@ export default function SavedSeismicViewer({ remote, objectId, sessionId, summar
           </div>
           <small className="saved-seismic-axis">
             {t('seismic.relative_range', {
-              start: formatNumber(locale, (snapshot.start_timestamp_us - snapshot.start_timestamp_us) / 1e6, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
-              end: formatNumber(locale, (snapshot.end_timestamp_us - snapshot.start_timestamp_us) / 1e6, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+              start: formatNumber(locale, windowStart / summary.sample_rate_hz, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+              end: formatNumber(locale, (windowStart + windowCount) / summary.sample_rate_hz, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
             })}
           </small>
         </>

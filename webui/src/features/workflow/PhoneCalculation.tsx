@@ -1,3 +1,4 @@
+import PlanarSourceNotice, { kernelPicks } from '../objects/PlanarSourceNotice';
 import type { LocalizationRun } from '../../api/deviceApi';
 import { primaryCandidate, compareQuality } from '../../domain/currentLocalization';
 import { notifyLocalizationChanged } from '../../domain/localizationUpdate';
@@ -103,8 +104,9 @@ export default function PhoneCalculation({ objectId, sessionId, settingsReady = 
             <p>{source === undefined
               ? t('workflow.phone.no_source')
               : primary?.dimensionality === 'planar_2d'
-                ? primary.method_name + ' · 2D · X ' + number(source.x_m) + ' m, Y ' + number(source.y_m) + ' m'
+                ? primary.method_name + ' · ' + t('overlay.planar_xy', { x: number(source.x_m), y: number(source.y_m) })
                 : t('workflow.phone.source', { x: number(source.x_m), y: number(source.y_m), z: number(source.z_m), method: primary?.method_name + ' · 3D' })}</p>
+            <PlanarSourceNotice run={primary} picks={kernelPicks(state.outcome.result.picks)} />
             {health.identicalChannels && <p role="alert">{t('workflow.result.channels_identical', { channels: health.identicalChannels })}</p>}
             {health.silentChannels && <p role="alert">{t('workflow.result.channels_silent', { channels: health.silentChannels })}</p>}
           </div>

@@ -67,7 +67,8 @@ public:
     bool open(const GeoseisWriterConfig& cfg);
     bool write_frames(const pb2::acquisition::SampleFrame* frames, std::size_t count);
     bool flush();
-    void close();
+    /// Flush once and report delayed write errors from close as well as fsync.
+    bool close();
 
     bool is_open() const noexcept { return fd_ >= 0; }
     std::uint64_t frames_written() const noexcept { return total_frames_written_; }

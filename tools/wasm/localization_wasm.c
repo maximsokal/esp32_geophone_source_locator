@@ -67,6 +67,15 @@ esp_err_t seismic_recorder_read_session_localization_geometry(
     return ESP_OK;
 }
 
+/* Worker input contains channel-sounding geometry only, without a registered scan. */
+esp_err_t seismic_recorder_read_session_registration_scan_id(
+    const char *object_id, const char *session_id, char scan_frame_id[SEISMIC_RECORDER_REGISTRATION_SCAN_ID_SIZE])
+{
+    if (object_id == NULL || session_id == NULL || scan_frame_id == NULL) return ESP_ERR_INVALID_ARG;
+    scan_frame_id[0] = '\0';
+    return ESP_ERR_NOT_FOUND;
+}
+
 /* The tag layout the localization may read beside the geometry: none in this fixture. */
 esp_err_t seismic_recorder_read_session_tag_layout(const char *object_id, const char *session_id, seismic_recorder_tag_layout_t *layout)
 {

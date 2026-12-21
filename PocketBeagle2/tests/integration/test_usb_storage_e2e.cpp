@@ -267,8 +267,10 @@ void check_shutdown_after_late_usb(const fs::path& device)
     pb2_uart_bridge_deinit();
 }
 
-void check_archive(const fs::path& root, const char* session, unsigned rate)
+void check_archive(const fs::path& root, const char* session, unsigned rate,
+                   const std::atomic<unsigned>& changes, unsigned before)
 {
+    CHECK(changes == before);
     CHECK(wait_for([] { return pb2_uart_bridge_archive_supported(); }));
     const auto dir = root / "objects/OBJ_0001/sessions" / session;
     fs::create_directories(dir);
@@ -315,6 +317,7 @@ void check_archive(const fs::path& root, const char* session, unsigned rate)
         CHECK(done ? percent == 90 : (percent >= 5 && percent <= 85));
         return done;
     }));
+    CHECK(changes == before + 2);
     const auto path = dir / "archive_result_1234.json";
     std::ifstream file(path);
     std::string json;
@@ -346,10 +349,12 @@ void check_archive(const fs::path& root, const char* session, unsigned rate)
     CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1234) == ESP_OK);
     CHECK(pb2_uart_bridge_archive_poll("OBJ_0001", session, 1234, &done) == ESP_OK && done);
     CHECK(!fs::exists(path));
+    CHECK(changes == before + 2); // Cached retry, no compute.
     fs::copy_file(dir / "archive_input_1234.json", dir / "archive_input_1235.json");
     CHECK(pb2_uart_bridge_archive_submit("OBJ_0001", session, 1235) == ESP_OK);
     CHECK(wait_for([&] { return pb2_uart_bridge_archive_poll("OBJ_0001", session, 1235, &done) == ESP_FAIL; }));
     CHECK(!fs::exists(dir / "archive_result_1235.json"));
+    CHECK(changes == before + 4); // Failed job released the CPU too.
 }
 
 // The reply proof has to be based on an ESP32 ACK for a fresh INFO response.
@@ -573,6 +578,13 @@ int main(int argc, char* argv[])
     pb2::runtime::PipelineConfig config;
     config.storage_root = root;
     config.uart_device = device;
+    std::atomic<unsigned> changes{0};
+    config.cpu_ready_marker = base / "ready";
+    config.set_cpu_busy = [&](bool busy) {
+        const auto edge = changes.fetch_add(1);
+        CHECK(busy == (edge % 2 == 0));
+        return true;
+    };
     if (missing_pru) {
         config.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
         config.pru_path = base / "missing-pru-shared-memory";
@@ -606,6 +618,9 @@ int main(int argc, char* argv[])
     plug(device);
     CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
     check_remote_contents("/geolocator/before", "committed");
+    CHECK(changes == 1);
+    std::ofstream(config.cpu_ready_marker) << "ready";
+    CHECK(wait_for([&] { return changes == 2; }));
     CHECK(wait_for([] {
         pb2_uart_bridge_log_diagnostics();
         return received_summary.load();
@@ -625,6 +640,7 @@ int main(int argc, char* argv[])
         // The actual Linux worker refuses to make a boot-time shutdown token
         // for the fixture's private /tmp TTY. It sends the correlated error.
         CHECK(!node.get());
+        CHECK(changes == 3);
         stop = true;
         esp.join();
         unplug(device);
@@ -644,8 +660,8 @@ int main(int argc, char* argv[])
         return 0;
     }
 
-    check_archive(root, "S000004", 50000);
-    check_archive(root, "S000005", 200000);
+    check_archive(root, "S000004", 50000, changes, 2);
+    check_archive(root, "S000005", 200000, changes, 6);
     test_usb_drop(false, true);
     const auto started = Clock::now();
     auto move = std::async(std::launch::async, [] {
@@ -668,13 +684,19 @@ int main(int argc, char* argv[])
     CHECK(std::getline(saved, content) && content == "committed");
 
     /* A receipt lookup cannot execute a request that never reached PB2. */
+    // The recovered rename confirms the previous receipt. Verify the new
+    // link can service a normal RPC before simulating another outage.
+    CHECK(wait_for([] { return pb2_remote_fs_refresh(nullptr, nullptr) == ESP_OK; }));
     test_usb_drop(true, false);
     const auto missing_started = Clock::now();
     auto missing = std::async(std::launch::async, [] {
         const int mkdir_result = test_usb_vfs()->dir->mkdir("/geolocator/never-delivered", 0750);
         return std::pair(mkdir_result, errno);
     });
-    std::this_thread::sleep_for(100ms);
+    // Disconnect only once the simulated link actually dropped the first
+    // epoch-bound mkdir. A pending, unsent RPC has no receipt to query.
+    CHECK(wait_for(test_usb_dropped_mkdir));
+    CHECK(missing.wait_for(0ms) != std::future_status::ready);
     unplug(device);
     std::this_thread::sleep_until(missing_started + 1850ms);
     CHECK(missing.wait_for(0ms) != std::future_status::ready);
@@ -717,6 +739,7 @@ int main(int argc, char* argv[])
     stop = true;
     esp.join();
     CHECK(node.get());
+    CHECK(changes == 11);
     unplug(device);
     pb2_uart_bridge_deinit();
     check_shutdown_after_late_usb(device);

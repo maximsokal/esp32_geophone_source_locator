@@ -2,6 +2,7 @@
 #include "pb2/hardware/pinmap_a0.hpp"
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -25,6 +26,33 @@
             std::abort();                                                   \
         }                                                                   \
     } while (false)
+
+enum class FinalizeFault { none, sync, close };
+static thread_local FinalizeFault finalize_fault;
+static thread_local int synced_fd = -1;
+static thread_local unsigned sync_calls;
+extern "C" int __real_close(int);
+extern "C" int __real_fsync(int);
+extern "C" int __wrap_fsync(int fd) {
+    ++sync_calls;
+    synced_fd = fd;
+    if (finalize_fault == FinalizeFault::sync) {
+        errno = EIO;
+        return -1;
+    }
+    return __real_fsync(fd);
+}
+extern "C" int __wrap_close(int fd) {
+    const int rc = __real_close(fd);
+    if (fd == synced_fd) {
+        synced_fd = -1;
+        if (finalize_fault == FinalizeFault::close) {
+            errno = EIO;
+            return -1;
+        }
+    }
+    return rc;
+}
 
 namespace {
 
@@ -379,7 +407,7 @@ void test_hardware_clock_probe_cases() {
     }
 }
 
-void test_safe_shutdown_order_and_duplicate_request() {
+void test_safe_shutdown_order_and_duplicate_request(FinalizeFault fault) {
     int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
     P_CHECK(pty_master >= 0);
     P_CHECK(::grantpt(pty_master) == 0);
@@ -420,13 +448,20 @@ void test_safe_shutdown_order_and_duplicate_request() {
 
     pb2::runtime::RuntimePipeline pipe(cfg);
     std::atomic<bool> stop{false};
+    finalize_fault = fault;
+    sync_calls = 0;
     const auto rep = pipe.run(stop);
-    P_CHECK(rep.ok);
-    P_CHECK(rep.shutdown_ready_sent);
+    finalize_fault = FinalizeFault::none;
+    const bool success = fault == FinalizeFault::none;
+    P_CHECK(rep.ok == success);
+    P_CHECK(rep.writer_error == !success);
+    P_CHECK(rep.shutdown_ready_sent == success);
+    P_CHECK(sync_calls == 1);
     P_CHECK(rep.active_boot_epoch >= 2U);
     P_CHECK(rep.active_session_epoch >= 2U);
     /* Must NOT claim SafePowerOff/KernelHalted just because SHUTDOWN_READY was sent */
-    P_CHECK(rep.shutdown_state == pb2::power::ShutdownState::SyncFilesystem);
+    P_CHECK(rep.shutdown_state == (success ? pb2::power::ShutdownState::SyncFilesystem
+                                           : pb2::power::ShutdownState::Fault));
 
     /* Verify ACK arrives BEFORE SHUTDOWN_READY */
     std::vector<std::uint8_t> rx_order;
@@ -451,14 +486,16 @@ void test_safe_shutdown_order_and_duplicate_request() {
 
     bool saw_ack = false;
     bool saw_ready = false;
+    bool saw_error = false;
     for (const auto t : rx_order) {
+        if (t == PB2_MSG_ERROR) saw_error = true;
         if (t == PB2_MSG_ACK) saw_ack = true;
         if (t == PB2_MSG_SHUTDOWN_READY) {
             P_CHECK(saw_ack); /* ACK must precede SHUTDOWN_READY */
             saw_ready = true;
         }
     }
-    P_CHECK(saw_ack && saw_ready);
+    P_CHECK(saw_ack && saw_ready == success && saw_error == !success);
 }
 
 void test_geometry_required_and_golden_localization_fixture() {
@@ -478,7 +515,7 @@ void test_geometry_required_and_golden_localization_fixture() {
     }
 
     /* 2. Golden 3D fixture: known non-coplanar geometry + source -> TDOA + coords + residual */
-    for (const auto &scenario : {std::pair<int, unsigned>{1000, 1U}, {0, 1U}, {1000, 2U}}) {
+    for (const auto &scenario : {std::pair<int, unsigned>{1000, 1U}, {0, 1U}, {1000, 2U}, {-1000, 2U}}) {
         const auto [dc, events] = scenario;
         int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
         P_CHECK(pty_master >= 0);
@@ -524,6 +561,7 @@ void test_geometry_required_and_golden_localization_fixture() {
                 std::llround(((dist[s] - min_d) / speed_mps) * 20000.0));
         }
 
+        const bool independent = dc < 0;
         /* Synthesize 640 frames (40 blocks x 16 frames <= 64-block capacity) */
         constexpr std::size_t kBlocks = 40U;
         for (std::size_t b = 0; b < kBlocks; ++b) {
@@ -538,9 +576,12 @@ void test_geometry_required_and_golden_localization_fixture() {
                     const std::int16_t baseline = static_cast<std::int16_t>((idx % 2 == 0) ? 5 : -5);
                     const bool in_burst = (idx >= trig_sample[ch] && idx < trig_sample[ch] + 16U) ||
                         (events == 2U && idx >= trig_sample[ch] + 320U && idx < trig_sample[ch] + 336U);
-                    blk.channels[f][ch] = static_cast<std::int16_t>(dc + (in_burst ? (dc ? 500 : 8000) : baseline));
+                    const int offset = independent ? dc + 300 * ch : dc;
+                    const int amplitude = independent ? 500 + 100 * ch : (dc ? 500 : 8000);
+                    blk.channels[f][ch] = static_cast<std::int16_t>(offset + (in_burst ? amplitude : baseline));
                 }
             }
+            if (independent && b == 20) blk.flags |= PB2_PRU_BLK_FLAG_GAP_BEFORE;
             shm.blocks[b % PB2_PRU_BLOCK_CAPACITY] = blk;
         }
         shm.write_block_idx = kBlocks;
@@ -559,6 +600,7 @@ void test_geometry_required_and_golden_localization_fixture() {
         cfg.initial_geometry.valid = true;
         cfg.initial_geometry.geometry_source = PB2_GEOMETRY_SRC_APRILTAG_3D;
         cfg.initial_geometry.session_epoch = 42U;
+        cfg.preview_capacity = shm.total_frames;
         cfg.initial_geometry.propagation_speed_mps = speed_mps;
         for (int s = 0; s < 4; ++s) {
             for (int k = 0; k < 3; ++k) {
@@ -571,7 +613,16 @@ void test_geometry_required_and_golden_localization_fixture() {
         std::atomic<bool> stop{false};
         const auto rep = pipe.run(stop);
         P_CHECK(rep.ok);
-        P_CHECK(rep.dsp_window_samples > 256U);
+        P_CHECK(rep.dsp_window_samples == 298U); // 128 + ceil(sqrt(72) * 20000 / 1000)
+        P_CHECK(rep.frames_acquired == shm.total_frames && pipe.preview_ring().size() == shm.total_frames);
+        for (std::size_t i = 0; i < shm.total_frames; ++i) {
+            const auto& raw = pipe.preview_ring()[i];
+            P_CHECK(raw.source_sample_index == i && raw.timestamp_us == i * 50U);
+            for (int ch = 0; ch < 4; ++ch)
+                P_CHECK(raw.channels[ch] == shm.blocks[i / PB2_PRU_BLOCK_FRAMES].channels[i % PB2_PRU_BLOCK_FRAMES][ch]);
+        }
+        for (int ch = 0; ch < 4; ++ch)
+            P_CHECK(rep.last_localization.tdoa_us[ch] == 50 * (int(trig_sample[ch]) - int(trig_sample[0])));
         P_CHECK(rep.dsp_localizations == events);
         P_CHECK(rep.last_localization.valid);
         P_CHECK(rep.last_localization.geometry_source == PB2_GEOMETRY_SRC_APRILTAG_3D);
@@ -834,6 +885,28 @@ void test_geometry_revisions_are_atomic() {
     P_CHECK(pipe.dsp_reset_count() == 3U);
 }
 
+void test_stalled_preview_does_not_drop_recorded_samples() {
+    int master = -1, slave = -1;
+    P_CHECK(::openpty(&master, &slave, nullptr, nullptr, nullptr) == 0);
+    pb2::runtime::PipelineConfig cfg{};
+    cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+    cfg.sample_rate_hz = 200000;
+    cfg.max_frames = 32768;
+    cfg.preview_target_hz = 200000; // Deliberately saturate an unread PTY.
+    cfg.enable_chunking = false;
+    cfg.enable_dsp = false;
+    cfg.uart_fd = slave;
+    cfg.record_base_path = "/tmp/pb2-stalled-preview-" + std::to_string(getpid());
+    std::atomic<bool> stop{false};
+    const auto report = pb2::runtime::RuntimePipeline(cfg).run(stop);
+    ::close(master);
+    ::close(slave);
+    ::unlink(cfg.record_base_path.c_str());
+    P_CHECK(report.uart_tx_frames > 0 && report.uart_tx_drops > 0);
+    P_CHECK(report.ok && report.frames_acquired == cfg.max_frames);
+    P_CHECK(report.frames_written == cfg.max_frames && !report.writer_queue_dropped && !report.dropped_frames);
+}
+
 void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
     int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
     P_CHECK(pty_master >= 0);
@@ -864,11 +937,11 @@ void test_preview_uart_rate_budget_and_identical_geometry_no_reset() {
     const auto rep = pipe.run(stop);
     P_CHECK(rep.ok);
     /* Must NOT send a UART preview packet on every single 64-frame batch; rate-limited to <= 125 Hz */
-    P_CHECK(rep.uart_tx_frames <= 5U);
+    P_CHECK(rep.uart_tx_frames > 0U && rep.uart_tx_frames <= 5U);
     ::close(pty_master);
 }
 
-void test_preview_gap_closes_block_and_session_change_clears_buffer() {
+void test_preview_gap_closes_block_and_session_change_clears_buffer(std::uint32_t target) {
     int pty_master = ::posix_openpt(O_RDWR | O_NOCTTY);
     P_CHECK(pty_master >= 0);
     P_CHECK(::grantpt(pty_master) == 0);
@@ -942,7 +1015,7 @@ void test_preview_gap_closes_block_and_session_change_clears_buffer() {
     cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
     cfg.pru_path = live_path;
     cfg.sample_rate_hz = 2000U;
-    cfg.preview_target_hz = 1000U; /* decimation = 2 */
+    cfg.preview_target_hz = target; /* Both targets use exact wire stride 2. */
     cfg.max_frames = 20U;
     cfg.uart_device = slave;
     cfg.uart_baud = 115200U;
@@ -976,6 +1049,9 @@ void test_preview_gap_closes_block_and_session_change_clears_buffer() {
         usleep(2000);
     }
     P_CHECK(blocks.size() == 2U);
+    for (const auto& block : blocks) {
+        P_CHECK(block.source_sample_rate_hz == 2000U && block.decimation_factor == 2U);
+    }
     P_CHECK(blocks[0].first_sample_index == 0ULL);
     P_CHECK(blocks[0].frame_count == 5U);
     P_CHECK(blocks[1].first_sample_index == 200ULL);
@@ -1023,13 +1099,17 @@ int main() {
     test_live_pru_lifecycle_with_empty_ring_wait();
     test_failure_paths_raii_no_terminate();
     test_hardware_clock_probe_cases();
-    test_safe_shutdown_order_and_duplicate_request();
+    test_safe_shutdown_order_and_duplicate_request(FinalizeFault::close);
+    test_safe_shutdown_order_and_duplicate_request(FinalizeFault::sync);
+    test_safe_shutdown_order_and_duplicate_request(FinalizeFault::none);
     test_geometry_required_and_golden_localization_fixture();
     test_pru_ring_overflow_accounting();
     test_probed_iep_differs_and_empty_ring_shutdown();
     test_geometry_revisions_are_atomic();
+    test_stalled_preview_does_not_drop_recorded_samples();
     test_preview_uart_rate_budget_and_identical_geometry_no_reset();
-    test_preview_gap_closes_block_and_session_change_clears_buffer();
+    test_preview_gap_closes_block_and_session_change_clears_buffer(1000U);
+    test_preview_gap_closes_block_and_session_change_clears_buffer(930U);
     std::printf("pb2_pipeline_tests: ALL PASSED\n");
     return 0;
 }

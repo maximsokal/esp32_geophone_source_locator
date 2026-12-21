@@ -220,8 +220,54 @@ static void calculate_record_search_pass(
     record->search.at_boundary = record->solved && outcome->at_boundary;
 }
 
+/* Require two independent horizontal baselines. Geometry is stored in mm,
+ * so an exactly collinear array must not become a triangle by conversion to m. */
+static bool calculate_spans_xy(const object_store_geometry_t *geometry, uint32_t mask)
+{
+    for (size_t i = 0; i < OBJECT_STORE_POD_COUNT; ++i) {
+        if (!(mask & (1U << i))) continue;
+        for (size_t j = i + 1; j < OBJECT_STORE_POD_COUNT; ++j) {
+            if (!(mask & (1U << j))) continue;
+            const double dx = (double)geometry->pods[j].x_mm - geometry->pods[i].x_mm;
+            const double dy = (double)geometry->pods[j].y_mm - geometry->pods[i].y_mm;
+            for (size_t k = j + 1; k < OBJECT_STORE_POD_COUNT; ++k) {
+                if (!(mask & (1U << k))) continue;
+                const double x = (double)geometry->pods[k].x_mm - geometry->pods[i].x_mm;
+                const double y = (double)geometry->pods[k].y_mm - geometry->pods[i].y_mm;
+                if (dx * y != dy * x) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* A high semblance can come from another pulse. Before fusion check that
+ * the planar peak explains the picked delays at the speed used for the grid.
+ * The two ranges can each move by half a cell diagonal. */
+static bool planar_peak_matches_arrivals(
+    const localization_point3d_t *point, const localization_observation_t *obs, size_t count,
+    const localization_calculate_config_t *config, double step_m, uint32_t rate_hz)
+{
+    const double speed = config->propagation_speed_mps;
+    const double timing_s = 3.0 * sqrt(2.0) * config->timing_uncertainty_us / 1e6 + 1.0 / rate_hz;
+    const double max_speed = speed + config->propagation_speed_uncertainty_mps;
+    double distance[OBJECT_STORE_POD_COUNT];
+    for (size_t i = 0; i < count; ++i) {
+        const localization_point3d_t sensor = obs[i].sensor_position;
+        distance[i] = hypot(hypot(point->x_m - sensor.x_m, point->y_m - sensor.y_m), point->z_m - sensor.z_m);
+        for (size_t j = 0; j < i; ++j) {
+            const double delay_s = ((double)obs[i].arrival_time_us - (double)obs[j].arrival_time_us) / 1e6;
+            const double tolerance_m = sqrt(2.0) * step_m + max_speed * timing_s +
+                fabs(delay_s) * config->propagation_speed_uncertainty_mps;
+            if (fabs(distance[i] - distance[j] - speed * delay_s) > tolerance_m) return false;
+        }
+    }
+    return true;
+}
+
 /* The volume every record of the run belongs to, and whether arrival differences can tell the depth and range of a solved position. A run without a
  * volume (a session recorded before it) leaves its records as they always were. */
+
 static void calculate_record_search_statuses(
     localization_run_record_t *record,
     const calculate_search_t *search,
@@ -1762,7 +1808,7 @@ esp_err_t localization_calculate_run(
         localization_calculate_participating_channels(&geometry, &all_channel_mask);
     summary_out->participating_channel_count = participating_count;
 
-    const localization_dimensionality_t dimensionality =
+    localization_dimensionality_t dimensionality =
         localization_dimensionality_classify(participating_count);
     if (dimensionality == LOCALIZATION_DIMENSIONALITY_INSUFFICIENT) {
         return ESP_ERR_INVALID_STATE;
@@ -2211,6 +2257,32 @@ esp_err_t localization_calculate_run(
         }
     }
 
+    accepted_pick_mask &= all_channel_mask;
+    // Only accepted arrivals constrain a time-difference solution. A fourth
+    // surveyed but silent sensor must not contribute its height to the XY plane.
+    localization_point3d_t participant_positions[OBJECT_STORE_POD_COUNT];
+    size_t participant_position_count = 0U;
+    for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+        if ((accepted_pick_mask & (1U << ch)) != 0U) {
+            participant_positions[participant_position_count++] = event_channels[ch].sensor_position;
+        }
+    }
+    if (participant_position_count >= LOCALIZATION_DIMENSIONALITY_MIN_PLANAR_2D &&
+        !localization_positions_resolve_depth(participant_positions, participant_position_count)) {
+        dimensionality = LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
+    }
+    const bool too_few_picks = participant_position_count < LOCALIZATION_DIMENSIONALITY_MIN_PLANAR_2D;
+    const bool spans_xy = calculate_spans_xy(&geometry, accepted_pick_mask);
+    if (too_few_picks) {
+        // Keep the diagnostic search bounds well-defined even with no picks.
+        participant_position_count = 0U;
+        for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+            if (geometry.pods[ch].computed) {
+                participant_positions[participant_position_count++] = event_channels[ch].sensor_position;
+            }
+        }
+    }
+
     /* One line per channel: why a channel took part or not is the first thing to read when no method solves. */
     {
         static const char *const status_names[] = {
@@ -2230,7 +2302,7 @@ esp_err_t localization_calculate_run(
                      geophone_pick_reason_name(pick->reason), (unsigned)pick->arrival_sample_index, (double)pick->snr);
         }
         ESP_LOGI(TAG, "LOC_PICKS accepted=%u of %u placed, mask=0x%02X dimensionality=%d need>=%u",
-                 (unsigned)accepted, (unsigned)participating, (unsigned)accepted_pick_mask, (int)dimensionality, 4U);
+                 (unsigned)accepted, (unsigned)participating, (unsigned)accepted_pick_mask, (int)dimensionality, dimensionality == LOCALIZATION_DIMENSIONALITY_PLANAR_2D ? 3U : 4U);
     }
 
     localization_calculate_workspace_t *workspace = heap_caps_calloc(
@@ -2267,13 +2339,6 @@ esp_err_t localization_calculate_run(
     }
     esp_err_t pick_write_err = ESP_OK;
 
-    localization_point3d_t participant_positions[OBJECT_STORE_POD_COUNT];
-    size_t participant_position_count = 0U;
-    for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
-        if (geometry.pods[ch].computed) {
-            participant_positions[participant_position_count++] = event_channels[ch].sensor_position;
-        }
-    }
     size_t accepted_participant_count = 0U;
     for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
         if ((accepted_pick_mask & (1U << ch)) != 0U) {
@@ -3806,6 +3871,21 @@ esp_err_t localization_calculate_run(
     free_channel_buffers(channel_samples);
 
     for (size_t i = 0U; i < record_count; ++i) {
+        // A waveform maximum can exist even on a single baseline. It is not a point fix.
+        if (records[i].solved && (too_few_picks || (planar && !spans_xy))) {
+            localization_calculate_set_rejection(
+                &records[i], too_few_picks ? "fewer than 3 consistent arrival picks for XY"
+                                           : "accepted sensors are collinear in XY",
+                too_few_picks ? LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN : LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS
+            );
+        }
+        if (planar && records[i].solved && strcmp(records[i].method_name, "semblance") == 0 &&
+            !planar_peak_matches_arrivals(&records[i].source_position, p_observations, p_observation_count,
+                                          config, semblance_bounds.step_m, sample_rate_hz)) {
+            localization_calculate_set_rejection(
+                &records[i], "planar semblance peak contradicts arrival delays", LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN
+            );
+        }
         calculate_record_search_statuses(
             &records[i], &search, p_observations, p_observation_count, config, planar
         );

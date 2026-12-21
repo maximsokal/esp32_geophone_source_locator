@@ -462,6 +462,16 @@ void pru1_fsm_run(volatile pb2_pru_shared_t *shm) {
             } else {
                 shm->last_cmd_ack = seq;
             }
+        } else {
+            /* Shared RAM is polled, not interrupt driven. Back off only on
+             * inactive states. 1024 cycles add at most 5.12 us at 200 MHz.
+             * Keep the short CONFIGURED/ARMED poll and the capture loop. */
+            const uint32_t state = shm->state;
+            if (state == PB2_PRU_STATE_IDLE || state == PB2_PRU_STATE_STOPPED ||
+                state == PB2_PRU_STATE_FAULT) {
+                __delay_cycles(1024);
+                continue;
+            }
         }
         __delay_cycles(20);
     }

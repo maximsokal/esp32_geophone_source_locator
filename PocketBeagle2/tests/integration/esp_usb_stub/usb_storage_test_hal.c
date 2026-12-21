@@ -1,6 +1,6 @@
 #include "usb_storage_test_hal.h"
 
-#include <assert.h>
+#include <stdio.h>
 #include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -19,6 +19,12 @@
 #include "seismic_acquisition.h"
 #include "seismic_buffer.h"
 
+// Initialization and clock reads must also run in NDEBUG test builds.
+#define HAL_CHECK(expr) do { if (!(expr)) { \
+    fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); \
+    abort(); \
+} } while (0)
+
 struct host_sem {
     pthread_mutex_t lock;
     pthread_cond_t changed;
@@ -28,9 +34,9 @@ struct host_sem {
 static SemaphoreHandle_t create_sem(bool available)
 {
     SemaphoreHandle_t sem = calloc(1U, sizeof(*sem));
-    assert(sem != NULL);
-    assert(pthread_mutex_init(&sem->lock, NULL) == 0);
-    assert(pthread_cond_init(&sem->changed, NULL) == 0);
+    HAL_CHECK(sem != NULL);
+    HAL_CHECK(pthread_mutex_init(&sem->lock, NULL) == 0);
+    HAL_CHECK(pthread_cond_init(&sem->changed, NULL) == 0);
     sem->available = available;
     return sem;
 }
@@ -41,7 +47,7 @@ SemaphoreHandle_t xSemaphoreCreateBinary(void) { return create_sem(false); }
 BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t wait)
 {
     struct timespec deadline;
-    assert(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
+    HAL_CHECK(clock_gettime(CLOCK_REALTIME, &deadline) == 0);
     deadline.tv_sec += wait / 1000U;
     deadline.tv_nsec += (long)(wait % 1000U) * 1000000L;
     if (deadline.tv_nsec >= 1000000000L) {
@@ -53,7 +59,7 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t wait)
         const int err = wait == portMAX_DELAY ? pthread_cond_wait(&sem->changed, &sem->lock)
                                              : pthread_cond_timedwait(&sem->changed, &sem->lock, &deadline);
         if (err == ETIMEDOUT) break;
-        assert(err == 0);
+        HAL_CHECK(err == 0);
     }
     const bool taken = sem->available;
     sem->available = false;
@@ -80,7 +86,7 @@ void vSemaphoreDelete(SemaphoreHandle_t sem)
 TickType_t xTaskGetTickCount(void)
 {
     struct timespec now;
-    assert(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+    HAL_CHECK(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
     return (TickType_t)(now.tv_sec * 1000U + now.tv_nsec / 1000000L);
 }
 
@@ -160,6 +166,8 @@ bool test_usb_inject(const void *data, size_t size)
 }
 
 static atomic_uint read_requests;
+static atomic_bool dropped_mkdir;
+bool test_usb_dropped_mkdir(void) { return atomic_load(&dropped_mkdir); }
 unsigned test_usb_read_requests(void) { return atomic_load(&read_requests); }
 
 static bool capture_info_ack(const void *data, size_t size)
@@ -174,6 +182,10 @@ static bool capture_info_ack(const void *data, size_t size)
         pb2_frame_decode(decoded, bytes, &header, &payload) != PB2_PROTO_OK) return false;
     if (header.msg_type == PB2_MSG_FILE_REQUEST && header.payload_len >= PB2_FS_HEADER_BYTES &&
         payload[0] == PB2_FS_READ) atomic_fetch_add(&read_requests, 1);
+    if (drop_tx && usb_fd >= 0 && header.msg_type == PB2_MSG_FILE_REQUEST &&
+        header.payload_len >= PB2_FS_HEADER_BYTES && payload[0] == PB2_FS_MKDIR &&
+        (header.flags & PB2_FILE_FLAG_PEER_EPOCH) && !(header.flags & PB2_FILE_FLAG_RECEIPT_ONLY))
+        atomic_store(&dropped_mkdir, true);
     if (header.msg_type != PB2_MSG_ACK ||
         pb2_decode_ack(payload, header.payload_len, &ack) != PB2_PROTO_OK ||
         ack.acked_msg_type != PB2_MSG_FILE_RESPONSE) return false;
@@ -206,7 +218,7 @@ esp_err_t esp_vfs_register_fs(const char *path, const esp_vfs_fs_ops_t *ops, int
 {
     (void)flags;
     (void)ctx;
-    assert(strcmp(path, "/sdcard") == 0);
+    HAL_CHECK(strcmp(path, "/sdcard") == 0);
     vfs = ops;
     return ESP_OK;
 }

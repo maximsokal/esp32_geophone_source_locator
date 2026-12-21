@@ -85,6 +85,7 @@ target_link_libraries(pb2_core
 
 include(src/archive/archive.cmake)
 if(PB2_BUILD_TESTS)
+    target_link_options(pb2_archive_tests PRIVATE "-Wl,--wrap=pread64")
     target_sources(pb2_archive_tests PRIVATE tests/unit/archive_import.c
         "${CMAKE_CURRENT_SOURCE_DIR}/../components/localization_job/localization_pb2_import.c")
     target_include_directories(pb2_archive_tests PRIVATE
@@ -155,6 +156,8 @@ if(PB2_BUILD_TESTS)
         tests/unit/test_geoseis_v2.cpp
     )
     target_link_libraries(pb2_geoseis_v2_tests PRIVATE pb2_core)
+    target_link_options(pb2_geoseis_v2_tests PRIVATE "-Wl,--wrap=pread" "-Wl,--wrap=statvfs"
+        "-Wl,--wrap=fsync" "-Wl,--wrap=close" "-Wl,--wrap=write")
     target_compile_options(pb2_geoseis_v2_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME pb2_geoseis_v2_tests COMMAND pb2_geoseis_v2_tests)
 
@@ -174,20 +177,26 @@ if(PB2_BUILD_TESTS)
         tests/unit/test_pipeline.cpp
     )
     target_link_libraries(pb2_pipeline_tests PRIVATE pb2_core)
+    target_link_options(pb2_pipeline_tests PRIVATE "-Wl,--wrap=fsync" "-Wl,--wrap=close")
     target_compile_options(pb2_pipeline_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
     add_test(NAME pb2_pipeline_tests COMMAND pb2_pipeline_tests)
 
     add_executable(pb2_storage_runtime_tests tests/integration/test_storage_runtime.cpp)
     target_link_libraries(pb2_storage_runtime_tests PRIVATE pb2_core)
     target_compile_options(pb2_storage_runtime_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
-    target_link_options(pb2_storage_runtime_tests PRIVATE "-Wl,--wrap=open")
+    target_link_options(pb2_storage_runtime_tests PRIVATE "-Wl,--wrap=open" "-Wl,--wrap=__open_2" "-Wl,--wrap=close")
+    add_test(NAME pb2_record_close_error COMMAND pb2_storage_runtime_tests close-error)
     add_test(NAME pb2_storage_runtime_tests COMMAND pb2_storage_runtime_tests)
+    add_dependencies(pb2_storage_runtime_tests pb2_node)
+    add_test(NAME pb2_idle_hotplug COMMAND pb2_storage_runtime_tests idle-hotplug $<TARGET_FILE:pb2_node>)
     add_test(NAME pb2_storage_link_open COMMAND pb2_storage_runtime_tests link-open)
     add_test(NAME pb2_record_adc_contract COMMAND pb2_storage_runtime_tests adc-contract)
     add_test(NAME pb2_record_200k COMMAND pb2_storage_runtime_tests rate-200k)
+    add_test(NAME pb2_preview_recovery COMMAND pb2_storage_runtime_tests preview-recovery)
+    add_test(NAME pb2_preview_retries COMMAND pb2_storage_runtime_tests preview-retries)
     add_test(NAME pb2_record_first_block COMMAND pb2_storage_runtime_tests first-block)
     add_test(NAME pb2_record_slow_disk COMMAND pb2_storage_runtime_tests slow-disk)
-    set_tests_properties(pb2_storage_runtime_tests PROPERTIES TIMEOUT 30)
+    set_tests_properties(pb2_storage_runtime_tests pb2_idle_hotplug PROPERTIES TIMEOUT 30)
     set_tests_properties(pb2_record_adc_contract pb2_record_first_block pb2_record_slow_disk PROPERTIES TIMEOUT 10)
 
     add_executable(pb2_dual_board_e2e_tests

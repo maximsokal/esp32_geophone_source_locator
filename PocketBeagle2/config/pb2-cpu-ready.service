@@ -1,0 +1,17 @@
+[Unit]
+Description=Allow PocketBeagle 2 idle CPU policy after system startup
+DefaultDependencies=no
+After=multi-user.target pb2-cpufreq.service
+Before=shutdown.target
+Conflicts=shutdown.target
+Requires=pb2-cpufreq.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=pb2-cpu-ready
+ExecStart=/bin/true
+ExecStop=/bin/sh -ec 'read mode < /sys/devices/system/cpu/cpufreq/policy0/scaling_governor; [ "$$mode" = ondemand ] || echo ondemand > /sys/devices/system/cpu/cpufreq/policy0/scaling_governor'
+
+[Install]
+WantedBy=multi-user.target

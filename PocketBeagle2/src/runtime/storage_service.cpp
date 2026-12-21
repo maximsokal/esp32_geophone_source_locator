@@ -25,6 +25,8 @@
 #include <string_view>
 #include <spawn.h>
 #include <sys/file.h>
+#include <poll.h>
+#include <sys/inotify.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
@@ -67,7 +69,6 @@ struct Record {
     std::uint64_t file_bytes = 0;  // Runtime only. Recovered records may lack this value.
     bool recovered = false;
     bool pru_stop_failed = false;
-    bool writer_error = false;
 };
 
 struct RecordLookup {
@@ -92,8 +93,40 @@ bool same_start(const Record& requested, const Record& saved) {
 
 struct ScopedFd {
     int fd;
+    bool close_checked() {
+        const int owned = fd;
+        fd = -1;
+        return ::close(owned) == 0;
+    }
     ~ScopedFd() { if (fd >= 0) ::close(fd); }
 };
+
+// udev may create /dev/serial/by-id itself on the first plug. Watch the
+// nearest existing parent, then recheck the missing component to close
+// the race between open and inotify_add_watch. Never wait on a dangling
+// symlink or an existing but temporarily unusable port.
+bool wait_for_missing_tty(const std::string& device, int stop_fd) {
+    if (stop_fd < 0 || device.empty()) return false;
+    struct stat st{};
+    if (::lstat(device.c_str(), &st) == 0 || errno != ENOENT) return false;
+    ScopedFd changes{::inotify_init1(IN_NONBLOCK | IN_CLOEXEC)};
+    if (changes.fd < 0) return false;
+    std::filesystem::path missing(device);
+    while (missing.has_parent_path() && missing != missing.parent_path()) {
+        auto parent = missing.parent_path();
+        if (::inotify_add_watch(changes.fd, parent.c_str(),
+                                IN_ONLYDIR | IN_CREATE | IN_MOVED_TO | IN_MOVE_SELF | IN_DELETE_SELF) >= 0) {
+            if (::lstat(missing.c_str(), &st) == 0) return true;
+            if (errno != ENOENT) return false;
+            pollfd events[] = {{changes.fd, POLLIN, 0}, {stop_fd, POLLIN, 0}};
+            // Periodic fallback for missed events, mounts and queue overflow.
+            return ::poll(events, 2, 5000) >= 0;
+        }
+        if (errno != ENOENT) return false;
+        missing = std::move(parent);
+    }
+    return false;
+}
 
 bool valid_id(const std::string& id) {
     return !id.empty() && id.size() <= 15U &&
@@ -201,7 +234,8 @@ bool run_archive(const std::string& root, const std::string& path, std::uint64_t
     ScopedFd file{::openat(dir.fd, temporary.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_CREAT | O_EXCL, 0600)};
     if (file.fd < 0) return false;
     const bool ok = write_exact(file.fd, serialized.get(), std::strlen(serialized.get())) &&
-        ::fsync(file.fd) == 0 && ::renameat(dir.fd, temporary.c_str(), dir.fd, final.c_str()) == 0 &&
+        ::fsync(file.fd) == 0 && file.close_checked() &&
+        ::renameat(dir.fd, temporary.c_str(), dir.fd, final.c_str()) == 0 &&
         ::fsync(dir.fd) == 0;
     if (!ok) ::unlinkat(dir.fd, temporary.c_str(), 0);
     return ok;
@@ -212,7 +246,8 @@ bool atomic_write(const std::string& path, const void* data, std::size_t size,
     ScopedFd parent{::open(path.substr(0, path.rfind('/')).c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     ScopedFd file{::open(temporary.c_str(), O_NOFOLLOW | O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)};
     if (parent.fd < 0 || file.fd < 0 || !write_exact(file.fd, data, size) ||
-        ::fsync(file.fd) != 0 || ::rename(temporary.c_str(), path.c_str()) != 0 ||
+        ::fsync(file.fd) != 0 || !file.close_checked() ||
+        ::rename(temporary.c_str(), path.c_str()) != 0 ||
         ::fsync(parent.fd) != 0) {
         ::unlink(temporary.c_str());
         return false;
@@ -389,8 +424,6 @@ bool recover_samples(const std::string& dir, Record& record) {
         }
         return false;
     }
-    ScopedFd fd{::open(path.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC)};
-    if (fd.fd < 0 || ::fsync(fd.fd) != 0) return false;
     record.frames = result.valid_frames;
     record.gap_samples = result.gap_samples;
     record.file_bytes = result.valid_bytes;
@@ -612,7 +645,7 @@ std::string AdcDiagnostics::summary() const {
 }
 
 
-bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requested) {
+bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requested, int stop_fd) {
     if (cfg_.storage_root.empty() || (cfg_.uart_device.empty() && cfg_.uart_fd < 0)) {
         std::cerr << "pb2 storage service requires --storage-root and --uart\n";
         return false;
@@ -622,6 +655,23 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     ScopedFd lock{::open((cfg_.storage_root + "/.pb2-record.lock").c_str(),
                          O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600)};
     if (lock.fd < 0 || ::flock(lock.fd, LOCK_EX | LOCK_NB) != 0) return false;
+    // The service loop alone owns the shared cpufreq policy. Never switch from
+    // an acquisition worker, a DSP callback or a signal handler.
+    std::optional<bool> cpu_busy;
+    const auto set_busy = [&](bool busy) {
+        if (!cfg_.set_cpu_busy || cpu_busy == busy) return true;
+        if (!cfg_.set_cpu_busy(busy)) {
+            std::cerr << "PB2 CPU governor transition failed: "
+                      << (busy ? "ondemand" : "powersave") << '\n';
+            cpu_busy.reset();
+            return false;
+        }
+        cpu_busy = busy;
+        return true;
+    };
+    bool boot_complete = cfg_.cpu_ready_marker.empty();
+    auto next_idle_check = Clock::time_point::min();
+    (void)set_busy(true);
     std::cerr << "PB2 storage worker ready\n";
 
     Record last;
@@ -702,6 +752,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     std::uint32_t link_boot = 0U;
     auto retry_link = Clock::now();
     auto retry_preview = Clock::now();
+    auto preview_delay = 1s;
+    std::string preview_fault;
     const std::uint32_t preview_rate = cfg_.sample_rate_hz;
     bool diagnostics_enabled = false;
     bool esp_hello_seen = false;
@@ -743,8 +795,12 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
     };
     auto clear_link = [&](bool discard_trace = true) {
         clear_storage_verification();
+        esp_hello_seen = false;
+        // The stop flag is shared with the recorder. Never stop a recording on HUP.
+        if (preview_source.valid()) source_stop.store(true);
         waiters.clear();
         pending_preview_frames_.clear();
+        preview_sample_accum_ = 0;
         diagnostics_enabled = false;
         if (discard_trace) {
             std::lock_guard<std::mutex> guard(capture_mutex);
@@ -854,7 +910,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             result.recording_ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started_at).count();
             if ((!report.error_message.empty() && !recover_samples(dir, result)) ||
                 !save_state(dir, result) || !publish_metadata(dir, result)) result.status = PB2_FS_IO;
-            result.writer_error = report.writer_error;
+            // Recovery can salvage frames, but cannot certify the failed write.
+            if (report.writer_error) result.status = PB2_FS_IO;
             return result;
         });
     };
@@ -901,7 +958,12 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             if (pb2_decode_hello(payload, hdr.payload_len, &hello) == PB2_PROTO_OK && hello.node_role == 1U) {
                 if (!esp_hello_seen) {
                     std::cerr << "ESP32 USB peer connected\n";
+                    // Recording may have continued while the tty was absent.
+                    // Only samples collected for this link may enter its preview.
+                    reset_preview_source();
                     esp_hello_seen = true;
+                    retry_preview = Clock::now();
+                    preview_delay = 1s;
                 }
                 if ((hello.features_mask & PB2_FEATURE_STORAGE_DIAGNOSTICS) != 0U) {
                     if (!diagnostics_enabled) next_diagnostic = Clock::now();
@@ -966,6 +1028,7 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         }
         if (hdr.msg_type == PB2_MSG_SHUTDOWN_REQUEST) {
             if (!poweroff && hdr.payload_len == 0U && link_boot != 0U && active_session_epoch_ == hdr.session_epoch) {
+                (void)set_busy(true);
                 poweroff = hdr;
                 clear_storage_verification();
                 fs.stop_live_localization();
@@ -983,6 +1046,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 } else if (hdr.msg_type == PB2_MSG_ARCHIVE_SUBMIT) {
                     if (poweroff || stop_requested.load() || pending || lookup.valid() || archive.valid()) {
                         status = PB2_ARCHIVE_BUSY;
+                    } else if (!set_busy(true)) {
+                        status = PB2_ARCHIVE_FAILED;
                     } else {
                         archive_path = path;
                         archive_attempt = attempt;
@@ -1079,6 +1144,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             auto result = last;
             if (result.status == PB2_FS_OK) result.rate = preview_rate;
             reply_to(hdr, result);
+            return;
+        }
+        if (start && (stop_requested.load() || !set_busy(true))) {
+            fail_to(hdr, PB2_FS_IO);
             return;
         }
         lookup_is_latest = latest_query;
@@ -1220,9 +1289,13 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             capture_report = report;
             keep_trace(report.adc.trace);
             pru_stop_failed = report.pru_stop_failed;
-            retry_preview = Clock::now() + 1s;
-            if (!report.error_message.empty() && !pending && !poweroff) {
-                std::cerr << "pb2 preview: " << report.error_message << '\n';
+            if (!report.error_message.empty() && !pending && !poweroff && !source_stop.load()) {
+                if (preview_fault != report.error_message) {
+                    preview_fault = report.error_message;
+                    std::cerr << "pb2 preview: " << preview_fault << '\n';
+                }
+                retry_preview = Clock::now() + preview_delay;
+                preview_delay = std::min(30s, preview_delay * 2);
             }
         }
         if (pending && !lookup.valid() && !recorder.valid() && !preview_source.valid()) {
@@ -1237,12 +1310,19 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
         if (recorder.valid() && recorder.wait_for(0s) == std::future_status::ready) {
             last = recorder.get();
             terminal_capture = capture_report;
-            if (last.status == PB2_FS_IO || last.writer_error) ++sd_errors;
+            if (last.status == PB2_FS_IO) ++sd_errors;
             diagnostic_event = last.state == PB2_RECORD_COMPLETED && last.status == PB2_FS_OK ? "STOP" : "ERROR";
             pru_stop_failed = last.pru_stop_failed;
             lookup_reply.reset();
             pending.reset();
             fs.unprotect_recording();
+        }
+        // pending spans preparation, live localization, drain and final close.
+        // An archive stays busy until get() consumes the completed result.
+        if (cfg_.set_cpu_busy && !pending && !archive.valid() && !poweroff &&
+            !stop_requested.load() && cpu_busy != false && Clock::now() >= next_idle_check) {
+            if (!boot_complete) boot_complete = ::access(cfg_.cpu_ready_marker.c_str(), F_OK) == 0;
+            if (!boot_complete || !set_busy(false)) next_idle_check = Clock::now() + 1s;
         }
         if (!pending && !lookup.valid() && !waiters.empty()) {
             flush_waiters(lookup_reply ? *lookup_reply : last, true);
@@ -1258,7 +1338,10 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             flush_waiters(current, false);
         }
         if (poweroff && !pending && !lookup.valid() && !preview_source.valid() && !archive.valid()) break;
-        if (!pending && !preview_source.valid() && !poweroff && !stop_requested.load() && Clock::now() >= retry_preview) {
+        // The ESP bridge maintains the live scope history even with no web client.
+        // Opening a tty alone is not demand. A verified peer stays live through silence.
+        if (esp_hello_seen && uart.is_open() && !pending && !preview_source.valid() &&
+            !poweroff && !stop_requested.load() && Clock::now() >= retry_preview) {
             source_stop.store(false);
             reset_preview_source();
             cfg_.sample_rate_hz = preview_rate;
@@ -1286,7 +1369,20 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             }
         }
         if (uart.is_open()) {
-            if (!uart.poll_once(2, on_frame)) {
+            int timeout_ms = 2;
+            if (!pending && !preview_source.valid() && !lookup.valid() && !archive.valid() &&
+                !fs_reply_pending && !poweroff && !(diagnostics_enabled && diagnostic_event)) {
+                // RX and queued TX still wake poll immediately. Bound signal latency
+                // by the existing reconnect period, including during PRU backoff.
+                const auto now = Clock::now();
+                auto deadline = now + 250ms;
+                if (!pending_preview_frames_.empty()) deadline = std::min(deadline, preview_deadline_);
+                if (esp_hello_seen) deadline = std::min(deadline, retry_preview);
+                if (diagnostics_enabled) deadline = std::min(deadline, next_diagnostic);
+                timeout_ms = std::max(0, static_cast<int>(
+                    std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count()));
+            }
+            if (!uart.poll_once(timeout_ms, on_frame)) {
                 uart.close_device();
                 clear_link();
                 continue;
@@ -1298,9 +1394,18 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                 batch.swap(samples);
             }
             if (!batch.empty()) {
+                if (preview_source.valid() && !preview_fault.empty() && !source_stop.load()) {
+                    std::cerr << "pb2 preview: samples resumed\n";
+                    preview_fault.clear();
+                    preview_delay = 1s;
+                }
                 if (localization_active) run_dsp_window(batch.data(), batch.size(), uart, dsp_report);
-                maybe_send_uart_summary(uart, batch.data(), batch.size(), preview_source.valid() && preview_rate == 500U);
+                if (esp_hello_seen && !poweroff && !(preview_source.valid() && source_stop.load())) {
+                    maybe_send_uart_summary(uart, batch.data(), batch.size(), preview_source.valid() && preview_rate == 500U);
+                }
                 batch.clear();
+            } else if (esp_hello_seen && !poweroff) {
+                flush_due_preview(uart);
             }
             // Allow at most one bulk reply in the transmit queue. A partial frame must
             // finish before the next control/preview frame can be sent.
@@ -1351,11 +1456,19 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
                     }
                 }
             }
+        } else if (!pending && !lookup.valid() && !archive.valid() && !preview_source.valid()) {
+            if (cfg_.uart_fd < 0 && !stop_requested.load() &&
+                wait_for_missing_tty(cfg_.uart_device, stop_fd)) {
+                retry_link = Clock::now();
+            } else if (!stop_requested.load()) {
+                std::this_thread::sleep_until(retry_link);
+            }
         } else {
             std::this_thread::sleep_for(2ms);
         }
     }
 
+    (void)set_busy(true);
     clear_storage_verification();
     const auto shutdown_failed = [&] {
         if (poweroff && uart.is_open() && poweroff->boot_epoch == link_boot &&
