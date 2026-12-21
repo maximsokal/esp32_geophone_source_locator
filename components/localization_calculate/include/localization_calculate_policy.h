@@ -373,6 +373,23 @@ uint32_t localization_calculate_consistent_pick_mask(
     double tolerance_s
 );
 
+/* Worst separation of two independent sensor boxes (+/- axis_error_m per coordinate). */
+double localization_max_baseline_m(localization_point3d_t a, localization_point3d_t b, double axis_error_m);
+
+/* Same mask selection with independent +/- axis_error_m XYZ boxes (metres).
+ * Borrows channel_count arrival times (seconds) and positions (metres) for this call.
+ * Speeds in m/s; tolerance_s is the additional timing slack per pair. */
+uint32_t localization_bounded_pick_mask(
+    const double *arrival_time_s,
+    const localization_point3d_t *positions,
+    size_t channel_count,
+    uint32_t candidate_mask,
+    double propagation_speed_mps,
+    double propagation_speed_uncertainty_mps,
+    double tolerance_s,
+    double axis_error_m
+);
+
 /*
  * MAX-301 S3: the slowest plausible speed used by the consistency gate.
  * An operator or preset range (source USER or PRESET) supplies it as

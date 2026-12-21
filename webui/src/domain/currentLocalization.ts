@@ -36,6 +36,14 @@ export function primaryCandidate(run: LocalizationRun): boolean {
     [run.source_position.x_m, run.source_position.y_m, run.source_position.z_m].every(Number.isFinite);
 }
 
+export function hasTargetCube(run: LocalizationRun): boolean {
+  const s = run.search;
+  return run.solved && run.kind === 'joint_fusion' && run.dimensionality === 'capable_3d' &&
+    run.channel_mask_used === 15 && !run.uncertainty_too_high && s?.within_2m3 === true &&
+    (s.sensor_axis_mm === 150 || s.sensor_axis_mm === 500) && s.volume !== 'none' &&
+    s.depth === 'determined' && s.range === 'determined' && !s.ambiguous && !s.at_boundary;
+}
+
 export function compareQuality(a: LocalizationRun, b: LocalizationRun): number {
   return Number(b.kind === 'joint_fusion') - Number(a.kind === 'joint_fusion') ||
     (b.confidence_score ?? 0) - (a.confidence_score ?? 0) ||

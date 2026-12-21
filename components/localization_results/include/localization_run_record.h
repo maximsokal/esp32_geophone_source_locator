@@ -159,6 +159,9 @@ typedef struct
     /* localization_determinability_t: 0 not applicable, 1 determined, 2 not computed (planar 2D), 3 not determinable. */
     uint8_t depth_status;
     uint8_t range_status;
+    /* Zero for legacy/unassessed runs. Independent XYZ bounds, not a sigma. */
+    uint16_t sensor_axis_mm;
+    bool within_2m3;
     /* localization_run_far_status_t. */
     uint8_t far_status;
     float horizontal_m;

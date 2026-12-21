@@ -104,6 +104,12 @@ export default function LocalizationOverlayScene({ model, showLayout = false }: 
                 side={THREE.DoubleSide}
               />
             </mesh>
+            {selected && !planar && sector.targetSideM !== undefined && (
+              <mesh>
+                <boxGeometry args={[sector.targetSideM, sector.targetSideM, sector.targetSideM]} />
+                <meshBasicMaterial color={sector.color} wireframe depthWrite={false} />
+              </mesh>
+            )}
             {planar && (
               <mesh rotation={[Math.PI / 2, 0, 0]}>
                 <ringGeometry args={[sector.radiusM * 0.97, sector.radiusM, 48]} />

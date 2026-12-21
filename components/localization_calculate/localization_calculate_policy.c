@@ -702,20 +702,12 @@ int64_t localization_calculate_arrival_time_us_at(
 }
 
 
-static bool picks_compatible(
-    const double *arrival_time_s,
-    const localization_point3d_t *positions,
-    size_t i,
-    size_t j,
-    double v_min,
-    double tolerance_s
-)
+double localization_max_baseline_m(localization_point3d_t a, localization_point3d_t b, double axis_error_m)
 {
-    const double dx = positions[i].x_m - positions[j].x_m;
-    const double dy = positions[i].y_m - positions[j].y_m;
-    const double dz = positions[i].z_m - positions[j].z_m;
-    const double max_dt = sqrt(dx * dx + dy * dy + dz * dz) / v_min + tolerance_s;
-    return fabs(arrival_time_s[i] - arrival_time_s[j]) <= max_dt;
+    const double dx = fabs(a.x_m - b.x_m) + 2.0 * axis_error_m;
+    const double dy = fabs(a.y_m - b.y_m) + 2.0 * axis_error_m;
+    const double dz = fabs(a.z_m - b.z_m) + 2.0 * axis_error_m;
+    return sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 
@@ -729,13 +721,29 @@ uint32_t localization_calculate_consistent_pick_mask(
     double tolerance_s
 )
 {
+    return localization_bounded_pick_mask(arrival_time_s, positions, channel_count, candidate_mask,
+        propagation_speed_mps, propagation_speed_uncertainty_mps, tolerance_s, 0.0);
+}
+
+
+uint32_t localization_bounded_pick_mask(
+    const double *arrival_time_s,
+    const localization_point3d_t *positions,
+    size_t channel_count,
+    uint32_t candidate_mask,
+    double propagation_speed_mps,
+    double propagation_speed_uncertainty_mps,
+    double tolerance_s,
+    double axis_error_m
+)
+{
     if (
         arrival_time_s == NULL ||
         positions == NULL ||
         channel_count == 0U ||
         channel_count > 16U ||
         !(propagation_speed_mps > 0.0) ||
-        !(tolerance_s >= 0.0)
+        !(tolerance_s >= 0.0) || !isfinite(axis_error_m) || axis_error_m < 0.0
     ) {
         return 0U;
     }
@@ -771,7 +779,8 @@ uint32_t localization_calculate_consistent_pick_mask(
             for (size_t j = i + 1U; j < channel_count; ++j) {
                 if (
                     (subset & (1U << j)) != 0U &&
-                    !picks_compatible(arrival_time_s, positions, i, j, v_min, tolerance_s)
+                    !(fabs(arrival_time_s[i] - arrival_time_s[j]) <=
+                        localization_max_baseline_m(positions[i], positions[j], axis_error_m) / v_min + tolerance_s)
                 ) {
                     consistent = false;
                     break;

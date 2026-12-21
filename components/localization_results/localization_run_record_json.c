@@ -233,12 +233,18 @@ static const char *const s_far_status_names[] = {
 /* Nothing searched and nothing to tell: the object is not written. */
 static bool search_present(const localization_run_search_t *s)
 {
-    return s->expanded || s->depth_status != 0U || s->range_status != 0U;
+    return s->sensor_axis_mm || s->within_2m3 || s->expanded || s->depth_status != 0U || s->range_status != 0U;
 }
 
 
-static bool search_valid(const localization_run_search_t *s)
+static bool search_valid(const localization_run_record_t *record)
 {
+    const localization_run_search_t *s = &record->search;
+    if (s->sensor_axis_mm && (!record->solved || record->kind != LOCALIZATION_RUN_KIND_JOINT_FUSION ||
+        (s->sensor_axis_mm != 150 && s->sensor_axis_mm != 500))) return false;
+    if (s->within_2m3 && (!s->sensor_axis_mm || !s->expanded || s->ambiguous || s->at_boundary ||
+        s->depth_status != 1 || s->range_status != 1 || record->channel_mask_used != 15 ||
+        record->dimensionality != LOCALIZATION_DIMENSIONALITY_CAPABLE_3D)) return false;
     return s->volume_reference < VELOCITY_NAME_COUNT(s_search_volume_names) &&
         s->depth_status < VELOCITY_NAME_COUNT(s_determinability_names) &&
         s->range_status < VELOCITY_NAME_COUNT(s_determinability_names) &&
@@ -257,6 +263,9 @@ static bool add_search(cJSON *root, const localization_run_search_t *s)
 {
     cJSON *search = cJSON_AddObjectToObject(root, "search");
     return search != NULL &&
+        (!s->sensor_axis_mm ||
+            (cJSON_AddNumberToObject(search, "sensor_axis_mm", s->sensor_axis_mm) != NULL &&
+             cJSON_AddBoolToObject(search, "within_2m3", s->within_2m3) != NULL)) &&
         cJSON_AddStringToObject(search, "volume", s_search_volume_names[s->volume_reference]) != NULL &&
         cJSON_AddNumberToObject(search, "horizontal_m", (double)s->horizontal_m) != NULL &&
         cJSON_AddNumberToObject(search, "below_m", (double)s->below_m) != NULL &&
@@ -355,7 +364,7 @@ esp_err_t localization_run_record_to_json(
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (search_present(&record->search) && !search_valid(&record->search)) {
+    if (search_present(&record->search) && !search_valid(record)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -735,10 +744,17 @@ static bool read_search(const cJSON *root, localization_run_record_t *record)
          !velocity_name_index(s_far_status_names, VELOCITY_NAME_COUNT(s_far_status_names), far_status->valuestring, &s->far_status))) {
         return false;
     }
+    if (cJSON_GetObjectItemCaseSensitive(search, "sensor_axis_mm") ||
+        cJSON_GetObjectItemCaseSensitive(search, "within_2m3")) {
+        double axis = 0.0;
+        if (!read_number(search, "sensor_axis_mm", &axis) || (axis != 150 && axis != 500) ||
+            !read_bool(search, "within_2m3", &s->within_2m3)) return false;
+        s->sensor_axis_mm = (uint16_t)axis;
+    }
     s->horizontal_m = (float)horizontal;
     s->below_m = (float)below;
     s->expanded = s->volume_reference != 0U;
-    return search_valid(s);
+    return search_valid(record);
 }
 
 

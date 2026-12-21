@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "localization_calculate_policy.h"
+#include "../localization_target.h"
 #include "localization_calculate_failure_class_test_support.h"
 
 
@@ -1676,6 +1677,44 @@ static void test_gap_repair_ignores_null_and_short_input(void)
 }
 
 
+static void test_position_boxes(void)
+{
+    const localization_point3d_t pos[] = {{0,0,0},{-1,0,0}};
+    double seconds[] = {0, .0013};
+    /* At 1 km/s the nominal maximum is 1 ms. Scan: sqrt(1.87), BLE: sqrt(6). */
+    assert(localization_calculate_consistent_pick_mask(seconds,pos,2,3,1000,0,0) == 1);
+    assert(localization_bounded_pick_mask(seconds,pos,2,3,1000,0,0,.15) == 3);
+    seconds[1] = .0024;
+    assert(localization_bounded_pick_mask(seconds,pos,2,3,1000,0,0,.15) == 1);
+    assert(localization_bounded_pick_mask(seconds,pos,2,3,1000,0,0,.5) == 3);
+    seconds[1] = .00245;
+    assert(localization_bounded_pick_mask(seconds,pos,2,3,1000,0,0,.5) == 1);
+    assert(localization_bounded_pick_mask(seconds,pos,2,3,1000,0,0,NAN) == 0);
+}
+
+
+static void test_target_volume(void)
+{
+    localization_observation_t obs[4] = {0};
+    const localization_point3d_t sensors[] = {{2,2,2},{-2,-2,2},{2,-2,-2},{-2,2,-2}};
+    for (size_t i = 0; i < 4; ++i) obs[i].sensor_position = sensors[i];
+    const localization_search_box_t box = {{-5,-5,-5},{5,5,5}};
+    const localization_point3d_t center = {0,0,0};
+    localization_target_stack_t stack;
+    /* Simultaneous arrivals in a regular tetrahedron. A wider position box,
+     * a loose clock, a missing sensor or a second (mirror) depth must fail. */
+    assert(target_cube_contains(obs,4,center,box,.15,3000,4800,6e-6,&stack));
+    assert(!target_cube_contains(obs,4,center,box,.5,3000,4800,6e-6,&stack));
+    assert(!target_cube_contains(obs,4,center,box,.15,3000,4800,.006,&stack));
+    assert(!target_cube_contains(obs,3,center,box,.15,3000,4800,6e-6,&stack));
+    obs[3].arrival_time_us = 10000;
+    assert(!target_cube_contains(obs,4,center,box,.15,3000,4800,6e-6,&stack));
+    obs[3].arrival_time_us = 0;
+    for (size_t i = 0; i < 4; ++i) obs[i].sensor_position.z_m = 1.0;
+    assert(!target_cube_contains(obs,4,center,box,.15,3000,4800,6e-6,&stack));
+}
+
+
 int main(void)
 {
     test_conflicted_joint_is_stored_rejected_and_never_primary();
@@ -1702,6 +1741,8 @@ int main(void)
     test_repair_limits_scale_with_the_sample_rate();
     test_too_many_separate_holes_are_left_for_the_caller_to_reject();
     test_fusion_mapping_groups_picks_and_excludes_energy();
+    test_position_boxes();
+    test_target_volume();
     test_consistency_gate_rejects_physically_impossible_pick();
     test_gate_min_speed_follows_the_range_source();
     test_xcorr_refines_relative_delay_to_sub_sample();

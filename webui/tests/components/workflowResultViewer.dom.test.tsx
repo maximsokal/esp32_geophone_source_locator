@@ -41,6 +41,19 @@ it('shows only the geophones used for XY and identifies a missing onset', async 
   expect(JSON.parse((await screen.findByTestId('result-scene')).textContent!).sectors[0].dimensionality).toBe('planar_2d');
 });
 
+it.each([true, false])('draws a target cube only for a bounded 3D result (%s)', async (bounded) => {
+  api.listing.mockResolvedValue({ ...listing, runs: [{ ...run, kind: 'joint_fusion', method_name: 'joint_fusion',
+    dimensionality: 'capable_3d', channel_mask_used: 15, search: {
+      volume: 'sensors', sensor_axis_mm: bounded ? 150 : 500, within_2m3: bounded, depth: 'determined',
+      range: 'determined', at_boundary: false, ambiguous: false,
+    } }] });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  const scene = JSON.parse((await screen.findByTestId('result-scene')).textContent!);
+  expect(scene.sectors[0].targetSideM).toBe(bounded ? 1.25992 : undefined);
+  expect(screen.getByText(bounded ? /±15 cm/ : /±50 cm/).textContent)
+    .toContain(bounded ? 'marked cube' : 'cannot confirm');
+});
+
 it('does not blame unstable signals when the four accepted sensors are planar', async () => {
   api.listing.mockResolvedValue({ ...listing, runs: [{ ...run, channel_mask_used: 15, channel_mask_rejected: 0 }] });
   renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');

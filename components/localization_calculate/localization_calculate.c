@@ -51,6 +51,10 @@
 #define LOCALIZATION_CALCULATE_METHOD_VERSION 1U
 static const char *TAG = "LOCALIZATION_CALCULATE";
 
+static int64_t monotonic_us(void);
+#include "localization_burst.h"
+#include "localization_target.h"
+
 #define LOCALIZATION_CALCULATE_ALL_CHANNELS_MASK \
     ((1U << OBJECT_STORE_POD_COUNT) - 1U)
 
@@ -165,6 +169,7 @@ typedef struct
     /* Kept here, not on the stack, for the same reason. */
     localization_pick_record_t pick_record;
     localization_run_record_t joint_record;
+    localization_target_stack_t target_stack;
 
 } localization_calculate_workspace_t;
 
@@ -975,6 +980,9 @@ typedef struct
     size_t best_count;
     double best_snr;
     size_t best_span;
+    double axis_error_m;
+    size_t burst_span;
+    uint64_t burst_start;
     uint64_t next_short_start;
     esp_err_t err;
 } localization_event_search_t;
@@ -1035,9 +1043,9 @@ static esp_err_t localization_event_score_span(
 
     const double tolerance_s =
         3.0 * search->config->timing_uncertainty_us / 1.0e6 + 1.0 / (double)search->sample_rate_hz;
-    const uint32_t consistent_mask = localization_calculate_consistent_pick_mask(
+    const uint32_t consistent_mask = localization_bounded_pick_mask(
         arrival_s, positions, OBJECT_STORE_POD_COUNT, accepted_mask,
-        localization_calculate_gate_min_speed_mps(search->config), 0.0, tolerance_s
+        localization_calculate_gate_min_speed_mps(search->config), 0.0, tolerance_s, search->axis_error_m
     );
     size_t consistent_count = 0U;
     size_t first_pick = SIZE_MAX;
@@ -1059,6 +1067,24 @@ static esp_err_t localization_event_score_span(
     /* Fewer than three consistent channels is noise or one channel's glitch, never an event. A window must beat the
      * best so far strictly, so of two equal events the earlier one stays. */
     const bool full = n == search->filled;
+    /* Retain a secondary window only if no normal span wins. The final
+     * read repeats detection with the rail counts and channel health. */
+    if (full && !search->best_valid && !search->burst_span && consistent_count < 3 &&
+        search->expected_frames > search->window_frames && !search->repaired_samples) {
+        localization_event_channel_input_t probe[OBJECT_STORE_POD_COUNT] = {0};
+        for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+            probe[ch].sensor_position = positions[ch];
+            probe[ch].pick.status = GEOPHONE_PICK_REJECTED_NO_TRIGGER;
+        }
+        (void)recover_burst(search->channel, n, search->sample_rate_hz, search->config, probe, 0, search->axis_error_m);
+        for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+            if (probe[ch].pick.status == GEOPHONE_PICK_ACCEPTED) {
+                search->burst_start = search->window_first_index;
+                search->burst_span = n;
+                break;
+            }
+        }
+    }
     const bool previous_full = search->best_span == search->window_frames;
     if (consistent_count >= 3U && (
             !search->best_valid || (full && !previous_full) ||
@@ -1881,6 +1907,11 @@ esp_err_t localization_calculate_run(
         return ESP_ERR_INVALID_SIZE;
     }
 
+    /* Frozen coordinate provenance, independent of whether occupancy masking is enabled. */
+    const double axis_error_m = geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING ? 0.50 :
+        (geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_REGISTERED ||
+         geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT) ? 0.15 : 0.0;
+
     /* A recording longer than one window: find the event over the whole of it first (see the search above). The search
      * buffers are released before the analysis buffers exist, so the two never share the PSRAM budget. */
     uint64_t analysis_start_frame = 0U;
@@ -1893,6 +1924,7 @@ esp_err_t localization_calculate_run(
         memset(&search, 0, sizeof(search));
         search.config = config;
         search.geometry = &geometry;
+        search.axis_error_m = axis_error_m;
         search.sample_rate_hz = session_summary.sample_rate_hz;
         search.window_frames = frame_capacity;
         search.expected_frames = session_summary.samples_written;
@@ -1925,7 +1957,7 @@ esp_err_t localization_calculate_run(
         heap_caps_free(chunk);
         ESP_LOGI(TAG, "LOC_SEARCH window=%u scanned=%llu repaired_samples=%u hop=%u event_found=%d problem=%s err=%s",
                  (unsigned)frame_capacity, (unsigned long long)search.total_frames, (unsigned)search.repaired_samples,
-                 (unsigned)search.hop_frames, search.best_valid ? 1 : 0, search.problem != NULL ? search.problem : "none", esp_err_to_name(err));
+                 (unsigned)search.hop_frames, (search.best_valid || search.burst_span) ? 1 : 0, search.problem != NULL ? search.problem : "none", esp_err_to_name(err));
         if (search.problem != NULL && strcmp(search.problem, LOCALIZATION_RUN_REJECTION_REASON_SESSION_GAP) == 0) {
             ESP_LOGW(TAG, "LOC_REJECT session_gap after %llu scanned frames: source_index expected=%llu got=%llu gap_flag=%d next_chunk_frames=%u",
                      (unsigned long long)search.first_gap_frame, (unsigned long long)search.first_gap_prev_index,
@@ -1944,6 +1976,11 @@ esp_err_t localization_calculate_run(
         }
         search_epoch_known = search.total_frames > 0U;
         search_epoch_us = search.epoch_us;
+        if (!search.best_valid && search.burst_span && !search.repaired_samples) {
+            analysis_start_frame = search.burst_start;
+            frame_capacity = search.burst_span;
+            isolated_event = true;
+        }
         if (search.best_valid) {
             /* Analyse from a lead-in before the first consistent arrival (the pick stage's own noise and LTA windows),
              * not from the search window's edge: an earlier, unrelated bump in the window must not become the trigger. */
@@ -2148,6 +2185,15 @@ esp_err_t localization_calculate_run(
     heap_caps_free(gap_before);
     gap_before = NULL;
 
+    for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+        geophone_channel_pick_t *pick = &event_channels[ch].pick;
+        if (pick->status == GEOPHONE_PICK_ACCEPTED && burst_is_spike(
+                channel_samples[ch], frame_count, session_summary.sample_rate_hz, pick->arrival_sample_index)) {
+            pick->status = GEOPHONE_PICK_REJECTED_NO_REFINEMENT;
+            ESP_LOGI(TAG, "LOC_SPIKE ch=%u", (unsigned)ch);
+        }
+    }
+
     /* --- MAX-209: cross-channel physical consistency + xcorr refinement --- */
 
     const uint32_t sample_rate_hz = session_summary.sample_rate_hz;
@@ -2158,10 +2204,8 @@ esp_err_t localization_calculate_run(
             if (!geometry.pods[b].computed) {
                 continue;
             }
-            const double dx = event_channels[a].sensor_position.x_m - event_channels[b].sensor_position.x_m;
-            const double dy = event_channels[a].sensor_position.y_m - event_channels[b].sensor_position.y_m;
-            const double dz = event_channels[a].sensor_position.z_m - event_channels[b].sensor_position.z_m;
-            const double distance = sqrt(dx * dx + dy * dy + dz * dz);
+            const double distance = localization_max_baseline_m(
+                event_channels[a].sensor_position, event_channels[b].sensor_position, axis_error_m);
             if (distance > max_sensor_distance_m) {
                 max_sensor_distance_m = distance;
             }
@@ -2185,10 +2229,10 @@ esp_err_t localization_calculate_run(
         const double tolerance_s =
             3.0 * config->timing_uncertainty_us / 1.0e6 + 1.0 / (double)sample_rate_hz;
         /* MAX-301 S3: the gate's slowest speed comes from the range (see policy.h). */
-        const uint32_t consistent_mask = localization_calculate_consistent_pick_mask(
+        const uint32_t consistent_mask = localization_bounded_pick_mask(
             arrival_s, gate_positions, OBJECT_STORE_POD_COUNT, accepted_mask,
             localization_calculate_gate_min_speed_mps(config), 0.0,
-            tolerance_s
+            tolerance_s, axis_error_m
         );
         for (size_t ch = 0U; ch < OBJECT_STORE_POD_COUNT; ++ch) {
             if ((accepted_mask & (1U << ch)) != 0U && (consistent_mask & (1U << ch)) == 0U) {
@@ -2244,6 +2288,11 @@ esp_err_t localization_calculate_run(
         }
     }
 
+    size_t burst_samples = 0;
+    if (!repaired_samples && !summary_out->channel_health.identical_pair_mask) {
+        burst_samples = recover_burst(channel_samples, frame_count, sample_rate_hz, config, event_channels,
+                                      summary_out->channel_health.flat_channel_mask, axis_error_m);
+    }
     bool any_accepted = false;
     uint32_t accepted_pick_mask = 0U;
     size_t reference_sample_index = 0U;
@@ -2272,6 +2321,13 @@ esp_err_t localization_calculate_run(
         dimensionality = LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
     }
     const bool too_few_picks = participant_position_count < LOCALIZATION_DIMENSIONALITY_MIN_PLANAR_2D;
+    /* Keep comparisons local to the coherent packet. A longer configured
+     * window would also correlate the coda and unrelated later crossings. */
+    const bool burst = burst_samples > 0 && !too_few_picks;
+    const size_t half_span = burst && burst_samples < config->semblance_window_half_span_samples
+        ? burst_samples : config->semblance_window_half_span_samples;
+    const size_t correlation_span = burst && burst_samples < config->pick_config.snr_signal_window_samples
+        ? burst_samples : config->pick_config.snr_signal_window_samples;
     const bool spans_xy = calculate_spans_xy(&geometry, accepted_pick_mask);
     if (too_few_picks) {
         // Keep the diagnostic search bounds well-defined even with no picks.
@@ -2568,7 +2624,7 @@ esp_err_t localization_calculate_run(
     const localization_semblance_config_t semblance_config = {
         .propagation_speed_mps = config->propagation_speed_mps,
         .reference_sample_index = reference_sample_index,
-        .window_half_span_samples = config->semblance_window_half_span_samples,
+        .window_half_span_samples = half_span,
         .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
     };
 
@@ -2885,8 +2941,7 @@ esp_err_t localization_calculate_run(
     const localization_xcorr_tdoa_config_t xcorr_config = {
         .propagation_speed_mps = config->propagation_speed_mps,
         .timing_uncertainty_us = config->timing_uncertainty_us,
-        .window_samples = config->pick_config.snr_signal_window_samples > 4U
-            ? config->pick_config.snr_signal_window_samples : 4U,
+        .window_samples = correlation_span > 4U ? correlation_span : 4U,
         .max_lag_samples = max_lag_samples > 0U ? max_lag_samples : 1U,
         .min_correlation = LOCALIZATION_CALCULATE_XCORR_MIN_CORRELATION,
         .max_lattice_points = LOCALIZATION_CALCULATE_SEED_LATTICE_POINTS,
@@ -3430,7 +3485,7 @@ esp_err_t localization_calculate_run(
             eikonal_semblance_config = (localization_semblance_config_t) {
                 .propagation_speed_mps = config->propagation_speed_mps,
                 .reference_sample_index = reference_sample_index,
-                .window_half_span_samples = config->semblance_window_half_span_samples,
+                .window_half_span_samples = half_span,
                 .refine_divisor = LOCALIZATION_CALCULATE_REFINE_DIVISOR,
             };
             eikonal_semblance_config.candidate_filter.allowed = scan_volume_candidate_allowed;
@@ -3972,6 +4027,18 @@ esp_err_t localization_calculate_run(
         }
     }
     calculate_record_search_statuses(joint_record, &search, p_observations, p_observation_count, config, planar);
+    if (joint_record->solved && budget.allowed && axis_error_m > 0.0) {
+        localization_run_search_t *s = &joint_record->search;
+        s->sensor_axis_mm = (uint16_t)(axis_error_m * 1000.0 + 0.5);
+        s->within_2m3 = search.present && !planar && !s->ambiguous && !s->at_boundary &&
+            !joint_record->uncertainty_too_high && comparison_err == ESP_OK && !comparison_result->joint_conflict &&
+            s->depth_status == LOCALIZATION_DETERMINABILITY_DETERMINED &&
+            s->range_status == LOCALIZATION_DETERMINABILITY_DETERMINED &&
+            config->velocity_range.bounds.set &&
+            target_cube_contains(p_observations, p_observation_count, joint_record->source_position, search.box,
+                axis_error_m, config->velocity_range.bounds.v_min_mps, config->velocity_range.bounds.v_max_mps,
+                (3.0 * config->timing_uncertainty_us + 1.0) / 1e6 + 1.0 / sample_rate_hz, &workspace->target_stack);
+    }
     if (joint_record->solved) {
         summary_out->methods_solved++;
     }

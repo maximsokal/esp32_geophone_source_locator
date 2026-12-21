@@ -1,4 +1,4 @@
-import { compareQuality, primaryCandidate } from './currentLocalization';
+import { compareQuality, hasTargetCube, primaryCandidate } from './currentLocalization';
 import type {
   LocalizationRun,
   LocalizationRunPosition,
@@ -51,6 +51,8 @@ export interface OverlaySector {
   radiusSource: 'residual' | 'posterior' | 'nominal';
   /** Bayesian runs: the credible region as an axis-aligned box. */
   credibleBox: OverlayCredibleBox | null;
+  /** Conditional timing enclosure, separate from the Bayesian credible region. */
+  targetSideM?: number;
   confidence: number;
   rmsResidualUs: number | null;
   degreesOfFreedom: number | null;
@@ -369,6 +371,7 @@ export function buildLocalizationOverlay(
       radiusM,
       radiusSource: source,
       credibleBox: credibleBox(run),
+      ...(hasTargetCube(run) ? { targetSideM: 1.25992 } : {}),
       confidence: run.confidence_score,
       rmsResidualUs: run.rms_residual_us ?? null,
       degreesOfFreedom: run.degrees_of_freedom !== undefined && run.degrees_of_freedom >= 0 ? run.degrees_of_freedom : null,

@@ -1186,6 +1186,9 @@ export interface LocalizationRunSearch {
   at_boundary: boolean;
   depth: LocalizationDeterminability;
   range: LocalizationDeterminability;
+  /** Independent XYZ coordinate bounds per sensor, absent on older results. */
+  sensor_axis_mm?: 150 | 500;
+  within_2m3?: boolean;
   /** How this method's extended search ended; absent in records written before it. */
   far_status?: LocalizationFarStatus;
 }
@@ -1323,6 +1326,11 @@ const LOCALIZATION_DETERMINABILITIES = ['not_applicable', 'determined', 'not_com
 function validLocalizationSearch(value: unknown): boolean {
   if (!isRecord(value) || Array.isArray(value)) return false;
   const extent = (field: unknown): boolean => typeof field === 'number' && Number.isFinite(field) && field >= 0;
+  if (value.sensor_axis_mm !== undefined || value.within_2m3 !== undefined) {
+    if ((value.sensor_axis_mm !== 150 && value.sensor_axis_mm !== 500) || typeof value.within_2m3 !== 'boolean') return false;
+    if (value.within_2m3 && (value.volume === 'none' || value.depth !== 'determined' || value.range !== 'determined' ||
+      value.at_boundary || value.ambiguous)) return false;
+  }
   return isOneOf(value.volume, LOCALIZATION_SEARCH_VOLUMES)
     && isOneOf(value.depth, LOCALIZATION_DETERMINABILITIES) && isOneOf(value.range, LOCALIZATION_DETERMINABILITIES)
     && extent(value.horizontal_m) && extent(value.below_m)
@@ -1360,6 +1368,11 @@ export function decodeLocalizationRun(value: unknown): LocalizationRun {
   }
   if (value.search !== undefined && !validLocalizationSearch(value.search)) {
     throw new Error('Invalid localization run field: search.');
+  }
+  if (isRecord(value.search) && value.search.sensor_axis_mm !== undefined &&
+    (!value.solved || value.kind !== 'joint_fusion' || (value.search.within_2m3 &&
+      (value.dimensionality !== 'capable_3d' || value.channel_mask_used !== 15)))) {
+    throw new Error('Invalid localization target.');
   }
   const terminalStatus = value.terminal_status === undefined ? 'none' : value.terminal_status;
   if (!isOneOf(terminalStatus, LOCALIZATION_RUN_TERMINAL_STATUSES)) {

@@ -151,6 +151,28 @@ static void test_integer_fields_reject_fractional_negative_and_oversized_numbers
 }
 
 
+static void test_target_round_trip(void)
+{
+    localization_run_record_t record = solved_record(), parsed;
+    record.kind = LOCALIZATION_RUN_KIND_JOINT_FUSION;
+    snprintf(record.method_name, sizeof(record.method_name), "joint_fusion");
+    record.search = (localization_run_search_t){
+        .expanded = true, .horizontal_m = 20, .below_m = 20, .volume_reference = 2,
+        .depth_status = 1, .range_status = 1, .sensor_axis_mm = 150, .within_2m3 = true
+    };
+    char *json = NULL;
+    assert(localization_run_record_to_json(&record, &json) == ESP_OK);
+    assert(localization_run_record_from_json(json, &parsed) == ESP_OK);
+    assert(parsed.search.sensor_axis_mm == 150 && parsed.search.within_2m3);
+    char *bad = with_number(json, "sensor_axis_mm", "0");
+    assert(localization_run_record_from_json(bad, &parsed) == ESP_ERR_INVALID_RESPONSE);
+    free(bad);
+    free(json);
+    record.dimensionality = LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
+    assert(localization_run_record_to_json(&record, &json) == ESP_ERR_INVALID_ARG);
+}
+
+
 static void test_solved_record_round_trips(void)
 {
     const localization_run_record_t original = solved_record();
@@ -1040,6 +1062,7 @@ int main(void)
     test_v4_record_reads_with_unknown_velocity_range();
     test_v5_record_reads_without_scan_provenance();
     test_malformed_velocity_range_is_rejected();
+    test_target_round_trip();
     test_solved_record_round_trips();
     test_rejected_record_round_trips_with_reason();
     test_old_rejected_record_without_failure_class_reads_as_none();
