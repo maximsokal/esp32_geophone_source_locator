@@ -337,22 +337,34 @@ esp_err_t localization_run_record_from_json(
     localization_run_record_t *record
 );
 
-/*
- * MAX-301 decision C: may this run be picked as "the" result? A solved run
- * whose method found the arrivals inconsistent with the velocity range is
- * kept and listed with a warning, but never selected as primary. Every
- * primary-result picker (TFT, WebUI, report) applies the same rule.
- */
+/* Borrow the record for this call. Coordinates are in metres. Grid solvers
+ * have no iteration flag. Unresolved or interrupted estimates remain available
+ * for diagnostics but must not contribute to a position. */
+static inline bool localization_run_record_reliable(const localization_run_record_t *record)
+{
+    // Wire value of LOCALIZATION_DETERMINABILITY_NOT_DETERMINABLE.
+    const uint8_t unresolved = 3U;
+    return record != NULL && record->solved && !record->uncertainty_too_high &&
+        (record->iterations == 0U || record->converged) &&
+        record->terminal_status != LOCALIZATION_RUN_TERMINAL_STATUS_ITERATION_LIMIT &&
+        record->terminal_status != LOCALIZATION_RUN_TERMINAL_STATUS_TIME_BUDGET_HIT &&
+        record->terminal_status != LOCALIZATION_RUN_TERMINAL_STATUS_TIME_BUDGET_SKIPPED &&
+        !record->search.ambiguous && !record->search.at_boundary &&
+        record->search.depth_status != unresolved && record->search.range_status != unresolved &&
+        record->velocity_status != LOCALIZATION_RUN_VELOCITY_STATUS_INCONSISTENT &&
+        isfinite(record->confidence_score) && record->confidence_score >= 0.0 && record->confidence_score <= 1.0 &&
+        isfinite(record->source_position.x_m) && isfinite(record->source_position.y_m) && isfinite(record->source_position.z_m);
+}
+
+/* MAX-301: primary selection for TFT, WebUI and reports. The borrowed
+ * record remains owned by the caller. Energy centroids are diagnostic only. */
 static inline bool localization_run_record_is_primary_candidate(
     const localization_run_record_t *record
 )
 {
-    return record != NULL && record->solved && !record->uncertainty_too_high &&
-        record->dimensionality != LOCALIZATION_DIMENSIONALITY_INSUFFICIENT &&
-        isfinite(record->confidence_score) && record->confidence_score >= 0.0 && record->confidence_score <= 1.0 &&
-        isfinite(record->source_position.x_m) && isfinite(record->source_position.y_m) &&
-        isfinite(record->source_position.z_m) &&
-        record->velocity_status != LOCALIZATION_RUN_VELOCITY_STATUS_INCONSISTENT;
+    return localization_run_record_reliable(record) &&
+        strcmp(record->method_name, "energy_baseline") != 0 &&
+        record->dimensionality != LOCALIZATION_DIMENSIONALITY_INSUFFICIENT;
 }
 
 

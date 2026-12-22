@@ -282,6 +282,14 @@ char *pb2_archive_run(int fd, const char *object, const char *session, const cha
         return NULL;
     }
     job.source = source ? source->valueint : SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING;
+    if (!source) {
+        const cJSON *origin = cJSON_GetObjectItemCaseSensitive(node, "provenance");
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(origin, "ranging_source"));
+        if (name && strcmp(name, "MANUAL_CAL") == 0)
+            job.source = SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_MANUAL_CAL;
+        else if (name && strcmp(name, "APRILTAG_LAYOUT") == 0)
+            job.source = SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_APRILTAG_LAYOUT;
+    }
     job.occupancy = source ? occupancy : -1;
     job.scan = scan;
     const char *frame = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(node,"scan_frame_id"));

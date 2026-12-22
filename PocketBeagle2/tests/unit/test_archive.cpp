@@ -135,7 +135,70 @@ static void check(unsigned rate, const char* output, bool late = false, bool clu
     }
     assert(found);
     cJSON_Delete(root);
+    auto fast_settings = [] {
+        std::string fast = settings;
+        fast.replace(fast.find(":340"),4,":4000");
+        fast.replace(fast.find(":60"),3,":2000");
+        return fast;
+    };
+    if (late) {
+        assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",geometry,fast_settings(),44000,0,0,rate,frames.size(),json));
+        const auto result = cJSON_Parse(json.c_str());
+        assert(result);
+        auto channels = cJSON_GetObjectItem(cJSON_GetObjectItem(result,"picks"),"channels");
+        const auto first = cJSON_GetArrayItem(channels,0);
+        assert(first && std::string(cJSON_GetObjectItem(first,"status")->valuestring) == "rejected_inconsistent");
+        assert(cJSON_GetObjectItem(first,"arrival_sample_index")->valueint > 10 * static_cast<int>(rate));
+        assert(cJSON_GetObjectItem(first,"arrival_time_s")->valuedouble > 10.0);
+        cJSON_Delete(result);
+    }
     if (rate == 50000) {
+        auto verify = [&](const std::string& input, const std::string& cfg, bool expected, const char* why) {
+            assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",input, cfg,44000,0,0,rate,frames.size(),json));
+            auto result = cJSON_Parse(json.c_str());
+            assert(result);
+            const auto count = cJSON_GetObjectItem(cJSON_GetObjectItem(result,"summary"),"methods_solved");
+            assert(count && (count->valueint > 0) == expected);
+            if (!expected) {
+                cJSON *run;
+                cJSON_ArrayForEach(run,cJSON_GetObjectItem(result,"runs")) {
+                    assert(cJSON_IsFalse(cJSON_GetObjectItem(run,"solved")));
+                    assert(!cJSON_GetObjectItem(run,"source_position"));
+                }
+                const auto summary = cJSON_GetObjectItem(result,"summary");
+                assert(cJSON_IsFalse(cJSON_GetObjectItem(summary,"successful")));
+                assert(std::string(cJSON_GetObjectItem(summary,"reason_summary")->valuestring).find(why) != std::string::npos);
+            }
+            cJSON_Delete(result);
+        };
+        auto ranged = [](int mm) {
+            return R"({"session_id":"S000001","cs_pairs":{"pairs":[{"node_a":1,"node_b":2,"valid":true,"distance_mm":)"
+                + std::to_string(mm) + "}]}, " + std::string(geometry).substr(1);
+        };
+        verify(ranged(2750),settings,true,"");
+        verify(ranged(2751),settings,false,"Channel Sounding");
+        auto mainRange = ranged(2751);
+        mainRange.replace(mainRange.find("\"node_a\":1"),10,"\"node_a\":0");
+        mainRange.replace(mainRange.find("\"anchored\":true"),15,"\"anchored\":false");
+        verify(mainRange,settings,false,"Channel Sounding");
+        mainRange.insert(mainRange.find("\"anchored\""),R"("provenance":{"topology_mode":"remote_only"},)");
+        verify(mainRange,settings,true,"");
+        std::string wire = geometry;
+        wire.insert(wire.find("\"computed\""),"\"residual_mm\":751,");
+        verify(wire,settings,false,"Channel Sounding");
+        auto manual = ranged(3000);
+        manual.replace(manual.find("\"geometry_source\":0"),19,R"("provenance":{"ranging_source":"MANUAL_CAL"})");
+        verify(manual,settings,true,"");
+        // A wide matching window groups all four, but only the last
+        // three are compatible at 4000 m/s. A tighter layout rules out
+        // even that triple without changing the recorded waveform.
+        const auto fast = fast_settings();
+        verify(geometry,fast,true,"");
+        assert(json.find("inconsistent") != std::string::npos);
+        std::string compact = manual;
+        for (auto pos = compact.find(":2000"); pos != std::string::npos; pos = compact.find(":2000"))
+            compact.replace(pos,5,":500");
+        verify(compact,fast,false,"arrival delays");
         namespace fs = std::filesystem;
         char dir[] = "/tmp/pb2-scan-XXXXXX";
         assert(mkdtemp(dir));
@@ -283,7 +346,7 @@ static void check_planar(unsigned mask, bool collinear = false) {
     cJSON_Delete(root);
 }
 
-enum class Scene { burst, missing, repeated, unrelated, noise, gap, late, spike, slow, tetrahedron };
+enum class Scene { burst, missing, repeated, unrelated, noise, gap, late, spike, slow, tetrahedron, echo, double_hit, conflict, late_g4, wrong_shape };
 
 // Same recording, timing and exact positions. Only the coordinate provenance changes.
 static void check_enclosure(int fd, unsigned hz, size_t count) {
@@ -322,6 +385,54 @@ static void check_enclosure(int fd, unsigned hz, size_t count) {
         }
         assert(checked);
         cJSON_Delete(root);
+
+        // Same noncoplanar tetrahedron, but timing no longer resolves depth.
+        std::string coarse = precise;
+        coarse.replace(coarse.find(":1,"), 3, ":2000,");
+        assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",layout,coarse,44000,5,5,hz,count,json));
+        root = cJSON_Parse(json.c_str());
+        assert(root);
+        // At 2 ms even range is unobservable. An XY attempt is not a fix.
+        assert(cJSON_IsFalse(cJSON_GetObjectItem(cJSON_GetObjectItem(root,"summary"),"successful")));
+        cJSON_ArrayForEach(run,cJSON_GetObjectItem(root,"runs")) {
+            if (std::string(cJSON_GetObjectItem(run,"method_name")->valuestring) == "joint_fusion") {
+                assert(cJSON_IsFalse(cJSON_GetObjectItem(run,"solved")));
+                assert(!cJSON_GetObjectItem(run,"source_position"));
+            }
+        }
+        cJSON_Delete(root);
+
+        // Keep equal distances with a shallower non-coplanar array. A
+        // 1 m change in depth now changes delays less than 2 sigma (120 us),
+        // while a 1 m horizontal move changes them by over 300 us.
+        std::string shallow = layout;
+        for (const auto sign : {"", "-"}) {
+            const std::string prefix = std::string("\"z_mm\":") + sign;
+            size_t at;
+            while ((at = shallow.find(prefix+"2000")) != std::string::npos)
+                shallow.replace(at+prefix.size(),4,"300");
+        }
+        std::string moderate = precise;
+        moderate.replace(moderate.find(":1,"),3,":60,");
+        assert(pb2::calculate_archive(fd,"OBJ_0001","S000001",shallow,moderate,44000,5,5,hz,count,json));
+        root = cJSON_Parse(json.c_str());
+        assert(root);
+        int planar = 0;
+        cJSON_ArrayForEach(run,cJSON_GetObjectItem(root,"runs")) {
+            const std::string method = cJSON_GetObjectItem(run,"method_name")->valuestring;
+            if (method != "joint_fusion" && method != "robust_tdoa") continue;
+            assert(cJSON_IsTrue(cJSON_GetObjectItem(run,"solved")));
+            assert(std::string(cJSON_GetObjectItem(run,"dimensionality")->valuestring) == "planar_2d");
+            auto search = cJSON_GetObjectItem(run,"search");
+            assert(std::string(cJSON_GetObjectItem(search,"depth")->valuestring) == "not_computed_planar");
+            assert(!cJSON_IsTrue(cJSON_GetObjectItem(search,"within_2m3")));
+            auto point = cJSON_GetObjectItem(run,"source_position");
+            assert(std::hypot(cJSON_GetObjectItem(point,"x_m")->valuedouble,
+                              cJSON_GetObjectItem(point,"y_m")->valuedouble) < .15);
+            ++planar;
+        }
+        assert(planar == 2);
+        cJSON_Delete(root);
     }
 }
 
@@ -359,6 +470,19 @@ static void check_burst(unsigned hz, Scene scene) {
                 value += wave(onset[ch]);
             if (scene == Scene::repeated) value += wave(onset[ch]+hz/4);
             if (scene == Scene::spike) value = int(seed%101)-50 + (i==onset[ch] ? 11000 : 0);
+            if (scene == Scene::echo || scene == Scene::double_hit ||
+                scene == Scene::conflict || scene == Scene::late_g4 || scene == Scene::wrong_shape) {
+                const bool delayed = (scene == Scene::conflict && ch == 1) || (scene == Scene::late_g4 && ch == 3);
+                const unsigned arrival = onset[ch] + (delayed ? hz/50 : 0);
+                auto limited = [=](unsigned at) {
+                    return i < at || i >= at + hz/50 ? 0 : int(std::min(12000.0, 24000000.0*(i-at)/hz));
+                };
+                value = int((seed>>16)%101)-50 + limited(arrival);
+                if (scene == Scene::wrong_shape && ch == 0 && i >= arrival && i < arrival + hz/50) {
+                    value = int(10000*std::sin(2*3.141592653589793*3000*(i-arrival)/hz));
+                }
+                if (ch == 3 || scene == Scene::double_hit) value += limited(arrival + 3*hz/10);
+            }
             f.channels[ch] = value;
         }
     }
@@ -374,6 +498,26 @@ static void check_burst(unsigned hz, Scene scene) {
     close(fd);
     auto root = cJSON_Parse(json.c_str());
     assert(root);
+    if (scene == Scene::echo || scene == Scene::double_hit ||
+        scene == Scene::conflict || scene == Scene::late_g4 || scene == Scene::wrong_shape) {
+        auto channels = cJSON_GetObjectItem(cJSON_GetObjectItem(root,"picks"),"channels");
+        for (int i=0; i<4; ++i) {
+            auto pick = cJSON_GetArrayItem(channels,i);
+            auto status = cJSON_GetObjectItem(pick,"status")->valuestring;
+            const double index = cJSON_GetObjectItem(pick,"arrival_sample_index")->valuedouble;
+            std::fprintf(stderr,"limited scene=%d G%d %s %.0f\n",int(scene),i+1,status,index);
+            if (scene == Scene::echo) {
+                assert(std::string(status)=="accepted" && std::abs(index-onset[i])<=3);
+            } else if (scene == Scene::conflict) {
+                // Independent burst recovery still supports the G1/G3/G4 triple.
+                assert((std::string(status)=="accepted") == (i!=1));
+            } else if (scene == Scene::double_hit || i==3) {
+                assert(std::string(status)=="rejected_ambiguous");
+            }
+        }
+        cJSON_Delete(root);
+        return;
+    }
     const bool valid = scene==Scene::burst || scene==Scene::missing || scene==Scene::late || scene==Scene::slow;
     std::fprintf(stderr,"scene=%d hz=%u\n",int(scene),hz);
     const auto summary = cJSON_GetObjectItem(root,"summary");
@@ -414,6 +558,7 @@ int main(int argc, char** argv) {
         check_burst(200000,Scene::tetrahedron);
         return 0;
     }
+    for (auto scene : {Scene::echo,Scene::double_hit,Scene::conflict,Scene::late_g4,Scene::wrong_shape}) check_burst(200000,scene);
     for (auto scene : {Scene::burst,Scene::missing,Scene::repeated,Scene::unrelated,Scene::noise,Scene::gap,Scene::spike,Scene::slow})
         for (unsigned rate : {50000U,200000U}) check_burst(rate,scene);
     check_burst(50000,Scene::late);

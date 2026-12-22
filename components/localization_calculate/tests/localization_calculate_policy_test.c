@@ -366,6 +366,10 @@ static void test_energy_baseline_adapter(void)
     localization_run_record_t record;
     localization_calculate_energy_baseline_to_run_record(&context, &solved, 0x0FU, 0U, 1U, &record);
     assert(strcmp(record.method_name, "energy_baseline") == 0);
+    assert(!localization_run_record_is_primary_candidate(&record));
+    localization_recommendation_t energy_only;
+    localization_calculate_recommendation(&record, 1U, NULL, 0U, &energy_only);
+    assert(!energy_only.successful);
     assert(record.solved);
     assert(record.confidence_score == 0.6);
 
@@ -457,6 +461,33 @@ static void test_run_record_to_comparison_method_round_trips_solved(void)
     assert(method.solved);
     assert(method.position.x_m == 4.0);
     assert(method.quality == 0.42);
+
+    record.iterations = 20;
+    record.terminal_status = LOCALIZATION_RUN_TERMINAL_STATUS_ITERATION_LIMIT;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved && method.quality == 0.0 && method.rejection_reason[0]);
+    record.terminal_status = LOCALIZATION_RUN_TERMINAL_STATUS_NONE;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved);
+    record.converged = true;
+    record.uncertainty_too_high = true;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved);
+    record.uncertainty_too_high = false;
+    record.search.ambiguous = true;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved);
+    record.search.ambiguous = false;
+    record.search.depth_status = 3U;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved);
+    record.search.depth_status = 2U;
+    record.search.range_status = 3U;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(!method.solved);
+    record.search.range_status = 1U;
+    localization_calculate_run_record_to_comparison_method(&record, &method);
+    assert(method.solved);
 }
 
 
@@ -1715,8 +1746,61 @@ static void test_target_volume(void)
 }
 
 
+static void test_limited_front(void)
+{
+    float slow[3000];
+    for (size_t i = 0; i < 3000; ++i) {
+        double level = i < 1350 ? 0 : i < 1750 ? 100 : fmin(1100, 100 + 10.0 * (i - 1750));
+        slow[i] = (float)(level + (i % 2 ? 1 : -1));
+    }
+    geophone_channel_pick_t early = {.status = GEOPHONE_PICK_ACCEPTED, .arrival_sample_index = 1800};
+    assert(localization_refine_limited_front(slow, 3000, 200000, 200, 3, &early));
+    assert(early.status == GEOPHONE_PICK_ACCEPTED && early.arrival_sample_index == 1350);
+    early.arrival_sample_index = 1300;
+    assert(localization_refine_limited_front(slow + 500, 2500, 200000, 200, 3, &early));
+    assert(early.status == GEOPHONE_PICK_REJECTED_SATURATED);
+    float samples[2200];
+    for (int sign = -1; sign <= 1; sign += 2) {
+        for (size_t i = 0; i < 2200; ++i) {
+            const double ramp = i < 1200 ? 0 : fmin(1000.0, (double)(i - 1199) * 10.0);
+            samples[i] = (float)(500 + sign * ramp + (i % 2 ? 1 : -1));
+        }
+        geophone_channel_pick_t pick = {.status = GEOPHONE_PICK_ACCEPTED, .arrival_sample_index = 1249};
+        assert(localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.status == GEOPHONE_PICK_ACCEPTED && pick.arrival_sample_index == 1200);
+        assert(fabs(pick.arrival_time_s - 0.006) < 0.000005);
+        assert(pick.arrival_subsample_offset > -1 && pick.arrival_subsample_offset <= 0);
+        pick.arrival_sample_index = 1260;
+        assert(localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.arrival_sample_index == 1200);
+        pick.arrival_sample_index = 1249;
+        pick.status = GEOPHONE_PICK_REJECTED_AMBIGUOUS;
+        assert(!localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.status == GEOPHONE_PICK_REJECTED_AMBIGUOUS);
+        pick.status = GEOPHONE_PICK_REJECTED_SATURATED;
+        assert(!localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.status == GEOPHONE_PICK_REJECTED_SATURATED);
+        pick.status = GEOPHONE_PICK_ACCEPTED;
+        assert(!localization_refine_limited_front(samples, 1300, 200000, 200, 3, &pick));
+        samples[1100] += sign * 900.0f; // isolated precursor
+        assert(localization_refine_limited_front(samples, 1900, 200000, 200, 3, &pick));
+        assert(pick.arrival_sample_index == 1200);
+        pick.arrival_sample_index = 1249;
+        pick.arrival_subsample_offset = 0;
+        for (size_t i = 1300; i < 2200; ++i) samples[i] = (float)(500 + sign * (2200 - (int)i));
+        assert(!localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.arrival_sample_index == 1249);
+
+        // A flat top without a resolved leading flank cannot supply time.
+        for (size_t i = 1200; i < 2200; ++i) samples[i] = 500.0f + sign * (i == 1249 ? 500.0f : i < 1249 ? 0.0f : 1000.0f);
+        assert(localization_refine_limited_front(samples, 2200, 200000, 200, 3, &pick));
+        assert(pick.status == GEOPHONE_PICK_REJECTED_SATURATED && pick.reason == GEOPHONE_PICK_REASON_SATURATED);
+    }
+}
+
 int main(void)
 {
+    test_limited_front();
     test_conflicted_joint_is_stored_rejected_and_never_primary();
     test_joint_conflict_turns_a_success_into_record_again();
     test_scan_candidate_filter_rejects_free_and_outside();

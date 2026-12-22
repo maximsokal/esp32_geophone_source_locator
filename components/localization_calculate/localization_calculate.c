@@ -58,6 +58,9 @@ static int64_t monotonic_us(void);
 #define LOCALIZATION_CALCULATE_ALL_CHANNELS_MASK \
     ((1U << OBJECT_STORE_POD_COUNT) - 1U)
 
+/* Mirror NRF_GEOMETRY_CONSISTENCY_TOLERANCE_MM without linking the
+ * acquisition stack into the offline solver. */
+#define LOCALIZATION_CS_MAX_RESIDUAL_MM 750
 #define LOCALIZATION_CALCULATE_BASE_METHODS 12U
 #define LOCALIZATION_CALCULATE_SCAN_METHODS 8U
 #define LOCALIZATION_CALCULATE_FUSION_METHODS 1U
@@ -1771,6 +1774,95 @@ esp_err_t localization_calculate_prepare_recording_search_volume(
 }
 
 
+/* A flat top can distort one pair. Require a path of independently
+ * similar 1 ms fronts to every station, using the burst detector's
+ * polarity-independent test. No lag search or pick adjustment. */
+static bool connected_fronts(float *const *samples, size_t n, size_t span,
+    const localization_event_channel_input_t *channels, size_t target, size_t edge)
+{
+    const float *front[OBJECT_STORE_POD_COUNT];
+    if (!span || span >= n) return false;
+    for (size_t i = 0; i < OBJECT_STORE_POD_COUNT; ++i) {
+        const size_t index = i == target ? edge : channels[i].pick.arrival_sample_index;
+        if (!samples[i] || !index || index > n - span) return false;
+        front[i] = samples[i] + index;
+    }
+    uint32_t reached = 1U << target;
+    uint32_t visited = 0;
+    while (visited != reached) {
+        for (size_t i = 0; i < OBJECT_STORE_POD_COUNT; ++i) {
+            const uint32_t bit = 1U << i;
+            if (!(reached & bit) || (visited & bit)) continue;
+            visited |= bit;
+            for (size_t j = 0; j < OBJECT_STORE_POD_COUNT; ++j) {
+                if (!(reached & (1U << j)) && burst_similar(front[i], front[j], span))
+                    reached |= 1U << j;
+            }
+        }
+    }
+    return reached == LOCALIZATION_CALCULATE_ALL_CHANNELS_MASK;
+}
+
+/* Three independent picks may disambiguate a limited leading flank.
+ * No timing-noise padding here: all six baselines must fit. Do not
+ * guess between two possible packets or repair a missing station. */
+static uint32_t associate_limited_front(float *const *samples, size_t n, uint32_t hz,
+    const localization_calculate_config_t *config, localization_event_channel_input_t *channels,
+    double axis_error_m)
+{
+    size_t target = OBJECT_STORE_POD_COUNT;
+    localization_point3d_t positions[OBJECT_STORE_POD_COUNT];
+    double times[OBJECT_STORE_POD_COUNT] = {0};
+    for (size_t i = 0; i < OBJECT_STORE_POD_COUNT; ++i) {
+        const geophone_channel_pick_t *pick = &channels[i].pick;
+        positions[i] = channels[i].sensor_position;
+        if (pick->status == GEOPHONE_PICK_ACCEPTED) {
+            times[i] = localization_calculate_pick_sample_position(pick) / hz;
+        } else if (target == OBJECT_STORE_POD_COUNT && pick->status == GEOPHONE_PICK_REJECTED_AMBIGUOUS) {
+            target = i;
+        } else return 0;
+    }
+    if (target == OBJECT_STORE_POD_COUNT || !samples[target]) return 0;
+    const uint32_t all = LOCALIZATION_CALCULATE_ALL_CHANNELS_MASK;
+    const double speed = localization_calculate_gate_min_speed_mps(config);
+    const float *x = samples[target];
+    const size_t original = channels[target].pick.arrival_sample_index;
+    geophone_channel_pick_t selected = {0};
+    size_t cursor = 0;
+    bool found = false, alternative = false;
+    for (size_t count = 0; cursor < n; ++count) {
+        if (config->deadline_us > 0 && monotonic_us() >= config->deadline_us) return 0;
+        geophone_event_candidate_t candidate;
+        if (!geophone_event_pick_candidate_after(x, n, hz, &config->pick_config, cursor, &candidate)) break;
+        if (count >= BURST_LIMIT || !candidate.complete || candidate.next_trigger_index <= cursor) return 0;
+        cursor = candidate.next_trigger_index;
+        geophone_channel_pick_t pick = candidate.pick;
+        if (pick.status != GEOPHONE_PICK_ACCEPTED) continue;
+        const bool primary = pick.arrival_sample_index == original;
+        const bool limited = localization_refine_limited_front(x, n, hz, hz / BURST_SLOW_BINS_PER_SECOND,
+                                                               config->pick_config.minimum_snr, &pick);
+        if (pick.status != GEOPHONE_PICK_ACCEPTED) return 0;
+        times[target] = localization_calculate_pick_sample_position(&pick) / hz;
+        const bool fits = localization_bounded_pick_mask(times, positions, OBJECT_STORE_POD_COUNT,
+            all, speed, 0.0, 1.0 / hz, axis_error_m) == all;
+        if (!primary) {
+            if (fits) return 0;
+            alternative = true;
+        } else {
+            if (!limited || !fits || burst_is_spike(x, n, hz, original)) return 0;
+            selected = pick;
+            found = true;
+        }
+    }
+    if (!found || !alternative || !connected_fronts(samples, n, hz / BURST_SLOW_BINS_PER_SECOND,
+                                                    channels, target, selected.arrival_sample_index)) return 0;
+    channels[target].pick = selected;
+    ESP_LOGI(TAG, "LOC_ASSOCIATED ch=%u original=%u edge=%u", (unsigned)target,
+             (unsigned)original, (unsigned)selected.arrival_sample_index);
+    /* Keep the validated sample positions together through xcorr. */
+    return all;
+}
+
 esp_err_t localization_calculate_run(
     const char *object_id,
     const char *session_id,
@@ -2185,6 +2277,7 @@ esp_err_t localization_calculate_run(
     heap_caps_free(gap_before);
     gap_before = NULL;
 
+    uint32_t fixed_fronts = 0U;
     for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
         geophone_channel_pick_t *pick = &event_channels[ch].pick;
         if (pick->status == GEOPHONE_PICK_ACCEPTED && burst_is_spike(
@@ -2192,6 +2285,20 @@ esp_err_t localization_calculate_run(
             pick->status = GEOPHONE_PICK_REJECTED_NO_REFINEMENT;
             ESP_LOGI(TAG, "LOC_SPIKE ch=%u", (unsigned)ch);
         }
+        const size_t original = pick->arrival_sample_index;
+        if (!repaired_samples && localization_refine_limited_front(channel_samples[ch], frame_count,
+            session_summary.sample_rate_hz, session_summary.sample_rate_hz / BURST_SLOW_BINS_PER_SECOND,
+            config->pick_config.minimum_snr, pick)) {
+            fixed_fronts |= 1U << ch;
+            ESP_LOGI(TAG, "LOC_LIMITED ch=%u original=%u edge=%u", (unsigned)ch,
+                     (unsigned)original, (unsigned)pick->arrival_sample_index);
+        }
+    }
+
+    if (!repaired_samples && !summary_out->channel_health.identical_pair_mask &&
+        !summary_out->channel_health.flat_channel_mask) {
+        fixed_fronts |= associate_limited_front(channel_samples, frame_count, session_summary.sample_rate_hz,
+                                                  config, event_channels, axis_error_m);
     }
 
     /* --- MAX-209: cross-channel physical consistency + xcorr refinement --- */
@@ -2261,7 +2368,8 @@ esp_err_t localization_calculate_run(
             (size_t)ceil(max_sensor_distance_m / v_min * (double)sample_rate_hz) + 2U;
 
         for (size_t ch = 0U; reference_channel < OBJECT_STORE_POD_COUNT && ch < OBJECT_STORE_POD_COUNT; ++ch) {
-            if (ch == reference_channel || event_channels[ch].pick.status != GEOPHONE_PICK_ACCEPTED) {
+            if (ch == reference_channel || event_channels[ch].pick.status != GEOPHONE_PICK_ACCEPTED ||
+                (fixed_fronts & ((1U << ch) | (1U << reference_channel)))) {
                 continue;
             }
             const double reference_position =
@@ -2292,6 +2400,43 @@ esp_err_t localization_calculate_run(
     if (!repaired_samples && !summary_out->channel_health.identical_pair_mask) {
         burst_samples = recover_burst(channel_samples, frame_count, sample_rate_hz, config, event_channels,
                                       summary_out->channel_health.flat_channel_mask, axis_error_m);
+    }
+    /* Candidate grouping allows timing noise. A published fix must still
+     * obey the triangle inequality after xcorr and burst recovery. Account
+     * for sensor bounds, the slowest allowed speed and sample rounding. */
+    bool geometry_conflict = false;
+    double final_times[OBJECT_STORE_POD_COUNT] = {0};
+    localization_point3d_t final_positions[OBJECT_STORE_POD_COUNT];
+    uint32_t candidates = 0U;
+    for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+        if (geometry_source == SEISMIC_RECORDER_LOCALIZATION_GEOMETRY_CHANNEL_SOUNDING &&
+            geometry.pods[ch].computed && geometry.pods[ch].residual_mm > LOCALIZATION_CS_MAX_RESIDUAL_MM) {
+            geometry_conflict = true;
+        }
+        final_positions[ch] = event_channels[ch].sensor_position;
+        if (event_channels[ch].pick.status == GEOPHONE_PICK_ACCEPTED) {
+            candidates |= 1U << ch;
+            final_times[ch] = localization_calculate_pick_sample_position(&event_channels[ch].pick) / sample_rate_hz;
+        }
+    }
+    const double slowest = localization_calculate_gate_min_speed_mps(config);
+    uint32_t feasible = localization_bounded_pick_mask(final_times, final_positions, OBJECT_STORE_POD_COUNT,
+        candidates, slowest, 0.0, 1.0 / sample_rate_hz, axis_error_m);
+    if (feasible != candidates) {
+        // With four channels, a unique triple can still support XY. Two
+        // conflicting triples must not be resolved by channel numbering.
+        for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+            const uint32_t other = candidates & ~(1U << ch);
+            if ((feasible & (1U << ch)) && candidates == LOCALIZATION_CALCULATE_ALL_CHANNELS_MASK &&
+                localization_bounded_pick_mask(final_times, final_positions, OBJECT_STORE_POD_COUNT,
+                    other, slowest, 0.0, 1.0 / sample_rate_hz, axis_error_m) == other) {
+                feasible &= other;
+            }
+        }
+        for (size_t ch = 0; ch < OBJECT_STORE_POD_COUNT; ++ch) {
+            if ((candidates & ~feasible) & (1U << ch))
+                event_channels[ch].pick.status = GEOPHONE_PICK_REJECTED_INCONSISTENT;
+        }
     }
     bool any_accepted = false;
     uint32_t accepted_pick_mask = 0U;
@@ -2848,7 +2993,7 @@ esp_err_t localization_calculate_run(
     /* The picks were made inside the analysis window; the stored evidence names absolute recording indices. */
     for (size_t ch = 0U; analysis_start_frame > 0U && ch < OBJECT_STORE_POD_COUNT; ++ch) {
         geophone_channel_pick_t *stored = &pick_record->channels[ch].pick;
-        if (stored->status == GEOPHONE_PICK_ACCEPTED) {
+        if (stored->status == GEOPHONE_PICK_ACCEPTED || stored->status == GEOPHONE_PICK_REJECTED_INCONSISTENT) {
             stored->arrival_sample_index += (size_t)analysis_start_frame;
             stored->arrival_time_s = (float)(((double)stored->arrival_sample_index +
                 (double)stored->arrival_subsample_offset) / (double)session_summary.sample_rate_hz);
@@ -2997,6 +3142,7 @@ esp_err_t localization_calculate_run(
     ++record_count;
 
     /* Robust M-estimator + minimal-subset consensus on the P picks. */
+    const size_t robust_index = record_count;
     localization_robust_result_t *robust_result = &workspace->robust;
     esp_err_t robust_err = ESP_ERR_INVALID_STATE;
     localization_robust_config_t robust_config = localization_robust_default_config();
@@ -3925,7 +4071,15 @@ esp_err_t localization_calculate_run(
 
     free_channel_buffers(channel_samples);
 
+    const char *input_conflict = geometry_conflict ? "Channel Sounding layout residual exceeds 750 mm" :
+        (too_few_picks && candidates != feasible ? "arrival delays exceed physical bounds for a common event" : NULL);
+    const localization_failure_class_t conflict_class = geometry_conflict ?
+        LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS : LOCALIZATION_FAILURE_CLASS_RECORD_AGAIN;
     for (size_t i = 0U; i < record_count; ++i) {
+        if (input_conflict && records[i].solved) {
+            localization_calculate_set_rejection(&records[i], input_conflict, conflict_class);
+            records[i].confidence_score = 0.0;
+        }
         // A waveform maximum can exist even on a single baseline. It is not a point fix.
         if (records[i].solved && (too_few_picks || (planar && !spans_xy))) {
             localization_calculate_set_rejection(
@@ -3944,6 +4098,57 @@ esp_err_t localization_calculate_run(
         calculate_record_search_statuses(
             &records[i], &search, p_observations, p_observation_count, config, planar
         );
+        if (records[i].solved && search.present &&
+            !localization_search_volume_contains(&search.volume, &records[i].source_position)) {
+            localization_calculate_set_rejection(&records[i], "solution outside search volume",
+                                                  LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS);
+        }
+    }
+
+    /* If the 3D estimates cannot resolve depth, re-fit the original arrival
+     * times in XY. Do not project or average the failed 3D estimates. */
+    localization_comparison_method_result_t *comparison_methods = workspace->comparison_methods;
+    localization_comparison_result_t *comparison_result = &workspace->comparison_result;
+    bool depth_unresolved = false;
+    for (size_t i = 0; i < fused_record_count; ++i) {
+        depth_unresolved |= records[i].search.depth_status == LOCALIZATION_DETERMINABILITY_NOT_DETERMINABLE;
+        localization_calculate_run_record_to_comparison_method(&records[i], &comparison_methods[i]);
+    }
+    esp_err_t comparison_err = localization_comparison_fuse(comparison_methods, fused_record_count, comparison_result);
+    if (comparison_err == ESP_OK && comparison_result->joint_found && !planar && search.present) {
+        // Even the weighted mean must have observable depth.
+        depth_unresolved = localization_search_depth_status(
+            participant_positions, participant_position_count, &comparison_result->joint_position,
+            config->propagation_speed_mps, config->timing_uncertainty_us, false
+        ) == LOCALIZATION_DETERMINABILITY_NOT_DETERMINABLE;
+    }
+    const bool retry_xy = !planar && depth_unresolved && comparison_err == ESP_OK &&
+        !comparison_result->joint_conflict && !input_conflict &&
+        spans_xy && p_observation_count >= LOCALIZATION_DIMENSIONALITY_MIN_PLANAR_2D &&
+        (config->deadline_us <= 0 || monotonic_us() < config->deadline_us);
+    if (retry_xy) {
+        context.dimensionality = LOCALIZATION_DIMENSIONALITY_PLANAR_2D;
+        localization_extended_bounds_t xy = extended_bounds;
+        double low = p_observations[0].sensor_position.z_m, high = low;
+        for (size_t i = 1; i < p_observation_count; ++i) {
+            low = fmin(low, p_observations[i].sensor_position.z_m);
+            high = fmax(high, p_observations[i].sensor_position.z_m);
+        }
+        xy.min_corner.z_m = xy.max_corner.z_m = (low + high) * 0.5;
+        localization_run_record_t *fit = &records[robust_index];
+        const esp_err_t xy_err = localization_robust_solve(p_observations, p_observation_count, &xy, &robust_config, robust_result);
+        calculate_robust_record(&context, xy_err, robust_result, workspace->p_channel, p_observation_count,
+                                traveltime_used_mask, traveltime_rejected_mask, config, fit);
+        calculate_record_search_statuses(fit, &search, p_observations, p_observation_count, config, true);
+        if (fit->solved && (!localization_run_record_is_primary_candidate(fit) ||
+            !localization_search_volume_contains(&search.volume, &fit->source_position) ||
+            !planar_peak_matches_arrivals(&fit->source_position, p_observations, p_observation_count, config, 0.0, sample_rate_hz))) {
+            fit->confidence_score = 0.0;
+            localization_calculate_set_rejection(fit, "planar refit cannot resolve a consistent XY position",
+                                                  LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS);
+        }
+    }
+    for (size_t i = 0U; i < record_count; ++i) {
         if (records[i].solved) {
             summary_out->methods_solved++;
         }
@@ -3999,22 +4204,28 @@ esp_err_t localization_calculate_run(
 
     (void)localization_calculate_budget_begin(&budget, "joint_fusion", false);
 
-    localization_comparison_method_result_t *comparison_methods = workspace->comparison_methods;
-    for (size_t i = 0U; i < fused_record_count; ++i) {
-        localization_calculate_run_record_to_comparison_method(&records[i], &comparison_methods[i]);
+    if (retry_xy) {
+        // The planar estimate stands alone. No XYZ weights or outlier votes carry over.
+        localization_calculate_run_record_to_comparison_method(&records[robust_index], comparison_methods);
+        comparison_err = localization_comparison_fuse(comparison_methods, 1U, comparison_result);
     }
-
-    localization_comparison_result_t *comparison_result = &workspace->comparison_result;
-    const esp_err_t comparison_err = localization_comparison_fuse(
-        comparison_methods, fused_record_count, comparison_result
-    );
 
     localization_run_record_t *joint_record = &workspace->joint_record;
     localization_calculate_joint_to_run_record(
         &context, comparison_err == ESP_OK ? comparison_result : NULL,
-        accepted_pick_mask, all_channel_mask & ~accepted_pick_mask,
+        retry_xy ? records[robust_index].channel_mask_used : accepted_pick_mask,
+        retry_xy ? records[robust_index].channel_mask_rejected : all_channel_mask & ~accepted_pick_mask,
         LOCALIZATION_CALCULATE_METHOD_VERSION, joint_record
     );
+    const char *no_fix = input_conflict;
+    if (!no_fix && !joint_record->solved && retry_xy)
+        no_fix = "depth unresolved; independent XY refit did not yield a reliable position";
+    if (!no_fix && !joint_record->solved && planar && records[robust_index].search.range_status ==
+        LOCALIZATION_DETERMINABILITY_NOT_DETERMINABLE)
+        no_fix = "planar range is not determined by the measured arrivals";
+    if (no_fix)
+        localization_calculate_set_rejection(joint_record, no_fix,
+            input_conflict ? conflict_class : LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS);
     if (analysis_window_truncated) {
         joint_record->analysis_window_truncated = true;
         joint_record->analysis_window_start_index = analysis_start_frame;
@@ -4026,11 +4237,16 @@ esp_err_t localization_calculate_run(
             );
         }
     }
-    calculate_record_search_statuses(joint_record, &search, p_observations, p_observation_count, config, planar);
+    calculate_record_search_statuses(joint_record, &search, p_observations, p_observation_count, config, planar || retry_xy);
+    if (joint_record->solved && (!localization_run_record_reliable(joint_record) ||
+        (search.present && !localization_search_volume_contains(&search.volume, &joint_record->source_position)))) {
+        no_fix = "joint position is not resolved inside the search volume";
+        localization_calculate_set_rejection(joint_record, no_fix, LOCALIZATION_FAILURE_CLASS_MOVE_SENSORS);
+    }
     if (joint_record->solved && budget.allowed && axis_error_m > 0.0) {
         localization_run_search_t *s = &joint_record->search;
         s->sensor_axis_mm = (uint16_t)(axis_error_m * 1000.0 + 0.5);
-        s->within_2m3 = search.present && !planar && !s->ambiguous && !s->at_boundary &&
+        s->within_2m3 = search.present && !planar && !retry_xy && !s->ambiguous && !s->at_boundary &&
             !joint_record->uncertainty_too_high && comparison_err == ESP_OK && !comparison_result->joint_conflict &&
             s->depth_status == LOCALIZATION_DETERMINABILITY_DETERMINED &&
             s->range_status == LOCALIZATION_DETERMINABILITY_DETERMINED &&
@@ -4047,7 +4263,13 @@ esp_err_t localization_calculate_run(
     localization_calculate_recommendation(
         records, record_count, &workspace->pick_record, 1U, &summary_out->recommendation
     );
-    if (comparison_err == ESP_OK && comparison_result->joint_conflict) {
+    if (no_fix) {
+        localization_recommendation_t *rec = &summary_out->recommendation;
+        rec->successful = false;
+        rec->action = (!input_conflict || geometry_conflict) ? LOCALIZATION_RECOMMENDATION_MOVE_SENSORS :
+                                         LOCALIZATION_RECOMMENDATION_RECORD_AGAIN;
+        snprintf(rec->reason_summary, sizeof(rec->reason_summary), "%s", no_fix);
+    } else if (comparison_err == ESP_OK && comparison_result->joint_conflict) {
         localization_calculate_mark_joint_conflict(&summary_out->recommendation);
     }
 

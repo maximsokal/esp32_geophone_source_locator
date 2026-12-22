@@ -560,9 +560,9 @@ void localization_calculate_run_record_to_comparison_method(
 {
     memset(method_out, 0, sizeof(*method_out));
     snprintf(method_out->method_name, sizeof(method_out->method_name), "%s", record->method_name);
-    method_out->solved = record->solved;
+    method_out->solved = localization_run_record_reliable(record);
 
-    if (record->solved) {
+    if (method_out->solved) {
         method_out->position = record->source_position;
         method_out->quality = record->confidence_score;
         /* The method's own 1-sigma position uncertainty when it reported a credible region; otherwise unknown (0). */
@@ -605,7 +605,8 @@ void localization_calculate_run_record_to_comparison_method(
          * fits, rather than relying on snprintf's own runtime clamping. */
         snprintf(
             method_out->rejection_reason, sizeof(method_out->rejection_reason), "%.*s",
-            (int)(sizeof(method_out->rejection_reason) - 1U), record->rejection_reason
+            (int)(sizeof(method_out->rejection_reason) - 1U),
+            record->rejection_reason[0] ? record->rejection_reason : "estimate excluded by convergence or reliability checks"
         );
     }
 }
@@ -675,6 +676,82 @@ bool localization_calculate_event_window(
     *end_out = length >= remaining
         ? frame_count
         : reference_sample_index + (size_t)length;
+    return true;
+}
+
+
+bool localization_refine_limited_front(const float *x, size_t n, uint32_t hz,
+                                       size_t block, double min_snr, geophone_channel_pick_t *pick)
+{
+    if (!x || !pick || !hz || block < 4 || block > n / 8 ||
+        !(min_snr > 1.0) || !isfinite(min_snr) || pick->status != GEOPHONE_PICK_ACCEPTED) return false;
+    const size_t at = pick->arrival_sample_index;
+    if (at < 5 * block || at > n - 3 * block) return false;
+
+    /* A front-end limiter can flatten well below the ADC rails. Require
+     * a fast transition and two stable blocks after the original crossing.
+     * Measure noise before the ramp, independently of the length of the tail. */
+    /* The coarse crossing can move when the analysis window changes.
+     * Anchor the noise interval on the steepest local quarter-block rise
+     * instead. Differences cancel any constant offset from the DC stage. */
+    const size_t span = block / 4;
+    size_t anchor = at;
+    double steepest = 0.0;
+    for (size_t i = at - block; i <= at + block - span; ++i) {
+        const double rise = fabs((double)x[i + span] - x[i]);
+        if (!isfinite(rise)) return false;
+        if (rise > steepest) {
+            steepest = rise;
+            anchor = i + span / 2;
+        }
+    }
+    if (anchor < 5 * block || !steepest) return false;
+    double lo = x[at + block], hi = lo;
+    for (size_t i = at + block; i < at + 3 * block; ++i) {
+        if (!isfinite(x[i])) return false;
+        lo = fmin(lo, x[i]);
+        hi = fmax(hi, x[i]);
+    }
+    /* If the flank reaches the noise window, retry once with three
+     * preceding blocks. Never extrapolate across the buffer boundary. */
+    for (size_t lead = 2; lead <= 4; lead += 2) {
+        if (anchor < (lead + 3) * block) break;
+        double mean = 0.0, m2 = 0.0;
+        const size_t first = anchor - (lead + 3) * block;
+        const size_t start = anchor - lead * block;
+        for (size_t i = first; i < start; ++i) {
+            const double delta = x[i] - mean;
+            mean += delta / (double)(i - first + 1);
+            m2 += delta * (x[i] - mean);
+        }
+        const double level = (lo + hi) * 0.5 - mean;
+        const double amplitude = fabs(level);
+        const double sign = level < 0.0 ? -1.0 : 1.0;
+        const double crossing = sign * (x[at] - mean);
+        const double threshold = min_snr * sqrt(m2 / (double)(start - first));
+        if (!isfinite(threshold) || !(crossing > threshold && crossing < amplitude - threshold) ||
+            !(amplitude - crossing > min_snr * min_snr * (hi - lo))) {
+            if (lead == 2) return false;
+            break;
+        }
+
+        /* Walk back only along the connected leading flank. A quiet gap
+         * separates an earlier spike from this packet. Never use the plateau
+         * itself to estimate the first break. */
+        size_t edge = at;
+        while (edge > start && sign * (x[edge - 1] - mean) > threshold) --edge;
+        if (edge == start && lead == 2) continue;
+        if (edge == start || edge == at || !isfinite(x[edge - 1])) break;
+        const double before = sign * (x[edge - 1] - mean);
+        const double after = sign * (x[edge] - mean);
+        const float offset = (float)((threshold - before) / (after - before) - 1.0);
+        pick->arrival_sample_index = edge;
+        pick->arrival_subsample_offset = offset > -1.0f ? offset : 0.0f;
+        pick->arrival_time_s = (float)(((double)edge + pick->arrival_subsample_offset) / hz);
+        return true;
+    }
+    pick->status = GEOPHONE_PICK_REJECTED_SATURATED;
+    pick->reason = GEOPHONE_PICK_REASON_SATURATED;
     return true;
 }
 
@@ -1314,7 +1391,7 @@ void localization_calculate_recommendation(
         ) {
             continue;
         }
-        if (record->solved && !record->uncertainty_too_high) {
+        if (localization_run_record_reliable(record) && strcmp(record->method_name, "energy_baseline") != 0) {
             have_usable_result = true;
             continue;
         }

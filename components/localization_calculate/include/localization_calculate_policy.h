@@ -346,6 +346,13 @@ double localization_calculate_pick_sample_position(
     const geophone_channel_pick_t *pick
 );
 
+/* Borrow count DC-corrected samples (uV) and a mutable pick. Return true
+ * for a flat-topped front that must not be realigned by correlation.
+ * A usable rising edge updates the absolute index in this buffer and
+ * the offset in samples. A missing edge rejects the pick. */
+bool localization_refine_limited_front(const float *samples, size_t count, uint32_t rate_hz,
+                                       size_t block_samples, double min_snr, geophone_channel_pick_t *pick);
+
 /* Sub-sample-aware variant of localization_calculate_arrival_time_us(). */
 int64_t localization_calculate_arrival_time_us_at(
     double sample_position,
