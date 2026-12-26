@@ -6,6 +6,7 @@
 
 #include "object_store.h"
 #include "seismic_recorder.h"
+#include "geophone_calibration.h"
 
 #define WORKFLOW_REASON_MAX 64U
 #define WORKFLOW_PROGRESS_UNKNOWN (-1)
@@ -355,6 +356,7 @@ typedef struct {
     workflow_last_material_save_t last_material_save;
     workflow_command_t recommended_action;
     workflow_calibration_snapshot_t calibration;
+    geo_cal_result_t geophone_calibration;
     workflow_placement_snapshot_t placement;
     workflow_layout_t layout;
     workflow_range_history_t ranging_history[WORKFLOW_RANGE_HISTORY_DEPTH];
@@ -370,6 +372,7 @@ typedef struct {
     int progress;
     workflow_calculation_class_t calculation_class;
     bool calibration_ok;
+    bool geophone_running;
     bool placement_reference_lost;
     bool ranging_ok;
     bool ranging_retry_available;
@@ -383,6 +386,8 @@ typedef struct {
 } workflow_core_t;
 
 void workflow_core_init(workflow_core_t *core, bool active_object_present);
+/* The caller owns core. A busy electrical test prevents placement after barometer success. */
+void workflow_core_set_geophone_running(workflow_core_t *core, bool running);
 void workflow_core_reset_object(workflow_core_t *core, bool active_object_present, bool force_generation);
 workflow_command_result_t workflow_core_apply(
     workflow_core_t *core,

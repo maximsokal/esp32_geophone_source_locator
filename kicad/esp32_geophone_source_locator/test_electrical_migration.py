@@ -220,7 +220,7 @@ class MigratedFootprints(unittest.TestCase):
             self.assertNotIn('(property "Reference" "' + ref + '"', sheet)
         find_instance(sheet, "SW13")
         self.assertIn('(global_label "KEYPAD_ADC"', sheet)
-        self.assertTrue((ROOT / "MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch").is_file())
+        self.assertTrue((ROOT / "validation/MAIN_PERIPHERALS_POWER_before_keypad_module.kicad_sch.in").is_file())
 
     def test_rj45_module_boundaries(self):
         sheet = read(ROOT / "rj45_remotes.kicad_sch")
@@ -256,7 +256,12 @@ class MigratedFootprints(unittest.TestCase):
         refs = []
         symbols = [child[a:b] for a,b in spans(child)
                    if re.match(r'\(symbol\s', child[a:b])]
-        self.assertEqual(len(symbols), 32)
+        self.assertEqual(len(symbols), 21)
+        self.assertNotIn("0805", child)
+        self.assertEqual({re.search(r'\(property "Reference" "([^"]+)"', node)[1]
+                          for node in symbols if '(lib_id "Device:R")' in node},
+                         {"R9", "R10", "R11", "R12", "R13", "R14", "R15"})
+        self.assertFalse(any('(lib_id "Device:C")' in node for node in symbols))
         for entry in contract["remoteHierarchy"]["instances"]:
             sheet, = [s for s in sheets if '(uuid "' + entry["uuid"] + '")' in s]
             self.assertIn('(property "Sheetname" "' + entry["name"] + '"', sheet)
@@ -270,7 +275,7 @@ class MigratedFootprints(unittest.TestCase):
                 self.assertTrue(matches)
                 refs.append(matches[0])
         self.assertEqual(len(refs), len(set(refs)))
-        self.assertEqual(len(refs), 128)
+        self.assertEqual(len(refs), 84)
 
     def test_main_xiao_upstream_module(self):
         import json

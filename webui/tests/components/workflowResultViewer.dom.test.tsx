@@ -1,4 +1,6 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { LocalizationRun } from '../../src/api/deviceApi';
+import LocalizationOverlay from '../../src/features/objects/LocalizationOverlay';
 import { beforeEach, expect, it, vi } from 'vitest';
 import WorkflowResultViewer from '../../src/features/workflow/WorkflowResultViewer';
 import { notifyLocalizationChanged } from '../../src/domain/localizationUpdate';
@@ -172,6 +174,30 @@ it('keeps a planar result when waveform loading fails, then invalidates it on a 
   expect(screen.queryByText(/tdoa/)).toBeNull();
   expect(api.waveform).toHaveBeenCalledTimes(waves);
   expect(screen.queryByTestId('result-scene')).toBeNull();
+});
+
+it('does not draw an unresolved high-confidence fallback from the wrong-speed replay', async () => {
+  api.listing.mockResolvedValue({ ...listing, runs: [{ ...run, method_name: 'semblance',
+    confidence_score: 0.99, search: { ambiguous: true, range: 'not_determinable', depth: 'not_computed_planar' },
+    source_position: { x_m: 8.586, y_m: 4.996, z_m: -0.384 } }] });
+  renderUi(<WorkflowResultViewer objectId="o" sessionId="s" />, 'en');
+  await screen.findByText(translate('en', 'workflow.result.waveform_unavailable'));
+  expect(screen.queryByTestId('result-scene')).toBeNull();
+  expect(screen.queryByText(/semblance/)).toBeNull();
+});
+
+it('does not let the native select implicitly choose an unresolved diagnostic method', () => {
+  const rejected = { ...run, method_name: 'semblance', search: { ambiguous: true } } as LocalizationRun;
+  const view = renderUi(<LocalizationOverlay runs={[rejected]} geometry={null} renderScene={false} />);
+  const select = screen.getByRole('combobox') as HTMLSelectElement;
+  expect(select.value).toBe('');
+  expect(select.selectedOptions[0].textContent).toBe(translate('en', 'overlay.no_primary'));
+  expect(view.container.querySelector('tr.selected')).toBeNull();
+  fireEvent.change(select, { target: { value: 'semblance' } });
+  expect(select.value).toBe('semblance');
+  expect(screen.getByText(translate('en', 'overlay.diagnostic_only'))).toBeDefined();
+  view.rerender(<LocalizationOverlay runs={[{ ...rejected, computed_at_ms: 101 }]} geometry={null} renderScene={false} />);
+  expect(select.value).toBe('');
 });
 
 it('does not borrow an old position when only new picks are available', async () => {

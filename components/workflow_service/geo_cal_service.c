@@ -1,0 +1,218 @@
+#include "sdkconfig.h"
+#include "geo_cal_service.h"
+
+#if GEO_CAL_BOARD
+#include "geo_cal_engine.h"
+#include "board_config.h"
+#include "esp_timer.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "sensor_bus.h"
+#include "power_control.h"
+#include "seismic_recorder.h"
+
+#define DAC_ADDRESS 0x60
+#define PHASE_TIMEOUT_US 5000000LL
+#define GUARD_INTERVAL_US 100000U
+#define MAX_PREVIEW_AGE_MS 500U
+
+static geo_engine_t engine;
+static geo_cal_result_t published;
+static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+static i2c_bus_device_handle_t dac;
+static int64_t deadline;
+static bool reserved, pins_ready;
+static pb2_adc8_t window;
+static esp_timer_handle_t guard;
+
+void geo_cal_snapshot(geo_cal_result_t *result)
+{
+    portENTER_CRITICAL(&mux);
+    *result = published;
+    portEXIT_CRITICAL(&mux);
+}
+
+static void publish(void)
+{
+    portENTER_CRITICAL(&mux);
+    published = engine.result;
+    portEXIT_CRITICAL(&mux);
+}
+
+bool geo_cal_running(void)
+{
+    return engine.result.state == GEO_CAL_RUNNING;
+}
+
+static bool release_pins(void)
+{
+    /* Attempt all three writes even on error. External base pull-downs are mandatory. */
+    esp_err_t geo = gpio_set_level(BOARD_CAL_GEO_GPIO, 0);
+    esp_err_t amp = gpio_set_level(BOARD_CAL_AMP_GPIO, 0);
+    esp_err_t pol = gpio_set_level(BOARD_CAL_POL_GPIO, 0);
+    return geo == ESP_OK && amp == ESP_OK && pol == ESP_OK;
+}
+
+static void timeout_release(void *arg)
+{
+    (void)arg;
+    portENTER_CRITICAL(&mux);
+    if (deadline && esp_timer_get_time() >= deadline) {
+        deadline = 0;
+        (void)release_pins();
+    }
+    portEXIT_CRITICAL(&mux);
+}
+
+static bool write_dac(unsigned mv, bool down)
+{
+    /* Fast write, no EEPROM cycling. PD=01 selects 1k to ground. */
+    if (mv > 1650U || !dac) return false;
+    const unsigned code = down ? 0x1000U : (mv * 4096U + 1650U) / 3300U;
+    const uint8_t bytes[2] = {(uint8_t)(code >> 8), (uint8_t)code};
+    return local_sensor_bus_write_bytes(dac, NULL_I2C_MEM_ADDR, 2, bytes) == ESP_OK;
+}
+
+static void finish(geo_cal_state_t state)
+{
+    if (guard) (void)esp_timer_stop(guard);
+    portENTER_CRITICAL(&mux);
+    const bool timed_out = pins_ready && (!deadline || esp_timer_get_time() >= deadline);
+    deadline = 0;
+    portEXIT_CRITICAL(&mux);
+    bool safe = !pins_ready || release_pins();
+    if (dac) {
+        if (!write_dac(0, true)) safe = false;
+        if (local_sensor_bus_device_delete(&dac) != ESP_OK) safe = false;
+    }
+    if (guard && esp_timer_delete(guard) == ESP_OK) guard = NULL;
+    pins_ready = false;
+    if (!safe || timed_out) state = GEO_CAL_FAILED;
+    if (state == GEO_CAL_CALIBRATED) {
+        pb2_correction_t coefficients = {.valid = true};
+        for (unsigned i = 0; i < 4; ++i) {
+            const geo_cal_channel_t *ch = &engine.result.channels[i];
+            const float normalization = 1000.0f / ch->gain;
+            coefficients.scale[i] = normalization * (5000000.0f / 32768.0f);
+            coefficients.offset[i] = -ch->offset_mv * 1000.0f * normalization;
+        }
+        pb2_preview_set_correction(&coefficients);
+    } else if (reserved || engine.result.state == GEO_CAL_CALIBRATED) {
+        pb2_preview_set_correction(NULL);
+    }
+    if (reserved) seismic_recorder_calibration_release();
+    reserved = false;
+    engine.result.state = state;
+    publish();
+}
+
+void geo_cal_reset(void)
+{
+    if (engine.result.state != GEO_CAL_PENDING || dac) {
+        finish(GEO_CAL_PENDING);
+        engine = (geo_engine_t){0};
+        publish();
+    }
+}
+
+static bool drive(uint64_t last_index)
+{
+    const geo_drive_t level = geo_sequence[engine.phase];
+    geo_timing_arm(engine.phase, last_index);
+    /* Discharge before switching the coil back to its amplifier. */
+    if (level.power_down && !write_dac(0, true)) return false;
+    portENTER_CRITICAL(&mux);
+    const int64_t now = esp_timer_get_time();
+    const bool permitted = engine.phase == GC_REF || (deadline && now < deadline);
+    const bool ok = permitted &&
+        gpio_set_level(BOARD_CAL_POL_GPIO, level.pol) == ESP_OK &&
+        gpio_set_level(BOARD_CAL_AMP_GPIO, level.amp) == ESP_OK &&
+        gpio_set_level(BOARD_CAL_GEO_GPIO, level.geo) == ESP_OK;
+    if (ok) deadline = now + PHASE_TIMEOUT_US;
+    portEXIT_CRITICAL(&mux);
+    return ok && (level.power_down || write_dac(level.mv, false));
+}
+
+static bool correct_preview(pb2_preview_status_t *p)
+{
+    pb2_preview_get_status(p);
+    return !power_control_is_shutdown_requested() &&
+        p->state == PB2_PREVIEW_LIVE && !p->invalid_map && p->generation &&
+        p->source_stride == 1 && p->source_rate_hz == 500 && p->age_ms <= MAX_PREVIEW_AGE_MS &&
+        p->channels[0].input == 1 && p->channels[1].input == 2 &&
+        p->channels[2].input == 5 && p->channels[3].input == 6;
+}
+
+static bool open_dac(void)
+{
+    sensor_bus_handles_t h;
+    return !dac && local_sensor_bus_get_handles(&h) == ESP_OK &&
+        local_sensor_bus_probe_address(DAC_ADDRESS) == ESP_OK &&
+        local_sensor_bus_device_create(h.bus, DAC_ADDRESS, SENSOR_BUS_I2C_SPEED_HZ, &dac) == ESP_OK;
+}
+
+void geo_cal_init(void)
+{
+    /* The DAC restores EEPROM at power-on. Quiet the spare inputs even if
+     * the operator goes straight to live signals. Do not energize a relay. */
+    if (open_dac()) finish(GEO_CAL_PENDING);
+}
+
+void geo_cal_start(void)
+{
+    geo_cal_reset();
+    pb2_preview_status_t p;
+    if (!correct_preview(&p) || !seismic_recorder_calibration_reserve()) {
+        finish(GEO_CAL_UNAVAILABLE);
+        return;
+    }
+    reserved = true;
+    if (!open_dac() || !write_dac(0, true)) {
+        finish(GEO_CAL_UNAVAILABLE);
+        return;
+    }
+    const gpio_config_t cfg = {
+        .pin_bit_mask = (1ULL << BOARD_CAL_GEO_GPIO) | (1ULL << BOARD_CAL_AMP_GPIO) |
+                        (1ULL << BOARD_CAL_POL_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    const esp_timer_create_args_t timer = {.callback = timeout_release, .name = "geo_safe"};
+    if (!release_pins() || gpio_config(&cfg) != ESP_OK ||
+        (!guard && esp_timer_create(&timer, &guard) != ESP_OK) ||
+        esp_timer_start_periodic(guard, GUARD_INTERVAL_US) != ESP_OK) {
+        finish(GEO_CAL_FAILED);
+        return;
+    }
+    pins_ready = true;
+    geo_engine_begin(&engine, p.generation, p.last_source_index);
+    if (!drive(p.last_source_index)) finish(GEO_CAL_FAILED);
+    else publish();
+}
+
+/* Called under the workflow mutex. Never sleep for settling or await a frame. */
+bool geo_cal_poll(void)
+{
+    if (!geo_cal_running()) return false;
+    pb2_preview_status_t p;
+    portENTER_CRITICAL(&mux);
+    const bool expired = !deadline || esp_timer_get_time() >= deadline;
+    portEXIT_CRITICAL(&mux);
+    if (expired || !correct_preview(&p) || p.generation != engine.generation) {
+        ESP_LOGW("GEO_CAL", "preview lost or timeout in phase %u", (unsigned)engine.phase);
+        finish(GEO_CAL_FAILED);
+        return true;
+    }
+    geo_timing_poll(&engine.result.timing);
+    if (!pb2_adc8_read(&p, &window) || !geo_engine_window(&engine, &window, p.last_source_index))
+        return false;
+    if (!geo_cal_running()) finish(engine.result.state);
+    else if (!drive(p.last_source_index)) finish(GEO_CAL_FAILED);
+    else publish();
+    return !geo_cal_running();
+}
+#else
+void geo_cal_snapshot(geo_cal_result_t *result)
+{
+    *result = (geo_cal_result_t){.state = GEO_CAL_UNAVAILABLE};
+}
+#endif

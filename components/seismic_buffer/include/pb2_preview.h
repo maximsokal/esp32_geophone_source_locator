@@ -57,6 +57,17 @@ bool pb2_adc8_read(const pb2_preview_status_t *preview, pb2_adc8_t *out);
 /* A generation spans contiguous preview data in one USB session. */
 void pb2_preview_get_status(pb2_preview_status_t *out);
 
+/* Normalized to the nominal x1000 amplifier output. ADC8 remains raw.
+ * scale is uV/code, offset in uV. Order is V1, V2, V5, V6. */
+typedef struct {
+    bool valid;
+    float scale[4], offset[4];
+} pb2_correction_t;
+
+/* Copy in/out of caller-owned storage. NULL on set clears all corrections. */
+void pb2_preview_set_correction(const pb2_correction_t *correction);
+void pb2_preview_get_correction(pb2_correction_t *out);
+
 #ifdef __cplusplus
 }
 #endif

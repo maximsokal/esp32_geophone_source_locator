@@ -1,0 +1,1 @@
+(footprint "View_R409" (version 20260206) (generator "pcbnew") (layer "F.Cu") (attr board_only exclude_from_pos_files exclude_from_bom) (property "Reference" "REF**" (at 0 0) (layer "F.Fab") (effects (font (size .8 .8) (thickness .12)))) (model "${KIPRJMOD}/3dmodels/geolocator_main/Axial.step" (offset (xyz 0 0 25)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))

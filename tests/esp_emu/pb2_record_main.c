@@ -36,7 +36,7 @@ static void record_one(const char *id, uint32_t rate)
     seismic_recorder_snapshot_t target = {0};
     strcpy(target.object_id, "OBJ_0001");
     strcpy(target.session_id, id);
-    const pb2_record_start_settings_t settings = {rate, 1, 5000};
+    const pb2_record_start_settings_t settings = {.rate = rate, .oversampling = 1, .full_scale_mv = 5000};
     pb2_record_result_t result;
     ESP_ERROR_CHECK(pb2_record_command(PB2_MSG_START_ACQUISITION, &target, &settings, &result));
     if (result.status || result.rate != rate || result.state != PB2_RECORD_ACTIVE) abort();

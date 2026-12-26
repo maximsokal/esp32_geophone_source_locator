@@ -1,0 +1,321 @@
+{
+  "boardNetMaps": {
+    "main": {
+      "J6": {
+        "1": "REMOTE_5V",
+        "3": "REMOTE_GND",
+        "4": "REMOTE_GND",
+        "5": "TCAx_SCL",
+        "6": "TCAx_SDA",
+        "7": "GEO_N",
+        "8": "GEO_P"
+      },
+      "R13": {
+        "1": "TCAx_SDA",
+        "2": "REMOTE_3V3"
+      },
+      "R15": {
+        "1": "TCAx_SCL",
+        "2": "REMOTE_3V3"
+      },
+      "JX1": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "TCAx_SDA",
+        "6": "TCAx_SCL",
+        "7": "REMOTE_3V3",
+        "8": "REMOTE_GND",
+        "9": "REMOTE_5V",
+        "10": "REMOTE_LOCAL_SCL",
+        "11": "REMOTE_LOCAL_SDA",
+        "12": "REMOTE_GND"
+      },
+      "JG1": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND",
+        "3": "REMOTE_3V3",
+        "5": "REMOTE_LOCAL_SCL",
+        "6": "REMOTE_LOCAL_SDA"
+      },
+      "JB1": {
+        "1": "REMOTE_3V3",
+        "2": "REMOTE_GND",
+        "5": "REMOTE_LOCAL_SCL",
+        "6": "REMOTE_LOCAL_SDA"
+      },
+      "JGE1": {
+        "1": "GEO_P",
+        "2": "GEO_N"
+      },
+      "JL1": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "REMOTE_GND"
+      }
+    },
+    "indicator": {
+      "D2": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_2_R9_1"
+      },
+      "D3": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_3_R10_1"
+      },
+      "D4": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_4_D4_2"
+      },
+      "D5": {
+        "1": "REMOTE_GND",
+        "2": "CANDIDATE_LOCAL_5_D5_2"
+      },
+      "R9": {
+        "1": "CANDIDATE_LOCAL_2_R9_1",
+        "2": "REMOTE_LED_BLUE"
+      },
+      "R10": {
+        "1": "CANDIDATE_LOCAL_3_R10_1",
+        "2": "REMOTE_LED_GREEN"
+      },
+      "R11": {
+        "1": "CANDIDATE_LOCAL_4_D4_2",
+        "2": "REMOTE_LED_YELLOW"
+      },
+      "R12": {
+        "1": "CANDIDATE_LOCAL_5_D5_2",
+        "2": "REMOTE_LED_RED"
+      },
+      "JL2": {
+        "1": "REMOTE_LED_BLUE",
+        "2": "REMOTE_LED_GREEN",
+        "3": "REMOTE_LED_YELLOW",
+        "4": "REMOTE_LED_RED",
+        "5": "REMOTE_GND"
+      }
+    }
+  },
+  "connectors": [
+    {
+      "ref": "JX1",
+      "board": "main",
+      "at": [
+        -22,
+        16
+      ],
+      "cols": 2,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "5"
+        },
+        {
+          "ref": "U301",
+          "pin": "6"
+        },
+        {
+          "ref": "U301",
+          "pin": "12"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        },
+        {
+          "ref": "U301",
+          "pin": "14"
+        },
+        {
+          "ref": "U301",
+          "pin": "17"
+        },
+        {
+          "ref": "U301",
+          "pin": "18"
+        },
+        {
+          "ref": "U301",
+          "pin": "26"
+        }
+      ],
+      "note": "candidate logical harness; 17,18,26 require auxiliary pad access, top connector alone not sufficient"
+    },
+    {
+      "ref": "JG1",
+      "board": "main",
+      "at": [
+        20,
+        16
+      ],
+      "cols": 1,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U18",
+          "pin": "3V3"
+        },
+        {
+          "ref": "U18",
+          "pin": "GND"
+        },
+        {
+          "ref": "U18",
+          "pin": "CS"
+        },
+        {
+          "ref": "U18",
+          "pin": "SAO"
+        },
+        {
+          "ref": "U18",
+          "pin": "SCL"
+        },
+        {
+          "ref": "U18",
+          "pin": "SDA"
+        }
+      ]
+    },
+    {
+      "ref": "JB1",
+      "board": "main",
+      "at": [
+        20,
+        -30
+      ],
+      "cols": 1,
+      "rows": 6,
+      "pins": [
+        {
+          "ref": "U120",
+          "pin": "VCC"
+        },
+        {
+          "ref": "U120",
+          "pin": "GND"
+        },
+        {
+          "ref": "U120",
+          "pin": "CSB"
+        },
+        {
+          "ref": "U120",
+          "pin": "SDO"
+        },
+        {
+          "ref": "U120",
+          "pin": "SCL"
+        },
+        {
+          "ref": "U120",
+          "pin": "SDA"
+        }
+      ]
+    },
+    {
+      "ref": "JGE1",
+      "board": "main",
+      "at": [
+        -8,
+        -21
+      ],
+      "cols": 1,
+      "rows": 2,
+      "pins": [
+        {
+          "ref": "GEO1",
+          "pin": "G+"
+        },
+        {
+          "ref": "GEO1",
+          "pin": "G-"
+        }
+      ]
+    },
+    {
+      "ref": "JL1",
+      "board": "main",
+      "at": [
+        11,
+        34
+      ],
+      "cols": 5,
+      "rows": 1,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        }
+      ]
+    },
+    {
+      "ref": "JL2",
+      "board": "indicator",
+      "at": [
+        -5.08,
+        -7.5
+      ],
+      "cols": 5,
+      "rows": 1,
+      "pins": [
+        {
+          "ref": "U301",
+          "pin": "1"
+        },
+        {
+          "ref": "U301",
+          "pin": "2"
+        },
+        {
+          "ref": "U301",
+          "pin": "3"
+        },
+        {
+          "ref": "U301",
+          "pin": "4"
+        },
+        {
+          "ref": "U301",
+          "pin": "13"
+        }
+      ]
+    }
+  ]
+}

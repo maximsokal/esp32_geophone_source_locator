@@ -470,6 +470,18 @@ static void test_success_and_failure_result_routes(void)
     core.step = WORKFLOW_STEP_CALIBRATING;
     assert(workflow_core_apply(&core, WORKFLOW_COMMAND_CALIBRATION_DONE, &params, 4U, false) ==
         WORKFLOW_COMMAND_RESULT_OK);
+    workflow_core_set_geophone_running(&core, true);
+    workflow_snapshot_t electrical;
+    workflow_core_snapshot(&core, 4U, true, &electrical);
+    assert(electrical.step == WORKFLOW_STEP_CALIB_RESULT);
+    assert(electrical.allowed_actions == WORKFLOW_ACTION(WORKFLOW_COMMAND_BACK));
+    assert(workflow_core_apply(&core, WORKFLOW_COMMAND_PLACE_SENSORS, &params, 4U, true) ==
+        WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    workflow_core_set_geophone_running(&core, false);
+    assert(core.generation != electrical.generation);
+    const workflow_command_params_t stale = {.has_generation = true, .expected_generation = electrical.generation};
+    assert(workflow_core_apply(&core, WORKFLOW_COMMAND_PLACE_SENSORS, &stale, 4U, true) ==
+        WORKFLOW_COMMAND_RESULT_STALE);
     assert(workflow_core_apply(&core, WORKFLOW_COMMAND_PLACE_SENSORS, &params, 4U, false) ==
         WORKFLOW_COMMAND_RESULT_OK);
     assert(core.step == WORKFLOW_STEP_PLACEMENT);

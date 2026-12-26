@@ -8,12 +8,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from activate_vendor_models import spans
+from activate_vendor_models import BOARD as CATALOG, spans
 
 ROOT = Path(__file__).resolve().parent
 SCHEMATIC = "esp32_geophone_source_locator.kicad_sch"
 BOARD = "esp32_geophone_source_locator.kicad_pcb"
-CATALOG = "mechanical_catalog.kicad_pcb"
 
 def children(text, kind):
     return [text[a:b] for a, b in spans(text)

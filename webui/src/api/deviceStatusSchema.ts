@@ -577,6 +577,43 @@ function checkRecordingSessions(sessions: StatusObject): void {
   }
 }
 
+function checkGeophoneCalibration(value: unknown, path: string): void {
+  const result = objectValue(value, path);
+  requiredString(result, 'state', path);
+  const complete = result.state === 'calibrated';
+  const progress = result.progress;
+  if (typeof progress !== 'number' || !Number.isInteger(progress) || progress < 0 || progress > 100 ||
+      (complete && progress !== 100)) fail(path + '.progress', 'invalid_progress');
+  const channels = requiredArray(result, 'channels', path);
+  if (channels.length !== 4 && (complete || channels.length !== 0)) fail(path + '.channels', 'invalid_count');
+  const measured = result.timing === 'ok' || result.timing === 'skew';
+  if (result.timing !== undefined) {
+    const edges = result.timing_edges;
+    if (!complete || (!measured && result.timing !== 'unknown') || typeof edges !== 'number' ||
+        !Number.isInteger(edges) || edges < 0 || edges > 6 || (measured && edges !== 6)) {
+      fail(path + '.timing', 'invalid_timing');
+    }
+  }
+  if (measured) {
+    const delays = channels.map((entry, i) => objectValue(entry, path + '.channels.' + i).delay_us);
+    const spread = result.spread_us;
+    if (!delays.every((v): v is number => typeof v === 'number' && Number.isSafeInteger(v)) ||
+        delays[0] !== 0 || typeof spread !== 'number' || !Number.isSafeInteger(spread) || spread < 0 ||
+        Math.abs(Math.max(...delays) - Math.min(...delays) - spread) > 1 ||
+        (result.timing === 'ok' ? spread > 500 : spread < 500)) fail(path + '.spread_us', 'invalid_timing');
+  }
+  channels.forEach((entry, i) => {
+    const row = path + '.channels.' + i;
+    const channel = objectValue(entry, row);
+    if (!Number.isInteger(channel.fault) || (complete && channel.fault !== 0)) fail(row + '.fault', 'invalid_fault');
+    for (const key of ['gain', 'offset_mv', 'noise_mv', 'resistance_ohm', 'peak_mv',
+      'nonlinearity_mv', 'clip_positive_mv', 'clip_negative_mv', 'steady_mv', 'path_mv']) requiredNumber(channel, key, row);
+    if (complete && (Number(channel.gain) <= 0 || Number(channel.resistance_ohm) <= 0)) {
+      fail(row, 'missing_measurement');
+    }
+  });
+}
+
 function checkWorkflow(workflow: StatusObject): void {
   requiredString(workflow, 'step', 'workflow');
   requiredNumber(workflow, 'generation', 'workflow');
@@ -594,6 +631,7 @@ function checkWorkflow(workflow: StatusObject): void {
   optionalBoolean(workflow, 'has_scan', 'workflow');
   optionalBoolean(workflow, 'calc_settings_ready', 'workflow');
   optionalString(workflow, 'calculation_class', 'workflow');
+  optionalField(workflow, 'geophone_calibration', 'workflow', checkGeophoneCalibration);
   validateChannelHealth(workflow);
   optionalString(workflow, 'gps_status', 'workflow');
   optionalBooleanOrNull(workflow, 'layout_result', 'workflow');

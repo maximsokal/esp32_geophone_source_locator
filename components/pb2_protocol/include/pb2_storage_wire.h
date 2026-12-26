@@ -28,6 +28,11 @@ enum { PB2_ARCHIVE_RUNNING = 1, PB2_ARCHIVE_DONE, PB2_ARCHIVE_FAILED, PB2_ARCHIV
 #define PB2_STORAGE_DIAGNOSTICS_V1 1U
 #define PB2_STORAGE_LINK_OPEN "LINK_OPEN"
 
+/* Optional START extension before the absolute path. Four little-endian
+ * float32 scales (uV/code), followed by four additive offsets (uV). */
+#define PB2_RECORD_CAL_MAGIC "GC01"
+#define PB2_RECORD_CAL_BYTES 36U
+
 enum {
     PB2_FS_HEADER_BYTES = 20,
     PB2_FS_DATA_BYTES = PB2_PROTO_MAX_PAYLOAD - PB2_FS_HEADER_BYTES,

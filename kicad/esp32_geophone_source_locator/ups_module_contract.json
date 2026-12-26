@@ -106,5 +106,5 @@
     "exact placement of the CH1 shunt relative to Pololu on the installed wiring",
     "mechanical alignment and KiCad ERC/DRC"
   ],
-  "archive": "MAIN_PERIPHERALS_POWER_before_ups_module.kicad_sch"
+  "archive": "validation/MAIN_PERIPHERALS_POWER_before_ups_module.kicad_sch.in"
 }

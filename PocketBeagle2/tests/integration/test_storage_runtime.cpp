@@ -419,6 +419,71 @@ void check_adc_contract(PipelineConfig cfg, std::uint32_t rate = 0U) {
     CHECK(pb2_storage_get_u32(header.data() + 60) == 1U);
 }
 
+void check_calibration(const PipelineConfig& cfg) {
+    make_session(cfg.storage_root, kSessionA);
+    make_session(cfg.storage_root, kSessionB);
+    Daemon node;
+    node.start(cfg);
+    Peer peer(cfg.uart_device, 71U);
+    CHECK(peer.diagnostics(PB2_STORAGE_LINK_OPEN) == PB2_STORAGE_LINK_OPEN);
+    peer.hello();
+
+    // The daemon may still be resolving the last journal when the tty opens.
+    CHECK(record_frames(peer.rpc(PB2_MSG_RECORD_QUERY, {}), PB2_RECORD_IDLE) == 0U);
+    // Independent wire fixture: 12 legacy bytes, GC01, LE binary32 scales then offsets, path.
+    auto start = path_request(kSessionA, true);
+    start.insert(start.begin() + 12, 36, 0);
+    std::memcpy(start.data() + 12, "GC01", 4);
+    const float coefficients[] = {150.5F, 156.0F, 170.0F, 144.0F, 0.5F, -11.0F, 2063.5F, -70002.25F};
+    for (unsigned i = 0; i < 8; ++i) {
+        std::uint32_t bits;
+        std::memcpy(&bits, &coefficients[i], sizeof(bits));
+        pb2_storage_put_u32(start.data() + 16 + i * 4, bits);
+    }
+    const auto reject = [&](const std::vector<std::uint8_t>& request) {
+        const auto reply = peer.rpc(PB2_MSG_START_ACQUISITION, request);
+        CHECK(pb2_storage_get_u32(reply.data() + 4) == PB2_FS_INVAL);
+    };
+    for (const auto& field : std::array<std::array<std::uint32_t, 2>, 7>{{
+             {12, 0U}, {16, 0U}, {20, 0xBF800000U}, {24, 0x7FC00000U}, {28, 0x7F7FFFFFU},
+             {32, 0xFF800000U}, {44, 0x7F7FFFFFU}}}) {
+        auto bad = start;
+        pb2_storage_put_u32(bad.data() + field[0], field[1]);
+        reject(bad);
+    }
+    reject({start.begin(), start.begin() + 47});
+    CHECK(!fs::exists(samples_path(cfg.storage_root, kSessionA)));
+    auto changed = start;
+    changed[43] ^= 0x80U;
+    const auto activated = peer.rpc(PB2_MSG_START_ACQUISITION, start);
+    CHECK(pb2_storage_get_u32(activated.data() + 4) == PB2_FS_OK);
+    record_frames(activated, PB2_RECORD_ACTIVE);
+    reject(changed);
+    reject(path_request(kSessionA, true));
+    record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, start), PB2_RECORD_ACTIVE);
+    const auto frames = record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionA)), PB2_RECORD_COMPLETED);
+    CHECK(frames >= 2);
+    reject(changed);
+    CHECK(record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, start), PB2_RECORD_COMPLETED) == frames);
+    // New session without GC01 must use the stock scaling and record identical raw samples.
+    record_frames(peer.rpc(PB2_MSG_START_ACQUISITION, path_request(kSessionB, true)), PB2_RECORD_ACTIVE);
+    record_frames(peer.rpc(PB2_MSG_STOP_ACQUISITION, path_request(kSessionB)), PB2_RECORD_COMPLETED);
+    const auto read = [&](const char* path) {
+        std::ifstream stream(samples_path(cfg.storage_root, path), std::ios::binary);
+        std::array<std::uint8_t, 68 + 20 + 16> bytes{};
+        CHECK(stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size()));
+        return bytes;
+    };
+    const auto calibrated = read(kSessionA);
+    const auto stock = read(kSessionB);
+    CHECK(!std::memcmp(calibrated.data() + 24, start.data() + 16, 32));
+    CHECK(!std::memcmp(calibrated.data() + 88, stock.data() + 88, 16));
+    for (unsigned i = 0; i < 4; ++i) {
+        CHECK(pb2_storage_get_u32(stock.data() + 24 + i * 4) == 0x43189680U); // 5000000 / 32768
+        CHECK(pb2_storage_get_u32(stock.data() + 40 + i * 4) == 0U);
+    }
+}
+
 void check_preview_retries(PipelineConfig cfg, const std::string& base) {
     cfg.source_kind = pb2::runtime::PipelineSourceKind::PruLiveFile;
     CHECK(fs::create_directories(cfg.storage_root));
@@ -816,6 +881,7 @@ int main(int argc, char* argv[]) {
         cfg.enable_dsp = false;
         const std::string test = argv[1];
         if (test == "adc-contract") check_adc_contract(cfg);
+        else if (test == "calibration") check_calibration(cfg);
         else if (test == "close-error") check_record_close_error(cfg);
         else if (test == "rate-200k") check_adc_contract(cfg, 200000U);
         else if (test == "preview-retries") check_preview_retries(cfg, base);

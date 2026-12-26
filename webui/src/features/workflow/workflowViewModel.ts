@@ -392,6 +392,8 @@ export function workflowViewModel(status: DeviceStatus | null, objectName: strin
     }
   }
   for (const action of actions) {
+    if (action.command === 'PLACE_SENSORS' && workflow.geophone_calibration &&
+        workflow.geophone_calibration.state !== 'calibrated') action.labelKey = 'workflow.action.place_uncalibrated';
     if (workflow.step === 'SCAN_REVIEW' && action.command === 'SCAN_SKIP') action.labelKey = 'workflow.action.add_ble';
     if (workflow.step === 'RANGING_RESULT' && action.command === 'RETRY' && status?.ranging?.progress?.retry_available)
       action.labelKey = 'workflow.action.retry_missing';

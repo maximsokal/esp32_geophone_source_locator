@@ -1004,7 +1004,6 @@
 			(embedded_fonts no)
 		)
 		(symbol "Diploma_Custom:XIAO_nRF54L15"
-			
 			(exclude_from_sim no)
 			(in_bom yes)
 			(on_board yes)
@@ -1084,9 +1083,6 @@
 						(justify left top)
 					)
 				)
-				
-				
-				
 				(pin passive line
 					(at -6.35 48.26 270)
 					(length 2.54)
@@ -1123,9 +1119,6 @@
 						)
 					)
 				)
-				
-				
-				
 				(pin bidirectional line
 					(at -25.4 25.4 0)
 					(length 2.54)
@@ -2270,8 +2263,6 @@
 						)
 					)
 				)
-				
-				
 			)
 			(embedded_fonts no)
 		)
@@ -2478,7 +2469,6 @@
 						)
 					)
 				)
-				
 				(pin power_in line
 					(at 0 10.16 270)
 					(length 2.54)
@@ -2533,7 +2523,6 @@
 						)
 					)
 				)
-				
 				(pin input line
 					(at -12.7 -2.54 0)
 					(length 2.54)
@@ -2591,7 +2580,6 @@
 			)
 			(embedded_fonts no)
 		)
-	
 	(symbol "power:PWR_FLAG"
 			(power global)
 			(pin_numbers
@@ -2923,38 +2911,11 @@
 		(uuid "b35d40cc-f9ef-474c-b871-38ad4ac3532c")
 	)
 	(junction
-		(at 34.29 109.22)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "003855b7-cbe1-4891-a543-39c6378faa6e")
-	)
-	
-	
-	(junction
-		(at 48.26 171.45)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "0ff49ce4-ec8b-4eed-b2c0-1f39ea7a8a73")
-	)
-	(junction
-		(at 35.56 148.59)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "487ba2c7-8ad0-4a9e-9811-2330f0fb1c76")
-	)
-	(junction
-		(at 88.9 96.52)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "53ebf787-1473-4346-aa0c-46c39feb25f9")
-	)
-	(junction
 		(at 139.7 50.8)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "7dc78ebc-a02c-4886-8015-7b019d5c1b12")
 	)
-	
 	(junction
 		(at 266.7 125.73)
 		(diameter 0)
@@ -2962,34 +2923,11 @@
 		(uuid "86f16b00-05ab-4447-9032-6427f4f3f5ff")
 	)
 	(junction
-		(at 34.29 78.74)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "88907b2d-df15-4eef-85de-b74c02d1f402")
-	)
-	
-	(junction
-		(at 48.26 148.59)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8f1b6bf2-59b8-43be-84ff-380d79ebd0d7")
-	)
-	
-	
-	
-	(junction
 		(at 139.7 69.85)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "b5d2cfcb-1d62-4338-8226-3701ecfd67b9")
 	)
-	(junction
-		(at 35.56 171.45)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "bae6a7d0-4362-4823-8227-21525466f25f")
-	)
-	
 	(junction
 		(at 250.19 125.73)
 		(diameter 0)
@@ -2997,19 +2935,14 @@
 		(uuid "bfb69310-882b-46f8-ad4e-a203be68e6b3")
 	)
 	(junction
-		(at 88.9 91.44)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "cbdeeea1-c506-41ac-ae92-919a775d70b9")
-	)
-	(junction
 		(at 139.7 60.96)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "db564712-4ecf-4d5e-8793-dc4d5d6b5b78")
 	)
-	
-	
+	(no_connect (at 115.57 153.67) (uuid "683b6789-4652-46ed-a160-b4b0f2db73d5"))
+	(no_connect (at 69.85 86.36) (uuid "f963acef-8967-455a-9fdd-1ad4fda908de"))
+	(no_connect (at 69.85 101.6) (uuid "cfe5a72c-0a5e-4d74-a869-c793a3bb1294"))
 	(no_connect
 		(at 182.88 85.09)
 		(uuid "0eee7baf-0090-4ef6-ae13-3debe54011c2")
@@ -3034,12 +2967,10 @@
 		(at 115.57 166.37)
 		(uuid "2a77978f-acd1-4cb9-a3ee-c86634f8f941")
 	)
-	
 	(no_connect
 		(at 203.2 116.84)
 		(uuid "313cef13-b1c1-47dc-a613-18fc8288d9a5")
 	)
-	
 	(no_connect
 		(at 215.9 116.84)
 		(uuid "4cebb969-341e-4d80-8ff9-eac1be927296")
@@ -3064,7 +2995,6 @@
 		(at 27.94 50.8)
 		(uuid "83a0f862-4224-414d-a5c8-51b3ae43784d")
 	)
-	
 	(no_connect
 		(at 208.28 116.84)
 		(uuid "844d12f9-bc67-4d7c-8d12-168ec250895f")
@@ -3073,8 +3003,6 @@
 		(at 182.88 90.17)
 		(uuid "8a2f538c-fcde-4397-8378-2321f7888c46")
 	)
-	
-	
 	(no_connect
 		(at 182.88 80.01)
 		(uuid "90811a84-677c-4703-b0e3-33cbba83dc3a")
@@ -3119,19 +3047,6 @@
 		(at 243.84 60.96)
 		(uuid "e3ed81e2-cceb-425e-a3b3-768a2ad3591c")
 	)
-	
-	(wire
-		(pts
-			(xy 34.29 78.74) (xy 34.29 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "00b3b246-ecc2-439f-a9d5-1b8486be4ec4")
-	)
-	
-	
 	(wire
 		(pts
 			(xy 144.78 41.91) (xy 139.7 41.91)
@@ -3144,16 +3059,6 @@
 	)
 	(wire
 		(pts
-			(xy 22.86 78.74) (xy 22.86 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0b18f883-36f7-4caf-8e7d-fe8f212c08ab")
-	)
-	(wire
-		(pts
 			(xy 139.7 60.96) (xy 144.78 60.96)
 		)
 		(stroke
@@ -3161,17 +3066,6 @@
 			(type default)
 		)
 		(uuid "0c63baca-54bf-4cd7-a8e2-20ee46a8f519")
-	)
-	
-	(wire
-		(pts
-			(xy 35.56 148.59) (xy 48.26 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "0eab366b-4a89-4f9e-a1a2-76d061aa749c")
 	)
 	(wire
 		(pts
@@ -3195,17 +3089,6 @@
 	)
 	(wire
 		(pts
-			(xy 52.07 78.74) (xy 34.29 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "13e1e352-8b22-4f25-8826-0fb918d835fe")
-	)
-	
-	(wire
-		(pts
 			(xy 182.88 60.96) (xy 185.42 60.96)
 		)
 		(stroke
@@ -3214,17 +3097,6 @@
 		)
 		(uuid "1ac72200-927a-4ae5-b0e0-7970689ec901")
 	)
-	(wire
-		(pts
-			(xy 114.3 144.78) (xy 115.57 144.78)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1b2890ab-e9ff-43da-a1d4-8c323239456b")
-	)
-	
 	(wire
 		(pts
 			(xy 182.88 90.17) (xy 185.42 90.17)
@@ -3237,16 +3109,6 @@
 	)
 	(wire
 		(pts
-			(xy 34.29 91.44) (xy 34.29 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "1e1c00be-0e6c-4089-a658-b8051511947d")
-	)
-	(wire
-		(pts
 			(xy 246.38 50.8) (xy 237.49 50.8)
 		)
 		(stroke
@@ -3255,29 +3117,6 @@
 		)
 		(uuid "1e37a7cf-b4ab-4244-ac1f-113f84023f78")
 	)
-	
-	(wire
-		(pts
-			(xy 77.47 101.6) (xy 69.85 101.6)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "268171d7-e0f8-47ab-913e-32700427dcfb")
-	)
-	
-	(wire
-		(pts
-			(xy 88.9 91.44) (xy 69.85 91.44)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "330602b8-0966-462c-88ef-20dd70417d5a")
-	)
-	
 	(wire
 		(pts
 			(xy 250.19 125.73) (xy 254 125.73)
@@ -3320,7 +3159,7 @@
 	)
 	(wire
 		(pts
-			(xy 96.52 96.52) (xy 88.9 96.52)
+			(xy 96.52 96.52) (xy 69.85 96.52)
 		)
 		(stroke
 			(width 0)
@@ -3340,61 +3179,6 @@
 	)
 	(wire
 		(pts
-			(xy 115.57 144.78) (xy 115.57 153.67)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "45806985-4013-4152-b6b8-082286c4992a")
-	)
-	
-	(wire
-		(pts
-			(xy 21.59 156.21) (xy 21.59 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "473e1acc-6527-48e8-935f-f3e58d48cafa")
-	)
-	
-	(wire
-		(pts
-			(xy 35.56 171.45) (xy 48.26 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4a2291fa-eb56-43d4-a31f-fee6700a1e50")
-	)
-	(wire
-		(pts
-			(xy 57.15 78.74) (xy 69.85 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4b9d8e15-5780-4bbc-97c4-4adb40100924")
-	)
-	
-	(wire
-		(pts
-			(xy 96.52 148.59) (xy 125.73 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5197dbcb-c2d3-428d-83bc-68f8fe6bed04")
-	)
-	
-	
-	(wire
-		(pts
 			(xy 182.88 63.5) (xy 185.42 63.5)
 		)
 		(stroke
@@ -3412,19 +3196,6 @@
 			(type default)
 		)
 		(uuid "54d16a4d-fb08-47ae-9f3e-ae46de1baac1")
-	)
-	
-	
-	
-	(wire
-		(pts
-			(xy 35.56 156.21) (xy 35.56 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "5db682a6-c443-4e0e-81df-d85777adcfab")
 	)
 	(wire
 		(pts
@@ -3446,7 +3217,6 @@
 		)
 		(uuid "6255fdd4-8ae6-4235-afbc-c6ac7eb9ce07")
 	)
-	
 	(wire
 		(pts
 			(xy 243.84 58.42) (xy 237.49 58.42)
@@ -3469,16 +3239,6 @@
 	)
 	(wire
 		(pts
-			(xy 34.29 109.22) (xy 52.07 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "68278f2c-2f90-4a01-9dc4-3ad81724abe5")
-	)
-	(wire
-		(pts
 			(xy 215.9 116.84) (xy 215.9 114.3)
 		)
 		(stroke
@@ -3487,9 +3247,6 @@
 		)
 		(uuid "68440555-e95c-4b27-b311-d0cf8d20b092")
 	)
-	
-	
-	
 	(wire
 		(pts
 			(xy 139.7 50.8) (xy 144.78 50.8)
@@ -3500,7 +3257,6 @@
 		)
 		(uuid "6d45c7b2-82b1-4a46-99d6-7dbe694056fa")
 	)
-	
 	(wire
 		(pts
 			(xy 243.84 60.96) (xy 237.49 60.96)
@@ -3511,7 +3267,6 @@
 		)
 		(uuid "6e3e147a-1cb1-4084-87e1-82741c7e6fc1")
 	)
-	
 	(wire
 		(pts
 			(xy 219.71 116.84) (xy 219.71 114.3)
@@ -3521,27 +3276,6 @@
 			(type default)
 		)
 		(uuid "6f00350b-36e6-4ac8-a74d-1fd825f692e2")
-	)
-	
-	(wire
-		(pts
-			(xy 48.26 156.21) (xy 48.26 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7209cea1-b67a-4282-b132-57d39d145331")
-	)
-	(wire
-		(pts
-			(xy 22.86 91.44) (xy 22.86 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7611cfbb-98a7-4b33-824a-df7bfc3eb2d4")
 	)
 	(wire
 		(pts
@@ -3555,17 +3289,6 @@
 	)
 	(wire
 		(pts
-			(xy 83.82 148.59) (xy 96.52 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8017ae7d-c4a1-4d2c-83c8-d13852ada6be")
-	)
-	
-	(wire
-		(pts
 			(xy 246.38 48.26) (xy 237.49 48.26)
 		)
 		(stroke
@@ -3573,26 +3296,6 @@
 			(type default)
 		)
 		(uuid "815b3086-9445-4935-9d57-7e86d5acbb80")
-	)
-	(wire
-		(pts
-			(xy 34.29 78.74) (xy 22.86 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "86cadfcb-2a36-4b16-be9e-9793f67b1f4e")
-	)
-	(wire
-		(pts
-			(xy 48.26 148.59) (xy 83.82 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8a4e3b2d-926b-4733-9087-eed82e708990")
 	)
 	(wire
 		(pts
@@ -3604,12 +3307,6 @@
 		)
 		(uuid "8d28d060-4f05-47c4-9913-b6ee928cb91d")
 	)
-	
-	
-	
-	
-	
-	
 	(wire
 		(pts
 			(xy 182.88 77.47) (xy 185.42 77.47)
@@ -3620,7 +3317,6 @@
 		)
 		(uuid "951f9c6f-a11b-42de-8383-ebd277f31be0")
 	)
-	
 	(wire
 		(pts
 			(xy 139.7 69.85) (xy 139.7 60.96)
@@ -3631,10 +3327,6 @@
 		)
 		(uuid "9c922749-eb62-4a64-85c7-e31050ffd88f")
 	)
-	
-	
-	
-	
 	(wire
 		(pts
 			(xy 243.84 82.55) (xy 237.49 82.55)
@@ -3655,7 +3347,6 @@
 		)
 		(uuid "a863f97c-8881-4433-8dd8-fe71b6a748ac")
 	)
-	
 	(wire
 		(pts
 			(xy 243.84 63.5) (xy 237.49 63.5)
@@ -3668,17 +3359,7 @@
 	)
 	(wire
 		(pts
-			(xy 21.59 171.45) (xy 35.56 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ab4d6061-d283-4c67-92ce-ab5f8ed8f845")
-	)
-	(wire
-		(pts
-			(xy 96.52 91.44) (xy 88.9 91.44)
+			(xy 96.52 91.44) (xy 69.85 91.44)
 		)
 		(stroke
 			(width 0)
@@ -3686,9 +3367,6 @@
 		)
 		(uuid "aea2f565-df9b-43e8-8ce7-e712bf8dd95e")
 	)
-	
-	
-	
 	(wire
 		(pts
 			(xy 246.38 53.34) (xy 237.49 53.34)
@@ -3709,8 +3387,6 @@
 		)
 		(uuid "bb97a03e-658e-4c22-bb94-6ab9a4b01ea9")
 	)
-	
-	
 	(wire
 		(pts
 			(xy 182.88 95.25) (xy 185.42 95.25)
@@ -3731,20 +3407,6 @@
 		)
 		(uuid "c36190c7-daf6-4f60-a554-1605187395ea")
 	)
-	
-	(wire
-		(pts
-			(xy 48.26 171.45) (xy 125.73 171.45)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c42f68d5-f649-4bff-8451-61a399622715")
-	)
-	
-	
-	
 	(wire
 		(pts
 			(xy 182.88 85.09) (xy 185.42 85.09)
@@ -3755,17 +3417,6 @@
 		)
 		(uuid "ce8d07fa-1b49-4993-a2f6-0fec7702bfb9")
 	)
-	(wire
-		(pts
-			(xy 69.85 96.52) (xy 88.9 96.52)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "cf5521dd-faf7-4b7f-9d18-98679c9191bf")
-	)
-	
 	(wire
 		(pts
 			(xy 203.2 116.84) (xy 203.2 114.3)
@@ -3808,26 +3459,6 @@
 	)
 	(wire
 		(pts
-			(xy 22.86 109.22) (xy 34.29 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e45ef34d-52af-477e-be1b-b6d6e0b7b04d")
-	)
-	(wire
-		(pts
-			(xy 102.87 144.78) (xy 106.68 144.78)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e8ee6bdf-1a7a-489c-a6de-4b6e2f4c23a7")
-	)
-	(wire
-		(pts
 			(xy 243.84 55.88) (xy 237.49 55.88)
 		)
 		(stroke
@@ -3845,17 +3476,6 @@
 			(type default)
 		)
 		(uuid "ec80c489-ec38-4b00-89de-639f51cc406f")
-	)
-	
-	(wire
-		(pts
-			(xy 21.59 148.59) (xy 35.56 148.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "f46a5031-4bdd-4a65-9703-3b4b2b117fb3")
 	)
 	(wire
 		(pts
@@ -3877,8 +3497,6 @@
 		)
 		(uuid "f957f29a-9136-46ee-990d-2c3817a9d5e3")
 	)
-	
-	
 	(wire
 		(pts
 			(xy 246.38 80.01) (xy 237.49 80.01)
@@ -3890,8 +3508,6 @@
 		(uuid "fdece2b6-e96b-44d1-a791-3d2b6d05f7b7")
 	)
 	(label "REMOTE_GND" (at 139.7 73.66 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000001"))
-	(label "REMOTE_GND" (at 102.87 144.78 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000002"))
-	
 	(label "TCAx_SCL"
 		(at 182.88 60.96 180)
 		(fields_autoplaced yes)
@@ -3918,15 +3534,11 @@
 	(label "REMOTE_LOCAL_SCL" (at 246.38 77.47 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000003"))
 	(label "REMOTE_GND" (at 125.73 171.45 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000004"))
 	(label "REMOTE_LOCAL_SCL" (at 96.52 91.44 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000005"))
-	(label "REMOTE_3V3" (at 57.15 78.74 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000006"))
-	(label "REMOTE_3V3" (at 88.9 83.82 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000007"))
-	(label "REMOTE_3V3" (at 88.9 104.14 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000008"))
 	(no_connect (at 237.49 87.63) (uuid "a1b72600-4e68-4ed2-9aa1-000000000019"))
 	(label "REMOTE_GND" (at 40.64 40.64 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000009"))
 	(label "REMOTE_GND" (at 52.07 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000a"))
 	(label "REMOTE_LOCAL_SDA" (at 246.38 80.01 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000b"))
 	(label "REMOTE_LOCAL_SDA" (at 96.52 96.52 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000c"))
-	
 	(label "REMOTE_GND" (at 246.38 85.09 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000d"))
 	(label "TCAx_SDA"
 		(at 182.88 58.42 180)
@@ -3952,24 +3564,14 @@
 		)
 	)
 	(label "REMOTE_5V" (at 246.38 48.26 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000e"))
-	(label "REMOTE_3V3" (at 77.47 109.22 270) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000000f"))
 	(label "REMOTE_5V" (at 40.64 45.72 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000010"))
-	
 	(label "REMOTE_3V3" (at 246.38 53.34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000012"))
-	
-	
-	
 	(label "REMOTE_GND" (at 246.38 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000014"))
 	(label "REMOTE_3V3" (at 52.07 78.74 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000015"))
-	
-	
 	(label "REMOTE_GND" (at 40.64 38.1 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000017"))
-	
-	
 	(label "REMOTE_3V3" (at 125.73 148.59 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000018"))
 	(hierarchical_label "GEO_P" (shape passive) (at 38.1 27.94 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "45ecd9e5-9190-4c34-9b6b-f7e4c6afee26"))
 	(label "GEO_N" (at 250.19 121.92 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "4756de6d-7576-4119-bedb-c4c6d5143b13"))
-	
 	(no_connect (at 208.28 25.4) (uuid "abb360f3-7642-4b6e-aded-343021e510c9"))
 	(hierarchical_label "GEO_N" (shape passive) (at 38.1 30.48 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "bb31661b-f143-4ab7-a650-d97437ef5e7c"))
 	(label "GEO_P" (at 266.7 121.92 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "c942b328-3404-47de-89ae-c772c37f7e3c"))
@@ -4042,7 +3644,6 @@
 		(pin "INT2"
 			(uuid "ed6eac21-af6a-4496-b262-9febd43f9e1a")
 		)
-		
 		(pin "SDA"
 			(uuid "b64a4cdf-d10b-4604-b4b0-f238536bfeb6")
 		)
@@ -4067,7 +3668,6 @@
 		(pin "GND"
 			(uuid "dd513340-d5dd-47ba-b330-f75463a014df")
 		)
-		
 		(pin "OCS"
 			(uuid "574936ea-1dcf-40c1-adf7-3478e9731ffc")
 		)
@@ -4099,202 +3699,6 @@
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "U2018") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "U3018") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "U4018") (unit 1))
-			)
-		)
-	)
-	
-	(symbol
-		(lib_id "Device:C")
-		(at 35.56 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "0c100528-42eb-40e3-a666-5c798ba56c4a")
-		(property "Reference" "C303"
-			(at 36.576 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 41.148 152.146 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 36.5252 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 35.56 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 35.56 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "e3313ff8-be71-4354-9693-4f24a22ece46")
-		)
-		(pin "2"
-			(uuid "18301afb-309a-4939-8fe4-038ba485bd1b")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C303")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C303")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2303") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3303") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4303") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C303")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2303") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3303") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4303") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 88.9 100.33 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "10e157f0-90d6-4c2b-aa1e-c83a0da9ebeb")
-		(property "Reference" "R123"
-			(at 91.44 99.0599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 91.44 101.5999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 87.122 100.33 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 88.9 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 88.9 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0deeb1de-192d-42e0-80f6-26bb9ba67592")
-		)
-		(pin "2"
-			(uuid "98253b9a-276e-4a8c-9d1a-833d9869b0d1")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R23")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R23")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2123") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3123") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4123") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R123")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2123") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3123") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4123") (unit 1))
 			)
 		)
 	)
@@ -4391,103 +3795,6 @@
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2009") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3009") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4009") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 21.59 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "24266313-b0a5-4a40-9a0f-08e53629a319")
-		(property "Reference" "C304"
-			(at 22.606 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 27.178 152.146 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 22.5552 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 21.59 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 21.59 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "10997f21-33a0-4265-8436-22036796e989")
-		)
-		(pin "2"
-			(uuid "f98d7cf6-9da5-4ec9-a2da-8e01813f3fb5")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C304")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C304")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2304") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3304") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4304") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C304")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2304") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3304") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4304") (unit 1))
 			)
 		)
 	)
@@ -4802,103 +4109,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:C")
-		(at 48.26 152.4 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "52a4f324-be9a-4656-8d1c-f8cc387bd8f9")
-		(property "Reference" "C305"
-			(at 49.276 149.86 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "4.7 u"
-			(at 53.848 152.146 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 49.2252 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 48.26 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 48.26 152.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "85e4d60a-3080-458f-8304-20f9c9388abe")
-		)
-		(pin "2"
-			(uuid "142f810f-5d3e-4e8a-81ac-1dffbf87ec0d")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C305")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C305")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2305") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3305") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4305") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C305")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2305") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3305") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4305") (unit 1))
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:R")
 		(at 60.96 43.18 90)
 		(unit 1)
@@ -5198,103 +4408,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:C")
-		(at 22.86 87.63 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "8b4a49db-db3c-43e9-836d-633bf7fcb355")
-		(property "Reference" "C101"
-			(at 23.876 85.09 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "1u"
-			(at 28.448 87.376 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 23.8252 91.44 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 22.86 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 22.86 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "dc637129-b87c-49a8-9fb0-15c4a00d4710")
-		)
-		(pin "2"
-			(uuid "de83075f-d936-489e-970c-411147388d51")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C_BME1")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C_BME1")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2101") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3101") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4101") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C101")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2101") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3101") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4101") (unit 1))
-			)
-		)
-	)
-	(symbol
 		(lib_id "Device:R")
 		(at 60.96 33.02 90)
 		(unit 1)
@@ -5553,9 +4666,6 @@
 				)
 			)
 		)
-		
-		
-		
 		(pin "15"
 			(uuid "4773021c-0dfa-40be-bc47-2220cbd60508")
 		)
@@ -5592,14 +4702,12 @@
 		(pin "33"
 			(uuid "c7f319ba-9e21-4538-af33-fa262cdc02a9")
 		)
-		
 		(pin "18"
 			(uuid "3797615b-976a-48f3-87ef-e0253c560373")
 		)
 		(pin "8"
 			(uuid "34d8a28c-6acf-4b28-82a9-f3af652290e9")
 		)
-		
 		(pin "10"
 			(uuid "8280e592-a906-4d14-b383-ed08ddddf020")
 		)
@@ -5624,7 +4732,6 @@
 		(pin "29"
 			(uuid "cb73d26b-a1da-43aa-af0a-a63166920169")
 		)
-		
 		(pin "22"
 			(uuid "e619c8ad-f5b7-4887-bd2c-6db8950b1255")
 		)
@@ -5815,198 +4922,6 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:R")
-		(at 110.49 144.78 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "9fdc0751-74b9-471d-bfdb-7817ddfa7f46")
-		(property "Reference" "R27"
-			(at 110.49 138.43 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "3.9 k"
-			(at 110.49 140.97 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 110.49 146.558 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 110.49 144.78 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 110.49 144.78 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "dd4acbb9-3423-4923-9baa-95b2d43e50bf")
-		)
-		(pin "2"
-			(uuid "c53b8215-1a6e-4f4e-b99a-1a7276372a10")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R27")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R27")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2027") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3027") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4027") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R27")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2027") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3027") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4027") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 90.17 156.21 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "a583c06b-8ee6-4d7a-904d-9df0b53a9bd5")
-		(property "Reference" "R26"
-			(at 90.17 149.86 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "3.9 k"
-			(at 90.17 152.4 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 90.17 157.988 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 90.17 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 90.17 156.21 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "662446cd-da38-423d-9c08-cf73e5fe2fb6")
-		)
-		(pin "2"
-			(uuid "8b7e8c90-d388-4cee-ac6e-bc22d3bfe2ec")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R26")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R26")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2026") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3026") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4026") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R26")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2026") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3026") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4026") (unit 1))
-			)
-		)
-	)
-	(symbol
 		(lib_id "Diploma_Custom:GY_BMP280_Module")
 		(at 54.61 93.98 0)
 		(unit 1)
@@ -6091,8 +5006,6 @@
 		(pin "VCC"
 			(uuid "5d491305-4458-4e3b-a140-786fcfd7eb8a")
 		)
-		
-		
 		(instances
 			(project "remote_sensor_node"
 				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
@@ -6115,397 +5028,6 @@
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "U2120") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "U3120") (unit 1))
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "U4120") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 69.85 82.55 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b8ca09ec-7e97-42fa-80ec-0fffe54c6364")
-		(property "Reference" "R120"
-			(at 72.39 81.2799 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 72.39 83.8199 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 68.072 82.55 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 69.85 82.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 69.85 82.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "b7737946-f6f9-4f37-8a1d-ebc29397b178")
-		)
-		(pin "2"
-			(uuid "aa91a789-1acf-4e44-9ab2-083d6e40cdf5")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R20")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R20")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2120") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3120") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4120") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R120")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2120") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3120") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4120") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 77.47 105.41 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "c21b4fbe-ae96-45fe-a137-e56ab5a688b4")
-		(property "Reference" "R121"
-			(at 80.01 104.1399 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 80.01 106.6799 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 75.692 105.41 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 77.47 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 77.47 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "6de40f6d-8445-4701-b4ab-e4433f530091")
-		)
-		(pin "2"
-			(uuid "7f5ab0f3-8189-47f1-a80d-55f9764e2576")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R21")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R21")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2121") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3121") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4121") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R121")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2121") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3121") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4121") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 34.29 87.63 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "c643909d-7a45-470c-a6f3-ecde34aa8971")
-		(property "Reference" "C102"
-			(at 35.56 85.09 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 37.846 86.868 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 35.2552 91.44 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 34.29 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 34.29 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "2c027bd1-4ad9-481b-bbe6-6886dad0c380")
-		)
-		(pin "2"
-			(uuid "74386854-3a29-47c3-ba85-2040a0d79dcf")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "C_BME2")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "C_BME2")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2102") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3102") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4102") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "C102")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "C2102") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "C3102") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "C4102") (unit 1))
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:R")
-		(at 88.9 87.63 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "c96685ec-888e-4dca-bf3b-1b6f5005ad4b")
-		(property "Reference" "R122"
-			(at 91.44 86.3599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10k"
-			(at 91.44 88.8999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 87.122 87.63 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 88.9 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 88.9 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "9084f7cd-7916-4b98-9c92-bf5dfec6e6de")
-		)
-		(pin "2"
-			(uuid "e4413da3-278c-4b55-b63b-74fb749d4dd1")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R22")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R22")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2122") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3122") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4122") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R122")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2122") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3122") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4122") (unit 1))
 			)
 		)
 	)
@@ -6701,7 +5223,6 @@
 			)
 		)
 	)
-	
 	(symbol
 		(lib_id "Diploma_Custom:RJ45_Shielded_Direct")
 		(at 27.94 38.1 0)
@@ -6926,102 +5447,6 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 101.6 158.75 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "e6f5828f-0c30-412d-82fe-d2ca06dd9c34")
-		(property "Reference" "R25"
-			(at 101.6 152.4 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "3.9 k"
-			(at 101.6 154.94 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 101.6 160.528 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 101.6 158.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 101.6 158.75 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "ae542309-3cd4-4e0c-8561-22b9606ab317")
-		)
-		(pin "2"
-			(uuid "79dae50c-b084-432f-8fee-e9922120ab40")
-		)
-		(instances
-			(project "remote_sensor_node"
-				(path "/6aa219e5-72f2-4956-9b4c-a1ebfcd7fe16"
-					(reference "R25")
-					(unit 1)
-				)
-			)
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840"
-					(reference "R25")
-					(unit 1)
-				)
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2025") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3025") (unit 1))
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4025") (unit 1))
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840" (reference "R25")
-					(unit 1)
-				)
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002" (reference "R2025") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003" (reference "R3025") (unit 1))
-				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004" (reference "R4025") (unit 1))
-			)
-		)
-	)
 	(sheet_instances
 		(path "/"
 			(page "1")
@@ -7031,14 +5456,10 @@
 
 	(text "Back to ESP32-S3 MAIN (page 2)" (at 15.24 12.7 0) (effects (font (size 1.27 1.27)) (justify left top) (href "#2")) (uuid "a1b72500-4e68-4ed2-9aa1-000000000008"))
 
-	(label "REMOTE_3V3" (at 86.36 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000019"))
-	(label "REMOTE_LOCAL_SDA" (at 93.98 156.21 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001a"))
-	(label "REMOTE_3V3" (at 97.79 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001b"))
-	(label "REMOTE_LOCAL_SCL" (at 105.41 158.75 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001c"))
 	(label "REMOTE_LOCAL_SDA" (at 115.57 156.21 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001d"))
 	(label "REMOTE_LOCAL_SCL" (at 115.57 158.75 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001e"))
 	(label "REMOTE_3V3" (at 115.57 161.29 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72700-4e68-4ed2-9aa1-00000000001f"))
-	(text "BMI160: XIAO 3V3_OUT, local D11/D12 I2C, CSB high, SDO low. No separate regulator." (at 148.59 145 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000010"))
+	(text "BMI160 module: check onboard SAO strap and local I2C pull-ups." (at 23 145 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000010"))
 
 	(label "REMOTE_LED_BLUE" (at 160.02 41.91 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000011"))
 	(label "REMOTE_LED_BLUE" (at 185.42 48.26 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000012"))
@@ -7052,8 +5473,6 @@
 	(label "REMOTE_LED_RED" (at 160.02 69.85 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000017"))
 	(label "REMOTE_LED_RED" (at 185.42 55.88 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000018"))
 
-	
-	
 
 	(hierarchical_label "TCAx_SDA" (shape bidirectional) (at 38.1 33.02 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000020"))
 	(hierarchical_label "TCAx_SCL" (shape bidirectional) (at 38.1 35.56 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72700-4e68-4ed2-9aa1-000000000021"))
@@ -7077,7 +5496,7 @@
 
  (no_connect (at 128.27 148.59) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
  (text "BMI160: direct 3V3 supply candidate; check VIN/3V3 and CS harness against actual HW-661." (at 81.28 180.34 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002"))
- (text "BMP280/BME280: existing SDO pull-up retained; verify actual strap (0x76 vs 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
+ (text "BMP280/BME280 module: verify onboard CSB, SDO and I2C address (0x76 / 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
 
 	(symbol (lib_id "Diploma_Custom:External_2p4GHz_Antenna_Envelope") (at 144.78 101.6 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files no) (dnp no) (uuid "9cff3fd5-9f2d-4db9-8c90-e6dcc6574990") (property "Reference" "AE1" (at 144.78 96.52 0) (effects (font (size 1.02 1.02)))) (property "Value" "2.4 GHz antenna assembly" (at 144.78 106.67999999999999 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Off-board antenna envelope only; no carrier RF pads" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (instances
 			(project "remote_sensor_node"

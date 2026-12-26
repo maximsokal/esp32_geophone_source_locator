@@ -1,0 +1,1 @@
+(footprint "Mount_23" (version 20260206) (generator "pcbnew") (layer "F.Cu") (attr board_only exclude_from_pos_files exclude_from_bom) (property "Reference" "REF**" (at 0 0) (layer "F.Fab") (effects (font (size .7 .7) (thickness .1)))) (pad "" np_thru_hole circle (at 0 0) (size 2.3 2.3) (drill 2.3) (layers "*.Cu" "*.Mask")))

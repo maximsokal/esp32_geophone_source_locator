@@ -945,7 +945,7 @@ export default function DeviceConsoleApp() {
           </div>
           <Suspense fallback={<p>{t('workflow.live.starting')}</p>}>
             <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links}
-              statusStale={!apiOnline} />
+              calibration={status?.workflow?.geophone_calibration} statusStale={!apiOnline} />
           </Suspense>
         </>}
       </dialog>

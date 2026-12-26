@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BOARD = "mechanical_catalog.kicad_pcb"
+BOARD = "validation/mechanical_catalog.kicad_pcb.in"
 REGISTRY = "vendor_cad_sources.json"
 MODEL_RE = re.compile(r'\(model\s+"\$\{KIPRJMOD\}/([^"]+)"')
 
@@ -131,7 +131,8 @@ def activate(root=ROOT, reset=False, check=False, require_all=False):
     # Validate every input and prepare every change before writing any file.
     for path, value in outputs.items():
         if not check and path.read_text(encoding="utf-8") != value:
-            path.write_text(value, encoding="utf-8", newline="\n")
+            eol = "\r\n" if b"\r\n" in path.read_bytes() else "\n"
+            path.write_text(value, encoding="utf-8", newline=eol)
     return {name: "vendor" if active else "fallback" for name, (_,active) in plans.items()}
 
 def main():
@@ -148,7 +149,7 @@ def main():
         parser.exit(1, f"ERROR: {exc}\n")
     for name, state in states.items():
         print(f"{name}: {state}")
-    print("Check only; no files changed." if args.check else "Done. Reopen mechanical_catalog.kicad_pcb and verify alignment in 3D Viewer.")
+    print("Check only; no files changed." if args.check else "Updated the catalog fixture and library footprints.")
 
 if __name__ == "__main__":
     main()

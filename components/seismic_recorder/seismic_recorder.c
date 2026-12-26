@@ -104,6 +104,7 @@ static pb2_record_start_settings_t s_remote_start_settings;
 #endif
 
 static FILE *s_samples_file = NULL;
+static bool s_calibrating;
 static object_store_profile_t s_profile;
 static seismic_recorder_snapshot_t s_snapshot;
 static seismic_recorder_cadence_t s_cadence_start;
@@ -164,6 +165,24 @@ static void seismic_recorder_lock(void)
 static void seismic_recorder_unlock(void)
 {
     xSemaphoreGive(s_mutex);
+}
+
+bool seismic_recorder_calibration_reserve(void)
+{
+    if (!s_mutex) return false;
+    seismic_recorder_lock();
+    const bool available = !s_calibrating && !s_starting && !s_snapshot.running && !s_samples_file;
+    if (available) s_calibrating = true;
+    seismic_recorder_unlock();
+    return available;
+}
+
+void seismic_recorder_calibration_release(void)
+{
+    if (!s_mutex) return;
+    seismic_recorder_lock();
+    s_calibrating = false;
+    seismic_recorder_unlock();
 }
 
 
@@ -1869,7 +1888,7 @@ esp_err_t seismic_recorder_start(
             (unsigned)(acquisition.input_range_v * 1000.0f));
         return ESP_ERR_INVALID_STATE;
     }
-    const pb2_record_start_settings_t requested_settings = {
+    pb2_record_start_settings_t requested_settings = {
         .rate = acquisition.sample_rate_hz,
         .oversampling = acquisition.oversampling_ratio,
         .full_scale_mv = (uint32_t)(acquisition.input_range_v * 1000.0f),
@@ -1982,7 +2001,7 @@ esp_err_t seismic_recorder_start(
     }
     profile->cs_pairs = session_cs_pairs;
     seismic_recorder_lock();
-    if (s_starting || s_snapshot.running || s_samples_file != NULL) {
+    if (s_calibrating || s_starting || s_snapshot.running || s_samples_file != NULL) {
         ESP_LOGE(
             TAG,
             "START rejected: recorder busy starting=%s running=%s file=%s",
@@ -1994,6 +2013,14 @@ esp_err_t seismic_recorder_start(
         free(profile);
         return ESP_ERR_INVALID_STATE;
     }
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_APP_SPLIT_SENSOR_I2C && CONFIG_PB2_ADC_OWNER_BEAGLE
+    pb2_preview_get_correction(&requested_settings.correction);
+    if (requested_settings.correction.valid && requested_settings.full_scale_mv != 5000U) {
+        seismic_recorder_unlock();
+        free(profile);
+        return ESP_ERR_INVALID_STATE;
+    }
+#endif
     s_starting = true;
     seismic_recorder_unlock();
 

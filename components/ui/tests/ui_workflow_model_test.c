@@ -771,6 +771,59 @@ static void test_calibration_result_points_to_placing_the_geophones_next(void)
     }
 }
 
+static void test_geophone_calibration_after_barometers(void)
+{
+    ui_workflow_model_state_t state = {0};
+    ui_workflow_ranging_t ranging = {0};
+    ui_workflow_model_t model;
+    workflow_snapshot_t snapshot = make_snapshot(WORKFLOW_STEP_CALIB_RESULT);
+    snapshot.calibration.result_valid = snapshot.calibration.result_ok = true;
+    snapshot.allowed_actions = WORKFLOW_ACTION(WORKFLOW_COMMAND_BACK);
+    geo_cal_result_t *geo = &snapshot.geophone_calibration;
+    geo->state = GEO_CAL_RUNNING;
+    geo->progress = 42;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 3U && model.lines[1].key == UI_I18N_KEY_MEASUREMENT_GEO_RUNNING);
+    assert(strcmp(model.lines[1].args[0], "42") == 0);
+    assert(model.lines[2].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_HOLD);
+    assert(model.action_count == 1U && model.actions[0] == WORKFLOW_COMMAND_BACK);
+    snapshot.allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS);
+    geo->state = GEO_CAL_FAILED;
+    geo->channels[3].fault = GEO_CABLE_OPEN;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 5U && model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_FAILED);
+    assert(model.lines[3].arg_keys[3] == UI_I18N_KEY_TFT_WORKFLOW_GEO_CABLE);
+    assert(model.action_keys[0] == UI_I18N_KEY_TFT_WORKFLOW_ACTION_PLACE_UNCALIBRATED);
+    assert(model.selected_action == 0U);
+    geo->state = GEO_CAL_UNAVAILABLE;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_UNAVAILABLE);
+    assert(model.action_keys[0] == UI_I18N_KEY_TFT_WORKFLOW_ACTION_PLACE_UNCALIBRATED);
+    geo->state = GEO_CAL_CALIBRATED;
+    geo->progress = 100;
+    for (unsigned i = 0; i < 4; ++i) {
+        geo->channels[i].fault = GEO_OK;
+        geo->channels[i].gain = 1000;
+        geo->channels[i].resistance_ohm = 270;
+    }
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.line_count == 5U && model.lines[0].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_ALL_DONE);
+    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_UNKNOWN);
+    assert(strcmp(model.lines[2].args[1], "x1000 270R") == 0);
+    assert(model.lines[4].key == UI_I18N_KEY_TFT_WORKFLOW_CALIB_RESULT_NEXT);
+    geo->timing.status = GEO_TIMING_SKEW;
+    geo->timing.spread_us = 1025;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_SKEW);
+    assert(strcmp(model.lines[1].args[0], "1025") == 0);
+    geo->timing.status = GEO_TIMING_OK;
+    geo->timing.spread_us = 47;
+    build(&snapshot, &state, &ranging, &model);
+    assert(model.lines[1].key == UI_I18N_KEY_TFT_WORKFLOW_GEO_SYNC);
+    assert(strcmp(model.lines[1].args[0], "47") == 0);
+    assert(model.action_keys[0] == UI_I18N_KEY_TFT_WORKFLOW_ACTION_PLACE_SENSORS);
+}
+
 static void test_calibration_phase_and_result_status(void)
 {
     ui_workflow_model_state_t state = {0};
@@ -1700,6 +1753,7 @@ int main(void)
     test_unknown_values_and_ranging_sigma();
     test_calibration_phase_and_result_status();
     test_calibration_result_points_to_placing_the_geophones_next();
+    test_geophone_calibration_after_barometers();
     test_calibration_main_row_has_no_imu_fields();
     test_calibration_reason_mapping();
     test_result_routing_and_distances();

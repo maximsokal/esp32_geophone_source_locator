@@ -2,7 +2,7 @@
   "schema": 1,
   "reference": "U5",
   "status": "assigned_geometry_candidate",
-  "archive": "AD7606_ADC_internal_reference.kicad_sch",
+  "archive": "validation/AD7606_ADC_internal_reference.kicad_sch.in",
   "sourceSheetBlob": "08b5a7d4ff35a30f09441eb18939405fb9832cc1",
   "dimensionsMm": [
     40.4,

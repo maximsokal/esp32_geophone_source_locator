@@ -49,6 +49,9 @@ esp_err_t board_gpio_isr_service_install(void);
 #define BOARD_INA3221_I2C_ADDRESS     0x40
 #define BOARD_LOCAL_I2C_SDA_GPIO      GPIO_NUM_2
 #define BOARD_LOCAL_I2C_SCL_GPIO      GPIO_NUM_42
+#define BOARD_CAL_POL_GPIO            GPIO_NUM_3
+#define BOARD_CAL_AMP_GPIO            GPIO_NUM_46
+#define BOARD_CAL_GEO_GPIO            GPIO_NUM_38
 #define BOARD_TCA9548A_RESET_GPIO     GPIO_NUM_47
 #define BOARD_TCA9548A_I2C_ADDRESS    0x70
 

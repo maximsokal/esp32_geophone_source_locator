@@ -5,10 +5,10 @@
 	(uuid "c7a40000-4e68-4ed2-9aa1-000000000401")
 	(paper "A3")
 	(title_block
-		(title "Geophone and AD620 self-test")
+		(title "Перевірка геофонів і AD620")
 		(date "2026-12-26")
-		(rev "0.2")
-		(comment 1 "Designed, not built")
+		(rev "0.3")
+		(comment 1 "Монтаж на макетній платі • Прототип")
 	)
 	(lib_symbols
 		(symbol "Geophone_Selftest:C"
@@ -837,7 +837,7 @@
 					)
 				)
 			)
-			(property "Datasheet" ""
+			(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1007,14 +1007,14 @@
 				(pin passive line
 					(at -12.7 -10.16 0)
 					(length 2.54)
-					(name ""
+					(name "A1"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "A1"
+					(number "1"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1025,14 +1025,14 @@
 				(pin passive line
 					(at 12.7 -10.16 180)
 					(length 2.54)
-					(name ""
+					(name "A2"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "A2"
+					(number "10"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1043,14 +1043,14 @@
 				(pin passive line
 					(at 12.7 7.62 180)
 					(length 2.54)
-					(name ""
+					(name "COM1"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "COM1"
+					(number "3"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1061,14 +1061,14 @@
 				(pin passive line
 					(at 12.7 -2.54 180)
 					(length 2.54)
-					(name ""
+					(name "COM2"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "COM2"
+					(number "8"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1079,14 +1079,14 @@
 				(pin passive line
 					(at -12.7 10.16 0)
 					(length 2.54)
-					(name ""
+					(name "NC1"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "NC1"
+					(number "2"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1097,14 +1097,14 @@
 				(pin passive line
 					(at -12.7 0 0)
 					(length 2.54)
-					(name ""
+					(name "NC2"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "NC2"
+					(number "9"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1115,14 +1115,14 @@
 				(pin passive line
 					(at -12.7 5.08 0)
 					(length 2.54)
-					(name ""
+					(name "NO1"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "NO1"
+					(number "4"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1133,14 +1133,14 @@
 				(pin passive line
 					(at -12.7 -5.08 0)
 					(length 2.54)
-					(name ""
+					(name "NO2"
 						(effects
 							(font
 								(size 1.27 1.27)
 							)
 						)
 					)
-					(number "NO2"
+					(number "7"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -1148,6 +1148,8 @@
 						)
 					)
 				)
+				(pin no_connect line (at 12.7 2.54 180) (length 2.54) (name "DNC" (effects (font (size 1 1)))) (number "5" (effects (font (size 1 1)))))
+				(pin no_connect line (at 12.7 -6.35 180) (length 2.54) (name "DNC" (effects (font (size 1 1)))) (number "6" (effects (font (size 1 1)))))
 			)
 			(embedded_fonts no)
 		)
@@ -1212,7 +1214,7 @@
 		)
 		(uuid "ef02bc0c-431e-5d8f-b0c7-3ad2f1367730")
 	)
-	(text "SELFTEST_SEL_GEO = ESP32 GPIO38, K5-K8"
+	(text "SELFTEST_SEL_GEO = GPIO38, K5–K8. Перевірити RGB LED"
 		(exclude_from_sim no)
 		(at 17.78 39.37 0)
 		(effects
@@ -1223,7 +1225,7 @@
 		)
 		(uuid "02dbb03d-d27c-583e-a1b1-d00585885945")
 	)
-	(text "R401-R403: 20 pcs of 34k 0.1%. R404-R406: ordinary, set the offset only."
+	(text "R401 і R402 по 5 × 34 кОм послідовно. R403 з 10 × 34 кОм паралельно."
 		(exclude_from_sim no)
 		(at 17.78 113.03 0)
 		(effects
@@ -1234,7 +1236,7 @@
 		)
 		(uuid "085c8009-417f-5895-8696-efee39131f50")
 	)
-	(text "I2C1_SDA / I2C1_SCL = GPIO2 / GPIO42, shared with INA3221 and BMP280"
+	(text "I2C1   SDA = GPIO2, SCL = GPIO42. Підтягування до 3,3 В"
 		(exclude_from_sim no)
 		(at 17.78 50.8 0)
 		(effects
@@ -1245,7 +1247,7 @@
 		)
 		(uuid "11321c27-535e-5732-9ee2-ceb62bc95fab")
 	)
-	(text "AD7606: lift only V3, V4, V7, V8 from GND. V1, V2, V5, V6 stay as they are."
+	(text "Зняти перемички на GND з V3, V4, V7, V8. Залишити всі VxGND і V1, V2, V5, V6 без змін."
 		(exclude_from_sim no)
 		(at 139.7 251.46 0)
 		(effects
@@ -1256,7 +1258,7 @@
 		)
 		(uuid "18bb1a15-1269-5e54-a35b-32039e93d168")
 	)
-	(text "GEOn_P / GEOn_N = RJ45 J2, from the geophones"
+	(text "J2, порт n   контакт 8 = GEOn_P, контакт 7 = GEOn_N"
 		(exclude_from_sim no)
 		(at 17.78 55.88 0)
 		(effects
@@ -1267,7 +1269,7 @@
 		)
 		(uuid "3374ae65-1c50-5199-afb0-3bbe7807f711")
 	)
-	(text "ADC_V3, V4, V7, V8 = AD7606 inputs (lift them from GND)"
+	(text "ADC_V3, V4, V7, V8 на AD7606 відповідно до G1–G4"
 		(exclude_from_sim no)
 		(at 17.78 67.31 0)
 		(effects
@@ -1278,7 +1280,7 @@
 		)
 		(uuid "34eb5251-1b83-5044-93d9-253b9adf5ae1")
 	)
-	(text "SELFTEST_POL = ESP32 GPIO3, test signal sign"
+	(text "SELFTEST_POL = GPIO3, зміщення TEST_N"
 		(exclude_from_sim no)
 		(at 17.78 27.94 0)
 		(effects
@@ -1289,7 +1291,7 @@
 		)
 		(uuid "4758915d-d4fc-5c63-8c81-31a55b29e6f3")
 	)
-	(text "3. COIL DRIVERS (ESP32 reset = relays released)"
+	(text "3. Керування реле від ESP32-S3"
 		(exclude_from_sim no)
 		(at 16.51 175.26 0)
 		(effects
@@ -1301,7 +1303,7 @@
 		)
 		(uuid "690508c3-fd0d-5dc5-ac02-370989b9c4d8")
 	)
-	(text "AMPn_P / AMPn_N = DAT378 S+ / S- (U6, U9, U12, U15)"
+	(text "AMPn_P / AMPn_N на S+ / S− модулів U6, U9, U12, U15"
 		(exclude_from_sim no)
 		(at 17.78 62.23 0)
 		(effects
@@ -1312,7 +1314,7 @@
 		)
 		(uuid "6d42f8d2-97d9-59e9-8ef0-e064270f427c")
 	)
-	(text "1. CONNECTIONS TO OTHER SHEETS"
+	(text "1. Проводи до основної плати"
 		(exclude_from_sim no)
 		(at 16.51 19.05 0)
 		(effects
@@ -1324,7 +1326,7 @@
 		)
 		(uuid "750b4943-3714-56ba-9410-8f5f9174756c")
 	)
-	(text "Identify A-5W-K pins with a meter before soldering."
+	(text "D401 і D402 смужкою до +5 В, анодом до колектора."
 		(exclude_from_sim no)
 		(at 17.78 281.94 0)
 		(effects
@@ -1335,7 +1337,7 @@
 		)
 		(uuid "77d56d4a-9647-58e6-a084-0027353f7c90")
 	)
-	(text "C404: plus to SYS_5V_SW. R409, R410 keep the relays off during ESP32 reset."
+	(text "C404 плюсом до SYS_5V_SW. R409 і R410 підтягують бази до GND під час скидання."
 		(exclude_from_sim no)
 		(at 139.7 264.16 0)
 		(effects
@@ -1346,7 +1348,7 @@
 		)
 		(uuid "8c565b56-6e88-5202-9168-e62d1d710085")
 	)
-	(text "Hand-wired on a prototyping board, so parts are excluded from the PCB."
+	(text "Окрема макетна плата. Монтаж і перевірка описані в geophone_selftest.pdf."
 		(exclude_from_sim no)
 		(at 139.7 278.13 0)
 		(effects
@@ -1357,7 +1359,7 @@
 		)
 		(uuid "9ecb1d38-1555-524a-b981-a5efa9cdb4c6")
 	)
-	(text "2. TEST SOURCE (divider 101:1, 34k 0.1%)"
+	(text "2. ЦАП 3,3 В і подільник 101:1"
 		(exclude_from_sim no)
 		(at 16.51 91.44 0)
 		(effects
@@ -1369,7 +1371,7 @@
 		)
 		(uuid "a0fecf29-3a2b-5136-bdc8-c5aa891765aa")
 	)
-	(text "SELFTEST_SEL_AMP = ESP32 GPIO46, K1-K4"
+	(text "SELFTEST_SEL_AMP = GPIO46, K1–K4"
 		(exclude_from_sim no)
 		(at 17.78 33.02 0)
 		(effects
@@ -1380,7 +1382,7 @@
 		)
 		(uuid "a21599c6-2f24-5547-a189-fa640c46072d")
 	)
-	(text "R415-R418: AD620 input bias current path to GND. Mandatory."
+	(text "R415–R418 потрібні для вхідного струму AD620. Не замикати GEO− прямо на GND."
 		(exclude_from_sim no)
 		(at 139.7 257.81 0)
 		(effects
@@ -1391,7 +1393,7 @@
 		)
 		(uuid "bade8d5a-aa01-5529-a6ac-abb30ca660e4")
 	)
-	(text "K5-K8: geophone coil measurement"
+	(text "K5–K8     Перевірка геофона"
 		(exclude_from_sim no)
 		(at 246.38 25.4 0)
 		(effects
@@ -1402,7 +1404,7 @@
 		)
 		(uuid "c35f9166-cff2-5491-9631-30671bee0421")
 	)
-	(text "SYS_5V_SW = 5 V after the Pololu switch, relay coils"
+	(text "SYS_5V_SW = +5 В після Pololu. Спільна земля GND"
 		(exclude_from_sim no)
 		(at 17.78 72.39 0)
 		(effects
@@ -1413,7 +1415,7 @@
 		)
 		(uuid "d7a154b0-fb96-564b-bbb0-e380353ff005")
 	)
-	(text "K1-K4: AD620 input = geophone or test"
+	(text "K1–K4     Входи AD620"
 		(exclude_from_sim no)
 		(at 149.86 25.4 0)
 		(effects
@@ -1424,7 +1426,7 @@
 		)
 		(uuid "dcaa8a8e-01e6-503e-8ed8-922faf011cfc")
 	)
-	(text "4. CHANNELS 1-4. Relays drawn de-energized: each geophone goes to its own AD620"
+	(text "4. Реле без струму. Кожен геофон підключено до свого AD620. Однакові мітки з’єднати проводом."
 		(exclude_from_sim no)
 		(at 138.43 19.05 0)
 		(effects
@@ -1436,7 +1438,7 @@
 		)
 		(uuid "dfcd5a9a-052a-5946-8f56-fcd359d82730")
 	)
-	(text "GPIO39/40/41 are not used: worn socket contact."
+	(text "GPIO3 і GPIO46 задають режим під час скидання. Не підтягувати до живлення."
 		(exclude_from_sim no)
 		(at 17.78 44.45 0)
 		(effects
@@ -1447,7 +1449,7 @@
 		)
 		(uuid "e479f005-ff16-5c86-bca0-ff1eb23cd641")
 	)
-	(text "Idle: SEL_AMP = 0, SEL_GEO = 0, POL = 0, DAC in power-down (1k to GND)."
+	(text "Робота   SEL_AMP = 0, SEL_GEO = 0, POL = 0. ЦАП вимкнено, вихід через 1 кОм на GND."
 		(exclude_from_sim no)
 		(at 139.7 270.51 0)
 		(effects
@@ -1458,7 +1460,7 @@
 		)
 		(uuid "ea91e81c-a420-50d5-8d7e-1e7eb82daca8")
 	)
-	(text "Coil polarity: check on the relay, A1 = plus."
+	(text "A-5W-K   1 до +5 В, 10 до колектора. Дотримуватися полярності!"
 		(exclude_from_sim no)
 		(at 17.78 278.13 0)
 		(effects
@@ -1469,7 +1471,7 @@
 		)
 		(uuid "ee2b2d8d-27fb-5101-8bbf-835385437bb1")
 	)
-	(text "Coil current and input bias path"
+	(text "Струм і зміщення"
 		(exclude_from_sim no)
 		(at 334.01 25.4 0)
 		(effects
@@ -1480,7 +1482,7 @@
 		)
 		(uuid "f62b7978-52d8-52fb-8a36-42ee8e782728")
 	)
-	(text "STATUS: designed, not built. Build and test one channel first (K1, K5, R411, R415)."
+	(text "Прототип. Спочатку зібрати й перевірити G1 окремо від робочого тракту. Почати з еквівалента."
 		(exclude_from_sim no)
 		(at 139.7 245.11 0)
 		(effects
@@ -1491,6 +1493,42 @@
 		)
 		(uuid "fe19aaf7-69ed-5444-916d-70e883209031")
 	)
+	(text "G1    J2.P1.8 → K1.2 і K5.3      J2.P1.7 → K1.9 і K5.8" (exclude_from_sim no) (at 142 68 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "a0e33992-4bf1-5a85-818a-1e48095de1c2"))
+	(text "K1.3 / K1.8 → U6 S+ / S−     Вихід U6 → V1" (exclude_from_sim no) (at 142 72.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "008704c6-6df4-5b5f-9ced-d24e18461450"))
+	(text "K5.4 → R411 і V3      K5.7 → GND" (exclude_from_sim no) (at 240 68 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "104ef3fd-e33a-5be4-a3fb-8b0450fd2593"))
+	(text "K5.2 і K5.9 залишити вільними" (exclude_from_sim no) (at 240 72.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "c748c078-a2c3-5882-b69b-ec4aca47ffd7"))
+	(text "R411 між DAC_OUT і V3" (exclude_from_sim no) (at 335 68 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "fe3ffe55-f5f7-54dd-8897-4846a2ab5284"))
+	(text "R415 між GEO1_N і GND" (exclude_from_sim no) (at 335 72.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "2f7b0c50-482e-509c-ab82-5c8946113457"))
+	(text "G2    J2.P2.8 → K2.2 і K6.3      J2.P2.7 → K2.9 і K6.8" (exclude_from_sim no) (at 142 117 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "010e55b0-1d79-5708-b3a5-f3b5c2c111cc"))
+	(text "K2.3 / K2.8 → U9 S+ / S−     Вихід U9 → V2" (exclude_from_sim no) (at 142 121.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "e362d9c8-8755-5fe8-968b-fa23c1cf9368"))
+	(text "K6.4 → R412 і V4      K6.7 → GND" (exclude_from_sim no) (at 240 117 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "f6c826af-1ce8-5d5e-9aaa-b056e6dbab52"))
+	(text "K6.2 і K6.9 залишити вільними" (exclude_from_sim no) (at 240 121.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "ef2142a1-027c-5ed3-94bf-b65979c034d8"))
+	(text "R412 між DAC_OUT і V4" (exclude_from_sim no) (at 335 117 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "39466f44-71f4-5826-9966-5b8514020ba8"))
+	(text "R416 між GEO2_N і GND" (exclude_from_sim no) (at 335 121.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "4dab69e3-79d4-5aa2-9cd2-4786aaf50a0e"))
+	(text "G3    J2.P3.8 → K3.2 і K7.3      J2.P3.7 → K3.9 і K7.8" (exclude_from_sim no) (at 142 165 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "2495c817-4e8b-542f-bd1f-1eeab0268be6"))
+	(text "K3.3 / K3.8 → U12 S+ / S−     Вихід U12 → V5" (exclude_from_sim no) (at 142 169.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "5709252d-cfcf-5f56-aba9-143edbb4ce21"))
+	(text "K7.4 → R413 і V7      K7.7 → GND" (exclude_from_sim no) (at 240 165 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "019e8e0d-de81-529e-87c2-2c0126d28cea"))
+	(text "K7.2 і K7.9 залишити вільними" (exclude_from_sim no) (at 240 169.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "bcb58938-3f5e-515a-977c-a6105c8ac597"))
+	(text "R413 між DAC_OUT і V7" (exclude_from_sim no) (at 335 165 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "1bdcbc19-6f42-5af7-b7b0-358ce3003911"))
+	(text "R417 між GEO3_N і GND" (exclude_from_sim no) (at 335 169.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "0ba69748-de21-5e63-90bc-ddbf63b50521"))
+	(text "G4    J2.P4.8 → K4.2 і K8.3      J2.P4.7 → K4.9 і K8.8" (exclude_from_sim no) (at 142 215 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "4ec47d40-7b4a-5683-82fa-d0dd34b08cad"))
+	(text "K4.3 / K4.8 → U15 S+ / S−     Вихід U15 → V6" (exclude_from_sim no) (at 142 219.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "cf6a401b-5e02-5167-b0a5-21918f067a14"))
+	(text "K8.4 → R414 і V8      K8.7 → GND" (exclude_from_sim no) (at 240 215 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "8d53f801-e4df-50f1-b755-4f4efe086079"))
+	(text "K8.2 і K8.9 залишити вільними" (exclude_from_sim no) (at 240 219.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "c1083f2a-a3e6-50e4-b5fe-72b37c6004df"))
+	(text "R414 між DAC_OUT і V8" (exclude_from_sim no) (at 335 215 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "e9b531fa-837b-57c5-9ba2-24cd883742db"))
+	(text "R418 між GEO4_N і GND" (exclude_from_sim no) (at 335 219.5 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "d26cf272-7e21-5e25-acff-83fd65a78359"))
+	(text "A-5W-K    Вигляд з боку паяння, мітка ліворуч" (exclude_from_sim no) (at 302 239 0) (effects (font (size 1.7 1.7)) (justify left bottom)) (uuid "fa495416-8027-5863-9b03-77dd7fd933f2"))
+	(text "1 (+)        2 (NC)       3 (COM)       4 (NO)       5 (вільно)" (exclude_from_sim no) (at 302 244 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "01ee4741-61e2-5a4e-9595-c22b51a3b342"))
+	(text "10 (−)       9 (NC)       8 (COM)       7 (NO)       6 (вільно)" (exclude_from_sim no) (at 302 249 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "73ebf336-9667-57ed-8123-5baa3e09fd4e"))
+	(text "GPIO39, GPIO40, GPIO41 залишити вільними." (exclude_from_sim no) (at 17.78 78 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "95133ec4-ebb4-5841-8923-f04bf447cf1a"))
+	(text "Усі 20 резисторів" (exclude_from_sim no) (at 81.5 97 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "93e8bd46-a3ab-5a97-80f9-ed46b306aef6"))
+	(text "по 34 кОм, 0,1 %." (exclude_from_sim no) (at 81.5 101 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "246777f7-4d30-5c5b-bbb0-620614e3e530"))
+	(text "U401 і C403 поруч." (exclude_from_sim no) (at 81.5 106 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "9af41d5c-032f-5316-98d5-29b0762e61eb"))
+	(text "Q401 і Q402" (exclude_from_sim no) (at 96 247 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "07a49737-18b1-56d6-b98e-2e89eaebd3b1"))
+	(text "Звірити E, B, C." (exclude_from_sim no) (at 96 252 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "c93388bf-6731-5062-8f7d-ec082b8bde08"))
+	(text "C404    + зверху" (exclude_from_sim no) (at 96 260 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "64ffd733-2307-5121-a22a-475b9c444d55"))
+	(text "Щонайменше 10 В." (exclude_from_sim no) (at 96 265 0) (effects (font (size 1.45 1.45)) (justify left bottom)) (uuid "76da49a3-601d-5cd8-a7c5-a5a60223e023"))
+	(text "+" (exclude_from_sim no) (at 35 259 0) (effects (font (size 2.2 2.2)) (justify left bottom)) (uuid "d3fe682c-a89b-5c2f-ab3b-da9f11951d85"))
 	(no_connect
 		(at 257.81 144.78)
 		(uuid "0a5fbc65-0282-5d60-b854-9335064a0793")
@@ -4880,7 +4918,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 177.8 46.99 0)
 			(hide yes)
 			(show_name no)
@@ -4901,30 +4939,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "c214f0ff-265b-55fb-8dcc-097240203d88")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "76e7a118-597c-5959-95ce-d42a99e8ee18")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "03616eda-aa44-50be-9586-14e00d758c97")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "1771251c-1dd1-567c-9e0b-e4695b8073f5")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "912e6d5a-0623-50d1-8cd3-02d34574aa37")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "29362a1a-ec5f-5342-b613-cf4bc9907e95")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "593ce73d-2e2b-52ca-8b3d-4c8a8124ee54")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "876b1e75-0ccc-5cba-a0ff-223a1dbc4dfb")
 		)
+		(pin "5" (uuid "bf8f6894-9903-55b3-875b-2f69a6eb6d47"))
+		(pin "6" (uuid "afdf6460-3a20-55d3-9b9a-5e2017d37bfd"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -4976,7 +5016,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 270.51 96.52 0)
 			(hide yes)
 			(show_name no)
@@ -4997,30 +5037,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "482a212c-34e0-588f-b080-0ba9a3b83f28")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "e6f22b7f-d5f7-5c51-9c5b-f672862b43af")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "e70e21b0-ea43-55b7-a8db-671a10e10585")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "20c823a4-eb94-5b73-ae56-4000daf97e36")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "a8d702b2-5007-5658-bc6f-0f5c322551c1")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "2ec57f7c-6e4c-5b8a-b249-abcd3ac39a40")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "12cf548d-d6e5-53a4-a7c3-4c8b46ace617")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "e47cace2-feeb-5649-8c0c-9c115f55a772")
 		)
+		(pin "5" (uuid "70f87ae5-f98e-5430-96dc-897b4d774fa0"))
+		(pin "6" (uuid "25efb01e-2513-57c8-8d35-9d22fea765c1"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -5618,7 +5660,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 270.51 144.78 0)
 			(hide yes)
 			(show_name no)
@@ -5639,30 +5681,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "422ea7f9-4c83-5633-95e7-4f01e97eaf16")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "cc05a272-5fed-54bc-98cf-0e0d74d63140")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "597ac154-df3c-51b5-9f75-2ba81a5056d0")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "ec391795-366b-5229-8f59-dc576d396456")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "56553c35-35c0-5546-ad87-a993f321a4e0")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "5acf5daa-f7db-5679-aa56-25eadab7c7d4")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "268095f9-4c51-5962-9c63-c34fc76597b1")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "6b673c05-a5ee-53cd-b3fc-9707f2591d18")
 		)
+		(pin "5" (uuid "be29f8f3-3113-5fc5-9a0c-1c87d49aaa85"))
+		(pin "6" (uuid "34db2dc0-d6d4-5f1a-bab8-017ad3d35476"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -5771,7 +5815,7 @@
 				)
 			)
 		)
-		(property "Value" "5x34k 0.1% series"
+		(property "Value" "170k (5 × 34k)"
 			(at 35.56 121.92 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6110,7 +6154,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 177.8 96.52 0)
 			(hide yes)
 			(show_name no)
@@ -6131,30 +6175,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "99253260-c897-5bce-86c0-09e1a7060e4d")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "e3086c57-a6b1-5f8d-aaf1-ec2d15b605ae")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "f66c0dcf-911c-5e16-883a-8d50f80bcb00")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "be8bd2c3-90f8-5646-a3f0-4256470a1122")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "b490906b-900a-562e-a52b-00aa7afa6812")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "38ad47f7-96c9-5fdc-a6a1-a0a60bf006c3")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "37bb8c43-5238-5841-b995-d695a2e66882")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "672c8fed-3c31-5a26-8dac-796df2b4a1fa")
 		)
+		(pin "5" (uuid "d60fc189-ee98-50bd-9d07-f8824af7fbad"))
+		(pin "6" (uuid "5b479a40-8939-50a9-9a75-8ce98250c38a"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -6263,7 +6309,7 @@
 				)
 			)
 		)
-		(property "Value" "5x34k 0.1% series"
+		(property "Value" "170k (5 × 34k)"
 			(at 73.66 121.92 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6995,7 +7041,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 270.51 194.31 0)
 			(hide yes)
 			(show_name no)
@@ -7016,30 +7062,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "e9db2319-2e72-5b28-83e6-6f9580f7ba87")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "c6e0f731-dc30-5641-9db6-e4f888f9b9c7")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "f8198400-c46d-591f-9a2b-616a76e8e13c")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "9162488d-1ca9-539d-bc78-d2adf0e7f8b6")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "770c4981-a7e0-52bb-b934-34deec9785e3")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "05a47226-3655-51ca-9aa7-f91dd6b54ae8")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "83007a2c-5b1e-519c-9295-150bd74ec37f")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "245df7cf-6871-5361-875f-b8bcdf00c354")
 		)
+		(pin "5" (uuid "58557948-68c9-5f42-90b6-b1f71a8d39a1"))
+		(pin "6" (uuid "ffd295dc-c1fb-5d93-82a4-5a2362796785"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -7091,7 +7139,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 177.8 194.31 0)
 			(hide yes)
 			(show_name no)
@@ -7112,30 +7160,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "777283b9-f859-56f1-bb16-abbb6e062751")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "3ca542e0-a0d1-5f64-b3fc-76594ef7af35")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "2309cec9-28d2-524e-9e32-32625983392a")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "662a315d-6174-5d0b-a96a-d03a16ac42f5")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "ff428961-9bad-551b-8cee-cb3e09e3b402")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "4cedd19b-d0e3-57c5-b0ab-f9d211bd7cb5")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "b2ac5628-95b0-5ee7-a466-8af7385a26b3")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "cee6e074-9b0d-5908-b6e9-575b0a85a31a")
 		)
+		(pin "5" (uuid "5af4368c-24fa-5c5b-99fb-58c548ac6b94"))
+		(pin "6" (uuid "01401cd3-eef2-5825-bf21-37a3dc9121c3"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -7265,7 +7315,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 270.51 46.99 0)
 			(hide yes)
 			(show_name no)
@@ -7286,30 +7336,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "632e2b28-1339-57ca-9b06-80aacd9a9ecf")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "dc5b2eac-c463-55bb-8ca2-b177bc655b02")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "55cf71c3-e222-51c7-94a2-4738f03ff8ed")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "b12f436d-12b3-5eb8-8fd2-27d5356d21e5")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "edab8310-1c0f-5c8e-8169-39efc6b897f0")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "8bbb691f-b076-515d-a626-acd976b973bb")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "a3349344-cac2-5e86-b677-9b32e539fe5e")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "c7aa957c-0b6a-5b08-b6b0-7d07bf701967")
 		)
+		(pin "5" (uuid "801f9e1c-b4ce-5a42-ae8d-72d9899457e7"))
+		(pin "6" (uuid "40b476ee-0e36-5fe4-9d0a-6f1111e725d9"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"
@@ -7418,7 +7470,7 @@
 				)
 			)
 		)
-		(property "Value" "10x34k 0.1% parallel"
+		(property "Value" "3k4 (10 × 34k)"
 			(at 107.95 121.92 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7595,7 +7647,7 @@
 				)
 			)
 		)
-		(property "Datasheet" ""
+		(property "Datasheet" "https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6"
 			(at 177.8 144.78 0)
 			(hide yes)
 			(show_name no)
@@ -7616,30 +7668,32 @@
 				)
 			)
 		)
-		(pin "NC1"
+		(pin "2"
 			(uuid "01671330-2baf-516f-9075-78802682df51")
 		)
-		(pin "NO1"
+		(pin "4"
 			(uuid "c3fd4e5a-6728-50ad-8332-171268cb1e7c")
 		)
-		(pin "NC2"
+		(pin "9"
 			(uuid "9122f900-27d8-5189-bf6d-9ad284f9d8de")
 		)
-		(pin "NO2"
+		(pin "7"
 			(uuid "fea9d022-68ef-5201-aa2c-1bbc7f3df6b3")
 		)
-		(pin "A1"
+		(pin "1"
 			(uuid "dd01258d-08cf-5631-a22b-f7a63a9767dd")
 		)
-		(pin "COM1"
+		(pin "3"
 			(uuid "4af27d03-c889-57c3-8cc5-3260a20f962b")
 		)
-		(pin "COM2"
+		(pin "8"
 			(uuid "c6a866e9-d2c8-50aa-81b9-db1c362a1260")
 		)
-		(pin "A2"
+		(pin "10"
 			(uuid "954c394c-cc4e-5a96-bdf1-4c8eb3b35376")
 		)
+		(pin "5" (uuid "05249c1f-8b95-5d6e-a717-92b8272f14c2"))
+		(pin "6" (uuid "05d54469-e563-517b-bd76-b3ed16b0a550"))
 		(instances
 			(project "esp32_geophone_source_locator"
 				(path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/c7a40000-4e68-4ed2-9aa1-000000000400"

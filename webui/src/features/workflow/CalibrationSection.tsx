@@ -1,5 +1,7 @@
-import type { WorkflowCalibrationNode } from '../../domain/device';
+import type { GeophoneCalibration, WorkflowCalibrationNode } from '../../domain/device';
 import { useLocale, useT, type I18nKey } from '../../i18n';
+import { formatNumber } from '../../i18n/format';
+import { ChannelTiming } from '../seismic/ChannelTiming';
 import { cmText, workflowNumberText, WORKFLOW_UNKNOWN, yesNo, type WorkflowBodySection } from './workflowViewModel';
 
 const CALIBRATION_REASON_KEYS: Record<string, I18nKey> = {
@@ -46,12 +48,84 @@ function stateLabel(value: unknown, labels: Record<string, I18nKey>, t: (key: I1
     : t(labels[value.trim().toLowerCase()]);
 }
 
-export default function CalibrationSection({ value }: { value: Extract<WorkflowBodySection, { kind: 'calibration' }>['value'] }) {
+// Matches the channel fault codes in geophone_calibration.h. Zero alone is not proof of a successful measurement.
+const CHANNEL_FAULTS: Record<number, I18nKey> = {
+  1: 'seismic.calibration.amp',
+  2: 'seismic.calibration.short',
+  3: 'seismic.calibration.coil',
+  4: 'seismic.calibration.cable',
+  5: 'seismic.calibration.resistance',
+  6: 'seismic.calibration.motion',
+  7: 'seismic.calibration.path',
+};
+
+function ElectricalCalibration({ result, stale }: { result: GeophoneCalibration; stale?: boolean }) {
+  const { locale } = useLocale();
+  const t = useT();
+  if (stale) return <p role="status">{t('seismic.calibration.stale')}</p>;
+  if (result.state === 'running') return (
+    <div role="status">
+      <strong>{t('seismic.calibration.running', { percent: result.progress })}</strong>
+      <p>{t('seismic.calibration.hold')}</p>
+    </div>
+  );
+  const complete = result.state === 'calibrated';
+  return (
+    <section>
+      <h3 role="status">{t(complete ? 'seismic.calibration.done' : 'seismic.calibration.missing')}</h3>
+      <ChannelTiming result={result} />
+      {result.state === 'unavailable' && <p>{t('seismic.calibration.unavailable')}</p>}
+      {result.state === 'failed' && <p className="console-error">{t('seismic.calibration.failed')}</p>}
+      {(complete || result.state === 'failed') && <div className="workflow-node-list">
+        {result.channels.map((channel, index) => {
+          if (!complete && !channel.fault && !channel.gain) return null;
+          return (
+            <article className="workflow-node" key={index}>
+              <strong>G{index + 1}</strong>
+              {complete && (result.timing === 'ok' || result.timing === 'skew') && channel.delay_us !== undefined &&
+                <p>{t('seismic.calibration.delay', { us: channel.delay_us })}</p>}
+              {channel.fault !== 0 && <p className="console-error">{t(CHANNEL_FAULTS[channel.fault] ?? 'workflow.state.failed')}</p>}
+              {channel.gain > 0 && <p>{t('seismic.calibration.measurements', {
+                gain: formatNumber(locale, channel.gain, { maximumFractionDigits: 1 }),
+                offset: formatNumber(locale, channel.offset_mv),
+                noise: formatNumber(locale, channel.noise_mv),
+              })}</p>}
+              {channel.resistance_ohm > 0 && <p>{t('seismic.calibration.response', {
+                resistance: formatNumber(locale, channel.resistance_ohm, { maximumFractionDigits: 1 }),
+                peak: formatNumber(locale, channel.peak_mv, { maximumFractionDigits: 1 }),
+              })}</p>}
+              {result.progress === 100 && <details>
+                <summary>{t('seismic.calibration.details')}</summary>
+                <p>{t('seismic.calibration.limits', {
+                  error: formatNumber(locale, channel.nonlinearity_mv),
+                  low: formatNumber(locale, channel.clip_negative_mv),
+                  high: formatNumber(locale, channel.clip_positive_mv),
+                })}</p>
+                <p>{t('seismic.calibration.path_voltage', {
+                  steady: formatNumber(locale, channel.steady_mv),
+                  path: formatNumber(locale, channel.path_mv),
+                })}</p>
+              </details>}
+            </article>
+          );
+        })}
+      </div>}
+    </section>
+  );
+}
+
+export default function CalibrationSection({ value, electrical, stale }: {
+  value: Extract<WorkflowBodySection, { kind: 'calibration' }>['value'];
+  electrical?: GeophoneCalibration;
+  stale?: boolean;
+}) {
   const { locale } = useLocale();
   const t = useT();
   return (
     <>
+      {value.result === true && electrical && <ElectricalCalibration result={electrical} stale={stale} />}
       <div className="workflow-calibration">
+        {electrical && <h3>{t('seismic.calibration.before')}</h3>}
         <p>{t('workflow.calibration.phase')}: {stateLabel(value.phase, {
           pending: 'workflow.state.pending',
           calibrating: 'workflow.state.calibrating',

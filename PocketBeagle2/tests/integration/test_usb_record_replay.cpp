@@ -9,6 +9,7 @@ extern "C" {
 #include "usb_storage_test_hal.h"
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -37,20 +38,16 @@ template<class F> void await(F ready) {
     }
 }
 
-int main(int argc, char** argv) {
-    CHECK(argc == 3);
-    const auto rate = static_cast<uint32_t>(std::stoul(argv[2]));
-    CHECK(rate == 500 || rate == 200000);
-    const auto prefix = (fs::path(argv[1]) / ("record-" + std::to_string(rate))).string();
-    pb2_pru_shared_t capture{};
+using Frame = std::array<int16_t, 4>;
+
+static std::vector<Frame> load_capture(const std::string& prefix, uint32_t rate,
+                                       pb2_pru_shared_t& capture, size_t bytes) {
     std::ifstream raw(prefix + ".shm", std::ios::binary);
     CHECK(raw.read(reinterpret_cast<char*>(&capture), offsetof(pb2_pru_shared_t, pru_clock_hz)));
     CHECK(capture.sample_rate_hz == rate && capture.profile == 1 && capture.iep_clock_hz == 200000000);
-    std::ifstream reference(prefix + ".adc", std::ios::binary);
-    std::vector<unsigned char> codes((std::istreambuf_iterator<char>(reference)), {});
-    CHECK(capture.total_frames > 0 && capture.total_frames * 8 == codes.size());
+    CHECK(capture.total_frames > 0 && capture.total_frames * 8 == bytes);
     CHECK(capture.write_block_idx < PB2_PRU_BLOCK_CAPACITY);
-    std::vector<std::array<int16_t, 4>> frames;
+    std::vector<Frame> frames;
     for (unsigned i = 0; i < capture.write_block_idx; ++i) {
         const auto& b = capture.blocks[i];
         CHECK(b.first_sample_index == frames.size() && b.frame_count <= PB2_PRU_BLOCK_FRAMES);
@@ -60,6 +57,38 @@ int main(int argc, char** argv) {
         }
     }
     CHECK(frames.size() == capture.total_frames);
+    return frames;
+}
+
+int main(int argc, char** argv) {
+    CHECK(argc == 3 || argc == 4);
+    const auto rate = static_cast<uint32_t>(std::stoul(argv[2]));
+    CHECK(rate == 500 || rate == 200000);
+    const fs::path dir(argv[1]);
+    const auto prefix = (dir / ("record-" + std::to_string(rate))).string();
+    std::ifstream reference(prefix + ".adc", std::ios::binary);
+    std::vector<unsigned char> codes((std::istreambuf_iterator<char>(reference)), {});
+    pb2_pru_shared_t capture{};
+    pb2_record_start_settings_t settings{rate, 1, 5000, {}};
+    std::vector<Frame> frames;
+    const bool synthetic = argc == 4;
+    if (synthetic) {
+        CHECK(codes.size() == rate * sizeof(Frame));
+        capture.profile = 1;
+        capture.iep_clock_hz = 200000000;
+        frames.resize(rate);
+        std::memcpy(frames.data(), codes.data(), codes.size());
+        if (std::string(argv[3]) == "on") {
+            std::ifstream meta(dir / "correction.txt");
+            for (float& v : settings.correction.scale) CHECK(meta >> v);
+            for (float& v : settings.correction.offset) CHECK(meta >> v);
+            settings.correction.valid = true;
+        } else CHECK(std::string(argv[3]) == "off");
+    } else {
+        frames = load_capture(prefix, rate, capture, codes.size());
+    }
+    const char* probe = std::getenv("PB2_ADC_PROBE");
+    const bool preview_probe = !probe || std::strcmp(probe, "1") == 0;
 
     char temporary[] = "/tmp/pb2-record-XXXXXX";
     CHECK(::mkdtemp(temporary) != nullptr);
@@ -107,7 +136,8 @@ int main(int argc, char** argv) {
                 switch (shm->cmd) {
                 case PB2_PRU_CMD_CONFIGURE:
                     CHECK(shm->sample_rate_hz == (starts == 1 ? rate : 500U));
-                    CHECK(shm->profile == capture.profile && shm->probe_request == 0);
+                    CHECK(shm->profile == capture.profile);
+                    CHECK(shm->probe_request == (starts != 1 && preview_probe ? PB2_PRU_PROBE_128 : 0U));
                     state = PB2_PRU_STATE_CONFIGURED;
                     break;
                 case PB2_PRU_CMD_ARM:
@@ -167,7 +197,6 @@ int main(int argc, char** argv) {
     seismic_recorder_snapshot_t target{};
     strcpy(target.object_id, "OBJ_0001");
     strcpy(target.session_id, "S000001");
-    const pb2_record_start_settings_t settings{rate, 1, 5000};
     pb2_record_result_t result{};
     auto command = [&](uint8_t op) {
         CHECK(pb2_record_command(op, &target, &settings, &result) == ESP_OK);
@@ -211,6 +240,16 @@ int main(int argc, char** argv) {
     };
     file.seekg(8);
     CHECK(le(2) == 2 && le(2) == 4 && le(4) == rate);
+    file.seekg(24);
+    auto check_float = [&](float expected) {
+        uint32_t bits;
+        std::memcpy(&bits, &expected, sizeof(bits));
+        CHECK(le(4) == bits);
+    };
+    for (float v : settings.correction.scale) check_float(settings.correction.valid ? v : 5000000.f / 32768);
+    for (float v : settings.correction.offset) check_float(settings.correction.valid ? v : 0.f);
+    check_float(5.f);
+    CHECK(le(4) == 1);
     file.seekg(68);
     for (unsigned i = 0; i < rate;) {
         CHECK(le(8) == i && le(8) == uint64_t(i) * (1000000 / rate));
@@ -230,5 +269,7 @@ int main(int argc, char** argv) {
     pru.join();
     test_usb_attach(-1);
     pb2_uart_bridge_deinit();
+    if (synthetic) fs::copy_file(session / "samples.bin", dir / (std::string(argv[3]) + ".bin"),
+                                 fs::copy_options::overwrite_existing);
     fs::remove_all(base);
 }

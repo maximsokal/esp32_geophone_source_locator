@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "tests": [{
+    "name": "geophone_calibration",
+    "sources": [
+      "components/workflow_service/geo_cal_engine.c",
+      "components/workflow_service/geo_cal_service.c",
+      "components/workflow_service/geo_cal_timing.c",
+      "components/seismic_buffer/seismic_buffer.c",
+      "tests/host/geophone_calibration_test.c"
+    ],
+    "include_dirs": [
+      "tests/host/stubs/geo_calibration",
+      "components/seismic_buffer/tests/stubs",
+      "components/workflow_service",
+      "components/workflow_service/include",
+      "components/seismic_buffer/include"
+    ],
+    "libraries": ["m"]
+  }]
+}

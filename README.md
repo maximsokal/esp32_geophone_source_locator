@@ -624,8 +624,6 @@ Transitive npm dependencies have not been fully audited. Exact versions absent f
 #### KiCad files
 
 - `kicad/XIAO_Series_SCH_Symbols/` — Seeed Studio XIAO symbol library; third-party material.
-- `kicad/202004288;XIAO nRF54L15 v1.0_SCH&PCB/` — Seeed Studio reference schematic and PCB; third-party material.
-- `kicad/old/` — Archived project copy that references the Seeed library.
 - `kicad/esp32_geophone_source_locator/` — Original schematic and PCB that use Seeed symbols.
 
 No license notices were found in the Seeed files. The license is **unconfirmed** and must be clarified with Seeed Studio before redistribution. External 3D models are referenced by paths but are not included in the repository.

@@ -139,6 +139,7 @@ lv_obj_t *ui_create_screen_base_locked(
     );
     context->measurement_summary = NULL;
     context->measurement_transport = NULL;
+    context->measurement_calibration = NULL;
     context->measurement_health = NULL;
     context->measurement_screen = NULL;
     context->measurement_content = NULL;

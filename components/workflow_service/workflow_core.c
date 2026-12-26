@@ -22,6 +22,14 @@ static void workflow_core_advance_generation(workflow_core_t *core)
     if (core->generation == 0U) ++core->generation;
 }
 
+void workflow_core_set_geophone_running(workflow_core_t *core, bool running)
+{
+    if (core->step != WORKFLOW_STEP_CALIB_RESULT || !core->calibration_ok ||
+        core->geophone_running == running) return;
+    core->geophone_running = running;
+    workflow_core_advance_generation(core);
+}
+
 static void workflow_core_transition(
     workflow_core_t *core,
     workflow_step_t step,
@@ -33,6 +41,7 @@ static void workflow_core_transition(
         return;
     }
     core->step = step;
+    core->geophone_running = false;
     core->progress = WORKFLOW_PROGRESS_UNKNOWN;
     core->calculation_class = WORKFLOW_CALCULATION_CLASS_NONE;
     workflow_core_set_reason(core, reason);
@@ -200,6 +209,7 @@ void workflow_core_reset_object(
         core->progress = WORKFLOW_PROGRESS_UNKNOWN;
         core->calculation_class = WORKFLOW_CALCULATION_CLASS_NONE;
         core->calibration_ok = false;
+        core->geophone_running = false;
         core->placement_reference_lost = false;
         core->ranging_ok = false;
         core->ranging_keep_wifi = false;
@@ -326,7 +336,7 @@ workflow_command_result_t workflow_core_apply(
             }
             break;
         case WORKFLOW_COMMAND_PLACE_SENSORS:
-            if (core->step == WORKFLOW_STEP_CALIB_RESULT && core->calibration_ok) {
+            if (core->step == WORKFLOW_STEP_CALIB_RESULT && core->calibration_ok && !core->geophone_running) {
                 core->gps_status = WORKFLOW_GPS_STATUS_NONE;
                 workflow_core_clear_layout_result(core);
                 workflow_core_clear_scan_choice(core);
@@ -637,6 +647,7 @@ void workflow_core_snapshot(
     );
     if (core->step == WORKFLOW_STEP_RANGING_RESULT && core->ranging_retry_available)
         snapshot->allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY);
+    if (core->geophone_running) snapshot->allowed_actions &= ~WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS);
     snapshot->recommended_action = WORKFLOW_COMMAND_COUNT;
     if (core->step == WORKFLOW_STEP_RESULT) {
         if (core->calculation_class == WORKFLOW_CALCULATION_CLASS_RECORD_AGAIN) {

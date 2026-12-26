@@ -349,6 +349,7 @@ static void test_workflow_json_orders_recommended_action_and_handles_unknown_pro
 
     const cJSON *workflow = item(root, "workflow");
     assert_string(workflow, "step", "RESULT");
+    assert_string(item(workflow, "geophone_calibration"), "state", "pending");
     assert_number(workflow, "generation", 27.0);
     assert_string(workflow, "sensor_sufficiency", "CAPABLE_3D");
     assert_number(workflow, "assigned_remotes", 4.0);
@@ -375,6 +376,14 @@ static void test_workflow_json_orders_recommended_action_and_handles_unknown_pro
     cJSON_Delete(root);
 
     g_workflow_snapshot.step = WORKFLOW_STEP_LAYOUT_READY;
+    g_workflow_snapshot.geophone_calibration = (geo_cal_result_t){
+        .state = GEO_CAL_CALIBRATED, .progress = 100,
+        .timing = {.status = GEO_TIMING_SKEW, .edges = 6, .delay_us = {0, -125, 875, 4}, .spread_us = 1000},
+    };
+    for (int ch = 0; ch < 4; ++ch) {
+        g_workflow_snapshot.geophone_calibration.channels[ch].gain = (float)(950 + ch);
+        g_workflow_snapshot.geophone_calibration.channels[ch].resistance_ohm = 270.0f;
+    }
     g_workflow_snapshot.ranging_history[0] = (workflow_range_history_t){
         .started_at_ms = 166984, .count = 1,
         .pairs = {{.node_a=1, .node_b=4, .distance_mm=4459, .confidence=999}},
@@ -382,6 +391,15 @@ static void test_workflow_json_orders_recommended_action_and_handles_unknown_pro
     root = cJSON_CreateObject();
     assert(web_status_json_add_workflow(root));
     const cJSON *history = item(item(root, "workflow"), "ranging_history");
+    const cJSON *geo = item(item(root, "workflow"), "geophone_calibration");
+    assert_string(geo, "state", "calibrated");
+    assert_string(geo, "timing", "skew");
+    assert_number(geo, "timing_edges", 6);
+    assert_number(geo, "spread_us", 1000);
+    assert_number(cJSON_GetArrayItem(item(geo, "channels"), 1), "delay_us", -125);
+    assert_number(geo, "progress", 100);
+    assert(cJSON_GetArraySize(item(geo, "channels")) == 4);
+    assert_number(cJSON_GetArrayItem(item(geo, "channels"), 3), "gain", 953);
     assert(cJSON_GetArraySize(history) == 1);
     const cJSON *attempt = cJSON_GetArrayItem(history, 0);
     assert_number(attempt, "started_at_ms", 166984);

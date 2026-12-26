@@ -2,9 +2,18 @@ idf_component_register(
     SRCS
         "workflow_core.c"
         "workflow_service.c"
+        "geo_cal_engine.c"
+        "geo_cal_timing.c"
+        "geo_cal_service.c"
 
     INCLUDE_DIRS
         "include"
+
+    PRIV_REQUIRES
+        board_config
+        power_control
+        sensor_bus
+        seismic_buffer
 
     REQUIRES
         app_config

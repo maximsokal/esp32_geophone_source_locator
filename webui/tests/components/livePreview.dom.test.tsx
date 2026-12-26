@@ -24,6 +24,20 @@ const cables = ['ABCDEF01', 'ABCDEF02', 'ABCDEF03', 'ABCDEF04'].map((id, i) => (
 const adc8 = { first: 0, last: 495, inputs: Array.from({ length: 8 }, (_, i) => [-100-i, i, 100+i]), cables };
 const diagnostic = { ...impulse, first_index: 492, last_index: 495, source_stride: 1, adc8 };
 
+it('distinguishes electrical success from unknown or excessive delay and hides stale timing', async () => {
+  respondJson('/api/seismic?span_ms=1280&max_points=128', diagnostic);
+  const calibration = { state: 'calibrated' as const, progress: 100, channels: [] };
+  const view = renderUi(<LiveSeismicPanel calibration={calibration} />);
+  await waitFor(() => expect(view.container.textContent).toContain('Channel timing unconfirmed'));
+  view.rerender(<LiveSeismicPanel calibration={{...calibration, timing: 'skew', spread_us: 1025}} />);
+  expect(view.container.textContent).toContain('Geophones and amplifiers calibrated');
+  expect(view.container.textContent).toContain('1025 µs');
+  view.rerender(<LiveSeismicPanel calibration={{...calibration, timing: 'ok', spread_us: 42}} />);
+  expect(view.container.textContent).toContain('within tolerance');
+  view.rerender(<LiveSeismicPanel calibration={calibration} statusStale />);
+  expect(view.container.textContent).not.toContain('Channel timing unconfirmed');
+});
+
 it('keeps nRF identity, ADC slot and observed attenuation distinct', async () => {
   respondJson('/api/seismic?span_ms=1280&max_points=128', diagnostic);
   const preview: Pb2Preview = {

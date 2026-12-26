@@ -6,10 +6,11 @@ import {
   retireRequestOwner,
 } from '../../api/deviceApi';
 import { fetchSeismic } from '../../api/liveSeismic';
-import type { DeviceNodeLink, Pb2Preview, SeismicSnapshot } from '../../domain/device';
+import type { DeviceNodeLink, GeophoneCalibration, Pb2Preview, SeismicSnapshot } from '../../domain/device';
 import { useLazyI18n, useLocale, useT } from '../../i18n';
 import { formatNumber } from '../../i18n/format';
 import { envelopePolylinePoints } from './savedWaveform';
+import { ChannelTiming } from './ChannelTiming';
 import { NODE_LINK_STATUS_KEYS, nodeLinkClass, waveformLinkStatus } from '../sensors/nodeLinkStatus';
 
 const LIVE_REFRESH_MS = 500;
@@ -27,13 +28,14 @@ function missingFrames(previous: SeismicSnapshot | null, next: SeismicSnapshot):
 
 interface Props {
   preview?: Pb2Preview;
+  calibration?: GeophoneCalibration;
   /** Current link statuses (status.node_links); presentation only, never changes the waveform data. */
   nodeLinks?: readonly DeviceNodeLink[];
   /** Last status fetch failed: the link colours are the last known. */
   statusStale?: boolean;
 }
 
-export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = false }: Props) {
+export default function LiveSeismicPanel({ preview, nodeLinks, calibration, statusStale = false }: Props) {
   useLazyI18n();
   const { locale } = useLocale();
   const t = useT();
@@ -138,6 +140,11 @@ export default function LiveSeismicPanel({ preview, nodeLinks, statusStale = fal
         <div><span className="eyebrow">{t('seismic.live_heading')}</span><h3>{source ?? t('seismic.waiting_acquisition')}</h3></div>
         <small>{preview && active ? `${preview.rate_hz} Hz · ${preview.age_ms} ms` : !preview && snapshot?.sample_rate_hz ? `${formatNumber(locale, snapshot.sample_rate_hz)} Hz` : '—'}</small>
       </div>
+      <p role="status">{statusStale ? t('seismic.calibration.stale')
+        : calibration?.state === 'calibrated' ? t('seismic.calibration.done')
+        : calibration?.state === 'running' ? t('seismic.calibration.running', { percent: calibration.progress })
+        : t('seismic.calibration.missing')}</p>
+      {!statusStale && calibration && <ChannelTiming result={calibration} />}
       {error !== null && <p className="console-error">{error}</p>}
       {adc && <small className="cable-note">{t('seismic.wiring_note')}</small>}
       <div className="seismic-stack">

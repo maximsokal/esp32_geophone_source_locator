@@ -428,6 +428,50 @@ describe.each(['en', 'uk'] as const)('workflow DOM %s', (locale) => {
     expect(screen.queryByRole('button', { name: t('workflow.live.show') })).toBeNull();
   });
 
+  it('keeps geophones together after barometers and shows electrical progress before placement', async () => {
+    const props = panelProps('CALIB_RESULT', ['BACK']);
+    const workflow = props.status!.workflow!;
+    workflow.calibration.result = true;
+    workflow.geophone_calibration = { state: 'running', progress: 42, channels: [] };
+    const view = renderUi(<WorkflowPanel {...props} />, locale);
+    await screen.findByText(t('seismic.calibration.hold'));
+    expect(view.container.textContent).toContain('42%');
+    expect(view.container.querySelector('[data-command="PLACE_SENSORS"]')).toBeNull();
+    expect(screen.queryByText(t('workflow.calib_result.next'))).toBeNull();
+  });
+
+  it('keeps gain calibration and warns about a late G3 before placement', async () => {
+    const props = panelProps('CALIB_RESULT', ['PLACE_SENSORS', 'BACK']);
+    const workflow = props.status!.workflow!;
+    workflow.calibration.result = true;
+    workflow.geophone_calibration = { state: 'calibrated', progress: 100,
+      timing: 'skew', timing_edges: 6, spread_us: 1000,
+      channels: [0, 0, 1000, 0].map(delay_us => ({ delay_us, fault: 0, gain: 1000, offset_mv: 3,
+        noise_mv: 0.6, resistance_ohm: 270, peak_mv: 87, nonlinearity_mv: 5, clip_positive_mv: 3380,
+        clip_negative_mv: -3400, steady_mv: 43, path_mv: 2600 })) };
+    renderUi(<WorkflowPanel {...props} />, locale);
+    await screen.findByText(t('seismic.calibration.done'));
+    expect(screen.getByText(translate(locale, 'seismic.calibration.skew', { us: 1000 }))).toBeDefined();
+    const late = screen.getByText(translate(locale, 'seismic.calibration.delay', { us: 1000 }));
+    expect(late.closest('article')?.textContent).toContain('G3');
+  });
+
+  it('shows the affected channel and names the option to place without electrical calibration', async () => {
+    const props = panelProps('CALIB_RESULT', ['PLACE_SENSORS', 'BACK']);
+    const workflow = props.status!.workflow!;
+    workflow.calibration.result = true;
+    workflow.geophone_calibration = { state: 'failed', progress: 100,
+      channels: [0, 2, 0, 0].map(fault => ({ fault, gain: 1000, offset_mv: 3, noise_mv: 0.6, resistance_ohm: 270, peak_mv: 87,
+        nonlinearity_mv: 5, clip_positive_mv: 3380, clip_negative_mv: -3400, steady_mv: 43, path_mv: 2600 })) };
+    const view = renderUi(<WorkflowPanel {...props} />, locale);
+    const error = await screen.findByText(t('seismic.calibration.short'));
+    expect(error.closest('article')?.textContent).toContain('G2');
+    expect(view.container.querySelectorAll('details')).toHaveLength(4);
+    expect(view.container.textContent).not.toContain(t('seismic.calibration.done'));
+    fireEvent.click(screen.getByRole('button', { name: t('workflow.action.place_uncalibrated') }));
+    expect(props.sendCommand).toHaveBeenCalledWith('PLACE_SENSORS', 7);
+  });
+
   it('shows no next-step hint when the calibration must be repeated', () => {
     const props = panelProps('CALIB_RESULT', ['RETRY', 'BACK']);
     renderUi(<WorkflowPanel {...props} />, locale);

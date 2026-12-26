@@ -1,12 +1,14 @@
 #pragma once
 
 #include "pb2_storage_wire.h"
+#include "pb2_preview.h"
 #include "seismic_recorder.h"
 
 typedef struct {
     uint32_t rate;
     uint32_t oversampling;
     uint32_t full_scale_mv;
+    pb2_correction_t correction;
 } pb2_record_start_settings_t;
 
 typedef struct {

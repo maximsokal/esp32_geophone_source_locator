@@ -507,7 +507,8 @@ export default function ObjectsFeature(props: Props) {
 
             {showLive && liveAvailable && recordingWorkflowAllowed && (
               <Suspense fallback={<div className="console-card">{t('objects.loading_waveform')}</div>}>
-                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links} statusStale={props.statusStale} />
+                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links}
+                  calibration={status?.workflow?.geophone_calibration} statusStale={props.statusStale} />
               </Suspense>
             )}
           </>

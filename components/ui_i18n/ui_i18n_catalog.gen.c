@@ -68,6 +68,11 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "CHECK CABLE   OK RETRY", /* measurement.error_layout_cable */
     "ERROR %s   OK RETRY", /* measurement.error_retry */
     "UP/DN SCROLL/SEL  OK ACT  LEFT BACK", /* measurement.footer */
+    "Geophones + AD620 calibrated", /* measurement.geo.done */
+    "Geophones not calibrated", /* measurement.geo.missing */
+    "Geophones + AD620  %s%%", /* measurement.geo.running */
+    "Calibrated / channel delay!", /* measurement.geo.skew */
+    "Calibrated / timing unknown", /* measurement.geo.unknown */
     "TFT GRAPHS OFF  ADC+SD ON", /* measurement.graphs_off */
     "TFT GRAPHS OFF  %s", /* measurement.graphs_status */
     "OK START", /* measurement.health_start */
@@ -272,6 +277,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Live signals", /* tft.workflow.action.live_signals */
     "Move sensors", /* tft.workflow.action.move_sensors */
     "Place sensors", /* tft.workflow.action.place_sensors */
+    "Place uncalibrated", /* tft.workflow.action.place_uncalibrated */
     "Sensors placed", /* tft.workflow.action.placement_confirmed */
     "Record again", /* tft.workflow.action.record_again */
     "Retry", /* tft.workflow.action.retry */
@@ -305,6 +311,22 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Saving and recalculating...", /* tft.workflow.distance.saving */
     "Distance: %s m", /* tft.workflow.distance.value */
     "UP/DOWN digit L/R move OK save", /* tft.workflow.distance.value_hint */
+    "Baro, IMU, GEO, AD620 calibrated", /* tft.workflow.geo.all_done */
+    "Amp/ADC", /* tft.workflow.geo.amp */
+    "Barometers + IMU  %s", /* tft.workflow.geo.before */
+    "Cable", /* tft.workflow.geo.cable */
+    "Coil", /* tft.workflow.geo.coil */
+    "Electrical test failed", /* tft.workflow.geo.failed */
+    "Keep sensors still together", /* tft.workflow.geo.hold */
+    "Response", /* tft.workflow.geo.motion */
+    "%s %s   %s %s", /* tft.workflow.geo.pair */
+    "Path", /* tft.workflow.geo.path */
+    "Ohms", /* tft.workflow.geo.resistance */
+    "Short", /* tft.workflow.geo.short */
+    "Delay %s us! Check depth", /* tft.workflow.geo.skew */
+    "AD620 skew OK  %s us", /* tft.workflow.geo.sync */
+    "Electrical test unavailable", /* tft.workflow.geo.unavailable */
+    "Timing unknown. Repeat test", /* tft.workflow.geo.unknown */
     "Waiting for phone GPS", /* tft.workflow.gps.waiting */
     "UP/DOWN select OK run LEFT back RIGHT 3D", /* tft.workflow.hint.3d */
     "UP/DOWN actions  OK run  LEFT back", /* tft.workflow.hint.navigation */
@@ -459,7 +481,7 @@ static const char *const s_ui_i18n_en[UI_I18N_KEY_COUNT] = {
     "Calculation parameters not set for this object", /* tft.workflow.stopped.settings_missing */
     "CALCULATING SOURCE", /* tft.workflow.title.calculating */
     "CALIBRATION SETUP", /* tft.workflow.title.calib_prep */
-    "CALIBRATION RESULT", /* tft.workflow.title.calib_result */
+    "Calibration", /* tft.workflow.title.calib_result */
     "CALIBRATION", /* tft.workflow.title.calibrating */
     "PHONE GPS", /* tft.workflow.title.gps_choice */
     "WAITING FOR GPS", /* tft.workflow.title.gps_pending */
@@ -602,6 +624,11 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "КАБЕЛЬ?   OK ПОВТОРИТИ", /* measurement.error_layout_cable */
     "ПОМИЛКА %s   OK ПОВТОРИТИ", /* measurement.error_retry */
     "UP/DN ОГЛЯД/ВИБ  OK ДІЯ  LEFT НАЗАД", /* measurement.footer */
+    "Геофони й AD620 відкалібровано", /* measurement.geo.done */
+    "Геофони не відкалібровано", /* measurement.geo.missing */
+    "Геофони й AD620  %s%%", /* measurement.geo.running */
+    "Калібровано / затримка!", /* measurement.geo.skew */
+    "Калібровано / час невідомий", /* measurement.geo.unknown */
     "ГРАФІКИ TFT ВИМК.  ADC+SD УВІМК.", /* measurement.graphs_off */
     "ГРАФІКИ TFT ВИМК.  %s", /* measurement.graphs_status */
     "OK ПОЧАТИ", /* measurement.health_start */
@@ -806,6 +833,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Живі сигнали", /* tft.workflow.action.live_signals */
     "Перемістити датчики", /* tft.workflow.action.move_sensors */
     "Розмістити датчики", /* tft.workflow.action.place_sensors */
+    "Розмістити без калібр.", /* tft.workflow.action.place_uncalibrated */
     "Датчики встановлено", /* tft.workflow.action.placement_confirmed */
     "Записати ще раз", /* tft.workflow.action.record_again */
     "Повторити", /* tft.workflow.action.retry */
@@ -839,6 +867,22 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Збереження й перерахунок...", /* tft.workflow.distance.saving */
     "Відстань: %s м", /* tft.workflow.distance.value */
     "UP/DOWN цифра L/R зсув OK зберегти", /* tft.workflow.distance.value_hint */
+    "Баро, IMU, GEO, AD620 калібровано", /* tft.workflow.geo.all_done */
+    "Підс./АЦП", /* tft.workflow.geo.amp */
+    "Барометри й IMU  %s", /* tft.workflow.geo.before */
+    "Кабель", /* tft.workflow.geo.cable */
+    "Котушка", /* tft.workflow.geo.coil */
+    "Електротест не пройдено", /* tft.workflow.geo.failed */
+    "Не рухайте й не розносьте", /* tft.workflow.geo.hold */
+    "Відгук", /* tft.workflow.geo.motion */
+    "%s %s   %s %s", /* tft.workflow.geo.pair */
+    "Тракт", /* tft.workflow.geo.path */
+    "Опір", /* tft.workflow.geo.resistance */
+    "КЗ", /* tft.workflow.geo.short */
+    "Зсув %s мкс! Звірте глибину", /* tft.workflow.geo.skew */
+    "Зсув AD620 у нормі  %s мкс", /* tft.workflow.geo.sync */
+    "Електротест недоступний", /* tft.workflow.geo.unavailable */
+    "Час невідомий. Повторіть тест", /* tft.workflow.geo.unknown */
     "Очікування GPS телефона", /* tft.workflow.gps.waiting */
     "UP/DOWN вибір OK дія LEFT назад RIGHT 3D", /* tft.workflow.hint.3d */
     "UP/DOWN дії  OK вибір  LEFT назад", /* tft.workflow.hint.navigation */
@@ -993,7 +1037,7 @@ static const char *const s_ui_i18n_uk[UI_I18N_KEY_COUNT] = {
     "Для цього об’єкта не задано параметри розрахунку", /* tft.workflow.stopped.settings_missing */
     "Визначення джерела", /* tft.workflow.title.calculating */
     "Підготовка до калібрування", /* tft.workflow.title.calib_prep */
-    "Результат калібрування", /* tft.workflow.title.calib_result */
+    "Калібрування", /* tft.workflow.title.calib_result */
     "Калібрування", /* tft.workflow.title.calibrating */
     "GPS ТЕЛЕФОНА", /* tft.workflow.title.gps_choice */
     "ОЧІКУВАННЯ GPS", /* tft.workflow.title.gps_pending */

@@ -380,6 +380,28 @@ static void preview_reports_statistics_and_counts_gaps(void)
     assert(st.samples == 8U && st.gaps == 1U);
 }
 
+static void preview_changes_correction_without_mixing_history(void)
+{
+    restart();
+    connect_link();
+    send_preview(0U, 8U, 0U, 500U, 1U);
+    pb2_preview_status_t st;
+    pb2_preview_get_status(&st);
+    const uint32_t before = st.generation;
+    const pb2_correction_t correction = {true, {2, 3, 4, 5}, {50, 10, 20, 30}};
+    pb2_preview_set_correction(&correction);
+    send_preview(8U, 8U, 0U, 500U, 1U);
+    pb2_preview_get_status(&st);
+    assert(st.generation != before && st.samples == 8);
+    assert(st.channels[0].min_uv == -150 && st.channels[0].max_uv == 250);
+    assert(st.channels[1].min_uv == 10);
+    assert(st.channels[2].min_uv == 0); /* V3 is a spare ADC input on this alternate map */
+    pb2_preview_set_correction(NULL);
+    send_preview(16U, 8U, 0U, 500U, 1U);
+    pb2_preview_get_status(&st);
+    assert(st.samples == 8 && st.channels[0].max_uv == 100);
+}
+
 static void preview_goes_stale_when_blocks_stop(void)
 {
     restart();
@@ -427,6 +449,7 @@ int main(void)
     RUN(shutdown_request_is_repeated_until_ready);
     RUN(shutdown_request_survives_a_full_tx_ring);
     RUN(preview_reports_statistics_and_counts_gaps);
+    RUN(preview_changes_correction_without_mixing_history);
     RUN(preview_goes_stale_when_blocks_stop);
     RUN(preview_before_the_handshake_is_dropped);
     RUN(preview_needs_the_handshake_even_from_a_live_peer);

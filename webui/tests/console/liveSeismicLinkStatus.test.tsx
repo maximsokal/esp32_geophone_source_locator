@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { DeviceNodeLink } from '../../src/domain/device';
+import type { DeviceNodeLink, GeophoneCalibration } from '../../src/domain/device';
 import LiveSeismicPanel from '../../src/features/seismic/LiveSeismicPanel';
 import { nodeLinkClass, waveformLinkStatus } from '../../src/features/sensors/nodeLinkStatus';
-import { loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
+import { ensureLazyI18nCatalog, loadUkrainianCatalog, LocaleProvider, translate, type I18nLocale } from '../../src/i18n';
 
 const links: DeviceNodeLink[] = [
   { channel: 4, node: 'G4', status: 'MEASURING' },
@@ -13,9 +13,9 @@ const links: DeviceNodeLink[] = [
   { channel: 2, node: 'G2', status: 'CONNECTED' },
 ];
 
-function live(locale: I18nLocale, nodeLinks: DeviceNodeLink[] | undefined, statusStale = false): string {
+function live(locale: I18nLocale, nodeLinks: DeviceNodeLink[] | undefined, statusStale = false, calibration?: GeophoneCalibration): string {
   return renderToStaticMarkup(createElement(LocaleProvider, { initialLocale: locale },
-    createElement(LiveSeismicPanel, { nodeLinks, statusStale })));
+    createElement(LiveSeismicPanel, { nodeLinks, statusStale, calibration })));
 }
 
 /* The class of the label of one graph row, e.g. "G2" -> "seismic-link seismic-link--ready". */
@@ -23,9 +23,23 @@ function labelClass(html: string, label: string): string | undefined {
   return html.match(new RegExp(`<span class="(seismic-link[^"]*)"[^>]*>${label}`))?.[1];
 }
 
-beforeAll(async () => { await loadUkrainianCatalog(); });
+beforeAll(async () => { await loadUkrainianCatalog(); await ensureLazyI18nCatalog(); });
 
 describe('Live graph link status (TFT parity: API channel n -> waveform n-1)', () => {
+  it.each(['en', 'uk'] as const)('reports only the current electrical calibration even before preview data arrives in %s', locale => {
+    const done: GeophoneCalibration = { state: 'calibrated', progress: 100,
+      channels: Array(4).fill({ fault: 0, gain: 1000, offset_mv: 3, noise_mv: 0.6, resistance_ohm: 270, peak_mv: 87,
+        nonlinearity_mv: 5, clip_positive_mv: 3380, clip_negative_mv: -3400, steady_mv: 43, path_mv: 2600 }) };
+    const positive = translate(locale, 'seismic.calibration.done');
+    const negative = translate(locale, 'seismic.calibration.missing');
+    expect(live(locale, links)).toContain(negative);
+    expect(live(locale, links, false, done)).toContain(positive);
+    expect(live(locale, links, true, done)).not.toContain(positive);
+    for (const state of ['pending', 'failed', 'unavailable'] as const) {
+      expect(live(locale, links, false, { ...done, state })).toContain(negative);
+    }
+  });
+
   it('maps 1-based channel to 0-based waveform regardless of array order', () => {
     expect([0, 1, 2, 3].map((i) => waveformLinkStatus(links, i)))
       .toEqual(['NOT_CONNECTED', 'CONNECTED', 'READY', 'MEASURING']);

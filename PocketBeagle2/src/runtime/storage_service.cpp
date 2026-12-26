@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -51,6 +52,7 @@ constexpr std::size_t kStateBytes = 52U;
 // The A1's module wiring grounds RANGE and OS2:OS0.
 constexpr std::uint32_t kAdcFullScaleMv = 5000U;
 constexpr std::uint32_t kAdcOversampling = 1U;
+constexpr float kNominalScale = kAdcFullScaleMv * (1000.0F / 32768.0F);
 
 struct Record {
     std::string path;
@@ -59,6 +61,8 @@ struct Record {
     std::uint32_t rate = 0;
     std::uint32_t oversampling = 0;
     std::uint32_t full_scale_mv = 0;
+    std::array<float, 4> scale_uv_per_lsb{kNominalScale, kNominalScale, kNominalScale, kNominalScale};
+    std::array<float, 4> offset_uv{};
     std::uint32_t epoch = 0;
     std::uint64_t frames = 0;
     std::uint32_t dropped = 0;
@@ -88,7 +92,30 @@ std::uint32_t normalize_oversampling(std::uint32_t value) {
 
 bool same_start(const Record& requested, const Record& saved) {
     return requested.rate == saved.rate && requested.full_scale_mv == saved.full_scale_mv &&
+           requested.scale_uv_per_lsb == saved.scale_uv_per_lsb && requested.offset_uv == saved.offset_uv &&
            requested.oversampling == normalize_oversampling(saved.oversampling);
+}
+
+// GC01 uses the exact first 32 metadata bytes of GEOSEIS v2. Only the reader
+// applies raw * scale + offset. Keep raw rail codes, live preview and ADC8 intact.
+bool decode_coefficients(const std::uint8_t* bytes, Record& record) {
+    static_assert(sizeof(float) == 4 && PB2_RECORD_CAL_BYTES == 4 + 8 * sizeof(float));
+    const auto decode = [](const std::uint8_t* p) {
+        const auto bits = pb2_storage_get_u32(p);
+        float value;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    };
+    for (std::size_t i = 0; i < record.scale_uv_per_lsb.size(); ++i) {
+        const float scale = decode(bytes + 4 * i);
+        const float offset = decode(bytes + 16 + 4 * i);
+        // Broad wire sanity limits, not the ESP's narrower acceptance criteria.
+        if (!std::isfinite(scale) || scale < 1.0F || scale > 1000.0F ||
+            !std::isfinite(offset) || std::abs(offset) > kAdcFullScaleMv * 1000.0F) return false;
+        record.scale_uv_per_lsb[i] = scale;
+        record.offset_uv[i] = offset;
+    }
+    return true;
 }
 
 struct ScopedFd {
@@ -483,6 +510,22 @@ RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
     return {result};
 }
 
+// PBR1 predates per-channel calibration. A replay after STOP or restart must
+// agree with the recording, without carrying its coefficients to new sessions.
+bool read_recorded_coefficients(const std::string& dir, Record& record) {
+    ScopedFd file{::open((dir + "/samples.bin").c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
+    struct stat info{};
+    if (file.fd < 0 || ::fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode)) return false;
+    std::uint8_t header[pb2::storage::kGeoseisBaseHeaderBytes + 32];
+    ssize_t count;
+    do {
+        count = ::read(file.fd, header, sizeof(header));
+    } while (count < 0 && errno == EINTR);
+    return count == static_cast<ssize_t>(sizeof(header)) &&
+           !std::memcmp(header, "GEOSEIS1", 8) && pb2_storage_get_u32(header + 8) == (4U << 16 | 2U) &&
+           decode_coefficients(header + pb2::storage::kGeoseisBaseHeaderBytes, record);
+}
+
 RecordLookup prepare_record(FileService& fs, const std::string& root, const Record& wanted) {
     const auto reserve = fs.reserve_recording(wanted.path, kFinalizeReserve);
     if (reserve != PB2_FS_OK) return {record_error(reserve)};
@@ -490,6 +533,9 @@ RecordLookup prepare_record(FileService& fs, const std::string& root, const Reco
     auto previous = read_state(dir, wanted.path);
     if (previous.status != PB2_FS_NOENT) {
         previous = reconcile_record(dir, std::move(previous));
+        if (previous.status == PB2_FS_OK && previous.frames && !read_recorded_coefficients(dir, previous)) {
+            previous.status = PB2_FS_IO;
+        }
         if (previous.status == PB2_FS_OK && !same_start(wanted, previous)) previous.status = PB2_FS_INVAL;
     } else if (!fs.has_recording_space(kFinalizeReserve)) {
         previous = record_error(PB2_FS_NOSPC);
@@ -869,7 +915,8 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             const std::string dir = session_dir(cfg_.storage_root, wanted.path);
             source.record_base_path = dir + "/samples.bin";
             source.record_metadata.input_range_v = static_cast<float>(wanted.full_scale_mv) / 1000.0F;
-            source.record_metadata.scale_uv_per_lsb.fill(static_cast<float>(wanted.full_scale_mv) * (1000.0F / 32768.0F));
+            source.record_metadata.scale_uv_per_lsb = wanted.scale_uv_per_lsb;
+            source.record_metadata.offset_uv = wanted.offset_uv;
             source.record_metadata.oversampling_ratio = wanted.oversampling;
             source.record_reserve_bytes += kFinalizeReserve;
             source.durable_recording = true;
@@ -1081,7 +1128,19 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             handle_uart_rx_frame(uart, hdr, payload, old_control_stop);
             return;
         }
-        const std::size_t prefix = start ? static_cast<std::size_t>(PB2_RECORD_START_BYTES) : 0U;
+        Record wanted{};
+        std::size_t prefix = start ? static_cast<std::size_t>(PB2_RECORD_START_BYTES) : 0U;
+        // Legacy START has an absolute path immediately after the fixed fields.
+        if (start && hdr.payload_len > prefix && payload[prefix] != '/') {
+            if (cfg_.profile != acquisition::AdcWiringProfile::SerialDualDout ||
+                hdr.payload_len <= prefix + PB2_RECORD_CAL_BYTES ||
+                std::memcmp(payload + prefix, PB2_RECORD_CAL_MAGIC, 4) ||
+                !decode_coefficients(payload + prefix + 4, wanted)) {
+                fail_to(hdr, PB2_FS_INVAL);
+                return;
+            }
+            prefix += PB2_RECORD_CAL_BYTES;
+        }
         std::string path;
         if ((!query || hdr.payload_len != 0U) &&
             (hdr.payload_len <= prefix || !extract_path(payload + prefix, hdr.payload_len - prefix, path))) {
@@ -1092,7 +1151,6 @@ bool RuntimePipeline::run_storage_service(const std::atomic<bool>& stop_requeste
             fail_to(hdr, PB2_FS_BUSY);
             return;
         }
-        Record wanted{};
         if (start) {
             wanted.path = path;
             wanted.state = PB2_RECORD_ACTIVE;

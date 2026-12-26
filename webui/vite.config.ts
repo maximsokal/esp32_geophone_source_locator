@@ -39,7 +39,7 @@ export default defineConfig({
             {
               // Shared lazy result helpers, without pulling in the scanner or Three.
               name: 'result-helpers',
-              test: /src[\\/](?:domain[\\/]localizationOverlay|features[\\/]seismic[\\/]savedWaveform|components[\\/]ViewportFailureBoundary)\.tsx?$/,
+              test: /src[\\/](?:domain[\\/]localizationOverlay|features[\\/]seismic[\\/](?:savedWaveform|ChannelTiming)|components[\\/]ViewportFailureBoundary)\.tsx?$/,
               includeDependenciesRecursively: false,
               priority: 16,
             },

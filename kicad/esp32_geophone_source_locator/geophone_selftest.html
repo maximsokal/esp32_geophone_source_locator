@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Геофони та AD620 • Монтаж на макетній платі</title>
+<style>
+@page { size:A4; margin:0 }
+* { box-sizing:border-box }
+body { margin:0; font:11pt/1.38 "Segoe UI",Arial,sans-serif; color:#182f40; background:#d9e3e8 }
+section { max-width:210mm; margin:1em auto; padding:12mm 13mm; background:white; break-after:page }
+header { display:flex; justify-content:space-between; color:#096965; border-bottom:2px solid; padding-bottom:2mm; font-weight:700; letter-spacing:.08em; font-size:9pt }
+h1 { font-size:24pt; line-height:1.12; letter-spacing:-.03em; margin:5mm 0 3mm }
+h2 { font-size:15pt; margin:5mm 0 2mm; color:#075f5d }
+p { margin:2.5mm 0 }
+table { width:100%; border-collapse:collapse; font-size:10.6pt }
+section:nth-of-type(2) :is(td,th) { padding-block:1.1mm }
+th, td { padding:1.8mm 2mm; text-align:left; border-bottom:1px solid #c8dbdc; vertical-align:top }
+th { background:#15394c; color:white; font-size:10pt }
+td:first-child { white-space:nowrap; font-weight:650 }
+aside, .note { padding:2.8mm 3.3mm; margin:3mm 0; background:#e4f5f0; border-left:1mm solid #178476 }
+aside { background:#fff1d8; color:#753911; border-color:#db7826 }
+strong, b { font-weight:700 }
+a { color:#005c7c }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-top:2mm }
+.relay { display:grid; grid-template-columns:repeat(5,1fr); gap:3mm 1mm; background:#eff5f7; border:1px solid #557a8c; border-left:6px solid #15394c; text-align:center; padding:2mm; margin-top:1.8mm; border-radius:1mm }
+.relay span { font-size:9pt; color:#294658 }
+.relay b { font:700 11pt/1.9 "Consolas",monospace; display:block; width:7.5mm; height:7.5mm; border:1px solid #428282; border-radius:50%; margin:auto; background:white }
+.relay .v b { background:#a63822; color:white; border-color:#a63822 }
+.relay .x b { background:#d8e0e2; border-color:#d8e0e2 }
+ol { margin:2mm 0; padding-left:6mm }
+li { margin:2mm 0 }
+li::marker { color:#07685f; font-weight:bold }
+.small { font-size:9.5pt }
+code { font:600 10.5pt/1.6 Consolas,monospace }
+@media print { body { background:white; print-color-adjust:exact } section { margin:0; padding:10mm 13mm; break-after:auto } section + section { break-before:page } section:last-of-type { line-height:1.30 } }
+@media screen and (max-width:650px) { section { padding:4vw } .pair { grid-template-columns:1fr } table { display:block; overflow-x:auto } th,td { min-width:5em } header { font-size:8pt } h1 { font-size:20pt } }
+</style>
+<section>
+<header><span>МАКЕТНА ПЛАТА • РЕД. 0.3</span><span>01 / 04</span></header>
+<h1>Геофони та AD620</h1>
+<p>Спочатку окремо від приладу зберіть спільну частину й один канал. Перевірте цілісність кіл і випробуйте плату на еквіваленті навантаження. До завершення перевірки залиште штатні проводи й перемички AD7606 на місці. Змінюйте з’єднання лише за вимкненого живлення.</p>
+<h2>A-5W-K · мітка на лівому торці</h2>
+<div class="pair">
+<div><b>Знизу · бік паяння</b><div class="relay">
+<span class="v"><b>1</b>+5 В</span><span><b>2</b>NC</span><span><b>3</b>COM</span><span><b>4</b>NO</span><span class="x"><b>5</b>—</span>
+<span><b>10</b>кол.</span><span><b>9</b>NC</span><span><b>8</b>COM</span><span><b>7</b>NO</span><span class="x"><b>6</b>—</span>
+</div></div>
+<div><b>Зверху · бік деталей</b><div class="relay">
+<span><b>10</b>кол.</span><span><b>9</b>NC</span><span><b>8</b>COM</span><span><b>7</b>NO</span><span class="x"><b>6</b>—</span>
+<span class="v"><b>1</b>+5 В</span><span><b>2</b>NC</span><span><b>3</b>COM</span><span><b>4</b>NO</span><span class="x"><b>5</b>—</span>
+</div></div>
+</div>
+<p>Крок виводів 2,54 мм, між рядами 7,62 мм. Візьміть плату з окремими контактними майданчиками. Мітка розташована з боку котушки. За <a href="https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6">паспортом FCL, с. 2, 3 і 6</a> виводи 5 і 6 вільні. Не використовуйте їх для перемичок. Потрібна версія A без фіксації.</p>
+<aside><b>Перед паянням</b> перевірте кожне реле. Без струму контакти 3–2 і 8–9 замкнені, 3–4 і 8–7 розімкнені. Опір котушки між 1 і 10 за 20 °C становить 178 Ом ±10 %. Якщо подати +5 В на 1 і мінус на 10, замкнуться 3–4 і 8–7. Дотримуйтеся полярності.</aside>
+<h2>Що знадобиться із замовлення</h2>
+<table>
+<tr><th>Деталь</th><th>На плату</th><th>Залишок</th><th>Позиції в KiCad</th></tr>
+<tr><td>A-5W-K</td><td>8</td><td>4</td><td>K1–K8</td></tr>
+<tr><td>34 кОм, 0,1 %</td><td>20</td><td>10</td><td>Три групи R401–R403</td></tr>
+<tr><td>SS8050D</td><td>2</td><td>18</td><td>Q401, Q402</td></tr>
+<tr><td>1N4007</td><td>2</td><td>28</td><td>D401, D402</td></tr>
+<tr><td>Шлейф, 12 жил</td><td colspan="3">Відокремлюйте пари. Довжину доберіть за місцем. У замовленні 5 м.</td></tr>
+</table>
+<p><b>Із запасів</b> візьміть модуль MCP4725, 5 × 10 кОм (чотири по 1 %), 5 × 100 кОм, 2 × 1 кОм, 2 × 4,7 кОм, 1 × 150 Ом, 4 × 100 нФ і 1 × 220 мкФ на 10 В або більше. Для випробувань потрібен окремий резистор приблизно на 270 Ом. ADS1015 і CP2102 до цього вузла не входять.</p>
+<p>Прокладіть GEO+/GEO− та S+/S− окремими витими парами завдовжки менш як 20 см кожна. Тримайте їх подалі від проводів котушок, I²C і цифрових ліній. Закріпіть шлейф, щоб не натягувати проводи.</p>
+</section>
+
+<section>
+<header><span>З’ЄДНАННЯ З ГЕОФОНАМИ ТА АЦП</span><span>02 / 04</span></header>
+<h1>Спочатку один канал</h1>
+<p>K1.2 означає вивід 2 реле K1. З’єднайте проводом точки одного кола. Перед підключенням перевіреного вузла від’єднайте обидва проводи, що йдуть від J2 безпосередньо до S+ і S− модуля U6.</p>
+<h2>G1 · реле K1 і K5</h2>
+<table>
+<tr><th>Коло</th><th>Які точки з’єднати</th></tr>
+<tr><td>GEO1_P</td><td>J2, порт 1, контакт 8 → K1.2 → K5.3</td></tr>
+<tr><td>GEO1_N</td><td>J2, порт 1, контакт 7 → K1.9 → K5.8 → один вивід R415</td></tr>
+<tr><td>AMP1_P</td><td>K1.3 → S+ модуля U6</td></tr>
+<tr><td>AMP1_N</td><td>K1.8 → S− модуля U6</td></tr>
+<tr><td>TEST_P</td><td>K1.4 → TEST_P подільника на с. 3.</td></tr>
+<tr><td>TEST_N</td><td>K1.7 → TEST_N подільника на с. 3.</td></tr>
+<tr><td>ADC_V3</td><td>K5.4 → V3 на AD7606 → один вивід R411</td></tr>
+<tr><td>DAC_OUT</td><td>Другий вивід R411 (10 кОм, 1 %) → OUT модуля MCP4725</td></tr>
+<tr><td>GND</td><td>K5.7 і другий вивід R415 (100 кОм) → спільна земля</td></tr>
+<tr><td>SYS_5V_SW</td><td>K1.1 і K5.1 → +5 В після Pololu</td></tr>
+<tr><td>COIL_AMP</td><td>K1.10 → колектор Q401</td></tr>
+<tr><td>COIL_GEO</td><td>K5.10 → колектор Q402</td></tr>
+<tr><td>Без з’єднання</td><td>K5.2, K5.9 та виводи 5 і 6 усіх реле</td></tr>
+</table>
+<div class="note"><b>Перевірка без живлення.</b> Переконайтеся, що контакт 8 порту 1 з’єднано із S+, а контакт 7 із S−. Між GEO1_N і землею має бути шлях через R415. Перевірте кола до підключення датчика й модуля. VOUT підсилювача залишається на V1.</div>
+<h2>Інші канали · той самий порядок з’єднань</h2>
+<table>
+<tr><th>Порт J2</th><th>На AD620</th><th>На котушку</th><th>10 кОм</th><th>100 кОм</th><th>Підсилювач</th><th>Тест</th></tr>
+<tr><td>1</td><td>K1</td><td>K5</td><td>R411</td><td>R415</td><td>U6 → V1</td><td>V3</td></tr>
+<tr><td>2</td><td>K2</td><td>K6</td><td>R412</td><td>R416</td><td>U9 → V2</td><td>V4</td></tr>
+<tr><td>3</td><td>K3</td><td>K7</td><td>R413</td><td>R417</td><td>U12 → V5</td><td>V7</td></tr>
+<tr><td>4</td><td>K4</td><td>K8</td><td>R414</td><td>R418</td><td>U15 → V6</td><td>V8</td></tr>
+</table>
+<aside>Перед підключенням до АЦП зніміть перемичку на GND лише з того тестового входу, який підключаєте. На повністю зібраній платі звільніть V3, V4, V7 і V8. Усі VxGND залиште на землі. Не з’єднуйте тестові входи між собою.</aside>
+
+</section>
+<section>
+<header><span>СПІЛЬНА ЧАСТИНА ДЛЯ ЧОТИРЬОХ КАНАЛІВ</span><span>03 / 04</span></header>
+<h1>ЦАП і керування реле</h1>
+<h2>MCP4725 · U401</h2>
+<p>VCC → +3,3 В від ESP32-S3, GND → спільна земля. C403 (100 нФ) між VCC і GND біля модуля. SDA → GPIO2, SCL → GPIO42 на I2C1. Перевірте адресу 0x60 і підтягування до 3,3 В. Для версії A0 з вибором адреси з’єднайте вивід A0 із GND. Не подавайте 5 В на U401 або лінії ESP32.</p>
+<p><b>OUT → DAC_OUT.</b> Звідси йдуть п’ять гілок. Одна до R401, ще чотири через R411–R414 до окремих входів AD7606. Після ввімкнення живлення ЦАП може відновити напругу з EEPROM. Безпечний початковий стан забезпечують знеструмлені реле.</p>
+<h2>Монтаж двадцяти резисторів 34 кОм</h2>
+<table>
+<tr><th>Група</th><th>Початок</th><th>Як з’єднати</th><th>Кінець</th><th>Опір</th></tr>
+<tr><td>R401</td><td>DAC_OUT</td><td>5 послідовно</td><td>FLT_P</td><td>170 кОм</td></tr>
+<tr><td>R402</td><td>FLT_P</td><td>Ще 5 послідовно</td><td>TEST_P</td><td>170 кОм</td></tr>
+<tr><td>R403</td><td>TEST_P</td><td>10 паралельно між TEST_P та GND</td><td>GND</td><td>3,4 кОм</td></tr>
+</table>
+<p>Під’єднайте C401 (100 нФ) між FLT_P і землею. З’єднайте TEST_P з виводами 4 реле K1–K4. Перш ніж підключати решту схеми, перевірте опір кожної групи.</p>
+<p><b>Друга гілка</b> задає зміщення для тесту з від’ємною напругою.</p>
+<code>GPIO3 → R404 (100 кОм) → FLT_N → R405 (10 кОм) → TEST_N → R406 (150 Ом) → GND</code>
+<p>Під’єднайте C402 (100 нФ) між FLT_N і землею. З’єднайте TEST_N з виводами 7 реле K1–K4.</p>
+<h2>Два ключі · SS8050D</h2>
+<table>
+<tr><th>З’єднання</th><th>Група AMP</th><th>Група GEO</th></tr>
+<tr><td>База B</td><td>GPIO46 → R407 (1 кОм) → B Q401</td><td>GPIO38 → R408 (1 кОм) → B Q402</td></tr>
+<tr><td>База → GND</td><td>R409 (4,7 кОм)</td><td>R410 (4,7 кОм)</td></tr>
+<tr><td>Колектор C</td><td>K1–K4, виводи 10 та анод D401</td><td>K5–K8, виводи 10 та анод D402</td></tr>
+<tr><td>Емітер E</td><td>GND</td><td>GND</td></tr>
+</table>
+<p><b>SYS_5V_SW після Pololu</b> з’єднайте з виводами 1 усіх реле й катодами D401, D402 (смужка на 1N4007). Між шиною та землею паралельно під’єднайте C404 (220 мкФ, плюсом до +5 В) і C405 (100 нФ). Зворотний провід реле прокладіть окремо до спільної точки GND.</p>
+<aside>В <a href="https://www.onsemi.com/pdf/datasheet/ss8050-d.pdf">onsemi SS8050</a> виводи 1, 2, 3 відповідають E, B, C. У <a href="https://www.rcscomponents.kiev.ua/product/ss8050d-bipoliarnyi-tranzystor-npn_30015.html">картці 30015</a> виробника не зазначено. Перед паянням перевірте маркування й розташування виводів своїх транзисторів тестером.</aside>
+</section>
+
+<section>
+<header><span>ПЕРЕВІРКА ПРОТОТИПУ</span><span>04 / 04</span></header>
+<h1>Перед підключенням геофонів</h1>
+<ol>
+<li><b>Без живлення.</b> Перевірте полярність C404, D401 і D402, призначення виводів Q401 і Q402 та відсутність замикань між живленням, землею і входами. Обидва реле G1 мають повертатися в початковий стан. Перевірте контакти за схемою на с. 1.</li>
+<li><b>На окремому стенді.</b> Замість геофона встановіть еквівалент близько 270 Ом. Використовуйте джерело з обмеженням струму. Від’єднайте ESP32. Подавайте 0 і 3,3 В відносно спільної землі лише на входи R407, R408 та R404. Перед зміною з’єднань вимикайте живлення. Спочатку перевірте ключі, потім ЦАП і входи.</li>
+<li><b>На зібраній платі.</b> За напруги 5 В на котушках розрахунковий струм становить близько 112 мА на групу або 225 мА на обидві, до 250 мА за відхилення опору −10 % і температури 20 °C. Врахуйте решту навантаження. Виміряйте напругу на котушках кожної групи під навантаженням. Паспортна напруга спрацювання за 20 °C до 3,75 В. Потрібен запас. Струм бази через 1 кОм близько 2,3 мА. Перевірте насичення ключа вимірюванням.</li>
+<li><b>Перемикання.</b> За нульової напруги ЦАП перевірте спрацювання й відпускання реле. За паспортом за номінальної напруги це до 6 і 4 мс відповідно. Захисний діод може сповільнити відпускання. Виміряйте час стабілізації з урахуванням брязкоту контактів і перехідних процесів у фільтрах. Під час запуску й скидання ESP32 реле не мають клацати.</li>
+</ol>
+<h2>Контрольні точки · розрахункові значення</h2>
+<table>
+<tr><th>AMP / GEO</th><th>ЦАП</th><th>Очікувані значення за POL = 0</th></tr>
+<tr><td>0 / 0</td><td>1,50 В</td><td>Близько 1,485 В на кожному тестовому вході через 10 кОм</td></tr>
+<tr><td>1 / 0</td><td>0,15 В</td><td>Близько +1,49 мВ на вході підсилювача. За POL = 1 близько −3,01 мВ.</td></tr>
+<tr><td>1 / 1</td><td>1,65 В</td><td>Близько 43,4 мВ на 270 Ом. Резистор не має механічного відгуку.</td></tr>
+<tr><td>0 / 1</td><td>0,10 В</td><td>Близько +2,63 мВ на 270 Ом і +2,63 В за підсилення ×1000</td></tr>
+</table>
+<p class="small">У режимі 1 / 1 паралельні гілки дають навантаження близько 2,56 кОм. <a href="https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/DataSheets/MCP4725-Data-Sheet-20002039E.pdf#page=19">Microchip</a> зазначає 5 кОм з 1 нФ. Виміряйте DAC_OUT за повного навантаження. У розрахунку враховано вхідний опір <a href="https://www.analog.com/media/en/technical-documentation/data-sheets/AD7606_7606-6_7606-4.pdf#page=5">AD7606</a> 1 МОм. Перевірте шлях зворотного струму входу <a href="https://www.analog.com/media/en/technical-documentation/data-sheets/ad620.pdf#page=17">AD620</a> та порівняйте шум за прямого підключення й через реле. Сигнали можуть бути нижчими за паспортний мінімум контактів 10 мВ / 10 мкА.</p>
+<aside class="small"><b>Перед запуском.</b> Не підключайте вихід ЦАП до знеструмленого АЦП. GPIO3 і GPIO46 беруть участь у <a href="https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf#page=534">виборі режиму під час скидання</a>. Не додавайте підтягування до живлення. На <a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html">DevKitC-1 v1.1</a> GPIO38 також з’єднано з RGB LED. Вимкніть керування світлодіодом із цього виводу. GPIO39–41 залиште вільними.</aside>
+<p class="small">Параметри прототипу ще не перевірено на обладнанні. Автотест після барометрів потребує чотирьох каналів, pb2-split, MCP4725 за адресою 0x60, потоку 500 Гц та оновленого PB2. Якщо решта входів заземлена, один канал не пройде перевірку опорної напруги. Значення 270 Ом стосується пари. Не змінюйте за ним R14. Шунт 270 Ом і справна котушка 375 Ом дадуть 157 Ом (близько 25,5 мВ). Це поза межами 36–52 мВ. До випробувань перевірте шунт і допустимий струм датчика. Електрична перевірка не визначає полярності й абсолютної чутливості.</p>
+</section>
+</html>

@@ -223,9 +223,9 @@
         13.1
       ],
       "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
-      "note": "KLS12-108 1x4 drawing reports width 63.75 and height 13.1; depth 21.27 is an unconfirmed candidate borrowed from related KLS12-107 series drawing https://klsele.com/admin/product_upload/20200108113427KLS12-107-8P8C%201x8.pdf. Rectangular envelope only; no invented jack pin pattern.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "KLS12-108 1x4 drawing reports width 63.75 and height 13.1. Depth 21.27 is unconfirmed, borrowed from https://klsele.com/admin/product_upload/20200108113427KLS12-107-8P8C%201x8.pdf. generate_geolocator.py models four apertures and internal contacts at 15.75 mm port pitch. Terminal and retention geometry unverified.",
+      "kind": "compound",
+      "quality": "detail_candidate"
     },
     {
       "id": "RJ45_single_candidate",
@@ -236,9 +236,9 @@
         13.1
       ],
       "source": "https://www.rcscomponents.kiev.ua/datasheets/kls12-108-8p8c-datasheet.pdf",
-      "note": "Single-jack candidate nominal width 16 from port pitch, depth 21.27 from related 107 series, height 13.1 from 108 family. Exact remote jack SKU, shielding and retention pegs unverified.",
-      "kind": "box",
-      "quality": "candidate_outline"
+      "note": "Single-jack candidate nominal width 16 from port pitch, depth 21.27 from related 107 series, height 13.1 from 108 family. generate_geolocator.py models shell, aperture and internal contacts. Exact remote jack SKU, shielding and retention pegs unverified.",
+      "kind": "compound",
+      "quality": "detail_candidate"
     },
     {
       "id": "AOC940_UPS_5V",

@@ -36,6 +36,7 @@
 #include "object_store.h"
 #include "ranging_radio_pause.h"
 #include "cJSON.h"
+#include "geo_cal_service.h"
 
 #define WORKFLOW_CALIBRATION_TIMEOUT_MS 15000U
 /*
@@ -904,6 +905,10 @@ static void workflow_service_calibration_finish(bool ok)
         &params,
         s_assigned_remotes,
         workflow_service_placement_ready());
+    if (ok && s_core.step == WORKFLOW_STEP_CALIB_RESULT) {
+        geo_cal_start();
+        workflow_core_set_geophone_running(&s_core, geo_cal_running());
+    }
 }
 
 static void workflow_service_calibration_poll(void)
@@ -1110,6 +1115,8 @@ static bool workflow_service_tracks_placement(workflow_step_t step);
 static void workflow_service_step_changed(workflow_step_t previous, workflow_step_t next)
 {
     if (previous == next) return;
+    if (next <= WORKFLOW_STEP_CALIBRATING ||
+        (geo_cal_running() && next != WORKFLOW_STEP_CALIB_RESULT)) geo_cal_reset();
     if (!(previous == WORKFLOW_STEP_RANGING_RESULT && next == WORKFLOW_STEP_LAYOUT_READY) &&
         !(previous == WORKFLOW_STEP_LAYOUT_READY && next == WORKFLOW_STEP_RANGING))
         s_poll_scratch.retry_updated_ms = 0;
@@ -1960,6 +1967,7 @@ static void workflow_service_reconcile_locked(void)
     bool active_object_present = false;
     if (workflow_service_active_object(object_id, &active_object_present) == ESP_OK &&
         strcmp(object_id, s_active_object_id) != 0) {
+        geo_cal_reset();
         workflow_service_calibration_cancel();
         (void)nrf_topology_service_invalidate_ranging();
         if (s_core.step == WORKFLOW_STEP_CALCULATING) {
@@ -2185,6 +2193,7 @@ esp_err_t workflow_service_init(void)
     (void)workflow_service_active_object(object_id, &active_object_present);
     (void)snprintf(s_active_object_id, sizeof(s_active_object_id), "%s", object_id);
     workflow_core_init(&s_core, active_object_present);
+    geo_cal_init();
     if (workflow_service_lock()) {
         s_assigned_remotes = workflow_service_assigned_remote_count();
         workflow_service_unlock();
@@ -2264,6 +2273,7 @@ esp_err_t workflow_service_shutdown(void)
         }
         s_poll_join_pending = false;
     }
+    geo_cal_reset();
     if (s_async_queue != NULL) {
         vQueueDelete(s_async_queue);
         s_async_queue = NULL;
@@ -2440,6 +2450,11 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
     snapshot->last_async = s_last_async;
     snapshot->last_material_save = s_last_material_save;
     snapshot->calibration = s_calibration.status;
+#if GEO_CAL_BOARD
+    geo_cal_snapshot(&snapshot->geophone_calibration);
+#else
+    snapshot->geophone_calibration.state = GEO_CAL_UNAVAILABLE;
+#endif
     snapshot->placement = s_placement.status;
     snapshot->layout = s_poll_scratch.layout;
     if ((s_core.step == WORKFLOW_STEP_RANGING_RESULT || s_core.step == WORKFLOW_STEP_LAYOUT_READY) &&
@@ -2464,6 +2479,8 @@ esp_err_t workflow_service_poll(void)
     workflow_service_process_async_locked();
     workflow_service_reconcile_locked();
     workflow_service_calibration_poll();
+    /* Completion changes the allowed commands without leaving CALIB_RESULT. */
+    if (geo_cal_poll()) workflow_core_set_geophone_running(&s_core, false);
     workflow_service_ranging_poll();
     workflow_service_placement_poll(true);
     if ((workflow_watching_draft(s_core.step) && s_poll_scratch.draft_changed) ||
@@ -2749,6 +2766,10 @@ static workflow_command_result_t workflow_service_command_locked(
     s_placement_ready = workflow_service_placement_ready();
 
     workflow_command_params_t applied_params = *params;
+#if GEO_CAL_BOARD
+    /* Only the barometer worker may finish calibration on the instrument. */
+    if (command == WORKFLOW_COMMAND_CALIBRATION_DONE) return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
+#endif
     const bool layout_command = command == WORKFLOW_COMMAND_CONFIRM_LAYOUT || command == WORKFLOW_COMMAND_SAVE_LAYOUT;
     if (layout_command && params->has_generation && params->expected_generation != s_core.generation)
         return WORKFLOW_COMMAND_RESULT_STALE;

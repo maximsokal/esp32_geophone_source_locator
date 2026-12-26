@@ -1,8 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { DeviceStatusValidationError, normalizeDeviceStatus } from '../../src/api/deviceStatusSchema';
+import { DeviceStatusValidationError, normalizeDeviceStatus, normalizeWorkflowStatus } from '../../src/api/deviceStatusSchema';
 import { fullDeviceStatus } from './fixtures/deviceStatusFull';
+
+it('rejects partial or contradictory electrical calibration success', () => {
+  const channel = { fault: 0, gain: 1000, offset_mv: 3, noise_mv: 0.6, resistance_ohm: 270, peak_mv: 87,
+    nonlinearity_mv: 5, clip_positive_mv: 3380, clip_negative_mv: -3400, steady_mv: 43, path_mv: 2600 };
+  const valid = { state: 'calibrated', progress: 100, channels: Array(4).fill(channel) };
+  const check = (geophone_calibration: unknown) => normalizeWorkflowStatus({
+    step: 'IDLE', generation: 3, allowed_actions: [], progress: null, geophone_calibration,
+  });
+  expect(check(valid).geophone_calibration).toBe(valid);
+  const skew = { ...valid, timing: 'skew', timing_edges: 6, spread_us: 1000,
+    channels: [0, -125, 875, 4].map(delay_us => ({ ...channel, delay_us })) };
+  expect(check(skew).geophone_calibration).toBe(skew);
+  expect(() => check({ ...skew, timing: 'ok' })).toThrow(DeviceStatusValidationError);
+  expect(() => check({ ...skew, timing_edges: 5 })).toThrow(DeviceStatusValidationError);
+  expect(() => check({ ...skew, spread_us: 9999 })).toThrow(DeviceStatusValidationError);
+  expect(() => check({ ...skew, channels: valid.channels })).toThrow(DeviceStatusValidationError);
+  for (const bad of [{ progress: 99 }, { channels: [] }, { channels: Array(4).fill({ ...channel, fault: 1 }) },
+    { channels: Array(4).fill({ ...channel, gain: Number.NaN }) }]) {
+    expect(() => check({ ...valid, ...bad })).toThrow(DeviceStatusValidationError);
+  }
+});
 
 const REQUIRED_SECTIONS = ['system', 'power', 'environment', 'mux', 'pods', 'acquisition'] as const;
 const OPTIONAL_SECTIONS = [

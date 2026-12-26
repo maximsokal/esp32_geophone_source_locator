@@ -437,10 +437,11 @@ function SensorPreflight({ status }: { status: DeviceStatus | null }) {
   );
 }
 
-function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefresh }: {
+function WorkflowSection({ layoutPairs, section, status, statusStale, onRangingSaved, onRefresh }: {
   layoutPairs: LayoutPairs;
   section: WorkflowBodySection;
   status: DeviceStatus | null;
+  statusStale?: boolean;
   onRangingSaved: (workflow: NonNullable<DeviceStatus['workflow']>) => void;
   onRefresh: () => Promise<boolean>;
 }) {
@@ -458,7 +459,7 @@ function WorkflowSection({ layoutPairs, section, status, onRangingSaved, onRefre
     case 'calib_prep': return <p>{t('workflow.calib_prep.instruction')}</p>;
     case 'calibration': return (
       <Suspense fallback={<p role="status">{t('workflow.state.calibrating')}</p>}>
-        <CalibrationSection value={section.value} />
+        <CalibrationSection value={section.value} electrical={status?.workflow?.geophone_calibration} stale={statusStale} />
       </Suspense>
     );
     case 'placement': return <PlacementSection value={section.value} />;
@@ -866,7 +867,7 @@ export default function WorkflowPanel({
         )}
         {model.sections.map((section, index) => (
           <WorkflowSection layoutPairs={draftPairs} key={section.kind==='ranging' ? scope : section.kind+index} section={section} status={status}
-            onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
+            statusStale={statusStale} onRangingSaved={onWorkflowUpdate} onRefresh={onRefreshStatus} />
         ))}
         {pb2Action && (
           <>
@@ -889,7 +890,7 @@ export default function WorkflowPanel({
             />
           </>
         )}
-        {workflow?.step === 'CALIB_RESULT' && workflow.allowed_actions.some((a) => a.toUpperCase() === 'PLACE_SENSORS') && (
+        {!statusStale && workflow?.step === 'CALIB_RESULT' && workflow.allowed_actions.some((a) => a.toUpperCase() === 'PLACE_SENSORS') && (
           <p>{t('workflow.calib_result.next')}</p>
         )}
         {(workflow?.step === 'STOPPED' || workflow?.step === 'RECORD_READY') && workflow.object_id && (
@@ -917,7 +918,8 @@ export default function WorkflowPanel({
           pb2 || status?.acquisition.running === true
             ? (
               <Suspense fallback={<p>{t('workflow.live.starting')}</p>}>
-                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links} statusStale={statusStale} />
+                <LiveSeismicPanel preview={status?.acquisition?.preview} nodeLinks={status?.node_links}
+                  calibration={workflow?.geophone_calibration} statusStale={statusStale} />
               </Suspense>
             )
             : <p role="status">{t('workflow.live.starting')}</p>
@@ -942,7 +944,9 @@ export default function WorkflowPanel({
             <ActionButton
               key={action.command}
               action={action}
-              pending={phoneBusy || cannotCalculate(action) || pendingCommand !== null || scanLaunchPending || (action.command === 'SCAN_START' && workflow?.has_scan !== true && (scanLaunchLoading || onStartFreshScan === undefined))}
+              pending={phoneBusy || cannotCalculate(action) || pendingCommand !== null || scanLaunchPending ||
+                (action.command === 'PLACE_SENSORS' && statusStale === true) ||
+                (action.command === 'SCAN_START' && workflow?.has_scan !== true && (scanLaunchLoading || onStartFreshScan === undefined))}
               deleteArmed={deleteArmed}
               onClick={() => { void runAction(action); }}
             />

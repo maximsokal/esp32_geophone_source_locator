@@ -29,6 +29,14 @@ export function currentAttempt(listing: LocalizationRunListing, objectId: string
 }
 
 export function primaryCandidate(run: LocalizationRun): boolean {
+  // Same eligibility as localization_run_record_is_primary_candidate on the TFT.
+  // A grid search may have zero iterations and no convergence flag.
+  const search = run.search;
+  if (run.method_name === 'energy_baseline' || search?.ambiguous || search?.at_boundary ||
+      search?.depth === 'not_determinable' || search?.range === 'not_determinable' ||
+      run.terminal_status === 'iteration_limit' || run.terminal_status === 'time_budget_hit' ||
+      run.terminal_status === 'time_budget_skipped' ||
+      ((run.iterations ?? 0) !== 0 && run.converged !== true)) return false;
   const confidence = run.confidence_score === undefined ? 0 : run.confidence_score;
   return run.solved && run.velocity_status !== 'inconsistent' && !run.uncertainty_too_high &&
     run.dimensionality !== 'insufficient' && Number.isFinite(confidence) &&
@@ -38,7 +46,7 @@ export function primaryCandidate(run: LocalizationRun): boolean {
 
 export function hasTargetCube(run: LocalizationRun): boolean {
   const s = run.search;
-  return run.solved && run.kind === 'joint_fusion' && run.dimensionality === 'capable_3d' &&
+  return primaryCandidate(run) && run.kind === 'joint_fusion' && run.dimensionality === 'capable_3d' &&
     run.channel_mask_used === 15 && !run.uncertainty_too_high && s?.within_2m3 === true &&
     (s.sensor_axis_mm === 150 || s.sensor_axis_mm === 500) && s.volume !== 'none' &&
     s.depth === 'determined' && s.range === 'determined' && !s.ambiguous && !s.at_boundary;

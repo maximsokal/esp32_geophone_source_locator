@@ -174,6 +174,28 @@ export interface WorkflowCalibrationStatus {
   reasons: string[];
 }
 
+export interface GeophoneCalibration {
+  state: 'pending' | 'running' | 'unavailable' | 'failed' | 'calibrated';
+  progress: number;
+  timing?: 'ok' | 'skew' | 'unknown';
+  timing_edges?: number;
+  spread_us?: number;
+  channels: {
+    delay_us?: number;
+    fault: number;
+    gain: number;
+    offset_mv: number;
+    noise_mv: number;
+    resistance_ohm: number;
+    peak_mv: number;
+    nonlinearity_mv: number;
+    clip_positive_mv: number;
+    clip_negative_mv: number;
+    steady_mv: number;
+    path_mv: number;
+  }[];
+}
+
 export interface WorkflowPlacementNode {
   node: string;
   vertical: boolean;
@@ -213,6 +235,7 @@ export interface DeviceWorkflowStatus {
   reason?: string | null;
   progress: number | null;
   calibration: WorkflowCalibrationStatus;
+  geophone_calibration?: GeophoneCalibration;
   placement: WorkflowPlacementStatus;
   layout?: {
     saved?: boolean;

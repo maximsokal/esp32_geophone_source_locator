@@ -9,6 +9,7 @@ static uint32_t expected_rate;
 static uint32_t expected_oversampling;
 static uint32_t expected_full_scale;
 static unsigned calls;
+static bool calibrated;
 
 esp_err_t seismic_recorder_fs_build_session_path(
     const char *object_id, const char *session_id, char *path, size_t path_size)
@@ -27,11 +28,19 @@ esp_err_t pb2_uart_bridge_rpc(uint8_t request_type, uint8_t response_type,
     ++calls;
     assert(request_type == PB2_MSG_START_ACQUISITION);
     assert(response_type == PB2_MSG_RECORD_RESULT && timeout_ms > 0U);
-    assert(req_len == PB2_RECORD_START_BYTES + sizeof(path));
+    const unsigned prefix = calibrated ? 48U : PB2_RECORD_START_BYTES;
+    assert(req_len == prefix + sizeof(path));
+    if (calibrated) {
+        assert(memcmp(request + 12, "GC01", 4) == 0);
+        assert(pb2_storage_get_u32(request + 16) == 0x43180000U); /* 152 */
+        assert(pb2_storage_get_u32(request + 28) == 0x431b0000U); /* 155 */
+        assert(pb2_storage_get_u32(request + 32) == 0xc0000000U); /* -2 */
+        assert(pb2_storage_get_u32(request + 44) == 0x3f800000U); /* +1 */
+    }
     assert(pb2_storage_get_u32(request) == expected_rate);
     assert(pb2_storage_get_u32(request + 4) == expected_oversampling);
     assert(pb2_storage_get_u32(request + 8) == expected_full_scale);
-    assert(memcmp(request + PB2_RECORD_START_BYTES, path, sizeof(path)) == 0);
+    assert(memcmp(request + prefix, path, sizeof(path)) == 0);
 
     *resp_len = PB2_RECORD_RESULT_BYTES + sizeof(path);
     assert(resp_cap >= *resp_len);
@@ -72,5 +81,12 @@ int main(void)
     expected_full_scale = fast.full_scale_mv;
     assert(pb2_record_command(PB2_MSG_START_ACQUISITION, &session, &fast, &result) == ESP_OK);
     assert(result.rate == 200000 && calls == 3U);
+    pb2_record_start_settings_t adjusted = fast;
+    adjusted.correction = (pb2_correction_t){true, {152, 153, 154, 155}, {-2, -1, 0, 1}};
+    calibrated = true;
+    assert(pb2_record_command(PB2_MSG_START_ACQUISITION, &session, &adjusted, &result) == ESP_OK);
+    adjusted.full_scale_mv = 10000;
+    assert(pb2_record_command(PB2_MSG_START_ACQUISITION, &session, &adjusted, &result) == ESP_ERR_INVALID_ARG);
+    assert(calls == 4U);
     return 0;
 }

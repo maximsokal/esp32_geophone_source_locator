@@ -1,5 +1,5 @@
 import PlanarSourceNotice, { kernelPicks } from '../objects/PlanarSourceNotice';
-import { primaryResult } from '../../domain/currentLocalization';
+import { primaryCandidate, primaryResult } from '../../domain/currentLocalization';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { downloadSessionSamples, fetchSessionExportMeta, getCalcSettings, type LocalizationRun } from '../../api/deviceApi';
 import { useT } from '../../i18n';
@@ -20,6 +20,7 @@ export default function RecordingReplay({objectId, sessionId, frames, rate}: Pro
   const [error,setError] = useState('');
   const [attempt,setResults] = useState<{ runs: LocalizationRun[]; picks: unknown }>();
   const results = attempt?.runs;
+  const primary = results && primaryResult(results);
   const audio = useRef<AudioContext | null>(null);
   const token = useRef(0);
   const paths = useMemo(() => record ? [0,1,2,3].map(ch => trace(record,ch)) : [], [record]);
@@ -138,9 +139,9 @@ export default function RecordingReplay({objectId, sessionId, frames, rate}: Pro
           <button type="button" disabled={!valid} onClick={()=>void perform()}>{t('seismic.solve_range')}</button>
         </div>
       </fieldset>
-      {results && !results.some(r=>r.solved && !r.uncertainty_too_high) && <p role="status">{t('seismic.no_solution')}</p>}
-      {results && <PlanarSourceNotice run={primaryResult(results)} picks={kernelPicks(attempt?.picks)} />}
-      {results?.map(r=><div key={r.method_name}>{r.method_name} · {r.uncertainty_too_high ? t('seismic.unreliable') : r.solved && r.source_position
+      {results && !primary && <p role="status">{t('seismic.no_solution')}</p>}
+      {results && <PlanarSourceNotice run={primary} picks={kernelPicks(attempt?.picks)} />}
+      {results?.map(r=><div key={r.method_name}>{r.method_name} · {r.uncertainty_too_high || (r.solved && !primaryCandidate(r)) ? t('seismic.unreliable') : r.solved && r.source_position
         ? r.dimensionality === 'planar_2d'
           ? t('overlay.planar_xy', { x: String(r.source_position.x_m), y: String(r.source_position.y_m) })
           : [r.source_position.x_m,r.source_position.y_m,r.source_position.z_m].join(', ')+' m'

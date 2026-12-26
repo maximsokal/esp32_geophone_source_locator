@@ -151,7 +151,7 @@ def remote_preview_inventory(items, study):
         result.append(dict(item, positionMm=position, envelopeMm=bounds))
         if dx or dy:
             overrides[ref] = position
-    if any(len(refs) != 29 or refs != seen['REMOTE_1'] for refs in seen.values()) or not set(deltas) <= seen['REMOTE_1']:
+    if any(len(refs) != 17 or refs != seen['REMOTE_1'] for refs in seen.values()) or not set(deltas) <= seen['REMOTE_1']:
         raise ValueError('remote layout reference mismatch')
     return result, overrides
 

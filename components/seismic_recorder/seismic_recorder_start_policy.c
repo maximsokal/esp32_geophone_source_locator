@@ -90,7 +90,7 @@ esp_err_t pb2_record_command(uint8_t command,
                             const pb2_record_start_settings_t *settings,
                             pb2_record_result_t *result)
 {
-    uint8_t request[PB2_RECORD_START_BYTES + SEISMIC_RECORDER_PATH_SIZE] = {0};
+    uint8_t request[PB2_RECORD_START_BYTES + PB2_RECORD_CAL_BYTES + SEISMIC_RECORDER_PATH_SIZE] = {0};
     uint16_t size = 0;
     if (result == NULL) return ESP_ERR_INVALID_ARG;
     if (command == PB2_MSG_START_ACQUISITION) {
@@ -104,6 +104,19 @@ esp_err_t pb2_record_command(uint8_t command,
         pb2_storage_put_u32(request + 4, settings->oversampling);
         pb2_storage_put_u32(request + 8, settings->full_scale_mv);
         size = PB2_RECORD_START_BYTES;
+        if (settings->correction.valid) {
+            if (settings->full_scale_mv != 5000U) return ESP_ERR_INVALID_ARG;
+            _Static_assert(sizeof(float) == 4, "GC01 requires binary32");
+            memcpy(request + size, PB2_RECORD_CAL_MAGIC, 4);
+            for (unsigned i = 0; i < 4; ++i) {
+                uint32_t scale, offset;
+                memcpy(&scale, &settings->correction.scale[i], sizeof(scale));
+                memcpy(&offset, &settings->correction.offset[i], sizeof(offset));
+                pb2_storage_put_u32(request + size + 4 + i * 4, scale);
+                pb2_storage_put_u32(request + size + 20 + i * 4, offset);
+            }
+            size += PB2_RECORD_CAL_BYTES;
+        }
     }
     if (target != NULL) {
         char path[SEISMIC_RECORDER_PATH_SIZE];

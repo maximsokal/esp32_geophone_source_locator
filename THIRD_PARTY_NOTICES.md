@@ -81,8 +81,6 @@ The Nordic license files are provided with the matching nRF Connect SDK release.
 ## KiCad design files
 
 - `kicad/XIAO_Series_SCH_Symbols/`: Seeed Studio XIAO symbol library (third-party).
-- `kicad/202004288;XIAO nRF54L15 v1.0_SCH&PCB/`: Seeed reference design (third-party).
-- `kicad/old/`: archived project copy referencing the Seeed library.
 - `kicad/esp32_geophone_source_locator/`: project design using those Seeed symbols.
 
 No license or copyright notice was found in the Seeed files. The only license-like text is `CC BY-SA 4.0` in the reference design's `fp-info-cache`, near a `Logo` record; it does not clearly cover the Seeed files. The Seeed library and reference-design license is **UNVERIFIED** and must be confirmed with Seeed Studio before redistribution. The board references external 3D models by path; those model files are not in this tree.

@@ -19,6 +19,10 @@
 
 #define SEISMIC_RECORDER_HARDWARE_ID_MAX  8U
 
+/* Serialize diagnostic injection with every recording entry point. */
+bool seismic_recorder_calibration_reserve(void);
+void seismic_recorder_calibration_release(void);
+
 
 typedef enum
 {

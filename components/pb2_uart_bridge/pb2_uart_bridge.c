@@ -551,6 +551,23 @@ static void signal_shutdown_waiter(void) {
 /* Single producer (pb2_usb). Readers take only the published snapshot. */
 static portMUX_TYPE s_preview_mux = portMUX_INITIALIZER_UNLOCKED;
 static pb2_preview_status_t s_preview_status;
+static pb2_correction_t s_correction;
+static uint32_t s_correction_revision;
+
+void pb2_preview_set_correction(const pb2_correction_t *correction)
+{
+    portENTER_CRITICAL(&s_preview_mux);
+    s_correction = correction ? *correction : (pb2_correction_t){0};
+    ++s_correction_revision;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
+
+void pb2_preview_get_correction(pb2_correction_t *out)
+{
+    portENTER_CRITICAL(&s_preview_mux);
+    *out = s_correction;
+    portEXIT_CRITICAL(&s_preview_mux);
+}
 static pb2_adc8_t s_adc8_window;
 enum { ADC8_SOURCE_HZ = 500, ADC8_MAX_AGE_SECONDS = 2 };
 
@@ -705,6 +722,16 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
             preview_reset_with_map(PB2_PREVIEW_WAITING, !valid_map(block->channel_map));
             return;
         }
+        static uint32_t applied_revision;
+        portENTER_CRITICAL(&s_preview_mux);
+        const uint32_t revision = s_correction_revision;
+        const pb2_correction_t correction = s_correction;
+        portEXIT_CRITICAL(&s_preview_mux);
+        if (revision != applied_revision) {
+            /* Do not mix pre-test, injected, raw and corrected waveforms. */
+            preview_reset(PB2_PREVIEW_WAITING);
+            applied_revision = revision;
+        }
         if (s_window.samples && s_next_index != block->first_sample_index &&
             !(block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE)) ++s_preview_gap_blocks;
         if ((block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE) ||
@@ -746,6 +773,16 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
                 for (size_t ch = 0U; ch < PB2_PROTO_CHANNEL_COUNT; ++ch) {
                     if (block->sample_format == PB2_SAMPLE_FMT_INT16_ADC) {
                         const int16_t raw = (int16_t)lrintf(block->samples_uv[f][ch]);
+#if CONFIG_PB2_REMOTE_STORAGE
+                        if (correction.valid) {
+                            const uint8_t input = block->channel_map[ch];
+                            if (input == 1 || input == 2 || input == 5 || input == 6) {
+                                const unsigned slot = input <= 2 ? input - 1U : input - 3U;
+                                ch_uv[ch] = raw * correction.scale[slot] + correction.offset[slot];
+                                continue;
+                            }
+                        }
+#endif
                         if (!convert_raw_adc_to_uv(raw, s_adc_os_ratio, s_adc_full_scale_mv, &ch_uv[ch])) {
                             conv_ok = false;
                             break;

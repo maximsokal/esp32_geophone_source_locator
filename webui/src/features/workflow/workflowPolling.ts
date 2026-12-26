@@ -1,6 +1,6 @@
 import type { WorkflowStep } from '../../domain/device';
 
-const FAST_STEPS = new Set(['CALIBRATING', 'PLACEMENT', 'RANGING', 'RECORDING', 'STOPPING', 'CALCULATING']);
+const FAST_STEPS = new Set(['CALIBRATING', 'CALIB_RESULT', 'PLACEMENT', 'RANGING', 'RECORDING', 'STOPPING', 'CALCULATING']);
 
 export function workflowStatusPollDelay(step: WorkflowStep | string | undefined, succeeded: boolean, failures: number): number {
   // RANGING switches the device radio off, so its failures are expected and the link returns by itself.

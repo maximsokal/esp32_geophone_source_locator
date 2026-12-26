@@ -26,6 +26,7 @@
 #include "ui_perf_policy.h"
 #include "ui_measurements_route.h"
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+#include "geophone_calibration.h"
 #include "pb2_preview.h"
 #endif
 
@@ -1054,7 +1055,7 @@ void ui_render_measurements_locked(void)
         10,
         2,
         300,
-        44
+        64
     );
 
     if (summary_card == NULL) {
@@ -1088,10 +1089,12 @@ void ui_render_measurements_locked(void)
         UI_COLOR_MUTED
     );
 
-    ui_measurements_create_charts_locked(content, 50);
+    context->measurement_calibration = ui_create_label_locked(
+        summary_card, 8, 42, 284, ui_tr(UI_I18N_KEY_MEASUREMENT_GEO_MISSING), UI_COLOR_WARNING);
+    ui_measurements_create_charts_locked(content, 70);
 
     static const int node_row_y[UI_MEASUREMENTS_NODE_COUNT] = {
-        140, 160, 180, 200, 220,
+        160, 180, 200, 220, 240,
     };
     for (size_t row = 0U; row < UI_MEASUREMENTS_NODE_COUNT; ++row) {
         context->measurement_node_labels[row] = ui_create_label_locked(
@@ -1106,7 +1109,7 @@ void ui_render_measurements_locked(void)
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
     if (context->measurement_listen_only) {
         for (unsigned row = 0; row < ADC_ROWS; ++row) {
-            s_adc_rows[row] = ui_create_label_locked(content, 10, 244 + 20 * (int)row, 300, "",
+            s_adc_rows[row] = ui_create_label_locked(content, 10, 264 + 20 * (int)row, 300, "",
                 row == ROUTE_ROWS ? UI_COLOR_ACCENT :
                 row < ROUTE_ROWS && row % 3 == 2 ? UI_COLOR_WARNING : UI_COLOR_TEXT);
         }
@@ -1129,6 +1132,29 @@ void ui_render_measurements_locked(void)
     ui_measurements_refresh_locked();
 }
 
+
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+static void refresh_calibration_label(lv_obj_t *label)
+{
+    geo_cal_result_t result = {0};
+    geo_cal_snapshot(&result);
+    const bool calibrated = result.state == GEO_CAL_CALIBRATED;
+    if (result.state == GEO_CAL_RUNNING) {
+        char text[80], progress[12];
+        (void)snprintf(progress, sizeof(progress), "%u", result.progress);
+        ui_utf8_format(text, sizeof(text), ui_tr(UI_I18N_KEY_MEASUREMENT_GEO_RUNNING), progress);
+        (void)ui_measurements_label_set_if_changed(label, text);
+    } else {
+        const ui_i18n_key_t key = !calibrated ? UI_I18N_KEY_MEASUREMENT_GEO_MISSING :
+            result.timing.status == GEO_TIMING_OK ? UI_I18N_KEY_MEASUREMENT_GEO_DONE :
+            result.timing.status == GEO_TIMING_SKEW ? UI_I18N_KEY_MEASUREMENT_GEO_SKEW :
+            UI_I18N_KEY_MEASUREMENT_GEO_UNKNOWN;
+        (void)ui_measurements_label_set_if_changed(label, ui_tr(key));
+    }
+    (void)ui_measurements_text_color_set_if_changed(label,
+        calibrated && result.timing.status == GEO_TIMING_OK ? UI_COLOR_GOOD : UI_COLOR_WARNING);
+}
+#endif
 
 void ui_measurements_refresh_locked(void)
 {
@@ -1159,6 +1185,7 @@ void ui_measurements_refresh_locked(void)
         measurement.state == MEASUREMENT_SERVICE_RECORDING);
 
 #if CONFIG_PB2_REMOTE_STORAGE && CONFIG_PB2_ADC_OWNER_BEAGLE
+    refresh_calibration_label(context->measurement_calibration);
     pb2_preview_status_t p = {0};
     if (context->measurement_listen_only) {
         pb2_preview_get_status(&p);
@@ -1486,8 +1513,9 @@ void ui_handle_measurements_key_locked(
     }
     if (context->measurement_content != NULL &&
         (key == KEYPAD_KEY_UP || key == KEYPAD_KEY_DOWN)) {
+        /* Four presses still reveal all five position rows after the extra calibration line. */
         lv_obj_scroll_by_bounded(context->measurement_content, 0,
-            key == KEYPAD_KEY_DOWN ? -20 : 20, LV_ANIM_OFF);
+            key == KEYPAD_KEY_DOWN ? -25 : 25, LV_ANIM_OFF);
     }
 
     measurement_service_snapshot_t snapshot;

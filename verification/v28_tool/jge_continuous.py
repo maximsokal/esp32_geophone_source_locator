@@ -15,7 +15,6 @@ OUT=Path(__file__).resolve().parent
 root=OUT.parent.parent/'kicad/esp32_geophone_source_locator'
 sys.path.insert(0,str(root))
 import generate_remote_integrated_sensor_wires as w
-import generate_remote_xiao_relocation as m
 
 MAX_LIFT=6.1
 ENVELOPE_RADIUS=.35
@@ -90,7 +89,7 @@ def main():
     if len(records)!=2:raise ValueError('Missing JGE1 routes')
     shapes=[(rec[0],name,s) for rec in records for name,s in swept_centerline(rec)]
     if args.group=='wires':
-        p=root/m.MECH/'REMOTE_xiao_V21R_restored_routes_candidate.step';sha='134002d2fc11e28b8c8c9fbc6f7548de02c49742';count=68;skip={24,25,55,56};gap=.1
+        p=root/"3dmodels/mechanical"/'REMOTE_xiao_V21R_restored_routes_candidate.step';sha='134002d2fc11e28b8c8c9fbc6f7548de02c49742';count=68;skip={24,25,55,56};gap=.1
     else:
         p=OUT.parent/'root_and_access/REMOTE_V24R_case_with_axial_stops_candidate.step';sha='d90683e46425383e2b774ddabddba484b9eb6335';count=1;skip=set();gap=0.
     if w.git_blob(p)!=sha:raise ValueError('STEP identity drift')

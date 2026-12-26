@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Геофоны · проверка локализации</title>
+<style>
+body{max-width:1120px;margin:auto;padding:24px;color:#182e38;background:#f3f6f6;font:16px/1.5 system-ui}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.15;margin:8px 0 14px}
+small{color:#45636b}select,article,section{background:white;border:1px solid #cddadb;border-radius:12px;padding:16px}
+select{font:inherit;color:inherit;padding:8px;max-width:100%}article{overflow:auto;margin:16px 0}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px}svg{width:100%;display:block}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{text-align:right;padding:7px;border-bottom:1px solid #dfe8e9;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}button{font:inherit;color:#065f68;border:0;background:transparent;text-decoration:underline;cursor:pointer}
+.alert{color:#a1371a;background:#fff0eb}.sel{outline:2px solid #14797c;outline-offset:-2px}
+b{color:#00675e}h2{font-size:19px;margin:0 0 10px}#detail{scroll-margin:16px}
+@media(max-width:820px){main{display:block}section{margin-bottom:12px}body{padding:10px}}
+</style>
+<small>ПРОГРАММНЫЙ СТЕНД · ESP32 → PB2 → ESP32 · 4 КАНАЛА</small>
+<h1>Что меняется после калибровки</h1>
+<p>Синтетический импульс с известным положением. В каждой паре совпадают все коды АЦП. Оценка по горизонтали учитывает X и Y. Прочерк означает отсутствие оценки. Красным отмечены расхождения между выбором веба и экрана.</p>
+<article id="detail"><label>Сценарий <select id="pick"></select></label><p id="details"></p>
+<main><div><svg viewBox="0 0 480 345" id="plot" aria-label="Вид сверху в метрах"></svg>
+<small>■ Датчики　✚ Источник　<span style="color:#af5600">○ До</span>　<b>● После</b> · Показан выбор веба. Совпавшие точки наложены.</small></div>
+<section><h2 id="status"></h2><table id="compare"></table><p id="note"></p></section></main></article>
+<article><h2>Пары записей и повторные расчёты</h2>
+<small>Выберите строку для просмотра. Первые 22 пары записаны через виртуальный порт. Остальные повторно используют те же файлы при другой неопределённости времени σ. Она задана в настройках и не измеряется электрической калибровкой.</small>
+<table id="all"><thead><tr><th>Сценарий</th><th>σ, мкс</th><th>XY экрана до, см</th><th>XY экрана после, см</th><th>|ΔZ| после, см</th><th>XY веба после, см</th><th>Приходы</th></tr></thead><tbody></tbody></table></article>
+<small>Геометрия S000011 или её плоский вариант. Условная однородная среда, один источник, модель затухающего сигнала 80 Гц. Результаты не характеризуют фактическую точность прибора в грунте.</small>
+<script>
+const data = /* BENCH_DATA */ null;
+const byId = id => document.getElementById(id);
+const cm = x => x == null ? '—' : (100*x).toFixed(2);
+const fmt = x => x == null ? '—' : x.toFixed(2);
+const labels = {center:'Центр',repeat:'Повтор центра',west:'Запад',east:'Восток',south:'Юг',deep:'Глубина 6 м',outside:'Вне массива',flat:'Плоская расстановка',coarse:'500 Гц',concrete:'4000 м/с',wrong_speed:'Ошибка скорости',echo:'Отражение',delay:'Задержка канала 3',clipped:'Перегрузка',weak:'Слабый импульс',noise_only:'Только шум',silent:'Тишина'};
+const pick = byId('pick');
+const table = byId('all').tBodies[0];
+function show(i) {
+  pick.selectedIndex = i;
+  Array.from(table.rows).forEach((row,j) => row.classList.toggle('sel', j === i));
+  const {a,b,truth:t,pods,points} = data[i];
+  byId('details').textContent = (t.source ? 'Источник ('+ t.source.join(', ') + ') м' : 'Без источника') +
+    ' · волна ' + t.speed + ' м/с · расчёт ' + t.model + ' м/с · ' + t.rate + ' Гц · шум ' + t.noise_mv + ' мВ · ограничено ' + b.clipped + ' отсчётов';
+  const mismatch = b.web !== b.tft;
+  byId('status').textContent = mismatch ? 'Веб и экран расходятся' :
+    b.tft === 'none' ? 'Нет надёжной оценки' : b.depth === 'determined' ? 'Получена оценка XYZ' : 'Получена оценка XY';
+  byId('status').className = mismatch ? 'alert' : '';
+  byId('note').textContent = mismatch ? 'Расчёт отклонён. Веб выбрал отдельную оценку, которую нельзя использовать как подтверждённую точку.' :
+    b.tft === 'none' ? 'Источник не локализован.' : b.depth === 'determined' ? 'Определение глубины зависит от допущений модели.' : 'Глубина не определена. Значение Z плоского решения не является глубиной.';
+  const items = [['Веб','web'],['Экран','tft'],['Ошибка XY веба, см','web_xy_m',cm],['Ошибка XY экрана, см','tft_xy_m',cm],['Ошибка Z экрана, см','tft_abs_z_error_m',cm],['СКО сигнала, мВ','rmse_mv',fmt],['Макс. ошибка Δt, мкс','max_tdoa_error_us',fmt]];
+  byId('compare').innerHTML = '<tr><th></th><th>До</th><th>После</th></tr>' + items.map(([l,k,f=String])=>'<tr><td>'+l+'</td><td>'+f(a[k])+'</td><td>'+f(b[k])+'</td></tr>').join('');
+  const x = v => 30+(v+1)*40, y = v => 263-v*40;
+  let svg = '';
+  for(let j=-1;j<=9;j++) svg += '<path d="M'+x(j)+' 23v280" stroke="#deeaec"/><text x="'+x(j)+'" y="323" text-anchor="middle">'+j+'</text>';
+  for(let j=-1;j<=6;j++) svg += '<path d="M30 '+y(j)+'h400" stroke="#deeaec"/><text x="6" y="'+(y(j)+5)+'">'+j+'</text>';
+  pods.forEach((p,k)=>{ const u=x(p.x_mm/1000), v=y(p.y_mm/1000); svg+='<rect x="'+(u-5)+'" y="'+(v-5)+'" width="10" height="10" fill="#354958"/><text x="'+(u+8)+'" y="'+(v+5)+'">G'+(k+1)+'</text>'; });
+  points.forEach((p,k)=>{if(p) svg += '<circle cx="'+x(p.x)+'" cy="'+y(p.y)+'" r="'+(k?5:9)+'" stroke-width="2.5" stroke="'+(k?'#00675e':'#b86200')+'" fill="'+(k?'#008478':'none')+'"/>';});
+  if(t.source) svg+='<path d="M'+x(t.source[0])+' '+y(t.source[1])+'m-11 0h22m-11 -11v22" stroke="#1c2435" stroke-width="2"/>';
+  byId('plot').innerHTML = svg;
+}
+data.forEach(({a,b},i)=>{
+  const key = b.name.replace(/_\d+us$/, '');
+  const title = labels[key] || 'Шум 12 мВ №' + key.split('_')[1];
+  pick.add(new Option(title + ' · ' + b.timing_us + ' мкс', i));
+  const tr = table.insertRow();
+  if(a.web!==a.tft || b.web!==b.tft) tr.className='alert';
+  const btn = document.createElement('button');
+  btn.textContent=title;
+  btn.onclick=()=>{show(i);byId('detail').scrollIntoView();};
+  tr.insertCell().append(btn);
+  for(const v of [b.timing_us,cm(a.tft_xy_m),cm(b.tft_xy_m),cm(b.tft_abs_z_error_m),cm(b.web_xy_m),b.picks+'/4']) tr.insertCell().textContent=v;
+});
+pick.onchange=()=>show(pick.selectedIndex);
+show(0);
+</script>
+</html>

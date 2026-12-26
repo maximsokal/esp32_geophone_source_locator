@@ -556,6 +556,42 @@ static void test_calibration_result_selection_after_run(const char *language)
     assert(render_command_count == before + 1U && render_last_command == WORKFLOW_COMMAND_PLACE_SENSORS);
 }
 
+static void test_geophone_screens(const char *language)
+{
+    prepare(WORKFLOW_STEP_CALIB_RESULT, 4U);
+    const uint32_t finished_actions = render_snapshot.allowed_actions;
+    geo_cal_result_t *geo = &render_snapshot.geophone_calibration;
+    static const geo_cal_state_t states[] = {GEO_CAL_RUNNING, GEO_CAL_CALIBRATED, GEO_CAL_FAILED,
+        GEO_CAL_UNAVAILABLE, GEO_CAL_CALIBRATED, GEO_CAL_CALIBRATED};
+    static const char *const names[] = {"running", "calibrated", "failed", "unavailable", "skew", "unknown"};
+    static const geo_timing_result_t timing[] = {
+        [1] = {.status = GEO_TIMING_OK, .edges = 6, .spread_us = 28},
+        [4] = {.status = GEO_TIMING_SKEW, .edges = 6, .spread_us = 1007, .delay_us = {0, 0, 1007, 0}},
+        [5] = {.status = GEO_TIMING_UNKNOWN, .edges = 5},
+    };
+    for (size_t i = 0; i < sizeof(states) / sizeof(states[0]); ++i) {
+        const bool running = states[i] == GEO_CAL_RUNNING;
+        geo->state = states[i];
+        geo->timing = timing[i];
+        geo->progress = running ? 42U : 100U;
+        for (size_t j = 0; j < 4U; ++j) {
+            geo->channels[j] = (geo_cal_channel_t){
+                .gain = 1050, .resistance_ohm = 270,
+                .fault = states[i] == GEO_CAL_FAILED ? GEO_AMP : GEO_OK,
+            };
+        }
+        render_snapshot.allowed_actions = running ? WORKFLOW_ACTION(WORKFLOW_COMMAND_BACK) : finished_actions;
+        s_workflow->last_snapshot_ms = 0U;
+        ui_workflow_screen_refresh_locked();
+        assert(s_workflow->model.actions[s_workflow->model.selected_action] ==
+            (running ? WORKFLOW_COMMAND_BACK : WORKFLOW_COMMAND_PLACE_SENSORS));
+        assert(s_workflow->line_slots == s_workflow->model.line_count);
+        char name[96];
+        (void)snprintf(name, sizeof(name), "%s_geophone_%s", language, names[i]);
+        capture(name, false);
+    }
+}
+
 static void test_ranging_retry_screens(const char *language)
 {
     prepare(WORKFLOW_STEP_RANGING, 4U);
@@ -832,6 +868,7 @@ int main(int argc, char **argv)
         test_ranging_progress_scene(language, "_5_nodes", 5U, 3U);   /* 3 of 20: 15% */
         test_ranging_wifi_screens(language);
         test_calibration_result_selection_after_run(language);
+        test_geophone_screens(language);
         test_placement_blocked_screens(language);
         test_ranging_retry_screens(language);
         test_ranging_result_screens(language);

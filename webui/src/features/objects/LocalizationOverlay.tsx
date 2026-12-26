@@ -11,6 +11,7 @@ import {
   selectOverlayMethod,
   toggleAvailability,
   uncertaintyText,
+  type OverlaySector,
   type ResultVariant,
 } from '../../domain/localizationOverlay';
 import { ensureLazyI18nCatalog, translate, useLocale, useT } from '../../i18n';
@@ -77,10 +78,13 @@ export default function LocalizationOverlay({ runs, picks, geometry, hasScan = n
   const base = useMemo(() => buildLocalizationOverlay(runs, geometry, null), [runs, geometry]);
   const availability = useMemo(() => toggleAvailability(runs, hasScan), [runs, hasScan]);
   const [variant, setVariant] = useState<ResultVariant>('unconstrained');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<OverlaySector | null>(null);
 
   const variantModel = availability.available ? filterOverlayByVariant(base, variant) : base;
-  const model = selected === null ? variantModel : selectOverlayMethod(variantModel, selected);
+  const manual = selected && variantModel.sectors.find(sector =>
+    sector.method === selected.method && sector.computedAtMs === selected.computedAtMs &&
+    sector.objectId === selected.objectId && sector.sessionId === selected.sessionId);
+  const model = manual ? selectOverlayMethod(variantModel, manual.method) : variantModel;
   const overlaps = overlappingSectors(model);
   const selectedSector = model.sectors.find(sector => sector.method === model.selectedMethod);
   const selectedRun = runs.find(run => run.method_name === selectedSector?.method &&
@@ -107,8 +111,9 @@ export default function LocalizationOverlay({ runs, picks, geometry, hasScan = n
             {t('overlay.method')}
             <select
               value={model.selectedMethod ?? ''}
-              onChange={(event) => setSelected(event.target.value)}
+              onChange={(event) => setSelected(model.sectors.find(s => s.method === event.target.value) ?? null)}
             >
+              {model.selectedMethod === null && <option value="" disabled>{t('overlay.no_primary')}</option>}
               {model.sectors.map((sector) => (
                 <option key={sector.method} value={sector.method}>{sector.method}</option>
               ))}
@@ -150,7 +155,9 @@ export default function LocalizationOverlay({ runs, picks, geometry, hasScan = n
       {model.sectors.length > 0 && showMethodEstimateNote && (
         <p className="overlay-note">{t('overlay.method_estimates_one_source')}</p>
       )}
-      <PlanarSourceNotice run={selectedRun} picks={picks} />
+      {selectedSector?.primaryEligible === false
+        ? <p className="console-error" role="status">{t('overlay.diagnostic_only')}</p>
+        : <PlanarSourceNotice run={selectedRun} picks={picks} />}
       {model.sectors.length > 0 && renderScene && (
         <Suspense fallback={<p>{t('overlay.loading_3d')}</p>}>
           <LocalizationOverlayScene model={model} />

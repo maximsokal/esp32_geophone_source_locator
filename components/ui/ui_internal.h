@@ -124,6 +124,7 @@ typedef struct
     lv_obj_t *measurement_summary;
     lv_obj_t *measurement_link_legend;
     lv_obj_t *measurement_transport;
+    lv_obj_t *measurement_calibration;
     lv_obj_t *measurement_health;
     lv_obj_t *measurement_node_labels[UI_MEASUREMENTS_NODE_COUNT];
     size_t measurement_action;

@@ -66,6 +66,7 @@
       }
     ],
     "supply": "3V3 direct; VIN NC candidate, verify actual wire",
+    "sao": "External NC. Address selection belongs to the purchased module.",
     "cs": "existing CS to REMOTE_3V3 preserved; historical CS disconnected experiments noted",
     "source": "https://xpart.org/product/bmi160-6-axis-rate-gyro-gravity-accelerometer-sensor-module/"
   },
@@ -107,7 +108,7 @@
         "y": -4
       }
     ],
-    "remote": "Existing SDO resistor and CSB pull-up kept; address strap requires physical verification.",
+    "remote": "SDO and CSB externally NC. Check the module address strap, mode and onboard I2C pull-ups.",
     "main": "Four existing wired nets kept; two physical pads externally NC, observed 0x76; AHT20 graphic removed.",
     "source": "https://components101.com/sites/default/files/component_datasheet/GY-BMP280-3.3%20Module%20Datasheet.pdf"
   },
@@ -170,7 +171,7 @@
     "blocked": "Physical revision, channel independence, VPU connection and geometry unverified; firmware inverts CH2/CH3 but schematic does not. Not for fabrication or energizing based on drawing.",
     "previousCandidate": "INA3221_10terminal_candidate",
     "activeFootprint": "INA3221_Black_Board_15terminal_candidate",
-    "archive": "MAIN_PERIPHERALS_POWER_before_ina_module.kicad_sch",
+    "archive": "validation/MAIN_PERIPHERALS_POWER_before_ina_module.kicad_sch.in",
     "pinMap": {
       "1": "CH3-",
       "2": "CH3+",

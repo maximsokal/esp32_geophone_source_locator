@@ -117,5 +117,5 @@
     "AMP4_P",
     "SYS_5V_SW"
   ],
-  "archive": "geophone_preamps_internal_reference.kicad_sch"
+  "archive": "validation/geophone_preamps_internal_reference.kicad_sch.in"
 }

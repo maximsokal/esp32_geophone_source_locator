@@ -378,6 +378,64 @@ static void unknown_arg(ui_workflow_model_line_t *line, size_t index)
     set_key_arg(line, index, UI_I18N_KEY_TFT_WORKFLOW_VALUE_UNKNOWN);
 }
 
+static ui_i18n_key_t geo_fault_key(geo_cal_fault_t fault)
+{
+    switch (fault) {
+        case GEO_AMP: return UI_I18N_KEY_TFT_WORKFLOW_GEO_AMP;
+        case GEO_SHORT: return UI_I18N_KEY_TFT_WORKFLOW_GEO_SHORT;
+        case GEO_COIL_OPEN: return UI_I18N_KEY_TFT_WORKFLOW_GEO_COIL;
+        case GEO_CABLE_OPEN: return UI_I18N_KEY_TFT_WORKFLOW_GEO_CABLE;
+        case GEO_RESISTANCE: return UI_I18N_KEY_TFT_WORKFLOW_GEO_RESISTANCE;
+        case GEO_MOTION: return UI_I18N_KEY_TFT_WORKFLOW_GEO_MOTION;
+        case GEO_PATH: return UI_I18N_KEY_TFT_WORKFLOW_GEO_PATH;
+        default: return UI_I18N_KEY_TFT_WORKFLOW_VALUE_UNKNOWN;
+    }
+}
+
+/* Two actions leave five 20 px lines: barometers, electrical result, two pairs and the next step. */
+static void add_geophone_calibration(ui_workflow_model_t *model, const geo_cal_result_t *geo)
+{
+    if (geo->state == GEO_CAL_RUNNING) {
+        char progress[12];
+        (void)snprintf(progress, sizeof(progress), "%u", geo->progress);
+        set_arg(add_line(model, UI_I18N_KEY_MEASUREMENT_GEO_RUNNING), 0U, progress);
+        (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_GEO_HOLD);
+        return;
+    }
+    if (geo->state != GEO_CAL_CALIBRATED && geo->state != GEO_CAL_FAILED) {
+        (void)add_line(model, geo->state == GEO_CAL_UNAVAILABLE ?
+            UI_I18N_KEY_TFT_WORKFLOW_GEO_UNAVAILABLE : UI_I18N_KEY_MEASUREMENT_GEO_MISSING);
+        return;
+    }
+    if (geo->state == GEO_CAL_CALIBRATED) {
+        if (geo->timing.status == GEO_TIMING_UNKNOWN) {
+            (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_GEO_UNKNOWN);
+        } else {
+            char spread[12];
+            (void)snprintf(spread, sizeof(spread), "%u", geo->timing.spread_us);
+            set_arg(add_line(model, geo->timing.status == GEO_TIMING_OK ?
+                UI_I18N_KEY_TFT_WORKFLOW_GEO_SYNC : UI_I18N_KEY_TFT_WORKFLOW_GEO_SKEW), 0U, spread);
+        }
+    } else {
+        (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_GEO_FAILED);
+    }
+    static const char *const names[] = {"G1", "G2", "G3", "G4"};
+    for (size_t i = 0; i < 4U; i += 2U) {
+        ui_workflow_model_line_t *line = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_GEO_PAIR);
+        for (size_t j = 0; j < 2U; ++j) {
+            const geo_cal_channel_t *ch = &geo->channels[i + j];
+            set_arg(line, 2U * j, names[i + j]);
+            if (ch->fault == GEO_OK && ch->gain > 0 && ch->resistance_ohm > 0) {
+                char values[32];
+                (void)snprintf(values, sizeof(values), "x%.0f %.0fR", (double)ch->gain, (double)ch->resistance_ohm);
+                set_arg(line, 2U * j + 1U, values);
+            } else {
+                set_key_arg(line, 2U * j + 1U, geo_fault_key(ch->fault));
+            }
+        }
+    }
+}
+
 /* nrf_cs_pair_cause_t numbers (kept free of the scheduler header here): the short reason under a pair without a distance. */
 static ui_i18n_key_t pair_cause_key(uint8_t cause)
 {
@@ -1020,15 +1078,23 @@ void ui_workflow_model_build(
             break;
         }
         case WORKFLOW_STEP_CALIB_RESULT: {
-            ui_workflow_model_line_t *status = add_line(model, UI_I18N_KEY_TFT_WORKFLOW_CALIBRATION_STATUS);
-            if (snapshot->calibration.result_valid) {
-                set_key_arg(status, 0U, result_status_key(snapshot->calibration.result_ok));
+            const bool barometers_ok = snapshot->calibration.result_valid && snapshot->calibration.result_ok;
+            /* Two action buttons leave five lines on the 320x240 TFT.
+             * Keep the timing verdict and the next step visible together. */
+            if (barometers_ok && snapshot->geophone_calibration.state == GEO_CAL_CALIBRATED) {
+                (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_GEO_ALL_DONE);
+            } else {
+                ui_workflow_model_line_t *status = add_line(model, barometers_ok ?
+                    UI_I18N_KEY_TFT_WORKFLOW_GEO_BEFORE : UI_I18N_KEY_TFT_WORKFLOW_CALIBRATION_STATUS);
+                if (snapshot->calibration.result_valid) {
+                    set_key_arg(status, 0U, result_status_key(snapshot->calibration.result_ok));
+                } else unknown_arg(status, 0U);
             }
-            else unknown_arg(status, 0U);
+            if (barometers_ok) add_geophone_calibration(model, &snapshot->geophone_calibration);
             for (size_t i = 0U; i < snapshot->calibration.reasons_count && i < WORKFLOW_MAX_CALIBRATION_REASONS; ++i) {
                 add_reason(model, snapshot->calibration.reasons[i]);
             }
-            /* A usable calibration leads to placing the geophones; the live signals come only after the positions. */
+            /* Placement is offered only after the device has returned the relays to the operating path. */
             if ((snapshot->allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS)) != 0U) {
                 (void)add_line(model, UI_I18N_KEY_TFT_WORKFLOW_CALIB_RESULT_NEXT);
             }
@@ -1260,6 +1326,12 @@ void ui_workflow_model_build(
         const size_t expanded_count = expand_action(snapshot, s_action_order[i], expanded);
         for (size_t j = 0U; j < expanded_count; ++j) add_action(model, expanded[j]);
     }
+    if (snapshot->step == WORKFLOW_STEP_CALIB_RESULT && snapshot->geophone_calibration.state != GEO_CAL_CALIBRATED) {
+        for (size_t i = 0; i < model->action_count; ++i) {
+            if (model->actions[i] == WORKFLOW_COMMAND_PLACE_SENSORS)
+                model->action_keys[i] = UI_I18N_KEY_TFT_WORKFLOW_ACTION_PLACE_UNCALIBRATED;
+        }
+    }
     if (state->has_pending) {
         model->pending = true;
         model->pending_command = state->pending_command;
@@ -1279,7 +1351,9 @@ void ui_workflow_model_build(
             }
         }
         state->selected_action = model->actions[selected];
-        state->has_selected_action = true;
+        /* BACK is the only choice while the relays run. Do not carry it into the result in this same step. */
+        state->has_selected_action = snapshot->step != WORKFLOW_STEP_CALIB_RESULT ||
+            snapshot->geophone_calibration.state != GEO_CAL_RUNNING;
         model->selected_action = selected;
     }
 }

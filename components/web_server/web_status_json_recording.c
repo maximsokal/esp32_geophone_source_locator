@@ -539,6 +539,47 @@ static bool add_range_history(cJSON *workflow, const workflow_snapshot_t *snapsh
     return true;
 }
 
+static bool add_geo_calibration(cJSON *workflow, const geo_cal_result_t *result)
+{
+    static const char *const states[] = {"pending", "running", "failed", "unavailable", "calibrated"};
+    cJSON *geo = cJSON_AddObjectToObject(workflow, "geophone_calibration");
+    if (!geo || (unsigned)result->state >= sizeof(states) / sizeof(states[0]) ||
+        !cJSON_AddStringToObject(geo, "state", states[result->state]) ||
+        !cJSON_AddNumberToObject(geo, "progress", result->progress)) return false;
+    cJSON *rows = cJSON_AddArrayToObject(geo, "channels");
+    if (!rows) return false;
+    if (result->state != GEO_CAL_FAILED && result->state != GEO_CAL_CALIBRATED) return true;
+    const geo_timing_result_t *timing = &result->timing;
+    const bool measured = result->state == GEO_CAL_CALIBRATED && timing->status != GEO_TIMING_UNKNOWN;
+    if (result->state == GEO_CAL_CALIBRATED) {
+        const char *state = !measured ? "unknown" : timing->status == GEO_TIMING_OK ? "ok" : "skew";
+        if (!cJSON_AddStringToObject(geo, "timing", state) ||
+            !cJSON_AddNumberToObject(geo, "timing_edges", timing->edges) ||
+            (measured && !cJSON_AddNumberToObject(geo, "spread_us", timing->spread_us))) return false;
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        const geo_cal_channel_t *ch = &result->channels[i];
+        cJSON *row = cJSON_CreateObject();
+        if (!row || !cJSON_AddItemToArray(rows, row)) {
+            cJSON_Delete(row);
+            return false;
+        }
+        if ((measured && !cJSON_AddNumberToObject(row, "delay_us", timing->delay_us[i])) ||
+            !cJSON_AddNumberToObject(row, "fault", ch->fault) ||
+            !cJSON_AddNumberToObject(row, "gain", ch->gain) ||
+            !cJSON_AddNumberToObject(row, "offset_mv", ch->offset_mv) ||
+            !cJSON_AddNumberToObject(row, "noise_mv", ch->noise_mv) ||
+            !cJSON_AddNumberToObject(row, "resistance_ohm", ch->resistance_ohm) ||
+            !cJSON_AddNumberToObject(row, "peak_mv", ch->peak_mv) ||
+            !cJSON_AddNumberToObject(row, "nonlinearity_mv", ch->nonlinearity_mv) ||
+            !cJSON_AddNumberToObject(row, "clip_positive_mv", ch->clip_positive_mv) ||
+            !cJSON_AddNumberToObject(row, "clip_negative_mv", ch->clip_negative_mv) ||
+            !cJSON_AddNumberToObject(row, "steady_mv", ch->steady_mv) ||
+            !cJSON_AddNumberToObject(row, "path_mv", ch->path_mv)) return false;
+    }
+    return true;
+}
+
 static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapshot_t *snapshot)
 {
     cJSON *workflow = cJSON_AddObjectToObject(root, "workflow");
@@ -600,6 +641,7 @@ static bool web_status_json_add_workflow_fill(cJSON *root, const workflow_snapsh
         return false;
     }
     if (!add_range_history(workflow, snapshot)) return false;
+    if (!add_geo_calibration(workflow, &snapshot->geophone_calibration)) return false;
     if (!web_status_json_add_workflow_calibration(workflow, &snapshot->calibration)) {
         return false;
     }
