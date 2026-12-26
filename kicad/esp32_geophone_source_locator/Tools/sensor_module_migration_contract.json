@@ -1,0 +1,310 @@
+{
+  "schema": 1,
+  "bmi": {
+    "reference": "U18",
+    "status": "assigned_candidate",
+    "pads": [
+      {
+        "name": "VIN",
+        "x": -5,
+        "y": -7.62
+      },
+      {
+        "name": "3V3",
+        "x": -5,
+        "y": -5.08
+      },
+      {
+        "name": "GND",
+        "x": -5,
+        "y": -2.54
+      },
+      {
+        "name": "ASDX",
+        "x": -5,
+        "y": 0
+      },
+      {
+        "name": "ASCX",
+        "x": -5,
+        "y": 2.54
+      },
+      {
+        "name": "INT1",
+        "x": -5,
+        "y": 5.08
+      },
+      {
+        "name": "INT2",
+        "x": -5,
+        "y": 7.62
+      },
+      {
+        "name": "OCS",
+        "x": 5,
+        "y": -5.08
+      },
+      {
+        "name": "CS",
+        "x": 5,
+        "y": -2.54
+      },
+      {
+        "name": "SCL",
+        "x": 5,
+        "y": 0
+      },
+      {
+        "name": "SDA",
+        "x": 5,
+        "y": 2.54
+      },
+      {
+        "name": "SAO",
+        "x": 5,
+        "y": 5.08
+      }
+    ],
+    "supply": "3V3 direct; VIN NC candidate, verify actual wire",
+    "sao": "External NC. Address selection belongs to the purchased module.",
+    "cs": "existing CS to REMOTE_3V3 preserved; historical CS disconnected experiments noted",
+    "source": "https://xpart.org/product/bmi160-6-axis-rate-gyro-gravity-accelerometer-sensor-module/"
+  },
+  "bmp": {
+    "references": [
+      "U120",
+      "U305"
+    ],
+    "status": "assigned_candidate",
+    "pads": [
+      {
+        "name": "SDO",
+        "x": -6.35,
+        "y": -4
+      },
+      {
+        "name": "CSB",
+        "x": -3.81,
+        "y": -4
+      },
+      {
+        "name": "SDA",
+        "x": -1.27,
+        "y": -4
+      },
+      {
+        "name": "SCL",
+        "x": 1.27,
+        "y": -4
+      },
+      {
+        "name": "GND",
+        "x": 3.81,
+        "y": -4
+      },
+      {
+        "name": "VCC",
+        "x": 6.35,
+        "y": -4
+      }
+    ],
+    "remote": "SDO and CSB externally NC. Check the module address strap, mode and onboard I2C pull-ups.",
+    "main": "Four existing wired nets kept; two physical pads externally NC, observed 0x76; AHT20 graphic removed.",
+    "source": "https://components101.com/sites/default/files/component_datasheet/GY-BMP280-3.3%20Module%20Datasheet.pdf"
+  },
+  "ina": {
+    "reference": "U21",
+    "status": "assigned_black_board_candidate_pending_hardware",
+    "pads": [
+      {
+        "name": "GND",
+        "x": -12,
+        "y": -3.81
+      },
+      {
+        "name": "VCC",
+        "x": -12,
+        "y": -1.27
+      },
+      {
+        "name": "SDA",
+        "x": -12,
+        "y": 1.27
+      },
+      {
+        "name": "SCL",
+        "x": -12,
+        "y": 3.81
+      },
+      {
+        "name": "CH1+",
+        "x": 11,
+        "y": 9.25
+      },
+      {
+        "name": "CH1-",
+        "x": 11,
+        "y": 12.75
+      },
+      {
+        "name": "CH2+",
+        "x": 11,
+        "y": -1.75
+      },
+      {
+        "name": "CH2-",
+        "x": 11,
+        "y": 1.75
+      },
+      {
+        "name": "CH3+",
+        "x": 11,
+        "y": -12.75
+      },
+      {
+        "name": "CH3-",
+        "x": 11,
+        "y": -9.25
+      }
+    ],
+    "source": "https://store.nerokas.co.ke/SKU-3860",
+    "blocked": "Physical revision, channel independence, VPU connection and geometry unverified; firmware inverts CH2/CH3 but schematic does not. Not for fabrication or energizing based on drawing.",
+    "previousCandidate": "INA3221_10terminal_candidate",
+    "activeFootprint": "INA3221_Black_Board_15terminal_candidate",
+    "archive": "Tools/validation/MAIN_PERIPHERALS_POWER_before_ina_module.kicad_sch.in",
+    "pinMap": {
+      "1": "CH3-",
+      "2": "CH3+",
+      "3": "GND",
+      "4": "VS",
+      "6": "SCL",
+      "7": "SDA",
+      "8": "WAR",
+      "9": "CRI",
+      "10": "PV",
+      "11": "CH1-",
+      "12": "CH1+",
+      "13": "TC",
+      "14": "CH2-",
+      "15": "CH2+",
+      "16": "VPU"
+    },
+    "internalShunts": [
+      "R1",
+      "R2",
+      "R103"
+    ],
+    "activePads": [
+      {
+        "name": "CH1+",
+        "x": 11,
+        "y": 9.25
+      },
+      {
+        "name": "CH1-",
+        "x": 11,
+        "y": 12.75
+      },
+      {
+        "name": "CH2+",
+        "x": 11,
+        "y": -1.75
+      },
+      {
+        "name": "CH2-",
+        "x": 11,
+        "y": 1.75
+      },
+      {
+        "name": "CH3+",
+        "x": 11,
+        "y": -12.75
+      },
+      {
+        "name": "CH3-",
+        "x": 11,
+        "y": -9.25
+      },
+      {
+        "name": "VS",
+        "x": -12,
+        "y": -8.89
+      },
+      {
+        "name": "GND",
+        "x": -12,
+        "y": -6.35
+      },
+      {
+        "name": "SCL",
+        "x": -12,
+        "y": -3.81
+      },
+      {
+        "name": "SDA",
+        "x": -12,
+        "y": -1.27
+      },
+      {
+        "name": "PV",
+        "x": -12,
+        "y": 1.27
+      },
+      {
+        "name": "CRI",
+        "x": -12,
+        "y": 3.81
+      },
+      {
+        "name": "WAR",
+        "x": -12,
+        "y": 6.35
+      },
+      {
+        "name": "TC",
+        "x": -12,
+        "y": 8.89
+      },
+      {
+        "name": "VPU",
+        "x": -5.08,
+        "y": -16.5
+      },
+      {
+        "name": "GND",
+        "x": 0,
+        "y": -16.5
+      },
+      {
+        "name": "GND",
+        "x": 5.08,
+        "y": -16.5
+      }
+    ],
+    "modelPath": "3dmodels/power/INA3221_MCU3221_candidate.step",
+    "schematicNets": {
+      "CH1+": "UPS_5V_OUT",
+      "CH1-": "UPS_5V_AFTER_CH1",
+      "CH2+": "SYS_5V_SW",
+      "CH2-": "ESP32_5V",
+      "CH3+": "FILTER_5V_in",
+      "CH3-": "AD7606_5V",
+      "VS": "+3.3V",
+      "VPU": "+3.3V",
+      "GND": "GND",
+      "SDA": "I2C_SDA",
+      "SCL": "I2C_SCL",
+      "PV": "NC",
+      "CRI": "NC",
+      "WAR": "NC",
+      "TC": "NC"
+    },
+    "sources": [
+      "https://kosmodrom.ua/strumovimiryuvalna-mikroshema/ina3221-black-board-2.html",
+      "https://www.smdx.ru/ina3221-black",
+      "https://done.land/components/power/measuringcurrent/viashunt/ina3221/",
+      "https://www.ti.com/product/INA3221"
+    ]
+  },
+  "geometry": "Existing generated STEP contact centers; row orientation, drill/land sizes and actual mounting remain provisional."
+}

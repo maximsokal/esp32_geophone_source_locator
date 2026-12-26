@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "MainFit")(type "KiCad")(uri "${KIPRJMOD}/../Libraries/MainFit.pretty")(options "")(descr "N11BW mechanical study and header patterns"))
+)

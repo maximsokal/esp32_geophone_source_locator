@@ -13,7 +13,7 @@ from pathlib import Path
 import cadquery as cq
 OUT=Path(__file__).resolve().parent
 root=OUT.parent.parent/'kicad/esp32_geophone_source_locator'
-sys.path.insert(0,str(root))
+sys.path.insert(0,str(root/"Tools"))
 import generate_remote_integrated_sensor_wires as w
 
 MAX_LIFT=6.1
@@ -83,7 +83,7 @@ def bbox_gap(a,b):
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--group',choices=['wires','case'],required=True);args=ap.parse_args()
-    f=root/'contacts_fixture.json'
+    f=root/'Tools/contacts_fixture.json'
     if w.git_blob(f)!=w.FIXTURE_SHA:raise ValueError('Fixture identity drift')
     records=[r for r in json.loads(f.read_text())['routes'] if r[0].startswith('JGE1:')]
     if len(records)!=2:raise ValueError('Missing JGE1 routes')

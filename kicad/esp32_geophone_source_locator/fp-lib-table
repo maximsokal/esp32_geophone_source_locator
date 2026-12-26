@@ -1,8 +1,8 @@
 (fp_lib_table
   (version 7)
-  (lib (name "MainFit")(type "KiCad")(uri "${KIPRJMOD}/MainFit.pretty")(options "")(descr "N11BW mechanical study and header patterns"))
-  (lib (name "RemoteCompact")(type "KiCad")(uri "${KIPRJMOD}/RemoteCompact.pretty")(options "")(descr "Compact REMOTE solder pads and through-hole parts"))
-  (lib (name "PCM_Espressif")(type "KiCad")(uri "${KIPRJMOD}/PCM_Espressif.pretty")(options "")(descr "Espressif official ESP32-S3 DevKitC footprint"))
-  (lib (name "Diploma_Footprints")(type "KiCad")(uri "${KIPRJMOD}/Diploma_Footprints.pretty")(options "")(descr "Mechanical catalog footprints, not electrical land patterns"))
-  (lib (name "Diploma_Electrical")(type "KiCad")(uri "${KIPRJMOD}/Diploma_Electrical.pretty")(options "")(descr "Electrical module footprints with local 3D models"))
+  (lib (name "MainFit")(type "KiCad")(uri "${KIPRJMOD}/Libraries/MainFit.pretty")(options "")(descr "N11BW mechanical study and header patterns"))
+  (lib (name "RemoteCompact")(type "KiCad")(uri "${KIPRJMOD}/Libraries/RemoteCompact.pretty")(options "")(descr "Compact REMOTE solder pads and through-hole parts"))
+  (lib (name "PCM_Espressif")(type "KiCad")(uri "${KIPRJMOD}/Libraries/PCM_Espressif.pretty")(options "")(descr "Espressif official ESP32-S3 DevKitC footprint"))
+  (lib (name "Diploma_Footprints")(type "KiCad")(uri "${KIPRJMOD}/Libraries/Diploma_Footprints.pretty")(options "")(descr "Mechanical catalog footprints, not electrical land patterns"))
+  (lib (name "Diploma_Electrical")(type "KiCad")(uri "${KIPRJMOD}/Libraries/Diploma_Electrical.pretty")(options "")(descr "Electrical module footprints with local 3D models"))
 )

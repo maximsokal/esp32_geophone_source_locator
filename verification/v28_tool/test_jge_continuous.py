@@ -6,7 +6,7 @@ from jge_continuous import swept_centerline, family, root, w, bbox_gap, MAX_LIFT
 class ContinuousU(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        f=root/'contacts_fixture.json'
+        f=root/'Tools/contacts_fixture.json'
         assert w.git_blob(f)==w.FIXTURE_SHA
         cls.records=[r for r in json.loads(f.read_text())['routes'] if r[0].startswith('JGE1:')]
 
