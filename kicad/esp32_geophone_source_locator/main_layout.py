@@ -39,7 +39,16 @@ class Card:
         for x,y in points:
             self.holes.append((x,y,drill))
 
+    # Bare plated wire terminations. No additional solid or purchased header.
+    wires: list = field(default_factory=list)
+
+    def wire(self, ref, x, y, nets, dx=2.54, dy=0):
+        self.wires.append((ref,x,y,dx,dy,nets.split()))
+
     def drills(self):
+        for _,x,y,dx,dy,nets in self.wires:
+            for i in range(len(nets)):
+                yield x+i*dx,y+i*dy,1,1.75
         for x,y,d in self.holes:
             yield x,y,d,0
         for _,_,x,y,pads,_ in self.parts:
@@ -73,14 +82,24 @@ def layout():
     for i,ref in enumerate(("U6","U9","U12","U15")):
         base.place(ref,"AD620",-16,-16+i*22.7,library("DAT378_AD620_8pin_candidate"))
     base.place("U19","TCA9548A",17,32,library("CJMCU_9548_24pin_candidate"))
-    base.place("U307","XIAO",19,-5,row(7,1,2.54,7.62)+row(7,8,2.54,-7.62))
+    base.place("U307","XIAO",19,-5,[(str(i+1),-7.62,7.62-i*2.54,1,1.65) for i in range(7)] +
+               [(str(i+8),7.62,-7.62+i*2.54,1,1.65) for i in range(7)])
     for i,y in enumerate((-36,12)):
         base.place("JA"+str(i+1),"Header12",26 if not i else 16,y,row(12))
+    res = row(2,pitch=10.16,drill=.85)
+    base.place("U4","LD1117",17,-51,row(3),"LD1117V33")
+    base.place("C8","Ceramic",26,-51,row(2,pitch=5.08),"100nF")
+    base.place("C9","Radial",14,-58,row(2,pitch=2.5),"10uF")
+    base.place("R7","Axial",26,-58,res,"10k")
+    base.place("R8","Axial",16,49,res,"10k")
+    for i,r in enumerate(("R308","RPOWER1","RPOWER2","RPOWER3")):
+        base.place(r,"Axial",-39,-15+i*22.7,res,"10")
+    base.wire("JA3",-2,60,"AMP4_P AMP4_N AMP3_P AMP3_N AMP2_P AMP2_N AMP1_P AMP1_N GND ADC_V3 ADC_V4 ADC_V7 ADC_V8")
+    base.wire("JA4",43,28,"ESP32_5V NRF_RED NRF_YELLOW NRF_GREEN GND SYS_5V_SW +3.3V",0,-3)
     relay = Card("selftest",80,100,(-12,4,25))
     relay.mount(LOW+HIGH)
     relay_pins = [(str(n if sign==1 else 11-n), (n-3)*2.54,sign*3.81,.9,1.6)
                   for sign in (-1,1) for n in range(1,6)]
-    res = row(2,pitch=10.16,drill=.85)
     for i,y in enumerate((38,26,12,-2)):
         relay.place(f"K{i+1}","A5WK",-29,y,relay_pins,"A-5W-K")
         relay.place(f"K{i+5}","A5WK",-8,y,relay_pins,"A-5W-K")
@@ -103,9 +122,12 @@ def layout():
                     row(2,pitch=3.5 if big else 5.08),"220uF" if big else "100nF")
     for i,y in enumerate((35,21,7,-7)):
         relay.place(f"JT{i+1}","Header6",7.8,y,row(6))
+    relay.wire("JT5",4,-46,"SYS_5V_SW GND SELFTEST_SEL_AMP SELFTEST_SEL_GEO SELFTEST_POL DAC_OUT")
     top = Card("pb2",50,70,(-12,4,50))
     top.mount(HIGH)
     top.place("J101","PocketBeagle2",0,0,library("PocketBeagle2_A1_72pin_candidate"))
+    top.wire("JP1",-21,21,"ESP32_5V GND PB2_UART0_TX PB2_UART0_RX",0,-12)
+    top.wire("JP2",21,21,"PB2_UART_ESP_TX PB2_UART_PB_TX AD7606_CONVST AD7606_RESET AD7606_BUSY GND AD7606_MISO AD7606_FRSTDATA AD7606_CS AD7606_SCLK AD7606_DOUTB",0,-4.2)
     front = Card("control",122,86,(0,-64,44),True)
     front.mount(corners(56,38))
     front.place("U22","ESP32",0,0,library("ESP32_S3_DevKitC",-11.43,26.67))
@@ -115,15 +137,30 @@ def layout():
     front.place("ADS1","ADS1015",33,-15,row(10,y=-6))
     front.place("U401","MCP4725",33,14,row(4,y=-5)+row(2,5,y=5))
     front.place("C403","Ceramic",33,27,row(2,pitch=5.08),"100nF")
+    front.place("R205","Axial",-43,-35,res,"10k")
+    front.place("R206","Axial",-26,-35,res,"20k")
+    front.place("C301","Electrolytic",19,28,row(2,pitch=3.5),"220uF")
+    front.wire("JC1",-57,28,"UPS_5V_OUT GND UPS_5V_AFTER_CH1 BUTTON_ON_5V SYS_5V_SW GND FILTER_5V_in GND AD7606_5V GND ESP32_5V GND",0,-3.4)
+    front.wire("JC2",-46,38,"+3.3V GND KEYPAD_ADC GND +3.3V TFT_CS TFT_RST TFT_DC SPI_MOSI SPI_SCLK")
+    front.wire("JC3",17,38,"SYS_5V_SW GND SELFTEST_SEL_AMP SELFTEST_SEL_GEO SELFTEST_POL DAC_OUT")
+    front.wire("JC4",54,28,"LOGGER_RED LOGGER_YELLOW LOGGER_GREEN GND PB2_UART_ESP_TX PB2_UART_PB_TX GND ESP32_5V GND +3.3V I2C_SDA I2C_SCL TCA9548A_RESET SYS_5V_SW GND",0,-4)
+    # Isolated breakout until the installed ADS1015 module pinout is known.
+    front.wire("JC5",21.57,-32," ".join(f"ADS_PIN{i}" for i in range(1,11)))
+    front.wire("JC6",16,14,"GPIO1_TEMP_ADC GND")
     rear = Card("ports",78,22.6,(0,72.8,28))
     rear.mount(corners(36,8))
     rear.place("J2","QuadRJ45",0,.4,library("KLS12_108_1x4_52pin_candidate"))
+    for i in range(4):
+        rear.wire(f"JR{i+1}",-29.97+i*15.75,4.3,
+                  f"SYS_5V_SW +3.3V GND TCA{i}_SCL TCA{i}_SDA GEO{i+1}_N GEO{i+1}_P",2.1)
     light = Card("signals",74,19,(0,78,65),True)
     light.mount(corners(33,5),2.3)
     for i,x in enumerate(LEDS):
         light.place(f"D{201+i}" if i<3 else f"NRF_LED{i-2}",("Red","Yellow","Green")[i%3],x,0,row(2))
     for i,x in enumerate((-24,-9,6)):
         light.place(f"R{201+i}","Axial",x,-6,res,"330")
+    for i,x in enumerate((-6,9,24)):
+        light.place(f"R{501+i}","Axial",x,6,res,"330")
     # Two rows of four pins, mating side facing the interior of MAIN.
     pins=[(str(2*i+j+1),x,y,1,1.65)
           for i,x in enumerate((-3.81,-1.27,1.27,3.81))
@@ -192,12 +229,12 @@ def board(c,cx,cy):
                    (26,-32,"JA1"),(16,16,"JA2"),(-12,-62,"AD7606"),
                    *[(-36,-16+i*22.7,f"G{i+1}") for i in range(4)]],
         "selftest": [(0,47,"02    SELFTEST    /    A-5W-K"),(-29,-10,"AMP"),(-8,-10,"GEO"),
-                     (0,-33,"20 x 34k   /   0.1%"),(9,-46,"SS8050D"),(31,-45,"220uF"),
+                     (0,-33,"20 x 34k   /   0.1%"),(-19,-48,"SS8050D"),(31,-45,"220uF"),
                      *[(18,y,f"JT{i+1}") for i,y in enumerate((35,21,7,-7))]],
-        "pb2": [(0,32,"03   PB2"),(0,-32,"USB-C"),(-21,0,"P1"),(21,0,"P2")],
-        "control": [(33,-27,"ADS1015"),(33,3,"MCP4725"),(33,32,"C403"),(-35,37,"INA3221"),
-                    (-45,-34,"POLOLU"),(-24,-31,"BMP280"),(0,37,"ESP32-S3")],
-        "signals": [(-17,6,"ESP32"),(17,6,"nRF54L15")],
+        "pb2": [(0,32,"03   PB2"),(0,-32,"USB-C"),(-21,0,"P1"),(21,26,"P2")],
+        "control": [(33,-27,"ADS1015"),(33,3,"MCP4725"),(33,32,"C403"),(-35,35,"INA3221"),
+                    (-45,-31,"POLOLU"),(-24,-31,"BMP280"),(0,37,"ESP32-S3")],
+        "signals": [(-17,6,"ESP32"),(21,-6,"nRF54L15")],
         "ports": []
     }
     for n,(x,y,title) in enumerate(marks[c.name]):
@@ -219,6 +256,17 @@ def board(c,cx,cy):
                f' (effects (font (size .7 .7) (thickness .1))) {uid("ref"+key)})'
                f' (pad "" np_thru_hole circle (at 0 0) (size {d} {d}) (drill {d})'
                f' (layers "*.Cu" "*.Mask") {uid("hole"+key)}))')
+    for ref,x,y,dx,dy,nets in c.wires:
+        pattern=f"Wire_{len(nets)}_{dx:g}_{dy:g}"
+        yield (f' (footprint "MainFit:{pattern}" (layer "F.Cu") {uid("wire"+ref)} (at {cx+x:g} {cy-y:g})'
+               f' (attr through_hole board_only exclude_from_pos_files exclude_from_bom)'
+               f' (property "Reference" "{ref}" (at 0 0) (layer "F.Fab")'
+               f' (effects (font (size .7 .7) (thickness .1))) {uid(ref)})')
+        for i in range(len(nets)):
+            shape="rect" if i==0 else "circle"
+            yield (f' (pad "{i+1}" thru_hole {shape} (at {dx*i:g} {-dy*i:g}) (size 1.75 1.75)'
+                   f' (drill 1) (layers "*.Cu" "*.Mask") {uid(ref+":"+str(i))})')
+        yield " )"
     for ref,model,x,y,pads,value in c.parts:
         fp=module(ref,model_path(model),cx+x,cy-y,0)
         fp=fp.replace("MechanicalPreview:"+ref,"MainFit:"+model).replace("(attr board_only","(attr through_hole board_only")
@@ -228,7 +276,7 @@ def board(c,cx,cy):
                f' (effects (font (size .8 .8) (thickness .12))) {uid(ref+"/value")})')
         for i,(number,dx,dy,d,w) in enumerate(pads):
             shape="rect" if i==0 else "circle"
-            yield (f' (pad "{number}" thru_hole {shape} (at {dx:g} {-dy:g}) (size {w} {w}) (drill {d})'
+            yield (f' (pad "{number}" thru_hole {shape} (at {dx:.8g} {-dy:.8g}) (size {w} {w}) (drill {d})'
                    f' (layers "*.Cu" "*.Mask") {uid(ref+"/pin"+str(i))})')
         yield ' (model '+tail
 
@@ -253,8 +301,11 @@ def main_boards(header):
             data=data.replace(" (hide yes)","")
             if library.setdefault(key,data)!=data:
                 raise ValueError("Inconsistent land pattern "+key)
-        (ROOT/(name+".kicad_pcb")).write_text(text,encoding="utf8",newline="\n")
-    for c in layout():
+        # The six routed PCBs are edited separately in PCB Editor.
+        if name not in {"main_"+c.name for c in cards}:
+            (ROOT/(name+".kicad_pcb")).write_text(text,encoding="utf8",newline="\n")
+    cards = layout()
+    for c in cards:
         write("main_"+c.name,board(c,100,100))
     for name,mode in (("geolocator_main","open"),("main_layers","spread"),("main_closed","closed")):
         write(name,picture(120,110,mode))

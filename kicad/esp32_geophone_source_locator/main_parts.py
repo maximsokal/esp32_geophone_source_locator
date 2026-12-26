@@ -102,6 +102,17 @@ def module(name,pads):
         for x in (-11,6):
             little_parts(a,x,-4,z,3)
             little_parts(a,x,4,z,3)
+    elif name=="LD1117":
+        for _,x,y,_,_ in pads:
+            box(a,TIN,x,y,-2.5,.6,.5,6)
+        box(a,DARK,0,0,3.5,10.2,4.4,9)
+        tab=block(10.2,1.2,6,0,1.6,15.5)
+        add(a,tab.cut(along_y(1.8,5,0,3,15.5)),TIN)
+    elif name=="Radial":
+        for _,x,y,_,_ in pads:
+            cylinder(a,TIN,x,y,-2.3,.24,3.3)
+        cylinder(a,DARK,0,0,1,3.15,10)
+        cylinder(a,METAL,0,0,11,2.9,.1)
     elif name=="XIAO":
         z=breakout(a,pads,18,21,"#133736")
         box(a,METAL,0,-2,z,12.2,10,.9,.7)

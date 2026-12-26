@@ -685,7 +685,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_THT:TO-220-3_Vertical"
+		(property "Footprint" "MainFit:LD1117"
 			(at 86.36 16.51 0)
 			(hide yes)
 			(show_name no)
@@ -826,92 +826,7 @@
 			)
 		)
 	)
-(symbol
-		(lib_id "Device:C")
-		(at 54.61 25.4 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "75e5b9c7-5797-4f79-823d-d750631249fd")
-		(property "Reference" "C16"
-			(at 58.42 24.1299 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "10u"
-			(at 58.42 26.6699 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Diploma_Electrical:C_0805_candidate"
-			(at 53.6448 21.59 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 54.61 25.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 54.61 25.4 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "c7c80844-20d9-477b-8b83-f64fb0daa072")
-		)
-		(pin "1"
-			(uuid "8b5b7fe4-20b0-4410-b586-a9a70011a92d")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d"
-					(reference "C16")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6" (reference "C16")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 (symbol
 		(lib_id "power:GND")
 		(at 86.36 29.21 0)
@@ -1028,7 +943,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" "Diploma_Electrical:C_0805_candidate"
+		(property "Footprint" "MainFit:Ceramic"
 			(at 75.8952 29.21 0)
 			(hide yes)
 			(show_name no)
@@ -1086,24 +1001,14 @@
 		(color 0 0 0 0)
 		(uuid "4222bbec-e17f-4fbe-b4e0-0f96ef2b36e4")
 	)
-(junction
-		(at 54.61 21.59)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "55c63c86-e08e-4408-b380-c60d74ee9142")
-	)
+
 (junction
 		(at 74.93 29.21)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "90888ff9-4dea-455b-a61b-d44c8b6a425f")
 	)
-(junction
-		(at 74.93 21.59)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "a64666df-7721-4027-a7ea-05ae7f8d1d10")
-	)
+
 (junction
 		(at 99.06 21.59)
 		(diameter 0)
@@ -1170,26 +1075,7 @@
 		)
 		(uuid "9b783404-3a71-46c7-a1cb-7cdb89463a53")
 	)
-(wire
-		(pts
-			(xy 74.93 17.78) (xy 74.93 21.59)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ca21ea8a-fd3d-4ad0-b372-764407ea1414")
-	)
-(wire
-		(pts
-			(xy 54.61 29.21) (xy 74.93 29.21)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e066867a-bf4f-45e3-838e-526d6322611f")
-	)
+
 (wire
 		(pts
 			(xy 99.06 21.59) (xy 107.95 21.59)

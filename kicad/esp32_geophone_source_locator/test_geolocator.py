@@ -15,6 +15,11 @@ def parse_footprints(text):
         if fp.count("(pad ") != 1 or "np_thru_hole" not in fp or "(model " in fp:
             raise ValueError("Not a bare mounting hole")
         text = text.replace(fp, "")
+    for fp in children(text,"footprint"):
+        if fp.startswith('(footprint "MainFit:Wire_'):
+            if len(children(fp,"pad"))!=int(fp.split("_")[1]) or "(model " in fp:
+                raise ValueError("Invalid bare harness termination")
+            text=text.replace(fp,"")
     return read_models(text)
 
 
@@ -59,7 +64,7 @@ class GeolocatorAssembly(unittest.TestCase):
         parts = parse_footprints(view("geolocator_main"))
         self.assertNotIn("U303", parts)
         self.assertFalse(any("PROD589" in str(entry) for entry in parts.values()))
-        self.assertEqual(len(parts), 114)
+        self.assertEqual(len(parts), 129)
         for ref, name in (("J101", "PocketBeagle2"), ("U401", "MCP4725"), ("ADS1", "ADS1015"),
                           ("U5", "AD7606"), ("AE5001", "Whip"), ("U307", "XIAO")):
             self.assertTrue(parts[ref][1][0][0].endswith("/" + name + ".step"))
@@ -132,8 +137,8 @@ class GeolocatorAssembly(unittest.TestCase):
                     self.assertTrue(parts["CAP_"+key][1][0][0].endswith("/Cap"+key+".step"))
 
     def test_main_carrier_drills(self):
-        for name, counts in {"analog": (140,11), "selftest": (192,8), "pb2": (72,4),
-                             "control": (98,4), "ports": (52,4), "signals": (26,4)}.items():
+        for name, counts in {"analog": (179,11), "selftest": (198,8), "pb2": (87,4),
+                             "control": (159,4), "ports": (80,4), "signals": (32,4)}.items():
             text = view("main_" + name)
             self.assertEqual((text.count(" thru_hole "), text.count(" np_thru_hole ")), counts, name)
             self.assertNotIn(" smd ", text)

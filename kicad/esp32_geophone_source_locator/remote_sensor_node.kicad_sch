@@ -5495,8 +5495,8 @@
 	(text "USB D+/D- are onboard service signals; no external USB data wiring in REMOTE harness." (at 180.34 20.32 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
 
  (no_connect (at 128.27 148.59) (uuid "a1b73100-4e68-4ed2-9aa1-000000000001"))
- (text "BMI160: direct 3V3 supply candidate; check VIN/3V3 and CS harness against actual HW-661." (at 81.28 180.34 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002"))
- (text "BMP280/BME280 module: verify onboard CSB, SDO and I2C address (0x76 / 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02))) (justify left top) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
+ (text "BMI160: direct 3V3 supply candidate; check VIN/3V3 and CS harness against actual HW-661." (at 81.28 180.34 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002"))
+ (text "BMP280/BME280 module: verify onboard CSB, SDO and I2C address (0x76 / 0x77)." (at 12.7 116.84 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003"))
 
 	(symbol (lib_id "Diploma_Custom:External_2p4GHz_Antenna_Envelope") (at 144.78 101.6 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files no) (dnp no) (uuid "9cff3fd5-9f2d-4db9-8c90-e6dcc6574990") (property "Reference" "AE1" (at 144.78 96.52 0) (effects (font (size 1.02 1.02)))) (property "Value" "2.4 GHz antenna assembly" (at 144.78 106.67999999999999 0) (effects (font (size 1.02 1.02)))) (property "Footprint" "Diploma_Electrical:External_2p4GHz_Antenna_Envelope_assembly" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "Off-board antenna envelope only; no carrier RF pads" (at 144.78 101.6 0) (hide yes) (effects (font (size 1.02 1.02)))) (instances
 			(project "remote_sensor_node"

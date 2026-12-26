@@ -217,34 +217,17 @@
       }
     },
     "runtimeAddress": "0x31",
-    "pendingPins": {
-      "2": "MAIN_NRF_LED_RED_PENDING",
-      "3": "MAIN_NRF_LED_YELLOW_PENDING",
-      "4": "MAIN_NRF_LED_GREEN_PENDING",
-      "12": "MAIN_NRF_3V3_PENDING",
-      "14": "MAIN_NRF_VBUS_PENDING"
-    },
-    "unverifiedOpenPins": [
-      "7",
-      "8",
-      "15",
-      "16",
-      "23",
-      "24",
-      "25",
-      "26",
-      "27",
-      "28",
-      "29",
-      "30",
-      "31",
-      "32"
-    ],
-    "status": "module_assigned_signals_only_power_led_rf_pending",
+    "status": "header_vbus_led_active_high_pending_physical_test",
     "sources": [
       "nRF54L15/README.md",
       "nRF54L15/zephyr/app.overlay",
       "components/board_config/include/board_config.h"
-    ]
+    ],
+    "signalsByPin": {
+      "2": "NRF_RED",
+      "3": "NRF_YELLOW",
+      "4": "NRF_GREEN",
+      "14": "ESP32_5V"
+    }
   }
 }

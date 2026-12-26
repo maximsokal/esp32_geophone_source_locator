@@ -945,7 +945,7 @@
 						)
 					)
 				)
-			
+
 (pin input line (at -3.81 -7.62 90) (length 2.54) (name "CSB" (effects (font (size 1.02 1.02)))) (number "CSB" (effects (font (size 1.02 1.02)))))
 (pin input line (at 3.81 -7.62 90) (length 2.54) (name "SDO" (effects (font (size 1.02 1.02)))) (number "SDO" (effects (font (size 1.02 1.02))))))
 			(embedded_fonts no)
@@ -1099,304 +1099,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Diploma_Custom:U_SD1_—_SD_SPI_MODULE_PROD589"
-			(exclude_from_sim no)
-			(in_bom yes)
-			(on_board yes)
-			(in_pos_files yes)
-			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U_SD1—SD_SPI_MODULE_PROD589"
-				(at -0.508 -12.446 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Value" "PROD589 SD SPI"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Footprint" "Diploma_Electrical:PROD589_SD_16pin_candidate"
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Datasheet" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(property "Description" ""
-				(at 0 0 0)
-				(show_name no)
-				(do_not_autoplace no)
-				(hide yes)
-				(effects
-					(font
-						(size 1.27 1.27)
-					)
-				)
-			)
-			(symbol "U_SD1_—_SD_SPI_MODULE_PROD589_0_1"
-				(rectangle
-					(start -8.89 12.7)
-					(end 8.89 -24.13)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type color)
-						(color 255 254 146 1)
-					)
-				)
-				(rectangle
-					(start -6.35 7.62)
-					(end -5.588 5.588)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start -4.826 8.89)
-					(end -4.064 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start -3.302 8.89)
-					(end -2.54 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start -1.778 8.89)
-					(end -1.016 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start -0.254 8.89)
-					(end 0.508 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start 1.27 8.89)
-					(end 2.032 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start 2.794 8.89)
-					(end 3.556 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start 4.318 8.89)
-					(end 5.08 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-				(rectangle
-					(start 5.842 8.89)
-					(end 6.604 6.858)
-					(stroke
-						(width 0)
-						(type default)
-					)
-					(fill
-						(type outline)
-					)
-				)
-			)
-			(symbol "U_SD1_—_SD_SPI_MODULE_PROD589_1_1"
-				(polyline
-					(pts
-						(xy -5.334 9.652) (xy 7.366 9.652) (xy 7.366 -8.382) (xy -7.112 -8.382) (xy -7.112 7.874) (xy -5.334 9.652)
-					)
-					(stroke
-						(width 0.3)
-						(type default)
-					)
-					(fill
-						(type none)
-					)
-				)
-				(pin power_in line
-					(at -6.35 -24.13 90)
-					(length 2.54)
-					(name "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "GND"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at -3.81 -24.13 90)
-					(length 2.54)
-					(name "VCC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "VCC"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin tri_state line
-					(at -1.27 -24.13 90)
-					(length 2.54)
-					(name "MISO"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "MISO"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 1.27 -24.13 90)
-					(length 2.54)
-					(name "MOSI"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "MOSI"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 3.81 -24.13 90)
-					(length 2.54)
-					(name "SCK"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "SCK"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-				(pin input line
-					(at 6.35 -24.13 90)
-					(length 2.54)
-					(name "CS"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-					(number "CS"
-						(effects
-							(font
-								(size 1.27 1.27)
-							)
-						)
-					)
-				)
-			
-(pin passive line (at 11.43 0 180) (length 2.54) (name "3V3" (effects (font (size 1.02 1.02)))) (number "3V3" (effects (font (size 1.02 1.02)))))
-)
-			(embedded_fonts no)
-		)
+
 		(symbol "Diploma_Custom:ILI9341_28_Module"
 			(pin_names
 				(offset 0.762)
@@ -1801,7 +1504,7 @@
 						)
 					)
 				)
-			
+
 (pin passive line (at -20.32 -2.54 0) (length 5.08) (name "SD_CS" (effects (font (size 1.02 1.02)))) (number "15" (effects (font (size 1.02 1.02)))))
 (pin passive line (at -20.32 -5.08 0) (length 5.08) (name "SD_MOSI" (effects (font (size 1.02 1.02)))) (number "16" (effects (font (size 1.02 1.02)))))
 (pin passive line (at -20.32 -7.62 0) (length 5.08) (name "SD_MISO" (effects (font (size 1.02 1.02)))) (number "17" (effects (font (size 1.02 1.02)))))
@@ -1978,7 +1681,7 @@
 						)
 					)
 				)
-				
+
 				(pin input line
 					(at 12.7 -5.08 180)
 					(length 2.54)
@@ -2177,7 +1880,7 @@
 						)
 					)
 				)
-				
+
 			)
 			(embedded_fonts no)
 		)
@@ -2841,7 +2544,7 @@
 			)
 			(embedded_fonts no)
 		)
-	
+
 	(symbol "power:PWR_FLAG"
 			(power global)
 			(pin_numbers
@@ -3001,55 +2704,55 @@
 		)
 		(uuid "7b3e1abb-c063-47ae-a605-5a3524c9c47d")
 	)
-	
-	
-	
+
+
+
 	(junction
 		(at 190.5 24.13)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "57bb1cf4-0dfb-42e8-84bf-d070bc4b4ecc")
 	)
-	
+
 	(junction
 		(at 190.5 41.91)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "685e16d4-2579-4421-a92c-dec18c1a4a6e")
 	)
-	
-	
-	
+
+
+
 	(junction
 		(at 190.5 31.75)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "b4386c43-e6c4-49e1-82d3-162a378ab055")
 	)
-	
+
 	(junction
 		(at 190.5 44.45)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "c07bb035-b379-4f4a-8d69-dc0c9f24501c")
 	)
-	
+
 	(junction
 		(at 190.5 34.29)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "c6c9cb62-eb4b-4d50-8cab-5b99ca343f0e")
 	)
-	
-	
+
+
 	(junction
 		(at 190.5 52.07)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "dfdc0964-583c-4db1-adb0-2a3f28311d7e")
 	)
-	
-	
+
+
 	(no_connect
 		(at 82.55 29.21)
 		(uuid "05586053-d9ad-4d29-bf4c-77141c88fa3d")
@@ -3090,7 +2793,7 @@
 		(at 123.19 34.29)
 		(uuid "7d9b22c7-d0be-4ed3-bcde-0302595e248f")
 	)
-	
+
 	(no_connect
 		(at 82.55 34.29)
 		(uuid "b034940b-f45d-4c93-b229-09fe9b685e3b")
@@ -3099,12 +2802,12 @@
 		(at 226.06 34.29)
 		(uuid "f417d0d6-bad4-43ff-a07b-c6861c5fe469")
 	)
-	
-	
-	
-	
-	
-	
+
+
+
+
+
+
 	(wire
 		(pts
 			(xy 175.26 41.91) (xy 190.5 41.91)
@@ -3165,8 +2868,8 @@
 		)
 		(uuid "2f9d5182-a635-4dfc-9eb7-affb9e8b76c1")
 	)
-	
-	
+
+
 	(wire
 		(pts
 			(xy 200.66 46.99) (xy 200.66 52.07)
@@ -3187,11 +2890,11 @@
 		)
 		(uuid "3c92ea2b-d0ac-41bc-81c8-a59b15caf778")
 	)
-	
-	
-	
-	
-	
+
+
+
+
+
 	(wire
 		(pts
 			(xy 200.66 34.29) (xy 200.66 36.83)
@@ -3202,7 +2905,7 @@
 		)
 		(uuid "576b8b3e-5cb1-4b42-8fd3-dd059a9ad04a")
 	)
-	
+
 	(wire
 		(pts
 			(xy 200.66 44.45) (xy 190.5 44.45)
@@ -3213,12 +2916,12 @@
 		)
 		(uuid "5e17e483-6931-4f80-8879-04999dac7e35")
 	)
-	
-	
-	
-	
-	
-	
+
+
+
+
+
+
 	(wire
 		(pts
 			(xy 175.26 34.29) (xy 190.5 34.29)
@@ -3239,8 +2942,8 @@
 		)
 		(uuid "876d4cb0-f52e-4e35-9150-93bae69e205b")
 	)
-	
-	
+
+
 	(wire
 		(pts
 			(xy 190.5 44.45) (xy 176.53 44.45)
@@ -3251,8 +2954,8 @@
 		)
 		(uuid "8d14aa0c-cda2-4d94-934d-050f76d1c984")
 	)
-	
-	
+
+
 	(wire
 		(pts
 			(xy 200.66 31.75) (xy 190.5 31.75)
@@ -3263,16 +2966,16 @@
 		)
 		(uuid "a000de48-43cd-449f-9fe0-d535b75902f5")
 	)
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
+
+
+
+
+
+
+
+
+
+
 	(wire
 		(pts
 			(xy 200.66 41.91) (xy 200.66 39.37)
@@ -3283,7 +2986,7 @@
 		)
 		(uuid "d44ecce8-c921-4a35-b80c-5ecbba8536b9")
 	)
-	
+
 	(wire
 		(pts
 			(xy 200.66 52.07) (xy 190.5 52.07)
@@ -3294,9 +2997,9 @@
 		)
 		(uuid "d6c4269c-617c-410c-8c82-a7c6c2f028e2")
 	)
-	
-	
-	
+
+
+
 	(wire
 		(pts
 			(xy 200.66 41.91) (xy 190.5 41.91)
@@ -3307,8 +3010,8 @@
 		)
 		(uuid "e80c0d7c-3624-471b-812f-0e6e727780b9")
 	)
-	
-	
+
+
 	(wire
 		(pts
 			(xy 200.66 24.13) (xy 190.5 24.13)
@@ -3411,8 +3114,8 @@
 			)
 		)
 	)
-	
-	
+
+
 	(label "UPS_5V_AFTER_CH1"
 		(at 176.53 31.75 180)
 		(fields_autoplaced yes)
@@ -3436,16 +3139,16 @@
 			)
 		)
 	)
-	
-	
+
+
 	(global_label "SYS_5V_SW" (shape passive) (at 175.26 34.29 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000001") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 175.26 34.29 0) (hide yes) (effects (font (size 1.27 1.27)))))
-	
+
 	(global_label "SYS_5V_SW" (shape passive) (at 191.77 92.71 270) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000002") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 191.77 92.71 0) (hide yes) (effects (font (size 1.27 1.27)))))
-	
-	
+
+
 	(global_label "SYS_5V_SW" (shape passive) (at 147.32 74.93 90) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000003") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 147.32 74.93 0) (hide yes) (effects (font (size 1.27 1.27)))))
-	
-	
+
+
 	(label "FILTER_5V_in"
 		(at 176.53 44.45 180)
 		(fields_autoplaced yes)
@@ -3565,42 +3268,7 @@
 			)
 		)
 	)
-	(global_label "ESP32_5V"
-		(shape input)
-		(at 96.52 101.6 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "2dc5edf0-cd3f-4051-b87f-0767d2c2d718")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 96.52 111.6609 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "ESP32_5V" ""
-			(at 100.3618 101.6 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "AD7606_5V"
 		(shape output)
 		(at 176.53 52.07 180)
@@ -3673,42 +3341,7 @@
 			)
 		)
 	)
-	(global_label "SPI_MISO"
-		(shape tri_state)
-		(at 99.06 101.6 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "543d6a30-0096-4371-b39d-204d0196b83c")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 99.06 114.3446 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "SPI_MISO" ""
-			(at 102.9018 101.6 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "ESP32_5V"
 		(shape output)
 		(at 173.99 40.64 180)
@@ -3745,30 +3378,7 @@
 			)
 		)
 	)
-	(global_label "SD_CS"
-		(shape input)
-		(at 106.68 101.6 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "694a48b3-0184-46bf-8928-70b35db0f577")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 106.68 110.5118 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "TFT_CS"
 		(shape input)
 		(at 123.19 29.21 0)
@@ -3841,43 +3451,8 @@
 			)
 		)
 	)
-	
-	(global_label "SPI_MOSI"
-		(shape input)
-		(at 101.6 101.6 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "92ae278a-8fda-4fd1-a301-d082f0732554")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 101.6 113.2333 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "SPI_MOSI" ""
-			(at 105.4418 101.6 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
+
 	(global_label "I2C1_SCL"
 		(shape input)
 		(at 129.54 139.7 90)
@@ -3914,42 +3489,7 @@
 			)
 		)
 	)
-	(global_label "SPI_SCLK"
-		(shape input)
-		(at 104.14 101.6 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "aa5a0f8d-8437-4882-9787-0d4b012b6f01")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 104.14 113.4147 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "SPI_SCLK" ""
-			(at 107.9818 101.6 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "POWER_OFF"
 		(shape input)
 		(at 184.15 92.71 270)
@@ -4262,8 +3802,8 @@
 			)
 		)
 	)
-	
-	
+
+
 	(symbol
 		(lib_id "power:GND")
 		(at 152.4 99.06 0)
@@ -4346,7 +3886,7 @@
 			)
 		)
 	)
-	
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 54.61 36.83 0)
@@ -4452,7 +3992,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" ""
+		(property "Value" "Pololu 2808"
 			(at 186.69 80.01 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4532,7 +4072,7 @@
 			)
 		)
 	)
-	
+
 	(symbol
 		(lib_id "Device:R")
 		(at 190.5 48.26 0)
@@ -4619,8 +4159,8 @@
 			)
 		)
 	)
-	
-	
+
+
 	(symbol
 		(lib_id "power:GND")
 		(at 210.82 54.61 0)
@@ -4867,7 +4407,7 @@
 			)
 		)
 	)
-	
+
 	(symbol
 		(lib_id "power:GND")
 		(at 54.61 111.76 0)
@@ -4951,8 +4491,8 @@
 		)
 	)
 	(symbol (lib_id "Diploma_Custom:AOC940_UPS_Module") (at 147.32 39.37 0) (unit 1) (body_style 1) (exclude_from_sim yes) (in_bom yes) (on_board yes) (in_pos_files yes) (dnp no) (uuid "8b9e3fc5-1464-4ceb-bb21-20f1587670e9") (property "Reference" "U308" (at 143.51 38.1 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Value" "AOC940 UPS 5V" (at 143.51 40.64 0) (effects (font (size 1.02 1.02)) (justify right))) (property "Footprint" "Diploma_Electrical:AOC940_UPS_6contact_candidate" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Datasheet" "https://arduino.ua/prod7062-modyl-rezervnogo-jivlennyazaryadki-2x18650-type-c-5v15w" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (property "Description" "5 V source boundary; internal battery topology unverified" (at 147.32 39.37 0) (hide yes) (effects (font (size 1.02 1.02)))) (pin "1" (uuid "1870dd77-dfbc-4815-8cfd-2cdd8cb94dd5")) (pin "2" (uuid "f5887694-2aed-4eb2-81ed-63c254a9873c")) (pin "B1+" (uuid "a1b73400-4e68-4ed2-9aa1-000000000001")) (pin "B1-" (uuid "a1b73400-4e68-4ed2-9aa1-000000000002")) (pin "B2+" (uuid "a1b73400-4e68-4ed2-9aa1-000000000003")) (pin "B2-" (uuid "a1b73400-4e68-4ed2-9aa1-000000000004")) (instances (project "MAIN_PERIPHERALS_POWER" (path "/85b60e0d-1541-4d16-9455-88965704f4ab" (reference "U308") (unit 1))) (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U308") (unit 1)))))
-	
-	
+
+
 	(symbol
 		(lib_id "Switch:SW_Push")
 		(at 205.74 107.95 0)
@@ -5123,104 +4663,8 @@
 			)
 		)
 	)
-	
-	(symbol
-		(lib_id "Diploma_Custom:U_SD1_—_SD_SPI_MODULE_PROD589")
-		(at 100.33 77.47 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(uuid "a256cf12-fb16-47b5-b3a5-bd56f644035b")
-		(property "Reference" "U303"
-			(at 86.868 63.246 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "PROD589 SD SPI"
-			(at 100.33 77.47 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "Diploma_Electrical:PROD589_SD_16pin_candidate"
-			(at 100.33 77.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 100.33 77.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" ""
-			(at 100.33 77.47 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "GND"
-			(uuid "22f1a681-5c6e-4252-90f6-0f1aa8eee3c2")
-		)
-		(pin "VCC"
-			(uuid "cf281424-b7d8-4f5b-92dd-a12690dafc58")
-		)
-		(pin "MISO"
-			(uuid "a260a926-9a28-4007-ad87-256178740459")
-		)
-		(pin "MOSI"
-			(uuid "2e090933-103d-4e16-a593-4ec5669391f5")
-		)
-		(pin "SCK"
-			(uuid "856d289d-75fb-408a-be3f-bd205ab58236")
-		)
-		(pin "CS"
-			(uuid "4a6fc281-d01e-4098-9221-fd82da5fc612")
-		)
-		(pin "3V3" (uuid "a1b73200-4e68-4ed2-9aa1-000000000001"))
-(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "U303")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "U303")
-					(unit 1)
-				)
-			)
-		)
-	)
+
+
 	(symbol
 		(lib_id "Diploma_Custom:U_FILTER")
 		(at 151.13 87.63 0)
@@ -5312,90 +4756,9 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 93.98 101.6 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "afe880b5-2df3-47f7-8ad6-cc705d0e5755")
-		(property "Reference" "#PWR079"
-			(at 93.98 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 93.98 106.68 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 93.98 101.6 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 93.98 101.6 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 93.98 101.6 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "95e10d11-9d2b-4681-afbf-0eb836998daf")
-		)
-		(instances
-			(project "MAIN_PERIPHERALS_POWER"
-				(path "/85b60e0d-1541-4d16-9455-88965704f4ab"
-					(reference "#PWR079")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658" (reference "#PWR079")
-					(unit 1)
-				)
-			)
-		)
-	)
-	
-	
+
+
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 102.87 19.05 0)
@@ -5779,7 +5142,7 @@
 			)
 		)
 	)
-	
+
 	(symbol
 		(lib_id "Diploma_Custom:INA3221_Black_Board_Module")
 		(at 213.36 39.37 0)
@@ -5859,7 +5222,7 @@
 		(pin "GND"
 			(uuid "4443cdf1-56ea-4e3a-bab3-ac40fa400a96")
 		)
-		
+
 		(pin "SCL"
 			(uuid "47fbccb4-0172-4243-b812-902a305cded5")
 		)
@@ -5890,7 +5253,7 @@
 		(pin "VPU"
 			(uuid "03fa5117-1d08-42bb-ac92-bfe7f2491352")
 		)
-		
+
 		(pin "WAR"
 			(uuid "eea293e7-750a-4614-9c4b-d3161ce993f0")
 		)
@@ -5907,7 +5270,7 @@
 			)
 		)
 	)
-	
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 210.82 21.59 0)
@@ -5990,11 +5353,11 @@
 			)
 		)
 	)
-	
-	
-	
-	
-	
+
+
+
+
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 147.32 139.7 0)
@@ -6256,8 +5619,8 @@
 	(text "UPS 5 V output passes through INA3221 CH1 before Pololu VIN and the ON button." (at 15.24 181.61 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72600-4e68-4ed2-9aa1-000000000008"))
 
 	(text "MAIN BMP280 module: ESP32 I2C GPIO9 SDA / GPIO10 SCL, 3.3V supply as shown." (at 22.86 146.05 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000004"))
-	(text "SD PROD589: VCC = ESP32_5V. DAT378 modules: SYS_5V_SW after Pololu." (at 22.86 152.4 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000005"))
-	
+	(text "microSD — PocketBeagle 2. DAT378 modules: SYS_5V_SW after Pololu." (at 22.86 152.4 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b72800-4e68-4ed2-9aa1-000000000005"))
+
 
 	(no_connect (at 194.31 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000001"))
 	(no_connect (at 196.85 92.71) (uuid "a1b72900-4e68-4ed2-9aa1-000000000002"))
@@ -6283,7 +5646,7 @@
  (no_connect (at 142.24 154.94) (uuid "a1b73100-4e68-4ed2-9aa1-000000000007"))
  (text "MAIN BMP280: existing 4-wire harness, CSB/SDO external NC; observed I2C address 0x76." (at 122 158.75 0) (effects (font (size 1.02 1.02)) (justify left top)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000008"))
 
-(no_connect (at 111.76 77.47) (uuid "a1b73200-4e68-4ed2-9aa1-000000000002"))
+
 
 (no_connect (at 82.55 36.83) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000b"))
 (no_connect (at 82.55 39.37) (uuid "a1b73300-4e68-4ed2-9aa1-00000000000c"))

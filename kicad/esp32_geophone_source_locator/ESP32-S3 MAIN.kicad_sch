@@ -1941,7 +1941,7 @@
 			)
 			(embedded_fonts no)
 		)
-	
+
 	(symbol "Diploma_Custom:External_TEMP_ADC" (pin_names (offset 0.508)) (exclude_from_sim yes) (in_bom no) (on_board no) (in_pos_files no) (duplicate_pin_numbers_are_jumpers no)
  (property "Reference" "X" (at 3.81 5.08 0) (effects (font (size 1.02 1.02))))
  (property "Value" "External_TEMP_ADC" (at 3.81 -5.08 0) (effects (font (size 1.02 1.02))))
@@ -1950,7 +1950,37 @@
  (property "Description" "Existing external temporary geophone ADC divider; internal topology not verified; schematic interface only" (at 0 0 0) (hide yes) (effects (font (size 1.02 1.02))))
  (symbol "External_TEMP_ADC_0_1" (rectangle (start -2.54 3.81) (end 17.78 -3.81) (stroke (width 0.254) (type default)) (fill (type background))))
  (symbol "External_TEMP_ADC_1_1" (pin passive line (at -5.08 1.27 0) (length 2.54) (name "ADC_OUT" (effects (font (size 1.02 1.02)))) (number "1" (effects (font (size 1.02 1.02))))) (pin passive line (at -5.08 -1.27 0) (length 2.54) (name "GND" (effects (font (size 1.02 1.02)))) (number "2" (effects (font (size 1.02 1.02)))))) (embedded_fonts no))
-)
+
+(symbol "Diploma_Custom:ADS1015_Module" (pin_names (offset 1.27) hide) (exclude_from_sim no) (in_bom yes) (on_board no)
+  (property "Reference" "ADS" (at 0 16.51 0) (effects (font (size 1 1))))
+  (property "Value" "ADS1015" (at 0 -16.51 0) (effects (font (size 1 1))))
+  (symbol "ADS1015_Module_0_1" (rectangle (start -6.35 13.97) (end 6.35 -13.97) (stroke (width .254) (type default)) (fill (type background))))
+  (symbol "ADS1015_Module_1_1"
+   (pin passive line (at 8.89 11.43 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "1" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 8.89 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "2" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 6.35 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "3" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 3.81 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "4" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 1.27 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "5" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 -1.27 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "6" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 -3.81 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "7" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 -6.35 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "8" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 -8.89 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "9" (effects (font (size 1 1)))))
+   (pin passive line (at 8.89 -11.43 180) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "10" (effects (font (size 1 1)))))))
+(symbol "Diploma_Custom:Harness10" (pin_names (offset 1.27) hide) (exclude_from_sim no) (in_bom yes) (on_board no)
+  (property "Reference" "JC" (at 0 16.51 0) (effects (font (size 1 1))))
+  (property "Value" "1×10" (at 0 -16.51 0) (effects (font (size 1 1))))
+  (symbol "Harness10_0_1" (rectangle (start -6.35 13.97) (end 6.35 -13.97) (stroke (width .254) (type default)) (fill (type background))))
+  (symbol "Harness10_1_1"
+   (pin passive line (at -8.89 11.43 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "1" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 8.89 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "2" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 6.35 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "3" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 3.81 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "4" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 1.27 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "5" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 -1.27 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "6" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 -3.81 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "7" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 -6.35 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "8" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 -8.89 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "9" (effects (font (size 1 1)))))
+   (pin passive line (at -8.89 -11.43 0) (length 2.54) (name "~" (effects (font (size 1 1)))) (number "10" (effects (font (size 1 1))))))))
 	(text "TEMPORARY BENCH ADC DIVIDER\nRESERVED - values/wiring must be measured before removal"
 		(exclude_from_sim no)
 		(at 212.09 73.152 0)
@@ -1961,67 +1991,8 @@
 		)
 		(uuid "adede80c-8093-4523-846d-2b0f0c6a0228")
 	)
-	(text_box "Bulk capacitor"
-		(exclude_from_sim no)
-		(at 15.24 119.38 0)
-		(size 25.4 35.56)
-		(margins 0.9525 0.9525 0.9525 0.9525)
-		(stroke
-			(width 0)
-			(type solid)
-		)
-		(fill
-			(type none)
-		)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "085705f4-3974-4f7e-a7be-e788b1efda22")
-	)
-	(text_box "Power"
-		(exclude_from_sim no)
-		(at 15.24 68.58 0)
-		(size 12.7 48.26)
-		(margins 0.9525 0.9525 0.9525 0.9525)
-		(stroke
-			(width 0)
-			(type solid)
-		)
-		(fill
-			(type none)
-		)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "24d6205e-bdcc-409d-9b37-f8b1375bd281")
-	)
-	(text_box "Bypass capacitor"
-		(exclude_from_sim no)
-		(at 43.18 119.38 0)
-		(size 33.02 35.56)
-		(margins 0.9525 0.9525 0.9525 0.9525)
-		(stroke
-			(width 0)
-			(type solid)
-		)
-		(fill
-			(type none)
-		)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left top)
-		)
-		(uuid "7ded0a9d-6a45-42ae-9cc0-2311730e0223")
-	)
-	(text_box "WIFI capacitors"
+
+	(text_box "C301 · 220 µF"
 		(exclude_from_sim no)
 		(at 43.18 157.48 0)
 		(size 33.02 35.56)
@@ -2047,29 +2018,17 @@
 		(color 0 0 0 0)
 		(uuid "6b549cce-34d4-41e9-9cf6-c261e45d55ac")
 	)
-	
-	(junction
-		(at 55.88 167.64)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "8f80e38c-fbbf-4f20-877a-0220a206a669")
-	)
-	(junction
-		(at 55.88 184.15)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "bd0008c7-443f-4211-a544-284afa30421f")
-	)
+
 	(no_connect
 		(at 163.83 128.27)
 		(uuid "18ec25d7-6b82-403b-9333-8880e312deaa")
 	)
-	
+
 	(no_connect
 		(at 163.83 118.11)
 		(uuid "87178cb4-00b3-4d59-abfd-e1e411c6ed2c")
 	)
-	
+
 	(no_connect
 		(at 163.83 120.65)
 		(uuid "9c9255d5-acc3-43b8-a88e-807747e9f901")
@@ -2098,66 +2057,7 @@
 		)
 		(uuid "28717703-446f-4a51-8596-328fb7d66db7")
 	)
-	(wire
-		(pts
-			(xy 20.32 104.14) (xy 20.32 109.22)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "31cf2f53-ace9-4793-a134-87d68e6fd91f")
-	)
-	(wire
-		(pts
-			(xy 48.26 184.15) (xy 55.88 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3869c649-1a3f-4afb-832a-5052b708944a")
-	)
-	(wire
-		(pts
-			(xy 20.32 78.74) (xy 20.32 83.82)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3fe3658c-7359-4164-8a54-20a9591c6761")
-	)
-	(wire
-		(pts
-			(xy 64.77 142.24) (xy 64.77 147.32)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "54c457ff-d7fc-4e02-b3cf-bcddd286e3fe")
-	)
-	(wire
-		(pts
-			(xy 49.53 142.24) (xy 49.53 147.32)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6232ef83-eaa0-4861-9b0d-7564b253ba47")
-	)
-	(wire
-		(pts
-			(xy 48.26 167.64) (xy 48.26 172.72)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "7569ab38-5d0d-48f0-8bd1-15d9bb5fc8de")
-	)
+
 	(wire
 		(pts
 			(xy 64.77 184.15) (xy 64.77 180.34)
@@ -2178,46 +2078,7 @@
 		)
 		(uuid "964ce70e-da4f-4301-b668-7f9f0029e470")
 	)
-	(wire
-		(pts
-			(xy 48.26 167.64) (xy 55.88 167.64)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b3cbc16c-2f96-4e80-a04c-0931c7ec9211")
-	)
-	(wire
-		(pts
-			(xy 31.75 142.24) (xy 31.75 147.32)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b478f58f-8b35-4eeb-b35a-5c93f3faa9e1")
-	)
-	(wire
-		(pts
-			(xy 49.53 129.54) (xy 49.53 134.62)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b73551c8-ba17-4831-b304-f26d35c58b74")
-	)
-	(wire
-		(pts
-			(xy 31.75 129.54) (xy 31.75 134.62)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c3cf9209-fc3e-439f-a4a0-53e2086f3556")
-	)
+
 	(wire
 		(pts
 			(xy 55.88 184.15) (xy 64.77 184.15)
@@ -2228,26 +2089,7 @@
 		)
 		(uuid "cb78db26-070f-4a38-98a2-4247d79fde7d")
 	)
-	(wire
-		(pts
-			(xy 48.26 180.34) (xy 48.26 184.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d3057cc1-a4a6-4a2c-b8d8-a9632d7c632a")
-	)
-	(wire
-		(pts
-			(xy 20.32 91.44) (xy 20.32 96.52)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e10ff566-748e-4af8-b02c-7c1dfcfdaeb1")
-	)
+
 	(wire
 		(pts
 			(xy 88.9 85.09) (xy 86.36 85.09)
@@ -2268,26 +2110,7 @@
 		)
 		(uuid "e201cb64-bdc7-479c-a8b1-25bfd9774437")
 	)
-	(wire
-		(pts
-			(xy 64.77 129.54) (xy 64.77 134.62)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e98f4897-cb74-46d1-beaa-043034515af9")
-	)
-	(wire
-		(pts
-			(xy 20.32 129.54) (xy 20.32 134.62)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ee67073d-01bb-4644-9c70-db248978ebdb")
-	)
+
 	(wire
 		(pts
 			(xy 138.43 140.97) (xy 138.43 147.32)
@@ -2298,16 +2121,7 @@
 		)
 		(uuid "fdf1176f-dc21-4ab0-bee4-e234454200f5")
 	)
-	(wire
-		(pts
-			(xy 20.32 142.24) (xy 20.32 147.32)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ff0d95e2-9e2f-4efc-ade9-bcb3c64fce45")
-	)
+
 	(label "GPIO1_TEMP_ADC"
 		(at 163.83 74.93 0)
 		(fields_autoplaced yes)
@@ -2657,42 +2471,7 @@
 			)
 		)
 	)
-	(global_label "SD_CS"
-		(shape output)
-		(at 163.83 110.49 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "bb81d1eb-c9f2-4e8e-a8e3-b8cfaa286bd3")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 172.7418 110.49 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "SD_CS" ""
-			(at 163.83 114.3318 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 110.49) (uuid "bb81d1eb-c9f2-4e8e-a8e3-b8cfaa286bd3"))
 	(global_label "LOGGER_RED"
 		(shape output)
 		(at 163.83 82.55 0)
@@ -2837,42 +2616,7 @@
 			)
 		)
 	)
-	(global_label "SPI_MISO"
-		(shape input)
-		(at 163.83 105.41 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "d4998498-ac09-4c0f-b62d-82282453a5be")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 175.4633 105.41 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "SPI_MISO" ""
-			(at 163.83 109.2518 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
+	(no_connect (at 163.83 105.41) (uuid "d4998498-ac09-4c0f-b62d-82282453a5be"))
 	(global_label "LOGGER_YELLOW"
 		(shape output)
 		(at 163.83 85.09 0)
@@ -3017,329 +2761,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 64.77 129.54 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "05e0e0d1-2361-401f-a7ee-becd2d42bcc0")
-		(property "Reference" "#PWR028"
-			(at 64.77 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 64.77 124.46 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 64.77 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 64.77 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 64.77 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "7d720074-8e01-4b72-90b1-d7eefef27743")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR028")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:LED")
-		(at 20.32 100.33 90)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "07947bd9-2f1b-4228-8a70-276af49e61fe")
-		(property "Reference" "D1"
-			(at 24.13 100.6474 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "LED"
-			(at 24.13 103.1874 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "LED_SMD:LED_0805_2012Metric"
-			(at 20.32 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Light emitting diode"
-			(at 20.32 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Pins" "1=K 2=A"
-			(at 20.32 100.33 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "4e5cfdf9-69b2-4b40-82ea-929304cd782f")
-		)
-		(pin "2"
-			(uuid "339f0c1b-f3bd-410d-a481-fef3d43e0928")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "D1")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 64.77 138.43 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "0f053307-90df-43f6-92b7-2b90cc9c398f")
-		(property "Reference" "C7"
-			(at 68.58 137.1599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 68.58 139.6999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 65.7352 142.24 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 64.77 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 64.77 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "fac9c9ce-1517-4763-9ccd-8c47117c6157")
-		)
-		(pin "2"
-			(uuid "bd68321d-d4bb-4096-b75d-ed7455d4cac3")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C7")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 64.77 147.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "15e6acfa-987d-45d7-9dc2-8c812a3b41dd")
-		(property "Reference" "#PWR027"
-			(at 64.77 153.67 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 64.77 152.4 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 64.77 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 64.77 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 64.77 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "45001e01-bc48-4a2c-b6b2-ead23cbed947")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR027")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:PWR_FLAG")
 		(at 138.43 147.32 270)
@@ -3417,86 +2839,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:C")
-		(at 31.75 138.43 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "24859566-488a-4b92-8e20-cfaa4e474558")
-		(property "Reference" "C6"
-			(at 35.56 137.1599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10u"
-			(at 35.56 139.6999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 32.7152 142.24 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 31.75 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 31.75 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0b2a1122-a34d-4463-82e6-86619c8c235c")
-		)
-		(pin "2"
-			(uuid "ca8a039d-8302-46c8-8db1-abc70e958cca")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C6")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:GND")
 		(at 55.88 185.42 0)
@@ -3652,238 +2995,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 20.32 87.63 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "46cde940-0101-4fbd-90c6-2bc30a5f71aa")
-		(property "Reference" "R3"
-			(at 22.86 86.3599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "330"
-			(at 22.86 88.8999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
-			(at 18.542 87.63 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 20.32 87.63 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "c24fce9b-24fd-4d51-9bff-2ce26dfadf81")
-		)
-		(pin "1"
-			(uuid "9bc2d1f1-7c8c-4aa0-89d1-82a758c0bd0d")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "R3")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 31.75 129.54 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "51590f52-b1c2-4e38-9a77-6838e13ebe6e")
-		(property "Reference" "#PWR026"
-			(at 31.75 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 31.75 124.46 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 31.75 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 31.75 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 31.75 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "0131b12d-7485-4221-9432-9a7b93f734a3")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR026")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 20.32 129.54 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "55f8086e-ee42-4267-ad96-4c71ebed25ca")
-		(property "Reference" "#PWR021"
-			(at 20.32 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 20.32 124.46 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 20.32 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 20.32 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "45152a3e-4e91-467e-a346-f06453af2ab2")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR021")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 55.88 167.64 0)
@@ -3960,238 +3072,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 20.32 147.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "5f898089-4976-406c-a998-3d32c06c2d24")
-		(property "Reference" "#PWR024"
-			(at 20.32 153.67 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 20.32 152.4 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 20.32 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 20.32 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "7df0b4dc-d008-4321-a22b-c9b0d48b34ec")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR024")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 48.26 176.53 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "7f276880-a0ba-41a9-b09c-aad901406b09")
-		(property "Reference" "C302"
-			(at 52.07 175.2599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 52.07 177.7999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 49.2252 180.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 48.26 176.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 48.26 176.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "867df391-4ab8-4d94-80dc-f4c9620c294f")
-		)
-		(pin "2"
-			(uuid "f616b587-13ca-4868-a35f-cafc89e7708e")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C302")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 20.32 78.74 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "8f4dac64-e4dc-44c7-806f-c1eff3a7b4d0")
-		(property "Reference" "#PWR017"
-			(at 20.32 82.55 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 20.32 73.66 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 20.32 78.74 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 78.74 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 20.32 78.74 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "c19c2e56-6bfa-4977-bcd6-7eddc4db8ee4")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR017")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "Diploma_Custom:ESP32-S3-DevKitC_5V")
 		(at 138.43 95.25 0)
@@ -4398,242 +3279,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 49.53 129.54 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "9ba59e4d-4f8e-4bc8-a91e-ab548ab9b48c")
-		(property "Reference" "#PWR022"
-			(at 49.53 133.35 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 49.53 124.46 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 49.53 129.54 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "c6cbee94-3222-4bde-b273-89d57d7719f7")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR022")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 20.32 138.43 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b2b0073c-c5e0-417c-906f-794d73f9211c")
-		(property "Reference" "C5"
-			(at 24.13 137.1599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "10u"
-			(at 24.13 139.6999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 21.2852 142.24 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 20.32 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "2"
-			(uuid "315e60b8-4191-4ab7-aa1d-0d9f7728cb7d")
-		)
-		(pin "1"
-			(uuid "22c03e36-4b10-4000-b155-627784f84595")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C5")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Device:C")
-		(at 49.53 138.43 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b2f69136-14b6-4bbc-84a6-e887589cb4f3")
-		(property "Reference" "C4"
-			(at 53.34 137.1599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100n"
-			(at 53.34 139.6999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric"
-			(at 50.4952 142.24 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 49.53 138.43 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "3255d9a5-881d-4b8b-b08f-214c8aeb2fbf")
-		)
-		(pin "2"
-			(uuid "a3c788af-207c-4166-8b61-7ceb2365f167")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "C4")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:GND")
 		(at 138.43 147.32 0)
@@ -4710,158 +3356,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 20.32 109.22 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "be16df2a-3ad2-4851-9bc7-123354b5c3e0")
-		(property "Reference" "#PWR018"
-			(at 20.32 115.57 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 20.32 114.3 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 20.32 109.22 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 20.32 109.22 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 20.32 109.22 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "837aa4a8-506b-4e9c-ab9b-683cdb0ed125")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR018")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 49.53 147.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "caf4d6ec-6c88-420c-81d0-c9b452c44188")
-		(property "Reference" "#PWR023"
-			(at 49.53 153.67 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 49.53 152.4 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 49.53 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 49.53 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 49.53 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "b75fe3d3-b887-4af8-a479-205274b62ede")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR023")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "Device:R")
 		(at 88.9 81.28 180)
@@ -4942,82 +3437,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 31.75 147.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "ea308ed1-0bdb-4ef5-87ab-eda33e59cb85")
-		(property "Reference" "#PWR025"
-			(at 31.75 153.67 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 31.75 152.4 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 31.75 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 31.75 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 31.75 147.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a4529802-7d86-478a-a144-2297c870a7b3")
-		)
-		(instances
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "#PWR025")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(sheet
 		(at 128.27 170.18)
 		(size 22.225 5.08)
@@ -5166,4 +3586,53 @@
 	(global_label "SELFTEST_SEL_AMP" (shape output) (at 163.83 130.81 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "c7a40000-4e68-4ed2-9aa1-000000000411") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 130.81 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(global_label "SELFTEST_SEL_GEO" (shape output) (at 163.83 125.73 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "c7a40000-4e68-4ed2-9aa1-000000000412") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 163.83 125.73 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(sheet (at 215.9 158.75) (size 50.8 5.08) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "c7a40000-4e68-4ed2-9aa1-000000000400") (property "Sheetname" "GEOPHONE_SELFTEST" (at 215.9 158.0384 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "geophone_selftest.kicad_sch" (at 215.9 164.4146 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (page "13")))))
+
+(symbol (lib_id "Diploma_Custom:ADS1015_Module") (at 26.67 137.16 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board no) (in_pos_files no) (dnp no) (uuid "c2389a7a-bbd9-59cb-9575-9b90b12f6aaa")
+  (property "Reference" "ADS1" (at 26.67 120.65 0) (effects (font (size 1 1))))
+  (property "Value" "ADS1015" (at 26.67 153.67 0) (effects (font (size 1 1))))
+  (pin "1" (uuid "cea9a99c-ff36-5b31-8ceb-2d5ac0b327f8"))
+  (pin "2" (uuid "7aaf22b4-d154-54d6-9aad-27f02d7bb4f3"))
+  (pin "3" (uuid "19ccd831-1c4a-59f5-8e27-9f1a9df521f0"))
+  (pin "4" (uuid "2a0db245-1af9-513c-865d-c17d9e6599df"))
+  (pin "5" (uuid "3c0c9d2a-14d2-5952-a685-f84b17c73f46"))
+  (pin "6" (uuid "d38a8cea-8d60-57b6-93cd-7a9e7f00222b"))
+  (pin "7" (uuid "757b4e3f-81a9-5d4e-ab3b-9857ded8aa57"))
+  (pin "8" (uuid "2c8252bc-e850-5c21-83d7-cb416244d5a5"))
+  (pin "9" (uuid "9a69f1f0-5d74-5d33-9373-ffa08a56a986"))
+  (pin "10" (uuid "11fb472e-81f2-5dd7-af28-daf27f5dbcb3"))
+  (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "ADS1") (unit 1)))))
+(symbol (lib_id "Diploma_Custom:Harness10") (at 62.23 137.16 0) (unit 1) (exclude_from_sim no) (in_bom no) (on_board no) (in_pos_files no) (dnp no) (uuid "c7965bbd-5bec-5fe1-b50a-bf281df21d41")
+  (property "Reference" "JC5" (at 62.23 120.65 0) (effects (font (size 1 1))))
+  (property "Value" "1×10" (at 62.23 153.67 0) (effects (font (size 1 1))))
+  (pin "1" (uuid "2324d6c8-db9d-561f-b642-430a3394329d"))
+  (pin "2" (uuid "90cd7252-153a-5442-a197-4ae626981c96"))
+  (pin "3" (uuid "ca6184ed-61a0-5736-a508-a1fabaf71a17"))
+  (pin "4" (uuid "02f1523b-4208-57ef-8be7-75c83b2759fc"))
+  (pin "5" (uuid "78a19891-29d9-5778-9360-9a47272a06af"))
+  (pin "6" (uuid "d107af24-6219-51c7-ba1f-c9147721197e"))
+  (pin "7" (uuid "a4ef163c-702e-577c-aa88-0e7dbdbed846"))
+  (pin "8" (uuid "35440ac1-412f-5f9e-a503-ecc927866210"))
+  (pin "9" (uuid "56513212-885c-517c-ba45-97e15b5f62ad"))
+  (pin "10" (uuid "061eba96-db00-545c-a9ff-b392d3732b5a"))
+  (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100" (reference "JC5") (unit 1)))))
+(wire (pts (xy 35.56 125.73) (xy 53.34 125.73)) (stroke (width 0) (type default)) (uuid "34aba6fb-7ecd-53e9-bdc3-a578526b693d"))
+(label "ADS_PIN1" (at 38.1 125.73 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "ca3a6697-1e4e-56b9-8c18-e51a6c47ab61"))
+(wire (pts (xy 35.56 128.27) (xy 53.34 128.27)) (stroke (width 0) (type default)) (uuid "be75c1f6-6b3f-55b6-8b22-8eac26dba808"))
+(label "ADS_PIN2" (at 38.1 128.27 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "205d384c-0f0d-5a39-8aa2-8375f5c96b32"))
+(wire (pts (xy 35.56 130.81) (xy 53.34 130.81)) (stroke (width 0) (type default)) (uuid "8895e3d4-4fbc-5ce2-8c48-299f872f8a4b"))
+(label "ADS_PIN3" (at 38.1 130.81 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "f2906eaf-6baf-528d-80b5-cf944c56deac"))
+(wire (pts (xy 35.56 133.35) (xy 53.34 133.35)) (stroke (width 0) (type default)) (uuid "de3b73a0-c61e-52ca-8dbe-b820598f284f"))
+(label "ADS_PIN4" (at 38.1 133.35 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "7a505801-e10c-55ec-ba8e-0c63553c5425"))
+(wire (pts (xy 35.56 135.89) (xy 53.34 135.89)) (stroke (width 0) (type default)) (uuid "a828424e-7850-52e8-939f-11903cec9390"))
+(label "ADS_PIN5" (at 38.1 135.89 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "37c77b1f-aa23-5955-aae6-a9f603b30600"))
+(wire (pts (xy 35.56 138.43) (xy 53.34 138.43)) (stroke (width 0) (type default)) (uuid "67fa25e3-a7e3-57da-bcd9-7a3ccdd5cd54"))
+(label "ADS_PIN6" (at 38.1 138.43 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "32dad26a-3420-5aeb-8129-065256d71321"))
+(wire (pts (xy 35.56 140.97) (xy 53.34 140.97)) (stroke (width 0) (type default)) (uuid "288aad93-3cea-5ff6-9f08-2dd40a576055"))
+(label "ADS_PIN7" (at 38.1 140.97 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "3e5a3825-8956-5042-9c01-2e1cc0db1f5d"))
+(wire (pts (xy 35.56 143.51) (xy 53.34 143.51)) (stroke (width 0) (type default)) (uuid "bed70752-fcef-5e8a-b0ed-819fdd8ff487"))
+(label "ADS_PIN8" (at 38.1 143.51 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "b04dc83d-219e-5cb5-b4d8-73f69c4e8cfe"))
+(wire (pts (xy 35.56 146.05) (xy 53.34 146.05)) (stroke (width 0) (type default)) (uuid "47f39833-44ee-5869-a228-88a38ebcf036"))
+(label "ADS_PIN9" (at 38.1 146.05 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "083c51ce-58e9-5547-b8f4-541a435f918c"))
+(wire (pts (xy 35.56 148.59) (xy 53.34 148.59)) (stroke (width 0) (type default)) (uuid "2a73ed91-6e8e-589f-88a1-0f9c4cd22437"))
+(label "ADS_PIN10" (at 38.1 148.59 0) (effects (font (size .95 .95)) (justify left bottom)) (uuid "2e4a900c-6e96-5e11-9d7b-fbb4ae32801c"))
 )

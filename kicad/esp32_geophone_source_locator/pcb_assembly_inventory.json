@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "sourceCommit": "e6c7f24a0716412e9ff7b37b507331dbd42ae1e8",
-  "status": "placement_seed_not_electrically_synchronized",
+  "status": "netlist_matched_unrouted_system_overview",
   "components": [
     {
       "reference": "AE5001",
@@ -97,171 +97,6 @@
       "mechanicalZone": "POWER"
     },
     {
-      "reference": "C4",
-      "value": "100n",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "b2f69136-14b6-4bbc-84a6-e887589cb4f3"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "b2f69136-14b6-4bbc-84a6-e887589cb4f3",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/b2f69136-14b6-4bbc-84a6-e887589cb4f3",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        109.42,
-        122.0931
-      ],
-      "envelopeMm": [
-        107.72,
-        121.1131,
-        111.12,
-        123.0731
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "C5",
-      "value": "10u",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "b2b0073c-c5e0-417c-906f-794d73f9211c"
-      ],
-      "pins": [
-        "2",
-        "1"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "b2b0073c-c5e0-417c-906f-794d73f9211c",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/b2b0073c-c5e0-417c-906f-794d73f9211c",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        115.82,
-        122.0931
-      ],
-      "envelopeMm": [
-        114.12,
-        121.1131,
-        117.52,
-        123.0731
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "C6",
-      "value": "10u",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "24859566-488a-4b92-8e20-cfaa4e474558"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "24859566-488a-4b92-8e20-cfaa4e474558",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/24859566-488a-4b92-8e20-cfaa4e474558",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        122.22,
-        122.0931
-      ],
-      "envelopeMm": [
-        120.52,
-        121.1131,
-        123.92,
-        123.0731
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "C7",
-      "value": "100n",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "0f053307-90df-43f6-92b7-2b90cc9c398f"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "0f053307-90df-43f6-92b7-2b90cc9c398f",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/0f053307-90df-43f6-92b7-2b90cc9c398f",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        128.62,
-        122.0931
-      ],
-      "envelopeMm": [
-        126.92,
-        121.1131,
-        130.32,
-        123.0731
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "C8",
-      "value": "100n",
-      "footprint": "Diploma_Electrical:C_0805_candidate",
-      "sheet": "AD7606_ADC.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6",
-      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/",
-      "symbolUuids": [
-        "ac825e38-0f11-44bd-8ef8-52f0da0105d5"
-      ],
-      "pins": [
-        "2",
-        "1"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "ac825e38-0f11-44bd-8ef8-52f0da0105d5",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/ac825e38-0f11-44bd-8ef8-52f0da0105d5",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        219.47,
-        116.625
-      ],
-      "envelopeMm": [
-        218.02,
-        115.9,
-        220.92,
-        117.35
-      ],
-      "mechanicalZone": "ANALOG"
-    },
-    {
       "reference": "C9",
       "value": "10u polarized",
       "footprint": "Diploma_Electrical:CP_Radial_D6.3_P2.5_candidate",
@@ -295,72 +130,6 @@
       "mechanicalZone": "ANALOG"
     },
     {
-      "reference": "C16",
-      "value": "10u",
-      "footprint": "Diploma_Electrical:C_0805_candidate",
-      "sheet": "AD7606_ADC.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6",
-      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/",
-      "symbolUuids": [
-        "75e5b9c7-5797-4f79-823d-d750631249fd"
-      ],
-      "pins": [
-        "2",
-        "1"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "75e5b9c7-5797-4f79-823d-d750631249fd",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/75e5b9c7-5797-4f79-823d-d750631249fd",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        219.47,
-        121.075
-      ],
-      "envelopeMm": [
-        218.02,
-        120.35,
-        220.92,
-        121.8
-      ],
-      "mechanicalZone": "ANALOG"
-    },
-    {
-      "reference": "C19",
-      "value": "100 n",
-      "footprint": "Diploma_Electrical:C_0805_candidate",
-      "sheet": "rj45_remotes.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197",
-      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/GEOPHONE_PREAMPS/RJ45_REMOTES/",
-      "symbolUuids": [
-        "39158c9a-db12-4a04-9518-7d90ec535fd1"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "39158c9a-db12-4a04-9518-7d90ec535fd1",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/39158c9a-db12-4a04-9518-7d90ec535fd1",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        298.95,
-        141.725
-      ],
-      "envelopeMm": [
-        297.5,
-        141,
-        300.4,
-        142.45
-      ],
-      "mechanicalZone": "IO"
-    },
-    {
       "reference": "C301",
       "value": "220u",
       "footprint": "Diploma_Electrical:CP_Radial_D8_P3.5_candidate",
@@ -390,72 +159,6 @@
         90.5,
         132.36,
         98.5
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "C302",
-      "value": "100n",
-      "footprint": "Capacitor_SMD:C_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "7f276880-a0ba-41a9-b09c-aad901406b09"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "7f276880-a0ba-41a9-b09c-aad901406b09",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/7f276880-a0ba-41a9-b09c-aad901406b09",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        126.06,
-        102.48
-      ],
-      "envelopeMm": [
-        124.36,
-        101.5,
-        127.76,
-        103.46
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
-      "reference": "D1",
-      "value": "LED",
-      "footprint": "LED_SMD:LED_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "07947bd9-2f1b-4228-8a70-276af49e61fe"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "07947bd9-2f1b-4228-8a70-276af49e61fe",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/07947bd9-2f1b-4228-8a70-276af49e61fe",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        130.185,
-        107.42
-      ],
-      "envelopeMm": [
-        128.5,
-        106.46,
-        131.865,
-        108.38
       ],
       "mechanicalZone": "COMPUTE"
     },
@@ -869,39 +572,6 @@
       "mechanicalZone": "COMPUTE"
     },
     {
-      "reference": "R3",
-      "value": "330",
-      "footprint": "Resistor_SMD:R_0805_2012Metric",
-      "sheet": "ESP32-S3 MAIN.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100",
-      "sheetNames": "/ESP32-S3 MAIN/",
-      "symbolUuids": [
-        "46cde940-0101-4fbd-90c6-2bc30a5f71aa"
-      ],
-      "pins": [
-        "2",
-        "1"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "46cde940-0101-4fbd-90c6-2bc30a5f71aa",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/46cde940-0101-4fbd-90c6-2bc30a5f71aa",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        132.44,
-        102.45
-      ],
-      "envelopeMm": [
-        130.76,
-        101.5,
-        134.12,
-        103.4
-      ],
-      "mechanicalZone": "COMPUTE"
-    },
-    {
       "reference": "R7",
       "value": "10k",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
@@ -1166,72 +836,6 @@
       "mechanicalZone": "ANALOG"
     },
     {
-      "reference": "R322",
-      "value": "5 k",
-      "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
-      "sheet": "rj45_remotes.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197",
-      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/GEOPHONE_PREAMPS/RJ45_REMOTES/",
-      "symbolUuids": [
-        "48a09cde-d128-446b-a6fa-015e84f71599"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "48a09cde-d128-446b-a6fa-015e84f71599",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/48a09cde-d128-446b-a6fa-015e84f71599",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        298.3,
-        136.75
-      ],
-      "envelopeMm": [
-        297.5,
-        135.5,
-        306.72,
-        138
-      ],
-      "mechanicalZone": "IO"
-    },
-    {
-      "reference": "R323",
-      "value": "5 k",
-      "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
-      "sheet": "rj45_remotes.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197",
-      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/GEOPHONE_PREAMPS/RJ45_REMOTES/",
-      "symbolUuids": [
-        "b088e3cb-9583-4638-81d6-35f0d7572588"
-      ],
-      "pins": [
-        "1",
-        "2"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "b088e3cb-9583-4638-81d6-35f0d7572588",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/b088e3cb-9583-4638-81d6-35f0d7572588",
-      "padNumbers": [
-        "1",
-        "2"
-      ],
-      "positionMm": [
-        312.05,
-        142.25
-      ],
-      "envelopeMm": [
-        311.25,
-        141,
-        320.47,
-        143.5
-      ],
-      "mechanicalZone": "IO"
-    },
-    {
       "reference": "RPOWER1",
       "value": "10",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
@@ -1366,7 +970,7 @@
     {
       "reference": "U4",
       "value": "LD1117V33",
-      "footprint": "Package_TO_SOT_THT:TO-220-3_Vertical",
+      "footprint": "MainFit:LD1117",
       "sheet": "AD7606_ADC.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6",
       "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/",
@@ -1387,8 +991,8 @@
         "3"
       ],
       "positionMm": [
-        242.61,
-        60.9
+        245.15,
+        59.95
       ],
       "envelopeMm": [
         239.9,
@@ -2003,7 +1607,7 @@
     },
     {
       "reference": "U302",
-      "value": "",
+      "value": "Pololu 2808",
       "footprint": "Diploma_Electrical:Pololu_2808_LV",
       "sheet": "MAIN_PERIPHERALS_POWER.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658",
@@ -2045,49 +1649,6 @@
         198.78
       ],
       "mechanicalZone": "POWER"
-    },
-    {
-      "reference": "U303",
-      "value": "PROD589 SD SPI",
-      "footprint": "Diploma_Electrical:PROD589_SD_16pin_candidate",
-      "sheet": "MAIN_PERIPHERALS_POWER.kicad_sch",
-      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658",
-      "sheetNames": "/ESP32-S3 MAIN/MAIN_PERIPHERALS_POWER/",
-      "symbolUuids": [
-        "a256cf12-fb16-47b5-b3a5-bd56f644035b"
-      ],
-      "pins": [
-        "GND",
-        "VCC",
-        "MISO",
-        "MOSI",
-        "SCK",
-        "CS",
-        "3V3"
-      ],
-      "group": "MAIN",
-      "primarySymbolUuid": "a256cf12-fb16-47b5-b3a5-bd56f644035b",
-      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/7976f358-e235-4f57-8af7-c56dc08eb658/a256cf12-fb16-47b5-b3a5-bd56f644035b",
-      "padNumbers": [
-        "3V3",
-        "CS",
-        "GND",
-        "MISO",
-        "MOSI",
-        "SCK",
-        "VCC"
-      ],
-      "positionMm": [
-        269.5,
-        152
-      ],
-      "envelopeMm": [
-        244.5,
-        135.5,
-        294.5,
-        168.5
-      ],
-      "mechanicalZone": "IO"
     },
     {
       "reference": "U304",
@@ -4983,6 +4544,39 @@
         413.155
       ],
       "mechanicalZone": "REMOTE_4"
+    },
+    {
+      "reference": "C8",
+      "value": "100n",
+      "footprint": "MainFit:Ceramic",
+      "sheet": "AD7606_ADC.kicad_sch",
+      "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6",
+      "sheetNames": "/ESP32-S3 MAIN/AD7606_ADC/",
+      "symbolUuids": [
+        "ac825e38-0f11-44bd-8ef8-52f0da0105d5"
+      ],
+      "pins": [
+        "2",
+        "1"
+      ],
+      "group": "MAIN",
+      "primarySymbolUuid": "ac825e38-0f11-44bd-8ef8-52f0da0105d5",
+      "pcbPath": "/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/ac825e38-0f11-44bd-8ef8-52f0da0105d5",
+      "padNumbers": [
+        "1",
+        "2"
+      ],
+      "positionMm": [
+        222,
+        118
+      ],
+      "envelopeMm": [
+        218.5,
+        116.8,
+        225.5,
+        119.2
+      ],
+      "mechanicalZone": "ANALOG"
     }
   ],
   "layout": {
@@ -5026,16 +4620,15 @@
       ]
     },
     "spacingMm": null,
-    "numberedPadCount": 796,
-    "allPadCount": 804,
-    "footprintCount": 119,
-    "netsAssigned": 0,
+    "numberedPadCount": 758,
+    "allPadCount": 766,
+    "footprintCount": 107,
+    "netsAssigned": 423,
     "sourceFootprintBlobs": {
       "Diploma_Electrical:AOC940_UPS_6contact_candidate": "e21d0a2e484f8652b4662943a2f78bdcc75c719f",
       "Diploma_Electrical:CJMCU_9548_24pin_candidate": "a2c0abc1688b87975233229fe437064f6676d4c8",
       "Diploma_Electrical:CP_Radial_D6.3_P2.5_candidate": "5c78de3f4857dfa950341c5fa902e626c85d2338",
       "Diploma_Electrical:CP_Radial_D8_P3.5_candidate": "5f9de8d27207bda31fcec5cb45d65a933fe74cd5",
-      "Diploma_Electrical:C_0805_candidate": "984254c804058b31b4e7a894ad4fc615bba3f8d8",
       "Diploma_Electrical:DAT378_AD620_8pin_candidate": "9097fb68c66f10ac8af3d01924840bac7a36ab5e",
       "Diploma_Electrical:ESP32_S3_DevKitC": "287b0834bc1a7eec40eaabd3eec6badb817cd74a",
       "Diploma_Electrical:EVE_INR18650_30P_2contact_candidate": "5176d30f24dfe5fa29d7e26baca9958986e7b27f",
@@ -5050,17 +4643,13 @@
       "Diploma_Electrical:LC_EMI_4A_4terminal_candidate": "69dbefb601de164bf6aad4b429931ff8c30c8374",
       "Diploma_Electrical:LED_D5_2pin_candidate": "140f11dedbfc7b721ee560b3420b604e788c10e5",
       "Diploma_Electrical:PBS33B_2terminal_candidate": "07990e1d3fbf92fd71ac3ab0d4a4361018ed6df0",
-      "Diploma_Electrical:PROD589_SD_16pin_candidate": "20b59c213f8c52b6f508d3cfbd58515299708e8b",
       "Diploma_Electrical:PocketBeagle2_A1_72pin_candidate": "0cca8135539ac4bb0a3025f3feaf870243ab379e",
       "Diploma_Electrical:Pololu_2808_LV": "2fb84c8fbd1c4fa276630406c91d4da6959a34ba",
       "Diploma_Electrical:RJ45_single_9pin_candidate": "1a7f73fe4ca5a565755355e8e487b547ccdfdef0",
       "Diploma_Electrical:R_DIN0207_P7.62_candidate": "a44248b57d9c5813a80f8bdde5c2c8434be2f6b0",
       "Diploma_Electrical:XIAO_nRF54L15_SMD": "a8f484fa8661ce5ff08aaaac1dde248d49490381",
       "Diploma_Electrical:ZF24HP_2terminal_candidate": "b63fc71acfd8eb3193ba0d73af048f77b2bcde86",
-      "Capacitor_SMD:C_0805_2012Metric": "009be1971362a32851cf31438cd3f6d701a9560b",
-      "LED_SMD:LED_0805_2012Metric": "999d4cbb1f48868cc01f587eb9dd5814df23207b",
-      "Package_TO_SOT_THT:TO-220-3_Vertical": "379fbf9d24bab402c125eb2893988c6b58903f0f",
-      "Resistor_SMD:R_0805_2012Metric": "bfb9e4677cde739d098ddc3479c0f4ec54ea6700"
+      "Package_TO_SOT_THT:TO-220-3_Vertical": "379fbf9d24bab402c125eb2893988c6b58903f0f"
     },
     "fallbackModels": [
       "ESP32_S3_DevKitC",
@@ -5105,14 +4694,7 @@
             "U307",
             "AE5001",
             "C301",
-            "R7",
-            "C4",
-            "C5",
-            "C6",
-            "C7",
-            "C302",
-            "D1",
-            "R3"
+            "R7"
           ],
           "minimumEnvelopeGapMm": 3
         },
@@ -5135,8 +4717,7 @@
             "RPOWER1",
             "RPOWER2",
             "RPOWER3",
-            "C8",
-            "C16"
+            "C8"
           ],
           "minimumEnvelopeGapMm": 3
         },
@@ -5167,14 +4748,10 @@
             235
           ],
           "refs": [
-            "U303",
             "J2",
             "U19",
             "U305",
-            "R8",
-            "R322",
-            "R323",
-            "C19"
+            "R8"
           ],
           "minimumEnvelopeGapMm": 3
         }

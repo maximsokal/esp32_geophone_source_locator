@@ -193,17 +193,22 @@ class MigratedFootprints(unittest.TestCase):
             def nodes(source):
                 return [source[a:b] for a,b in spans(source)
                         if re.match(r'\(' + node + r'\s', source[a:b])]
-            self.assertTrue(all(item in nodes(sheet) for item in nodes(archive)))
+            # The removed SD module owned one NC marker. Preserve every other connection.
+            expected=[item for item in nodes(archive) if not item.startswith("(no_connect (at 111.76 77.47)")]
+            self.assertTrue(all(item in nodes(sheet) for item in expected))
         self.assertIn("firmware inverts CH2/CH3", contract["ina"]["blocked"])
 
     def test_filter_and_geophone(self):
         self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U304", "LC_EMI_4A_4terminal_candidate")
         self.check_mapping("remote_sensor_node.kicad_sch", "GEO1", "ZF24HP_2terminal_candidate")
 
-    def test_prod589_sd_module(self):
-        fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U303", "PROD589_SD_16pin_candidate")
-        self.assertEqual(Counter(pad_names(fp)), Counter({"GND":4,"3V3":2,"VCC":2,"CS":2,"SCK":2,"MOSI":2,"MISO":2}))
-        self.assertIn("(no_connect (at 111.76 77.47)", read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch"))
+    def test_pb2_replaces_prod589(self):
+        power=read(ROOT / "MAIN_PERIPHERALS_POWER.kicad_sch")
+        for marker in ("U303", "PROD589", '(global_label "SD_CS"', "(no_connect (at 111.76 77.47)"):
+            self.assertNotIn(marker,power)
+        self.assertIn('(name "SD_CS"',power)  # Unused pin on the TFT module.
+        self.assertNotIn("SD_CS",read(ROOT/"ESP32-S3 MAIN.kicad_sch"))
+        self.assertIn("microSD",power)
 
     def test_ili9341_module(self):
         fp = self.check_mapping("MAIN_PERIPHERALS_POWER.kicad_sch", "U24", "ILI9341_28_18pin_candidate")
@@ -286,8 +291,8 @@ class MigratedFootprints(unittest.TestCase):
         self.assertIn('(property "Sheetfile" "XIAO_MAIN.kicad_sch"', parent)
         self.assertIn('(uuid "' + contract["sheetUuid"] + '")', parent)
         self.assertEqual(set(re.findall(r'\(global_label "([^"]+)"', sheet)),
-                         {"I2C_SDA", "I2C_SCL", "GND"})
-        for label in contract["pendingPins"].values():
+                         {"I2C_SDA", "I2C_SCL", "GND", "ESP32_5V"})
+        for label in list(contract["signalsByPin"].values())[:3]:
             self.assertIn('(label "' + label + '"', sheet)
         self.assertNotIn('(global_label "+3.3V"', sheet)
         self.assertNotIn('(global_label "SYS_5V_SW"', sheet)
@@ -317,8 +322,8 @@ class MigratedFootprints(unittest.TestCase):
         contract = json.loads(read(ROOT / "passive_module_contract.json"))
         self.assertEqual(contract["templateCount"], len(contract["assignments"]))
         self.assertEqual(contract["physicalCount"], sum(len(x["instances"]) for x in contract["assignments"]))
-        self.assertEqual(contract["templateCount"], 32)
-        self.assertEqual(contract["physicalCount"], 65)
+        self.assertEqual(contract["templateCount"], 27)
+        self.assertEqual(contract["physicalCount"], 60)
         for item in contract["assignments"]:
             fp = self.check_mapping(item["sheet"], item["reference"], item["footprint"])
             self.assertEqual(set(pad_names(fp)), {"1", "2"})

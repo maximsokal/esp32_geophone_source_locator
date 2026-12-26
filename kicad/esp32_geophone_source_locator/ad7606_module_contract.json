@@ -297,8 +297,8 @@
     "U4",
     "C8",
     "C9",
-    "C16",
     "#PWR07"
   ],
-  "modelPath": "3dmodels/sensors/HW_AD7606_F4_candidate.step"
+  "modelPath": "3dmodels/sensors/HW_AD7606_F4_candidate.step",
+  "removedUnconfirmedBypass": "C16 (0805)"
 }

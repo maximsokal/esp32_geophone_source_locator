@@ -3203,42 +3203,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SCL"
-		(shape bidirectional)
-		(at 86.36 27.94 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "140bdb8d-3178-45bb-a144-65fa8e71068a")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 86.36 39.596 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "I2C_SCL" ""
-			(at 90.2018 27.94 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "I2C_SDA"
 		(shape bidirectional)
 		(at 106.68 27.94 180)
@@ -3275,42 +3240,7 @@
 			)
 		)
 	)
-	(global_label "I2C_SDA"
-		(shape bidirectional)
-		(at 72.39 27.94 270)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "569b389e-4420-4570-92f4-0a2eca79dcaa")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 72.39 39.6565 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "I2C_SDA" ""
-			(at 76.2318 27.94 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
+
 	(global_label "I2C_SCL"
 		(shape bidirectional)
 		(at 106.68 25.4 180)
@@ -4047,92 +3977,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:C")
-		(at 72.39 49.53 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "39158c9a-db12-4a04-9518-7d90ec535fd1")
-		(property "Reference" "C19"
-			(at 76.2 48.2599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "100 n"
-			(at 76.2 50.7999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" "Diploma_Electrical:C_0805_candidate"
-			(at 73.3552 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Unpolarized capacitor"
-			(at 72.39 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "3ae0c6e6-43a5-4686-9eb5-c744418a9d6f")
-		)
-		(pin "2"
-			(uuid "f5d798fb-811f-49c8-8bfa-5c648688fdcb")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "C19")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "C19")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 88.9 38.1 90)
@@ -4216,88 +4061,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 86.36 20.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "3baf116a-3d74-4005-b0cd-d8db69803fb6")
-		(property "Reference" "#PWR071"
-			(at 86.36 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 86.36 15.24 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 86.36 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 86.36 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 86.36 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "49d9cf42-2644-4b18-b900-66cef9267a5d")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "#PWR071")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "#PWR071")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:GND")
 		(at 48.26 41.91 90)
@@ -4465,92 +4229,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 72.39 24.13 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "48a09cde-d128-446b-a6fa-015e84f71599")
-		(property "Reference" "R322"
-			(at 74.93 22.8599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "5 k"
-			(at 74.93 25.3999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
-			(at 74.168 24.13 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 72.39 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "20a3a61b-b78b-4a30-b069-28b06def54a9")
-		)
-		(pin "2"
-			(uuid "07e5b07e-fc78-4822-9c92-f3b702277096")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "R322")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "R322")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 104.14 0)
@@ -5283,92 +4962,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "Device:R")
-		(at 86.36 24.13 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b088e3cb-9583-4638-81d6-35f0d7572588")
-		(property "Reference" "R323"
-			(at 88.9 22.8599 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "5 k"
-			(at 88.9 25.3999 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Diploma_Electrical:R_DIN0207_P7.62_candidate"
-			(at 88.138 24.13 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 86.36 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Resistor"
-			(at 86.36 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "10602976-7a08-49de-abb7-b60a14d97135")
-		)
-		(pin "2"
-			(uuid "84c43c05-e19c-4f50-b886-15c6e24119be")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "R323")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "R323")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:+3.3V")
 		(at 48.26 109.22 270)
@@ -5452,170 +5046,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:GND")
-		(at 72.39 53.34 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "b601168f-14cd-47ca-9f90-de2bea3edc4e")
-		(property "Reference" "#PWR070"
-			(at 72.39 59.69 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 72.39 58.42 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 72.39 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 72.39 53.34 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "23541a5a-8375-4935-8472-1e207a52cbef")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "#PWR070")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "#PWR070")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 72.39 45.72 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "ba32e33b-a823-4aaa-8c00-69e6fa056f6d")
-		(property "Reference" "#PWR069"
-			(at 72.39 49.53 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 72.39 40.64 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 72.39 45.72 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 45.72 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 72.39 45.72 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "d43df76b-b8b4-4228-b37b-488f91b02278")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "#PWR069")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "#PWR069")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "Diploma_Custom:KLS12_108_1x4")
 		(at 38.1 72.39 0)
@@ -5733,88 +5164,7 @@
 			)
 		)
 	)
-	(symbol
-		(lib_id "power:+3.3V")
-		(at 72.39 20.32 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "d4469638-538c-4b82-afd6-966617a0e57f")
-		(property "Reference" "#PWR072"
-			(at 72.39 24.13 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "+3.3V"
-			(at 72.39 15.24 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 72.39 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 72.39 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"+3.3V\""
-			(at 72.39 20.32 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "58fb2daf-f4ec-41db-a85a-8f87ee6b6ec1")
-		)
-		(instances
-			(project "AD7606_ADC"
-				(path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197"
-					(reference "#PWR072")
-					(unit 1)
-				)
-			)
-			(project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (reference "#PWR072")
-					(unit 1)
-				)
-			)
-		)
-	)
+
 	(symbol
 		(lib_id "power:GND")
 		(at 48.26 104.14 90)
@@ -6220,36 +5570,36 @@
 	(global_label "SYS_5V_SW" (shape passive) (at 48.26 80.01 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "f9c4ae04-a320-4d21-ba4b-558258bc3af5") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 48.26 80.01 0) (hide yes) (effects (font (size 1.27 1.27)))))
 	(sheet (at 170.18 25.4) (size 55.88 25.4) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "06433963-dfa5-450f-a917-bf170d3bb840") (property "Sheetname" "REMOTE_1" (at 170.18 24.13 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "remote_sensor_node.kicad_sch" (at 170.18 52.07 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "GEO_P" passive (at 170.18 30.48 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000100")) (pin "GEO_N" passive (at 170.18 35.56 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000101")) (pin "TCAx_SCL" bidirectional (at 170.18 40.64 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000102")) (pin "TCAx_SDA" bidirectional (at 170.18 45.72 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000103")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "7"))) (project "AD7606_ADC" (path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "4")))))
 	(wire (pts (xy 157.48 30.48) (xy 170.18 30.48)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000104"))
-	(label "GEO1_P" (at 157.48 30.48 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000105"))
+	(global_label "GEO1_P" (shape passive) (at 157.48 30.48 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000105"))
 	(wire (pts (xy 157.48 35.56) (xy 170.18 35.56)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000106"))
-	(label "GEO1_N" (at 157.48 35.56 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000107"))
+	(global_label "GEO1_N" (shape passive) (at 157.48 35.56 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000107"))
 	(wire (pts (xy 157.48 40.64) (xy 170.18 40.64)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000108"))
 	(label "TCA0_SCL" (at 157.48 40.64 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000109"))
 	(wire (pts (xy 157.48 45.72) (xy 170.18 45.72)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000110"))
 	(label "TCA0_SDA" (at 157.48 45.72 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000111"))
 	(sheet (at 170.18 60.96) (size 55.88 25.4) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000002") (property "Sheetname" "REMOTE_2" (at 170.18 59.69 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "remote_sensor_node.kicad_sch" (at 170.18 87.63 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "GEO_P" passive (at 170.18 66.04 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000112")) (pin "GEO_N" passive (at 170.18 71.12 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000113")) (pin "TCAx_SCL" bidirectional (at 170.18 76.2 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000114")) (pin "TCAx_SDA" bidirectional (at 170.18 81.28 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000115")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "9"))) (project "AD7606_ADC" (path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "5")))))
 	(wire (pts (xy 157.48 66.04) (xy 170.18 66.04)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000116"))
-	(label "GEO2_P" (at 157.48 66.04 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000117"))
+	(global_label "GEO2_P" (shape passive) (at 157.48 66.04 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000117"))
 	(wire (pts (xy 157.48 71.12) (xy 170.18 71.12)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000118"))
-	(label "GEO2_N" (at 157.48 71.12 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000119"))
+	(global_label "GEO2_N" (shape passive) (at 157.48 71.12 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000119"))
 	(wire (pts (xy 157.48 76.2) (xy 170.18 76.2)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000120"))
 	(label "TCA1_SCL" (at 157.48 76.2 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000121"))
 	(wire (pts (xy 157.48 81.28) (xy 170.18 81.28)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000122"))
 	(label "TCA1_SDA" (at 157.48 81.28 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000123"))
 	(sheet (at 170.18 96.52) (size 55.88 25.4) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000003") (property "Sheetname" "REMOTE_3" (at 170.18 95.25 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "remote_sensor_node.kicad_sch" (at 170.18 123.19 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "GEO_P" passive (at 170.18 101.6 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000124")) (pin "GEO_N" passive (at 170.18 106.68 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000125")) (pin "TCAx_SCL" bidirectional (at 170.18 111.76 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000126")) (pin "TCAx_SDA" bidirectional (at 170.18 116.84 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000127")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "10"))) (project "AD7606_ADC" (path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "6")))))
 	(wire (pts (xy 157.48 101.6) (xy 170.18 101.6)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000128"))
-	(label "GEO3_P" (at 157.48 101.6 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000129"))
+	(global_label "GEO3_P" (shape passive) (at 157.48 101.6 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000129"))
 	(wire (pts (xy 157.48 106.68) (xy 170.18 106.68)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000130"))
-	(label "GEO3_N" (at 157.48 106.68 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000131"))
+	(global_label "GEO3_N" (shape passive) (at 157.48 106.68 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000131"))
 	(wire (pts (xy 157.48 111.76) (xy 170.18 111.76)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000132"))
 	(label "TCA2_SCL" (at 157.48 111.76 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000133"))
 	(wire (pts (xy 157.48 116.84) (xy 170.18 116.84)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000134"))
 	(label "TCA2_SDA" (at 157.48 116.84 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000135"))
 	(sheet (at 170.18 132.08) (size 55.88 25.4) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000004") (property "Sheetname" "REMOTE_4" (at 170.18 130.81 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "remote_sensor_node.kicad_sch" (at 170.18 158.75 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "GEO_P" passive (at 170.18 137.16 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000136")) (pin "GEO_N" passive (at 170.18 142.24 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000137")) (pin "TCAx_SCL" bidirectional (at 170.18 147.32 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000138")) (pin "TCAx_SDA" bidirectional (at 170.18 152.4 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000139")) (instances (project "esp32_geophone_source_locator" (path "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "11"))) (project "AD7606_ADC" (path "/6e00afba-303c-42fb-b65d-8fed01f2988d/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197" (page "7")))))
 	(wire (pts (xy 157.48 137.16) (xy 170.18 137.16)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000140"))
-	(label "GEO4_P" (at 157.48 137.16 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000141"))
+	(global_label "GEO4_P" (shape passive) (at 157.48 137.16 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000141"))
 	(wire (pts (xy 157.48 142.24) (xy 170.18 142.24)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000142"))
-	(label "GEO4_N" (at 157.48 142.24 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000143"))
+	(global_label "GEO4_N" (shape passive) (at 157.48 142.24 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000143"))
 	(wire (pts (xy 157.48 147.32) (xy 170.18 147.32)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000144"))
 	(label "TCA3_SCL" (at 157.48 147.32 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000145"))
 	(wire (pts (xy 157.48 152.4) (xy 170.18 152.4)) (stroke (width 0) (type default)) (uuid "a1b73100-4e68-4ed2-9aa1-000000000146"))
@@ -6261,4 +5611,5 @@
 	(wire (pts (xy 101.6 38.1) (xy 101.6 43.18)) (stroke (width 0) (type default)) (uuid "54059e53-8ec1-4128-9994-9d96f87b5181"))
 	(junction (at 101.6 38.1) (diameter 0) (color 0 0 0 0) (uuid "2899c9cc-197e-443d-af9f-57389c679b3b"))
 	(global_label "TCA9548A_RESET" (shape input) (at 101.6 43.18 270) (effects (font (size 1.27 1.27)) (justify right)) (uuid "07f35876-33f8-4046-a968-85aeddb1079b") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 101.6 43.18 0) (hide yes) (effects (font (size 1.27 1.27)))))
+(text "U19 · SDA, SCL — 5 кОм до VIN на модулі" (at 80.01 24.13 0) (effects (font (size 1 1))) (uuid "fceae0a1-1a04-4cd3-94d2-b5914a08466b"))
 )

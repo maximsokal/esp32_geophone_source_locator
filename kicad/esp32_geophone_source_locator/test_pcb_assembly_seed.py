@@ -23,7 +23,7 @@ class AssemblySeed(unittest.TestCase):
     def test_all_assembly_references_and_pads(self):
         items = self.inv["components"]
         self.assertEqual(set(self.fps), {x["reference"] for x in items})
-        self.assertEqual(len(self.fps), 119)
+        self.assertEqual(len(self.fps), 107)
         for item in items:
             fp = self.fps[item["reference"]]
             self.assertIn('(footprint "' + item["footprint"] + '"', fp)
@@ -40,7 +40,7 @@ class AssemblySeed(unittest.TestCase):
         items = self.inv["components"]
         self.assertEqual({g: sum(x["group"] == g for x in items) for g in
                           ("MAIN", "REMOTE_1", "REMOTE_2", "REMOTE_3", "REMOTE_4")},
-                         {"MAIN": 51, "REMOTE_1": 17, "REMOTE_2": 17, "REMOTE_3": 17, "REMOTE_4": 17})
+                         {"MAIN": 39, "REMOTE_1": 17, "REMOTE_2": 17, "REMOTE_3": 17, "REMOTE_4": 17})
         for i,a in enumerate(items):
             x1,y1,x2,y2 = a["envelopeMm"]
             for b in items[i+1:]:

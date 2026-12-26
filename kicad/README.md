@@ -1,6 +1,6 @@
 # KiCad · локатор джерела сигналу
 
-Відкрийте [єдиний проєкт KiCad 10](esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_pro). Кнопка PCB Editor відкриває електричне розміщення всієї системи. Мережі на цій платі ще не призначені. Для перегляду збірки відкрийте потрібну плату з дерева проєкту й натисніть **Alt+3**.
+Відкрийте [єдиний проєкт KiCad 10](esp32_geophone_source_locator/esp32_geophone_source_locator.kicad_pro). Кнопка PCB Editor відкриває електричне розміщення всієї системи. Це зведена плата з мережами без трасування. Для монтажу відкривайте окремі плати MAIN і REMOTE. Для перегляду збірки відкрийте потрібну плату з дерева проєкту й натисніть **Alt+3**.
 
 | Файл | Що показує |
 | --- | --- |
@@ -10,6 +10,6 @@
 | [main_layers](esp32_geophone_source_locator/main_layers.kicad_pcb) | Яруси MAIN окремо |
 | [geolocator_remote](esp32_geophone_source_locator/geolocator_remote.kicad_pcb) | Один виносний блок |
 
-Шість плат MAIN для механічної примірки описано в [GEOLOCATOR_MAIN](esp32_geophone_source_locator/GEOLOCATOR_MAIN.md). Дві трасовані плати REMOTE наведено в [GEOLOCATOR_REMOTE](esp32_geophone_source_locator/GEOLOCATOR_REMOTE.md). Перед виготовленням потрібна перевірка посадкових місць на реальних модулях.
+Шість трасованих плат MAIN і таблицю міжплатних з’єднань описано в [GEOLOCATOR_MAIN](esp32_geophone_source_locator/GEOLOCATOR_MAIN.md). Дві трасовані плати REMOTE наведено в [GEOLOCATOR_REMOTE](esp32_geophone_source_locator/GEOLOCATOR_REMOTE.md). Перед виготовленням потрібна перевірка посадкових місць на реальних модулях.
 
 Усі дочірні аркуші відкриваються з кореневої схеми. Папка `validation` містить вхідні дані для перевірки заміни модулів та каталогу моделей. Файли `.in` не є робочими платами чи аркушами. У `XIAO_Series_SCH_Symbols` зберігається бібліотека Seeed, на яку посилається таблиця символів. Папкою `.history` керує KiCad.

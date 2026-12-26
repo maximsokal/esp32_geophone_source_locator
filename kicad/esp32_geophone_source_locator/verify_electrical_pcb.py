@@ -67,6 +67,10 @@ def netlist_inventory(xml):
         raise ValueError("No board components in exported netlist")
     for net in root.findall("./nets/net"):
         name = net.get("name", "")
+        # KiCad XML prints literal slashes in NC pin names. PCB parity uses
+        # escaped pin names, while hierarchical net paths retain their slashes.
+        if name.startswith("unconnected-("):
+            name = name.replace("/", "{slash}")
         for node in net.findall("node"):
             ref, pin = node.get("ref"), node.get("pin")
             if ref not in components or not pin:

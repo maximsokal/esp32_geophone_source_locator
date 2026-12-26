@@ -1,0 +1,1 @@
+(footprint "View_J6" (version 20260206) (generator "pcbnew") (layer "F.Cu") (attr board_only exclude_from_pos_files exclude_from_bom) (property "Reference" "REF**" (at 0 0) (layer "F.Fab") (effects (font (size .8 .8) (thickness .12)))) (model "${KIPRJMOD}/3dmodels/connectors/RJ45_single_candidate.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0))))

@@ -209,7 +209,8 @@ def module(ref, model, x, y, z, angle="0 0 0", holes=()):
 
 def remote(prefix, cx, cy):
     def place(ref, model, x=0, y=0, z=0, angle="0 0 0", holes=()):
-        return module(prefix + ref, model, cx + x, cy - y, z, angle, holes)
+        fp=module(prefix + ref, model, cx + x, cy - y, z, angle, holes)
+        return fp.replace("MechanicalPreview:"+prefix+ref,"RemoteCompact:View_"+ref)
 
     def edge(name, shape):
         return (f' ({shape} (stroke (width 0.05) (type default)) (fill none)'
@@ -250,6 +251,7 @@ def remote(prefix, cx, cy):
 
 def boards():
     from main_layout import main_boards, picture
+    from verify_electrical_pcb import children
     header = board_header()
     main_boards(header)
     main = "\n".join(picture(260,130))
@@ -268,6 +270,13 @@ def boards():
                          f' (at {x} {y-42}) (layer "Dwgs.User") (effects (font (size 1 1)'
                          f' (thickness .15))) {uid(prefix + "label")})')
         text = "\n".join([*lines, ")", ""])
+        if name=="geolocator_remote":
+            for fp in children(text,"footprint"):
+                key=fp.split('"')[1].split(":")[1]
+                body=re.sub(r' \(uuid "[^"]+"\)',"",fp[fp.index("(attr "):-1])
+                body=re.sub(r'property "Reference" "[^"]+"','property "Reference" "REF**"',body)
+                data=f'(footprint "{key}" (version 20260206) (generator "pcbnew") (layer "F.Cu") {body})\n'
+                (ROOT/"RemoteCompact.pretty"/(key+".kicad_mod")).write_text(data,encoding="utf8",newline="\n")
         for model in re.findall(r'\(model "\$\{KIPRJMOD\}/([^"]+)"', text):
             if not (ROOT / model).is_file():
                 raise FileNotFoundError(model)

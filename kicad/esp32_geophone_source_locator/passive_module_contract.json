@@ -202,26 +202,6 @@
     },
     {
       "sheet": "AD7606_ADC.kicad_sch",
-      "reference": "C8",
-      "instances": [
-        "C8"
-      ],
-      "value": "100n",
-      "footprint": "C_0805_candidate",
-      "packageStatus": "candidate_unverified"
-    },
-    {
-      "sheet": "AD7606_ADC.kicad_sch",
-      "reference": "C16",
-      "instances": [
-        "C16"
-      ],
-      "value": "10u",
-      "footprint": "C_0805_candidate",
-      "packageStatus": "candidate_unverified"
-    },
-    {
-      "sheet": "AD7606_ADC.kicad_sch",
       "reference": "C9",
       "instances": [
         "C9"
@@ -272,42 +252,12 @@
     },
     {
       "sheet": "rj45_remotes.kicad_sch",
-      "reference": "R323",
-      "instances": [
-        "R323"
-      ],
-      "value": "5 k",
-      "footprint": "R_DIN0207_P7.62_candidate",
-      "packageStatus": "candidate_unverified"
-    },
-    {
-      "sheet": "rj45_remotes.kicad_sch",
-      "reference": "R322",
-      "instances": [
-        "R322"
-      ],
-      "value": "5 k",
-      "footprint": "R_DIN0207_P7.62_candidate",
-      "packageStatus": "candidate_unverified"
-    },
-    {
-      "sheet": "rj45_remotes.kicad_sch",
       "reference": "R8",
       "instances": [
         "R8"
       ],
       "value": "10 k",
       "footprint": "R_DIN0207_P7.62_candidate",
-      "packageStatus": "candidate_unverified"
-    },
-    {
-      "sheet": "rj45_remotes.kicad_sch",
-      "reference": "C19",
-      "instances": [
-        "C19"
-      ],
-      "value": "100 n",
-      "footprint": "C_0805_candidate",
       "packageStatus": "candidate_unverified"
     },
     {
@@ -454,8 +404,8 @@
       "packageStatus": "candidate_unverified"
     }
   ],
-  "templateCount": 32,
-  "physicalCount": 65,
+  "templateCount": 27,
+  "physicalCount": 60,
   "excludedInternalShunts": [
     "R1",
     "R2",
