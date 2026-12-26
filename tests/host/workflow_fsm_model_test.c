@@ -170,6 +170,9 @@ static workflow_command_result_t model_apply(
         !state->calc_settings_ready) return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
 
     switch (command) {
+        case WORKFLOW_COMMAND_GO_CALIBRATION:
+            if (next == WORKFLOW_STEP_CALIB_PREP) state->calibration_ok = false;
+            break;
         case WORKFLOW_COMMAND_CALIBRATION_DONE:
             if (state->step == WORKFLOW_STEP_CALIBRATING) {
                 if (!params->has_ok) return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;

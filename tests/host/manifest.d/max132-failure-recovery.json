@@ -12,7 +12,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=1",
         "MAX132_FAILURE_SWEEP_LAST=100",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -171,7 +171,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=101",
         "MAX132_FAILURE_SWEEP_LAST=200",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -260,7 +260,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=201",
         "MAX132_FAILURE_SWEEP_LAST=300",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -349,7 +349,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=301",
         "MAX132_FAILURE_SWEEP_LAST=400",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -438,7 +438,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=401",
         "MAX132_FAILURE_SWEEP_LAST=500",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -527,7 +527,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=501",
         "MAX132_FAILURE_SWEEP_LAST=600",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -616,7 +616,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=601",
         "MAX132_FAILURE_SWEEP_LAST=700",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -705,7 +705,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=701",
         "MAX132_FAILURE_SWEEP_LAST=800",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -794,7 +794,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=801",
         "MAX132_FAILURE_SWEEP_LAST=900",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -883,7 +883,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=901",
         "MAX132_FAILURE_SWEEP_LAST=1000",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -972,7 +972,7 @@
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=1001",
         "MAX132_FAILURE_SWEEP_LAST=1100",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",
@@ -1051,7 +1051,7 @@
       ]
     },
     {
-      "name": "max132_failure_sweep_1101_1212",
+      "name": "max132_failure_sweep_1101_1245",
       "timeout_seconds": 180,
       "defines": [
         "CONFIG_LOCALIZATION_ANALYSIS_PSRAM_BUDGET_KB=3072",
@@ -1060,8 +1060,8 @@
         "realloc=max132_test_realloc",
         "free=max132_test_free",
         "MAX132_FAILURE_SWEEP_FIRST=1101",
-        "MAX132_FAILURE_SWEEP_LAST=1212",
-        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1214"
+        "MAX132_FAILURE_SWEEP_LAST=1245",
+        "MAX132_FAILURE_SWEEP_EXPECTED_POINTS=1245"
       ],
       "sources": [
         "components/localization_calculate/localization_calculate.c",

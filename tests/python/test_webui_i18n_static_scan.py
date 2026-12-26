@@ -36,8 +36,9 @@ ERROR_SETTERS = {"setError", "setScanStorageError", "setWorkspaceError", "setLin
 INVARIANT_ALLOWLIST = {
     "exact": frozenset({
         "GEOLOCATOR", "ESP32-S3", "EN", "UK", "3D", "WEBXR", "WebXR", "WebGPU", "MAIN",
+        "Δ", "σ",  # Difference and standard deviation in measurement labels.
         "G", "S", "V", "X", "Y", "Z",
-        "mdps", "mg",  # fixed sensor units; their abbreviations do not change by locale
+        "mdps", "mg", "µV",  # fixed sensor units; their abbreviations do not change by locale
         "m", "mm", "cm", "m/s", "m/s²", "m²", "m³", "ms", "rad/s", "Hz", "KiB", "MiB",
     }),
     "patterns": (
@@ -261,3 +262,13 @@ def test_single_word_copy_is_flagged_and_catalog_key_is_exempt():
     )
     assert any("JSX text 'failed'" in finding for finding in findings)
     assert not any("web.error_prefix" in finding for finding in findings)
+
+
+def test_measurement_symbols_are_invariant_but_adjacent_copy_requires_translation():
+    for symbol in ("µV", "· Δ", "σ"):
+        findings = _find_untranslated_literals_in_source(
+            WEBUI / "Synthetic.tsx",
+            f"const Example = () => <div><span>{symbol}</span><span>{symbol} error</span></div>;",
+        )
+        assert len(findings) == 1
+        assert f"JSX text '{symbol} error'" in findings[0]

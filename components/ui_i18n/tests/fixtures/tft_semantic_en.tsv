@@ -33,10 +33,9 @@ recording.title	RECORDING
 recording.hint	UP/DOWN actions  OK run  LEFT back
 recording.body.0	Elapsed 01:05
 recording.action.0	Stop recording
-ranging_unknown.title	BLUETOOTH RANGING
+ranging_unknown.title	BLE RANGING
 ranging_unknown.hint	UP/DOWN actions  OK run  LEFT back
-ranging_unknown.body.0	Measurements —/— residual — cm
-ranging_unknown.body.1	Ranging by radio, keep still
+ranging_unknown.body.0	Ranging by radio, keep still
 localization_solved.text	G1 X0.0m Y0.0m LEVEL SOL
 localization_unverified.text	G1 XUNKNOWN YUNKNOWN N/D UNS
 battery_unknown.text	BAT
