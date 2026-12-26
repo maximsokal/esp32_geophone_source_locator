@@ -381,8 +381,8 @@
 (wire (pts (xy 60.96 24.13) (xy 85.09 24.13)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000007a"))
 (label "PRE1_VPLUS" (at 60.96 24.13 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000079"))
 (global_label "GND" (shape passive) (at 85.09 31.75 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000083") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 31.75 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO1_N" (shape passive) (at 85.09 39.37 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000084") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 39.37 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO1_P" (shape passive) (at 85.09 46.99 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000085") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 46.99 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP1_N" (shape passive) (at 85.09 39.37 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000084") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 39.37 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP1_P" (shape passive) (at 85.09 46.99 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000085") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 46.99 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (no_connect (at 135.89 24.13) (uuid "a1b72900-4e68-4ed2-9aa1-000000000086"))
 (global_label "ADC_CH1" (shape passive) (at 135.89 39.37 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000087") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 135.89 39.37 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (symbol
@@ -497,8 +497,8 @@
 (wire (pts (xy 60.96 71.12) (xy 85.09 71.12)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000de"))
 (label "PRE2_VPLUS" (at 60.96 71.12 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000dd"))
 (global_label "GND" (shape passive) (at 85.09 78.74 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000e7") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 78.74 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO2_N" (shape passive) (at 85.09 86.36 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000e8") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO2_P" (shape passive) (at 85.09 93.98 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000e9") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP2_N" (shape passive) (at 85.09 86.36 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000e8") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP2_P" (shape passive) (at 85.09 93.98 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000e9") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 93.98 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (no_connect (at 135.89 71.12) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000ea"))
 (global_label "ADC_CH2" (shape passive) (at 135.89 86.36 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000000eb") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 135.89 86.36 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (symbol
@@ -613,8 +613,8 @@
 (wire (pts (xy 60.96 118.11) (xy 85.09 118.11)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000142"))
 (label "PRE3_VPLUS" (at 60.96 118.11 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-000000000141"))
 (global_label "GND" (shape passive) (at 85.09 125.73 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014b") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 125.73 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO3_N" (shape passive) (at 85.09 133.35 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014c") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 133.35 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO3_P" (shape passive) (at 85.09 140.97 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014d") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 140.97 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP3_N" (shape passive) (at 85.09 133.35 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014c") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 133.35 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP3_P" (shape passive) (at 85.09 140.97 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014d") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 140.97 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (no_connect (at 135.89 118.11) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014e"))
 (global_label "ADC_CH3" (shape passive) (at 135.89 133.35 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-00000000014f") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 135.89 133.35 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (symbol
@@ -729,8 +729,8 @@
 (wire (pts (xy 60.96 165.1) (xy 85.09 165.1)) (stroke (width 0) (type default)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001a6"))
 (label "PRE4_VPLUS" (at 60.96 165.1 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001a5"))
 (global_label "GND" (shape passive) (at 85.09 172.72 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001af") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 172.72 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO4_N" (shape passive) (at 85.09 180.34 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b0") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 180.34 0) (effects (font (size 1.27 1.27)) (hide yes))))
-(global_label "GEO4_P" (shape passive) (at 85.09 187.96 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b1") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 187.96 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP4_N" (shape passive) (at 85.09 180.34 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b0") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 180.34 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "AMP4_P" (shape passive) (at 85.09 187.96 180) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b1") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 85.09 187.96 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (no_connect (at 135.89 165.1) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b2"))
 (global_label "ADC_CH4" (shape passive) (at 135.89 180.34 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "a1b72900-4e68-4ed2-9aa1-0000000001b3") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 135.89 180.34 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (sheet
