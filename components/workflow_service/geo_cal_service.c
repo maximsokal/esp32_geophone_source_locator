@@ -21,7 +21,8 @@ static geo_cal_result_t published;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static i2c_bus_device_handle_t dac;
 static int64_t deadline;
-static bool reserved, pins_ready, awaiting_preview;
+static bool reserved, pins_active, awaiting_preview, deadline_armed;
+static bool dac_dirty, dac_delete_failed, correction_applied;
 static pb2_adc8_t window;
 static esp_timer_handle_t guard;
 
@@ -73,20 +74,47 @@ static bool write_dac(unsigned mv, bool down)
     return local_sensor_bus_write_bytes(dac, NULL_I2C_MEM_ADDR, 2, bytes) == ESP_OK;
 }
 
-static void finish(geo_cal_state_t state)
+typedef enum {
+    DAC_OPEN_OK = 0,
+    DAC_OPEN_ABSENT,
+    DAC_OPEN_ERROR,
+} dac_open_result_t;
+
+static dac_open_result_t open_dac(void);
+
+static void finish_internal(geo_cal_state_t state, bool retry_dac_open)
 {
-    if (guard) (void)esp_timer_stop(guard);
-    portENTER_CRITICAL(&mux);
-    const bool timed_out = pins_ready && (!deadline || esp_timer_get_time() >= deadline);
-    deadline = 0;
-    portEXIT_CRITICAL(&mux);
-    bool safe = !pins_ready || release_pins();
-    if (dac) {
-        if (!write_dac(0, true)) safe = false;
-        if (local_sensor_bus_device_delete(&dac) != ESP_OK) safe = false;
+    bool safe = true;
+    if (guard) {
+        (void)esp_timer_stop(guard);
+        if (esp_timer_delete(guard) == ESP_OK) guard = NULL;
+        else safe = false;
     }
-    if (guard && esp_timer_delete(guard) == ESP_OK) guard = NULL;
-    pins_ready = false;
+    portENTER_CRITICAL(&mux);
+    const bool timed_out = deadline_armed && (!deadline || esp_timer_get_time() >= deadline);
+    deadline = 0;
+    deadline_armed = false;
+    portEXIT_CRITICAL(&mux);
+    if (pins_active) {
+        if (release_pins()) pins_active = false;
+        else safe = false;
+    }
+    if ((dac_dirty || dac_delete_failed) && !dac && retry_dac_open) {
+        if (open_dac() != DAC_OPEN_OK) safe = false;
+    }
+    if (dac) {
+        if (write_dac(0, true)) dac_dirty = false;
+        else {
+            dac_dirty = true;
+            safe = false;
+        }
+        if (local_sensor_bus_device_delete(&dac) == ESP_OK) dac_delete_failed = false;
+        else {
+            dac_delete_failed = true;
+            safe = false;
+        }
+    }
+    if (dac_dirty || dac_delete_failed) safe = false;
     awaiting_preview = false;
     if (!safe || timed_out) state = GEO_CAL_FAILED;
     if (state == GEO_CAL_CALIBRATED) {
@@ -98,8 +126,10 @@ static void finish(geo_cal_state_t state)
             coefficients.offset[i] = -ch->offset_mv * 1000.0f * normalization;
         }
         pb2_preview_set_correction(&coefficients);
-    } else if (pins_ready || engine.result.state == GEO_CAL_CALIBRATED) {
+        correction_applied = true;
+    } else if (correction_applied) {
         pb2_preview_set_correction(NULL);
+        correction_applied = false;
     }
     if (reserved) seismic_recorder_calibration_release();
     reserved = false;
@@ -107,10 +137,16 @@ static void finish(geo_cal_state_t state)
     publish();
 }
 
+static void finish(geo_cal_state_t state)
+{
+    finish_internal(state, false);
+}
+
 void geo_cal_reset(void)
 {
-    if (engine.result.state != GEO_CAL_PENDING || dac || pins_ready || reserved || awaiting_preview) {
-        finish(GEO_CAL_PENDING);
+    if (engine.result.state != GEO_CAL_PENDING || dac || dac_dirty ||
+        dac_delete_failed || pins_active || reserved || awaiting_preview || guard) {
+        finish_internal(GEO_CAL_PENDING, true);
         const geo_cal_state_t final_state = engine.result.state;
         engine = (geo_engine_t){0};
         engine.result.state = final_state;
@@ -123,7 +159,13 @@ static bool drive(uint64_t last_index)
     const geo_drive_t level = geo_sequence[engine.phase];
     geo_timing_arm(engine.phase, last_index);
     /* Discharge before switching the coil back to its amplifier. */
-    if (level.power_down && !write_dac(0, true)) return false;
+    if (level.power_down) {
+        if (!write_dac(0, true)) {
+            dac_dirty = true;
+            return false;
+        }
+        dac_dirty = false;
+    }
     portENTER_CRITICAL(&mux);
     const int64_t now = esp_timer_get_time();
     const bool permitted = engine.phase == GC_REF || (deadline && now < deadline);
@@ -131,9 +173,17 @@ static bool drive(uint64_t last_index)
         gpio_set_level(BOARD_CAL_POL_GPIO, level.pol) == ESP_OK &&
         gpio_set_level(BOARD_CAL_AMP_GPIO, level.amp) == ESP_OK &&
         gpio_set_level(BOARD_CAL_GEO_GPIO, level.geo) == ESP_OK;
-    if (ok) deadline = now + PHASE_TIMEOUT_US;
+    if (ok) {
+        deadline = now + PHASE_TIMEOUT_US;
+        deadline_armed = true;
+    }
     portEXIT_CRITICAL(&mux);
-    return ok && (level.power_down || write_dac(level.mv, false));
+    if (!ok) return false;
+    if (!level.power_down) {
+        dac_dirty = true;
+        return write_dac(level.mv, false);
+    }
+    return true;
 }
 
 static bool correct_preview(pb2_preview_status_t *p)
@@ -146,19 +196,32 @@ static bool correct_preview(pb2_preview_status_t *p)
         p->channels[2].input == 5 && p->channels[3].input == 6;
 }
 
-static bool open_dac(void)
+static dac_open_result_t open_dac(void)
 {
-    sensor_bus_handles_t h;
-    return !dac && local_sensor_bus_get_handles(&h) == ESP_OK &&
-        local_sensor_bus_probe_address(DAC_ADDRESS) == ESP_OK &&
-        local_sensor_bus_device_create(h.bus, DAC_ADDRESS, SENSOR_BUS_I2C_SPEED_HZ, &dac) == ESP_OK;
+    if (dac) return DAC_OPEN_OK;
+    sensor_bus_handles_t h = {0};
+    if (local_sensor_bus_get_handles(&h) != ESP_OK || !h.bus) return DAC_OPEN_ERROR;
+    if (local_sensor_bus_probe_address(DAC_ADDRESS) != ESP_OK) return DAC_OPEN_ABSENT;
+    if (local_sensor_bus_device_create(h.bus, DAC_ADDRESS, SENSOR_BUS_I2C_SPEED_HZ, &dac) != ESP_OK) {
+        return DAC_OPEN_ERROR;
+    }
+    return DAC_OPEN_OK;
 }
 
 void geo_cal_init(void)
 {
     /* The DAC restores EEPROM at power-on. Quiet the spare inputs even if
      * the operator goes straight to live signals. Do not energize a relay. */
-    if (open_dac()) finish(GEO_CAL_PENDING);
+    const dac_open_result_t opened = open_dac();
+    if (opened == DAC_OPEN_OK) {
+        dac_dirty = true;
+        finish_internal(GEO_CAL_PENDING, false);
+    } else if (opened == DAC_OPEN_ABSENT) {
+        finish_internal(GEO_CAL_UNAVAILABLE, false);
+    } else {
+        dac_dirty = true;
+        finish_internal(GEO_CAL_FAILED, false);
+    }
 }
 
 void geo_cal_start(void)
@@ -174,23 +237,31 @@ void geo_cal_start(void)
         return;
     }
     reserved = true;
-    if (!open_dac() || !write_dac(0, true)) {
-        finish(GEO_CAL_UNAVAILABLE);
+    const dac_open_result_t opened = open_dac();
+    if (opened != DAC_OPEN_OK) {
+        if (opened == DAC_OPEN_ERROR) dac_dirty = true;
+        finish_internal(opened == DAC_OPEN_ABSENT ? GEO_CAL_UNAVAILABLE : GEO_CAL_FAILED, false);
         return;
     }
+    dac_dirty = true;
+    if (!write_dac(0, true)) {
+        finish_internal(GEO_CAL_FAILED, false);
+        return;
+    }
+    dac_dirty = false;
     const gpio_config_t cfg = {
         .pin_bit_mask = (1ULL << BOARD_CAL_GEO_GPIO) | (1ULL << BOARD_CAL_AMP_GPIO) |
                         (1ULL << BOARD_CAL_POL_GPIO),
         .mode = GPIO_MODE_OUTPUT,
     };
     const esp_timer_create_args_t timer = {.callback = timeout_release, .name = "geo_safe"};
+    pins_active = true;
     if (!release_pins() || gpio_config(&cfg) != ESP_OK ||
         (!guard && esp_timer_create(&timer, &guard) != ESP_OK) ||
         esp_timer_start_periodic(guard, GUARD_INTERVAL_US) != ESP_OK) {
         finish(GEO_CAL_FAILED);
         return;
     }
-    pins_ready = true;
     if (live_ok) {
         geo_engine_begin(&engine, p.generation, p.last_source_index);
         if (!drive(p.last_source_index)) finish(GEO_CAL_FAILED);
@@ -201,6 +272,7 @@ void geo_cal_start(void)
         engine.result.state = GEO_CAL_RUNNING;
         portENTER_CRITICAL(&mux);
         deadline = esp_timer_get_time() + PHASE_TIMEOUT_US;
+        deadline_armed = true;
         portEXIT_CRITICAL(&mux);
         publish();
     }

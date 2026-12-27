@@ -629,9 +629,7 @@ static void preview_reset_with_map(pb2_preview_state_t state, bool invalid_map)
     s_configured_preview_rate_hz = 0U;
     s_write_pos = 0U;
     portENTER_CRITICAL(&s_preview_mux);
-    if (s_applied_correction_revision == s_correction_revision) {
-        s_preview_status = s_window;
-    }
+    s_preview_status = s_window;
     portEXIT_CRITICAL(&s_preview_mux);
 }
 
@@ -704,9 +702,7 @@ static void preview_publish(const pb2_preview_block_t *b)
         c->rms_uv = sqrtf(squares / n);
     }
     portENTER_CRITICAL(&s_preview_mux);
-    if (s_applied_correction_revision == s_correction_revision) {
-        s_preview_status = s_window;
-    }
+    s_preview_status = s_window;
     portEXIT_CRITICAL(&s_preview_mux);
 }
 #endif

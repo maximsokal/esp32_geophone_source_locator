@@ -179,6 +179,7 @@ static void connect_link(void)
 static void link_open_is_confirmed_exactly_once(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     assert(pb2_uart_bridge_service_hello());
     assert(!pb2_uart_bridge_service_hello());
@@ -212,6 +213,7 @@ static void reply_to_record_query(void)
 static void rpc_returns_the_matching_reply(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     const uint8_t request[4] = {1, 2, 3, 4};
     uint8_t response[64];
@@ -225,6 +227,7 @@ static void rpc_returns_the_matching_reply(void)
 static void rpc_rejects_a_reply_larger_than_the_caller_buffer(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     uint8_t response[8];
     uint16_t length = 99U;
@@ -239,6 +242,7 @@ static void service_only(void) { pb2_uart_bridge_service_rpc(); }
 static void lost_file_reply_retires_the_handle_generation(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     uint8_t response[64];
     uint16_t length = 0U;
@@ -254,6 +258,7 @@ static void lost_file_reply_retires_the_handle_generation(void)
 static void rpc_from_an_old_generation_is_refused(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     uint8_t response[8];
     uint16_t length = 0U;
@@ -287,6 +292,7 @@ static void start_shutdown(void)
 static void power_cut_needs_ready_then_safe(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     start_shutdown();
     peer_shutdown(PB2_MSG_SHUTDOWN_SAFE);          /* SAFE before READY is ignored */
@@ -304,6 +310,7 @@ static void power_cut_needs_ready_then_safe(void)
 static void new_session_revokes_the_safe_receipt(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     start_shutdown();
     peer_shutdown(PB2_MSG_SHUTDOWN_READY);
@@ -329,6 +336,7 @@ static void shutdown_request_is_repeated_until_ready(void)
 static void shutdown_request_survives_a_full_tx_ring(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     pb2_shutdown_decision_t decision;
     assert(pb2_uart_bridge_request_shutdown_via_task(1U, &decision) == ESP_OK);
@@ -365,6 +373,7 @@ static void send_preview(uint64_t first, uint16_t frames, uint16_t flags, uint32
 static void preview_reports_statistics_and_counts_gaps(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     send_preview(0U, 8U, 0U, 500U, 4U);
     pb2_preview_status_t st;
@@ -383,6 +392,7 @@ static void preview_reports_statistics_and_counts_gaps(void)
 static void preview_changes_correction_without_mixing_history(void)
 {
     restart();
+    pb2_uart_bridge_tick(10U);
     connect_link();
     send_preview(0U, 8U, 0U, 500U, 1U);
     pb2_preview_status_t st;
@@ -445,6 +455,38 @@ static void preview_needs_the_handshake_even_from_a_live_peer(void)
     assert(s_pushed == 0U && stats().stale_session_drops == 1U);
 }
 
+static void preview_offline_overrides_pending_correction_wait(void)
+{
+    restart();
+    pb2_uart_bridge_tick(10U);
+    connect_link();
+    send_preview(0U, 8U, 0U, 500U, 4U);
+    pb2_preview_status_t st;
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_LIVE);
+
+    pb2_correction_t corr = {.valid = true, .scale = {1.0f, 1.0f, 1.0f, 1.0f}};
+    pb2_preview_set_correction(&corr);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_WAITING);
+
+    pb2_uart_bridge_on_disconnect();
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_OFFLINE);
+
+    restart();
+    pb2_uart_bridge_tick(10U);
+    connect_link();
+    send_preview(0U, 8U, 0U, 500U, 4U);
+    pb2_preview_set_correction(&corr);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_WAITING);
+
+    pb2_uart_bridge_tick(100000U);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_OFFLINE);
+}
+
 #define RUN(test) do { test(); puts("PASS " #test); fflush(stdout); } while (0)
 
 int main(void)
@@ -464,5 +506,6 @@ int main(void)
     RUN(preview_goes_stale_when_blocks_stop);
     RUN(preview_before_the_handshake_is_dropped);
     RUN(preview_needs_the_handshake_even_from_a_live_peer);
+    RUN(preview_offline_overrides_pending_correction_wait);
     return 0;
 }

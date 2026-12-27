@@ -18,7 +18,7 @@ static pb2_preview_status_t preview = {
 };
 static pb2_correction_t correction;
 static pb2_adc8_t adc;
-static bool busy, reserved, missing, bus_fault, pin_fault, delete_fault, shutdown_requested;
+static bool busy, reserved, missing, handles_fault, create_fault, bus_fault, pin_fault, delete_fault, shutdown_requested;
 static int64_t now;
 static unsigned pins[47], code, correction_set_calls;
 static void (*watchdog)(void *);
@@ -42,11 +42,12 @@ int gpio_config(const gpio_config_t *cfg)
     assert(cfg->pin_bit_mask == ((1ULL << 46) | (1ULL << 38) | 8ULL));
     return 0;
 }
-int local_sensor_bus_get_handles(sensor_bus_handles_t *h) { h->bus = &preview; return 0; }
+int local_sensor_bus_get_handles(sensor_bus_handles_t *h) { if (handles_fault) return -1; h->bus = &preview; return 0; }
 int local_sensor_bus_probe_address(uint8_t addr) { assert(addr == 0x60); return missing; }
 int local_sensor_bus_device_create(void *bus, uint8_t addr, unsigned hz, void **device)
 {
     assert(bus && addr == 0x60 && hz == 100000);
+    if (create_fault) return -1;
     *device = &code;
     return 0;
 }
@@ -296,10 +297,44 @@ int main(void)
     assert(geo_cal_poll() && snapshot().state == GEO_CAL_FAILED);
     released();
     bus_fault = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
 
-    /* Real init/reset hardware failures must remain GEO_CAL_FAILED, never masked as PENDING. */
+    /* Real init/reset hardware failures must remain GEO_CAL_FAILED, never masked as PENDING,
+     * and repeated geo_cal_reset()/geo_cal_start() must not clear GEO_CAL_FAILED while fault persists. */
+    missing = true;
+    geo_cal_init();
+    assert(snapshot().state == GEO_CAL_UNAVAILABLE);
+    missing = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
+    handles_fault = true;
+    geo_cal_init();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    geo_cal_start();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    handles_fault = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
+    create_fault = true;
+    geo_cal_init();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    create_fault = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
     bus_fault = true;
     geo_cal_init();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    geo_cal_start();
     assert(snapshot().state == GEO_CAL_FAILED);
     bus_fault = false;
     geo_cal_reset();
@@ -308,7 +343,9 @@ int main(void)
     reach_injection();
     bus_fault = true;
     geo_cal_reset();
-    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog && !pins[46] && !pins[38] && !pins[3]);
+    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED);
     bus_fault = false;
     geo_cal_reset();
     assert(snapshot().state == GEO_CAL_PENDING);
@@ -316,9 +353,23 @@ int main(void)
     reach_injection();
     pin_fault = true;
     geo_cal_reset();
-    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog);
+    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog && pins[46] == 1);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED && pins[46] == 1);
+    geo_cal_start();
+    assert(snapshot().state == GEO_CAL_FAILED && pins[46] == 1);
     pin_fault = false;
-    pins[46] = pins[38] = pins[3] = 0;
+    /* Do NOT manually zero pins[]: geo_cal_reset() must actually release them. */
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING && !pins[46] && !pins[38] && !pins[3]);
+
+    reach_injection();
+    delete_fault = true;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog);
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    delete_fault = false;
     geo_cal_reset();
     assert(snapshot().state == GEO_CAL_PENDING);
 
@@ -329,6 +380,12 @@ int main(void)
     assert(snapshot().state == GEO_CAL_UNAVAILABLE && correction_set_calls == 0);
     missing = false;
     geo_cal_reset();
+    assert(correction_set_calls == 0);
+
+    /* Mid-run reset without calibration never calls pb2_preview_set_correction(NULL). */
+    reach_injection();
+    geo_cal_reset();
+    assert(correction_set_calls == 0);
 
     /* Waiting for PB2_PREVIEW_WAITING -> PB2_PREVIEW_LIVE keeps relays OFF until live. */
     preview.state = PB2_PREVIEW_WAITING;
