@@ -390,6 +390,8 @@ static void preview_changes_correction_without_mixing_history(void)
     const uint32_t before = st.generation;
     const pb2_correction_t correction = {true, {2, 3, 4, 5}, {50, 10, 20, 30}};
     pb2_preview_set_correction(&correction);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_WAITING && st.samples == 0U);
     send_preview(8U, 8U, 0U, 500U, 1U);
     pb2_preview_get_status(&st);
     assert(st.generation != before && st.samples == 8);
@@ -397,9 +399,18 @@ static void preview_changes_correction_without_mixing_history(void)
     assert(st.channels[1].min_uv == 10);
     assert(st.channels[2].min_uv == 0); /* V3 is a spare ADC input on this alternate map */
     pb2_preview_set_correction(NULL);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_WAITING && st.samples == 0U);
     send_preview(16U, 8U, 0U, 500U, 1U);
     pb2_preview_get_status(&st);
-    assert(st.samples == 8 && st.channels[0].max_uv == 100);
+    assert(st.state == PB2_PREVIEW_LIVE && st.samples == 8 && st.channels[0].max_uv == 100);
+    const uint32_t raw_gen = st.generation;
+    pb2_preview_set_correction(NULL); /* idempotent when already cleared */
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_LIVE && st.generation == raw_gen);
+    send_preview(24U, 8U, 0U, 500U, 1U);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_LIVE && st.generation == raw_gen && st.samples == 16);
 }
 
 static void preview_goes_stale_when_blocks_stop(void)

@@ -34,6 +34,10 @@ it('distinguishes electrical success from unknown or excessive delay and hides s
   expect(view.container.textContent).toContain('1025 µs');
   view.rerender(<LiveSeismicPanel calibration={{...calibration, timing: 'ok', spread_us: 42}} />);
   expect(view.container.textContent).toContain('within tolerance');
+  view.rerender(<LiveSeismicPanel calibration={{...calibration, state: 'failed'}} />);
+  expect(view.container.querySelector('.console-error')?.textContent).toContain('Electrical check failed');
+  view.rerender(<LiveSeismicPanel calibration={{...calibration, state: 'unavailable'}} />);
+  expect(view.container.textContent).toContain('Electrical calibration is unavailable');
   view.rerender(<LiveSeismicPanel calibration={calibration} statusStale />);
   expect(view.container.textContent).not.toContain('Channel timing unconfirmed');
 });

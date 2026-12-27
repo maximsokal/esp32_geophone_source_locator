@@ -553,12 +553,22 @@ static portMUX_TYPE s_preview_mux = portMUX_INITIALIZER_UNLOCKED;
 static pb2_preview_status_t s_preview_status;
 static pb2_correction_t s_correction;
 static uint32_t s_correction_revision;
+static uint32_t s_applied_correction_revision;
 
 void pb2_preview_set_correction(const pb2_correction_t *correction)
 {
+    const pb2_correction_t next = correction ? *correction : (pb2_correction_t){0};
     portENTER_CRITICAL(&s_preview_mux);
-    s_correction = correction ? *correction : (pb2_correction_t){0};
-    ++s_correction_revision;
+    const bool changed = s_correction.valid != next.valid ||
+        (next.valid && memcmp(&s_correction, &next, sizeof(next)) != 0);
+    if (changed) {
+        s_correction = next;
+        ++s_correction_revision;
+        if (s_preview_status.state == PB2_PREVIEW_LIVE) {
+            s_preview_status.state = PB2_PREVIEW_WAITING;
+            s_preview_status.samples = 0U;
+        }
+    }
     portEXIT_CRITICAL(&s_preview_mux);
 }
 
@@ -619,7 +629,9 @@ static void preview_reset_with_map(pb2_preview_state_t state, bool invalid_map)
     s_configured_preview_rate_hz = 0U;
     s_write_pos = 0U;
     portENTER_CRITICAL(&s_preview_mux);
-    s_preview_status = s_window;
+    if (s_applied_correction_revision == s_correction_revision) {
+        s_preview_status = s_window;
+    }
     portEXIT_CRITICAL(&s_preview_mux);
 }
 
@@ -692,7 +704,9 @@ static void preview_publish(const pb2_preview_block_t *b)
         c->rms_uv = sqrtf(squares / n);
     }
     portENTER_CRITICAL(&s_preview_mux);
-    s_preview_status = s_window;
+    if (s_applied_correction_revision == s_correction_revision) {
+        s_preview_status = s_window;
+    }
     portEXIT_CRITICAL(&s_preview_mux);
 }
 #endif
@@ -722,15 +736,16 @@ static __attribute__((noinline)) void receive_preview(const pb2_frame_header_t *
             preview_reset_with_map(PB2_PREVIEW_WAITING, !valid_map(block->channel_map));
             return;
         }
-        static uint32_t applied_revision;
         portENTER_CRITICAL(&s_preview_mux);
         const uint32_t revision = s_correction_revision;
         const pb2_correction_t correction = s_correction;
         portEXIT_CRITICAL(&s_preview_mux);
-        if (revision != applied_revision) {
+        if (revision != s_applied_correction_revision) {
             /* Do not mix pre-test, injected, raw and corrected waveforms. */
             preview_reset(PB2_PREVIEW_WAITING);
-            applied_revision = revision;
+            portENTER_CRITICAL(&s_preview_mux);
+            s_applied_correction_revision = revision;
+            portEXIT_CRITICAL(&s_preview_mux);
         }
         if (s_window.samples && s_next_index != block->first_sample_index &&
             !(block->block_flags & PB2_PREVIEW_FLAG_GAP_BEFORE)) ++s_preview_gap_blocks;
@@ -1255,6 +1270,11 @@ void pb2_uart_bridge_deinit(void) {
 #endif
     s_initialized = false;
 #if CONFIG_PB2_REMOTE_STORAGE
+    portENTER_CRITICAL(&s_preview_mux);
+    s_correction = (pb2_correction_t){0};
+    s_correction_revision = 0U;
+    s_applied_correction_revision = 0U;
+    portEXIT_CRITICAL(&s_preview_mux);
     preview_reset(PB2_PREVIEW_OFFLINE);
     rpc_cleanup();
 #endif

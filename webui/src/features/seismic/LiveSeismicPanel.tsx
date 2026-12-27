@@ -140,10 +140,14 @@ export default function LiveSeismicPanel({ preview, nodeLinks, calibration, stat
         <div><span className="eyebrow">{t('seismic.live_heading')}</span><h3>{source ?? t('seismic.waiting_acquisition')}</h3></div>
         <small>{preview && active ? `${preview.rate_hz} Hz · ${preview.age_ms} ms` : !preview && snapshot?.sample_rate_hz ? `${formatNumber(locale, snapshot.sample_rate_hz)} Hz` : '—'}</small>
       </div>
-      <p role="status">{statusStale ? t('seismic.calibration.stale')
-        : calibration?.state === 'calibrated' ? t('seismic.calibration.done')
-        : calibration?.state === 'running' ? t('seismic.calibration.running', { percent: calibration.progress })
-        : t('seismic.calibration.missing')}</p>
+      <p role="status" className={!statusStale && calibration?.state === 'failed' ? 'console-error' : undefined}>
+        {statusStale ? t('seismic.calibration.stale')
+          : calibration?.state === 'calibrated' ? t('seismic.calibration.done')
+          : calibration?.state === 'running' ? t('seismic.calibration.running', { percent: calibration.progress })
+          : calibration?.state === 'failed' ? t('seismic.calibration.failed')
+          : calibration?.state === 'unavailable' ? t('seismic.calibration.unavailable')
+          : t('seismic.calibration.missing')}
+      </p>
       {!statusStale && calibration && <ChannelTiming result={calibration} />}
       {error !== null && <p className="console-error">{error}</p>}
       {adc && <small className="cable-note">{t('seismic.wiring_note')}</small>}

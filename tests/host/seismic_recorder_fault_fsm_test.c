@@ -567,6 +567,14 @@ static void test_shutdown_allocation_failures_never_complete(void)
     }
 }
 
+static void test_calibration_reserve_blocks_start_until_released(void)
+{
+    assert(seismic_recorder_calibration_reserve());
+    assert(!seismic_recorder_calibration_reserve());
+    assert(seismic_recorder_start("obj-cal") == ESP_ERR_INVALID_STATE);
+    seismic_recorder_calibration_release();
+}
+
 int main(void)
 {
     configure_valid_start();
@@ -576,6 +584,7 @@ int main(void)
     test_stop_stage_faults_never_mark_partial_data_complete();
     test_shutdown_allocation_failures_never_complete();
     test_repeated_start_stop_cycles();
+    test_calibration_reserve_blocks_start_until_released();
     puts("seismic recorder fault FSM tests passed");
     return 0;
 }

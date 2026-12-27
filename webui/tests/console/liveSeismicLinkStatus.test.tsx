@@ -35,9 +35,12 @@ describe('Live graph link status (TFT parity: API channel n -> waveform n-1)', (
     expect(live(locale, links)).toContain(negative);
     expect(live(locale, links, false, done)).toContain(positive);
     expect(live(locale, links, true, done)).not.toContain(positive);
-    for (const state of ['pending', 'failed', 'unavailable'] as const) {
-      expect(live(locale, links, false, { ...done, state })).toContain(negative);
-    }
+    expect(live(locale, links, false, { ...done, state: 'pending' })).toContain(negative);
+    const failedHtml = live(locale, links, false, { ...done, state: 'failed' });
+    expect(failedHtml).toContain(translate(locale, 'seismic.calibration.failed'));
+    expect(failedHtml).toContain('class="console-error"');
+    expect(live(locale, links, false, { ...done, state: 'unavailable' })).toContain(translate(locale, 'seismic.calibration.unavailable'));
+    expect(live(locale, links, false, { ...done, state: 'running', progress: 42 })).toContain(translate(locale, 'seismic.calibration.running', { percent: 42 }));
   });
 
   it('maps 1-based channel to 0-based waveform regardless of array order', () => {

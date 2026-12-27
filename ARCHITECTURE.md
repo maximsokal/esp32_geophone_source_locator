@@ -13,8 +13,9 @@ The rewired PocketBeagle 2 instrument uses the `pb2-split` firmware profile. The
 | Function | ESP32-S3 pins | Devices |
 |---|---|---|
 | I2C0, 100 kHz | GPIO9 SDA, GPIO10 SCL | MAIN, TCA9548A at `0x70`, REMOTE on ch0/ch2/ch3. ch1 is intentionally empty. |
-| I2C1, 100 kHz | GPIO2 SDA, GPIO42 SCL | INA3221 at `0x40`, enclosure BMP280 at `0x76` or `0x77`. |
+| I2C1, 100 kHz | GPIO2 SDA, GPIO42 SCL | INA3221 at `0x40`, enclosure BMP280 at `0x76` or `0x77`, MCP4725 geophone self-test DAC at `0x60`. |
 | TCA9548A RESET | GPIO47, open-drain | Active low, with external 3.3 V pull-up. |
+| Geophone self-test (`GEO_CAL_BOARD`) | GPIO3 (`BOARD_CAL_POL_GPIO`), GPIO46 (`BOARD_CAL_AMP_GPIO`), GPIO38 (`BOARD_CAL_GEO_GPIO`) | `SELFTEST_POL`, `SELFTEST_SEL_AMP` (K1–K4), `SELFTEST_SEL_GEO` (K5–K8). GPIO3 and GPIO46 are boot-strapping pins: do not add external pull-ups to 3.3 V; external transistor base pull-downs to GND are mandatory. On DevKitC-1 v1.1, GPIO38 is also wired to the onboard RGB LED (keep LED control off this pin). |
 
 GPIO41 (U22.38) has no socket contact and stays unconnected. GPIO2 (U22.40) carries SDA to U21 and U305. Disconnect the legacy AD7606 RESET wire before using this profile. PocketBeagle 2 owns AD7606 and microSD and connects to the ESP32 via USB Serial/JTAG. GPIO39/40 remain reserved for PB2 UART diagnostics. Build with `tools/run_idf.ps1 -Action build -Profile pb2-split`. The named flash path verifies the split image against its generated configuration and build evidence before opening a port. Restore the legacy wiring before using an older shared-bus or standalone image.
 

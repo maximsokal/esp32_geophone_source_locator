@@ -18,9 +18,9 @@ static pb2_preview_status_t preview = {
 };
 static pb2_correction_t correction;
 static pb2_adc8_t adc;
-static bool busy, reserved, missing, bus_fault, shutdown_requested;
+static bool busy, reserved, missing, bus_fault, pin_fault, delete_fault, shutdown_requested;
 static int64_t now;
-static unsigned pins[47], code;
+static unsigned pins[47], code, correction_set_calls;
 static void (*watchdog)(void *);
 
 int64_t esp_timer_get_time(void) { return now; }
@@ -36,7 +36,7 @@ int esp_timer_delete(void *timer) { assert(timer); watchdog = NULL; return 0; }
 bool power_control_is_shutdown_requested(void) { return shutdown_requested; }
 bool seismic_recorder_calibration_reserve(void) { assert(!reserved); reserved = !busy; return reserved; }
 void seismic_recorder_calibration_release(void) { assert(reserved); reserved = false; }
-int gpio_set_level(int pin, unsigned value) { assert(pin == 3 || pin == 38 || pin == 46); pins[pin] = value; return 0; }
+int gpio_set_level(int pin, unsigned value) { assert(pin == 3 || pin == 38 || pin == 46); if (pin_fault) return -1; pins[pin] = value; return 0; }
 int gpio_config(const gpio_config_t *cfg)
 {
     assert(cfg->pin_bit_mask == ((1ULL << 46) | (1ULL << 38) | 8ULL));
@@ -50,7 +50,7 @@ int local_sensor_bus_device_create(void *bus, uint8_t addr, unsigned hz, void **
     *device = &code;
     return 0;
 }
-int local_sensor_bus_device_delete(void **device) { assert(*device); *device = NULL; return 0; }
+int local_sensor_bus_device_delete(void **device) { assert(*device); *device = NULL; return delete_fault ? -1 : 0; }
 int local_sensor_bus_write_bytes(void *device, uint8_t reg, size_t count, const uint8_t *bytes)
 {
     assert(device == &code && count == 2 && reg == 255);
@@ -60,7 +60,7 @@ int local_sensor_bus_write_bytes(void *device, uint8_t reg, size_t count, const 
     return 0;
 }
 void pb2_preview_get_status(pb2_preview_status_t *p) { *p = preview; }
-void pb2_preview_set_correction(const pb2_correction_t *c) { correction = c ? *c : (pb2_correction_t){0}; }
+void pb2_preview_set_correction(const pb2_correction_t *c) { ++correction_set_calls; correction = c ? *c : (pb2_correction_t){0}; }
 bool pb2_adc8_read(const pb2_preview_status_t *p, pb2_adc8_t *out)
 {
     assert(p->generation == preview.generation);
@@ -295,6 +295,68 @@ int main(void)
     emit(1, false, GEO_OK);
     assert(geo_cal_poll() && snapshot().state == GEO_CAL_FAILED);
     released();
+    bus_fault = false;
+
+    /* Real init/reset hardware failures must remain GEO_CAL_FAILED, never masked as PENDING. */
+    bus_fault = true;
+    geo_cal_init();
+    assert(snapshot().state == GEO_CAL_FAILED);
+    bus_fault = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
+    reach_injection();
+    bus_fault = true;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog && !pins[46] && !pins[38] && !pins[3]);
+    bus_fault = false;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
+    reach_injection();
+    pin_fault = true;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_FAILED && !reserved && !watchdog);
+    pin_fault = false;
+    pins[46] = pins[38] = pins[3] = 0;
+    geo_cal_reset();
+    assert(snapshot().state == GEO_CAL_PENDING);
+
+    /* open_dac failure must not spuriously clear corrections when none were active. */
+    correction_set_calls = 0;
+    missing = true;
+    geo_cal_start();
+    assert(snapshot().state == GEO_CAL_UNAVAILABLE && correction_set_calls == 0);
+    missing = false;
+    geo_cal_reset();
+
+    /* Waiting for PB2_PREVIEW_WAITING -> PB2_PREVIEW_LIVE keeps relays OFF until live. */
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    assert(geo_cal_running() && reserved && !pins[46] && !pins[38] && !pins[3] && code == 4096);
+    assert(!geo_cal_poll() && !pins[46]);
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    assert(!geo_cal_poll() && !pins[46] && code != 4096);
+    for (unsigned phase = 0; phase < 18; ++phase) {
+        emit(phase, true, GEO_OK);
+        assert(!geo_cal_poll());
+        emit(phase, false, GEO_OK);
+        assert(geo_cal_poll() == (phase == 17));
+    }
+    assert(snapshot().state == GEO_CAL_CALIBRATED && correction.valid);
+    released();
+    geo_cal_reset();
+
+    /* Timeout while waiting in PB2_PREVIEW_WAITING fails safely without energizing relays. */
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    assert(geo_cal_running() && !pins[46]);
+    now += 5100000;
+    assert(geo_cal_poll() && snapshot().state == GEO_CAL_FAILED);
+    released();
+    preview.state = PB2_PREVIEW_LIVE;
+
     puts("PASS 18 phases, gain/offset, 7 electrical faults, aborts, timing reference, skew, gaps and unstable edges");
     return 0;
 }

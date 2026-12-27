@@ -1145,14 +1145,21 @@ static void refresh_calibration_label(lv_obj_t *label)
         ui_utf8_format(text, sizeof(text), ui_tr(UI_I18N_KEY_MEASUREMENT_GEO_RUNNING), progress);
         (void)ui_measurements_label_set_if_changed(label, text);
     } else {
-        const ui_i18n_key_t key = !calibrated ? UI_I18N_KEY_MEASUREMENT_GEO_MISSING :
+        const ui_i18n_key_t key =
+            result.state == GEO_CAL_FAILED ? UI_I18N_KEY_TFT_WORKFLOW_GEO_FAILED :
+            result.state == GEO_CAL_UNAVAILABLE ? UI_I18N_KEY_TFT_WORKFLOW_GEO_UNAVAILABLE :
+            !calibrated ? UI_I18N_KEY_MEASUREMENT_GEO_MISSING :
             result.timing.status == GEO_TIMING_OK ? UI_I18N_KEY_MEASUREMENT_GEO_DONE :
             result.timing.status == GEO_TIMING_SKEW ? UI_I18N_KEY_MEASUREMENT_GEO_SKEW :
             UI_I18N_KEY_MEASUREMENT_GEO_UNKNOWN;
         (void)ui_measurements_label_set_if_changed(label, ui_tr(key));
     }
-    (void)ui_measurements_text_color_set_if_changed(label,
-        calibrated && result.timing.status == GEO_TIMING_OK ? UI_COLOR_GOOD : UI_COLOR_WARNING);
+    const uint32_t color =
+        result.state == GEO_CAL_FAILED ? UI_COLOR_ERROR :
+        result.state == GEO_CAL_UNAVAILABLE ? UI_COLOR_MUTED :
+        (calibrated && result.timing.status == GEO_TIMING_OK) ? UI_COLOR_GOOD :
+        UI_COLOR_WARNING;
+    (void)ui_measurements_text_color_set_if_changed(label, color);
 }
 #endif
 

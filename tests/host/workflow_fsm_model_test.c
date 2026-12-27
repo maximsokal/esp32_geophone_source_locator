@@ -85,6 +85,7 @@ typedef struct {
     workflow_sensor_sufficiency_t sensor_sufficiency;
     uint8_t assigned_remotes;
     bool calibration_ok;
+    bool geophone_running;
     bool ranging_ok;
     bool ranging_keep_wifi;
     bool calc_settings_ready;
@@ -188,7 +189,7 @@ static workflow_command_result_t model_apply(
             }
             break;
         case WORKFLOW_COMMAND_PLACE_SENSORS:
-            if (state->step == WORKFLOW_STEP_CALIB_RESULT && state->calibration_ok) {
+            if (state->step == WORKFLOW_STEP_CALIB_RESULT && state->calibration_ok && !state->geophone_running) {
                 state->gps_status = WORKFLOW_GPS_STATUS_NONE;
                 state->layout_result_valid = state->layout_ok = false;
                 state->scan_choice = WORKFLOW_SCAN_CHOICE_NONE;
@@ -343,6 +344,7 @@ static workflow_command_result_t model_apply(
 
     if (next == WORKFLOW_STEP_COUNT) return WORKFLOW_COMMAND_RESULT_NOT_ALLOWED;
     if (state->step != next) {
+        state->geophone_running = false;
         state->progress = WORKFLOW_PROGRESS_UNKNOWN;
         state->calculation_class = WORKFLOW_CALCULATION_CLASS_NONE;
     }
@@ -363,6 +365,7 @@ static model_state_t model_from_core(const workflow_core_t *core)
         .sensor_sufficiency = core->sensor_sufficiency,
         .assigned_remotes = core->assigned_remotes,
         .calibration_ok = core->calibration_ok,
+        .geophone_running = core->geophone_running,
         .ranging_ok = core->ranging_ok,
         .ranging_keep_wifi = core->ranging_keep_wifi,
         .calc_settings_ready = core->calc_settings_ready,
@@ -381,7 +384,9 @@ static bool core_matches(const workflow_core_t *core, const model_state_t *model
     return core->step == model->step && core->generation == model->generation &&
         core->sensor_sufficiency == model->sensor_sufficiency &&
         core->assigned_remotes == model->assigned_remotes &&
-        core->calibration_ok == model->calibration_ok && core->ranging_ok == model->ranging_ok &&
+        core->calibration_ok == model->calibration_ok &&
+        core->geophone_running == model->geophone_running &&
+        core->ranging_ok == model->ranging_ok &&
         core->ranging_keep_wifi == model->ranging_keep_wifi &&
         core->calc_settings_ready == model->calc_settings_ready &&
         core->calculation_class == model->calculation_class && core->gps_status == model->gps_status &&
@@ -710,6 +715,30 @@ static void test_guard_boundaries_and_generation(void)
         WORKFLOW_COMMAND_RESULT_OK);
     assert(core.generation == 1U && model.generation == 1U);
     assert_matches(&core, &model);
+
+    /* Geophone calibration running guard on CALIB_RESULT. */
+    seed_state(&core, &model, WORKFLOW_STEP_CALIB_RESULT);
+    core.calibration_ok = model.calibration_ok = true;
+    params.has_generation = false;
+    workflow_core_set_geophone_running(&core, true);
+    model.geophone_running = true;
+    model_advance_generation(&model);
+    assert_matches(&core, &model);
+    workflow_snapshot_t geo_snap;
+    workflow_core_snapshot(&core, 4U, true, &geo_snap);
+    assert((geo_snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS)) == 0U);
+    assert((geo_snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_BACK)) != 0U);
+    assert(workflow_core_apply(&core, WORKFLOW_COMMAND_PLACE_SENSORS, &params, 4U, true) ==
+        WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    assert(model_apply(&model, WORKFLOW_COMMAND_PLACE_SENSORS, &params, 4U, true) ==
+        WORKFLOW_COMMAND_RESULT_NOT_ALLOWED);
+    workflow_core_set_geophone_running(&core, false);
+    model.geophone_running = false;
+    model_advance_generation(&model);
+    assert_matches(&core, &model);
+    assert(workflow_core_apply(&core, WORKFLOW_COMMAND_PLACE_SENSORS, &params, 4U, true) ==
+        WORKFLOW_COMMAND_RESULT_OK);
+    assert(core.step == WORKFLOW_STEP_PLACEMENT && !core.geophone_running);
 }
 
 /* MAX-491 fail-before(real): seeded sequences compare every event and shrink any mismatch. */

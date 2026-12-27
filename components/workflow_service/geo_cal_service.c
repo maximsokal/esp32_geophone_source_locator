@@ -21,7 +21,7 @@ static geo_cal_result_t published;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static i2c_bus_device_handle_t dac;
 static int64_t deadline;
-static bool reserved, pins_ready;
+static bool reserved, pins_ready, awaiting_preview;
 static pb2_adc8_t window;
 static esp_timer_handle_t guard;
 
@@ -87,6 +87,7 @@ static void finish(geo_cal_state_t state)
     }
     if (guard && esp_timer_delete(guard) == ESP_OK) guard = NULL;
     pins_ready = false;
+    awaiting_preview = false;
     if (!safe || timed_out) state = GEO_CAL_FAILED;
     if (state == GEO_CAL_CALIBRATED) {
         pb2_correction_t coefficients = {.valid = true};
@@ -97,7 +98,7 @@ static void finish(geo_cal_state_t state)
             coefficients.offset[i] = -ch->offset_mv * 1000.0f * normalization;
         }
         pb2_preview_set_correction(&coefficients);
-    } else if (reserved || engine.result.state == GEO_CAL_CALIBRATED) {
+    } else if (pins_ready || engine.result.state == GEO_CAL_CALIBRATED) {
         pb2_preview_set_correction(NULL);
     }
     if (reserved) seismic_recorder_calibration_release();
@@ -108,9 +109,11 @@ static void finish(geo_cal_state_t state)
 
 void geo_cal_reset(void)
 {
-    if (engine.result.state != GEO_CAL_PENDING || dac) {
+    if (engine.result.state != GEO_CAL_PENDING || dac || pins_ready || reserved || awaiting_preview) {
         finish(GEO_CAL_PENDING);
+        const geo_cal_state_t final_state = engine.result.state;
         engine = (geo_engine_t){0};
+        engine.result.state = final_state;
         publish();
     }
 }
@@ -161,8 +164,12 @@ void geo_cal_init(void)
 void geo_cal_start(void)
 {
     geo_cal_reset();
+    if (engine.result.state == GEO_CAL_FAILED) return;
     pb2_preview_status_t p;
-    if (!correct_preview(&p) || !seismic_recorder_calibration_reserve()) {
+    const bool live_ok = correct_preview(&p);
+    const bool waiting = !power_control_is_shutdown_requested() &&
+        p.state == PB2_PREVIEW_WAITING && !p.invalid_map;
+    if ((!live_ok && !waiting) || !seismic_recorder_calibration_reserve()) {
         finish(GEO_CAL_UNAVAILABLE);
         return;
     }
@@ -184,9 +191,19 @@ void geo_cal_start(void)
         return;
     }
     pins_ready = true;
-    geo_engine_begin(&engine, p.generation, p.last_source_index);
-    if (!drive(p.last_source_index)) finish(GEO_CAL_FAILED);
-    else publish();
+    if (live_ok) {
+        geo_engine_begin(&engine, p.generation, p.last_source_index);
+        if (!drive(p.last_source_index)) finish(GEO_CAL_FAILED);
+        else publish();
+    } else {
+        awaiting_preview = true;
+        engine = (geo_engine_t){0};
+        engine.result.state = GEO_CAL_RUNNING;
+        portENTER_CRITICAL(&mux);
+        deadline = esp_timer_get_time() + PHASE_TIMEOUT_US;
+        portEXIT_CRITICAL(&mux);
+        publish();
+    }
 }
 
 /* Called under the workflow mutex. Never sleep for settling or await a frame. */
@@ -197,6 +214,27 @@ bool geo_cal_poll(void)
     portENTER_CRITICAL(&mux);
     const bool expired = !deadline || esp_timer_get_time() >= deadline;
     portEXIT_CRITICAL(&mux);
+    if (awaiting_preview) {
+        if (expired || power_control_is_shutdown_requested()) {
+            ESP_LOGW("GEO_CAL", "preview wait timeout or shutdown");
+            finish(GEO_CAL_FAILED);
+            return true;
+        }
+        pb2_preview_get_status(&p);
+        if (p.state == PB2_PREVIEW_WAITING && !p.invalid_map) return false;
+        if (!correct_preview(&p)) {
+            finish(p.state == PB2_PREVIEW_LIVE ? GEO_CAL_UNAVAILABLE : GEO_CAL_FAILED);
+            return true;
+        }
+        awaiting_preview = false;
+        geo_engine_begin(&engine, p.generation, p.last_source_index);
+        if (!drive(p.last_source_index)) {
+            finish(GEO_CAL_FAILED);
+            return true;
+        }
+        publish();
+        return false;
+    }
     if (expired || !correct_preview(&p) || p.generation != engine.generation) {
         ESP_LOGW("GEO_CAL", "preview lost or timeout in phase %u", (unsigned)engine.phase);
         finish(GEO_CAL_FAILED);

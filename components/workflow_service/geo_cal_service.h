@@ -1,5 +1,11 @@
 #pragma once
 
+#if defined(__has_include)
+#if __has_include("sdkconfig.h")
+#include "sdkconfig.h"
+#endif
+#endif
+
 #include <stdbool.h>
 #include "geophone_calibration.h"
 

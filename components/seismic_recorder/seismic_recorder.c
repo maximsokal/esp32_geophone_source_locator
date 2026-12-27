@@ -2013,7 +2013,7 @@ esp_err_t seismic_recorder_start(
         free(profile);
         return ESP_ERR_INVALID_STATE;
     }
-#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_APP_SPLIT_SENSOR_I2C && CONFIG_PB2_ADC_OWNER_BEAGLE
+#if CONFIG_PB2_REMOTE_STORAGE && CONFIG_APP_SPLIT_SENSOR_I2C && CONFIG_PB2_ADC_OWNER_BEAGLE && !CONFIG_APP_PB2_BENCH_WITHOUT_BOARD
     pb2_preview_get_correction(&requested_settings.correction);
     if (requested_settings.correction.valid && requested_settings.full_scale_mv != 5000U) {
         seismic_recorder_unlock();
