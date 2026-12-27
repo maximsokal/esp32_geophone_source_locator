@@ -131,8 +131,10 @@ static void finish_internal(geo_cal_state_t state, bool retry_dac_open)
         pb2_preview_set_correction(NULL);
         correction_applied = false;
     }
-    if (reserved) seismic_recorder_calibration_release();
-    reserved = false;
+    if (reserved && safe) {
+        seismic_recorder_calibration_release();
+        reserved = false;
+    }
     engine.result.state = state;
     publish();
 }
@@ -201,7 +203,9 @@ static dac_open_result_t open_dac(void)
     if (dac) return DAC_OPEN_OK;
     sensor_bus_handles_t h = {0};
     if (local_sensor_bus_get_handles(&h) != ESP_OK || !h.bus) return DAC_OPEN_ERROR;
-    if (local_sensor_bus_probe_address(DAC_ADDRESS) != ESP_OK) return DAC_OPEN_ABSENT;
+    const esp_err_t probe_err = local_sensor_bus_probe_address(DAC_ADDRESS);
+    if (probe_err == ESP_ERR_NOT_FOUND) return DAC_OPEN_ABSENT;
+    if (probe_err != ESP_OK) return DAC_OPEN_ERROR;
     if (local_sensor_bus_device_create(h.bus, DAC_ADDRESS, SENSOR_BUS_I2C_SPEED_HZ, &dac) != ESP_OK) {
         return DAC_OPEN_ERROR;
     }

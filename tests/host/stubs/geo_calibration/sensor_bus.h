@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "esp_err.h"
 typedef void *i2c_bus_device_handle_t;
 typedef struct { void *bus; } sensor_bus_handles_t;
 #define SENSOR_BUS_I2C_SPEED_HZ 100000

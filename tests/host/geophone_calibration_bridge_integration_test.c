@@ -265,28 +265,15 @@ int main(void)
     pb2_preview_get_status(&pst);
     assert(pst.state == PB2_PREVIEW_WAITING);
 
-    /* Disconnect while awaiting_preview must immediately publish PB2_PREVIEW_OFFLINE and fail safely. */
+    /* Run #2: immediately restart calibration WITHOUT an intermediate preview block! */
     geo_cal_start();
-    assert(geo_cal_running());
-    pb2_uart_bridge_on_disconnect();
-    pb2_preview_get_status(&pst);
-    assert(pst.state == PB2_PREVIEW_OFFLINE);
-    assert(geo_cal_poll());
-    geo_cal_result_t r_disc;
-    geo_cal_snapshot(&r_disc);
-    assert(r_disc.state == GEO_CAL_FAILED && !s_reserved && !s_pins[46] && !s_pins[38] && !s_pins[3] && s_dac_code == 4096U);
+    assert(geo_cal_running() && s_reserved && !s_pins[46] && !s_pins[38] && !s_pins[3] && s_dac_code == 4096U);
 
-    /* Reconnect and complete Run #2. */
-    pb2_uart_bridge_deinit();
-    memset(s_count, 0, sizeof(s_count));
-    s_rx_len = s_rx_pos = 0U;
-    connect_link();
+    /* Next preview block transitions bridge to PB2_PREVIEW_LIVE on a new raw generation;
+     * geo_cal_poll() must enter GC_REF without aborting on generation change. */
     feed_window(idx, 0U, false);
     idx += 500U;
-    geo_cal_reset();
-    assert(geo_cal_running() == false);
-    geo_cal_start();
-    assert(geo_cal_running() && s_reserved && !s_pins[46] && !s_pins[38] && !s_pins[3]);
+    assert(!geo_cal_poll() && s_pins[46] == 0U && geo_cal_running());
 
     for (unsigned phase = 0; phase < 18U; ++phase) {
         feed_window(idx, phase, true);
@@ -302,6 +289,20 @@ int main(void)
     for (unsigned i = 0; i < 4U; ++i) {
         assert(r2.channels[i].fault == GEO_OK && fabs(r2.channels[i].resistance_ohm - 270.0) < 1.0);
     }
+
+    pb2_preview_get_status(&pst);
+    assert(pst.state == PB2_PREVIEW_WAITING);
+
+    /* Run #3: disconnect while awaiting_preview must immediately publish PB2_PREVIEW_OFFLINE and fail safely. */
+    geo_cal_start();
+    assert(geo_cal_running());
+    pb2_uart_bridge_on_disconnect();
+    pb2_preview_get_status(&pst);
+    assert(pst.state == PB2_PREVIEW_OFFLINE);
+    assert(geo_cal_poll());
+    geo_cal_result_t r_disc;
+    geo_cal_snapshot(&r_disc);
+    assert(r_disc.state == GEO_CAL_FAILED && !s_reserved && !s_pins[46] && !s_pins[38] && !s_pins[3] && s_dac_code == 4096U);
 
     pb2_uart_bridge_deinit();
     puts("PASS geophone calibration + real pb2_uart_bridge integration");

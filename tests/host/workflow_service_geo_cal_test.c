@@ -301,19 +301,19 @@ int main(void)
     params.expected_generation = snap.generation;
     assert(workflow_service_command(WORKFLOW_COMMAND_BACK, &params) == WORKFLOW_COMMAND_RESULT_OK);
     assert(workflow_service_get_snapshot(&snap) == ESP_OK);
-    assert(snap.step == WORKFLOW_STEP_CALIB_PREP && snap.geophone_calibration.state == GEO_CAL_FAILED && !s_reserved);
+    assert(snap.step == WORKFLOW_STEP_CALIB_PREP && snap.geophone_calibration.state == GEO_CAL_FAILED && s_reserved);
 
-    /* Repeated reset/object-switch while fault persists must keep GEO_CAL_FAILED. */
+    /* Repeated reset/object-switch while fault persists must keep GEO_CAL_FAILED and s_reserved. */
     snprintf(s_object_id, sizeof(s_object_id), "obj-3");
     assert(workflow_service_poll() == ESP_OK);
     assert(workflow_service_get_snapshot(&snap) == ESP_OK);
-    assert(snap.geophone_calibration.state == GEO_CAL_FAILED);
+    assert(snap.geophone_calibration.state == GEO_CAL_FAILED && s_reserved);
 
     s_bus_fault = false;
     snprintf(s_object_id, sizeof(s_object_id), "obj-4");
     assert(workflow_service_poll() == ESP_OK);
     assert(workflow_service_get_snapshot(&snap) == ESP_OK);
-    assert(snap.geophone_calibration.state == GEO_CAL_PENDING);
+    assert(snap.geophone_calibration.state == GEO_CAL_PENDING && !s_reserved);
 
     assert(workflow_service_shutdown() == ESP_OK);
     assert(!s_correction.valid);

@@ -78,6 +78,7 @@ int usb_serial_jtag_read_bytes(void *dst, uint32_t length, uint32_t ticks)
 
 /* --- fake acquisition and ring --- */
 static unsigned s_pushed;
+static void (*s_on_push)(void);
 bool ad7606_raw_to_uv_for_config(int16_t raw, uint8_t os, uint32_t mv, float *uv)
 {
     if (!uv || !os || !mv) return false;
@@ -90,6 +91,11 @@ esp_err_t seismic_buffer_push_indexed(int64_t ts, uint64_t idx, const float uv[S
 {
     (void)ts; (void)idx; (void)uv;
     ++s_pushed;
+    if (s_on_push) {
+        void (*fn)(void) = s_on_push;
+        s_on_push = NULL;
+        fn();
+    }
     return ESP_OK;
 }
 esp_err_t seismic_buffer_copy_since_with_source_indices(uint64_t *cursor, seismic_frame_t *frames,
@@ -143,6 +149,7 @@ static void restart(void)
     s_tx_full = false;
     s_while_blocked = NULL;
     s_pushed = 0U;
+    s_on_push = NULL;
     s_peer_boot = PEER_BOOT;
     pb2_stream_decoder_init(&s_tx_dec);
     assert(pb2_uart_bridge_init() == ESP_OK);
@@ -487,6 +494,32 @@ static void preview_offline_overrides_pending_correction_wait(void)
     assert(st.state == PB2_PREVIEW_OFFLINE);
 }
 
+static void set_corr_mid_block(void)
+{
+    const pb2_correction_t corr = {.valid = true, .scale = {2.0f, 2.0f, 2.0f, 2.0f}};
+    pb2_preview_set_correction(&corr);
+}
+
+static void preview_publish_drops_stale_live_when_correction_changes_mid_block(void)
+{
+    restart();
+    connect_link();
+    send_preview(0U, 8U, 0U, 500U, 4U);
+    pb2_preview_status_t st;
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_LIVE);
+    const uint32_t gen1 = st.generation;
+
+    s_on_push = set_corr_mid_block;
+    send_preview(8U, 8U, 0U, 500U, 4U);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_WAITING);
+
+    send_preview(16U, 8U, 0U, 500U, 4U);
+    pb2_preview_get_status(&st);
+    assert(st.state == PB2_PREVIEW_LIVE && st.generation > gen1);
+}
+
 #define RUN(test) do { test(); puts("PASS " #test); fflush(stdout); } while (0)
 
 int main(void)
@@ -507,5 +540,6 @@ int main(void)
     RUN(preview_before_the_handshake_is_dropped);
     RUN(preview_needs_the_handshake_even_from_a_live_peer);
     RUN(preview_offline_overrides_pending_correction_wait);
+    RUN(preview_publish_drops_stale_live_when_correction_changes_mid_block);
     return 0;
 }
