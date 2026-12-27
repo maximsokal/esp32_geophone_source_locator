@@ -1968,16 +1968,6 @@ static void workflow_service_reconcile_locked(void)
     if (workflow_service_active_object(object_id, &active_object_present) == ESP_OK &&
         strcmp(object_id, s_active_object_id) != 0) {
         geo_cal_reset();
-    esp_err_t shutdown_err = ESP_OK;
-#if GEO_CAL_BOARD
-    {
-        geo_cal_result_t cal = {0};
-        geo_cal_snapshot(&cal);
-        if (cal.state != GEO_CAL_PENDING) {
-            shutdown_err = ESP_ERR_INVALID_STATE;
-        }
-    }
-#endif
         workflow_service_calibration_cancel();
         (void)nrf_topology_service_invalidate_ranging();
         if (s_core.step == WORKFLOW_STEP_CALCULATING) {
