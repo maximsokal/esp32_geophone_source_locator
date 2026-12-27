@@ -35,7 +35,7 @@ static pb2_preview_status_t s_preview = {
 };
 static pb2_correction_t s_correction;
 static pb2_adc8_t s_adc;
-static bool s_bus_fault, s_reserved;
+static bool s_bus_fault, s_pin_fault, s_reserved;
 static int64_t s_now_us;
 static uint64_t s_now_ms = 1000U;
 static unsigned s_pins[47], s_dac_code;
@@ -49,7 +49,7 @@ int esp_timer_delete(void *timer) { assert(timer); s_watchdog = NULL; return 0; 
 bool power_control_is_shutdown_requested(void) { return false; }
 bool seismic_recorder_calibration_reserve(void) { if (s_reserved) return false; s_reserved = true; return true; }
 void seismic_recorder_calibration_release(void) { assert(s_reserved); s_reserved = false; }
-int gpio_set_level(int pin, unsigned value) { assert(pin == 3 || pin == 38 || pin == 46); s_pins[pin] = value; return 0; }
+int gpio_set_level(int pin, unsigned value) { assert(pin == 3 || pin == 38 || pin == 46); if (s_pin_fault) return -1; s_pins[pin] = value; return 0; }
 int gpio_config(const gpio_config_t *cfg) { assert(cfg); return 0; }
 int local_sensor_bus_get_handles(sensor_bus_handles_t *h) { h->bus = &s_preview; return 0; }
 int local_sensor_bus_probe_address(uint8_t addr) { assert(addr == 0x60); return 0; }
@@ -224,15 +224,22 @@ int main(void)
     assert(seismic_buffer_init() == ESP_OK);
     assert(seismic_buffer_configure(SEISMIC_SOURCE_AD7606, 500U) == ESP_OK);
 
-    /* 1. Real geo_cal_init() hardware fault is preserved in workflow_snapshot_t. */
+    /* 1. Real geo_cal_init() hardware fault is preserved and blocks clean shutdown until cleared. */
     s_bus_fault = true;
     assert(workflow_service_init() == ESP_OK);
     assert(workflow_service_poll() == ESP_OK);
     workflow_snapshot_t snap;
     assert(workflow_service_get_snapshot(&snap) == ESP_OK);
     assert(snap.geophone_calibration.state == GEO_CAL_FAILED);
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    geo_cal_result_t cal = {0};
+    geo_cal_snapshot(&cal);
+    assert(cal.state == GEO_CAL_FAILED);
     s_bus_fault = false;
     assert(workflow_service_shutdown() == ESP_OK);
+    geo_cal_snapshot(&cal);
+    assert(cal.state == GEO_CAL_PENDING);
 
     /* 2. Clean init -> GEO_CAL_PENDING; external CALIBRATION_DONE is blocked by GEO_CAL_BOARD=1. */
     assert(workflow_service_init() == ESP_OK);
@@ -316,7 +323,70 @@ int main(void)
     assert(snap.geophone_calibration.state == GEO_CAL_PENDING && !s_reserved);
 
     assert(workflow_service_shutdown() == ESP_OK);
-    assert(!s_correction.valid);
+    assert(!s_correction.valid && !s_reserved);
+
+    /* 7. Shutdown during active calibration with DAC bus fault returns ESP_ERR_INVALID_STATE and keeps s_reserved. */
+    assert(workflow_service_init() == ESP_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_GO_CALIBRATION, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    setup_topology_assigned();
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_SENSORS_PLACED, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == WORKFLOW_COMMAND_RESULT_OK);
+    setup_baro_imu_ok((uint16_t)snap.calibration.generation);
+    assert(workflow_service_poll() == ESP_OK);
+    emit_adc8(0U, true);
+    assert(workflow_service_poll() == ESP_OK);
+    emit_adc8(0U, false);
+    assert(workflow_service_poll() == ESP_OK);
+    assert(s_reserved && s_pins[46] == 1U);
+
+    s_bus_fault = true;
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    geo_cal_snapshot(&cal);
+    assert(s_reserved && cal.state == GEO_CAL_FAILED);
+    s_bus_fault = false;
+    assert(workflow_service_shutdown() == ESP_OK);
+    geo_cal_snapshot(&cal);
+    assert(!s_reserved && cal.state == GEO_CAL_PENDING && !s_pins[46] && !s_pins[38] && !s_pins[3]);
+
+    /* 8. Shutdown during active calibration with relay GPIO fault returns ESP_ERR_INVALID_STATE until pins release. */
+    assert(workflow_service_init() == ESP_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_GO_CALIBRATION, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == ESP_OK);
+    setup_topology_assigned();
+    params.expected_generation = snap.generation;
+    assert(workflow_service_command(WORKFLOW_COMMAND_SENSORS_PLACED, &params) == WORKFLOW_COMMAND_RESULT_OK);
+    assert(workflow_service_get_snapshot(&snap) == WORKFLOW_COMMAND_RESULT_OK);
+    setup_baro_imu_ok((uint16_t)snap.calibration.generation);
+    assert(workflow_service_poll() == ESP_OK);
+    emit_adc8(0U, true);
+    assert(workflow_service_poll() == ESP_OK);
+    emit_adc8(0U, false);
+    assert(workflow_service_poll() == ESP_OK);
+    assert(s_reserved && s_pins[46] == 1U);
+
+    s_pin_fault = true;
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    assert(workflow_service_shutdown() == ESP_ERR_INVALID_STATE);
+    geo_cal_snapshot(&cal);
+    assert(s_reserved && s_pins[46] == 1U && cal.state == GEO_CAL_FAILED);
+    s_pin_fault = false;
+    assert(workflow_service_shutdown() == ESP_OK);
+    geo_cal_snapshot(&cal);
+    assert(!s_reserved && !s_pins[46] && !s_pins[38] && !s_pins[3] && cal.state == GEO_CAL_PENDING && !s_correction.valid);
+
     puts("PASS workflow_service + GEO_CAL_BOARD=1 integration");
     return 0;
 }
