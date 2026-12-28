@@ -200,6 +200,12 @@ if(PB2_BUILD_TESTS)
     set_tests_properties(pb2_storage_runtime_tests pb2_idle_hotplug PROPERTIES TIMEOUT 30)
     set_tests_properties(pb2_record_adc_contract pb2_record_first_block pb2_record_slow_disk PROPERTIES TIMEOUT 10)
 
+    add_executable(pb2_calibration_audit_tests tests/integration/test_calibration_audit.cpp)
+    target_link_libraries(pb2_calibration_audit_tests PRIVATE pb2_core)
+    target_compile_options(pb2_calibration_audit_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    add_test(NAME pb2_calibration_audit_tests COMMAND pb2_calibration_audit_tests)
+    set_tests_properties(pb2_calibration_audit_tests PROPERTIES TIMEOUT 30)
+
     add_executable(pb2_dual_board_e2e_tests
         tests/integration/test_dual_board_e2e.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/../components/pb2_uart_bridge/pb2_uart_bridge.c"

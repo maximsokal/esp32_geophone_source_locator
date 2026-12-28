@@ -536,11 +536,8 @@ RecordLookup prepare_record(FileService& fs, const std::string& root, const Reco
     auto previous = read_state(dir, wanted.path);
     if (previous.status != PB2_FS_NOENT) {
         previous = reconcile_record(dir, std::move(previous));
-        if (previous.status == PB2_FS_OK) {
-            const auto coeff_status = read_recorded_coefficients(dir, previous);
-            if (coeff_status == PB2_FS_IO || (coeff_status == PB2_FS_NOENT && previous.frames != 0U)) {
-                previous.status = PB2_FS_IO;
-            }
+        if (previous.status == PB2_FS_OK && read_recorded_coefficients(dir, previous) != PB2_FS_OK) {
+            previous.status = PB2_FS_IO;
         }
         if (previous.status == PB2_FS_OK && !same_start(wanted, previous)) previous.status = PB2_FS_INVAL;
     } else if (!fs.has_recording_space(kFinalizeReserve)) {

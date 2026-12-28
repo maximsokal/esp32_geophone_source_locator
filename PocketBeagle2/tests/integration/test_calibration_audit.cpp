@@ -164,13 +164,16 @@ void write_zero_frame_calibrated_session(const fs::path& root,
     pb2::storage::GeoseisWriterConfig wcfg{};
     wcfg.base_path = (dir / "samples.bin").string();
     wcfg.sample_rate_hz = 500U;
+    wcfg.enable_chunking = false;
     wcfg.metadata.input_range_v = 5.0F;
     wcfg.metadata.oversampling_ratio = 1U;
     wcfg.metadata.scale_uv_per_lsb = scale;
     wcfg.metadata.offset_uv = offset;
     pb2::storage::GeoseisV2Writer writer;
-    writer.open(wcfg);
-    writer.close();
+    if (!writer.open(wcfg) || !writer.close() || !fs::exists(dir / "samples.bin")) {
+        std::fprintf(stderr, "failed to create 0-frame samples.bin fixture\n");
+        std::abort();
+    }
 
     std::uint8_t state[52]{'P', 'B', 'R', '1'};
     pb2_storage_put_u32(state + 4, PB2_RECORD_ACTIVE);
@@ -232,6 +235,129 @@ int main() {
     run_case("D7_TDD", {150.5F, 156.0F, 170.0F, 144.0F}, {0.5F, -11.0F, 2063.5F, -70002.25F});
     run_case("D7_PDD_low_gain", {203.4F, 195.0F, 188.0F, 210.0F}, {-350000.0F, 120000.0F, 0.0F, 400000.0F});
     run_case("D7_PDD_high_gain", {117.4F, 120.0F, 125.0F, 130.0F}, {10000.0F, -25000.0F, 5000.0F, -1000.0F});
-    std::printf("SUMMARY: %u checks, %u failures (RED proofs)\n", g_checks, g_failures);
+
+    /* Positive control: 0-frame stock (uncalibrated) with valid header. */
+    {
+        const std::array<float, 4> nominal_scale{
+            5000000.0F / 32768.0F, 5000000.0F / 32768.0F, 5000000.0F / 32768.0F, 5000000.0F / 32768.0F};
+        const std::array<float, 4> zero_offset{0.0F, 0.0F, 0.0F, 0.0F};
+        const fs::path root = fs::temp_directory_path() / "pb2_cal_audit_stock";
+        fs::remove_all(root);
+        write_zero_frame_calibrated_session(root, nominal_scale, zero_offset);
+        PtyPair pty;
+        pb2::runtime::PipelineConfig cfg{};
+        cfg.storage_root = root.string();
+        cfg.uart_fd = pty.release_slave();
+        cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+        cfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
+        cfg.sample_rate_hz = 500U;
+        cfg.enable_dsp = false;
+        std::atomic<bool> stop{false};
+        int pipefd[2]{-1, -1};
+        ::pipe(pipefd);
+        std::thread daemon([&] { pb2::runtime::RuntimePipeline p(cfg); (void)p.run_storage_service(stop, pipefd[0]); });
+        Peer peer(pty.master(), 78U);
+        peer.hello();
+        const auto stock_ok = peer.rpc(PB2_MSG_START_ACQUISITION, build_start_req(false, nominal_scale, zero_offset));
+        const auto gc01_inval = peer.rpc(PB2_MSG_START_ACQUISITION, build_start_req(true, {150.5F, 156.0F, 170.0F, 144.0F}, {0.5F, -11.0F, 2063.5F, -70002.25F}));
+        CHECK_BUG("D7_stock_zero_frame_ok", stock_ok.size() >= 8U && pb2_storage_get_u32(stock_ok.data() + 4) == PB2_FS_OK,
+                  "status=%u", stock_ok.size() >= 8U ? pb2_storage_get_u32(stock_ok.data() + 4) : 999U);
+        CHECK_BUG("D7_stock_zero_frame_rejects_gc01", gc01_inval.size() >= 8U && pb2_storage_get_u32(gc01_inval.data() + 4) == PB2_FS_INVAL,
+                  "status=%u", gc01_inval.size() >= 8U ? pb2_storage_get_u32(gc01_inval.data() + 4) : 999U);
+        stop.store(true);
+        const char b = 1;
+        ::write(pipefd[1], &b, 1);
+        daemon.join();
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        fs::remove_all(root);
+    }
+
+    /* Crash before header creation (missing samples.bin / ENOENT): unknown START params must NOT be confirmed as PB2_FS_OK. */
+    {
+        const fs::path root = fs::temp_directory_path() / "pb2_cal_audit_enoent";
+        fs::remove_all(root);
+        const fs::path dir = root / "objects/OBJ_0001/sessions/S000001";
+        fs::create_directories(dir);
+        std::ofstream(dir / "session.json") << "{\"status\":\"recording\"}";
+        std::uint8_t state[52]{'P', 'B', 'R', '1'};
+        pb2_storage_put_u32(state + 4, PB2_RECORD_ACTIVE);
+        pb2_storage_put_u32(state + 8, 500U);
+        pb2_storage_put_u32(state + 12, 1U);
+        pb2_storage_put_u32(state + 16, 5000U);
+        std::ofstream(dir / ".pb2-record.state", std::ios::binary).write(reinterpret_cast<const char*>(state), sizeof(state));
+
+        PtyPair pty;
+        pb2::runtime::PipelineConfig cfg{};
+        cfg.storage_root = root.string();
+        cfg.uart_fd = pty.release_slave();
+        cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+        cfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
+        cfg.sample_rate_hz = 500U;
+        cfg.enable_dsp = false;
+        std::atomic<bool> stop{false};
+        int pipefd[2]{-1, -1};
+        ::pipe(pipefd);
+        std::thread daemon([&] { pb2::runtime::RuntimePipeline p(cfg); (void)p.run_storage_service(stop, pipefd[0]); });
+        Peer peer(pty.master(), 79U);
+        peer.hello();
+        const auto stock_err = peer.rpc(PB2_MSG_START_ACQUISITION, build_start_req(false, {}, {}));
+        const auto gc01_err = peer.rpc(PB2_MSG_START_ACQUISITION, build_start_req(true, {150.5F, 156.0F, 170.0F, 144.0F}, {0.5F, -11.0F, 2063.5F, -70002.25F}));
+        CHECK_BUG("D7_missing_header_rejects_stock", stock_err.size() >= 8U && pb2_storage_get_u32(stock_err.data() + 4) == PB2_FS_IO,
+                  "status=%u (expected PB2_FS_IO(1))", stock_err.size() >= 8U ? pb2_storage_get_u32(stock_err.data() + 4) : 999U);
+        CHECK_BUG("D7_missing_header_rejects_gc01", gc01_err.size() >= 8U && pb2_storage_get_u32(gc01_err.data() + 4) == PB2_FS_IO,
+                  "status=%u (expected PB2_FS_IO(1))", gc01_err.size() >= 8U ? pb2_storage_get_u32(gc01_err.data() + 4) : 999U);
+        stop.store(true);
+        const char b = 1;
+        ::write(pipefd[1], &b, 1);
+        daemon.join();
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        fs::remove_all(root);
+    }
+
+    /* Corrupt samples.bin header: must return PB2_FS_IO without overwriting file. */
+    {
+        const fs::path root = fs::temp_directory_path() / "pb2_cal_audit_corrupt";
+        fs::remove_all(root);
+        const fs::path dir = root / "objects/OBJ_0001/sessions/S000001";
+        fs::create_directories(dir);
+        std::ofstream(dir / "session.json") << "{\"status\":\"recording\"}";
+        std::vector<std::uint8_t> bad(68U, 0xAAU);
+        std::ofstream(dir / "samples.bin", std::ios::binary).write(reinterpret_cast<const char*>(bad.data()), static_cast<std::streamsize>(bad.size()));
+        std::uint8_t state[52]{'P', 'B', 'R', '1'};
+        pb2_storage_put_u32(state + 4, PB2_RECORD_ACTIVE);
+        pb2_storage_put_u32(state + 8, 500U);
+        pb2_storage_put_u32(state + 12, 1U);
+        pb2_storage_put_u32(state + 16, 5000U);
+        std::ofstream(dir / ".pb2-record.state", std::ios::binary).write(reinterpret_cast<const char*>(state), sizeof(state));
+
+        PtyPair pty;
+        pb2::runtime::PipelineConfig cfg{};
+        cfg.storage_root = root.string();
+        cfg.uart_fd = pty.release_slave();
+        cfg.source_kind = pb2::runtime::PipelineSourceKind::Mock;
+        cfg.profile = pb2::acquisition::AdcWiringProfile::SerialDualDout;
+        cfg.sample_rate_hz = 500U;
+        cfg.enable_dsp = false;
+        std::atomic<bool> stop{false};
+        int pipefd[2]{-1, -1};
+        ::pipe(pipefd);
+        std::thread daemon([&] { pb2::runtime::RuntimePipeline p(cfg); (void)p.run_storage_service(stop, pipefd[0]); });
+        Peer peer(pty.master(), 80U);
+        peer.hello();
+        const auto corrupt_err = peer.rpc(PB2_MSG_START_ACQUISITION, build_start_req(false, {}, {}));
+        CHECK_BUG("D7_corrupt_header_rejects", corrupt_err.size() >= 8U && pb2_storage_get_u32(corrupt_err.data() + 4) == PB2_FS_IO,
+                  "status=%u (expected PB2_FS_IO(1))", corrupt_err.size() >= 8U ? pb2_storage_get_u32(corrupt_err.data() + 4) : 999U);
+        stop.store(true);
+        const char b = 1;
+        ::write(pipefd[1], &b, 1);
+        daemon.join();
+        ::close(pipefd[0]);
+        ::close(pipefd[1]);
+        fs::remove_all(root);
+    }
+
+    std::printf("SUMMARY: %u checks, %u failures\n", g_checks, g_failures);
     return g_failures == 0U ? 0 : 1;
 }

@@ -45,12 +45,18 @@ typedef enum {
 static struct {
     power_shutdown_reason_t reason;
     esp_err_t workflow_err;
+    esp_err_t workflow_second_err;
+    bool retry_on_first_block;
+    bool emergency_on_block;
+    bool critical_on_block;
     int workflow_calls;
     int remote_storage_calls;
     int web_stop_calls;
     int measurement_calls;
     int local_bus_deinit_calls;
     int power_cut_calls;
+    int shutdown_inputs;
+    unsigned delay_count;
     shutdown_event_t log[32];
     size_t log_len;
     bool idle_armed;
@@ -91,13 +97,41 @@ const char *esp_err_to_name(esp_err_t err)
 }
 
 TickType_t xTaskGetTickCount(void) { return 0; }
-void vTaskDelay(TickType_t ticks) { (void)ticks; }
+void vTaskDelay(TickType_t ticks) {
+    (void)ticks;
+    /* Limit this deliberately unsuccessful ordinary shutdown scenario.
+     * A correct implementation may stay in a diagnostic/retry wait. */
+    if (g_shut.idle_armed &&
+        g_shut.reason == POWER_SHUTDOWN_REASON_BUTTON &&
+        g_shut.workflow_err != ESP_OK && ++g_shut.delay_count >= 32U) {
+        g_shut.idle_armed = false;
+        longjmp(g_idle_jmp, 1);
+    }
+}
 
 void power_control_wait_for_shutdown_request(void) {}
 power_shutdown_reason_t power_control_shutdown_reason(void) { return g_shut.reason; }
 const char *power_control_shutdown_reason_name(power_shutdown_reason_t r) { return r == POWER_SHUTDOWN_REASON_LOW_BATTERY ? "low_battery" : "button"; }
 void power_control_set_shutdown_input(bool enabled, bool emergency) { (void)enabled; (void)emergency; }
-power_shutdown_action_t power_control_take_shutdown_action(void) { return POWER_SHUTDOWN_ACTION_NONE; }
+power_shutdown_action_t power_control_take_shutdown_action(void)
+{
+    g_shut.shutdown_inputs++;
+    if (g_shut.critical_on_block) {
+        g_shut.reason = POWER_SHUTDOWN_REASON_LOW_BATTERY;
+        return POWER_SHUTDOWN_ACTION_NONE;
+    }
+    if (g_shut.retry_on_first_block && g_shut.shutdown_inputs == 1) {
+        g_shut.workflow_err = g_shut.workflow_second_err;
+        return POWER_SHUTDOWN_ACTION_RETRY;
+    }
+    if (g_shut.emergency_on_block && g_shut.shutdown_inputs == 1) {
+        return POWER_SHUTDOWN_ACTION_ARM_EMERGENCY;
+    }
+    if (g_shut.emergency_on_block && g_shut.shutdown_inputs == 2) {
+        return POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY;
+    }
+    return POWER_SHUTDOWN_ACTION_NONE;
+}
 void power_control_shutdown(void) { g_shut.power_cut_calls++; log_event(EV_POWER_CUT); }
 static esp_err_t do_power_off(void) { g_shut.power_cut_calls++; log_event(EV_POWER_CUT); return ESP_OK; }
 esp_err_t power_control_shutdown_guarded(power_shutdown_guard_t guard) { return guard(do_power_off); }
@@ -213,6 +247,55 @@ int main(void)
         ++failures;
     } else {
         printf("[PASS] D2a_critical_battery_skips_bus_deinit_on_wf_error\n");
+    }
+
+    /* No local workflow acknowledgement, no emergency confirmation,
+     * no critical battery; PB2 SAFE alone must not authorize ordinary OFF. */
+    reset_shut(POWER_SHUTDOWN_REASON_BUTTON, ESP_ERR_INVALID_STATE);
+    run_shutdown();
+    if (g_shut.power_cut_calls != 0) {
+        printf("[RED] ordinary_workflow_error_bypasses_local_shutdown: wf=%d remote_stop=%d power_cut=%d\n",
+               g_shut.workflow_calls, g_shut.remote_storage_calls, g_shut.power_cut_calls);
+        ++failures;
+    } else {
+        puts("[PASS] ordinary_workflow_error_preserves_power_for_recovery");
+    }
+
+    /* Transient workflow error -> RETRY -> success cuts power after remote storage stop. */
+    reset_shut(POWER_SHUTDOWN_REASON_BUTTON, ESP_ERR_INVALID_STATE);
+    g_shut.retry_on_first_block = true;
+    g_shut.workflow_second_err = ESP_OK;
+    run_shutdown();
+    if (g_shut.workflow_calls != 2 || g_shut.remote_storage_calls != 1 || g_shut.power_cut_calls != 1) {
+        printf("[RED] D2a_transient_workflow_error_retry_succeeds: wf=%d rem=%d pwr=%d\n",
+               g_shut.workflow_calls, g_shut.remote_storage_calls, g_shut.power_cut_calls);
+        ++failures;
+    } else {
+        puts("[PASS] D2a_transient_workflow_error_retry_succeeds");
+    }
+
+    /* Emergency 2-step override during workflow error cuts power. */
+    reset_shut(POWER_SHUTDOWN_REASON_BUTTON, ESP_ERR_INVALID_STATE);
+    g_shut.emergency_on_block = true;
+    run_shutdown();
+    if (g_shut.power_cut_calls != 1 || g_shut.shutdown_inputs != 2) {
+        printf("[RED] D2a_emergency_override_during_workflow_error: pwr=%d inputs=%d\n",
+               g_shut.power_cut_calls, g_shut.shutdown_inputs);
+        ++failures;
+    } else {
+        puts("[PASS] D2a_emergency_override_during_workflow_error");
+    }
+
+    /* Critical battery preemption during workflow-blocked wait cuts power. */
+    reset_shut(POWER_SHUTDOWN_REASON_BUTTON, ESP_ERR_INVALID_STATE);
+    g_shut.critical_on_block = true;
+    run_shutdown();
+    if (g_shut.power_cut_calls != 1) {
+        printf("[RED] D2a_critical_battery_preempts_workflow_blocked: pwr=%d\n",
+               g_shut.power_cut_calls);
+        ++failures;
+    } else {
+        puts("[PASS] D2a_critical_battery_preempts_workflow_blocked");
     }
 
     return failures == 0U ? 0 : 1;

@@ -53,6 +53,11 @@ esp_err_t workflow_service_capture_height_references(
     uint8_t *requested_channel_mask,
     uint16_t *requested_generation
 );
+esp_err_t workflow_service_capture_height_references_for_control(
+    uint8_t *requested_channel_mask,
+    uint16_t *requested_generation,
+    const char **busy_reason_out
+);
 
 #if defined(CONFIG_APP_TEST_RECORDING_SCENARIO) && CONFIG_APP_TEST_RECORDING_SCENARIO
 /* TEST ONLY (ESP-EMU): queue the source calculation for a recorded session with the object's calculation settings. */

@@ -298,6 +298,17 @@ static void test_d2b_shutdown_destroys_state_on_error(void)
 {
     workflow_snapshot_t snap = {0};
     reach_running_geo_cal(&snap);
+
+    /* Atomic height-capture admission must reject while GEO_CAL_RUNNING. */
+    uint8_t mask = 0U;
+    uint16_t gen = 0U;
+    const char *busy_reason = NULL;
+    const esp_err_t cap_busy = workflow_service_capture_height_references_for_control(&mask, &gen, &busy_reason);
+    CHECK_BUG("D8b_atomic_capture_rejects_geo_cal_running",
+              cap_busy == ESP_ERR_INVALID_STATE && busy_reason != NULL &&
+                  strcmp(busy_reason, "calibration_active") == 0,
+              "err=%d reason=%s", (int)cap_busy, busy_reason ? busy_reason : "null");
+
     s_pin_fault = true;
     const esp_err_t shut_err = workflow_service_shutdown();
     const esp_err_t snap_err = workflow_service_get_snapshot(&snap);
@@ -305,12 +316,17 @@ static void test_d2b_shutdown_destroys_state_on_error(void)
     const esp_err_t try_err = workflow_service_try_get_snapshot(&try_snap);
     workflow_command_params_t p = {.has_generation = true, .expected_generation = snap.generation};
     const workflow_command_result_t cmd_blocked = workflow_service_command(WORKFLOW_COMMAND_BACK, &p);
+    const char *shut_reason = NULL;
+    const esp_err_t cap_shut = workflow_service_capture_height_references_for_control(&mask, &gen, &shut_reason);
     CHECK_BUG("D2b_shutdown_preserves_state_on_error",
               shut_err == ESP_ERR_INVALID_STATE && snap_err == ESP_OK && try_err == ESP_OK &&
                   snap.geophone_calibration.state == GEO_CAL_FAILED &&
-                  cmd_blocked == WORKFLOW_COMMAND_RESULT_UNAVAILABLE,
-              "shut_err=%d snap_err=%d try_err=%d state=%d cmd=%d",
-              (int)shut_err, (int)snap_err, (int)try_err, (int)snap.geophone_calibration.state, (int)cmd_blocked);
+                  cmd_blocked == WORKFLOW_COMMAND_RESULT_UNAVAILABLE &&
+                  cap_shut == ESP_ERR_INVALID_STATE && shut_reason != NULL &&
+                  strcmp(shut_reason, "shutdown_in_progress") == 0,
+              "shut_err=%d snap_err=%d try_err=%d state=%d cmd=%d cap_shut=%d",
+              (int)shut_err, (int)snap_err, (int)try_err, (int)snap.geophone_calibration.state,
+              (int)cmd_blocked, (int)cap_shut);
     s_pin_fault = false;
     const esp_err_t retry_shut = workflow_service_shutdown();
     CHECK_BUG("D2b_shutdown_recovery_after_fault_clears",

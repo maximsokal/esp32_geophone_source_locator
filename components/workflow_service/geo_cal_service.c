@@ -274,8 +274,11 @@ void geo_cal_start(void)
     if (engine.result.state == GEO_CAL_FAILED) return;
     pb2_preview_status_t p;
     const bool live_ok = correct_preview(&p);
+    const bool stale_live = !power_control_is_shutdown_requested() &&
+        p.state == PB2_PREVIEW_LIVE && preview_config_compatible(&p) &&
+        p.age_ms > MAX_PREVIEW_AGE_MS;
     const bool waiting = !power_control_is_shutdown_requested() &&
-        p.state == PB2_PREVIEW_WAITING && !p.invalid_map;
+        ((p.state == PB2_PREVIEW_WAITING && !p.invalid_map) || stale_live);
     if ((!live_ok && !waiting) || !seismic_recorder_calibration_reserve()) {
         finish(GEO_CAL_UNAVAILABLE);
         return;

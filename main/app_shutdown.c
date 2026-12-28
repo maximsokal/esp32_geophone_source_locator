@@ -230,6 +230,50 @@ typedef enum {
     APP_SHUTDOWN_EXPLICIT_OVERRIDE,
 } app_shutdown_permission_t;
 
+static app_shutdown_permission_t app_shutdown_wait_for_local_blocker(void)
+{
+    power_control_set_shutdown_input(true, false);
+    bool emergency_armed = false;
+    TickType_t emergency_started = 0;
+#if APP_DISPLAY_ENABLED
+    ui_show_shutdown_progress(UI_SHUTDOWN_WRITES_BLOCKED);
+#endif
+    for (;;) {
+        if (app_shutdown_battery_critical()) {
+            power_control_set_shutdown_input(false, false);
+            return APP_SHUTDOWN_CRITICAL_BATTERY;
+        }
+        const power_shutdown_action_t action = power_control_take_shutdown_action();
+        if (action == POWER_SHUTDOWN_ACTION_RETRY) {
+            ESP_LOGI(TAG, "Shutdown retry requested after workflow stop failure");
+            power_control_set_shutdown_input(false, false);
+            return APP_SHUTDOWN_PB2_SAFE;
+        }
+        if (emergency_armed && (TickType_t)(xTaskGetTickCount() - emergency_started) >=
+                                  pdMS_TO_TICKS(APP_SHUTDOWN_EMERGENCY_WINDOW_MS)) {
+            ESP_LOGW(TAG, "Emergency confirmation expired; power remains on");
+            emergency_armed = false;
+            power_control_set_shutdown_input(true, false);
+#if APP_DISPLAY_ENABLED
+            ui_show_shutdown_progress(UI_SHUTDOWN_WRITES_BLOCKED);
+#endif
+        } else if (action == POWER_SHUTDOWN_ACTION_ARM_EMERGENCY) {
+            ESP_LOGW(TAG, "Emergency shutdown armed; hold Power >=2 s and release again within 10 s");
+            emergency_armed = true;
+            emergency_started = xTaskGetTickCount();
+            power_control_set_shutdown_input(true, true);
+#if APP_DISPLAY_ENABLED
+            ui_show_shutdown_progress(UI_SHUTDOWN_EMERGENCY_ARMED);
+#endif
+        } else if (action == POWER_SHUTDOWN_ACTION_CONFIRM_EMERGENCY && emergency_armed) {
+            ESP_LOGW(TAG, "Emergency shutdown physically confirmed");
+            power_control_set_shutdown_input(false, false);
+            return APP_SHUTDOWN_EXPLICIT_OVERRIDE;
+        }
+        vTaskDelay(pdMS_TO_TICKS(APP_SHUTDOWN_DRAIN_POLL_MS));
+    }
+}
+
 static app_shutdown_permission_t app_shutdown_wait_for_ordinary_pb2(void)
 {
     bool submitted = false;
@@ -413,13 +457,34 @@ void app_shutdown_wait_and_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     if (ordinary_pb2_shutdown) {
-        const esp_err_t workflow_err = workflow_service_shutdown();
-        if (workflow_err != ESP_OK) {
-            ESP_LOGE(TAG, "Workflow service shutdown failed: %s", esp_err_to_name(workflow_err));
-        }
-        app_startup_stop_remote_storage();
-        object_recovery_request_stop_background();
+        bool workflow_stopped = false;
+        bool remote_stopped = false;
         for (;;) {
+            if (!workflow_stopped) {
+                const esp_err_t workflow_err = workflow_service_shutdown();
+                if (workflow_err == ESP_OK) {
+                    workflow_stopped = true;
+                } else {
+                    ESP_LOGE(TAG, "Workflow service shutdown failed: %s; keeping power ON for diagnostics/retry",
+                             esp_err_to_name(workflow_err));
+                    const app_shutdown_permission_t local_perm = app_shutdown_wait_for_local_blocker();
+                    if (local_perm == APP_SHUTDOWN_CRITICAL_BATTERY || app_shutdown_battery_critical()) {
+                        app_shutdown_wait_for_critical_pb2();
+                        app_shutdown_execute_power_off(POWER_SHUTDOWN_REASON_LOW_BATTERY);
+                        return;
+                    }
+                    if (local_perm == APP_SHUTDOWN_EXPLICIT_OVERRIDE) {
+                        app_shutdown_execute_power_off(power_control_shutdown_reason());
+                        return;
+                    }
+                    continue;
+                }
+            }
+            if (!remote_stopped) {
+                app_startup_stop_remote_storage();
+                object_recovery_request_stop_background();
+                remote_stopped = true;
+            }
             const app_shutdown_permission_t permission = app_shutdown_wait_for_ordinary_pb2();
             power_control_set_shutdown_input(false, false);
             if (permission == APP_SHUTDOWN_CRITICAL_BATTERY || app_shutdown_battery_critical()) {

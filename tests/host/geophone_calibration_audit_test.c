@@ -207,6 +207,41 @@ static void test_d4_reset_overwrites_unavailable(void)
 
 static void test_d5_pdd_awaiting_preview_misclassification(void)
 {
+    /* Initial stale LIVE at geo_cal_start() with compatible stream config must wait, then recover. */
+    reset_env();
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 600U;
+    geo_cal_start();
+    const geo_cal_result_t init_stale_r = snapshot();
+    CHECK_BUG("D5_initial_stale_live_waits_for_fresh",
+              init_stale_r.state == GEO_CAL_RUNNING && code == 4096U,
+              "state=%d dac_code=%u (expected RUNNING(1) waiting for fresh, not UNAVAILABLE(3))",
+              (int)init_stale_r.state, code);
+    if (init_stale_r.state == GEO_CAL_RUNNING) {
+        preview.age_ms = 50U;
+        const bool rec_done = geo_cal_poll();
+        const geo_cal_result_t rec_r = snapshot();
+        CHECK_BUG("D5_initial_stale_live_recovers_on_fresh",
+                  !rec_done && rec_r.state == GEO_CAL_RUNNING && code != 4096U,
+                  "done=%d state=%d dac_code=%u (expected RUNNING(1) and driven DAC)",
+                  (int)rec_done, (int)rec_r.state, code);
+    }
+    geo_cal_reset();
+
+    /* Initial stale LIVE that never freshens must time out to GEO_CAL_FAILED. */
+    reset_env();
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 600U;
+    geo_cal_start();
+    now_us += 5100000LL;
+    const bool init_timeout_done = geo_cal_poll();
+    const geo_cal_result_t init_timeout_r = snapshot();
+    CHECK_BUG("D5_initial_stale_live_times_out_to_FAILED",
+              init_timeout_done && init_timeout_r.state == GEO_CAL_FAILED && !reserved && code == 4096U,
+              "done=%d state=%d reserved=%d (expected FAILED(2))",
+              (int)init_timeout_done, (int)init_timeout_r.state, (int)reserved);
+    geo_cal_reset();
+
     /* Transient stale preview with compatible stream config must keep waiting, then recover. */
     reset_env();
     preview.state = PB2_PREVIEW_WAITING;

@@ -218,16 +218,35 @@ esp_err_t main_barometer_request_height_reference_capture(uint16_t generation)
     return generation != 0U ? ESP_OK : ESP_ERR_INVALID_ARG;
 }
 
-esp_err_t workflow_service_capture_height_references(
+esp_err_t workflow_service_capture_height_references_for_control(
     uint8_t *requested_channel_mask,
-    uint16_t *requested_generation)
+    uint16_t *requested_generation,
+    const char **busy_reason_out)
 {
+    if (busy_reason_out != NULL) *busy_reason_out = NULL;
+    if (s_workflow_snapshot.step == WORKFLOW_STEP_CALIBRATING ||
+        s_workflow_snapshot.geophone_calibration.state == GEO_CAL_RUNNING) {
+        if (busy_reason_out != NULL) *busy_reason_out = "calibration_active";
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (s_workflow_snapshot.step == WORKFLOW_STEP_STOPPING) {
+        if (busy_reason_out != NULL) *busy_reason_out = "shutdown_in_progress";
+        return ESP_ERR_INVALID_STATE;
+    }
     const esp_err_t err = nrf_topology_service_request_height_reference_capture(
         requested_channel_mask, requested_generation);
     if (err == ESP_OK) {
         (void)main_barometer_request_height_reference_capture(*requested_generation);
     }
     return err;
+}
+
+esp_err_t workflow_service_capture_height_references(
+    uint8_t *requested_channel_mask,
+    uint16_t *requested_generation)
+{
+    return workflow_service_capture_height_references_for_control(
+        requested_channel_mask, requested_generation, NULL);
 }
 
 esp_err_t workflow_service_notify_calc_settings_saved(const char *object_id)
@@ -869,6 +888,17 @@ static void test_calibrate_heights_rejects_active_workflow_calibration(void)
     assert(web_api_control_handler(&request) == ESP_OK);
     assert(strcmp(request.response_status, "409 Conflict") == 0);
     assert(strcmp(response, "{\"ok\":false,\"busy_reason\":\"calibration_active\"}") == 0);
+    assert(s_height_capture_calls == 0U);
+    assert(s_main_capture_calls == 0U);
+
+    /* Case B2: WORKFLOW_STEP_STOPPING -> 409 Conflict shutdown_in_progress */
+    reset_fakes();
+    s_workflow_snapshot.step = WORKFLOW_STEP_STOPPING;
+    memset(response, 0, sizeof(response));
+    request = make_request(body, response, sizeof(response));
+    assert(web_api_control_handler(&request) == ESP_OK);
+    assert(strcmp(request.response_status, "409 Conflict") == 0);
+    assert(strcmp(response, "{\"ok\":false,\"busy_reason\":\"shutdown_in_progress\"}") == 0);
     assert(s_height_capture_calls == 0U);
     assert(s_main_capture_calls == 0U);
 
