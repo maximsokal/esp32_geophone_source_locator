@@ -845,6 +845,51 @@ static void test_calibrate_heights_rejects_no_remotes(void)
     assert(s_main_capture_calls == 0U);
 }
 
+static void test_calibrate_heights_rejects_active_workflow_calibration(void)
+{
+    static const char *const body = "{\"action\":\"calibrate_heights\"}";
+
+    /* Case A: WORKFLOW_STEP_CALIBRATING active */
+    reset_fakes();
+    s_workflow_snapshot.step = WORKFLOW_STEP_CALIBRATING;
+    char response[256] = {0};
+    httpd_req_t request = make_request(body, response, sizeof(response));
+    assert(web_api_control_handler(&request) == ESP_OK);
+    assert(strcmp(request.response_status, "409 Conflict") == 0);
+    assert(strcmp(response, "{\"ok\":false,\"busy_reason\":\"calibration_active\"}") == 0);
+    assert(s_height_capture_calls == 0U);
+    assert(s_main_capture_calls == 0U);
+
+    /* Case B: WORKFLOW_STEP_CALIB_RESULT while geophone calibration is still running */
+    reset_fakes();
+    s_workflow_snapshot.step = WORKFLOW_STEP_CALIB_RESULT;
+    s_workflow_snapshot.geophone_calibration.state = GEO_CAL_RUNNING;
+    memset(response, 0, sizeof(response));
+    request = make_request(body, response, sizeof(response));
+    assert(web_api_control_handler(&request) == ESP_OK);
+    assert(strcmp(request.response_status, "409 Conflict") == 0);
+    assert(strcmp(response, "{\"ok\":false,\"busy_reason\":\"calibration_active\"}") == 0);
+    assert(s_height_capture_calls == 0U);
+    assert(s_main_capture_calls == 0U);
+
+    /* Case C (positive control & recovery): allowed once geophone calibration finishes */
+    const geo_cal_state_t idle_states[] = {GEO_CAL_CALIBRATED, GEO_CAL_FAILED, GEO_CAL_UNAVAILABLE};
+    for (size_t i = 0; i < sizeof(idle_states) / sizeof(idle_states[0]); ++i) {
+        reset_fakes();
+        s_workflow_snapshot.step = WORKFLOW_STEP_CALIB_RESULT;
+        s_workflow_snapshot.geophone_calibration.state = idle_states[i];
+        s_height_capture_channel_mask = (uint8_t)((1U << 0U) | (1U << 1U) | (1U << 3U));
+        memset(response, 0, sizeof(response));
+        request = make_request(body, response, sizeof(response));
+        assert(web_api_control_handler(&request) == ESP_OK);
+        assert(request.response_status == NULL);
+        assert(strcmp(
+            response,
+            "{\"ok\":true,\"action\":\"calibrate_heights\",\"requested_channels\":[0,1,3]}") == 0);
+        assert(s_height_capture_calls == 1U);
+    }
+}
+
 static void test_calibrate_heights_queues_channel_mask_without_bus_io(void)
 {
     reset_fakes();
@@ -1657,6 +1702,7 @@ int main(void)
     test_measurement_start_async_failure_keeps_existing_mapping();
     test_calibrate_heights_rejects_active_measurements();
     test_calibrate_heights_rejects_no_remotes();
+    test_calibrate_heights_rejects_active_workflow_calibration();
     test_calibrate_heights_queues_channel_mask_without_bus_io();
     {
         char response[512] = {0};

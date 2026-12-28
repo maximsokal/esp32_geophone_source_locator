@@ -22,12 +22,20 @@ static void workflow_core_advance_generation(workflow_core_t *core)
     if (core->generation == 0U) ++core->generation;
 }
 
+void workflow_core_set_geophone_state(workflow_core_t *core, bool blocks_placement, bool retry_available)
+{
+    if (core == NULL || core->step != WORKFLOW_STEP_CALIB_RESULT || !core->calibration_ok ||
+        (core->geophone_running == blocks_placement && core->geophone_retry_available == retry_available)) {
+        return;
+    }
+    core->geophone_running = blocks_placement;
+    core->geophone_retry_available = retry_available;
+    workflow_core_advance_generation(core);
+}
+
 void workflow_core_set_geophone_running(workflow_core_t *core, bool running)
 {
-    if (core->step != WORKFLOW_STEP_CALIB_RESULT || !core->calibration_ok ||
-        core->geophone_running == running) return;
-    core->geophone_running = running;
-    workflow_core_advance_generation(core);
+    workflow_core_set_geophone_state(core, running, core != NULL ? core->geophone_retry_available : false);
 }
 
 static void workflow_core_transition(
@@ -42,6 +50,7 @@ static void workflow_core_transition(
     }
     core->step = step;
     core->geophone_running = false;
+    core->geophone_retry_available = false;
     core->progress = WORKFLOW_PROGRESS_UNKNOWN;
     core->calculation_class = WORKFLOW_CALCULATION_CLASS_NONE;
     workflow_core_set_reason(core, reason);
@@ -329,6 +338,11 @@ workflow_command_result_t workflow_core_apply(
         case WORKFLOW_COMMAND_RETRY:
             if (core->step == WORKFLOW_STEP_CALIB_RESULT && !core->calibration_ok) {
                 next = WORKFLOW_STEP_CALIBRATING;
+            }
+            else if (core->step == WORKFLOW_STEP_CALIB_RESULT && core->calibration_ok &&
+                     core->geophone_retry_available) {
+                workflow_core_advance_generation(core);
+                return WORKFLOW_COMMAND_RESULT_OK;
             }
             else if (core->step == WORKFLOW_STEP_RANGING_RESULT && (!core->ranging_ok || core->ranging_retry_available)) {
                 workflow_core_clear_layout_result(core);
@@ -646,6 +660,8 @@ void workflow_core_snapshot(
         core->calc_settings_ready
     );
     if (core->step == WORKFLOW_STEP_RANGING_RESULT && core->ranging_retry_available)
+        snapshot->allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY);
+    if (core->step == WORKFLOW_STEP_CALIB_RESULT && core->calibration_ok && core->geophone_retry_available)
         snapshot->allowed_actions |= WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY);
     if (core->geophone_running) snapshot->allowed_actions &= ~WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS);
     snapshot->recommended_action = WORKFLOW_COMMAND_COUNT;

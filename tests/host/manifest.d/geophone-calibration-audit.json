@@ -68,6 +68,27 @@
         "CONFIG_RECORDING_GATE_REQUIRE_REMOTES_AND_LEVELING=0"
       ],
       "libraries": ["m", "pthread"]
+    },
+    {
+      "name": "app_shutdown_workflow_audit",
+      "sources": [
+        "tests/host/app_shutdown_workflow_audit_test.c",
+        "main/app_shutdown.c",
+        "main/app_shutdown_drain.c",
+        "components/pb2_uart_bridge/pb2_bridge_policy.c"
+      ],
+      "include_dirs": [
+        "tests/host/stubs/app_shutdown",
+        "main",
+        "components/power_control/include",
+        "components/pb2_uart_bridge/include",
+        "components/pb2_protocol/include"
+      ],
+      "defines": [
+        "CONFIG_PB2_UART_BRIDGE_ENABLE=1",
+        "CONFIG_PB2_REMOTE_STORAGE=1",
+        "CONFIG_APP_SPLIT_SENSOR_I2C=1"
+      ]
     }
   ]
 }

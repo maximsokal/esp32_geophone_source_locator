@@ -473,6 +473,25 @@ static esp_err_t web_control_calibrate_heights(httpd_req_t *request)
             "recording_active");
     }
 
+    workflow_snapshot_t *workflow = (workflow_snapshot_t *)malloc(sizeof(*workflow));
+    if (workflow == NULL) {
+        return web_control_send_result(request, "calibrate_heights", ESP_ERR_NO_MEM, NULL);
+    }
+    const esp_err_t workflow_err = workflow_service_get_snapshot(workflow);
+    const workflow_step_t workflow_step = workflow->step;
+    const geo_cal_state_t geo_state = workflow->geophone_calibration.state;
+    free(workflow);
+    if (workflow_err != ESP_OK) {
+        return web_control_send_result(request, "calibrate_heights", workflow_err, NULL);
+    }
+    if (workflow_step == WORKFLOW_STEP_CALIBRATING || geo_state == GEO_CAL_RUNNING) {
+        return web_control_send_height_calibration_result(
+            request,
+            0U,
+            NULL,
+            "calibration_active");
+    }
+
     uint8_t channel_mask = 0U;
     uint16_t generation = 0U;
     err = workflow_service_capture_height_references(&channel_mask, &generation);

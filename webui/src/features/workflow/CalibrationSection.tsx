@@ -125,7 +125,7 @@ export default function CalibrationSection({ value, electrical, stale }: {
     <>
       {value.result === true && electrical && <ElectricalCalibration result={electrical} stale={stale} />}
       <div className="workflow-calibration">
-        {electrical && <h3>{t('seismic.calibration.before')}</h3>}
+        {value.result === true && electrical && <h3>{t('seismic.calibration.before')}</h3>}
         <p>{t('workflow.calibration.phase')}: {stateLabel(value.phase, {
           pending: 'workflow.state.pending',
           calibrating: 'workflow.state.calibrating',

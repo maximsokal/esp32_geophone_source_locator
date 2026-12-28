@@ -341,6 +341,9 @@ void runtime_observability_log_snapshot(const char *tag)
     }
 }
 void runtime_observability_stop(void) { record_teardown_step(&g_state.runtime_observability_stop_calls); }
+esp_err_t main_barometer_worker_stop(void) { return ESP_OK; }
+esp_err_t local_sensor_bus_deinit(void) { return ESP_OK; }
+esp_err_t workflow_service_shutdown(void) { return ESP_OK; }
 
 static void run_shutdown_until_idle(void)
 {

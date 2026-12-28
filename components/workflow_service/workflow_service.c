@@ -211,6 +211,7 @@ static bool s_poll_join_pending;
 static atomic_bool s_poll_hwm_after_first_calculation;
 static bool s_poll_first_calculation_seen;
 static bool s_initialized;
+static bool s_shutdown_blocked;
 static bool s_recorder_reconciliation_armed;
 static uint8_t s_assigned_remotes;
 static char s_active_object_id[OBJECT_STORE_ID_SIZE];
@@ -878,6 +879,14 @@ static bool workflow_service_calibration_passed(void)
     return true;
 }
 
+static void workflow_service_sync_geophone_state_locked(void)
+{
+    workflow_core_set_geophone_state(
+        &s_core,
+        geo_cal_blocks_placement(),
+        geo_cal_retry_available());
+}
+
 static void workflow_service_calibration_finish(bool ok)
 {
 #if CONFIG_APP_SPLIT_SENSOR_I2C
@@ -907,7 +916,7 @@ static void workflow_service_calibration_finish(bool ok)
         workflow_service_placement_ready());
     if (ok && s_core.step == WORKFLOW_STEP_CALIB_RESULT) {
         geo_cal_start();
-        workflow_core_set_geophone_running(&s_core, geo_cal_running());
+        workflow_service_sync_geophone_state_locked();
     }
 }
 
@@ -1116,7 +1125,7 @@ static void workflow_service_step_changed(workflow_step_t previous, workflow_ste
 {
     if (previous == next) return;
     if (next <= WORKFLOW_STEP_CALIBRATING ||
-        (geo_cal_running() && next != WORKFLOW_STEP_CALIB_RESULT)) geo_cal_reset();
+        (geo_cal_blocks_placement() && next != WORKFLOW_STEP_CALIB_RESULT)) geo_cal_reset();
     if (!(previous == WORKFLOW_STEP_RANGING_RESULT && next == WORKFLOW_STEP_LAYOUT_READY) &&
         !(previous == WORKFLOW_STEP_LAYOUT_READY && next == WORKFLOW_STEP_RANGING))
         s_poll_scratch.retry_updated_ms = 0;
@@ -2246,6 +2255,7 @@ esp_err_t workflow_service_init(void)
         return ESP_ERR_NO_MEM;
     }
     memset(s_range_history, 0, sizeof(s_range_history));
+    s_shutdown_blocked = false;
     s_initialized = true;
     const BaseType_t task_created = workflow_service_create_poll_task(&s_poll_task);
     if (task_created != pdPASS) {
@@ -2259,7 +2269,6 @@ esp_err_t workflow_service_init(void)
 
 esp_err_t workflow_service_shutdown(void)
 {
-    s_initialized = false;
     if (s_poll_join_pending) {
         atomic_store_explicit(&s_poll_stop_requested, true, memory_order_release);
         if (
@@ -2269,21 +2278,31 @@ esp_err_t workflow_service_shutdown(void)
                 pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS)
             ) != pdTRUE
         ) {
+            s_shutdown_blocked = true;
             return ESP_ERR_TIMEOUT;
         }
         s_poll_join_pending = false;
     }
-    geo_cal_reset();
-    esp_err_t shutdown_err = ESP_OK;
+    if (s_mutex != NULL && workflow_service_lock()) {
+        geo_cal_reset();
+        workflow_service_sync_geophone_state_locked();
+        workflow_service_unlock();
+    } else {
+        geo_cal_reset();
+    }
 #if GEO_CAL_BOARD
     {
         geo_cal_result_t cal = {0};
         geo_cal_snapshot(&cal);
-        if (cal.state != GEO_CAL_PENDING) {
-            shutdown_err = ESP_ERR_INVALID_STATE;
+        if (!geo_cal_is_safe() ||
+            (cal.state != GEO_CAL_PENDING && cal.state != GEO_CAL_UNAVAILABLE)) {
+            s_shutdown_blocked = true;
+            return ESP_ERR_INVALID_STATE;
         }
     }
 #endif
+    s_initialized = false;
+    s_shutdown_blocked = false;
     if (s_async_queue != NULL) {
         vQueueDelete(s_async_queue);
         s_async_queue = NULL;
@@ -2322,7 +2341,7 @@ esp_err_t workflow_service_shutdown(void)
     memset(&s_placement, 0, sizeof(s_placement));
     memset(&s_ranging, 0, sizeof(s_ranging));
     memset(&s_core, 0, sizeof(s_core));
-    return shutdown_err;
+    return ESP_OK;
 }
 
 /* When each remote began showing MOVING and when its last MOVING frame arrived (ESP receipt time); 0 = not moving. */
@@ -2486,11 +2505,16 @@ static void workflow_service_snapshot_locked(workflow_snapshot_t *snapshot)
 esp_err_t workflow_service_poll(void)
 {
     if (!s_initialized || !workflow_service_lock()) return ESP_ERR_INVALID_STATE;
+    if (s_shutdown_blocked) {
+        workflow_service_unlock();
+        return ESP_OK;
+    }
     workflow_service_process_async_locked();
     workflow_service_reconcile_locked();
     workflow_service_calibration_poll();
-    /* Completion changes the allowed commands without leaving CALIB_RESULT. */
-    if (geo_cal_poll()) workflow_core_set_geophone_running(&s_core, false);
+    /* Completion or hardware teardown changes the allowed commands without leaving CALIB_RESULT. */
+    (void)geo_cal_poll();
+    workflow_service_sync_geophone_state_locked();
     workflow_service_ranging_poll();
     workflow_service_placement_poll(true);
     if ((workflow_watching_draft(s_core.step) && s_poll_scratch.draft_changed) ||
@@ -2958,6 +2982,11 @@ static workflow_command_result_t workflow_service_command_locked(
     } else if (previous.step == WORKFLOW_STEP_CALIBRATING &&
                s_core.step != WORKFLOW_STEP_CALIBRATING) {
         workflow_service_calibration_cancel();
+    } else if (command == WORKFLOW_COMMAND_RETRY &&
+               previous.step == WORKFLOW_STEP_CALIB_RESULT &&
+               previous.calibration_ok) {
+        geo_cal_start();
+        workflow_service_sync_geophone_state_locked();
     }
 
     esp_err_t measurement_err = ESP_OK;
@@ -3084,7 +3113,7 @@ workflow_command_result_t workflow_service_command(
 )
 {
     if (params == NULL) return WORKFLOW_COMMAND_RESULT_INVALID_ARGUMENT;
-    if (!s_initialized || !workflow_service_lock()) return WORKFLOW_COMMAND_RESULT_UNAVAILABLE;
+    if (!s_initialized || s_shutdown_blocked || !workflow_service_lock()) return WORKFLOW_COMMAND_RESULT_UNAVAILABLE;
     const workflow_command_result_t result = workflow_service_command_locked(command, params);
     if (command == WORKFLOW_COMMAND_REQUEST_GPS || command == WORKFLOW_COMMAND_GPS_ACCEPT ||
         command == WORKFLOW_COMMAND_GPS_CAPTURE_FAILED) {
@@ -3110,7 +3139,7 @@ static esp_err_t workflow_service_enqueue_command(
         command == WORKFLOW_COMMAND_CALCULATION_DONE) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (!s_initialized || s_async_queue == NULL || s_async_enqueue_mutex == NULL) {
+    if (!s_initialized || s_shutdown_blocked || s_async_queue == NULL || s_async_enqueue_mutex == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
     if (xSemaphoreTake(s_async_enqueue_mutex, 0U) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -3178,7 +3207,7 @@ esp_err_t workflow_service_save_calc_material_range_async(
             range_max_mps > 8000U || range_max_mps > 10U * range_min_mps))) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (!s_initialized || s_async_queue == NULL || s_async_enqueue_mutex == NULL) {
+    if (!s_initialized || s_shutdown_blocked || s_async_queue == NULL || s_async_enqueue_mutex == NULL) {
         return ESP_ERR_INVALID_STATE;
     }
     if (xSemaphoreTake(s_async_enqueue_mutex, 0U) != pdTRUE) return ESP_ERR_TIMEOUT;

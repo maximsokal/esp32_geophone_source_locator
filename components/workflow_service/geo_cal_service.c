@@ -45,6 +45,21 @@ bool geo_cal_running(void)
     return engine.result.state == GEO_CAL_RUNNING;
 }
 
+bool geo_cal_is_safe(void)
+{
+    return !reserved && !pins_active && !dac_dirty && !dac_delete_failed && !dac && !guard;
+}
+
+bool geo_cal_blocks_placement(void)
+{
+    return geo_cal_running() || !geo_cal_is_safe();
+}
+
+bool geo_cal_retry_available(void)
+{
+    return !geo_cal_running() && engine.result.state != GEO_CAL_CALIBRATED;
+}
+
 static bool release_pins(void)
 {
     /* Attempt all three writes even on error. External base pull-downs are mandatory. */
@@ -146,6 +161,24 @@ static void finish(geo_cal_state_t state)
 
 void geo_cal_reset(void)
 {
+    if (engine.result.state == GEO_CAL_UNAVAILABLE &&
+        !dac && !dac_dirty && !dac_delete_failed && !pins_active &&
+        !reserved && !awaiting_preview && !guard) {
+        const dac_open_result_t opened = open_dac();
+        if (opened == DAC_OPEN_ABSENT) return;
+        if (opened == DAC_OPEN_OK) {
+            dac_dirty = true;
+            finish_internal(GEO_CAL_PENDING, false);
+        } else {
+            dac_dirty = true;
+            finish_internal(GEO_CAL_FAILED, false);
+        }
+        const geo_cal_state_t final_state = engine.result.state;
+        engine = (geo_engine_t){0};
+        engine.result.state = final_state;
+        publish();
+        return;
+    }
     if (engine.result.state != GEO_CAL_PENDING || dac || dac_dirty ||
         dac_delete_failed || pins_active || reserved || awaiting_preview || guard) {
         finish_internal(GEO_CAL_PENDING, true);
@@ -170,7 +203,7 @@ static bool drive(uint64_t last_index)
     }
     portENTER_CRITICAL(&mux);
     const int64_t now = esp_timer_get_time();
-    const bool permitted = engine.phase == GC_REF || (deadline && now < deadline);
+    const bool permitted = (!deadline_armed && engine.phase == GC_REF) || (deadline && now < deadline);
     const bool ok = permitted &&
         gpio_set_level(BOARD_CAL_POL_GPIO, level.pol) == ESP_OK &&
         gpio_set_level(BOARD_CAL_AMP_GPIO, level.amp) == ESP_OK &&
@@ -188,14 +221,21 @@ static bool drive(uint64_t last_index)
     return true;
 }
 
+static bool preview_config_compatible(const pb2_preview_status_t *p)
+{
+    return !p->invalid_map && p->generation &&
+        p->source_stride == 1 && p->source_rate_hz == 500 &&
+        p->channels[0].input == 1 && p->channels[1].input == 2 &&
+        p->channels[2].input == 5 && p->channels[3].input == 6;
+}
+
 static bool correct_preview(pb2_preview_status_t *p)
 {
     pb2_preview_get_status(p);
     return !power_control_is_shutdown_requested() &&
-        p->state == PB2_PREVIEW_LIVE && !p->invalid_map && p->generation &&
-        p->source_stride == 1 && p->source_rate_hz == 500 && p->age_ms <= MAX_PREVIEW_AGE_MS &&
-        p->channels[0].input == 1 && p->channels[1].input == 2 &&
-        p->channels[2].input == 5 && p->channels[3].input == 6;
+        p->state == PB2_PREVIEW_LIVE &&
+        preview_config_compatible(p) &&
+        p->age_ms <= MAX_PREVIEW_AGE_MS;
 }
 
 static dac_open_result_t open_dac(void)
@@ -297,9 +337,20 @@ bool geo_cal_poll(void)
             return true;
         }
         pb2_preview_get_status(&p);
+        if (power_control_is_shutdown_requested()) {
+            ESP_LOGW("GEO_CAL", "shutdown during preview wait");
+            finish(GEO_CAL_FAILED);
+            return true;
+        }
         if (p.state == PB2_PREVIEW_WAITING && !p.invalid_map) return false;
-        if (!correct_preview(&p)) {
-            finish(p.state == PB2_PREVIEW_LIVE ? GEO_CAL_UNAVAILABLE : GEO_CAL_FAILED);
+        if (p.state == PB2_PREVIEW_LIVE) {
+            if (!preview_config_compatible(&p)) {
+                finish(GEO_CAL_UNAVAILABLE);
+                return true;
+            }
+            if (p.age_ms > MAX_PREVIEW_AGE_MS) return false;
+        } else {
+            finish(GEO_CAL_FAILED);
             return true;
         }
         awaiting_preview = false;

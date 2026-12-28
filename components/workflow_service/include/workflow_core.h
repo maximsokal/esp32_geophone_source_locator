@@ -373,6 +373,7 @@ typedef struct {
     workflow_calculation_class_t calculation_class;
     bool calibration_ok;
     bool geophone_running;
+    bool geophone_retry_available;
     bool placement_reference_lost;
     bool ranging_ok;
     bool ranging_retry_available;
@@ -388,6 +389,7 @@ typedef struct {
 void workflow_core_init(workflow_core_t *core, bool active_object_present);
 /* The caller owns core. A busy electrical test prevents placement after barometer success. */
 void workflow_core_set_geophone_running(workflow_core_t *core, bool running);
+void workflow_core_set_geophone_state(workflow_core_t *core, bool blocks_placement, bool retry_available);
 void workflow_core_reset_object(workflow_core_t *core, bool active_object_present, bool force_generation);
 workflow_command_result_t workflow_core_apply(
     workflow_core_t *core,

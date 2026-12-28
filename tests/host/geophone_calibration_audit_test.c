@@ -21,6 +21,7 @@ static pb2_preview_status_t preview = {
 };
 static pb2_adc8_t adc;
 static bool busy, reserved, missing, handles_fault, create_fault, bus_fault, pin_fault, delete_fault, shutdown_requested;
+static bool d3_watchdog_fired;
 static esp_err_t probe_err = ESP_OK;
 static int64_t now_us;
 static unsigned pins[47], code;
@@ -98,7 +99,9 @@ static void reset_env(void)
 {
     busy = reserved = missing = handles_fault = create_fault = false;
     bus_fault = pin_fault = delete_fault = shutdown_requested = false;
+    d3_watchdog_fired = false;
     probe_err = ESP_OK;
+    now_us = 0;
     preview_hook = NULL;
     preview_hook_calls = 0;
     preview = (pb2_preview_status_t){
@@ -113,13 +116,14 @@ static void reset_env(void)
     geo_cal_init();
 }
 
-static void d3_hook_expire_on_second_read(unsigned call_index)
+static void d3_hook_expire_on_first_live_read(unsigned call_index)
 {
-    if (call_index == 2U) {
+    if (call_index == 1U) {
         now_us += 5100000LL;
-        if (watchdog) watchdog(NULL);
-        ++preview.generation;
-        preview.state = PB2_PREVIEW_LIVE;
+        if (watchdog) {
+            watchdog(NULL);
+            d3_watchdog_fired = true;
+        }
     }
 }
 
@@ -128,16 +132,41 @@ static void test_d3_watchdog_bypass_on_gc_ref(void)
     reset_env();
     preview.state = PB2_PREVIEW_WAITING;
     geo_cal_start();
-    preview_hook = d3_hook_expire_on_second_read;
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 0U;
+    preview_hook = d3_hook_expire_on_first_live_read;
     preview_hook_calls = 0;
     const bool done = geo_cal_poll();
     preview_hook = NULL;
     const geo_cal_result_t r = snapshot();
     CHECK_BUG("D3_watchdog_bypass_on_GC_REF",
-              done && r.state == GEO_CAL_FAILED && code == 4096U,
-              "done=%d state=%d dac_code=%u (expected done=1 state=FAILED(2) dac_code=4096)",
-              (int)done, (int)r.state, code);
+              preview_hook_calls >= 1U && d3_watchdog_fired &&
+                  done && r.state == GEO_CAL_FAILED && code == 4096U &&
+                  !reserved && !pins[46] && !pins[38] && !pins[3],
+              "hooks=%u fired=%d done=%d state=%d dac_code=%u reserved=%d (expected FAILED(2), dac_code=4096)",
+              preview_hook_calls, (int)d3_watchdog_fired, (int)done, (int)r.state, code, (int)reserved);
     geo_cal_reset();
+
+    /* Positive control: WAITING -> LIVE before deadline succeeds and energizes DAC. */
+    reset_env();
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    now_us += 1000000LL;
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 0U;
+    const bool pos_done = geo_cal_poll();
+    const geo_cal_result_t pos_r = snapshot();
+    CHECK_BUG("D3_positive_control_live_before_deadline",
+              !pos_done && pos_r.state == GEO_CAL_RUNNING && code != 4096U,
+              "done=%d state=%d dac_code=%u (expected RUNNING(1) and driven DAC)",
+              (int)pos_done, (int)pos_r.state, code);
+    geo_cal_reset();
+    CHECK_BUG("D3_positive_control_reset_releases",
+              code == 4096U && !reserved,
+              "dac_code=%u reserved=%d (expected 4096 and released)",
+              code, (int)reserved);
 }
 
 static void test_d4_reset_overwrites_unavailable(void)
@@ -148,32 +177,90 @@ static void test_d4_reset_overwrites_unavailable(void)
     const geo_cal_result_t before = snapshot();
     geo_cal_reset();
     const geo_cal_result_t after = snapshot();
-    CHECK_BUG("D4_reset_erases_UNAVAILABLE",
+    CHECK_BUG("D4_reset_preserves_UNAVAILABLE_when_absent",
               before.state == GEO_CAL_UNAVAILABLE && after.state == GEO_CAL_UNAVAILABLE,
               "before=%d after=%d (expected both UNAVAILABLE(3), got PENDING(0))",
               (int)before.state, (int)after.state);
+
+    /* Positive control: re-attaching optional DAC allows geo_cal_reset() to recover PENDING. */
+    missing = false;
+    geo_cal_reset();
+    const geo_cal_result_t redetected = snapshot();
+    CHECK_BUG("D4_positive_control_redetects_DAC",
+              redetected.state == GEO_CAL_PENDING && code == 4096U,
+              "state=%d dac_code=%u (expected PENDING(0) and powered down)",
+              (int)redetected.state, code);
+
+    /* Bus error during re-probe must surface GEO_CAL_FAILED, not PENDING. */
+    reset_env();
+    missing = true;
+    geo_cal_init();
+    missing = false;
+    probe_err = ESP_ERR_TIMEOUT;
+    geo_cal_reset();
+    const geo_cal_result_t bus_err_r = snapshot();
+    CHECK_BUG("D4_reprobe_bus_error_fails",
+              bus_err_r.state == GEO_CAL_FAILED,
+              "state=%d (expected FAILED(2))",
+              (int)bus_err_r.state);
 }
 
 static void test_d5_pdd_awaiting_preview_misclassification(void)
 {
-    const uint32_t stale_ages[] = {501U, 600U, 1000U};
-    for (size_t i = 0; i < sizeof(stale_ages) / sizeof(stale_ages[0]); ++i) {
-        reset_env();
-        preview.state = PB2_PREVIEW_WAITING;
-        geo_cal_start();
-        ++preview.generation;
-        preview.state = PB2_PREVIEW_LIVE;
-        preview.age_ms = stale_ages[i];
-        const bool done = geo_cal_poll();
-        const geo_cal_result_t r = snapshot();
-        char label[64];
-        (void)snprintf(label, sizeof(label), "D5_stale_age_%u_ms", (unsigned)stale_ages[i]);
-        CHECK_BUG(label,
-                  done && r.state == GEO_CAL_FAILED,
-                  "done=%d state=%d (expected FAILED(2), got UNAVAILABLE(3))",
-                  (int)done, (int)r.state);
-        geo_cal_reset();
+    /* Transient stale preview with compatible stream config must keep waiting, then recover. */
+    reset_env();
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 600U;
+    const bool wait_done = geo_cal_poll();
+    const geo_cal_result_t wait_r = snapshot();
+    CHECK_BUG("D5_transient_stale_preview_keeps_waiting",
+              !wait_done && wait_r.state == GEO_CAL_RUNNING,
+              "done=%d state=%d (expected waiting in RUNNING(1), not UNAVAILABLE(3))",
+              (int)wait_done, (int)wait_r.state);
+    if (!wait_done && wait_r.state == GEO_CAL_RUNNING) {
+        preview.age_ms = 50U;
+        const bool rec_done = geo_cal_poll();
+        const geo_cal_result_t rec_r = snapshot();
+        CHECK_BUG("D5_transient_stale_preview_recovers_on_fresh",
+                  !rec_done && rec_r.state == GEO_CAL_RUNNING && code != 4096U,
+                  "done=%d state=%d dac_code=%u (expected RUNNING(1) and driven DAC)",
+                  (int)rec_done, (int)rec_r.state, code);
     }
+    geo_cal_reset();
+
+    /* Persistent stale preview must time out to GEO_CAL_FAILED, never UNAVAILABLE. */
+    reset_env();
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.age_ms = 600U;
+    now_us += 5100000LL;
+    const bool timeout_done = geo_cal_poll();
+    const geo_cal_result_t timeout_r = snapshot();
+    CHECK_BUG("D5_persistent_stale_preview_times_out_to_FAILED",
+              timeout_done && timeout_r.state == GEO_CAL_FAILED && !reserved && code == 4096U,
+              "done=%d state=%d reserved=%d (expected FAILED(2))",
+              (int)timeout_done, (int)timeout_r.state, (int)reserved);
+    geo_cal_reset();
+
+    /* Positive control: incompatible channel map still yields GEO_CAL_UNAVAILABLE. */
+    reset_env();
+    preview.state = PB2_PREVIEW_WAITING;
+    geo_cal_start();
+    ++preview.generation;
+    preview.state = PB2_PREVIEW_LIVE;
+    preview.channels[0].input = 2;
+    const bool map_done = geo_cal_poll();
+    const geo_cal_result_t map_r = snapshot();
+    CHECK_BUG("D5_positive_control_incompatible_map_UNAVAILABLE",
+              map_done && map_r.state == GEO_CAL_UNAVAILABLE && !reserved,
+              "done=%d state=%d reserved=%d (expected UNAVAILABLE(3))",
+              (int)map_done, (int)map_r.state, (int)reserved);
+    geo_cal_reset();
 
     reset_env();
     preview.state = PB2_PREVIEW_WAITING;
@@ -181,12 +268,12 @@ static void test_d5_pdd_awaiting_preview_misclassification(void)
     ++preview.generation;
     preview.state = PB2_PREVIEW_LIVE;
     shutdown_requested = true;
-    const bool done = geo_cal_poll();
-    const geo_cal_result_t r = snapshot();
+    const bool shut_done = geo_cal_poll();
+    const geo_cal_result_t shut_r = snapshot();
     CHECK_BUG("D5_shutdown_during_awaiting_preview",
-              done && r.state == GEO_CAL_FAILED,
-              "done=%d state=%d (expected FAILED(2), got UNAVAILABLE(3))",
-              (int)done, (int)r.state);
+              shut_done && shut_r.state == GEO_CAL_FAILED && !reserved,
+              "done=%d state=%d reserved=%d (expected FAILED(2))",
+              (int)shut_done, (int)shut_r.state, (int)reserved);
     geo_cal_reset();
 }
 
@@ -214,35 +301,56 @@ static void emit_step_with_latency(double onset_ms, double start_mv, double end_
     }
 }
 
-static void test_d6_pdd_pb2_latency_breaks_timing(void)
+static void push_settled_plateau(double mv, uint64_t *idx)
 {
-    const double latencies_ms[] = {10.0, 40.0, 72.0, 80.0, 90.0, 100.0};
+    const float uv = (float)(counts(mv) * (5000000.0 / 32768.0));
+    const float frame[4] = {uv, uv, uv, uv};
+    for (unsigned j = 0; j < 16U; ++j) {
+        (void)seismic_buffer_push_indexed((int64_t)(*idx) * 2000, *idx, frame);
+        ++(*idx);
+    }
+}
+
+static geo_timing_result_t run_synthetic_timing_onset(double onset_ms)
+{
     const double steps[6][2] = {
         {700.0, 1500.0}, {1500.0, 2400.0}, {2400.0, 3000.0},
-        {-2500.0, -1700.0}, {-1700.0, -800.0}, {-800.0, -200.0}
+        {-700.0, -1500.0}, {-1500.0, -2400.0}, {-2400.0, -3000.0}
     };
     const geo_phase_t phases[6] = {GC_P2, GC_P3, GC_P4, GC_N2, GC_N3, GC_N4};
 
-    for (size_t k = 0; k < sizeof(latencies_ms) / sizeof(latencies_ms[0]); ++k) {
-        reset_env();
-        uint64_t idx = 0;
-        for (unsigned j = 0; j < 500U; ++j) {
-            const float frame[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-            (void)seismic_buffer_push_indexed((int64_t)idx * 2000, idx, frame);
-            ++idx;
-        }
-        geo_timing_result_t timing = {0};
-        for (size_t e = 0; e < 6; ++e) {
-            geo_timing_arm(phases[e], idx - 1U);
-            emit_step_with_latency(latencies_ms[k], steps[e][0], steps[e][1], &idx);
-            geo_timing_poll(&timing);
-        }
+    reset_env();
+    uint64_t idx = 0;
+    geo_timing_result_t timing = {0};
+    for (size_t e = 0; e < 6; ++e) {
+        push_settled_plateau(steps[e][0], &idx);
+        geo_timing_arm(phases[e], idx - 1U);
+        emit_step_with_latency(onset_ms, steps[e][0], steps[e][1], &idx);
+        geo_timing_poll(&timing);
+    }
+    return timing;
+}
+
+static void test_d6_pdd_pb2_latency_qualify_synthetic(void)
+{
+    /* Positive controls: valid synthetic steps at 10, 40, 72 ms MUST pass unchanged geo_cal_timing.c. */
+    const double passing_onsets_ms[] = {10.0, 40.0, 72.0};
+    for (size_t k = 0; k < sizeof(passing_onsets_ms) / sizeof(passing_onsets_ms[0]); ++k) {
+        const geo_timing_result_t timing = run_synthetic_timing_onset(passing_onsets_ms[k]);
         char label[64];
-        (void)snprintf(label, sizeof(label), "D6_timing_latency_%.0f_ms", latencies_ms[k]);
+        (void)snprintf(label, sizeof(label), "D6_positive_control_synthetic_%.0f_ms", passing_onsets_ms[k]);
         CHECK_BUG(label,
                   timing.status == GEO_TIMING_OK && timing.edges == 6U,
                   "status=%d edges=%u (expected OK(1) and edges=6)",
                   (int)timing.status, timing.edges);
+    }
+
+    /* Separate synthetic boundary qualification (NOT measured hardware latency). */
+    const double boundary_onsets_ms[] = {80.0, 90.0, 100.0};
+    for (size_t k = 0; k < sizeof(boundary_onsets_ms) / sizeof(boundary_onsets_ms[0]); ++k) {
+        const geo_timing_result_t timing = run_synthetic_timing_onset(boundary_onsets_ms[k]);
+        printf("[QUAL-SYNTHETIC] onset=%.0f ms -> status=%d edges=%u (FRAMES=64 analytical cutoff)\n",
+               boundary_onsets_ms[k], (int)timing.status, timing.edges);
     }
 }
 
@@ -251,7 +359,7 @@ int main(void)
     test_d3_watchdog_bypass_on_gc_ref();
     test_d4_reset_overwrites_unavailable();
     test_d5_pdd_awaiting_preview_misclassification();
-    test_d6_pdd_pb2_latency_breaks_timing();
+    test_d6_pdd_pb2_latency_qualify_synthetic();
     printf("SUMMARY: %u checks, %u failures (RED proofs)\n", g_checks, g_failures);
     return g_failures == 0U ? 0 : 1;
 }

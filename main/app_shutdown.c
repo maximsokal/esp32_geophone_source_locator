@@ -11,6 +11,9 @@
 #include "ina3221_monitor.h"
 #include "insights_bridge.h"
 #include "keypad.h"
+#if CONFIG_APP_SPLIT_SENSOR_I2C
+#include "main_barometer.h"
+#endif
 #include "measurement_service.h"
 #include "nrf_topology_service.h"
 #include "object_recovery.h"
@@ -25,6 +28,7 @@
 #include "ui.h"
 #include "web_server.h"
 #include "wifi_manager.h"
+#include "workflow_service.h"
 #include "runtime_observability.h"
 
 #include "esp_err.h"
@@ -409,6 +413,10 @@ void app_shutdown_wait_and_run(void)
 
 #if CONFIG_PB2_REMOTE_STORAGE
     if (ordinary_pb2_shutdown) {
+        const esp_err_t workflow_err = workflow_service_shutdown();
+        if (workflow_err != ESP_OK) {
+            ESP_LOGE(TAG, "Workflow service shutdown failed: %s", esp_err_to_name(workflow_err));
+        }
         app_startup_stop_remote_storage();
         object_recovery_request_stop_background();
         for (;;) {
@@ -487,6 +495,11 @@ void app_shutdown_wait_and_run(void)
      */
     app_shutdown_stop_network();
 
+    const esp_err_t workflow_err = workflow_service_shutdown();
+    if (workflow_err != ESP_OK) {
+        ESP_LOGE(TAG, "Workflow service shutdown failed: %s", esp_err_to_name(workflow_err));
+    }
+
     runtime_observability_set_health_phase(
         RUNTIME_TASK_CONTROL,
         RUNTIME_HEALTH_PHASE_WAITING
@@ -531,7 +544,11 @@ void app_shutdown_wait_and_run(void)
     ina3221_monitor_stop();
 #if CONFIG_APP_SPLIT_SENSOR_I2C
     esp_err_t local_bus_err = main_barometer_worker_stop();
-    if (local_bus_err == ESP_OK) local_bus_err = local_sensor_bus_deinit();
+    if (workflow_err != ESP_OK) {
+        ESP_LOGW(TAG, "Skipping local sensor I2C deinit after workflow shutdown failure: %s", esp_err_to_name(workflow_err));
+    } else if (local_bus_err == ESP_OK) {
+        local_bus_err = local_sensor_bus_deinit();
+    }
     if (local_bus_err != ESP_OK) {
         ESP_LOGW(TAG, "Local sensor I2C shutdown failed: %s", esp_err_to_name(local_bus_err));
     }

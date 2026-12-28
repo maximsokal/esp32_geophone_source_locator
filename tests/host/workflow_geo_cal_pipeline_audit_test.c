@@ -32,7 +32,7 @@ static pb2_preview_status_t s_preview = {
 };
 static pb2_correction_t s_correction;
 static pb2_adc8_t s_adc;
-static bool s_bus_fault, s_pin_fault, s_delete_fault, s_timer_delete_fault, s_reserved;
+static bool s_bus_fault, s_pin_fault, s_delete_fault, s_timer_delete_fault, s_reserved, s_missing;
 static int64_t s_now_us;
 static unsigned s_pins[47], s_dac_code;
 
@@ -47,7 +47,7 @@ void seismic_recorder_calibration_release(void) { s_reserved = false; }
 int gpio_set_level(int pin, unsigned value) { if (s_pin_fault) return -1; s_pins[pin] = value; return 0; }
 int gpio_config(const gpio_config_t *cfg) { (void)cfg; return 0; }
 int local_sensor_bus_get_handles(sensor_bus_handles_t *h) { h->bus = &s_preview; return 0; }
-int local_sensor_bus_probe_address(uint8_t addr) { (void)addr; return 0; }
+int local_sensor_bus_probe_address(uint8_t addr) { (void)addr; return s_missing ? ESP_ERR_NOT_FOUND : 0; }
 int local_sensor_bus_device_create(void *bus, uint8_t addr, unsigned hz, void **device) { (void)bus; (void)addr; (void)hz; *device = &s_dac_code; return 0; }
 int local_sensor_bus_device_delete(void **device) { *device = NULL; return s_delete_fault ? -1 : 0; }
 int local_sensor_bus_write_bytes(void *device, uint8_t reg, size_t count, const uint8_t *bytes)
@@ -176,7 +176,7 @@ static void setup_baro_imu_ok(uint16_t gen)
 
 static void reach_running_geo_cal(workflow_snapshot_t *snap)
 {
-    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = false;
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
     workflow_service_host_fakes_reset();
     (void)seismic_buffer_init();
     (void)seismic_buffer_configure(SEISMIC_SOURCE_AD7606, 500U);
@@ -224,6 +224,74 @@ static void test_d1_pdd_unsafe_failure_unlocks_placement(void)
         s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = false;
         (void)workflow_service_shutdown();
     }
+
+    /* Positive control: safely-finished failure allows PLACE_SENSORS and RETRY. */
+    {
+        workflow_snapshot_t snap = {0};
+        reach_running_geo_cal(&snap);
+        ++s_preview.generation;
+        (void)workflow_service_poll();
+        (void)workflow_service_get_snapshot(&snap);
+        const bool place_ok = (snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS)) != 0U;
+        const bool retry_ok = (snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_RETRY)) != 0U;
+        CHECK_BUG("D1_positive_safe_failure_allows_place_and_retry",
+                  snap.geophone_calibration.state == GEO_CAL_FAILED && !s_reserved && place_ok && retry_ok,
+                  "state=%d reserved=%d place=%d retry=%d",
+                  (int)snap.geophone_calibration.state, (int)s_reserved, (int)place_ok, (int)retry_ok);
+        (void)workflow_service_shutdown();
+    }
+
+    /* Recovery: unsafe teardown blocks PLACE_SENSORS; clearing fault + RETRY recovers cleanly. */
+    {
+        workflow_snapshot_t snap = {0};
+        reach_running_geo_cal(&snap);
+        s_pin_fault = true;
+        ++s_preview.generation;
+        (void)workflow_service_poll();
+        (void)workflow_service_get_snapshot(&snap);
+        s_pin_fault = false;
+        workflow_command_params_t p = {.has_generation = true, .expected_generation = snap.generation};
+        const workflow_command_result_t retry_res = workflow_service_command(WORKFLOW_COMMAND_RETRY, &p);
+        (void)workflow_service_get_snapshot(&snap);
+        CHECK_BUG("D1_recovery_retry_after_fault_clears",
+                  retry_res == WORKFLOW_COMMAND_RESULT_OK && snap.step == WORKFLOW_STEP_CALIB_RESULT &&
+                      snap.geophone_calibration.state == GEO_CAL_RUNNING && !s_pins[46],
+                  "retry_res=%d step=%d state=%d pin46=%u",
+                  (int)retry_res, (int)snap.step, (int)snap.geophone_calibration.state, s_pins[46]);
+        (void)workflow_service_shutdown();
+    }
+
+    /* Positive control: optional DAC absent (GEO_CAL_UNAVAILABLE) allows placement & clean shutdown. */
+    {
+        workflow_snapshot_t snap = {0};
+        s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = false;
+        s_missing = true;
+        workflow_service_host_fakes_reset();
+        (void)seismic_buffer_init();
+        (void)seismic_buffer_configure(SEISMIC_SOURCE_AD7606, 500U);
+        (void)workflow_service_init();
+        (void)workflow_service_get_snapshot(&snap);
+        workflow_command_params_t p = {.has_generation = true, .expected_generation = snap.generation};
+        (void)workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &p);
+        (void)workflow_service_get_snapshot(&snap);
+        p.expected_generation = snap.generation;
+        (void)workflow_service_command(WORKFLOW_COMMAND_GO_CALIBRATION, &p);
+        (void)workflow_service_get_snapshot(&snap);
+        setup_baro_imu_ok((uint16_t)snap.calibration.generation);
+        p.expected_generation = snap.generation;
+        (void)workflow_service_command(WORKFLOW_COMMAND_SENSORS_PLACED, &p);
+        (void)workflow_service_get_snapshot(&snap);
+        setup_baro_imu_ok((uint16_t)snap.calibration.generation);
+        (void)workflow_service_poll();
+        (void)workflow_service_get_snapshot(&snap);
+        const bool place_ok = (snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS)) != 0U;
+        const esp_err_t shut_ok = workflow_service_shutdown();
+        CHECK_BUG("D1_D2_positive_optional_dac_absent",
+                  snap.geophone_calibration.state == GEO_CAL_UNAVAILABLE && place_ok && shut_ok == ESP_OK,
+                  "state=%d place=%d shut_err=%d (expected UNAVAILABLE(3), place=1, ESP_OK)",
+                  (int)snap.geophone_calibration.state, (int)place_ok, (int)shut_ok);
+        s_missing = false;
+    }
 }
 
 static void test_d2b_shutdown_destroys_state_on_error(void)
@@ -233,12 +301,22 @@ static void test_d2b_shutdown_destroys_state_on_error(void)
     s_pin_fault = true;
     const esp_err_t shut_err = workflow_service_shutdown();
     const esp_err_t snap_err = workflow_service_get_snapshot(&snap);
+    workflow_snapshot_t try_snap = {0};
+    const esp_err_t try_err = workflow_service_try_get_snapshot(&try_snap);
+    workflow_command_params_t p = {.has_generation = true, .expected_generation = snap.generation};
+    const workflow_command_result_t cmd_blocked = workflow_service_command(WORKFLOW_COMMAND_BACK, &p);
     CHECK_BUG("D2b_shutdown_preserves_state_on_error",
-              shut_err == ESP_ERR_INVALID_STATE && snap_err == ESP_OK,
-              "shut_err=%d snap_err=%d (expected ESP_OK so UI/caller can inspect stuck relays)",
-              (int)shut_err, (int)snap_err);
+              shut_err == ESP_ERR_INVALID_STATE && snap_err == ESP_OK && try_err == ESP_OK &&
+                  snap.geophone_calibration.state == GEO_CAL_FAILED &&
+                  cmd_blocked == WORKFLOW_COMMAND_RESULT_UNAVAILABLE,
+              "shut_err=%d snap_err=%d try_err=%d state=%d cmd=%d",
+              (int)shut_err, (int)snap_err, (int)try_err, (int)snap.geophone_calibration.state, (int)cmd_blocked);
     s_pin_fault = false;
-    (void)workflow_service_shutdown();
+    const esp_err_t retry_shut = workflow_service_shutdown();
+    CHECK_BUG("D2b_shutdown_recovery_after_fault_clears",
+              retry_shut == ESP_OK && !s_reserved && !s_pins[46],
+              "retry_shut=%d reserved=%d pin46=%u",
+              (int)retry_shut, (int)s_reserved, s_pins[46]);
 }
 
 static void test_d8a_no_retry_after_geo_cal_fail(void)

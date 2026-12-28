@@ -512,18 +512,21 @@ RecordLookup recover_latest_record(FileService& fs, const std::string& root) {
 
 // PBR1 predates per-channel calibration. A replay after STOP or restart must
 // agree with the recording, without carrying its coefficients to new sessions.
-bool read_recorded_coefficients(const std::string& dir, Record& record) {
+pb2_fs_status_t read_recorded_coefficients(const std::string& dir, Record& record) {
     ScopedFd file{::open((dir + "/samples.bin").c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)};
+    if (file.fd < 0) return errno == ENOENT ? PB2_FS_NOENT : PB2_FS_IO;
     struct stat info{};
-    if (file.fd < 0 || ::fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode)) return false;
+    if (::fstat(file.fd, &info) != 0 || !S_ISREG(info.st_mode)) return PB2_FS_IO;
     std::uint8_t header[pb2::storage::kGeoseisBaseHeaderBytes + 32];
     ssize_t count;
     do {
         count = ::read(file.fd, header, sizeof(header));
     } while (count < 0 && errno == EINTR);
-    return count == static_cast<ssize_t>(sizeof(header)) &&
-           !std::memcmp(header, "GEOSEIS1", 8) && pb2_storage_get_u32(header + 8) == (4U << 16 | 2U) &&
-           decode_coefficients(header + pb2::storage::kGeoseisBaseHeaderBytes, record);
+    return (count == static_cast<ssize_t>(sizeof(header)) &&
+            !std::memcmp(header, "GEOSEIS1", 8) && pb2_storage_get_u32(header + 8) == (4U << 16 | 2U) &&
+            decode_coefficients(header + pb2::storage::kGeoseisBaseHeaderBytes, record))
+               ? PB2_FS_OK
+               : PB2_FS_IO;
 }
 
 RecordLookup prepare_record(FileService& fs, const std::string& root, const Record& wanted) {
@@ -533,8 +536,11 @@ RecordLookup prepare_record(FileService& fs, const std::string& root, const Reco
     auto previous = read_state(dir, wanted.path);
     if (previous.status != PB2_FS_NOENT) {
         previous = reconcile_record(dir, std::move(previous));
-        if (previous.status == PB2_FS_OK && previous.frames && !read_recorded_coefficients(dir, previous)) {
-            previous.status = PB2_FS_IO;
+        if (previous.status == PB2_FS_OK) {
+            const auto coeff_status = read_recorded_coefficients(dir, previous);
+            if (coeff_status == PB2_FS_IO || (coeff_status == PB2_FS_NOENT && previous.frames != 0U)) {
+                previous.status = PB2_FS_IO;
+            }
         }
         if (previous.status == PB2_FS_OK && !same_start(wanted, previous)) previous.status = PB2_FS_INVAL;
     } else if (!fs.has_recording_space(kFinalizeReserve)) {
