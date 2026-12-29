@@ -30,6 +30,7 @@
 #include "device_status.h"
 #include "esp_timer.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "host_rtos.h"
 #include "workflow_service_host_fakes.h"
 
@@ -49,6 +50,7 @@ void workflow_service_test_lock_mutex(void);
 void workflow_service_test_unlock_mutex(void);
 bool workflow_service_test_enter_user(void);
 void workflow_service_test_leave_user(void);
+static esp_err_t shutdown_with_poll_task(void);
 
 int64_t esp_timer_get_time(void) { return s_now_us; }
 int esp_timer_create(const esp_timer_create_args_t *args, void **timer) { (void)args; *timer = &s_now_us; return 0; }
@@ -99,7 +101,6 @@ typedef struct {
 } fake_sem_t;
 static fake_sem_t *s_ack;
 static fake_sem_t *s_mutex_handle;
-static fake_sem_t *s_enqueue_mutex_handle;
 static unsigned s_finite_wait_override_ms;
 
 static void sem_lock(fake_sem_t *s)
@@ -165,8 +166,6 @@ SemaphoreHandle_t xSemaphoreCreateMutex(void)
 #endif
     if (s_mutex_handle == NULL) {
         s_mutex_handle = s;
-    } else if (s_enqueue_mutex_handle == NULL) {
-        s_enqueue_mutex_handle = s;
     }
     return s;
 }
@@ -190,14 +189,6 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t t)
 {
     fake_sem_t *s = sem;
     if (s == NULL) return pdFALSE;
-    if (s->is_binary && s == s_ack) {
-        sem_lock(s);
-        const bool empty = !s->available;
-        sem_unlock(s);
-        if (empty && !workflow_host_rtos_task_thread_running()) {
-            workflow_host_rtos_run_created_task_sync();
-        }
-    }
     sem_lock(s);
     s->last_take_timeout = t;
     if (t == 0U) {
@@ -273,6 +264,10 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t sem)
     fake_sem_t *s = sem;
     if (!s) return pdFALSE;
     sem_lock(s);
+    if (s->available) {
+        sem_unlock(s);
+        return pdFALSE;
+    }
     s->available = true;
 #ifdef _WIN32
     WakeConditionVariable(&s->cv);
@@ -287,7 +282,6 @@ void vSemaphoreDelete(SemaphoreHandle_t sem)
     fake_sem_t *s = sem;
     if (s == s_ack) s_ack = NULL;
     if (s == s_mutex_handle) s_mutex_handle = NULL;
-    if (s == s_enqueue_mutex_handle) s_enqueue_mutex_handle = NULL;
 #ifndef _WIN32
     if (s != NULL) {
         pthread_cond_destroy(&s->cv);
@@ -442,7 +436,7 @@ static void test_d1_pdd_unsafe_failure_unlocks_placement(void)
                   (int)snap.geophone_calibration.state, (int)s_reserved, (int)action_offered, (int)cmd_res);
 
         s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = false;
-        (void)workflow_service_shutdown();
+        (void)shutdown_with_poll_task();
     }
 
     /* Positive control: safely-finished failure allows PLACE_SENSORS and RETRY. */
@@ -458,7 +452,7 @@ static void test_d1_pdd_unsafe_failure_unlocks_placement(void)
                   snap.geophone_calibration.state == GEO_CAL_FAILED && !s_reserved && place_ok && retry_ok,
                   "state=%d reserved=%d place=%d retry=%d",
                   (int)snap.geophone_calibration.state, (int)s_reserved, (int)place_ok, (int)retry_ok);
-        (void)workflow_service_shutdown();
+        (void)shutdown_with_poll_task();
     }
 
     /* Recovery: unsafe teardown blocks PLACE_SENSORS; clearing fault + RETRY recovers cleanly. */
@@ -478,7 +472,7 @@ static void test_d1_pdd_unsafe_failure_unlocks_placement(void)
                       snap.geophone_calibration.state == GEO_CAL_RUNNING && !s_pins[46],
                   "retry_res=%d step=%d state=%d pin46=%u",
                   (int)retry_res, (int)snap.step, (int)snap.geophone_calibration.state, s_pins[46]);
-        (void)workflow_service_shutdown();
+        (void)shutdown_with_poll_task();
     }
 
     /* Positive control: optional DAC absent (GEO_CAL_UNAVAILABLE) allows placement & clean shutdown. */
@@ -505,7 +499,7 @@ static void test_d1_pdd_unsafe_failure_unlocks_placement(void)
         (void)workflow_service_poll();
         (void)workflow_service_get_snapshot(&snap);
         const bool place_ok = (snap.allowed_actions & WORKFLOW_ACTION(WORKFLOW_COMMAND_PLACE_SENSORS)) != 0U;
-        const esp_err_t shut_ok = workflow_service_shutdown();
+        const esp_err_t shut_ok = shutdown_with_poll_task();
         CHECK_BUG("D1_D2_positive_optional_dac_absent",
                   snap.geophone_calibration.state == GEO_CAL_UNAVAILABLE && place_ok && shut_ok == ESP_OK,
                   "state=%d place=%d shut_err=%d (expected UNAVAILABLE(3), place=1, ESP_OK)",
@@ -530,7 +524,7 @@ static void test_d2b_shutdown_destroys_state_on_error(void)
               "err=%d reason=%s", (int)cap_busy, busy_reason ? busy_reason : "null");
 
     s_pin_fault = true;
-    const esp_err_t shut_err = workflow_service_shutdown();
+    const esp_err_t shut_err = shutdown_with_poll_task();
     const esp_err_t snap_err = workflow_service_get_snapshot(&snap);
     workflow_snapshot_t try_snap = {0};
     const esp_err_t try_err = workflow_service_try_get_snapshot(&try_snap);
@@ -569,7 +563,7 @@ static void test_d8a_no_retry_after_geo_cal_fail(void)
               retry_offered && cmd_res == WORKFLOW_COMMAND_RESULT_OK,
               "retry_offered=%d cmd_res=%d (expected RETRY allowed in CALIB_RESULT)",
               (int)retry_offered, (int)cmd_res);
-    (void)workflow_service_shutdown();
+    (void)shutdown_with_poll_task();
 }
 
 static int s_nested_stop_err, s_nested_init_err, s_nested_cmd_res, s_nested_snap_err;
@@ -646,6 +640,34 @@ static void *thread_shut_fn(void *arg)
 }
 #endif
 
+static esp_err_t shutdown_with_poll_task(void)
+{
+    workflow_host_rtos_delay_barrier_enable();
+    workflow_host_rtos_start_created_task();
+    workflow_host_rtos_delay_barrier_wait();
+#ifdef _WIN32
+    HANDLE t = CreateThread(NULL, 0, thread_shut_fn, NULL, 0, NULL);
+    wait_for_sem_waiters(s_ack, 1U);
+    workflow_host_rtos_delay_barrier_release();
+    WaitForSingleObject(t, INFINITE);
+    DWORD res = 0;
+    GetExitCodeThread(t, &res);
+    CloseHandle(t);
+    const esp_err_t shut_res = (esp_err_t)res;
+#else
+    pthread_t t;
+    pthread_create(&t, NULL, thread_shut_fn, NULL);
+    wait_for_sem_waiters(s_ack, 1U);
+    workflow_host_rtos_delay_barrier_release();
+    void *r = NULL;
+    pthread_join(t, &r);
+    const esp_err_t shut_res = (esp_err_t)(intptr_t)r;
+#endif
+    workflow_host_rtos_join_created_task();
+    workflow_host_rtos_delay_barrier_disable();
+    return shut_res;
+}
+
 static void test_lifecycle_concurrent_stop_and_init_during_teardown(void)
 {
     s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
@@ -655,7 +677,7 @@ static void test_lifecycle_concurrent_stop_and_init_during_teardown(void)
     s_nested_hook_ran = false;
     s_nested_stop_err = s_nested_init_err = -1;
     workflow_host_rtos_set_queue_delete_hook(hook_during_teardown);
-    const esp_err_t shut_err = workflow_service_shutdown();
+    const esp_err_t shut_err = shutdown_with_poll_task();
     workflow_host_rtos_set_queue_delete_hook(NULL);
     CHECK_BUG("P0_concurrent_stop_and_init_during_teardown",
               s_nested_hook_ran && shut_err == ESP_OK &&
@@ -665,7 +687,7 @@ static void test_lifecycle_concurrent_stop_and_init_during_teardown(void)
               "ran=%d shut=%d nested_stop=%d nested_init=%d",
               (int)s_nested_hook_ran, (int)shut_err, s_nested_stop_err, s_nested_init_err);
     CHECK_BUG("P0_clean_restart_after_teardown",
-              workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+              workflow_service_init() == ESP_OK && shutdown_with_poll_task() == ESP_OK,
               "restart failed (%d)", 0);
 }
 
@@ -689,7 +711,7 @@ static void test_lifecycle_concurrent_init_and_stop_during_starting(void)
               (int)s_nested_hook_ran, (int)init_err, s_nested_init_err,
               s_nested_stop_err, s_nested_cmd_res, s_nested_snap_err);
     CHECK_BUG("P0_shutdown_after_starting_race",
-              workflow_service_shutdown() == ESP_OK,
+              shutdown_with_poll_task() == ESP_OK,
               "shutdown failed (%d)", 0);
 }
 
@@ -875,7 +897,7 @@ static void test_lifecycle_drain_hook_timeout_and_success(void)
     s_nested_stop_err = s_nested_init_err = s_nested_snap_err = s_nested_cmd_res = -1;
     const unsigned qdel_before = workflow_host_rtos_queue_delete_count();
     workflow_host_rtos_set_delay_hook(hook_during_drain);
-    const esp_err_t shut_timeout = workflow_service_shutdown();
+    const esp_err_t shut_timeout = shutdown_with_poll_task();
     workflow_host_rtos_set_delay_hook(NULL);
     const unsigned qdel_during = workflow_host_rtos_queue_delete_count();
     workflow_snapshot_t diag_snap = {0};
@@ -891,7 +913,7 @@ static void test_lifecycle_drain_hook_timeout_and_success(void)
                   s_nested_cmd_res == WORKFLOW_COMMAND_RESULT_UNAVAILABLE &&
                   qdel_during == qdel_before && diag_err == ESP_OK &&
                   retry_ok == ESP_OK && qdel_after == qdel_before + 1U &&
-                  workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+                  workflow_service_init() == ESP_OK && shutdown_with_poll_task() == ESP_OK,
               "ent=%d ran=%d shut=%d n_stop=%d n_init=%d n_snap=%d n_cmd=%d diag=%d retry=%d",
               (int)entered_a, (int)s_nested_hook_ran, (int)shut_timeout, s_nested_stop_err,
               s_nested_init_err, s_nested_snap_err, s_nested_cmd_res, (int)diag_err, (int)retry_ok);
@@ -915,7 +937,7 @@ static void test_lifecycle_drain_hook_timeout_and_success(void)
     s_nested_hook_ran = false;
     s_nested_stop_err = s_nested_init_err = s_nested_snap_err = -1;
     workflow_host_rtos_set_delay_hook(hook_during_drain_release);
-    const esp_err_t shut_ok = workflow_service_shutdown();
+    const esp_err_t shut_ok = shutdown_with_poll_task();
     workflow_host_rtos_set_delay_hook(NULL);
 #ifdef _WIN32
     WaitForSingleObject(w2, INFINITE);
@@ -990,7 +1012,7 @@ static void test_lifecycle_bounded_shutdown_mutex_wait_and_shared_deadline(void)
                   observed_wait <= pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS) &&
                   workflow_host_rtos_queue_delete_count() == qdel_before + 1U &&
                   diag_err == ESP_OK && retry_ok == ESP_OK &&
-                  workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+                  workflow_service_init() == ESP_OK && shutdown_with_poll_task() == ESP_OK,
               "shut=%d wait=%u limit=%u diag=%d retry=%d",
               (int)shut_err, (unsigned)observed_wait,
               (unsigned)pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS),
@@ -1040,9 +1062,37 @@ static void test_lifecycle_bounded_shutdown_mutex_wait_and_shared_deadline(void)
               (int)t3_res, (unsigned)remaining_wait, (unsigned)half_budget, (int)retry_shared);
 }
 
+static void test_host_semaphore_contract(void)
+{
+    workflow_host_rtos_reset_ticks();
+    SemaphoreHandle_t b = xSemaphoreCreateBinary();
+    const BaseType_t empty_poll = xSemaphoreTake(b, 0U);
+    const BaseType_t first_give = xSemaphoreGive(b);
+    const BaseType_t second_give = xSemaphoreGive(b);
+    const BaseType_t take_ok = xSemaphoreTake(b, 0U);
+    const TickType_t ticks_before = xTaskGetTickCount();
+    const BaseType_t zero_empty = xSemaphoreTake(b, 0U);
+    const TickType_t ticks_after_zero = xTaskGetTickCount();
+    s_finite_wait_override_ms = 5U;
+    const BaseType_t timed_out = xSemaphoreTake(b, 1U);
+    s_finite_wait_override_ms = 0U;
+    const TickType_t ticks_after_timeout = xTaskGetTickCount();
+    vSemaphoreDelete(b);
+    CHECK_BUG("HOST_sem_contract_full_give_zero_poll_and_timeout",
+              empty_poll == pdFALSE && first_give == pdTRUE && second_give == pdFALSE &&
+                  take_ok == pdTRUE && zero_empty == pdFALSE &&
+                  ticks_after_zero == ticks_before &&
+                  timed_out == pdFALSE && ticks_after_timeout == ticks_before + 1U,
+              "empty=%d g1=%d g2=%d t0=%d z=%d dt0=%u to=%d dt1=%u",
+              (int)empty_poll, (int)first_give, (int)second_give, (int)take_ok,
+              (int)zero_empty, (unsigned)(ticks_after_zero - ticks_before),
+              (int)timed_out, (unsigned)(ticks_after_timeout - ticks_before));
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
+    test_host_semaphore_contract();
     test_d1_pdd_unsafe_failure_unlocks_placement();
     test_d2b_shutdown_destroys_state_on_error();
     test_d8a_no_retry_after_geo_cal_fail();
