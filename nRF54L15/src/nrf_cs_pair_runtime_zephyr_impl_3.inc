@@ -517,7 +517,6 @@ static void execute_work_handler(struct k_work *work)
     ARG_UNUSED(work);
     if (runtime_take_cancel(&s_timeout_step)) {
         atomic_set(&s_execute_pending, 0);
-    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -525,7 +524,6 @@ static void execute_work_handler(struct k_work *work)
     if (remaining_ms <= 0) {
         failure.outcome = NRF_CS_OUTCOME_TIMEOUT;
         atomic_set(&s_execute_pending, 0);
-    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -539,7 +537,6 @@ static void execute_work_handler(struct k_work *work)
     /* Queue wait and synchronous BLE setup consume the same accepted attempt budget. */
     if (reschedule_cs_work(&s_timeout_work, K_MSEC((uint32_t)remaining_ms)) < 0) {
         atomic_set(&s_execute_pending, 0);
-    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -550,7 +547,6 @@ static void execute_work_handler(struct k_work *work)
         runtime_adapter_complete,
         &s_adapter);
     atomic_set(&s_execute_pending, 0);
-    atomic_set(&s_event_wakeup_pending, 0);
     if (result != NRF_CS_PAIR_ADAPTER_OK) {
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
@@ -700,10 +696,12 @@ void nrf_cs_pair_runtime_zephyr_service(void)
          atomic_get(&s_disconnect_retry_pending) != 0) ||
         (s_outgoing_conn == NULL && s_incoming_conn != NULL &&
          atomic_get(&s_disconnect_retry_pending) != 0)) {
+        const bool claimed_wakeup = atomic_cas(&s_event_wakeup_pending, 1, 0);
         if (submit_cs_work(&s_event_work) < 0) {
+            if (claimed_wakeup) {
+                atomic_set(&s_event_wakeup_pending, 1);
+            }
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
-        } else {
-            atomic_set(&s_event_wakeup_pending, 0);
         }
     }
 }
@@ -750,7 +748,6 @@ int nrf_cs_pair_runtime_zephyr_execute(
     submit_result = submit_cs_work(&s_execute_work);
     if (submit_result < 0) {
         atomic_set(&s_execute_pending, 0);
-    atomic_set(&s_event_wakeup_pending, 0);
         s_user_complete_cb = NULL;
         s_user_complete_context = NULL;
         return submit_result;

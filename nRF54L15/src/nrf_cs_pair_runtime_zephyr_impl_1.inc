@@ -263,9 +263,10 @@ static int runtime_post_event(
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
+    const bool claimed_wakeup = atomic_cas(&s_event_wakeup_pending, 1, 0);
     int submit_err = submit_cs_work(&s_event_work);
     if (submit_err < 0) {
-        if (queued_event) {
+        if (queued_event || claimed_wakeup) {
             atomic_set(&s_event_wakeup_pending, 1);
         }
         if (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup) {
@@ -277,8 +278,6 @@ static int runtime_post_event(
                 return retry_err;
             }
         }
-    } else {
-        atomic_set(&s_event_wakeup_pending, 0);
     }
     return 0;
 }
@@ -430,10 +429,13 @@ static void adv_retry_handler(struct k_work *work)
         atomic_get(&s_event_wakeup_pending) != 0 ||
         active_cleanup_retry ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP)) {
-        if (submit_cs_work(&s_event_work) < 0)
+        const bool claimed_wakeup = atomic_cas(&s_event_wakeup_pending, 1, 0);
+        if (submit_cs_work(&s_event_work) < 0) {
+            if (claimed_wakeup) {
+                atomic_set(&s_event_wakeup_pending, 1);
+            }
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
-        else
-            atomic_set(&s_event_wakeup_pending, 0);
+        }
         return;
     }
     if (s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
