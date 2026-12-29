@@ -949,6 +949,17 @@ static void flush_completed_imu_calibration_refresh(void)
     const uint32_t request_id = s_imu_calibration_completed_request_id;
     if (publish_refresh(request_id, NULL, true)) {
         s_imu_calibration_completed_request_id = 0U;
+        return;
+    }
+    if (!s_pending_refresh.active) {
+        k_spinlock_key_t key = k_spin_lock(&s_session_lock);
+        const bool still_pending = s_session.remote_active &&
+            s_session.request_pending &&
+            s_session.active_request_id == request_id;
+        k_spin_unlock(&s_session_lock, key);
+        if (!still_pending) {
+            s_imu_calibration_completed_request_id = 0U;
+        }
     }
 }
 
@@ -1173,7 +1184,7 @@ static void handle_imu_calibration_request(
     s_next_orientation_due_ms = now;
 }
 
-static void complete_refresh(
+static bool complete_refresh(
     uint32_t request_id,
     const nrf_upstream_height_reference_t *height_reference_request,
     nrf_remote_sensor_prepare_result_t prepare_result, bool imu_only)
@@ -1249,9 +1260,10 @@ static void complete_refresh(
     }
 
     k_spinlock_key_t key = k_spin_lock(&s_session_lock);
-    (void)nrf_sensor_session_complete(&s_session, request_id, &wire);
+    const bool completed = nrf_sensor_session_complete(&s_session, request_id, &wire);
     k_spin_unlock(&s_session_lock, key);
     s_runtime.core.sources.skip_env = false;
+    return completed;
 }
 
 /*
@@ -1334,8 +1346,7 @@ static bool publish_refresh(
         s_pending_refresh.next_poll_ms = s_runtime.bme280.conversion_ready_ms;
         return true;
     }
-    complete_refresh(request_id, height_reference_request, prepare_result, imu_only);
-    return true;
+    return complete_refresh(request_id, height_reference_request, prepare_result, imu_only);
 }
 
 /*

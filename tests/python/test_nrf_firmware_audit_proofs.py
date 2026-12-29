@@ -446,7 +446,7 @@ def probe2_exe() -> Path:
          ["runtime_post_event", "runtime_take_overflow_error", "runtime_active_step",
           "runtime_active_step_for_conn", "runtime_step_matches_active",
           "runtime_active_procedure_for_conn", "runtime_take_cancel",
-          "runtime_start_advertising", "runtime_stop_advertising", "runtime_stop_scan",
+          "runtime_start_advertising", "adv_retry_handler", "runtime_stop_advertising", "runtime_stop_scan",
           "runtime_reset_procedure", "runtime_reset_ranging", "op_connect"]),
         (impl2, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_2.inc",
          ["op_cleanup", "runtime_adapter_complete", "timeout_work_handler",
@@ -557,7 +557,8 @@ static int s_event_queue;
 /* Harness observables */
 static uint64_t s_now = 1000U;
 static bool s_controller_advertising;
-static unsigned s_disconnect_calls, s_scan_starts, s_callbacks;
+static unsigned s_disconnect_calls, s_scan_starts, s_callbacks, s_event_submits, s_adv_retries;
+static int s_disconnect_result, s_reschedule_result = 1, s_submit_result = 1;
 static nrf_cs_outcome_t s_last_outcome;
 static runtime_event_t s_fifo[NRF_CS_EVENT_QUEUE_DEPTH];
 static unsigned s_fifo_head, s_fifo_tail, s_fifo_count;
@@ -571,15 +572,15 @@ static int64_t k_uptime_get(void) { return (int64_t)s_now; }
 static uint32_t k_uptime_get_32(void) { return (uint32_t)s_now; }
 static struct bt_conn *bt_conn_ref(struct bt_conn *c) { ++c->refs; return c; }
 static void bt_conn_unref(struct bt_conn *c) { assert(c->refs > 0U); --c->refs; }
-static int bt_conn_disconnect(struct bt_conn *c, uint8_t r) { (void)c; (void)r; ++s_disconnect_calls; return 0; }
+static int bt_conn_disconnect(struct bt_conn *c, uint8_t r) { (void)c; (void)r; ++s_disconnect_calls; return s_disconnect_result; }
 static int bt_le_adv_start(const void *p, const void *a, size_t n, const void *s, size_t sn)
 { (void)p;(void)a;(void)n;(void)s;(void)sn; s_controller_advertising = true; return 0; }
 static int bt_le_adv_stop(void) { s_controller_advertising = false; return 0; }
 static int bt_le_scan_start(const void *p, void *cb) { (void)p; (void)cb; ++s_scan_starts; return 0; }
 static int bt_le_scan_stop(void) { return 0; }
 static void scan_device_found(void) {}
-static int submit_cs_work(struct k_work *w) { (void)w; return 1; }
-static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w; (void)ms; return 1; }
+static int submit_cs_work(struct k_work *w) { (void)w; ++s_event_submits; return s_submit_result; }
+static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w; (void)ms; if (s_reschedule_result < 0) return s_reschedule_result; ++s_adv_retries; return 1; }
 static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; return 0; }
 static int k_msgq_put(int *q, const runtime_event_t *e, int w)
 {
@@ -628,6 +629,7 @@ static int bt_ras_rreq_cp_get_ranging_data(struct bt_conn *c, struct net_buf_sim
 static void ranging_data_received_cb(struct bt_conn *c, uint16_t cnt, int err) { (void)c;(void)cnt;(void)err; }
 
 static int runtime_stop_advertising(void);
+static void adv_retry_handler(struct k_work *w);
 #include "all_handlers.inc"
 
 static void complete_cb(const nrf_cs_step_t *s, const nrf_cs_measurement_t *m, void *c)
@@ -643,6 +645,9 @@ static void reset_env(void)
     s_scanning = false; s_radio_enabled = 1;
     s_execute_pending = 0; s_incoming_disconnect_pending = 0;
     s_disconnect_calls = 0U; s_scan_starts = 0U; s_callbacks = 0U;
+    s_event_submits = 0U; s_adv_retries = 0U;
+    s_disconnect_result = 0; s_reschedule_result = 1; s_submit_result = 1;
+    s_disconnect_retry_pending = 0; s_radio_disable_overflow_pending = false;
     assert(nrf_cs_pair_adapter_init(&s_adapter, &s_adapter_ops) == NRF_CS_PAIR_ADAPTER_OK);
 }
 
@@ -752,6 +757,54 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    if (strcmp(mode, "tdd_bug2_late_retry_fallback") == 0) {
+        struct bt_conn conn = {.refs = 1U};
+        s_outgoing_conn = &conn;
+        s_disconnect_result = -ENOMEM;
+        s_reschedule_result = -EBUSY;
+        connected_cb(&conn, 0U);
+        assert(s_disconnect_calls == 1U && s_disconnect_retry_pending == 1 && s_event_submits == 1U);
+        s_disconnect_result = 0;
+        event_work_handler(NULL);
+        assert(s_disconnect_calls == 2U && s_disconnect_retry_pending == 0);
+        disconnected_cb(&conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        assert(s_outgoing_conn == NULL && conn.refs == 0U && s_controller_advertising);
+        return 0;
+    }
+
+    if (strcmp(mode, "tdd_bug3c_rejected_incoming_disconnect_failure") == 0) {
+        struct bt_conn inc = {.refs = 1U};
+        s_execute_pending = 1;
+        s_disconnect_result = -ENOMEM;
+        connected_cb(&inc, 0U);
+        assert(s_incoming_conn == &inc && inc.refs == 2U && s_disconnect_retry_pending == 1 && s_adv_retries == 1U);
+        s_disconnect_result = 0;
+        adv_retry_handler(NULL);
+        assert(s_disconnect_calls == 2U && s_disconnect_retry_pending == 0);
+        disconnected_cb(&inc, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        assert(s_incoming_conn == NULL && inc.refs == 1U);
+        return 0;
+    }
+
+    if (strcmp(mode, "tdd_bug6_overflow_submit_failure_and_retry") == 0) {
+        struct bt_conn inc = {.refs = 1U};
+        connected_cb(&inc, 0U);
+        event_work_handler(NULL);
+        assert(s_incoming_conn == &inc && s_disconnect_calls == 0U);
+        runtime_event_t dummy = {.type = RUNTIME_EVENT_INCOMING_DISCONNECTED};
+        while (k_msgq_put(&s_event_queue, &dummy, K_NO_WAIT) == 0) {}
+        s_submit_result = -EBUSY;
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(false) == 0);
+        assert(s_radio_disable_overflow_pending && s_adv_retries == 1U);
+        s_submit_result = 1;
+        const unsigned before_retry = s_event_submits;
+        adv_retry_handler(NULL);
+        assert(s_event_submits == before_retry + 1U);
+        event_work_handler(NULL);
+        assert(s_disconnect_calls == 1U);
+        return 0;
+    }
+
     if (strcmp(mode, "pdd_conn") == 0) {
         uint64_t seed = UINT64_C(0x23602026);
         struct bt_conn inc = {.refs = 1U};
@@ -810,6 +863,18 @@ def test_tdd_bug3b_rejected_incoming_leaves_stale_advertising_flag(probe2_exe: P
 
 def test_tdd_bug6_radio_disable_dropped_on_full_event_queue(probe2_exe: Path) -> None:
     assert_case_passes(probe2_exe, "tdd_bug6")
+
+
+def test_tdd_bug2_late_retry_fallback(probe2_exe: Path) -> None:
+    assert_case_passes(probe2_exe, "tdd_bug2_late_retry_fallback")
+
+
+def test_tdd_bug3c_rejected_incoming_disconnect_failure(probe2_exe: Path) -> None:
+    assert_case_passes(probe2_exe, "tdd_bug3c_rejected_incoming_disconnect_failure")
+
+
+def test_tdd_bug6_overflow_submit_failure_and_retry(probe2_exe: Path) -> None:
+    assert_case_passes(probe2_exe, "tdd_bug6_overflow_submit_failure_and_retry")
 
 
 def test_pdd_bug2_bug3_bug6_connection_lifecycle_invariants(probe2_exe: Path) -> None:
@@ -871,9 +936,9 @@ struct k_spinlock { int unused; };
 typedef unsigned k_spinlock_key_t;
 typedef int atomic_val_t;
 
-static struct k_spinlock s_cycle_lock;
+static struct k_spinlock s_cycle_lock, s_event_queue_overflow_lock;
 static nrf_cs_cycle_runtime_t s_cycle;
-static bool s_cycle_radio_on;
+static bool s_cycle_radio_on, s_radio_disable_overflow_pending;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
 static int s_radio_enabled = 0, s_adv_retry_pending, s_incoming_disconnect_pending, s_incoming_activity_seen;
@@ -887,6 +952,7 @@ static struct k_work s_event_work;
 static struct k_work_delayable s_adv_retry_work;
 
 static int s_adv_start_result;
+static int s_reschedule_result = 1;
 static bool s_controller_advertising;
 static bool s_cycle_running;
 static unsigned s_adv_cancel_calls;
@@ -902,7 +968,7 @@ static int bt_le_adv_start(const void *p, const void *a, size_t n, const void *s
 { (void)p;(void)a;(void)n;(void)s;(void)sn; if (s_adv_start_result != 0) return s_adv_start_result; s_controller_advertising = true; return 0; }
 static int bt_le_adv_stop(void) { s_controller_advertising = false; return 0; }
 static int submit_cs_work(struct k_work *w) { (void)w; return 1; }
-static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return 1; }
+static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return s_reschedule_result; }
 static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; ++s_adv_cancel_calls; return 0; }
 #define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
 static void runtime_post_event(int t, const nrf_cs_step_t *s, uint32_t v, int st, struct bt_conn *c) { (void)t;(void)s;(void)v;(void)st;(void)c; }
@@ -957,6 +1023,54 @@ int main(int argc, char **argv)
         }
         return 0;
     }
+    if (strcmp(mode, "tdd_bug5_permanent_adv_error") == 0) {
+        s_adv_start_result = -EINVAL;
+        s_reschedule_result = 1;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_retry_queue_failure") == 0) {
+        s_adv_start_result = -ENOMEM;
+        s_reschedule_result = -EBUSY;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_permanent_adv_error") == 0) {
+        s_adv_start_result = -EINVAL;
+        s_reschedule_result = 1;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_retry_queue_failure") == 0) {
+        s_adv_start_result = -ENOMEM;
+        s_reschedule_result = -EBUSY;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_permanent_adv_error") == 0) {
+        s_adv_start_result = -EINVAL;
+        s_reschedule_result = 1;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_retry_queue_failure") == 0) {
+        s_adv_start_result = -ENOMEM;
+        s_reschedule_result = -EBUSY;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
+        return 0;
+    }
     return 2;
 }
 """
@@ -977,6 +1091,14 @@ def test_ctrl_bug5_radio_turns_off_after_clean_start(probe3_exe: Path) -> None:
 
 def test_tdd_bug5_radio_stays_enabled_after_adv_start_enomem_and_release(probe3_exe: Path) -> None:
     assert_case_passes(probe3_exe, "tdd_bug5")
+
+
+def test_tdd_bug5_permanent_adv_error(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_bug5_permanent_adv_error")
+
+
+def test_tdd_bug5_retry_queue_failure(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_bug5_retry_queue_failure")
 
 
 # =============================================================================
@@ -1122,7 +1244,16 @@ def probe5_exe() -> Path:
 #include "nrf_imu_calibration.h"
 #include "nrf_orientation.h"
 #include "nrf_remote_sensor_runtime_zephyr.h"
+#include "nrf_sensor_session.h"
 #include "nrf_upstream_protocol.h"
+
+typedef int k_spinlock_key_t;
+struct k_spinlock { int unused; };
+static struct k_spinlock s_session_lock;
+static nrf_sensor_session_t s_session;
+static struct { bool active; } s_pending_refresh;
+static k_spinlock_key_t k_spin_lock(struct k_spinlock *l) { (void)l; return 0; }
+static void k_spin_unlock(struct k_spinlock *l, k_spinlock_key_t k) { (void)l; (void)k; }
 
 static nrf_remote_sensor_runtime_zephyr_t s_runtime;
 static nrf_imu_calibration_t s_imu_calibration;
@@ -1151,11 +1282,10 @@ static void orientation_feed_sample(const nrf_imu_sample_t *s, bool v, uint64_t 
     }
 }
 static void invalidate_sensor_references(bool i, bool e) { (void)i; (void)e; }
-static bool s_pending_refresh_active;
 static bool publish_refresh(uint32_t req_id, const nrf_upstream_height_reference_t *h, bool imu_only)
 {
     (void)h; (void)imu_only;
-    if (s_pending_refresh_active) return false;
+    if (s_pending_refresh.active) return false;
     ++s_publish_calls;
     s_last_publish_req_id = req_id;
     return true;
@@ -1192,8 +1322,8 @@ int main(int argc, char **argv)
         return 0;
     }
     if (strcmp(mode, "tdd_bug10") == 0) {
-        /* Case A: !imu_ready when !s_pending_refresh_active -> published once, ID cleared. */
-        s_pending_refresh_active = false;
+        /* Case A: !imu_ready when !s_pending_refresh.active -> published once, ID cleared. */
+        s_pending_refresh.active = false;
         s_runtime.core.imu_ready = false;
         nrf_upstream_imu_calibrate_t req = {.request_id = 77U, .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, .generation = 2U};
         handle_imu_calibration_request(&req);
@@ -1205,14 +1335,14 @@ int main(int argc, char **argv)
                     s_publish_calls, s_last_publish_req_id, s_imu_calibration_completed_request_id);
             return 1;
         }
-        /* Case B: !imu_ready when s_pending_refresh_active -> ID preserved, flushed when refresh completes. */
+        /* Case B: !imu_ready when s_pending_refresh.active -> ID preserved, flushed when refresh completes. */
         s_publish_calls = 0U;
-        s_pending_refresh_active = true;
+        s_pending_refresh.active = true;
         s_runtime.core.imu_ready = false;
         nrf_upstream_imu_calibrate_t req2 = {.request_id = 88U, .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, .generation = 3U};
         handle_imu_calibration_request(&req2);
         assert(s_publish_calls == 0U && s_imu_calibration_completed_request_id == 88U);
-        s_pending_refresh_active = false;
+        s_pending_refresh.active = false;
         flush_completed_imu_calibration_refresh();
         if (s_publish_calls != 1U || s_last_publish_req_id != 88U || s_imu_calibration_completed_request_id != 0U) {
             fprintf(stderr, "BUG-10 (busy refresh): calls=%u last_req=%u id=%u\n",

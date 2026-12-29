@@ -259,7 +259,9 @@ static void runtime_post_event(
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
-    if (submit_cs_work(&s_event_work) < 0 && (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup)) {
+    if (submit_cs_work(&s_event_work) < 0 &&
+        (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup ||
+         type == RUNTIME_EVENT_RADIO_DISABLED)) {
         (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
     }
 }
@@ -379,6 +381,7 @@ static int runtime_start_advertising(void)
             atomic_set(&s_adv_retry_session, session);
             atomic_set(&s_adv_retry_pending, 1);
             if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) >= 0) return err;
+            atomic_set(&s_adv_retry_pending, 0);
         }
     }
     LOG_ERR("RAS advertising start failed: %d", err);
@@ -387,10 +390,17 @@ static int runtime_start_advertising(void)
 
 static void adv_retry_handler(struct k_work *work)
 {
+    bool radio_disable_pending;
+    k_spinlock_key_t key;
+
     ARG_UNUSED(work);
+    key = k_spin_lock(&s_event_queue_overflow_lock);
+    radio_disable_pending = s_radio_disable_overflow_pending;
+    k_spin_unlock(&s_event_queue_overflow_lock, key);
     /* Do not accept a new reflector link until the old turn is consumed.
      * event_work_handler restarts advertising after clearing the mailbox. */
     if (atomic_get(&s_incoming_disconnect_pending) != 0 ||
+        radio_disable_pending ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP)) {
         if (submit_cs_work(&s_event_work) < 0)
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
@@ -406,7 +416,24 @@ static void adv_retry_handler(struct k_work *work)
             (void)runtime_start_advertising();
         } else if (disc_err != 0 && disc_err != -EALREADY) {
             atomic_set(&s_disconnect_retry_pending, 1);
-            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+            if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) < 0) {
+                (void)submit_cs_work(&s_event_work);
+            }
+        }
+        return;
+    }
+    if (s_outgoing_conn == NULL && s_incoming_conn != NULL &&
+        atomic_cas(&s_disconnect_retry_pending, 1, 0)) {
+        int disc_err = bt_conn_disconnect(s_incoming_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (disc_err == -ENOTCONN) {
+            bt_conn_unref(s_incoming_conn);
+            s_incoming_conn = NULL;
+            (void)runtime_start_advertising();
+        } else if (disc_err != 0 && disc_err != -EALREADY) {
+            atomic_set(&s_disconnect_retry_pending, 1);
+            if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) < 0) {
+                (void)submit_cs_work(&s_event_work);
+            }
         }
         return;
     }
