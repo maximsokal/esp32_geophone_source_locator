@@ -312,13 +312,13 @@ def test_production_cs_handlers_enforce_deadline_and_reject_foreign_steps(mutati
         if mutation == "queued-cancel-starts" and name == "execute_work_handler":
             body = body.replace("runtime_take_cancel(&s_timeout_step)", "false")
         if mutation == "missing-radio-stop" and name == "nrf_cs_pair_runtime_zephyr_set_radio_enabled":
-            call = "runtime_post_event(RUNTIME_EVENT_RADIO_DISABLED, NULL, 0U, 0, s_incoming_conn);"
+            call = "int post_err = runtime_post_event(RUNTIME_EVENT_RADIO_DISABLED, NULL, 0U, 0, s_incoming_conn);"
             assert call in body
-            body = body.replace(call, "(void)s_incoming_conn;")
+            body = body.replace(call, "int post_err = 0; (void)s_incoming_conn;")
         if mutation == "missing-radio-disconnect" and name == "event_work_handler":
-            call = "(void)bt_conn_disconnect(event.conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);"
+            call = "int disc_err = bt_conn_disconnect(event.conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);"
             assert call in body
-            body = body.replace(call, "(void)event.conn;")
+            body = body.replace(call, "int disc_err = 0; (void)event.conn;")
         if mutation == "unfrozen-local" and name == "subevent_data_cb":
             assert "atomic_get(&s_local_data_frozen) != 0" in body
             body = body.replace("atomic_get(&s_local_data_frozen) != 0", "atomic_get(&s_local_data_frozen) < 0")

@@ -195,7 +195,7 @@ static cs_de_report_t s_de_report;
 /* Owned by the serialized CS work item; cs_de_ifft overwrites its input. */
 static float s_iq_ifft_scratch[2U * CONFIG_BT_CS_DE_NFFT_SIZE];
 
-static void runtime_post_event(
+static int runtime_post_event(
     runtime_event_type_t type,
     const nrf_cs_step_t *step,
     uint32_t value,
@@ -255,23 +255,22 @@ static void runtime_post_event(
             overflow_total,
             NRF_CS_EVENT_QUEUE_DEPTH);
         LOG_ERR("Channel Sounding event queue overflow");
-        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal || cleanup_wakeup || type == RUNTIME_EVENT_RADIO_DISABLED)) return;
+        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal || cleanup_wakeup || type == RUNTIME_EVENT_RADIO_DISABLED)) return -ENOSPC;
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
-    if (submit_cs_work(&s_event_work) < 0) {
+    int submit_err = submit_cs_work(&s_event_work);
+    if (submit_err < 0) {
         if (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup) {
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
-        } else if (type == RUNTIME_EVENT_RADIO_DISABLED) {
-            if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) < 0) {
-                atomic_set(&s_disconnect_retry_pending, 1);
-            } else if (s_outgoing_conn == NULL) {
-                atomic_set(&s_disconnect_retry_pending, 0);
+        } else if (type == RUNTIME_EVENT_RADIO_DISABLED || (recover_terminal && !cleanup_wakeup)) {
+            int retry_err = reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+            if (retry_err < 0) {
+                return retry_err;
             }
         }
-    } else if (type == RUNTIME_EVENT_RADIO_DISABLED && s_outgoing_conn == NULL) {
-        atomic_set(&s_disconnect_retry_pending, 0);
     }
+    return 0;
 }
 
 static bool runtime_take_overflow_error(runtime_event_t *event)
@@ -399,18 +398,26 @@ static int runtime_start_advertising(void)
 static void adv_retry_handler(struct k_work *work)
 {
     bool radio_disable_pending;
+    bool overflow_error_pending;
     k_spinlock_key_t key;
 
     ARG_UNUSED(work);
     key = k_spin_lock(&s_event_queue_overflow_lock);
     radio_disable_pending = s_radio_disable_overflow_pending;
+    overflow_error_pending = s_overflow_error_pending;
     k_spin_unlock(&s_event_queue_overflow_lock, key);
     /* Do not accept a new reflector link until the old turn is consumed.
      * event_work_handler restarts advertising after clearing the mailbox. */
     const bool radio_disable_needed = radio_disable_pending ||
         (atomic_get(&s_radio_enabled) == 0 && s_incoming_conn != NULL);
+    const bool active_cleanup_retry = s_outgoing_conn != NULL &&
+        nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP &&
+        atomic_get(&s_disconnect_retry_pending) != 0 &&
+        atomic_get(&s_disconnect_retry_request) != 0;
     if (atomic_get(&s_incoming_disconnect_pending) != 0 ||
         radio_disable_needed ||
+        overflow_error_pending ||
+        active_cleanup_retry ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP)) {
         if (submit_cs_work(&s_event_work) < 0)
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));

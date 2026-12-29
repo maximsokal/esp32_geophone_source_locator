@@ -111,7 +111,20 @@ static void event_work_handler(struct k_work *work)
              event.type == RUNTIME_EVENT_RADIO_DISABLED) &&
             (event.conn != s_incoming_conn || atomic_get(&s_radio_enabled) == 0)) {
             if (event.conn == s_incoming_conn) {
-                (void)bt_conn_disconnect(event.conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+                int disc_err = bt_conn_disconnect(event.conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+                if (disc_err == -ENOTCONN) {
+                    bt_conn_unref(s_incoming_conn);
+                    s_incoming_conn = NULL;
+                    if (s_outgoing_conn == NULL) {
+                        atomic_set(&s_disconnect_retry_pending, 0);
+                    }
+                    (void)runtime_start_advertising();
+                } else if (disc_err != 0 && disc_err != -EALREADY) {
+                    atomic_set(&s_disconnect_retry_pending, 1);
+                    (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+                } else if (s_outgoing_conn == NULL) {
+                    atomic_set(&s_disconnect_retry_pending, 0);
+                }
             }
             bt_conn_unref(event.conn);
             continue;
@@ -605,11 +618,14 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     atomic_set(&s_incoming_activity_seen, 0);
     atomic_set(&s_adv_retry_pending, 0);
     bool radio_disable_pending;
+    bool overflow_error_pending;
     k_spinlock_key_t overflow_key = k_spin_lock(&s_event_queue_overflow_lock);
     radio_disable_pending = s_radio_disable_overflow_pending;
+    overflow_error_pending = s_overflow_error_pending;
     k_spin_unlock(&s_event_queue_overflow_lock, overflow_key);
     if (atomic_get(&s_incoming_disconnect_pending) == 0 &&
         !radio_disable_pending &&
+        !overflow_error_pending &&
         !(s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) &&
         !((s_outgoing_conn != NULL || s_incoming_conn != NULL) &&
           atomic_get(&s_disconnect_retry_pending) != 0)) {
@@ -618,9 +634,9 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     /* Outgoing attempts retain their timeout; close an owned reflector on the CS queue. */
     int stop_err = runtime_stop_advertising();
     if (s_incoming_conn != NULL) {
-        runtime_post_event(RUNTIME_EVENT_RADIO_DISABLED, NULL, 0U, 0, s_incoming_conn);
-        if (atomic_get(&s_disconnect_retry_pending) != 0) {
-            return -EBUSY;
+        int post_err = runtime_post_event(RUNTIME_EVENT_RADIO_DISABLED, NULL, 0U, 0, s_incoming_conn);
+        if (post_err < 0) {
+            return post_err;
         }
     }
     return stop_err;
@@ -634,6 +650,7 @@ bool nrf_cs_pair_runtime_zephyr_is_radio_enabled(void)
 void nrf_cs_pair_runtime_zephyr_service(void)
 {
     bool radio_disable_pending;
+    bool overflow_error_pending;
     k_spinlock_key_t key;
 
     if (!s_started) {
@@ -644,10 +661,21 @@ void nrf_cs_pair_runtime_zephyr_service(void)
     }
     key = k_spin_lock(&s_event_queue_overflow_lock);
     radio_disable_pending = s_radio_disable_overflow_pending;
+    overflow_error_pending = s_overflow_error_pending;
     k_spin_unlock(&s_event_queue_overflow_lock, key);
-    if (radio_disable_pending ||
+    const bool radio_disable_needed = radio_disable_pending ||
+        (atomic_get(&s_radio_enabled) == 0 && s_incoming_conn != NULL);
+    const bool active_cleanup_retry = s_outgoing_conn != NULL &&
+        nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP &&
+        atomic_get(&s_disconnect_retry_pending) != 0;
+    if (active_cleanup_retry) {
+        atomic_set(&s_disconnect_retry_request, 1);
+    }
+    if (radio_disable_needed ||
+        overflow_error_pending ||
         atomic_get(&s_incoming_disconnect_pending) != 0 ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) ||
+        active_cleanup_retry ||
         (s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
          atomic_get(&s_disconnect_retry_pending) != 0) ||
         (s_outgoing_conn == NULL && s_incoming_conn != NULL &&

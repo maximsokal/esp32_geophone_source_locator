@@ -944,6 +944,7 @@ static bool s_cycle_radio_on, s_radio_disable_overflow_pending;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
 static int s_radio_enabled = 0, s_adv_retry_pending, s_incoming_disconnect_pending, s_incoming_activity_seen;
+static int s_disconnect_retry_request;
 static int s_radio_session, s_adv_retry_session, s_disconnect_retry_pending, s_execute_pending;
 static bool s_outgoing_connected;
 static nrf_cs_node_id_t s_node_id = 0U;
@@ -953,6 +954,7 @@ static const struct bt_data { int unused; } s_ad[1] = {{0}};
 static struct k_work s_event_work;
 static struct k_work_delayable s_adv_retry_work;
 
+static bool s_overflow_error_pending;
 static int s_adv_start_result;
 static int s_adv_stop_result;
 static int s_reschedule_result = 1;
@@ -976,7 +978,7 @@ static int submit_cs_work(struct k_work *w) { (void)w; ++s_submit_calls; return 
 static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return s_reschedule_result; }
 static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; ++s_adv_cancel_calls; return 0; }
 #define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
-static void runtime_post_event(int t, const nrf_cs_step_t *s, uint32_t v, int st, struct bt_conn *c) { (void)t;(void)s;(void)v;(void)st;(void)c; }
+static int runtime_post_event(int t, const nrf_cs_step_t *s, uint32_t v, int st, struct bt_conn *c) { (void)t;(void)s;(void)v;(void)st;(void)c; return 0; }
 bool nrf_cs_pair_runtime_zephyr_incoming_idle_ms(uint32_t *ms) { (void)ms; return false; }
 void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *r, uint32_t ms) { (void)r;(void)ms; }
 void nrf_cs_cycle_runtime_tick(nrf_cs_cycle_runtime_t *r) { (void)r; }
@@ -1136,6 +1138,15 @@ int main(int argc, char **argv)
         s_disconnect_retry_pending = 0;
         return 0;
     }
+    if (strcmp(mode, "tdd_service_overflow_terminal") == 0) {
+        s_overflow_error_pending = true;
+        s_submit_calls = 0U;
+        s_submit_result = 1;
+        nrf_cs_pair_runtime_zephyr_service();
+        assert(s_submit_calls == 1U);
+        s_overflow_error_pending = false;
+        return 0;
+    }
     return 2;
 }
 """
@@ -1180,6 +1191,10 @@ def test_tdd_bug5_repeated_disable_and_generation(probe3_exe: Path) -> None:
 
 def test_tdd_followup_service_recovery(probe3_exe: Path) -> None:
     assert_case_passes(probe3_exe, "tdd_followup_service_recovery")
+
+
+def test_tdd_service_overflow_terminal(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_service_overflow_terminal")
 
 
 # =============================================================================
