@@ -23,6 +23,8 @@ typedef struct {
 
 static void (*s_created_task)(void *);
 static void *s_created_argument;
+static workflow_host_rtos_hook_fn s_yield_hook;
+static workflow_host_rtos_hook_fn s_queue_delete_hook;
 static unsigned s_external_delete_calls;
 static unsigned s_queue_delete_calls;
 static TickType_t s_tick_count;
@@ -45,6 +47,16 @@ static pthread_cond_t s_delay_barrier_changed = PTHREAD_COND_INITIALIZER;
 unsigned workflow_host_rtos_external_delete_count(void) { return s_external_delete_calls; }
 unsigned workflow_host_rtos_queue_delete_count(void) { return s_queue_delete_calls; }
 
+void workflow_host_rtos_set_yield_hook(workflow_host_rtos_hook_fn hook)
+{
+    s_yield_hook = hook;
+}
+
+void workflow_host_rtos_set_queue_delete_hook(workflow_host_rtos_hook_fn hook)
+{
+    s_queue_delete_hook = hook;
+}
+
 void workflow_host_rtos_reset_ticks(void)
 {
     s_tick_count = 0U;
@@ -53,6 +65,8 @@ void workflow_host_rtos_reset_ticks(void)
     s_delay_barrier_enabled = false;
     s_delay_barrier_entered = false;
     s_delay_barrier_released = false;
+    s_yield_hook = NULL;
+    s_queue_delete_hook = NULL;
 }
 
 void workflow_host_rtos_advance_ticks(TickType_t ticks)
@@ -235,6 +249,7 @@ void vQueueDelete(QueueHandle_t handle)
 {
     host_queue_t *queue = handle;
     if (queue == NULL) return;
+    if (s_queue_delete_hook != NULL) s_queue_delete_hook();
     ++s_queue_delete_calls;
     free(queue->items);
     free(queue);
@@ -299,4 +314,15 @@ BaseType_t xTaskCreatePinnedToCoreWithCaps(
     s_created_argument = argument;
     if (task_out != NULL) *task_out = (TaskHandle_t)(uintptr_t)1U;
     return pdPASS;
+}
+
+void taskYIELD(void)
+{
+    if (s_yield_hook != NULL) {
+        s_yield_hook();
+        return;
+    }
+#ifdef _WIN32
+    SwitchToThread();
+#endif
 }

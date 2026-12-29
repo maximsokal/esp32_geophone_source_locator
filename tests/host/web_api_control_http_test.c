@@ -154,9 +154,12 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore)
     return pdTRUE;
 }
 
+static bool s_shutdown_requested;
+static void (*s_snapshot_hook)(void);
+
 bool power_control_is_shutdown_requested(void)
 {
-    return false;
+    return s_shutdown_requested;
 }
 
 bool measurement_service_snapshot_allows_object_mutation(
@@ -175,6 +178,7 @@ bool measurement_service_snapshot_blocks_acquisition_stop(
 
 esp_err_t measurement_service_get_snapshot(measurement_service_snapshot_t *snapshot)
 {
+    if (s_snapshot_hook != NULL) s_snapshot_hook();
     if (snapshot == NULL) return ESP_ERR_INVALID_ARG;
     memset(snapshot, 0, sizeof(*snapshot));
     snapshot->state = s_measurement_state;
@@ -918,6 +922,25 @@ static void test_calibrate_heights_rejects_active_workflow_calibration(void)
             "{\"ok\":true,\"action\":\"calibrate_heights\",\"requested_channels\":[0,1,3]}") == 0);
         assert(s_height_capture_calls == 1U);
     }
+}
+
+static void latch_shutdown_hook(void)
+{
+    s_shutdown_requested = true;
+}
+
+static void test_calibrate_heights_rejects_late_shutdown_latch(void)
+{
+    reset_fakes();
+    s_snapshot_hook = latch_shutdown_hook;
+    char response[256] = {0};
+    httpd_req_t request = make_request("{\"action\":\"calibrate_heights\"}", response, sizeof(response));
+    assert(web_api_control_handler(&request) == ESP_OK);
+    s_snapshot_hook = NULL;
+    s_shutdown_requested = false;
+    assert(strcmp(request.response_status, "409 Conflict") == 0);
+    assert(s_height_capture_calls == 0U);
+    assert(s_main_capture_calls == 0U);
 }
 
 static void test_calibrate_heights_queues_channel_mask_without_bus_io(void)
@@ -1733,6 +1756,7 @@ int main(void)
     test_calibrate_heights_rejects_active_measurements();
     test_calibrate_heights_rejects_no_remotes();
     test_calibrate_heights_rejects_active_workflow_calibration();
+    test_calibrate_heights_rejects_late_shutdown_latch();
     test_calibrate_heights_queues_channel_mask_without_bus_io();
     {
         char response[512] = {0};

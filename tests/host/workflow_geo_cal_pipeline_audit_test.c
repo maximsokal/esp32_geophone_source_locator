@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 #include "sdkconfig.h"
 #include "geo_cal_service.h"
 #include "workflow_service.h"
@@ -35,6 +40,10 @@ static pb2_adc8_t s_adc;
 static bool s_bus_fault, s_pin_fault, s_delete_fault, s_timer_delete_fault, s_reserved, s_missing;
 static int64_t s_now_us;
 static unsigned s_pins[47], s_dac_code;
+static unsigned s_probe_calls;
+static void (*s_probe_hook)(void);
+void workflow_service_test_lock_mutex(void);
+void workflow_service_test_unlock_mutex(void);
 
 int64_t esp_timer_get_time(void) { return s_now_us; }
 int esp_timer_create(const esp_timer_create_args_t *args, void **timer) { (void)args; *timer = &s_now_us; return 0; }
@@ -47,7 +56,13 @@ void seismic_recorder_calibration_release(void) { s_reserved = false; }
 int gpio_set_level(int pin, unsigned value) { if (s_pin_fault) return -1; s_pins[pin] = value; return 0; }
 int gpio_config(const gpio_config_t *cfg) { (void)cfg; return 0; }
 int local_sensor_bus_get_handles(sensor_bus_handles_t *h) { h->bus = &s_preview; return 0; }
-int local_sensor_bus_probe_address(uint8_t addr) { (void)addr; return s_missing ? ESP_ERR_NOT_FOUND : 0; }
+int local_sensor_bus_probe_address(uint8_t addr)
+{
+    (void)addr;
+    ++s_probe_calls;
+    if (s_probe_hook) s_probe_hook();
+    return s_missing ? ESP_ERR_NOT_FOUND : 0;
+}
 int local_sensor_bus_device_create(void *bus, uint8_t addr, unsigned hz, void **device) { (void)bus; (void)addr; (void)hz; *device = &s_dac_code; return 0; }
 int local_sensor_bus_device_delete(void **device) { *device = NULL; return s_delete_fault ? -1 : 0; }
 int local_sensor_bus_write_bytes(void *device, uint8_t reg, size_t count, const uint8_t *bytes)
@@ -62,21 +77,87 @@ void pb2_preview_set_correction(const pb2_correction_t *c) { s_correction = c ? 
 bool pb2_adc8_read(const pb2_preview_status_t *p, pb2_adc8_t *out) { (void)p; *out = s_adc; return true; }
 
 /* --- RTOS & service fakes --- */
-typedef struct { unsigned count; } fake_sem_t;
+typedef struct {
+    bool is_binary;
+    unsigned count;
+#ifdef _WIN32
+    SRWLOCK lock;
+#else
+    pthread_mutex_t lock;
+#endif
+} fake_sem_t;
 static fake_sem_t *s_ack;
-SemaphoreHandle_t xSemaphoreCreateMutex(void) { fake_sem_t *s = calloc(1, sizeof(*s)); s->count = 1; return s; }
-SemaphoreHandle_t xSemaphoreCreateBinary(void) { s_ack = calloc(1, sizeof(*s_ack)); return s_ack; }
+
+SemaphoreHandle_t xSemaphoreCreateMutex(void)
+{
+    fake_sem_t *s = calloc(1, sizeof(*s));
+#ifdef _WIN32
+    InitializeSRWLock(&s->lock);
+#else
+    pthread_mutex_init(&s->lock, NULL);
+#endif
+    return s;
+}
+SemaphoreHandle_t xSemaphoreCreateBinary(void)
+{
+    s_ack = calloc(1, sizeof(*s_ack));
+    s_ack->is_binary = true;
+    return s_ack;
+}
 BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t t)
 {
     (void)t;
     fake_sem_t *s = sem;
-    if (s == s_ack && s->count == 0U && !workflow_host_rtos_task_thread_running()) workflow_host_rtos_run_created_task_sync();
-    if (!s || s->count == 0U) return pdFALSE;
-    --s->count;
+    if (s == NULL) return pdFALSE;
+    if (s->is_binary) {
+        if (s == s_ack && s->count == 0U && !workflow_host_rtos_task_thread_running()) {
+            workflow_host_rtos_run_created_task_sync();
+        }
+        for (unsigned tries = 0U; s->count == 0U && tries < 200U && workflow_host_rtos_task_thread_running(); ++tries) {
+#ifdef _WIN32
+            Sleep(5);
+#else
+            struct timespec ts = {0, 5000000L};
+            nanosleep(&ts, NULL);
+#endif
+        }
+        if (s->count == 0U) return pdFALSE;
+        --s->count;
+        return pdTRUE;
+    }
+#ifdef _WIN32
+    if (t == 0U) return TryAcquireSRWLockExclusive(&s->lock) ? pdTRUE : pdFALSE;
+    AcquireSRWLockExclusive(&s->lock);
+    return pdTRUE;
+#else
+    if (t == 0U) return pthread_mutex_trylock(&s->lock) == 0 ? pdTRUE : pdFALSE;
+    return pthread_mutex_lock(&s->lock) == 0 ? pdTRUE : pdFALSE;
+#endif
+}
+BaseType_t xSemaphoreGive(SemaphoreHandle_t sem)
+{
+    fake_sem_t *s = sem;
+    if (!s) return pdFALSE;
+    if (s->is_binary) {
+        ++s->count;
+        return pdTRUE;
+    }
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&s->lock);
+#else
+    pthread_mutex_unlock(&s->lock);
+#endif
     return pdTRUE;
 }
-BaseType_t xSemaphoreGive(SemaphoreHandle_t sem) { fake_sem_t *s = sem; if (!s) return pdFALSE; ++s->count; return pdTRUE; }
-void vSemaphoreDelete(SemaphoreHandle_t sem) { if (sem == s_ack) s_ack = NULL; free(sem); }
+void vSemaphoreDelete(SemaphoreHandle_t sem)
+{
+    fake_sem_t *s = sem;
+    if (s == s_ack) s_ack = NULL;
+#ifndef _WIN32
+    if (s && !s->is_binary) pthread_mutex_destroy(&s->lock);
+#endif
+    free(sem);
+}
 
 static char s_object_id[OBJECT_SERVICE_OBJECT_ID_SIZE] = "obj-1";
 static nrf_topology_snapshot_t s_topo;
@@ -352,11 +433,193 @@ static void test_d8a_no_retry_after_geo_cal_fail(void)
     (void)workflow_service_shutdown();
 }
 
+static int s_nested_stop_err, s_nested_init_err, s_nested_cmd_res, s_nested_snap_err;
+static bool s_nested_hook_ran;
+
+static void hook_during_drain(void)
+{
+    if (s_nested_hook_ran) return;
+    s_nested_hook_ran = true;
+    s_nested_stop_err = workflow_service_shutdown();
+    s_nested_init_err = workflow_service_init();
+    workflow_host_rtos_advance_ticks(10000U);
+}
+
+static void hook_during_teardown(void)
+{
+    if (s_nested_hook_ran) return;
+    s_nested_hook_ran = true;
+    s_nested_stop_err = workflow_service_shutdown();
+    s_nested_init_err = workflow_service_init();
+}
+
+static void hook_during_starting(void)
+{
+    if (s_nested_hook_ran) return;
+    s_nested_hook_ran = true;
+    s_nested_init_err = workflow_service_init();
+    s_nested_stop_err = workflow_service_shutdown();
+    workflow_command_params_t p = {0};
+    s_nested_cmd_res = workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &p);
+    workflow_snapshot_t snap = {0};
+    s_nested_snap_err = workflow_service_get_snapshot(&snap);
+}
+
+#ifdef _WIN32
+static DWORD WINAPI thread_cmd_fn(LPVOID arg)
+{
+    workflow_command_params_t p = {.has_generation = true, .expected_generation = *(uint32_t *)arg};
+    return (DWORD)workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &p);
+}
+static DWORD WINAPI thread_cap_fn(LPVOID arg)
+{
+    const char **reason = (const char **)arg;
+    uint8_t mask = 0U;
+    uint16_t gen = 0U;
+    return (DWORD)workflow_service_capture_height_references_for_control(&mask, &gen, reason);
+}
+static DWORD WINAPI thread_shut_fn(LPVOID arg)
+{
+    (void)arg;
+    return (DWORD)workflow_service_shutdown();
+}
+#else
+static void *thread_cmd_fn(void *arg)
+{
+    workflow_command_params_t p = {.has_generation = true, .expected_generation = *(uint32_t *)arg};
+    return (void *)(intptr_t)workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &p);
+}
+static void *thread_cap_fn(void *arg)
+{
+    const char **reason = (const char **)arg;
+    uint8_t mask = 0U;
+    uint16_t gen = 0U;
+    return (void *)(intptr_t)workflow_service_capture_height_references_for_control(&mask, &gen, reason);
+}
+static void *thread_shut_fn(void *arg)
+{
+    (void)arg;
+    return (void *)(intptr_t)workflow_service_shutdown();
+}
+#endif
+
+static void test_lifecycle_concurrent_stop_and_init_during_teardown(void)
+{
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    s_nested_hook_ran = false;
+    s_nested_stop_err = s_nested_init_err = -1;
+    workflow_host_rtos_set_queue_delete_hook(hook_during_teardown);
+    const esp_err_t shut_err = workflow_service_shutdown();
+    workflow_host_rtos_set_queue_delete_hook(NULL);
+    CHECK_BUG("P0_concurrent_stop_and_init_during_teardown",
+              s_nested_hook_ran && shut_err == ESP_OK &&
+                  s_nested_stop_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_init_err == ESP_ERR_INVALID_STATE &&
+                  workflow_service_shutdown() == ESP_OK,
+              "ran=%d shut=%d nested_stop=%d nested_init=%d",
+              (int)s_nested_hook_ran, (int)shut_err, s_nested_stop_err, s_nested_init_err);
+    CHECK_BUG("P0_clean_restart_after_teardown",
+              workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+              "restart failed (%d)", 0);
+}
+
+static void test_lifecycle_concurrent_init_and_stop_during_starting(void)
+{
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    s_nested_hook_ran = false;
+    s_nested_init_err = s_nested_stop_err = s_nested_cmd_res = s_nested_snap_err = -1;
+    s_probe_hook = hook_during_starting;
+    const esp_err_t init_err = workflow_service_init();
+    s_probe_hook = NULL;
+    CHECK_BUG("P0_concurrent_init_and_stop_during_starting",
+              s_nested_hook_ran && init_err == ESP_OK &&
+                  s_nested_init_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_stop_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_cmd_res == WORKFLOW_COMMAND_RESULT_UNAVAILABLE &&
+                  s_nested_snap_err == ESP_ERR_INVALID_STATE,
+              "ran=%d init=%d n_init=%d n_stop=%d n_cmd=%d n_snap=%d",
+              (int)s_nested_hook_ran, (int)init_err, s_nested_init_err,
+              s_nested_stop_err, s_nested_cmd_res, s_nested_snap_err);
+    CHECK_BUG("P0_shutdown_after_starting_race",
+              workflow_service_shutdown() == ESP_OK,
+              "shutdown failed (%d)", 0);
+}
+
+static void test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_starts(void)
+{
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    workflow_snapshot_t snap = {0};
+    (void)workflow_service_get_snapshot(&snap);
+    uint32_t gen = snap.generation;
+    const char *busy_reason = NULL;
+
+    workflow_host_rtos_delay_barrier_enable();
+    workflow_host_rtos_start_created_task();
+    workflow_host_rtos_delay_barrier_wait();
+
+    workflow_service_test_lock_mutex();
+#ifdef _WIN32
+    HANDLE t1 = CreateThread(NULL, 0, thread_cmd_fn, &gen, 0, NULL);
+    HANDLE t2 = CreateThread(NULL, 0, thread_cap_fn, (LPVOID)&busy_reason, 0, NULL);
+    Sleep(30);
+    HANDLE t3 = CreateThread(NULL, 0, thread_shut_fn, NULL, 0, NULL);
+    Sleep(30);
+    workflow_service_test_unlock_mutex();
+    WaitForSingleObject(t1, INFINITE);
+    WaitForSingleObject(t2, INFINITE);
+    DWORD cmd_res = 0, cap_res = 0, shut_res = 0;
+    GetExitCodeThread(t1, &cmd_res);
+    GetExitCodeThread(t2, &cap_res);
+    CloseHandle(t1);
+    CloseHandle(t2);
+    workflow_host_rtos_delay_barrier_release();
+    WaitForSingleObject(t3, INFINITE);
+    GetExitCodeThread(t3, &shut_res);
+    CloseHandle(t3);
+#else
+    pthread_t t1, t2, t3;
+    pthread_create(&t1, NULL, thread_cmd_fn, &gen);
+    pthread_create(&t2, NULL, thread_cap_fn, (void *)&busy_reason);
+    struct timespec ts = {0, 30000000L};
+    nanosleep(&ts, NULL);
+    pthread_create(&t3, NULL, thread_shut_fn, NULL);
+    nanosleep(&ts, NULL);
+    workflow_service_test_unlock_mutex();
+    void *r1 = NULL, *r2 = NULL, *r3 = NULL;
+    pthread_join(t1, &r1);
+    pthread_join(t2, &r2);
+    workflow_host_rtos_delay_barrier_release();
+    pthread_join(t3, &r3);
+    int cmd_res = (int)(intptr_t)r1, cap_res = (int)(intptr_t)r2, shut_res = (int)(intptr_t)r3;
+#endif
+    workflow_host_rtos_join_created_task();
+    workflow_host_rtos_delay_barrier_disable();
+
+    CHECK_BUG("P0_admitted_pending_mutations_rejected_on_shutdown",
+              (int)cmd_res == WORKFLOW_COMMAND_RESULT_UNAVAILABLE &&
+                  (int)cap_res == ESP_ERR_INVALID_STATE &&
+                  busy_reason != NULL && strcmp(busy_reason, "shutdown_in_progress") == 0 &&
+                  (int)shut_res == ESP_OK,
+              "cmd=%d cap=%d reason=%s shut=%d",
+              (int)cmd_res, (int)cap_res, busy_reason ? busy_reason : "null", (int)shut_res);
+}
+
 int main(void)
 {
     test_d1_pdd_unsafe_failure_unlocks_placement();
     test_d2b_shutdown_destroys_state_on_error();
     test_d8a_no_retry_after_geo_cal_fail();
+    test_lifecycle_concurrent_stop_and_init_during_teardown();
+    test_lifecycle_concurrent_init_and_stop_during_starting();
+    test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_starts();
     printf("SUMMARY: %u checks, %u failures (RED proofs)\n", g_checks, g_failures);
     return g_failures == 0U ? 0 : 1;
 }

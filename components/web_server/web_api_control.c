@@ -463,6 +463,9 @@ static esp_err_t web_control_calibrate_heights(httpd_req_t *request)
     if (err != ESP_OK) {
         return web_control_send_result(request, "calibrate_heights", err, NULL);
     }
+    if (web_server_shutdown_requested()) {
+        return web_control_send_result(request, "calibrate_heights", ESP_ERR_INVALID_STATE, NULL);
+    }
     if (measurement.state == MEASUREMENT_SERVICE_STARTING ||
         measurement.state == MEASUREMENT_SERVICE_RECORDING ||
         measurement.state == MEASUREMENT_SERVICE_STOPPING) {
@@ -766,8 +769,13 @@ static esp_err_t web_control_measurement_start(
         return ESP_ERR_NO_MEM;
     }
     const esp_err_t workflow_err = workflow_service_get_snapshot(workflow);
-    const workflow_step_t workflow_step = workflow->step;
+    const workflow_step_t workflow_step =
+        workflow_err == ESP_OK ? workflow->step : WORKFLOW_STEP_COUNT;
     free(workflow);
+    if (web_server_shutdown_requested()) {
+        if (error_class_out != NULL) *error_class_out = "workflow_unavailable";
+        return ESP_ERR_INVALID_STATE;
+    }
     if (workflow_err != ESP_OK) {
         if (error_class_out != NULL) *error_class_out = "workflow_unavailable";
         return workflow_err;

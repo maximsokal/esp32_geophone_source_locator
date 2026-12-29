@@ -212,8 +212,10 @@ static atomic_bool s_poll_hwm_after_first_calculation;
 static bool s_poll_first_calculation_seen;
 typedef enum {
     WORKFLOW_LIFECYCLE_STOPPED = 0,
+    WORKFLOW_LIFECYCLE_STARTING,
     WORKFLOW_LIFECYCLE_RUNNING,
     WORKFLOW_LIFECYCLE_STOPPING,
+    WORKFLOW_LIFECYCLE_DRAINING,
     WORKFLOW_LIFECYCLE_RETRY_REQUIRED,
 } workflow_lifecycle_t;
 
@@ -249,6 +251,24 @@ static bool workflow_service_enter_reader(workflow_lifecycle_t *observed_state)
 static void workflow_service_leave_user(void)
 {
     atomic_fetch_sub_explicit(&s_active_users, 1U, memory_order_seq_cst);
+}
+
+static bool workflow_service_running_locked(workflow_lifecycle_t *observed_state)
+{
+    const workflow_lifecycle_t state =
+        (workflow_lifecycle_t)atomic_load_explicit(&s_lifecycle, memory_order_seq_cst);
+    if (observed_state != NULL) *observed_state = state;
+    return state == WORKFLOW_LIFECYCLE_RUNNING;
+}
+
+static bool workflow_service_readable_locked(workflow_lifecycle_t *observed_state)
+{
+    const workflow_lifecycle_t state =
+        (workflow_lifecycle_t)atomic_load_explicit(&s_lifecycle, memory_order_seq_cst);
+    if (observed_state != NULL) *observed_state = state;
+    return state == WORKFLOW_LIFECYCLE_RUNNING ||
+           state == WORKFLOW_LIFECYCLE_STOPPING ||
+           state == WORKFLOW_LIFECYCLE_RETRY_REQUIRED;
 }
 static bool s_recorder_reconciliation_armed;
 static uint8_t s_assigned_remotes;
@@ -692,7 +712,15 @@ esp_err_t workflow_service_capture_height_references_for_control(
         return ESP_ERR_TIMEOUT;
     }
     esp_err_t err = ESP_OK;
-    if (s_core.step == WORKFLOW_STEP_CALIBRATING || geo_cal_running()) {
+    if (!workflow_service_running_locked(&state)) {
+        if (busy_reason_out != NULL &&
+            (state == WORKFLOW_LIFECYCLE_STOPPING ||
+             state == WORKFLOW_LIFECYCLE_DRAINING ||
+             state == WORKFLOW_LIFECYCLE_RETRY_REQUIRED)) {
+            *busy_reason_out = "shutdown_in_progress";
+        }
+        err = ESP_ERR_INVALID_STATE;
+    } else if (s_core.step == WORKFLOW_STEP_CALIBRATING || geo_cal_running()) {
         if (busy_reason_out != NULL) *busy_reason_out = "calibration_active";
         err = ESP_ERR_INVALID_STATE;
     } else {
@@ -2259,28 +2287,65 @@ static void workflow_service_calculation_poll_locked(void)
     workflow_service_calculation_done_locked(ok, calculation_class, reason);
 }
 
+static void workflow_service_abort_starting(bool reset_geo_cal)
+{
+    if (reset_geo_cal) {
+        if (s_mutex != NULL && workflow_service_lock()) {
+            geo_cal_reset();
+            workflow_service_unlock();
+        }
+    }
+    if (s_async_queue != NULL) {
+        vQueueDelete(s_async_queue);
+        s_async_queue = NULL;
+    }
+    if (s_async_enqueue_mutex != NULL) {
+        vSemaphoreDelete(s_async_enqueue_mutex);
+        s_async_enqueue_mutex = NULL;
+    }
+    if (s_poll_stop_ack != NULL) {
+        vSemaphoreDelete(s_poll_stop_ack);
+        s_poll_stop_ack = NULL;
+    }
+    if (s_mutex != NULL) {
+        vSemaphoreDelete(s_mutex);
+        s_mutex = NULL;
+    }
+    s_poll_task = NULL;
+    s_poll_join_pending = false;
+    memset(&s_core, 0, sizeof(s_core));
+    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_STOPPED, memory_order_seq_cst);
+}
+
 esp_err_t workflow_service_init(void)
 {
-    const workflow_lifecycle_t state =
-        (workflow_lifecycle_t)atomic_load_explicit(&s_lifecycle, memory_order_seq_cst);
-    if (state == WORKFLOW_LIFECYCLE_RUNNING) return ESP_OK;
-    if (state != WORKFLOW_LIFECYCLE_STOPPED || s_poll_task != NULL || s_poll_join_pending) {
+    int expected = atomic_load_explicit(&s_lifecycle, memory_order_seq_cst);
+    for (;;) {
+        if (expected == WORKFLOW_LIFECYCLE_RUNNING) return ESP_OK;
+        if (expected != WORKFLOW_LIFECYCLE_STOPPED) return ESP_ERR_INVALID_STATE;
+        if (atomic_compare_exchange_weak_explicit(
+                &s_lifecycle,
+                &expected,
+                WORKFLOW_LIFECYCLE_STARTING,
+                memory_order_seq_cst,
+                memory_order_seq_cst)) {
+            break;
+        }
+    }
+    if (s_poll_task != NULL || s_poll_join_pending) {
+        atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_STOPPED, memory_order_seq_cst);
         return ESP_ERR_INVALID_STATE;
     }
     s_mutex = xSemaphoreCreateMutex();
-    if (s_mutex == NULL) return ESP_ERR_NO_MEM;
+    if (s_mutex == NULL) {
+        atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_STOPPED, memory_order_seq_cst);
+        return ESP_ERR_NO_MEM;
+    }
     s_async_enqueue_mutex = xSemaphoreCreateMutex();
     s_poll_stop_ack = xSemaphoreCreateBinary();
     s_async_queue = xQueueCreate(WORKFLOW_ASYNC_QUEUE_DEPTH, sizeof(workflow_async_command_t));
     if (s_async_enqueue_mutex == NULL || s_poll_stop_ack == NULL || s_async_queue == NULL) {
-        if (s_async_queue != NULL) vQueueDelete(s_async_queue);
-        if (s_async_enqueue_mutex != NULL) vSemaphoreDelete(s_async_enqueue_mutex);
-        if (s_poll_stop_ack != NULL) vSemaphoreDelete(s_poll_stop_ack);
-        vSemaphoreDelete(s_mutex);
-        s_mutex = NULL;
-        s_async_enqueue_mutex = NULL;
-        s_poll_stop_ack = NULL;
-        s_async_queue = NULL;
+        workflow_service_abort_starting(false);
         return ESP_ERR_NO_MEM;
     }
 
@@ -2338,19 +2403,17 @@ esp_err_t workflow_service_init(void)
         measurement_service_get_snapshot(&measurement) == ESP_OK &&
         measurement.state == MEASUREMENT_SERVICE_LIVE;
     if (localization_job_init() != ESP_OK) {
-        atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RUNNING, memory_order_seq_cst);
-        workflow_service_shutdown();
+        workflow_service_abort_starting(true);
         return ESP_ERR_NO_MEM;
     }
     memset(s_range_history, 0, sizeof(s_range_history));
-    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RUNNING, memory_order_seq_cst);
     const BaseType_t task_created = workflow_service_create_poll_task(&s_poll_task);
     if (task_created != pdPASS) {
-        s_poll_task = NULL;
-        workflow_service_shutdown();
+        workflow_service_abort_starting(true);
         return ESP_ERR_NO_MEM;
     }
     s_poll_join_pending = true;
+    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RUNNING, memory_order_seq_cst);
     return ESP_OK;
 }
 
@@ -2359,7 +2422,10 @@ esp_err_t workflow_service_shutdown(void)
     int expected = atomic_load_explicit(&s_lifecycle, memory_order_seq_cst);
     for (;;) {
         if (expected == WORKFLOW_LIFECYCLE_STOPPED) return ESP_OK;
-        if (expected == WORKFLOW_LIFECYCLE_STOPPING) return ESP_ERR_INVALID_STATE;
+        if (expected != WORKFLOW_LIFECYCLE_RUNNING &&
+            expected != WORKFLOW_LIFECYCLE_RETRY_REQUIRED) {
+            return ESP_ERR_INVALID_STATE;
+        }
         if (atomic_compare_exchange_weak_explicit(
                 &s_lifecycle,
                 &expected,
@@ -2409,7 +2475,7 @@ esp_err_t workflow_service_shutdown(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_STOPPED, memory_order_seq_cst);
+    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_DRAINING, memory_order_seq_cst);
     const TickType_t drain_start = xTaskGetTickCount();
     const TickType_t drain_timeout = pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS);
     while (atomic_load_explicit(&s_active_users, memory_order_seq_cst) != 0U) {
@@ -2457,6 +2523,7 @@ esp_err_t workflow_service_shutdown(void)
     memset(&s_placement, 0, sizeof(s_placement));
     memset(&s_ranging, 0, sizeof(s_ranging));
     memset(&s_core, 0, sizeof(s_core));
+    atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_STOPPED, memory_order_seq_cst);
     return ESP_OK;
 }
 
@@ -2630,6 +2697,11 @@ esp_err_t workflow_service_poll(void)
         workflow_service_leave_user();
         return ESP_ERR_INVALID_STATE;
     }
+    if (!workflow_service_running_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_OK;
+    }
     workflow_service_process_async_locked();
     workflow_service_reconcile_locked();
     workflow_service_calibration_poll();
@@ -2661,6 +2733,11 @@ esp_err_t workflow_service_get_snapshot(workflow_snapshot_t *snapshot)
         workflow_service_leave_user();
         return ESP_ERR_INVALID_STATE;
     }
+    if (!workflow_service_readable_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_ERR_INVALID_STATE;
+    }
     workflow_service_snapshot_locked(snapshot);
     workflow_service_unlock();
     workflow_service_leave_user();
@@ -2678,6 +2755,11 @@ esp_err_t workflow_service_try_get_snapshot(workflow_snapshot_t *out)
     if (xSemaphoreTake(s_mutex, 0U) != pdTRUE) {
         workflow_service_leave_user();
         return ESP_ERR_TIMEOUT;
+    }
+    if (!workflow_service_readable_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_ERR_INVALID_STATE;
     }
     workflow_service_snapshot_locked(out);
     workflow_service_unlock();
@@ -2697,6 +2779,11 @@ esp_err_t workflow_service_get_queue_stats(workflow_service_queue_stats_t *stats
     if (xSemaphoreTake(s_async_enqueue_mutex, 0U) != pdTRUE) {
         workflow_service_leave_user();
         return ESP_ERR_TIMEOUT;
+    }
+    if (!workflow_service_readable_locked(NULL)) {
+        xSemaphoreGive(s_async_enqueue_mutex);
+        workflow_service_leave_user();
+        return ESP_ERR_INVALID_STATE;
     }
     *stats = s_async_queue_stats;
     xSemaphoreGive(s_async_enqueue_mutex);
@@ -2754,6 +2841,11 @@ bool workflow_service_layout_members(const char *object_id, uint8_t ids[5][10])
 {
     if (!object_id || !ids || !workflow_service_enter_reader(NULL)) return false;
     if (!workflow_service_lock()) {
+        workflow_service_leave_user();
+        return false;
+    }
+    if (!workflow_service_readable_locked(NULL)) {
+        workflow_service_unlock();
         workflow_service_leave_user();
         return false;
     }
@@ -3264,6 +3356,11 @@ workflow_command_result_t workflow_service_command(
         workflow_service_leave_user();
         return WORKFLOW_COMMAND_RESULT_UNAVAILABLE;
     }
+    if (!workflow_service_running_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return WORKFLOW_COMMAND_RESULT_UNAVAILABLE;
+    }
     const workflow_command_result_t result = workflow_service_command_locked(command, params);
     if (command == WORKFLOW_COMMAND_REQUEST_GPS || command == WORKFLOW_COMMAND_GPS_ACCEPT ||
         command == WORKFLOW_COMMAND_GPS_CAPTURE_FAILED) {
@@ -3298,6 +3395,11 @@ static esp_err_t workflow_service_enqueue_command(
     if (xSemaphoreTake(s_async_enqueue_mutex, 0U) != pdTRUE) {
         workflow_service_leave_user();
         return ESP_ERR_TIMEOUT;
+    }
+    if (!workflow_service_running_locked(NULL)) {
+        xSemaphoreGive(s_async_enqueue_mutex);
+        workflow_service_leave_user();
+        return ESP_ERR_INVALID_STATE;
     }
     uint32_t seq = s_async_next_seq + 1U;
     if (seq == 0U) seq = 1U;
@@ -3374,6 +3476,11 @@ esp_err_t workflow_service_save_calc_material_range_async(
         workflow_service_leave_user();
         return ESP_ERR_TIMEOUT;
     }
+    if (!workflow_service_running_locked(NULL)) {
+        xSemaphoreGive(s_async_enqueue_mutex);
+        workflow_service_leave_user();
+        return ESP_ERR_INVALID_STATE;
+    }
     uint32_t seq = s_async_next_seq + 1U;
     if (seq == 0U) seq = 1U;
     workflow_async_command_t item = {
@@ -3389,11 +3496,13 @@ esp_err_t workflow_service_save_calc_material_range_async(
     if (xQueueSend(s_async_queue, &item, 0U) != pdTRUE) {
         workflow_service_record_async_enqueue(false);
         xSemaphoreGive(s_async_enqueue_mutex);
+        workflow_service_leave_user();
         return ESP_ERR_NO_MEM;
     }
     workflow_service_record_async_enqueue(true);
     s_async_next_seq = seq;
     xSemaphoreGive(s_async_enqueue_mutex);
+    workflow_service_leave_user();
     return ESP_OK;
 }
 
@@ -3417,6 +3526,11 @@ esp_err_t workflow_service_set_placement_ready_predicate(
         workflow_service_leave_user();
         return ESP_ERR_INVALID_STATE;
     }
+    if (!workflow_service_running_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_OK;
+    }
     s_placement_ready_predicate = predicate;
     s_placement_ready_context = context;
     s_placement_ready = workflow_service_placement_ready();
@@ -3431,6 +3545,11 @@ esp_err_t workflow_service_set_progress(int progress)
     if (!workflow_service_lock()) {
         workflow_service_leave_user();
         return ESP_ERR_INVALID_STATE;
+    }
+    if (!workflow_service_running_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_OK;
     }
     const bool updated = workflow_core_set_progress(&s_core, progress);
     workflow_service_unlock();
@@ -3447,6 +3566,11 @@ esp_err_t workflow_service_notify_calc_settings_saved(const char *object_id)
     if (!workflow_service_lock()) {
         workflow_service_leave_user();
         return ESP_ERR_INVALID_STATE;
+    }
+    if (!workflow_service_running_locked(NULL)) {
+        workflow_service_unlock();
+        workflow_service_leave_user();
+        return ESP_OK;
     }
     if (strcmp(object_id, s_active_object_id) == 0) {
         s_calc_settings_cache_valid = false;
