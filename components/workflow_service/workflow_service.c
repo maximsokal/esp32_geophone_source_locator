@@ -2436,13 +2436,16 @@ esp_err_t workflow_service_shutdown(void)
         }
     }
 
+    const TickType_t shutdown_start = xTaskGetTickCount();
+    const TickType_t shutdown_budget = pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS);
+
     if (s_poll_join_pending) {
         atomic_store_explicit(&s_poll_stop_requested, true, memory_order_release);
         if (
             s_poll_stop_ack == NULL ||
             xSemaphoreTake(
                 s_poll_stop_ack,
-                pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS)
+                shutdown_budget
             ) != pdTRUE
         ) {
             atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RETRY_REQUIRED, memory_order_seq_cst);
@@ -2452,7 +2455,11 @@ esp_err_t workflow_service_shutdown(void)
         s_poll_task = NULL;
     }
 
-    if (s_mutex == NULL || !workflow_service_lock()) {
+    const TickType_t lock_elapsed = (TickType_t)(xTaskGetTickCount() - shutdown_start);
+    const TickType_t lock_wait = lock_elapsed < shutdown_budget
+        ? (TickType_t)(shutdown_budget - lock_elapsed)
+        : 0U;
+    if (s_mutex == NULL || xSemaphoreTake(s_mutex, lock_wait) != pdTRUE) {
         atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RETRY_REQUIRED, memory_order_seq_cst);
         return ESP_ERR_TIMEOUT;
     }
@@ -2476,14 +2483,16 @@ esp_err_t workflow_service_shutdown(void)
     }
 
     atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_DRAINING, memory_order_seq_cst);
-    const TickType_t drain_start = xTaskGetTickCount();
-    const TickType_t drain_timeout = pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS);
     while (atomic_load_explicit(&s_active_users, memory_order_seq_cst) != 0U) {
-        if ((TickType_t)(xTaskGetTickCount() - drain_start) >= drain_timeout) {
+        if ((TickType_t)(xTaskGetTickCount() - shutdown_start) >= shutdown_budget) {
             atomic_store_explicit(&s_lifecycle, WORKFLOW_LIFECYCLE_RETRY_REQUIRED, memory_order_seq_cst);
             return ESP_ERR_TIMEOUT;
         }
+#if defined(ESP_PLATFORM) || defined(INCLUDE_vTaskDelay)
+        vTaskDelay(1U);
+#else
         taskYIELD();
+#endif
     }
     if (s_async_queue != NULL) {
         vQueueDelete(s_async_queue);
@@ -3664,6 +3673,16 @@ void workflow_service_test_lock_mutex(void)
 void workflow_service_test_unlock_mutex(void)
 {
     if (s_mutex != NULL) (void)xSemaphoreGive(s_mutex);
+}
+
+bool workflow_service_test_enter_user(void)
+{
+    return workflow_service_enter_reader(NULL);
+}
+
+void workflow_service_test_leave_user(void)
+{
+    workflow_service_leave_user();
 }
 
 uint32_t workflow_service_test_poll_missed_deadline_count(void)

@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,8 @@
 #include <windows.h>
 #else
 #include <pthread.h>
+#include <sched.h>
+#include <time.h>
 #endif
 
 #include "freertos/queue.h"
@@ -24,12 +27,14 @@ typedef struct {
 static void (*s_created_task)(void *);
 static void *s_created_argument;
 static workflow_host_rtos_hook_fn s_yield_hook;
+static workflow_host_rtos_hook_fn s_delay_hook;
 static workflow_host_rtos_hook_fn s_queue_delete_hook;
-static unsigned s_external_delete_calls;
-static unsigned s_queue_delete_calls;
-static TickType_t s_tick_count;
-static TickType_t s_last_delay_wait;
-static TickType_t s_last_delay_period;
+static _Atomic unsigned s_external_delete_calls;
+static _Atomic unsigned s_queue_delete_calls;
+static _Atomic TickType_t s_tick_count;
+static _Atomic TickType_t s_last_delay_wait;
+static _Atomic TickType_t s_last_delay_period;
+static atomic_bool s_task_running;
 static bool s_delay_barrier_enabled;
 static bool s_delay_barrier_entered;
 static bool s_delay_barrier_released;
@@ -44,12 +49,23 @@ static pthread_mutex_t s_delay_barrier_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t s_delay_barrier_changed = PTHREAD_COND_INITIALIZER;
 #endif
 
-unsigned workflow_host_rtos_external_delete_count(void) { return s_external_delete_calls; }
-unsigned workflow_host_rtos_queue_delete_count(void) { return s_queue_delete_calls; }
+unsigned workflow_host_rtos_external_delete_count(void)
+{
+    return atomic_load_explicit(&s_external_delete_calls, memory_order_acquire);
+}
+unsigned workflow_host_rtos_queue_delete_count(void)
+{
+    return atomic_load_explicit(&s_queue_delete_calls, memory_order_acquire);
+}
 
 void workflow_host_rtos_set_yield_hook(workflow_host_rtos_hook_fn hook)
 {
     s_yield_hook = hook;
+}
+
+void workflow_host_rtos_set_delay_hook(workflow_host_rtos_hook_fn hook)
+{
+    s_delay_hook = hook;
 }
 
 void workflow_host_rtos_set_queue_delete_hook(workflow_host_rtos_hook_fn hook)
@@ -59,23 +75,30 @@ void workflow_host_rtos_set_queue_delete_hook(workflow_host_rtos_hook_fn hook)
 
 void workflow_host_rtos_reset_ticks(void)
 {
-    s_tick_count = 0U;
-    s_last_delay_wait = 0U;
-    s_last_delay_period = 0U;
+    atomic_store_explicit(&s_tick_count, 0U, memory_order_release);
+    atomic_store_explicit(&s_last_delay_wait, 0U, memory_order_release);
+    atomic_store_explicit(&s_last_delay_period, 0U, memory_order_release);
     s_delay_barrier_enabled = false;
     s_delay_barrier_entered = false;
     s_delay_barrier_released = false;
     s_yield_hook = NULL;
+    s_delay_hook = NULL;
     s_queue_delete_hook = NULL;
 }
 
 void workflow_host_rtos_advance_ticks(TickType_t ticks)
 {
-    s_tick_count += ticks;
+    atomic_fetch_add_explicit(&s_tick_count, ticks, memory_order_acq_rel);
 }
 
-TickType_t workflow_host_rtos_last_delay_wait(void) { return s_last_delay_wait; }
-TickType_t workflow_host_rtos_last_delay_period(void) { return s_last_delay_period; }
+TickType_t workflow_host_rtos_last_delay_wait(void)
+{
+    return atomic_load_explicit(&s_last_delay_wait, memory_order_acquire);
+}
+TickType_t workflow_host_rtos_last_delay_period(void)
+{
+    return atomic_load_explicit(&s_last_delay_period, memory_order_acquire);
+}
 
 void workflow_host_rtos_delay_barrier_enable(void)
 {
@@ -153,6 +176,7 @@ static DWORD WINAPI workflow_host_rtos_task_entry(LPVOID argument)
 {
     (void)argument;
     workflow_host_rtos_run_task();
+    atomic_store_explicit(&s_task_running, false, memory_order_release);
     return 0U;
 }
 #else
@@ -160,6 +184,7 @@ static void *workflow_host_rtos_task_entry(void *argument)
 {
     (void)argument;
     workflow_host_rtos_run_task();
+    atomic_store_explicit(&s_task_running, false, memory_order_release);
     return NULL;
 }
 #endif
@@ -167,6 +192,7 @@ static void *workflow_host_rtos_task_entry(void *argument)
 void workflow_host_rtos_start_created_task(void)
 {
     assert(s_created_task != NULL);
+    atomic_store_explicit(&s_task_running, true, memory_order_release);
 #ifdef _WIN32
     assert(s_task_thread == NULL);
     s_task_thread = CreateThread(NULL, 0U, workflow_host_rtos_task_entry, NULL, 0U, NULL);
@@ -185,12 +211,7 @@ void workflow_host_rtos_run_created_task_sync(void)
 
 int workflow_host_rtos_task_thread_running(void)
 {
-#ifdef _WIN32
-    return s_task_thread != NULL &&
-        WaitForSingleObject(s_task_thread, 0U) == WAIT_TIMEOUT;
-#else
-    return s_task_thread_started;
-#endif
+    return atomic_load_explicit(&s_task_running, memory_order_acquire) ? 1 : 0;
 }
 
 void workflow_host_rtos_join_created_task(void)
@@ -207,6 +228,7 @@ void workflow_host_rtos_join_created_task(void)
         s_task_thread_started = 0;
     }
 #endif
+    atomic_store_explicit(&s_task_running, false, memory_order_release);
 }
 
 QueueHandle_t xQueueCreate(unsigned length, unsigned item_size)
@@ -250,20 +272,45 @@ void vQueueDelete(QueueHandle_t handle)
     host_queue_t *queue = handle;
     if (queue == NULL) return;
     if (s_queue_delete_hook != NULL) s_queue_delete_hook();
-    ++s_queue_delete_calls;
+    atomic_fetch_add_explicit(&s_queue_delete_calls, 1U, memory_order_acq_rel);
     free(queue->items);
     free(queue);
 }
 
-TickType_t xTaskGetTickCount(void) { return s_tick_count; }
+TickType_t xTaskGetTickCount(void)
+{
+    return atomic_load_explicit(&s_tick_count, memory_order_acquire);
+}
+
+void vTaskDelay(TickType_t ticks)
+{
+    atomic_fetch_add_explicit(&s_tick_count, ticks > 0U ? ticks : 1U, memory_order_acq_rel);
+    if (s_delay_hook != NULL) {
+        s_delay_hook();
+        return;
+    }
+    if (s_yield_hook != NULL) {
+        s_yield_hook();
+        return;
+    }
+#ifdef _WIN32
+    Sleep(1U);
+#else
+    struct timespec ts = {0, 1000000L};
+    nanosleep(&ts, NULL);
+#endif
+}
+
 void vTaskDelayUntil(TickType_t *last_wake, TickType_t period)
 {
     if (last_wake == NULL) return;
     *last_wake += period;
-    s_last_delay_period = period;
-    const TickType_t until_deadline = *last_wake - s_tick_count;
-    s_last_delay_wait = until_deadline < UINT32_C(0x80000000) ? until_deadline : 0U;
-    s_tick_count += s_last_delay_wait;
+    atomic_store_explicit(&s_last_delay_period, period, memory_order_release);
+    const TickType_t now = atomic_load_explicit(&s_tick_count, memory_order_acquire);
+    const TickType_t until_deadline = *last_wake - now;
+    const TickType_t wait_ticks = until_deadline < UINT32_C(0x80000000) ? until_deadline : 0U;
+    atomic_store_explicit(&s_last_delay_wait, wait_ticks, memory_order_release);
+    atomic_fetch_add_explicit(&s_tick_count, wait_ticks, memory_order_acq_rel);
 #ifdef _WIN32
     AcquireSRWLockExclusive(&s_delay_barrier_lock);
     if (s_delay_barrier_enabled) {
@@ -290,15 +337,17 @@ void vTaskDelayUntil(TickType_t *last_wake, TickType_t period)
 void vTaskDelete(TaskHandle_t task)
 {
     if (task != NULL) {
-        ++s_external_delete_calls;
+        atomic_fetch_add_explicit(&s_external_delete_calls, 1U, memory_order_acq_rel);
         return;
     }
 #ifdef _WIN32
     if (s_task_thread != NULL && GetCurrentThreadId() == GetThreadId(s_task_thread)) {
+        atomic_store_explicit(&s_task_running, false, memory_order_release);
         ExitThread(0U);
     }
 #else
     if (s_task_thread_started && pthread_equal(pthread_self(), s_task_thread)) {
+        atomic_store_explicit(&s_task_running, false, memory_order_release);
         pthread_exit(NULL);
     }
 #endif
@@ -324,5 +373,7 @@ void taskYIELD(void)
     }
 #ifdef _WIN32
     SwitchToThread();
+#else
+    sched_yield();
 #endif
 }

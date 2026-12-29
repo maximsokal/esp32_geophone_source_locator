@@ -8,9 +8,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <errno.h>
 #include <pthread.h>
+#include <time.h>
 #endif
 #include "sdkconfig.h"
+#include "app_stop_timeout_config.h"
 #include "geo_cal_service.h"
 #include "workflow_service.h"
 #include "main_barometer.h"
@@ -44,6 +47,8 @@ static unsigned s_probe_calls;
 static void (*s_probe_hook)(void);
 void workflow_service_test_lock_mutex(void);
 void workflow_service_test_unlock_mutex(void);
+bool workflow_service_test_enter_user(void);
+void workflow_service_test_leave_user(void);
 
 int64_t esp_timer_get_time(void) { return s_now_us; }
 int esp_timer_create(const esp_timer_create_args_t *args, void **timer) { (void)args; *timer = &s_now_us; return 0; }
@@ -79,82 +84,216 @@ bool pb2_adc8_read(const pb2_preview_status_t *p, pb2_adc8_t *out) { (void)p; *o
 /* --- RTOS & service fakes --- */
 typedef struct {
     bool is_binary;
-    unsigned count;
+    bool available;
+    unsigned waiters;
+    TickType_t last_take_timeout;
 #ifdef _WIN32
     SRWLOCK lock;
+    CONDITION_VARIABLE cv;
+    CONDITION_VARIABLE waiter_cv;
 #else
     pthread_mutex_t lock;
+    pthread_cond_t cv;
+    pthread_cond_t waiter_cv;
 #endif
 } fake_sem_t;
 static fake_sem_t *s_ack;
+static fake_sem_t *s_mutex_handle;
+static fake_sem_t *s_enqueue_mutex_handle;
+static unsigned s_finite_wait_override_ms;
+
+static void sem_lock(fake_sem_t *s)
+{
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&s->lock);
+#else
+    pthread_mutex_lock(&s->lock);
+#endif
+}
+
+static void sem_unlock(fake_sem_t *s)
+{
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&s->lock);
+#else
+    pthread_mutex_unlock(&s->lock);
+#endif
+}
+
+static void wait_for_sem_waiters(fake_sem_t *s, unsigned expected)
+{
+    if (s == NULL) return;
+    sem_lock(s);
+    while (s->waiters < expected) {
+#ifdef _WIN32
+        SleepConditionVariableSRW(&s->waiter_cv, &s->lock, INFINITE, 0U);
+#else
+        pthread_cond_wait(&s->waiter_cv, &s->lock);
+#endif
+    }
+    sem_unlock(s);
+}
+
+static TickType_t sem_last_take_timeout(fake_sem_t *s)
+{
+    if (s == NULL) return 0U;
+    sem_lock(s);
+    const TickType_t t = s->last_take_timeout;
+    sem_unlock(s);
+    return t;
+}
+
+static unsigned sem_wait_ms_for_ticks(const fake_sem_t *s, TickType_t t)
+{
+    if (!s->is_binary && s_finite_wait_override_ms > 0U) return s_finite_wait_override_ms;
+    const unsigned ms = (unsigned)(((uint64_t)t * 1000U + CONFIG_FREERTOS_HZ - 1U) / CONFIG_FREERTOS_HZ);
+    return ms > 0U ? ms : 1U;
+}
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void)
 {
     fake_sem_t *s = calloc(1, sizeof(*s));
+    s->available = true;
 #ifdef _WIN32
     InitializeSRWLock(&s->lock);
+    InitializeConditionVariable(&s->cv);
+    InitializeConditionVariable(&s->waiter_cv);
 #else
     pthread_mutex_init(&s->lock, NULL);
+    pthread_cond_init(&s->cv, NULL);
+    pthread_cond_init(&s->waiter_cv, NULL);
 #endif
+    if (s_mutex_handle == NULL) {
+        s_mutex_handle = s;
+    } else if (s_enqueue_mutex_handle == NULL) {
+        s_enqueue_mutex_handle = s;
+    }
     return s;
 }
 SemaphoreHandle_t xSemaphoreCreateBinary(void)
 {
     s_ack = calloc(1, sizeof(*s_ack));
     s_ack->is_binary = true;
+    s_ack->available = false;
+#ifdef _WIN32
+    InitializeSRWLock(&s_ack->lock);
+    InitializeConditionVariable(&s_ack->cv);
+    InitializeConditionVariable(&s_ack->waiter_cv);
+#else
+    pthread_mutex_init(&s_ack->lock, NULL);
+    pthread_cond_init(&s_ack->cv, NULL);
+    pthread_cond_init(&s_ack->waiter_cv, NULL);
+#endif
     return s_ack;
 }
 BaseType_t xSemaphoreTake(SemaphoreHandle_t sem, TickType_t t)
 {
-    (void)t;
     fake_sem_t *s = sem;
     if (s == NULL) return pdFALSE;
-    if (s->is_binary) {
-        if (s == s_ack && s->count == 0U && !workflow_host_rtos_task_thread_running()) {
+    if (s->is_binary && s == s_ack) {
+        sem_lock(s);
+        const bool empty = !s->available;
+        sem_unlock(s);
+        if (empty && !workflow_host_rtos_task_thread_running()) {
             workflow_host_rtos_run_created_task_sync();
         }
-        for (unsigned tries = 0U; s->count == 0U && tries < 200U && workflow_host_rtos_task_thread_running(); ++tries) {
-#ifdef _WIN32
-            Sleep(5);
-#else
-            struct timespec ts = {0, 5000000L};
-            nanosleep(&ts, NULL);
-#endif
+    }
+    sem_lock(s);
+    s->last_take_timeout = t;
+    if (t == 0U) {
+        if (!s->available) {
+            sem_unlock(s);
+            return pdFALSE;
         }
-        if (s->count == 0U) return pdFALSE;
-        --s->count;
+        s->available = false;
+        sem_unlock(s);
         return pdTRUE;
     }
+    if (t == portMAX_DELAY) {
+        if (!s->available) {
+            ++s->waiters;
 #ifdef _WIN32
-    if (t == 0U) return TryAcquireSRWLockExclusive(&s->lock) ? pdTRUE : pdFALSE;
-    AcquireSRWLockExclusive(&s->lock);
-    return pdTRUE;
+            WakeAllConditionVariable(&s->waiter_cv);
+            while (!s->available) {
+                SleepConditionVariableSRW(&s->cv, &s->lock, INFINITE, 0U);
+            }
 #else
-    if (t == 0U) return pthread_mutex_trylock(&s->lock) == 0 ? pdTRUE : pdFALSE;
-    return pthread_mutex_lock(&s->lock) == 0 ? pdTRUE : pdFALSE;
+            pthread_cond_broadcast(&s->waiter_cv);
+            while (!s->available) {
+                pthread_cond_wait(&s->cv, &s->lock);
+            }
 #endif
+            --s->waiters;
+        }
+        s->available = false;
+        sem_unlock(s);
+        return pdTRUE;
+    }
+    if (!s->available) {
+        const unsigned wait_ms = sem_wait_ms_for_ticks(s, t);
+        ++s->waiters;
+#ifdef _WIN32
+        WakeAllConditionVariable(&s->waiter_cv);
+        const ULONGLONG deadline = GetTickCount64() + wait_ms;
+        while (!s->available) {
+            const ULONGLONG now = GetTickCount64();
+            if (now >= deadline) break;
+            if (!SleepConditionVariableSRW(&s->cv, &s->lock, (DWORD)(deadline - now), 0U)) {
+                if (GetLastError() == ERROR_TIMEOUT) break;
+            }
+        }
+#else
+        pthread_cond_broadcast(&s->waiter_cv);
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec += (time_t)(wait_ms / 1000U);
+        ts.tv_nsec += (long)((wait_ms % 1000U) * 1000000UL);
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_sec += 1;
+            ts.tv_nsec -= 1000000000L;
+        }
+        while (!s->available) {
+            const int rc = pthread_cond_timedwait(&s->cv, &s->lock, &ts);
+            if (rc == ETIMEDOUT) break;
+        }
+#endif
+        --s->waiters;
+        if (!s->available) {
+            sem_unlock(s);
+            workflow_host_rtos_advance_ticks(t);
+            return pdFALSE;
+        }
+    }
+    s->available = false;
+    sem_unlock(s);
+    return pdTRUE;
 }
 BaseType_t xSemaphoreGive(SemaphoreHandle_t sem)
 {
     fake_sem_t *s = sem;
     if (!s) return pdFALSE;
-    if (s->is_binary) {
-        ++s->count;
-        return pdTRUE;
-    }
+    sem_lock(s);
+    s->available = true;
 #ifdef _WIN32
-    ReleaseSRWLockExclusive(&s->lock);
+    WakeConditionVariable(&s->cv);
 #else
-    pthread_mutex_unlock(&s->lock);
+    pthread_cond_signal(&s->cv);
 #endif
+    sem_unlock(s);
     return pdTRUE;
 }
 void vSemaphoreDelete(SemaphoreHandle_t sem)
 {
     fake_sem_t *s = sem;
     if (s == s_ack) s_ack = NULL;
+    if (s == s_mutex_handle) s_mutex_handle = NULL;
+    if (s == s_enqueue_mutex_handle) s_enqueue_mutex_handle = NULL;
 #ifndef _WIN32
-    if (s && !s->is_binary) pthread_mutex_destroy(&s->lock);
+    if (s != NULL) {
+        pthread_cond_destroy(&s->cv);
+        pthread_cond_destroy(&s->waiter_cv);
+        pthread_mutex_destroy(&s->lock);
+    }
 #endif
     free(sem);
 }
@@ -442,6 +581,10 @@ static void hook_during_drain(void)
     s_nested_hook_ran = true;
     s_nested_stop_err = workflow_service_shutdown();
     s_nested_init_err = workflow_service_init();
+    workflow_snapshot_t snap = {0};
+    s_nested_snap_err = workflow_service_get_snapshot(&snap);
+    workflow_command_params_t p = {0};
+    s_nested_cmd_res = workflow_service_command(WORKFLOW_COMMAND_START_MEASUREMENT, &p);
     workflow_host_rtos_advance_ticks(10000U);
 }
 
@@ -569,9 +712,9 @@ static void test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_st
 #ifdef _WIN32
     HANDLE t1 = CreateThread(NULL, 0, thread_cmd_fn, &gen, 0, NULL);
     HANDLE t2 = CreateThread(NULL, 0, thread_cap_fn, (LPVOID)&busy_reason, 0, NULL);
-    Sleep(30);
+    wait_for_sem_waiters(s_mutex_handle, 2U);
     HANDLE t3 = CreateThread(NULL, 0, thread_shut_fn, NULL, 0, NULL);
-    Sleep(30);
+    wait_for_sem_waiters(s_ack, 1U);
     workflow_service_test_unlock_mutex();
     WaitForSingleObject(t1, INFINITE);
     WaitForSingleObject(t2, INFINITE);
@@ -588,10 +731,9 @@ static void test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_st
     pthread_t t1, t2, t3;
     pthread_create(&t1, NULL, thread_cmd_fn, &gen);
     pthread_create(&t2, NULL, thread_cap_fn, (void *)&busy_reason);
-    struct timespec ts = {0, 30000000L};
-    nanosleep(&ts, NULL);
+    wait_for_sem_waiters(s_mutex_handle, 2U);
     pthread_create(&t3, NULL, thread_shut_fn, NULL);
-    nanosleep(&ts, NULL);
+    wait_for_sem_waiters(s_ack, 1U);
     workflow_service_test_unlock_mutex();
     void *r1 = NULL, *r2 = NULL, *r3 = NULL;
     pthread_join(t1, &r1);
@@ -612,14 +754,303 @@ static void test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_st
               (int)cmd_res, (int)cap_res, busy_reason ? busy_reason : "null", (int)shut_res);
 }
 
+typedef struct {
+    bool signaled;
+#ifdef _WIN32
+    SRWLOCK lock;
+    CONDITION_VARIABLE cv;
+#else
+    pthread_mutex_t lock;
+    pthread_cond_t cv;
+#endif
+} test_signal_t;
+
+static void test_signal_init(test_signal_t *sig)
+{
+    sig->signaled = false;
+#ifdef _WIN32
+    InitializeSRWLock(&sig->lock);
+    InitializeConditionVariable(&sig->cv);
+#else
+    pthread_mutex_init(&sig->lock, NULL);
+    pthread_cond_init(&sig->cv, NULL);
+#endif
+}
+
+static void test_signal_destroy(test_signal_t *sig)
+{
+#ifndef _WIN32
+    pthread_cond_destroy(&sig->cv);
+    pthread_mutex_destroy(&sig->lock);
+#else
+    (void)sig;
+#endif
+}
+
+static void test_signal_set(test_signal_t *sig)
+{
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&sig->lock);
+    sig->signaled = true;
+    WakeAllConditionVariable(&sig->cv);
+    ReleaseSRWLockExclusive(&sig->lock);
+#else
+    pthread_mutex_lock(&sig->lock);
+    sig->signaled = true;
+    pthread_cond_broadcast(&sig->cv);
+    pthread_mutex_unlock(&sig->lock);
+#endif
+}
+
+static void test_signal_wait(test_signal_t *sig)
+{
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&sig->lock);
+    while (!sig->signaled) {
+        SleepConditionVariableSRW(&sig->cv, &sig->lock, INFINITE, 0U);
+    }
+    ReleaseSRWLockExclusive(&sig->lock);
+#else
+    pthread_mutex_lock(&sig->lock);
+    while (!sig->signaled) {
+        pthread_cond_wait(&sig->cv, &sig->lock);
+    }
+    pthread_mutex_unlock(&sig->lock);
+#endif
+}
+
+typedef struct {
+    test_signal_t entered;
+    test_signal_t release;
+    test_signal_t done;
+} drain_user_ctx_t;
+
+static drain_user_ctx_t *s_drain_ctx;
+
+#ifdef _WIN32
+static DWORD WINAPI thread_drain_user_fn(LPVOID arg)
+{
+    drain_user_ctx_t *ctx = (drain_user_ctx_t *)arg;
+    const bool ok = workflow_service_test_enter_user();
+    test_signal_set(&ctx->entered);
+    test_signal_wait(&ctx->release);
+    if (ok) workflow_service_test_leave_user();
+    test_signal_set(&ctx->done);
+    return (DWORD)(ok ? ESP_OK : ESP_ERR_INVALID_STATE);
+}
+#else
+static void *thread_drain_user_fn(void *arg)
+{
+    drain_user_ctx_t *ctx = (drain_user_ctx_t *)arg;
+    const bool ok = workflow_service_test_enter_user();
+    test_signal_set(&ctx->entered);
+    test_signal_wait(&ctx->release);
+    if (ok) workflow_service_test_leave_user();
+    test_signal_set(&ctx->done);
+    return (void *)(intptr_t)(ok ? ESP_OK : ESP_ERR_INVALID_STATE);
+}
+#endif
+
+static void hook_during_drain_release(void)
+{
+    if (s_nested_hook_ran) return;
+    s_nested_hook_ran = true;
+    s_nested_stop_err = workflow_service_shutdown();
+    s_nested_init_err = workflow_service_init();
+    workflow_snapshot_t snap = {0};
+    s_nested_snap_err = workflow_service_get_snapshot(&snap);
+    test_signal_set(&s_drain_ctx->release);
+    test_signal_wait(&s_drain_ctx->done);
+}
+
+static void test_lifecycle_drain_hook_timeout_and_success(void)
+{
+    /* Case A: hook_during_drain observes active user, rejects nested init/stop/snap/cmd, hits deadline -> RETRY_REQUIRED. */
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    const bool entered_a = workflow_service_test_enter_user();
+    s_nested_hook_ran = false;
+    s_nested_stop_err = s_nested_init_err = s_nested_snap_err = s_nested_cmd_res = -1;
+    const unsigned qdel_before = workflow_host_rtos_queue_delete_count();
+    workflow_host_rtos_set_delay_hook(hook_during_drain);
+    const esp_err_t shut_timeout = workflow_service_shutdown();
+    workflow_host_rtos_set_delay_hook(NULL);
+    const unsigned qdel_during = workflow_host_rtos_queue_delete_count();
+    workflow_snapshot_t diag_snap = {0};
+    const esp_err_t diag_err = workflow_service_get_snapshot(&diag_snap);
+    if (entered_a) workflow_service_test_leave_user();
+    const esp_err_t retry_ok = workflow_service_shutdown();
+    const unsigned qdel_after = workflow_host_rtos_queue_delete_count();
+    CHECK_BUG("P0_concurrent_stop_and_init_during_drain_timeout",
+              entered_a && s_nested_hook_ran && shut_timeout == ESP_ERR_TIMEOUT &&
+                  s_nested_stop_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_init_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_snap_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_cmd_res == WORKFLOW_COMMAND_RESULT_UNAVAILABLE &&
+                  qdel_during == qdel_before && diag_err == ESP_OK &&
+                  retry_ok == ESP_OK && qdel_after == qdel_before + 1U &&
+                  workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+              "ent=%d ran=%d shut=%d n_stop=%d n_init=%d n_snap=%d n_cmd=%d diag=%d retry=%d",
+              (int)entered_a, (int)s_nested_hook_ran, (int)shut_timeout, s_nested_stop_err,
+              s_nested_init_err, s_nested_snap_err, s_nested_cmd_res, (int)diag_err, (int)retry_ok);
+
+    /* Case B: drain waits via vTaskDelay(1U) until active user exits, then completes teardown cleanly. */
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    drain_user_ctx_t ctx;
+    test_signal_init(&ctx.entered);
+    test_signal_init(&ctx.release);
+    test_signal_init(&ctx.done);
+    s_drain_ctx = &ctx;
+#ifdef _WIN32
+    HANDLE w2 = CreateThread(NULL, 0, thread_drain_user_fn, &ctx, 0, NULL);
+#else
+    pthread_t w2;
+    pthread_create(&w2, NULL, thread_drain_user_fn, &ctx);
+#endif
+    test_signal_wait(&ctx.entered);
+    s_nested_hook_ran = false;
+    s_nested_stop_err = s_nested_init_err = s_nested_snap_err = -1;
+    workflow_host_rtos_set_delay_hook(hook_during_drain_release);
+    const esp_err_t shut_ok = workflow_service_shutdown();
+    workflow_host_rtos_set_delay_hook(NULL);
+#ifdef _WIN32
+    WaitForSingleObject(w2, INFINITE);
+    DWORD w2_res = 0;
+    GetExitCodeThread(w2, &w2_res);
+    CloseHandle(w2);
+#else
+    void *w2_r = NULL;
+    pthread_join(w2, &w2_r);
+    int w2_res = (int)(intptr_t)w2_r;
+#endif
+    s_drain_ctx = NULL;
+    test_signal_destroy(&ctx.entered);
+    test_signal_destroy(&ctx.release);
+    test_signal_destroy(&ctx.done);
+    CHECK_BUG("P0_drain_waits_for_active_user_then_completes",
+              s_nested_hook_ran && shut_ok == ESP_OK &&
+                  s_nested_stop_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_init_err == ESP_ERR_INVALID_STATE &&
+                  s_nested_snap_err == ESP_ERR_INVALID_STATE &&
+                  (int)w2_res == ESP_OK &&
+                  workflow_service_shutdown() == ESP_OK,
+              "ran=%d shut=%d n_stop=%d n_init=%d n_snap=%d w2=%d",
+              (int)s_nested_hook_ran, (int)shut_ok, s_nested_stop_err,
+              s_nested_init_err, s_nested_snap_err, (int)w2_res);
+}
+
+static void test_lifecycle_bounded_shutdown_mutex_wait_and_shared_deadline(void)
+{
+    /* Case A: hung mutex owner causes bounded ESP_ERR_TIMEOUT, no portMAX_DELAY hang, clean retry. */
+    s_bus_fault = s_pin_fault = s_delete_fault = s_timer_delete_fault = s_reserved = s_missing = false;
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    fake_sem_t *mutex_ref = s_mutex_handle;
+    const unsigned qdel_before = workflow_host_rtos_queue_delete_count();
+    workflow_host_rtos_delay_barrier_enable();
+    workflow_host_rtos_start_created_task();
+    workflow_host_rtos_delay_barrier_wait();
+    workflow_service_test_lock_mutex();
+    s_finite_wait_override_ms = 20U;
+#ifdef _WIN32
+    HANDLE t3_a = CreateThread(NULL, 0, thread_shut_fn, NULL, 0, NULL);
+#else
+    pthread_t t3_a;
+    pthread_create(&t3_a, NULL, thread_shut_fn, NULL);
+#endif
+    wait_for_sem_waiters(s_ack, 1U);
+    workflow_host_rtos_delay_barrier_release();
+#ifdef _WIN32
+    WaitForSingleObject(t3_a, INFINITE);
+    DWORD shut_err_d = 0;
+    GetExitCodeThread(t3_a, &shut_err_d);
+    CloseHandle(t3_a);
+    const esp_err_t shut_err = (esp_err_t)shut_err_d;
+#else
+    void *t3_a_r = NULL;
+    pthread_join(t3_a, &t3_a_r);
+    const esp_err_t shut_err = (esp_err_t)(intptr_t)t3_a_r;
+#endif
+    s_finite_wait_override_ms = 0U;
+    const TickType_t observed_wait = sem_last_take_timeout(mutex_ref);
+    workflow_service_test_unlock_mutex();
+    workflow_host_rtos_join_created_task();
+    workflow_host_rtos_delay_barrier_disable();
+    workflow_snapshot_t diag_snap = {0};
+    const esp_err_t diag_err = workflow_service_get_snapshot(&diag_snap);
+    const esp_err_t retry_ok = workflow_service_shutdown();
+    CHECK_BUG("P0_bounded_shutdown_mutex_wait_on_hung_owner",
+              shut_err == ESP_ERR_TIMEOUT &&
+                  observed_wait != portMAX_DELAY &&
+                  observed_wait <= pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS) &&
+                  workflow_host_rtos_queue_delete_count() == qdel_before + 1U &&
+                  diag_err == ESP_OK && retry_ok == ESP_OK &&
+                  workflow_service_init() == ESP_OK && workflow_service_shutdown() == ESP_OK,
+              "shut=%d wait=%u limit=%u diag=%d retry=%d",
+              (int)shut_err, (unsigned)observed_wait,
+              (unsigned)pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS),
+              (int)diag_err, (int)retry_ok);
+
+    /* Case B: poll ack consumes half the budget, mutex wait receives only the remaining budget. */
+    workflow_service_host_fakes_reset();
+    workflow_host_rtos_reset_ticks();
+    (void)workflow_service_init();
+    mutex_ref = s_mutex_handle;
+    workflow_host_rtos_delay_barrier_enable();
+    workflow_host_rtos_start_created_task();
+    workflow_host_rtos_delay_barrier_wait();
+    workflow_service_test_lock_mutex();
+    s_finite_wait_override_ms = 20U;
+#ifdef _WIN32
+    HANDLE t3 = CreateThread(NULL, 0, thread_shut_fn, NULL, 0, NULL);
+#else
+    pthread_t t3;
+    pthread_create(&t3, NULL, thread_shut_fn, NULL);
+#endif
+    wait_for_sem_waiters(s_ack, 1U);
+    const TickType_t half_budget = pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS) / 2U;
+    workflow_host_rtos_advance_ticks(half_budget);
+    workflow_host_rtos_delay_barrier_release();
+#ifdef _WIN32
+    WaitForSingleObject(t3, INFINITE);
+    DWORD t3_res = 0;
+    GetExitCodeThread(t3, &t3_res);
+    CloseHandle(t3);
+#else
+    void *t3_r = NULL;
+    pthread_join(t3, &t3_r);
+    int t3_res = (int)(intptr_t)t3_r;
+#endif
+    s_finite_wait_override_ms = 0U;
+    const TickType_t remaining_wait = sem_last_take_timeout(mutex_ref);
+    workflow_service_test_unlock_mutex();
+    workflow_host_rtos_join_created_task();
+    workflow_host_rtos_delay_barrier_disable();
+    const esp_err_t retry_shared = workflow_service_shutdown();
+    CHECK_BUG("P0_shared_shutdown_deadline_across_poll_and_mutex",
+              (int)t3_res == ESP_ERR_TIMEOUT &&
+                  remaining_wait <= (pdMS_TO_TICKS(APP_STOP_TIMEOUT_WORKER_MS) - half_budget) &&
+                  retry_shared == ESP_OK,
+              "t3=%d rem_wait=%u half=%u retry=%d",
+              (int)t3_res, (unsigned)remaining_wait, (unsigned)half_budget, (int)retry_shared);
+}
+
 int main(void)
 {
+    setvbuf(stdout, NULL, _IONBF, 0);
     test_d1_pdd_unsafe_failure_unlocks_placement();
     test_d2b_shutdown_destroys_state_on_error();
     test_d8a_no_retry_after_geo_cal_fail();
     test_lifecycle_concurrent_stop_and_init_during_teardown();
     test_lifecycle_concurrent_init_and_stop_during_starting();
     test_lifecycle_admitted_pending_mutations_rejected_after_shutdown_starts();
+    test_lifecycle_drain_hook_timeout_and_success();
+    test_lifecycle_bounded_shutdown_mutex_wait_and_shared_deadline();
     printf("SUMMARY: %u checks, %u failures (RED proofs)\n", g_checks, g_failures);
     return g_failures == 0U ? 0 : 1;
 }

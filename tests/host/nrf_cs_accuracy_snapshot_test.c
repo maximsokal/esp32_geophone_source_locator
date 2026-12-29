@@ -10,7 +10,7 @@ static unsigned polls, requests, stops;
 static bool stale_only;
 
 TickType_t xTaskGetTickCount(void) { return ticks; }
-static void vTaskDelay(TickType_t duration) { ticks += duration; }
+void vTaskDelay(TickType_t duration) { ticks += duration; }
 static esp_err_t nrf_topology_service_start(void) { return ESP_OK; }
 static void nrf_topology_service_stop(void) { ++stops; }
 esp_err_t nrf_topology_service_get_snapshot(nrf_topology_snapshot_t *snapshot)

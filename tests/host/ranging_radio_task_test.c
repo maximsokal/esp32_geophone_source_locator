@@ -20,7 +20,7 @@ esp_err_t wifi_manager_stop(void)
     running = false;
     return ESP_OK;
 }
-static void vTaskDelay(TickType_t ticks) { assert(ticks > 0); longjmp(tick, 1); }
+void vTaskDelay(TickType_t ticks) { assert(ticks > 0); longjmp(tick, 1); }
 static int xTaskCreate(void (*fn)(void *), const char *name, unsigned size,
     void *arg, unsigned priority, TaskHandle_t *handle)
 {
