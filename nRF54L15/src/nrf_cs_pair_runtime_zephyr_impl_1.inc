@@ -87,9 +87,12 @@ static struct k_work s_execute_work;
 static struct k_work_delayable s_timeout_work;
 static struct k_work_delayable s_adv_retry_work;
 static atomic_t s_adv_retry_pending;
+static atomic_t s_radio_session;
+static atomic_t s_adv_retry_session;
 static struct k_spinlock s_event_queue_overflow_lock;
 static runtime_event_t s_overflow_error;
 static bool s_overflow_error_pending;
+static bool s_radio_disable_overflow_pending;
 
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started;
@@ -236,6 +239,9 @@ static void runtime_post_event(
         key = k_spin_lock(&s_event_queue_overflow_lock);
         nrf_cs_event_overflow_increment(&s_event_queue_overflow_total);
         overflow_total = s_event_queue_overflow_total;
+        if (type == RUNTIME_EVENT_RADIO_DISABLED) {
+            s_radio_disable_overflow_pending = true;
+        }
         if (recover_terminal && event.has_step &&
             nrf_cs_pair_runtime_bridge_step_matches(&s_adapter, &event.step) &&
             (!s_overflow_error_pending || !nrf_cs_pair_runtime_bridge_steps_equal(&s_overflow_error.step, &event.step))) {
@@ -249,7 +255,7 @@ static void runtime_post_event(
             overflow_total,
             NRF_CS_EVENT_QUEUE_DEPTH);
         LOG_ERR("Channel Sounding event queue overflow");
-        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal || cleanup_wakeup)) return;
+        if (!(type == RUNTIME_EVENT_INCOMING_DISCONNECTED || recover_terminal || cleanup_wakeup || type == RUNTIME_EVENT_RADIO_DISABLED)) return;
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
@@ -262,12 +268,26 @@ static bool runtime_take_overflow_error(runtime_event_t *event)
 {
     k_spinlock_key_t key = k_spin_lock(&s_event_queue_overflow_lock);
     const bool pending = s_overflow_error_pending;
+    bool radio_disable = false;
     if (pending) {
         *event = s_overflow_error;
         s_overflow_error_pending = false;
+    } else if (s_radio_disable_overflow_pending) {
+        s_radio_disable_overflow_pending = false;
+        radio_disable = true;
     }
     k_spin_unlock(&s_event_queue_overflow_lock, key);
-    return pending;
+    if (pending) {
+        return true;
+    }
+    if (radio_disable) {
+        *event = (runtime_event_t){
+            .type = RUNTIME_EVENT_RADIO_DISABLED,
+            .conn = s_incoming_conn != NULL ? bt_conn_ref(s_incoming_conn) : NULL,
+        };
+        return true;
+    }
+    return false;
 }
 
 static bool runtime_active_step(nrf_cs_step_t *step_out)
@@ -334,24 +354,32 @@ static int runtime_start_advertising(void)
 
     if (atomic_get(&s_radio_enabled) == 0 || !s_started || s_node_id == 0xFFU || s_advertising ||
         s_scanning || s_outgoing_conn != NULL || s_incoming_conn != NULL ||
+        atomic_get(&s_execute_pending) != 0 ||
         atomic_get(&s_incoming_disconnect_pending) != 0 ||
         nrf_cs_pair_adapter_is_active(&s_adapter)) {
         return 0;
     }
 
+    const atomic_val_t session = atomic_get(&s_radio_session);
     atomic_set(&s_adv_retry_pending, 0);
     s_service_data[2] = s_node_id;
     err = bt_le_adv_start(NRF_CS_REFLECTOR_ADV_PARAM, s_ad, ARRAY_SIZE(s_ad), NULL, 0);
     if (err == 0 || err == -EALREADY) {
         s_advertising = true;
+        if (atomic_get(&s_radio_enabled) == 0 || atomic_get(&s_radio_session) != session) {
+            (void)runtime_stop_advertising();
+        }
         return 0;
     }
 
     if (err == -ENOMEM || err == -ENOBUFS || err == -EAGAIN || err == -EBUSY) {
         /* recycled can race the failed call. Keep a delayed retry on the
          * CS queue even when the pool notification has already passed. */
-        atomic_set(&s_adv_retry_pending, 1);
-        if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) >= 0) return err;
+        if (atomic_get(&s_radio_enabled) != 0 && atomic_get(&s_radio_session) == session) {
+            atomic_set(&s_adv_retry_session, session);
+            atomic_set(&s_adv_retry_pending, 1);
+            if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) >= 0) return err;
+        }
     }
     LOG_ERR("RAS advertising start failed: %d", err);
     return err;
@@ -368,6 +396,25 @@ static void adv_retry_handler(struct k_work *work)
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
         return;
     }
+    if (s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
+        atomic_cas(&s_disconnect_retry_pending, 1, 0)) {
+        int disc_err = bt_conn_disconnect(s_outgoing_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (disc_err == -ENOTCONN) {
+            bt_conn_unref(s_outgoing_conn);
+            s_outgoing_conn = NULL;
+            s_outgoing_connected = false;
+            (void)runtime_start_advertising();
+        } else if (disc_err != 0 && disc_err != -EALREADY) {
+            atomic_set(&s_disconnect_retry_pending, 1);
+            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        }
+        return;
+    }
+    if (atomic_get(&s_radio_enabled) == 0 ||
+        atomic_get(&s_adv_retry_session) != atomic_get(&s_radio_session)) {
+        atomic_set(&s_adv_retry_pending, 0);
+        return;
+    }
     if (atomic_cas(&s_adv_retry_pending, 1, 0)) {
         (void)runtime_start_advertising();
     }
@@ -375,7 +422,8 @@ static void adv_retry_handler(struct k_work *work)
 
 static void recycled_cb(void)
 {
-    if (atomic_get(&s_adv_retry_pending) != 0 && atomic_get(&s_radio_enabled) != 0) {
+    if (atomic_get(&s_adv_retry_pending) != 0 && atomic_get(&s_radio_enabled) != 0 &&
+        atomic_get(&s_adv_retry_session) == atomic_get(&s_radio_session)) {
         (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(0));
     }
 }

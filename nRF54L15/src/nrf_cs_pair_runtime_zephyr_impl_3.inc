@@ -521,6 +521,9 @@ int nrf_cs_pair_runtime_zephyr_start(void)
     start_cs_workqueue();
     runtime_reset_ranging();
     atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_radio_session, 0);
+    atomic_set(&s_adv_retry_session, 0);
+    s_radio_disable_overflow_pending = false;
     s_event_queue_overflow_total = 0U;
 
     if (nrf_cs_pair_adapter_init(&s_adapter, &s_adapter_ops) !=
@@ -560,15 +563,23 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     if (!s_started) {
         return -EINVAL;
     }
+    atomic_set(&s_radio_session, atomic_get(&s_radio_session) + 1);
     atomic_set(&s_radio_enabled, enabled ? 1 : 0);
     if (enabled) {
-        return runtime_start_advertising();
+        (void)runtime_start_advertising();
+        return 0;
     }
     /* A queued disconnect (or the disconnect of a still-owned link)
      * belongs to this radio session. Only a fresh connection can arm the
      * next handoff, explicit or inferred from silence. */
     atomic_set(&s_incoming_activity_seen, 0);
     atomic_set(&s_adv_retry_pending, 0);
+    if (atomic_get(&s_incoming_disconnect_pending) == 0 &&
+        !(s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) &&
+        !(s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
+          atomic_get(&s_disconnect_retry_pending) != 0)) {
+        (void)k_work_cancel_delayable(&s_adv_retry_work);
+    }
     /* Outgoing attempts retain their timeout; close an owned reflector on the CS queue. */
     runtime_stop_advertising();
     if (s_incoming_conn != NULL) {
@@ -639,7 +650,8 @@ bool nrf_cs_pair_runtime_zephyr_incoming_idle_ms(uint32_t *idle_ms)
 bool nrf_cs_pair_runtime_zephyr_is_busy(void)
 {
     return atomic_get(&s_execute_pending) != 0 || nrf_cs_pair_adapter_is_active(&s_adapter) ||
-        s_incoming_conn != NULL || atomic_get(&s_incoming_disconnect_pending) != 0;
+        s_outgoing_conn != NULL || s_incoming_conn != NULL ||
+        atomic_get(&s_incoming_disconnect_pending) != 0;
 }
 
 bool nrf_cs_pair_runtime_zephyr_is_progress_required(void)

@@ -178,7 +178,7 @@ static void log_sensor_fault_edges(
     }
 }
 
-static void publish_refresh(
+static bool publish_refresh(
     uint32_t request_id,
     const nrf_upstream_height_reference_t *height_reference_request,
     bool imu_only);
@@ -941,6 +941,17 @@ static bool env_read_missed(bool bus_fault)
     return bus_fault && s_runtime.core.env_ready;
 }
 
+static void flush_completed_imu_calibration_refresh(void)
+{
+    if (s_imu_calibration_completed_request_id == 0U) {
+        return;
+    }
+    const uint32_t request_id = s_imu_calibration_completed_request_id;
+    if (publish_refresh(request_id, NULL, true)) {
+        s_imu_calibration_completed_request_id = 0U;
+    }
+}
+
 static void orientation_periodic_read(void)
 {
     nrf_imu_sample_t sample;
@@ -973,11 +984,7 @@ static void orientation_periodic_read(void)
         result == 0,
         completion_uptime_ms);
     invalidate_sensor_references(imu_was_ready && !s_runtime.core.imu_ready, false);
-    if (s_imu_calibration_completed_request_id != 0U) {
-        const uint32_t request_id = s_imu_calibration_completed_request_id;
-        s_imu_calibration_completed_request_id = 0U;
-        publish_refresh(request_id, NULL, true);
-    }
+    flush_completed_imu_calibration_refresh();
 }
 
 static void orientation_consume_aggregate_refresh(bool did_refresh)
@@ -1137,7 +1144,9 @@ static void handle_imu_calibration_request(
     if (request->action == NRF_UPSTREAM_IMU_CALIBRATE_CLEAR) {
         nrf_imu_calibration_clear(&s_imu_calibration, request->generation);
         set_orientation_reference_axis(NRF_ORIENTATION_AXIS_UNCONFIGURED);
-        publish_refresh(request->request_id, NULL, true);
+        s_imu_calibration_request_id = 0U;
+        s_imu_calibration_completed_request_id = request->request_id;
+        flush_completed_imu_calibration_refresh();
         return;
     }
 
@@ -1158,7 +1167,7 @@ static void handle_imu_calibration_request(
             now);
         s_imu_calibration_completed_request_id = request->request_id;
         s_imu_calibration_request_id = 0U;
-        publish_refresh(request->request_id, NULL, true);
+        flush_completed_imu_calibration_refresh();
         return;
     }
     s_next_orientation_due_ms = now;
@@ -1289,11 +1298,11 @@ static void report_sensor_init_failures(void)
                               NRF_BME280_ADDRESS_PRIMARY, NRF_BME280_ADDRESS_SECONDARY);
 }
 
-static void publish_refresh(
+static bool publish_refresh(
     uint32_t request_id,
     const nrf_upstream_height_reference_t *height_reference_request, bool imu_only)
 {
-    if (s_pending_refresh.active) return;
+    if (s_pending_refresh.active) return false;
     s_runtime.core.sources.skip_env = imu_only && request_id != 0U && !env_init_demanded();
     const nrf_remote_sensor_prepare_result_t prepare_result = nrf_remote_sensor_runtime_zephyr_prepare_cooperative(
         &s_worker_node_state,
@@ -1304,7 +1313,7 @@ static void publish_refresh(
 
     if (request_id == 0U && (s_runtime.imu_init_active || s_runtime.env_init_active)) {
         s_activation_waiting_for_sensors = true;
-        return;
+        return true;
     }
     const bool discard = s_capture_env.converting && (!s_height_capture.active ||
         (height_reference_request != NULL &&
@@ -1323,9 +1332,10 @@ static void publish_refresh(
         s_pending_refresh.has_height_request = height_reference_request != NULL;
         if (height_reference_request != NULL) s_pending_refresh.height_request = *height_reference_request;
         s_pending_refresh.next_poll_ms = s_runtime.bme280.conversion_ready_ms;
-        return;
+        return true;
     }
     complete_refresh(request_id, height_reference_request, prepare_result, imu_only);
+    return true;
 }
 
 /*
@@ -1501,19 +1511,20 @@ static void sensor_worker(void *arg1, void *arg2, void *arg3)
             }
         }
         poll_pending_refresh(runtime_uptime_ms());
+        flush_completed_imu_calibration_refresh();
         poll_capture_altitude(runtime_uptime_ms());
         if (s_imu_calibration.capturing &&
             nrf_imu_calibration_expire(&s_imu_calibration, runtime_uptime_ms())) {
             /* The samples that drive a capture stopped: answer the ESP instead of staying pending. */
             const uint32_t expired_request_id = s_imu_calibration_request_id;
             s_imu_calibration_request_id = 0U;
-            s_imu_calibration_completed_request_id = 0U;
+            s_imu_calibration_completed_request_id = expired_request_id;
             if (expired_request_id != 0U) {
                 nrf_log_runtime_zephyr_append_event(
                     NRF_LOG_EVENT_IMU_CAL_REJECTED,
                     expired_request_id,
                     (uint32_t)s_imu_calibration.state);
-                publish_refresh(expired_request_id, NULL, true);
+                flush_completed_imu_calibration_refresh();
             }
         }
         if ((queue_result != 0 || event.type != NRF_SENSOR_EVENT_IMU_CALIBRATE) &&

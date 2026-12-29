@@ -274,64 +274,214 @@ static int tdd_bug4b_relay_grant_aborts_active_execution(void)
     return 0;
 }
 
+static int tdd_bug4c_unfinished_slot_window_protected(void)
+{
+    const nrf_cs_node_id_t nodes[3] = {0U, 1U, 2U};
+    nrf_cs_scheduler_t sched;
+    nrf_cs_cycle_runtime_t rt;
+    g_cycle_now_ms = 1000U;
+    g_cycle_aborts = 0U;
+    build_relay_runtime(&rt, nodes, 3U, 1U, &sched);
+
+    uint8_t e1 = 0xFFU, e2 = 0xFFU;
+    for (uint8_t e = 0U; e < rt.step_count; ++e) {
+        if (rt.steps[e].initiator == 1U) {
+            if (e1 == 0xFFU) e1 = e;
+            else if (e2 == 0xFFU) { e2 = e; break; }
+        }
+    }
+    assert(e1 != 0xFFU && e2 != 0xFFU && e1 > 0U && e2 > e1);
+
+    /* Enter e1 via its time slot (no release), complete attempt 1 with failure, still in gap. */
+    g_cycle_now_ms = rt.t0_ms + (uint64_t)e1 * rt.window_ms + NRF_CS_CYCLE_GO_SKEW_MS;
+    nrf_cs_cycle_runtime_tick(&rt);
+    assert(rt.window == e1);
+    nrf_cs_step_t step;
+    assert(nrf_cs_cycle_runtime_take_start(&rt, &step));
+    nrf_cs_cycle_runtime_start_result(&rt, &step, 0);
+    g_cycle_now_ms += 100U;
+    nrf_cs_measurement_t fail_m = {.outcome = NRF_CS_OUTCOME_TIMEOUT};
+    assert(nrf_cs_cycle_runtime_step_done(&rt, &step, &fail_m) == 0);
+    assert(!rt.execution_done && !rt.attempt_active);
+
+    nrf_cs_cycle_turn_t turn = {
+        .go_request_id = rt.go_request_id,
+        .cycle_id = rt.cycle_id,
+        .execution = (uint8_t)(e2 - 1U),
+        .initiator = rt.steps[e2 - 1U].initiator,
+    };
+    if (nrf_cs_cycle_runtime_grant(&rt, &turn)) {
+        fprintf(stderr, "BUG-4c: grant() accepted during unfinished slot window e1=%u\n", (unsigned)e1);
+        return 1;
+    }
+    nrf_cs_cycle_runtime_tick(&rt);
+    if (rt.window != e1) {
+        fprintf(stderr, "BUG-4c: tick() left unfinished slot window e1=%u -> %u\n",
+                (unsigned)e1, (unsigned)rt.window);
+        return 1;
+    }
+    return 0;
+}
+
+static int tdd_bug4d_expired_window_closes_and_advances(void)
+{
+    const nrf_cs_node_id_t nodes[3] = {0U, 1U, 2U};
+    nrf_cs_scheduler_t sched;
+    nrf_cs_cycle_runtime_t rt;
+    g_cycle_now_ms = 1000U;
+    g_cycle_aborts = 0U;
+    build_relay_runtime(&rt, nodes, 3U, 1U, &sched);
+
+    uint8_t e1 = 0xFFU;
+    for (uint8_t e = 0U; e < rt.step_count; ++e) {
+        if (rt.steps[e].initiator == 1U) { e1 = e; break; }
+    }
+    assert(e1 != 0xFFU);
+
+    nrf_cs_cycle_runtime_peer_released(&rt);
+    nrf_cs_cycle_runtime_tick(&rt);
+    g_cycle_now_ms += NRF_CS_CYCLE_RELAY_SETTLE_MS;
+    nrf_cs_cycle_runtime_tick(&rt);
+    nrf_cs_step_t step;
+    assert(nrf_cs_cycle_runtime_take_start(&rt, &step));
+    nrf_cs_cycle_runtime_start_result(&rt, &step, 0);
+    assert(rt.attempt_active);
+
+    /* Advance past e1's window deadline without completing the attempt. */
+    g_cycle_now_ms = rt.window_deadline_ms;
+    nrf_cs_cycle_runtime_tick(&rt);
+    if (g_cycle_aborts != 1U || rt.window == e1 || rt.record_count != 1U ||
+        rt.records[0].outcome != NRF_CS_OUTCOME_TIMEOUT) {
+        fprintf(stderr, "BUG-4d: expired window did not abort/close cleanly (aborts=%u window=%u)\n",
+                g_cycle_aborts, (unsigned)rt.window);
+        return 1;
+    }
+    return 0;
+}
+
+static int tdd_bug4e_duplicate_release_does_not_credit_future_duty(void)
+{
+    const nrf_cs_node_id_t nodes[3] = {0U, 1U, 2U};
+    nrf_cs_scheduler_t sched;
+    nrf_cs_cycle_runtime_t rt;
+    g_cycle_now_ms = 1000U;
+    g_cycle_aborts = 0U;
+    build_relay_runtime(&rt, nodes, 3U, 1U, &sched);
+
+    uint8_t e1 = 0xFFU, e2 = 0xFFU;
+    for (uint8_t e = 0U; e < rt.step_count; ++e) {
+        if (rt.steps[e].initiator == 1U) {
+            if (e1 == 0xFFU) e1 = e;
+            else if (e2 == 0xFFU) { e2 = e; break; }
+        }
+    }
+    assert(e1 != 0xFFU && e2 != 0xFFU && e1 > 0U && e2 > e1);
+
+    /* First release opens e1. Duplicate/late release while e1 is open must NOT set bit (e2 - 1). */
+    nrf_cs_cycle_runtime_peer_released(&rt);
+    nrf_cs_cycle_runtime_tick(&rt);
+    assert(rt.window == e1);
+    const uint32_t mask_before = rt.released_mask;
+    nrf_cs_cycle_runtime_peer_released(&rt);
+    if (rt.released_mask != mask_before) {
+        fprintf(stderr, "BUG-4e: duplicate release while e1 open modified released_mask 0x%x -> 0x%x\n",
+                (unsigned)mask_before, (unsigned)rt.released_mask);
+        return 1;
+    }
+    return 0;
+}
+
 static int pdd_bug4_relay_never_skips_unclosed_ready_window(void)
 {
     uint64_t seed = UINT64_C(0x5EED2026);
     const nrf_cs_node_id_t all_nodes[5] = {0U, 1U, 2U, 3U, 4U};
 
-    for (unsigned trial = 0U; trial < 200U; ++trial) {
+    for (unsigned trial = 0U; trial < 80U; ++trial) {
         const size_t n_nodes = 3U + (size_t)(splitmix64(&seed) % 3U); /* 3, 4, or 5 */
-        const nrf_cs_node_id_t local = (nrf_cs_node_id_t)(splitmix64(&seed) % n_nodes);
         nrf_cs_scheduler_t sched;
-        nrf_cs_cycle_runtime_t rt;
+        nrf_cs_cycle_runtime_t rts[5];
+        bool active[5] = {false};
+        nrf_cs_step_t steps[5];
+        uint64_t due_ms[5] = {0U};
+        uint8_t prev_win[5];
+
         g_cycle_now_ms = 1000U;
         g_cycle_aborts = 0U;
-        build_relay_runtime(&rt, all_nodes, n_nodes, local, &sched);
+        for (size_t n = 0U; n < n_nodes; ++n) {
+            build_relay_runtime(&rts[n], all_nodes, n_nodes, (nrf_cs_node_id_t)n, &sched);
+            prev_win[n] = rts[n].window;
+        }
 
-        for (unsigned step_idx = 0U; step_idx < 30U; ++step_idx) {
-            const uint8_t prev_window = rt.window;
-            const uint64_t op = splitmix64(&seed) % 4U;
-            if (op == 0U) {
-                nrf_cs_cycle_runtime_peer_released(&rt);
-            } else if (op == 1U) {
-                g_cycle_now_ms += 50U;
-            } else if (op == 2U) {
-                nrf_cs_cycle_runtime_tick(&rt);
-                nrf_cs_step_t st;
-                if (nrf_cs_cycle_runtime_take_start(&rt, &st)) {
-                    nrf_cs_cycle_runtime_start_result(&rt, &st, 0);
-                    g_cycle_now_ms += 50U;
-                    nrf_cs_measurement_t m = {.outcome = NRF_CS_OUTCOME_TIMEOUT};
-                    (void)nrf_cs_cycle_runtime_step_done(&rt, &st, &m);
-                }
-            } else {
-                const uint8_t e = (uint8_t)(splitmix64(&seed) % rt.step_count);
-                if (e + 1U < rt.step_count) {
-                    nrf_cs_cycle_turn_t turn = {
-                        .go_request_id = rt.go_request_id,
-                        .cycle_id = rt.cycle_id,
-                        .execution = e,
-                        .initiator = rt.steps[e].initiator,
-                    };
-                    (void)nrf_cs_cycle_runtime_grant(&rt, &turn);
-                }
+        const unsigned max_ticks = (rts[0].run_ms / 25U) + 100U;
+        for (unsigned tick = 0U; tick < max_ticks; ++tick) {
+            bool all_done = true;
+            for (size_t n = 0U; n < n_nodes; ++n) {
+                if (rts[n].state == NRF_CS_CYCLE_STATE_RUNNING) all_done = false;
             }
+            if (all_done) break;
 
-            if (rt.state == NRF_CS_CYCLE_STATE_RUNNING && rt.window != 0xFFU && rt.window != prev_window) {
-                const uint8_t start_e = prev_window == 0xFFU ? 0U : (uint8_t)(prev_window + 1U);
-                for (uint8_t e = start_e; e < rt.window; ++e) {
-                    if (e > 0U &&
-                        rt.steps[e].initiator == local &&
-                        (rt.closed_mask & (UINT32_C(1) << e)) == 0U &&
-                        (rt.released_mask & (UINT32_C(1) << (e - 1U))) != 0U) {
-                        fprintf(stderr,
-                                "PDD_FAIL BUG-4: seed=0x%llx trial=%u n_nodes=%zu local=%u "
-                                "jumped prev=%u -> window=%u skipping ready unclosed e=%u\n",
-                                (unsigned long long)seed, trial, n_nodes, (unsigned)local,
-                                (unsigned)prev_window, (unsigned)rt.window, (unsigned)e);
-                        return 1;
+            for (size_t n = 0U; n < n_nodes; ++n) {
+                nrf_cs_cycle_runtime_t *rt = &rts[n];
+                if (rt->state != NRF_CS_CYCLE_STATE_RUNNING) continue;
+
+                if (active[n] && g_cycle_now_ms >= due_ms[n]) {
+                    const uint8_t e = rt->window;
+                    nrf_cs_measurement_t m = {.outcome = NRF_CS_OUTCOME_SUCCESS, .distance_mm = 1500, .confidence = 900U};
+                    if ((splitmix64(&seed) % 5U) == 0U) m = (nrf_cs_measurement_t){.outcome = NRF_CS_OUTCOME_TIMEOUT};
+                    const bool final = nrf_cs_cycle_runtime_commit_disconnect(rt, &m);
+                    active[n] = false;
+                    assert(nrf_cs_cycle_runtime_step_done(rt, &steps[n], &m) == 0);
+                    if (final && e + 1U < rt->step_count) {
+                        const nrf_cs_node_id_t refl = rt->steps[e].reflector;
+                        const uint64_t r = splitmix64(&seed) % 10U;
+                        if (r < 6U) {
+                            nrf_cs_cycle_runtime_peer_released(&rts[refl]);
+                            if (r == 0U) nrf_cs_cycle_runtime_peer_released(&rts[refl]); /* duplicate */
+                        } else if (r < 9U) {
+                            nrf_cs_cycle_turn_t turn = {
+                                .go_request_id = rts[refl].go_request_id,
+                                .cycle_id = rts[refl].cycle_id,
+                                .execution = e,
+                                .initiator = (nrf_cs_node_id_t)n,
+                            };
+                            (void)nrf_cs_cycle_runtime_grant(&rts[refl], &turn);
+                        }
                     }
                 }
+
+                prev_win[n] = rt->window;
+                nrf_cs_cycle_runtime_tick(rt);
+                if (rt->state == NRF_CS_CYCLE_STATE_RUNNING && rt->window != 0xFFU && rt->window != prev_win[n]) {
+                    const uint8_t start_e = prev_win[n] == 0xFFU ? 0U : (uint8_t)(prev_win[n] + 1U);
+                    for (uint8_t e = start_e; e < rt->window; ++e) {
+                        if (e > 0U && rt->steps[e].initiator == (nrf_cs_node_id_t)n &&
+                            (rt->closed_mask & (UINT32_C(1) << e)) == 0U &&
+                            (rt->released_mask & (UINT32_C(1) << (e - 1U))) != 0U) {
+                            fprintf(stderr,
+                                    "PDD_FAIL BUG-4: seed=0x%llx trial=%u n_nodes=%zu local=%zu "
+                                    "jumped prev=%u -> window=%u skipping ready unclosed e=%u\n",
+                                    (unsigned long long)seed, trial, n_nodes, n,
+                                    (unsigned)prev_win[n], (unsigned)rt->window, (unsigned)e);
+                            return 1;
+                        }
+                    }
+                }
+
+                nrf_cs_step_t st;
+                if (nrf_cs_cycle_runtime_take_start(rt, &st)) {
+                    nrf_cs_cycle_runtime_start_result(rt, &st, 0);
+                    active[n] = true;
+                    steps[n] = st;
+                    due_ms[n] = g_cycle_now_ms + 50U + (splitmix64(&seed) % 150U);
+                }
+            }
+            g_cycle_now_ms += 25U;
+        }
+        for (size_t n = 0U; n < n_nodes; ++n) {
+            if (rts[n].state != NRF_CS_CYCLE_STATE_COMPLETE) {
+                fprintf(stderr, "PDD_FAIL BUG-4: trial=%u node=%zu did not complete (state=%u)\n",
+                        trial, n, (unsigned)rts[n].state);
+                return 1;
             }
         }
     }
@@ -472,15 +622,26 @@ static int ctrl_scheduler_normal_attempts(void)
 
 static int tdd_bug9_scheduler_attempts_u8_wrap(void)
 {
-    nrf_cs_policy_t policy = {
+    nrf_cs_policy_t excessive = {
         .pair_timeout_ms = 500U,
-        .max_attempts = 255U,
+        .max_attempts = 251U,
         .min_confidence = 500U,
         .samples_per_pair = 6U,
     };
     nrf_cs_scheduler_t sched;
     const nrf_cs_node_id_t nodes[2] = {0U, 1U};
-    assert(nrf_cs_scheduler_init(&sched, &policy) == NRF_CS_OK);
+    if (nrf_cs_scheduler_init(&sched, &excessive) != NRF_CS_ERR_ARGUMENT) {
+        fprintf(stderr, "BUG-9: excessive policy (6+251-1=256) was not rejected\n");
+        return 1;
+    }
+
+    nrf_cs_policy_t boundary = {
+        .pair_timeout_ms = 500U,
+        .max_attempts = 250U,
+        .min_confidence = 500U,
+        .samples_per_pair = 6U,
+    };
+    assert(nrf_cs_scheduler_init(&sched, &boundary) == NRF_CS_OK);
     assert(nrf_cs_scheduler_start_cycle(&sched, nodes, 2U) == NRF_CS_OK);
 
     nrf_cs_step_t step;
@@ -488,8 +649,7 @@ static int tdd_bug9_scheduler_attempts_u8_wrap(void)
     while (nrf_cs_scheduler_next_step(&sched, &step) == NRF_CS_STEP_READY) {
         ++n;
         if (step.attempt_number == 0U) {
-            fprintf(stderr,
-                    "BUG-9 PROVEN: uint8_t attempts wrapped to 0 on step %u\n", n);
+            fprintf(stderr, "BUG-9 PROVEN: uint8_t attempts wrapped to 0 on step %u\n", n);
             return 1;
         }
         nrf_cs_measurement_t m = {0};
@@ -566,6 +726,9 @@ int main(int argc, char **argv)
     if (strcmp(mode, "ctrl_cycle_relay_normal") == 0) return ctrl_cycle_relay_normal();
     if (strcmp(mode, "tdd_bug4a_relay_tick_skips_window") == 0) return tdd_bug4a_relay_tick_skips_window();
     if (strcmp(mode, "tdd_bug4b_relay_grant_aborts_active_execution") == 0) return tdd_bug4b_relay_grant_aborts_active_execution();
+    if (strcmp(mode, "tdd_bug4c_unfinished_slot_window_protected") == 0) return tdd_bug4c_unfinished_slot_window_protected();
+    if (strcmp(mode, "tdd_bug4d_expired_window_closes_and_advances") == 0) return tdd_bug4d_expired_window_closes_and_advances();
+    if (strcmp(mode, "tdd_bug4e_duplicate_release_does_not_credit_future_duty") == 0) return tdd_bug4e_duplicate_release_does_not_credit_future_duty();
     if (strcmp(mode, "pdd_bug4_relay_never_skips_unclosed_ready_window") == 0) return pdd_bug4_relay_never_skips_unclosed_ready_window();
     if (strcmp(mode, "ctrl_bme280_sync_read_env") == 0) return ctrl_bme280_sync_read_env();
     if (strcmp(mode, "tdd_bug7_bme280_async_read_env_null_delay") == 0) return tdd_bug7_bme280_async_read_env_null_delay();

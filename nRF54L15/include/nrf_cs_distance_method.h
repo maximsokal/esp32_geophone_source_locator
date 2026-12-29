@@ -104,11 +104,27 @@ static inline bool nrf_cs_distance_calibrate_mm(
     }
 }
 
-/* Independent range checks, distinct from the selected method in bits 4..6.
+/* Independent range checks, distinct from bits 0..3 (provider quality),
+ * bits 4..6 (selected method), and bits 7..8 (confidence cap reasons).
  * These bits do not imply accuracy, agreement or permission to switch method. */
-#define NRF_CS_CANDIDATE_IFFT  (1U << 7)
-#define NRF_CS_CANDIDATE_PHASE (1U << 8)
-#define NRF_CS_CANDIDATE_RTT   (1U << 9)
+#define NRF_CS_CANDIDATE_IFFT  (1U << 9)
+#define NRF_CS_CANDIDATE_PHASE (1U << 10)
+#define NRF_CS_CANDIDATE_RTT   (1U << 11)
+
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+_Static_assert(
+    ((NRF_CS_PROVIDER_METHOD_MASK | NRF_CS_PROVIDER_PEAK_COMPENSATED |
+      NRF_CS_PROVIDER_METHODS_DISAGREE) &
+     (NRF_CS_CANDIDATE_IFFT | NRF_CS_CANDIDATE_PHASE | NRF_CS_CANDIDATE_RTT)) == 0U,
+    "NRF_CS_CANDIDATE_* must not collide with provider quality/method/cap bits");
+_Static_assert(
+    (NRF_CS_CANDIDATE_IFFT & (NRF_CS_CANDIDATE_PHASE | NRF_CS_CANDIDATE_RTT)) == 0U &&
+    (NRF_CS_CANDIDATE_PHASE & NRF_CS_CANDIDATE_RTT) == 0U,
+    "NRF_CS_CANDIDATE_* bits must be distinct");
+_Static_assert(
+    ((NRF_CS_CANDIDATE_IFFT | NRF_CS_CANDIDATE_PHASE | NRF_CS_CANDIDATE_RTT) & 0x000FU) == 0U,
+    "NRF_CS_CANDIDATE_* must not overlap bits 0..3");
+#endif
 
 typedef struct {
     int32_t mm[4]; /* indexed by nrf_cs_distance_method_t, NONE stays unavailable */

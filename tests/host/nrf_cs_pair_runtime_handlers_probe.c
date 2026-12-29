@@ -281,7 +281,8 @@ static void nrf_log_runtime_zephyr_append_event(uint16_t id,uint32_t a,uint32_t 
   if(id==NRF_LOG_EVENT_CS_RF_QUALITY)++s_rf_quality_events;
 }
 static void nrf_watchdog_zephyr_checkin(int p) { (void)p; }
-static int adv_result, s_adv_retry_pending;
+static int adv_result, s_adv_retry_pending, s_radio_session, s_adv_retry_session;
+static bool s_radio_disable_overflow_pending;
 static struct k_work_delayable s_adv_retry_work;
 static bool adv_queued;
 static uint32_t adv_delay;
@@ -296,6 +297,8 @@ static int bt_le_adv_start(const void *params, const void *ad, size_t count, con
     if (!adv_result) s_controller_advertising = true;
     return adv_result;
 }
+static int runtime_stop_advertising(void);
+static int bt_conn_disconnect(struct bt_conn *conn, uint8_t reason);
 #include "runtime_start_advertising.inc"
 #include "adv_retry_handler.inc"
 #include "recycled_cb.inc"
@@ -317,7 +320,7 @@ static bool runtime_reset_procedure(uint16_t expected_counter);
 static struct net_buf_simple *s_reset_during_copy;
 static int op_cleanup(void *context);
 static int k_work_cancel_delayable(struct k_work_delayable *w)
-{ (void)w; s_timer_armed=false; return 0; }
+{ if(w==&s_adv_retry_work){adv_queued=false;return 0;} s_timer_armed=false; return 0; }
 static int reschedule_cs_work(struct k_work_delayable *w,uint32_t ms)
 { if(w==&s_adv_retry_work){adv_queued=true;adv_delay=ms;return 1;}
   if(s_schedule_fail)return -EBUSY;
@@ -625,7 +628,7 @@ static void start_queued(unsigned sync_delay,unsigned queue_delay)
     s_rf_signal_events=s_rf_quality_events=0;memset(s_rf_words,0,sizeof(s_rf_words));
     s_trace_event_count=s_trace_execute_count=s_trace_timeout_count=s_trace_result_count=s_trace_rf_count=0;
     s_trace_estimates_count=0;
-    s_outgoing_conn=&s_connection;s_incoming_conn=NULL;
+    s_outgoing_conn=NULL;s_incoming_conn=NULL;
     s_ras_skip=s_ras_malformed=s_ras_bad_paths=s_ras_full_coverage=false;s_de_calls=s_de_scenario=0;
     s_ras_identity_from_payload=false;
     s_confidence=0;memset(&s_cs_config,255,sizeof(s_cs_config));
@@ -633,6 +636,7 @@ static void start_queued(unsigned sync_delay,unsigned queue_delay)
         .attempt_id=1,.pair_index=0,.attempt_number=1,.initiator=0,.reflector=1,.timeout_ms=500};
     s_execute_pending=0;
     assert(nrf_cs_pair_runtime_zephyr_execute(&s_timeout_step,completed,NULL)==0);
+    s_outgoing_conn=&s_connection;
     s_now=queue_delay;
     execute_work_handler(NULL);
 }
@@ -1126,7 +1130,7 @@ static void test_outgoing_cancellation_is_queued_and_token_scoped(void)
     }
     /* Cancellation can precede adapter_execute, including the take_start/execute handoff. */
     for(unsigned before_accept=0;before_accept<2;++before_accept){
-        start(0);timeout_work_handler(NULL);cleanup_work_handler(NULL);
+        start(0);timeout_work_handler(NULL);cleanup_work_handler(NULL);s_outgoing_conn=NULL;
         nrf_cs_step_t next=s_timeout_step;++next.attempt_id;
         if(before_accept)nrf_cs_pair_runtime_zephyr_cancel(&next);
         assert(nrf_cs_pair_runtime_zephyr_execute(&next,completed,NULL)==0);
@@ -1234,8 +1238,9 @@ static void test_lost_disconnect_event_does_not_leave_cleanup_active(void)
     s_use_production_cleanup=false;
     const nrf_cs_step_t old=s_timeout_step;
     nrf_cs_step_t next=old;++next.attempt_id;
-    s_outgoing_conn=&s_connection;s_connection.refs=1;
+    s_outgoing_conn=NULL;s_connection.refs=1;
     assert(nrf_cs_pair_runtime_zephyr_execute(&next,completed,NULL)==0);
+    s_outgoing_conn=&s_connection;
     execute_work_handler(NULL);
     deliver(RUNTIME_EVENT_DISCONNECTED,&old);
     assert(s_callbacks==1 && nrf_cs_pair_adapter_phase(&s_adapter)==NRF_CS_PAIR_PHASE_CONNECTING);
@@ -1836,8 +1841,9 @@ static void test_failed_cancel_submit_retains_request_or_deadline_fallback(void)
         cleanup_work_handler(NULL);
         assert(s_callbacks==1 && s_outcome==(via_timeout?NRF_CS_OUTCOME_TIMEOUT:NRF_CS_OUTCOME_TRANSPORT_ERROR));
         nrf_cs_step_t next=s_timeout_step;++next.attempt_id;
+        s_outgoing_conn=NULL;
         assert(nrf_cs_pair_runtime_zephyr_execute(&next,completed,NULL)==0);
-        assert(!s_cancel_pending);execute_work_handler(NULL);advance_to_procedure();
+        assert(!s_cancel_pending);execute_work_handler(NULL);s_outgoing_conn=&s_connection;advance_to_procedure();
         s_now+=100;s_local_steps.len=s_peer_owned.len=1;
         deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
         cleanup_work_handler(NULL);
@@ -1861,7 +1867,7 @@ static void test_consecutive_attempts_do_not_reuse_cleanup_timing(void)
 {
     start(0);advance_to_procedure();s_now=100;s_local_steps.len=s_peer_owned.len=1;
     deliver(RUNTIME_EVENT_LOCAL_COMPLETE,&s_timeout_step);deliver(RUNTIME_EVENT_PEER_COMPLETE,&s_timeout_step);
-    s_now=500;timeout_work_handler(NULL);s_now=700;cleanup_work_handler(NULL);
+    s_now=500;timeout_work_handler(NULL);s_now=700;cleanup_work_handler(NULL);s_outgoing_conn=NULL;
     assert(s_callbacks==1 && s_trace_result_timing.cleanup_ms==600 && s_trace_result_timing.timeout_during_cleanup);
     for(unsigned failure=0;failure<2;++failure) {
         nrf_cs_step_t next=s_timeout_step;
@@ -2079,8 +2085,9 @@ static void test_overflow_error_keeps_token_and_cleanup_boundaries(void)
     const nrf_cs_step_t old=s_timeout_step;
     s_capture_posts=false;timeout_work_handler(NULL);cleanup_work_handler(NULL);
     assert(s_callbacks==1U);
-    s_count=s_taken=0;nrf_cs_step_t next=old;++next.attempt_id;
+    s_count=s_taken=0;s_outgoing_conn=NULL;nrf_cs_step_t next=old;++next.attempt_id;
     assert(nrf_cs_pair_runtime_zephyr_execute(&next,completed,NULL)==0);execute_work_handler(NULL);
+    s_outgoing_conn=&s_connection;
     event_work_handler(NULL);
     assert(!s_overflow_error_pending && s_adapter.phase==NRF_CS_PAIR_PHASE_CONNECTING && s_callbacks==1U);
     advance_to_procedure();s_now=100;s_local_steps.len=s_peer_owned.len=1;
@@ -2618,7 +2625,7 @@ int main(void)
     assert(s_outcome==NRF_CS_OUTCOME_SUCCESS && s_trace_result_distance==390 && s_confidence<500U);
     assert((s_provider_flags & 0x70U)==NRF_CS_PROVIDER_METHOD_PHASE && s_trace_est[3]==2.190f);
     assert(s_trace_method_flag==NRF_CS_PROVIDER_METHOD_PHASE);
-    assert((s_provider_flags & 0x380U)==0x100U); /* Only phase survived calibration. */
+    assert((s_provider_flags & (NRF_CS_CANDIDATE_IFFT | NRF_CS_CANDIDATE_PHASE | NRF_CS_CANDIDATE_RTT)) == NRF_CS_CANDIDATE_PHASE); /* Only phase survived calibration. */
     /* G3 to MAIN, 2 m bench, 2026-11-05 23:33:52 attempt 2.
      * Raw RTT agreement cannot qualify this newly recovered phase candidate. */
     start(0);advance_to_procedure();s_de_scenario=17;s_ras_full_coverage=true;

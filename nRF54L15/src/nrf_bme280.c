@@ -661,6 +661,12 @@ int nrf_bme280_read_env(void *context, nrf_env_sample_t *sample)
     nrf_bme280_t *device = (nrf_bme280_t *)context;
     if (sample == NULL || device == NULL) return NRF_BME280_ERR_ARGUMENT;
     *sample = (nrf_env_sample_t){0};
+    if (!device->initialized || device->state != NRF_BME280_MEASURING) {
+        return NRF_BME280_ERR_NOT_INITIALIZED;
+    }
+    if (device->delay_ms == NULL) {
+        return NRF_BME280_ERR_ARGUMENT;
+    }
     nrf_bme280_result_t result = nrf_bme280_start_conversion(device, 0U);
     if (result != NRF_BME280_OK) return result;
     device->delay_ms(device->delay_context, BME280_MEASUREMENT_DELAY_MS);

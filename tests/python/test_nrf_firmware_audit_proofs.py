@@ -154,6 +154,18 @@ def test_tdd_bug4b_relay_grant_aborts_active_execution(core_exe: Path) -> None:
     assert_case_passes(core_exe, "tdd_bug4b_relay_grant_aborts_active_execution")
 
 
+def test_tdd_bug4c_unfinished_slot_window_protected(core_exe: Path) -> None:
+    assert_case_passes(core_exe, "tdd_bug4c_unfinished_slot_window_protected")
+
+
+def test_tdd_bug4d_expired_window_closes_and_advances(core_exe: Path) -> None:
+    assert_case_passes(core_exe, "tdd_bug4d_expired_window_closes_and_advances")
+
+
+def test_tdd_bug4e_duplicate_release_does_not_credit_future_duty(core_exe: Path) -> None:
+    assert_case_passes(core_exe, "tdd_bug4e_duplicate_release_does_not_credit_future_duty")
+
+
 def test_pdd_bug4_relay_never_skips_unclosed_ready_window(core_exe: Path) -> None:
     assert_case_passes(core_exe, "pdd_bug4_relay_never_skips_unclosed_ready_window")
 
@@ -361,15 +373,18 @@ int main(int argc, char **argv)
             char line[160];
             nrf_cs_cycle_record_from_measurement(0U, 1U, &m, &rec);
             assert(nrf_cs_cycle_record_describe(&rec, line, sizeof(line)) > 0);
-            const bool disagree = fabsf(ifft_m - phase_m) > NRF_CS_METHOD_AGREEMENT_M;
-            if (!disagree && strstr(line, "cap=") != NULL) {
-                fprintf(stderr, "PDD_FAIL BUG-1: seed=0x%llx ifft=%.2f phase=%.2f line=%s\n",
-                        (unsigned long long)seed, (double)ifft_m, (double)phase_m, line);
+            const bool has_peak_comp = (m.provider_quality_flags & NRF_CS_PROVIDER_PEAK_COMPENSATED) != 0U;
+            const bool has_disagree = (m.provider_quality_flags & NRF_CS_PROVIDER_METHODS_DISAGREE) != 0U;
+            if (has_peak_comp && strstr(line, "cap=peak_compensated") == NULL) {
+                fprintf(stderr, "PDD_FAIL BUG-1: missing cap=peak_compensated in %s\n", line);
                 return 1;
             }
-            if (disagree && strstr(line, "cap=methods_disagree") == NULL) {
-                fprintf(stderr, "PDD_FAIL BUG-1: seed=0x%llx ifft=%.2f phase=%.2f line=%s\n",
-                        (unsigned long long)seed, (double)ifft_m, (double)phase_m, line);
+            if (!has_peak_comp && has_disagree && strstr(line, "cap=methods_disagree") == NULL) {
+                fprintf(stderr, "PDD_FAIL BUG-1: missing cap=methods_disagree in %s\n", line);
+                return 1;
+            }
+            if (!has_peak_comp && !has_disagree && strstr(line, "cap=") != NULL) {
+                fprintf(stderr, "PDD_FAIL BUG-1: unexpected cap= in %s\n", line);
                 return 1;
             }
         }
@@ -506,7 +521,8 @@ static bool s_overflow_error_pending;
 static uint32_t s_event_queue_overflow_total;
 static struct k_work s_event_work, s_cleanup_work, s_execute_work;
 static struct k_work_delayable s_timeout_work, s_adv_retry_work;
-static int s_adv_retry_pending, s_execute_pending;
+static int s_adv_retry_pending, s_execute_pending, s_radio_session, s_adv_retry_session;
+static bool s_radio_disable_overflow_pending;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
 static int s_radio_enabled = 1;
@@ -611,6 +627,7 @@ static int bt_ras_rreq_cp_get_ranging_data(struct bt_conn *c, struct net_buf_sim
 { (void)c;(void)b;(void)cnt;(void)cb; return 0; }
 static void ranging_data_received_cb(struct bt_conn *c, uint16_t cnt, int err) { (void)c;(void)cnt;(void)err; }
 
+static int runtime_stop_advertising(void);
 #include "all_handlers.inc"
 
 static void complete_cb(const nrf_cs_step_t *s, const nrf_cs_measurement_t *m, void *c)
@@ -664,9 +681,18 @@ int main(int argc, char **argv)
         struct bt_conn conn = {.refs = 1U};
         s_outgoing_conn = &conn;
         connected_cb(&conn, 0U);
-        if (s_disconnect_calls != 1U || s_outgoing_conn != NULL) {
-            fprintf(stderr, "BUG-2 PROVEN (live): disconnect_calls=%u s_outgoing_conn=%p\n",
-                    s_disconnect_calls, (void *)s_outgoing_conn);
+        /* Zephyr async contract: live connection stays in s_outgoing_conn until disconnected_cb. */
+        if (s_disconnect_calls != 1U || s_outgoing_conn != &conn || conn.refs != 1U ||
+            !nrf_cs_pair_runtime_zephyr_is_busy()) {
+            fprintf(stderr, "BUG-2 (live) failed: disc=%u outgoing=%p refs=%u busy=%d\n",
+                    s_disconnect_calls, (void *)s_outgoing_conn, conn.refs,
+                    (int)nrf_cs_pair_runtime_zephyr_is_busy());
+            return 1;
+        }
+        disconnected_cb(&conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (s_outgoing_conn != NULL || conn.refs != 0U || !s_controller_advertising) {
+            fprintf(stderr, "BUG-2 (live disconnect) failed: outgoing=%p refs=%u adv=%d\n",
+                    (void *)s_outgoing_conn, conn.refs, (int)s_controller_advertising);
             return 1;
         }
         return 0;
@@ -696,10 +722,11 @@ int main(int argc, char **argv)
         s_controller_advertising = false; /* peripheral connect stops controller adv */
         connected_cb(&inc, 0U);
         s_incoming_disconnect_pending = 0;
-        assert(runtime_start_advertising() == 0);
-        if (!s_controller_advertising) {
-            fprintf(stderr, "BUG-3b PROVEN: s_advertising=%d but controller_advertising=%d\n",
-                    (int)s_advertising, (int)s_controller_advertising);
+        /* Late disconnected_cb for rejected incoming must not unref inc, but must restart adv. */
+        disconnected_cb(&inc, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (inc.refs != 1U || !s_controller_advertising) {
+            fprintf(stderr, "BUG-3b PROVEN: refs=%u controller_advertising=%d\n",
+                    inc.refs, (int)s_controller_advertising);
             return 1;
         }
         return 0;
@@ -709,7 +736,10 @@ int main(int argc, char **argv)
         struct bt_conn inc = {.refs = 1U};
         connected_cb(&inc, 0U);
         assert(s_incoming_conn == &inc);
-        /* Fill remaining 23 slots of 24-slot event queue */
+        /* Drain INCOMING_CONNECTED so the reflector link is established. */
+        event_work_handler(NULL);
+        assert(s_incoming_conn == &inc && s_disconnect_calls == 0U);
+        /* Fill all 24 slots of the event queue with unrelated events. */
         runtime_event_t dummy = {.type = RUNTIME_EVENT_INCOMING_DISCONNECTED};
         while (k_msgq_put(&s_event_queue, &dummy, K_NO_WAIT) == 0) {}
         assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(false) == 0);
@@ -804,6 +834,7 @@ def probe3_exe() -> Path:
         (boot, "nRF54L15/src/nrf_bootstrap_runtime_zephyr.c", "nrf_bootstrap_runtime_zephyr_cs_cycle_tick"),
         (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "runtime_start_advertising"),
         (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "adv_retry_handler"),
+        (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "recycled_cb"),
         (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "runtime_stop_advertising"),
         (impl3, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_3.inc", "nrf_cs_pair_runtime_zephyr_set_radio_enabled"),
     ]:
@@ -846,6 +877,8 @@ static bool s_cycle_radio_on;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
 static int s_radio_enabled = 0, s_adv_retry_pending, s_incoming_disconnect_pending, s_incoming_activity_seen;
+static int s_radio_session, s_adv_retry_session, s_disconnect_retry_pending, s_execute_pending;
+static bool s_outgoing_connected;
 static nrf_cs_node_id_t s_node_id = 0U;
 static struct bt_conn *s_outgoing_conn, *s_incoming_conn;
 static uint8_t s_service_data[3];
@@ -856,17 +889,22 @@ static struct k_work_delayable s_adv_retry_work;
 static int s_adv_start_result;
 static bool s_controller_advertising;
 static bool s_cycle_running;
+static unsigned s_adv_cancel_calls;
 
 static k_spinlock_key_t k_spin_lock(struct k_spinlock *l) { (void)l; return 0U; }
 static void k_spin_unlock(struct k_spinlock *l, k_spinlock_key_t k) { (void)l; (void)k; }
 static void atomic_set(int *v, int n) { *v = n; }
 static int atomic_get(const int *v) { return *v; }
 static bool atomic_cas(int *v, int o, int n) { if (*v == o) { *v = n; return true; } return false; }
+static void bt_conn_unref(struct bt_conn *c) { (void)c; }
+static int bt_conn_disconnect(struct bt_conn *c, uint8_t r) { (void)c; (void)r; return 0; }
 static int bt_le_adv_start(const void *p, const void *a, size_t n, const void *s, size_t sn)
 { (void)p;(void)a;(void)n;(void)s;(void)sn; if (s_adv_start_result != 0) return s_adv_start_result; s_controller_advertising = true; return 0; }
 static int bt_le_adv_stop(void) { s_controller_advertising = false; return 0; }
 static int submit_cs_work(struct k_work *w) { (void)w; return 1; }
 static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return 1; }
+static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; ++s_adv_cancel_calls; return 0; }
+#define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
 static void runtime_post_event(int t, const nrf_cs_step_t *s, uint32_t v, int st, struct bt_conn *c) { (void)t;(void)s;(void)v;(void)st;(void)c; }
 bool nrf_cs_pair_runtime_zephyr_incoming_idle_ms(uint32_t *ms) { (void)ms; return false; }
 void nrf_cs_cycle_runtime_peer_silent(nrf_cs_cycle_runtime_t *r, uint32_t ms) { (void)r;(void)ms; }
@@ -878,8 +916,10 @@ int nrf_cs_pair_runtime_zephyr_execute(const nrf_cs_step_t *s, void *cb, void *c
 static void cycle_step_done(const nrf_cs_step_t *s, const nrf_cs_measurement_t *m, void *c) { (void)s;(void)m;(void)c; }
 static void nrf_log_runtime_zephyr_append_event(uint16_t e, uint32_t a, uint32_t b) { (void)e;(void)a;(void)b; }
 
+static int runtime_stop_advertising(void);
 #include "runtime_start_advertising.inc"
 #include "adv_retry_handler.inc"
+#include "recycled_cb.inc"
 #include "runtime_stop_advertising.inc"
 #include "nrf_cs_pair_runtime_zephyr_set_radio_enabled.inc"
 #include "nrf_bootstrap_runtime_zephyr_cs_cycle_tick.inc"
@@ -903,7 +943,12 @@ int main(int argc, char **argv)
         nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
         s_cycle_running = false;
         nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        if (s_adv_cancel_calls == 0U) {
+            fprintf(stderr, "BUG-5: stop did not cancel delayed adv_retry_work\n");
+            return 1;
+        }
         s_adv_start_result = 0;
+        recycled_cb();
         adv_retry_handler(NULL);
         if (s_radio_enabled != 0 || s_controller_advertising) {
             fprintf(stderr, "BUG-5 PROVEN: radio_enabled=%d controller_advertising=%d after cycle stopped\n",
@@ -1060,7 +1105,7 @@ def probe5_exe() -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     sensor_c = (ROOT / "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c").read_text(encoding="utf-8")
-    for fn in ("orientation_periodic_read", "handle_imu_calibration_request"):
+    for fn in ("flush_completed_imu_calibration_refresh", "orientation_periodic_read", "handle_imu_calibration_request"):
         body, line, _ = extract_function(sensor_c, fn)
         (out_dir / f"{fn}.inc").write_text(
             f'#line {line} "nRF54L15/src/nrf_sensor_upstream_runtime_zephyr.c"\n{body}\n',
@@ -1106,11 +1151,14 @@ static void orientation_feed_sample(const nrf_imu_sample_t *s, bool v, uint64_t 
     }
 }
 static void invalidate_sensor_references(bool i, bool e) { (void)i; (void)e; }
-static void publish_refresh(uint32_t req_id, const nrf_upstream_height_reference_t *h, bool imu_only)
+static bool s_pending_refresh_active;
+static bool publish_refresh(uint32_t req_id, const nrf_upstream_height_reference_t *h, bool imu_only)
 {
     (void)h; (void)imu_only;
+    if (s_pending_refresh_active) return false;
     ++s_publish_calls;
     s_last_publish_req_id = req_id;
+    return true;
 }
 static int fake_read_imu(void *ctx, nrf_imu_sample_t *sample)
 {
@@ -1120,6 +1168,7 @@ static int fake_read_imu(void *ctx, nrf_imu_sample_t *sample)
     return 0;
 }
 
+#include "flush_completed_imu_calibration_refresh.inc"
 #include "orientation_periodic_read.inc"
 #include "handle_imu_calibration_request.inc"
 
@@ -1143,15 +1192,30 @@ int main(int argc, char **argv)
         return 0;
     }
     if (strcmp(mode, "tdd_bug10") == 0) {
+        /* Case A: !imu_ready when !s_pending_refresh_active -> published once, ID cleared. */
+        s_pending_refresh_active = false;
         s_runtime.core.imu_ready = false;
         nrf_upstream_imu_calibrate_t req = {.request_id = 77U, .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, .generation = 2U};
         handle_imu_calibration_request(&req);
-        assert(s_publish_calls == 1U);
-        /* IMU recovers later */
+        assert(s_publish_calls == 1U && s_last_publish_req_id == 77U);
         s_runtime.core.imu_ready = true;
         orientation_periodic_read();
         if (s_publish_calls != 1U || s_imu_calibration_completed_request_id != 0U) {
             fprintf(stderr, "BUG-10 PROVEN: spurious publish_refresh calls=%u last_req=%u stale_id=%u\n",
+                    s_publish_calls, s_last_publish_req_id, s_imu_calibration_completed_request_id);
+            return 1;
+        }
+        /* Case B: !imu_ready when s_pending_refresh_active -> ID preserved, flushed when refresh completes. */
+        s_publish_calls = 0U;
+        s_pending_refresh_active = true;
+        s_runtime.core.imu_ready = false;
+        nrf_upstream_imu_calibrate_t req2 = {.request_id = 88U, .action = NRF_UPSTREAM_IMU_CALIBRATE_CAPTURE, .generation = 3U};
+        handle_imu_calibration_request(&req2);
+        assert(s_publish_calls == 0U && s_imu_calibration_completed_request_id == 88U);
+        s_pending_refresh_active = false;
+        flush_completed_imu_calibration_refresh();
+        if (s_publish_calls != 1U || s_last_publish_req_id != 88U || s_imu_calibration_completed_request_id != 0U) {
+            fprintf(stderr, "BUG-10 (busy refresh): calls=%u last_req=%u id=%u\n",
                     s_publish_calls, s_last_publish_req_id, s_imu_calibration_completed_request_id);
             return 1;
         }

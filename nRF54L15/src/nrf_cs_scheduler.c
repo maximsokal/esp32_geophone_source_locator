@@ -6,11 +6,15 @@
 
 static bool nrf_cs_policy_valid(const nrf_cs_policy_t *policy)
 {
-    return policy != NULL &&
-           policy->pair_timeout_ms > 0U &&
-           policy->max_attempts > 0U &&
-           policy->min_confidence <= NRF_CS_CONFIDENCE_MAX &&
-           policy->samples_per_pair <= NRF_CS_MAX_SAMPLES_PER_EXECUTION;
+    if (policy == NULL ||
+        policy->pair_timeout_ms == 0U ||
+        policy->max_attempts == 0U ||
+        policy->min_confidence > NRF_CS_CONFIDENCE_MAX ||
+        policy->samples_per_pair > NRF_CS_MAX_SAMPLES_PER_EXECUTION) {
+        return false;
+    }
+    const unsigned samples_target = policy->samples_per_pair == 0U ? 1U : (unsigned)policy->samples_per_pair;
+    return samples_target + (unsigned)policy->max_attempts - 1U <= UINT8_MAX;
 }
 
 static uint8_t nrf_cs_samples_target(const nrf_cs_policy_t *policy)

@@ -82,7 +82,7 @@ static uint32_t generate_next_boot_id(void *context)
         if (boot_id == previous_boot_id) {
             boot_id = previous_boot_id ^ 1U;
             if (boot_id == 0U) {
-                boot_id = 1U;
+                boot_id = 2U;
             }
         }
     }

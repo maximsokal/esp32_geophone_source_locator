@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include "nrf_cs_pair_runtime_zephyr_bridge.h"
@@ -15,11 +16,16 @@ static void nrf_log_runtime_zephyr_append_event(uint16_t event, uint32_t attempt
 
 #define ARG_UNUSED(x) (void)(x)
 #define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
+#define K_MSEC(x) (x)
 struct bt_conn { unsigned refs; };
+struct k_work_delayable { int unused; };
 static struct bt_conn *s_outgoing_conn, *s_incoming_conn;
-static bool s_outgoing_connected, s_advertising;
+static bool s_outgoing_connected, s_advertising, s_scanning;
 static int s_reflector_procedure_active;
 static int s_radio_enabled=1;
+static int s_execute_pending;
+static int s_disconnect_retry_pending;
+static struct k_work_delayable s_adv_retry_work;
 static int s_incoming_disconnect_pending;
 static int s_incoming_activity_ms, s_incoming_activity_seen;
 static uint32_t s_now_ms;
@@ -41,6 +47,7 @@ static int op_cleanup(void *context)
 { (void)context; return bt_conn_disconnect(s_outgoing_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN); }
 static void atomic_set(int *a, int b) { *a = b; }
 static int atomic_get(const int *a) { return *a; }
+static int reschedule_cs_work(struct k_work_delayable *w, uint32_t ms) { (void)w; (void)ms; return 1; }
 static int runtime_start_advertising(void) { return 0; }
 static bool runtime_active_step(nrf_cs_step_t *s)
 {

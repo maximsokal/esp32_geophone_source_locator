@@ -213,6 +213,15 @@ static bool duties_over(const nrf_cs_cycle_runtime_t *rt)
     return rt->steps[rt->last_role].initiator == rt->local_node || (rt->released_mask & bit_of(rt->last_role)) != 0U;
 }
 
+static bool own_window_open(const nrf_cs_cycle_runtime_t *rt, uint64_t now)
+{
+    return rt->window != WINDOW_NONE &&
+        rt->steps[rt->window].initiator == rt->local_node &&
+        !rt->execution_done && !rt->window_exhausted &&
+        (rt->closed_mask & bit_of(rt->window)) == 0U &&
+        now < rt->window_deadline_ms;
+}
+
 bool nrf_cs_cycle_runtime_grant(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_turn_t *turn)
 {
     if (!rt || !turn || !rt->relay || rt->state != NRF_CS_CYCLE_STATE_RUNNING ||
@@ -225,6 +234,7 @@ bool nrf_cs_cycle_runtime_grant(nrf_cs_cycle_runtime_t *rt, const nrf_cs_cycle_t
         (rt->released_mask & bit_of(e)) || (rt->closed_mask & bit_of(next)) ||
         (rt->window != WINDOW_NONE && rt->window >= next)) return false;
     const uint64_t now = now_ms(rt);
+    if (own_window_open(rt, now)) return false;
     if (now >= rt->t0_ms + (uint64_t)next * rt->window_ms) return false;
     rt->released_mask |= bit_of(e);
     rt->release_floor_ms = now;
@@ -245,6 +255,15 @@ void nrf_cs_cycle_runtime_peer_released(nrf_cs_cycle_runtime_t *rt)
         /* The old link can close after the next attempt has been scheduled. */
         rt->release_floor_ms = now;
         return;
+    }
+    if (own_window_open(rt, now)) {
+        const bool valid_late_release = rt->attempts == 0U && rt->window > 0U &&
+            rt->steps[rt->window - 1U].reflector == rt->local_node &&
+            (rt->released_mask & bit_of((uint8_t)(rt->window - 1U))) == 0U;
+        if (!valid_late_release) {
+            rt->release_floor_ms = now;
+            return;
+        }
     }
     if (first > 0U && first < rt->step_count && rt->steps[first].initiator == rt->local_node &&
         rt->steps[first - 1U].reflector == rt->local_node &&
@@ -368,15 +387,24 @@ void nrf_cs_cycle_runtime_tick(nrf_cs_cycle_runtime_t *rt)
         rt->state = NRF_CS_CYCLE_STATE_COMPLETE;
         return;
     }
-    uint8_t window = (uint8_t)(elapsed / rt->window_ms);
+    const uint8_t slot_window = (uint8_t)(elapsed / rt->window_ms);
+    uint8_t window = slot_window;
     bool early = false;
     if (rt->relay) {
-        /* The initiator before us let go: our execution may start now, ahead of its slot. */
-        for (uint8_t e = (uint8_t)(window + 1U); e < rt->step_count; ++e) {
-            if (rt->steps[e].initiator == rt->local_node && (rt->closed_mask & bit_of(e)) == 0U &&
-                (rt->released_mask & bit_of((uint8_t)(e - 1U))) != 0U) {
-                window = e;
-                early = true;
+        if (own_window_open(rt, now)) {
+            window = rt->window;
+        } else {
+            /* The initiator before us let go: our execution may start now, ahead of its slot. */
+            const uint8_t start_e = (rt->window != WINDOW_NONE && rt->window > slot_window)
+                ? (uint8_t)(rt->window + 1U)
+                : (uint8_t)(slot_window + 1U);
+            for (uint8_t e = start_e; e < rt->step_count; ++e) {
+                if (rt->steps[e].initiator == rt->local_node && (rt->closed_mask & bit_of(e)) == 0U &&
+                    (rt->released_mask & bit_of((uint8_t)(e - 1U))) != 0U) {
+                    window = e;
+                    early = true;
+                    break;
+                }
             }
         }
     }
