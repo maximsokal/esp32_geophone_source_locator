@@ -42,29 +42,38 @@ static void event_work_handler(struct k_work *work)
     }
     if (s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
         atomic_cas(&s_disconnect_retry_pending, 1, 0)) {
-        int disc_err = bt_conn_disconnect(s_outgoing_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-        if (disc_err == -ENOTCONN) {
-            bt_conn_unref(s_outgoing_conn);
-            s_outgoing_conn = NULL;
-            s_outgoing_connected = false;
-            (void)runtime_start_advertising();
-        } else if (disc_err != 0 && disc_err != -EALREADY) {
-            atomic_set(&s_disconnect_retry_pending, 1);
-            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        struct bt_conn *conn = s_outgoing_conn;
+        int disc_err = bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (s_outgoing_conn == conn) {
+            if (disc_err == -ENOTCONN) {
+                bt_conn_unref(s_outgoing_conn);
+                s_outgoing_conn = NULL;
+                s_outgoing_connected = false;
+                (void)runtime_start_advertising();
+            } else if (disc_err != 0 && disc_err != -EALREADY) {
+                atomic_set(&s_disconnect_retry_pending, 1);
+                (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+            }
         }
     }
     if (s_outgoing_conn == NULL && s_incoming_conn != NULL &&
         atomic_cas(&s_disconnect_retry_pending, 1, 0)) {
-        int disc_err = bt_conn_disconnect(s_incoming_conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-        if (disc_err == -ENOTCONN) {
-            bt_conn_unref(s_incoming_conn);
-            s_incoming_conn = NULL;
-            (void)runtime_start_advertising();
-        } else if (disc_err != 0 && disc_err != -EALREADY) {
-            atomic_set(&s_disconnect_retry_pending, 1);
-            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        struct bt_conn *conn = s_incoming_conn;
+        int disc_err = bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+        if (s_incoming_conn == conn) {
+            if (disc_err == -ENOTCONN) {
+                bt_conn_unref(s_incoming_conn);
+                s_incoming_conn = NULL;
+                atomic_set(&s_reflector_procedure_active, 0);
+                atomic_set(&s_incoming_activity_ms, (atomic_val_t)k_uptime_get_32());
+                (void)runtime_start_advertising();
+            } else if (disc_err != 0 && disc_err != -EALREADY) {
+                atomic_set(&s_disconnect_retry_pending, 1);
+                (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+            }
         }
     }
+    atomic_set(&s_event_wakeup_pending, 0);
     for (;;) {
         nrf_cs_step_t cancelled_step;
         if (runtime_active_step(&cancelled_step) && runtime_take_cancel(&cancelled_step)) {
@@ -112,18 +121,22 @@ static void event_work_handler(struct k_work *work)
             (event.conn != s_incoming_conn || atomic_get(&s_radio_enabled) == 0)) {
             if (event.conn == s_incoming_conn) {
                 int disc_err = bt_conn_disconnect(event.conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
-                if (disc_err == -ENOTCONN) {
-                    bt_conn_unref(s_incoming_conn);
-                    s_incoming_conn = NULL;
-                    if (s_outgoing_conn == NULL) {
+                if (s_incoming_conn == event.conn) {
+                    if (disc_err == -ENOTCONN) {
+                        bt_conn_unref(s_incoming_conn);
+                        s_incoming_conn = NULL;
+                        atomic_set(&s_reflector_procedure_active, 0);
+                        atomic_set(&s_incoming_activity_ms, (atomic_val_t)k_uptime_get_32());
+                        if (s_outgoing_conn == NULL) {
+                            atomic_set(&s_disconnect_retry_pending, 0);
+                        }
+                        (void)runtime_start_advertising();
+                    } else if (disc_err != 0 && disc_err != -EALREADY) {
+                        atomic_set(&s_disconnect_retry_pending, 1);
+                        (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+                    } else if (s_outgoing_conn == NULL) {
                         atomic_set(&s_disconnect_retry_pending, 0);
                     }
-                    (void)runtime_start_advertising();
-                } else if (disc_err != 0 && disc_err != -EALREADY) {
-                    atomic_set(&s_disconnect_retry_pending, 1);
-                    (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
-                } else if (s_outgoing_conn == NULL) {
-                    atomic_set(&s_disconnect_retry_pending, 0);
                 }
             }
             bt_conn_unref(event.conn);
@@ -504,6 +517,7 @@ static void execute_work_handler(struct k_work *work)
     ARG_UNUSED(work);
     if (runtime_take_cancel(&s_timeout_step)) {
         atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -511,6 +525,7 @@ static void execute_work_handler(struct k_work *work)
     if (remaining_ms <= 0) {
         failure.outcome = NRF_CS_OUTCOME_TIMEOUT;
         atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -524,6 +539,7 @@ static void execute_work_handler(struct k_work *work)
     /* Queue wait and synchronous BLE setup consume the same accepted attempt budget. */
     if (reschedule_cs_work(&s_timeout_work, K_MSEC((uint32_t)remaining_ms)) < 0) {
         atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
     }
@@ -534,6 +550,7 @@ static void execute_work_handler(struct k_work *work)
         runtime_adapter_complete,
         &s_adapter);
     atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
     if (result != NRF_CS_PAIR_ADAPTER_OK) {
         runtime_adapter_complete(&s_timeout_step, &failure, NULL);
         return;
@@ -559,6 +576,7 @@ int nrf_cs_pair_runtime_zephyr_start(void)
     start_cs_workqueue();
     runtime_reset_ranging();
     atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
     atomic_set(&s_radio_session, 0);
     atomic_set(&s_adv_retry_session, 0);
     s_radio_disable_overflow_pending = false;
@@ -626,6 +644,7 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
     if (atomic_get(&s_incoming_disconnect_pending) == 0 &&
         !radio_disable_pending &&
         !overflow_error_pending &&
+        atomic_get(&s_event_wakeup_pending) == 0 &&
         !(s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) &&
         !((s_outgoing_conn != NULL || s_incoming_conn != NULL) &&
           atomic_get(&s_disconnect_retry_pending) != 0)) {
@@ -673,6 +692,7 @@ void nrf_cs_pair_runtime_zephyr_service(void)
     }
     if (radio_disable_needed ||
         overflow_error_pending ||
+        atomic_get(&s_event_wakeup_pending) != 0 ||
         atomic_get(&s_incoming_disconnect_pending) != 0 ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) ||
         active_cleanup_retry ||
@@ -682,6 +702,8 @@ void nrf_cs_pair_runtime_zephyr_service(void)
          atomic_get(&s_disconnect_retry_pending) != 0)) {
         if (submit_cs_work(&s_event_work) < 0) {
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        } else {
+            atomic_set(&s_event_wakeup_pending, 0);
         }
     }
 }
@@ -728,6 +750,7 @@ int nrf_cs_pair_runtime_zephyr_execute(
     submit_result = submit_cs_work(&s_execute_work);
     if (submit_result < 0) {
         atomic_set(&s_execute_pending, 0);
+    atomic_set(&s_event_wakeup_pending, 0);
         s_user_complete_cb = NULL;
         s_user_complete_context = NULL;
         return submit_result;

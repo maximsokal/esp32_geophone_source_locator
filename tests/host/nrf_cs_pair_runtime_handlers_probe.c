@@ -166,6 +166,7 @@ static unsigned s_scan_starts;
 static struct bt_conn *s_outgoing_conn;
 static bool s_outgoing_connected;
 static int s_disconnect_retry_pending;
+static int s_event_wakeup_pending;
 static int s_disconnect_retry_request;
 static int s_incoming_disconnect_pending;
 static int s_incoming_activity_ms;

@@ -521,7 +521,7 @@ static bool s_overflow_error_pending;
 static uint32_t s_event_queue_overflow_total;
 static struct k_work s_event_work, s_cleanup_work, s_execute_work;
 static struct k_work_delayable s_timeout_work, s_adv_retry_work;
-static int s_adv_retry_pending, s_execute_pending, s_radio_session, s_adv_retry_session;
+static int s_adv_retry_pending, s_execute_pending, s_radio_session, s_adv_retry_session, s_event_wakeup_pending;
 static bool s_radio_disable_overflow_pending;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
@@ -944,7 +944,7 @@ static bool s_cycle_radio_on, s_radio_disable_overflow_pending;
 static nrf_cs_pair_adapter_t s_adapter;
 static bool s_started = true, s_advertising, s_scanning;
 static int s_radio_enabled = 0, s_adv_retry_pending, s_incoming_disconnect_pending, s_incoming_activity_seen;
-static int s_disconnect_retry_request;
+static int s_disconnect_retry_request, s_event_wakeup_pending, s_reflector_procedure_active, s_incoming_activity_ms;
 static int s_radio_session, s_adv_retry_session, s_disconnect_retry_pending, s_execute_pending;
 static bool s_outgoing_connected;
 static nrf_cs_node_id_t s_node_id = 0U;
@@ -974,6 +974,7 @@ static int bt_conn_disconnect(struct bt_conn *c, uint8_t r) { (void)c; (void)r; 
 static int bt_le_adv_start(const void *p, const void *a, size_t n, const void *s, size_t sn)
 { (void)p;(void)a;(void)n;(void)s;(void)sn; if (s_adv_start_result != 0) return s_adv_start_result; s_controller_advertising = true; return 0; }
 static int bt_le_adv_stop(void) { if (s_adv_stop_result != 0) return s_adv_stop_result; s_controller_advertising = false; return 0; }
+static uint32_t k_uptime_get_32(void) { return 1U; }
 static int submit_cs_work(struct k_work *w) { (void)w; ++s_submit_calls; return s_submit_result; }
 static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return s_reschedule_result; }
 static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; ++s_adv_cancel_calls; return 0; }
@@ -1147,6 +1148,14 @@ int main(int argc, char **argv)
         s_overflow_error_pending = false;
         return 0;
     }
+    if (strcmp(mode, "tdd_service_queued_wakeup") == 0) {
+        s_event_wakeup_pending = 1;
+        s_submit_calls = 0U;
+        s_submit_result = 1;
+        nrf_cs_pair_runtime_zephyr_service();
+        assert(s_submit_calls == 1U && s_event_wakeup_pending == 0);
+        return 0;
+    }
     return 2;
 }
 """
@@ -1195,6 +1204,10 @@ def test_tdd_followup_service_recovery(probe3_exe: Path) -> None:
 
 def test_tdd_service_overflow_terminal(probe3_exe: Path) -> None:
     assert_case_passes(probe3_exe, "tdd_service_overflow_terminal")
+
+
+def test_tdd_service_queued_wakeup(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_service_queued_wakeup")
 
 
 # =============================================================================

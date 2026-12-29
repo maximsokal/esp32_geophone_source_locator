@@ -59,7 +59,7 @@ static bool runtime_active_step(nrf_cs_step_t *s)
     *s = *active;
     return true;
 }
-static void runtime_post_event(runtime_event_type_t type, const nrf_cs_step_t *s,
+static int runtime_post_event(runtime_event_type_t type, const nrf_cs_step_t *s,
     uint32_t value, int status, struct bt_conn *conn)
 {
     (void)value; (void)status; (void)conn;
@@ -69,6 +69,7 @@ static void runtime_post_event(runtime_event_type_t type, const nrf_cs_step_t *s
             type == RUNTIME_EVENT_DISCONNECTED ? NRF_CS_PAIR_BRIDGE_DISCONNECTED :
                 NRF_CS_PAIR_BRIDGE_TRANSPORT_ERROR, s, false, NULL);
     }
+    return 0;
 }
 #include "nrf_cs_pair_runtime_zephyr_connections.inc"
 
