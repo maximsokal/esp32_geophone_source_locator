@@ -616,11 +616,46 @@ int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
         (void)k_work_cancel_delayable(&s_adv_retry_work);
     }
     /* Outgoing attempts retain their timeout; close an owned reflector on the CS queue. */
-    runtime_stop_advertising();
+    int stop_err = runtime_stop_advertising();
     if (s_incoming_conn != NULL) {
         runtime_post_event(RUNTIME_EVENT_RADIO_DISABLED, NULL, 0U, 0, s_incoming_conn);
+        if (atomic_get(&s_disconnect_retry_pending) != 0) {
+            return -EBUSY;
+        }
     }
-    return 0;
+    return stop_err;
+}
+
+bool nrf_cs_pair_runtime_zephyr_is_radio_enabled(void)
+{
+    return atomic_get(&s_radio_enabled) != 0;
+}
+
+void nrf_cs_pair_runtime_zephyr_service(void)
+{
+    bool radio_disable_pending;
+    k_spinlock_key_t key;
+
+    if (!s_started) {
+        return;
+    }
+    if (atomic_get(&s_radio_enabled) == 0 && s_advertising) {
+        (void)runtime_stop_advertising();
+    }
+    key = k_spin_lock(&s_event_queue_overflow_lock);
+    radio_disable_pending = s_radio_disable_overflow_pending;
+    k_spin_unlock(&s_event_queue_overflow_lock, key);
+    if (radio_disable_pending ||
+        atomic_get(&s_incoming_disconnect_pending) != 0 ||
+        (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP) ||
+        (s_outgoing_conn != NULL && !nrf_cs_pair_adapter_is_active(&s_adapter) &&
+         atomic_get(&s_disconnect_retry_pending) != 0) ||
+        (s_outgoing_conn == NULL && s_incoming_conn != NULL &&
+         atomic_get(&s_disconnect_retry_pending) != 0)) {
+        if (submit_cs_work(&s_event_work) < 0) {
+            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        }
+    }
 }
 
 int nrf_cs_pair_runtime_zephyr_execute(

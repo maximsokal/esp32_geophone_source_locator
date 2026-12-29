@@ -623,9 +623,13 @@ void nrf_bootstrap_runtime_zephyr_cs_cycle_tick(void)
     if (granted) nrf_log_runtime_zephyr_append_event(
         NRF_LOG_EVENT_CS_TURN_SILENCE, cycle, (window << 24U) | granted);
     /* Radio only while the cycle runs: reflectors advertise from GO on, nothing before or after. */
+    if (running && s_cycle_radio_on && !nrf_cs_pair_runtime_zephyr_is_radio_enabled()) {
+        s_cycle_radio_on = false;
+    }
     if (running != s_cycle_radio_on && nrf_cs_pair_runtime_zephyr_set_radio_enabled(running) == 0) {
         s_cycle_radio_on = running;
     }
+    nrf_cs_pair_runtime_zephyr_service();
     if (!start) {
         return;
     }

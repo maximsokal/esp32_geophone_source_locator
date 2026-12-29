@@ -69,10 +69,21 @@ int nrf_cs_pair_runtime_zephyr_set_node_id(nrf_cs_node_id_t node_id)
     return node_id == 0xFFU ? -EINVAL : 0;
 }
 
+static bool s_stub_radio_enabled;
+
 int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
 {
-    (void)enabled;
+    s_stub_radio_enabled = enabled;
     return 0;
+}
+
+bool nrf_cs_pair_runtime_zephyr_is_radio_enabled(void)
+{
+    return s_stub_radio_enabled;
+}
+
+void nrf_cs_pair_runtime_zephyr_service(void)
+{
 }
 
 int nrf_cs_pair_runtime_zephyr_execute(

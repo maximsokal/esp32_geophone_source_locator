@@ -89,7 +89,9 @@ static void disconnected_cb(struct bt_conn *conn, uint8_t reason)
         bt_conn_unref(s_outgoing_conn);
         s_outgoing_conn = NULL;
         s_outgoing_connected = false;
-        atomic_set(&s_disconnect_retry_pending, 0);
+        if (s_incoming_conn == NULL) {
+            atomic_set(&s_disconnect_retry_pending, 0);
+        }
         if (has_step) {
             runtime_post_event(RUNTIME_EVENT_DISCONNECTED, &step, phase, (int)reason, NULL);
         } else {

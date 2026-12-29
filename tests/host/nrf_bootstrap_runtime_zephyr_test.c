@@ -27,6 +27,8 @@ extern unsigned nrf_cs_pair_zephyr_stub_execute_calls;
 extern int nrf_cs_pair_zephyr_stub_set_node_result;
 extern bool nrf_cs_pair_zephyr_stub_radio_enabled;
 extern unsigned nrf_cs_pair_zephyr_stub_radio_changes;
+extern int nrf_cs_pair_zephyr_stub_set_radio_result;
+extern unsigned nrf_cs_pair_zephyr_stub_service_calls;
 #include "nrf_upstream_target_zephyr.h"
 #include "nrf_watchdog_zephyr.h"
 #include "nrf_reboot_intent_zephyr.h"
@@ -2792,5 +2794,14 @@ int main(void)
 #if defined(NRF_TWIS_RUNTIME_INTEGRATION)
     test_address_only_status_select_with_stale_dma_count();
 #endif
+    {
+        const unsigned service_before = nrf_cs_pair_zephyr_stub_service_calls;
+        nrf_cs_pair_zephyr_stub_radio_enabled = true;
+        nrf_cs_pair_zephyr_stub_set_radio_result = -EIO;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(nrf_cs_pair_zephyr_stub_service_calls == service_before + 1U);
+        nrf_cs_pair_zephyr_stub_set_radio_result = 0;
+        nrf_cs_pair_zephyr_stub_radio_enabled = false;
+    }
     return 0;
 }

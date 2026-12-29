@@ -55,12 +55,27 @@ void nrf_cs_pair_runtime_zephyr_set_relay_hooks(
 
 bool nrf_cs_pair_zephyr_stub_radio_enabled;
 unsigned nrf_cs_pair_zephyr_stub_radio_changes;
+int nrf_cs_pair_zephyr_stub_set_radio_result;
+unsigned nrf_cs_pair_zephyr_stub_service_calls;
 
 int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled)
 {
-    nrf_cs_pair_zephyr_stub_radio_enabled = enabled;
     ++nrf_cs_pair_zephyr_stub_radio_changes;
+    if (nrf_cs_pair_zephyr_stub_set_radio_result != 0) {
+        return nrf_cs_pair_zephyr_stub_set_radio_result;
+    }
+    nrf_cs_pair_zephyr_stub_radio_enabled = enabled;
     return 0;
+}
+
+bool nrf_cs_pair_runtime_zephyr_is_radio_enabled(void)
+{
+    return nrf_cs_pair_zephyr_stub_radio_enabled;
+}
+
+void nrf_cs_pair_runtime_zephyr_service(void)
+{
+    ++nrf_cs_pair_zephyr_stub_service_calls;
 }
 
 int nrf_cs_pair_runtime_zephyr_execute(

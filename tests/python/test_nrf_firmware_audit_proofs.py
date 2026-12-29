@@ -902,6 +902,8 @@ def probe3_exe() -> Path:
         (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "recycled_cb"),
         (impl1, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_1.inc", "runtime_stop_advertising"),
         (impl3, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_3.inc", "nrf_cs_pair_runtime_zephyr_set_radio_enabled"),
+        (impl3, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_3.inc", "nrf_cs_pair_runtime_zephyr_is_radio_enabled"),
+        (impl3, "nRF54L15/src/nrf_cs_pair_runtime_zephyr_impl_3.inc", "nrf_cs_pair_runtime_zephyr_service"),
     ]:
         body, line, _ = extract_function(src, fn)
         (out_dir / f"{fn}.inc").write_text(f'#line {line} "{rel}"\n{body}\n', encoding="utf-8")
@@ -952,7 +954,10 @@ static struct k_work s_event_work;
 static struct k_work_delayable s_adv_retry_work;
 
 static int s_adv_start_result;
+static int s_adv_stop_result;
 static int s_reschedule_result = 1;
+static int s_submit_result = 1;
+static unsigned s_submit_calls;
 static bool s_controller_advertising;
 static bool s_cycle_running;
 static unsigned s_adv_cancel_calls;
@@ -966,8 +971,8 @@ static void bt_conn_unref(struct bt_conn *c) { (void)c; }
 static int bt_conn_disconnect(struct bt_conn *c, uint8_t r) { (void)c; (void)r; return 0; }
 static int bt_le_adv_start(const void *p, const void *a, size_t n, const void *s, size_t sn)
 { (void)p;(void)a;(void)n;(void)s;(void)sn; if (s_adv_start_result != 0) return s_adv_start_result; s_controller_advertising = true; return 0; }
-static int bt_le_adv_stop(void) { s_controller_advertising = false; return 0; }
-static int submit_cs_work(struct k_work *w) { (void)w; return 1; }
+static int bt_le_adv_stop(void) { if (s_adv_stop_result != 0) return s_adv_stop_result; s_controller_advertising = false; return 0; }
+static int submit_cs_work(struct k_work *w) { (void)w; ++s_submit_calls; return s_submit_result; }
 static int reschedule_cs_work(struct k_work_delayable *w, int ms) { (void)w;(void)ms; return s_reschedule_result; }
 static int k_work_cancel_delayable(struct k_work_delayable *w) { (void)w; ++s_adv_cancel_calls; return 0; }
 #define BT_HCI_ERR_REMOTE_USER_TERM_CONN 0x13
@@ -988,6 +993,8 @@ static int runtime_stop_advertising(void);
 #include "recycled_cb.inc"
 #include "runtime_stop_advertising.inc"
 #include "nrf_cs_pair_runtime_zephyr_set_radio_enabled.inc"
+#include "nrf_cs_pair_runtime_zephyr_is_radio_enabled.inc"
+#include "nrf_cs_pair_runtime_zephyr_service.inc"
 #include "nrf_bootstrap_runtime_zephyr_cs_cycle_tick.inc"
 
 int main(int argc, char **argv)
@@ -1071,6 +1078,64 @@ int main(int argc, char **argv)
         assert(s_radio_enabled == 0 && !s_controller_advertising && !s_cycle_radio_on && s_adv_retry_pending == 0);
         return 0;
     }
+    if (strcmp(mode, "tdd_bug5_stop_eio") == 0) {
+        s_adv_start_result = 0;
+        s_adv_stop_result = 0;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_cycle_radio_on && s_advertising && s_controller_advertising);
+        s_adv_stop_result = -EIO;
+        s_cycle_running = false;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_cycle_radio_on && s_advertising && s_controller_advertising);
+        s_adv_stop_result = 0;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(!s_cycle_radio_on && !s_advertising && !s_controller_advertising);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_retry_einval_bootstrap") == 0) {
+        s_adv_start_result = -ENOMEM;
+        s_reschedule_result = 1;
+        s_cycle_running = true;
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(s_cycle_radio_on && s_radio_enabled == 1 && s_adv_retry_pending == 1);
+        s_adv_start_result = -EINVAL;
+        adv_retry_handler(NULL);
+        assert(s_radio_enabled == 0 && !s_advertising && s_adv_retry_pending == 0);
+        nrf_bootstrap_runtime_zephyr_cs_cycle_tick();
+        assert(!s_cycle_radio_on);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_bug5_repeated_disable_and_generation") == 0) {
+        s_adv_start_result = -ENOMEM;
+        s_reschedule_result = 1;
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(true) == 0);
+        const int gen1 = s_radio_session;
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(true) == 0);
+        assert(s_radio_session != gen1 && s_adv_retry_pending == 1);
+        assert(nrf_cs_pair_runtime_zephyr_set_radio_enabled(false) == 0);
+        assert(s_radio_enabled == 0 && s_adv_retry_pending == 0);
+        s_adv_start_result = -EINVAL;
+        adv_retry_handler(NULL);
+        assert(s_radio_enabled == 0);
+        return 0;
+    }
+    if (strcmp(mode, "tdd_followup_service_recovery") == 0) {
+        struct bt_conn c = {0};
+        s_outgoing_conn = &c;
+        s_disconnect_retry_pending = 1;
+        s_submit_calls = 0U;
+        s_submit_result = -EBUSY;
+        s_reschedule_result = -EBUSY;
+        nrf_cs_pair_runtime_zephyr_service();
+        assert(s_submit_calls == 1U && s_outgoing_conn == &c && s_disconnect_retry_pending == 1);
+        s_submit_result = 1;
+        nrf_cs_pair_runtime_zephyr_service();
+        assert(s_submit_calls == 2U);
+        s_outgoing_conn = NULL;
+        s_disconnect_retry_pending = 0;
+        return 0;
+    }
     return 2;
 }
 """
@@ -1099,6 +1164,22 @@ def test_tdd_bug5_permanent_adv_error(probe3_exe: Path) -> None:
 
 def test_tdd_bug5_retry_queue_failure(probe3_exe: Path) -> None:
     assert_case_passes(probe3_exe, "tdd_bug5_retry_queue_failure")
+
+
+def test_tdd_bug5_stop_eio_retries_in_bootstrap(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_bug5_stop_eio")
+
+
+def test_tdd_bug5_retry_einval_propagates_to_bootstrap(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_bug5_retry_einval_bootstrap")
+
+
+def test_tdd_bug5_repeated_disable_and_generation(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_bug5_repeated_disable_and_generation")
+
+
+def test_tdd_followup_service_recovery(probe3_exe: Path) -> None:
+    assert_case_passes(probe3_exe, "tdd_followup_service_recovery")
 
 
 # =============================================================================

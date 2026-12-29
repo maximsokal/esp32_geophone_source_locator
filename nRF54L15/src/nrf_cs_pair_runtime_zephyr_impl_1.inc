@@ -259,10 +259,18 @@ static void runtime_post_event(
     }
     /* The incoming reason lives outside the FIFO. If the wakeup fails,
      * no further connection can arrive to wake us while it owns the role. */
-    if (submit_cs_work(&s_event_work) < 0 &&
-        (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup ||
-         type == RUNTIME_EVENT_RADIO_DISABLED)) {
-        (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+    if (submit_cs_work(&s_event_work) < 0) {
+        if (type == RUNTIME_EVENT_INCOMING_DISCONNECTED || cleanup_wakeup) {
+            (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
+        } else if (type == RUNTIME_EVENT_RADIO_DISABLED) {
+            if (reschedule_cs_work(&s_adv_retry_work, K_MSEC(50)) < 0) {
+                atomic_set(&s_disconnect_retry_pending, 1);
+            } else if (s_outgoing_conn == NULL) {
+                atomic_set(&s_disconnect_retry_pending, 0);
+            }
+        }
+    } else if (type == RUNTIME_EVENT_RADIO_DISABLED && s_outgoing_conn == NULL) {
+        atomic_set(&s_disconnect_retry_pending, 0);
     }
 }
 
@@ -399,8 +407,10 @@ static void adv_retry_handler(struct k_work *work)
     k_spin_unlock(&s_event_queue_overflow_lock, key);
     /* Do not accept a new reflector link until the old turn is consumed.
      * event_work_handler restarts advertising after clearing the mailbox. */
+    const bool radio_disable_needed = radio_disable_pending ||
+        (atomic_get(&s_radio_enabled) == 0 && s_incoming_conn != NULL);
     if (atomic_get(&s_incoming_disconnect_pending) != 0 ||
-        radio_disable_pending ||
+        radio_disable_needed ||
         (s_outgoing_conn == NULL && nrf_cs_pair_adapter_phase(&s_adapter) == NRF_CS_PAIR_PHASE_CLEANUP)) {
         if (submit_cs_work(&s_event_work) < 0)
             (void)reschedule_cs_work(&s_adv_retry_work, K_MSEC(50));
@@ -437,13 +447,19 @@ static void adv_retry_handler(struct k_work *work)
         }
         return;
     }
+    const atomic_val_t retry_session = atomic_get(&s_adv_retry_session);
     if (atomic_get(&s_radio_enabled) == 0 ||
-        atomic_get(&s_adv_retry_session) != atomic_get(&s_radio_session)) {
+        retry_session != atomic_get(&s_radio_session)) {
         atomic_set(&s_adv_retry_pending, 0);
         return;
     }
     if (atomic_cas(&s_adv_retry_pending, 1, 0)) {
-        (void)runtime_start_advertising();
+        int err = runtime_start_advertising();
+        if (err != 0 && atomic_get(&s_adv_retry_pending) == 0 &&
+            atomic_get(&s_radio_session) == retry_session) {
+            atomic_set(&s_radio_session, retry_session + 1);
+            atomic_set(&s_radio_enabled, 0);
+        }
     }
 }
 

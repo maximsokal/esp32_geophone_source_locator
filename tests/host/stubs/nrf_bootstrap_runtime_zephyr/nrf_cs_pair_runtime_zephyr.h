@@ -14,6 +14,8 @@ typedef void (*nrf_cs_pair_runtime_complete_cb_t)(
 int nrf_cs_pair_runtime_zephyr_start(void);
 int nrf_cs_pair_runtime_zephyr_set_node_id(nrf_cs_node_id_t node_id);
 int nrf_cs_pair_runtime_zephyr_set_radio_enabled(bool enabled);
+bool nrf_cs_pair_runtime_zephyr_is_radio_enabled(void);
+void nrf_cs_pair_runtime_zephyr_service(void);
 typedef bool (*nrf_cs_pair_runtime_final_hint_cb_t)(const nrf_cs_step_t *step, const nrf_cs_measurement_t *measurement);
 typedef void (*nrf_cs_pair_runtime_released_cb_t)(void);
 void nrf_cs_pair_runtime_zephyr_set_relay_hooks(
