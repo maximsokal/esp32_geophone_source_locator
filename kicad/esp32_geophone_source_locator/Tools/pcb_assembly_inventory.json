@@ -2307,7 +2307,7 @@
     },
     {
       "reference": "R14",
-      "value": "270",
+      "value": "1k 1%",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
       "sheet": "remote_sensor_node.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/06433963-dfa5-450f-a917-bf170d3bb840",
@@ -2968,7 +2968,7 @@
     },
     {
       "reference": "R2014",
-      "value": "270",
+      "value": "1k 1%",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
       "sheet": "remote_sensor_node.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000002",
@@ -3629,7 +3629,7 @@
     },
     {
       "reference": "R3014",
-      "value": "270",
+      "value": "1k 1%",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
       "sheet": "remote_sensor_node.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000003",
@@ -4290,7 +4290,7 @@
     },
     {
       "reference": "R4014",
-      "value": "270",
+      "value": "1k 1%",
       "footprint": "Diploma_Electrical:R_DIN0207_P7.62_candidate",
       "sheet": "remote_sensor_node.kicad_sch",
       "sheetPath": "/6bda8a13-fb15-4bff-b68e-34eb41183cce/7a1a9400-4e68-4ed2-9aa1-000000000100/aedc304f-e985-4a72-a3da-c38a918c96c6/35858c28-4ff4-4411-bf79-e4651b2e5323/d8613105-1124-47f4-addf-a9fc1438f197/a1b73100-4e68-4ed2-9aa1-000000000004",

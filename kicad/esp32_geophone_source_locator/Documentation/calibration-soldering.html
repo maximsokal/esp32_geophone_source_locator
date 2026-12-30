@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пайка платы калибровки · макетка и PCB REV B</title>
+<meta name="claude:search" content="Пошаговая схема пайки платы калибровки геофонов на макетной плате: детали, провода, отверстия, подключение к прибору. Человек выбирает шаг, видит цветные провода на рисунке платы сверху или со стороны пайки и отмечает готовые. Монтажная схема, wiring diagram, perfboard layout.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15181a);--ink:light-dark(#14191b,#eef1f0);--dim:light-dark(#586166,#a5afb2);--line:light-dark(#d3d9da,#363d40);--soft:light-dark(#eef1f1,#20262a);--act:light-dark(#0b5cad,#7fbcff);--warn:light-dark(#ffe14d,#ffe14d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geologica,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding:22px max(16px,3vw)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0 0 8px;font-weight:700}h2{font-size:25px;line-height:1.15;margin:0 0 10px}h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 10px;max-width:70ch}.dim{color:var(--dim)}
+button{font:inherit;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--act);color:light-dark(#fff,#0b1a29);border-color:var(--act);font-weight:600}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}a{color:var(--act)}
+.warn{background:var(--warn);color:#191700}
+input[type=checkbox]{width:22px;height:22px;accent-color:#0b5cad;margin:0;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.tag{color:var(--act);font-size:13px;font-weight:700;letter-spacing:.07em;margin-bottom:10px}
+.guide{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.guide article{border:1px solid var(--line);padding:16px 18px;border-radius:12px}
+.guide p:last-child{margin:0}.guide strong{color:var(--act)}
+details.k{margin-top:14px;padding:12px 16px;background:var(--soft);border-radius:10px}
+details.k summary{font-weight:600;cursor:pointer}details.k[open] summary{margin-bottom:12px}
+@media(max-width:740px){.guide{grid-template-columns:1fr;gap:10px}.guide article{padding:12px}}
+</style>
+<header class="in">
+<div class="tag">G1–G4 &nbsp; / &nbsp; A-5W-K &nbsp; / &nbsp; РЕДАКЦИЯ B</div>
+<h1>Пайка платы калибровки</h1>
+<p>Начните с общей части и канала G1. После шага 5 проверьте плату отдельно от прибора. Нажатие на строку выделяет провод на рисунке. Координаты относятся только к макетке.</p>
+<div class="guide">
+<article><h3>На геофоне · <strong>1 кОм ±1 %</strong></h3>
+<p>Между клеммами каждой катушки уже может стоять шунт. Если установлен 1 кОм, оставьте его. Второй резистор параллельно добавлять нельзя.</p>
+<p class="dim">При катушке 375 Ом между клеммами ожидается около 273 Ом.</p></article>
+<article><h3>На стенде · <strong>270 Ом</strong></h3>
+<p>На отключённой плате поставьте временный резистор между JT1.3 и JT1.4 вместо геофона. Снимите его перед подключением датчика.</p>
+<p class="dim">Питание отключайте перед каждой перепайкой.</p></article>
+</div>
+<details class="k"><summary>Как проверить шунт и отличить его от R407 и R408</summary>
+<div class="two"><div>
+<svg viewBox="0 0 330 83" style="max-width:340px;width:100%" role="img" aria-label="Шесть полос в порядке чтения от коричневой до красной"><path d="M5 34H325" stroke="#969da4" stroke-width="5"/><rect x="44" y="9" width="242" height="50" rx="18" fill="#adbda8"/>
+<path stroke="#7b4028" stroke-width="13" d="M68 9V59 M172 9V59 M211 9V59"/><path stroke="#171b21" stroke-width="13" d="M103 9V59 M137 9V59"/><path stroke="#ca3936" stroke-width="13" d="M257 9V59"/><path d="M60 73H268L258 68M268 73L258 78" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+<p>Для шестиполосного образца читайте от коричневой полосы к красной. Коричневый, чёрный, чёрный, коричневый, коричневый, красный. Получается 100 × 10 Ом, ±1 %, 50 ppm/°C.</p></div>
+<div><p><b>G1–G4</b> · R14, R2014, R3014, R4014. В проекте принят одинаковый номинал для четырёх узлов по фото одного образца. Сверьте маркировку каждого. Измеряйте только отключённую пару. Омметр на клеммах покажет общее сопротивление катушки и шунта.</p>
+<p><b>R407 и R408</b> · два отдельных резистора по 1 кОм на плате калибровки. Оба остаются в схеме.</p></div></div>
+</details></header>
+<section class="warn"><div class="in" style="padding-block:14px"><h3>Перед пайкой реле K1–K8</h3>
+<p style="max-width:100%;margin:0">Вид со стороны деталей, метка реле слева. Верхний ряд <b>10 · 9 · 8 · 7 · 6</b>, нижний <b>1 · 2 · 3 · 4 · 5</b>. На PCB <b>REV B</b> квадратная площадка снизу слева — вывод 1 (+5 В). До установки обесточьте плату и проверьте связь этой площадки с JT5.1. На старой зеркальной PCB сверху слева находится +5 В. На такую плату реле сверху не устанавливайте.</p></div></section>
+<style>
+#nav{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}#nav button{flex:none}
+.work{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:26px;align-items:start}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+#board{display:block;width:100%;min-width:560px;height:auto;background:#e9e4d2;border-radius:10px}
+#board text{font-family:Geologica,Arial,sans-serif;fill:#14191b}
+.w{cursor:pointer}.w path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.w.old{opacity:.13}.w.off{opacity:.12}.w.sel .halo{stroke:#ffe14d;stroke-width:15}
+#list{list-style:none;margin:0;padding:0}
+#list li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:7px 6px;cursor:pointer;border-radius:4px}
+#list li.sel{background:var(--soft)}#list li.done .t{color:var(--dim);text-decoration:line-through}
+.sw{width:26px;height:8px;border-radius:4px;flex:none;border:1px solid #8888}.t{flex:1;font-weight:600}.t small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+@media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="in"><div id="nav" role="group" aria-label="Шаги"></div>
+<div class="work"><div><div class="bar"><button id="vb">Вид со стороны пайки</button><button id="vt">Вид со стороны деталей</button><span class="dim" id="cnt"></span></div>
+<div style="overflow-x:auto"><svg id="board" role="img" aria-label="Плата с деталями и проводами выбранного шага"></svg></div>
+<p class="dim" style="font-size:14px;margin-top:8px">Нужно 30 × 38 отверстий, это плата 80 × 100 мм с отдельными пятачками. Адрес отверстия пишется как «столбец:ряд», отсчёт со стороны деталей. У резистора нужную ножку определяйте по этому адресу.</p></div>
+<div><h2 id="st"></h2><div id="sd"></div><ul id="list"></ul>
+<div class="bar"><button id="pv">Назад</button><button id="nx">Следующий шаг</button></div></div></div></main>
+<style>
+.blk{background:var(--soft)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:26px}
+.rel{width:100%;max-width:430px;display:block}
+.h{display:grid;grid-template-columns:22px minmax(0,1fr) 54px minmax(0,1.35fr);gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}.h b{font-weight:600}.h i{height:7px;border-radius:4px;border:1px solid #8888}
+.h.done{opacity:.45}ol,ul.c{padding-left:22px;margin:0}ol li,ul.c li{margin:0 0 9px;max-width:72ch}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+</style>
+<section class="blk"><div class="in"><h2>Выводы деталей</h2><div class="two">
+<div><h3>Реле A-5W-K, вид сверху</h3><div id="r1"></div></div><div><h3>То же реле снизу, со стороны пайки</h3><div id="r2"></div></div>
+<div><h3>Прозвонить каждое реле до пайки</h3><ul class="c"><li>1 и 10: катушка, около 178 Ом.</li><li>Без питания звонятся 2–3 и 8–9.</li><li>Для отдельного реле подайте +5 В на 1 и минус на 10. После щелчка замыкаются 3–4 и 7–8. Не измеряйте сопротивление цепей под напряжением.</li><li>5 и 6 никуда не паять.</li></ul></div>
+<div><h3>Транзистор, диод, конденсатор</h3><ul class="c"><li>SS8050D: плоской стороной к себе, ножки вниз, слева направо E, B, C. Проверьте тестером, производитель в карточке магазина не указан.</li><li>1N4007: полоска к +5 В.</li><li>220 мкФ: минус отмечен полосой на корпусе, он идёт на GND.</li></ul></div></div></div></section>
+<section><div class="in"><h2>Провода от платы к прибору</h2><p>Паять при выключенном питании и отключённых аккумуляторах. Сначала только канал 1. Старые перемычки меняйте только после проверки канала на стенде. На макетке JT1–JT5 обозначают группы отверстий. На PCB REV B у всех JT1–JT4 есть контакт 6 (GND). На макетке он предусмотрен только у JT1. На плате прибора не подавайте DAC_OUT при обесточенном AD7606.</p><details class="k" style="margin-bottom:18px"><summary>Разъёмы печатной платы REV B</summary>
+<p>JT5 соединяется с JC3 один к одному по номерам 1–6. У всех четырёх каналов контакт 6 соединён с GND. На аналоговой плате земля выведена на JA3.9.</p>
+<div style="overflow-x:auto"><table style="min-width:480px"><thead><tr><th>Контакт</th><th>JT1</th><th>JT2</th><th>JT3</th><th>JT4</th></tr></thead><tbody>
+<tr><td>1 · S+</td><td>JA3.7</td><td>JA3.5</td><td>JA3.3</td><td>JA3.1</td></tr>
+<tr><td>2 · S−</td><td>JA3.8</td><td>JA3.6</td><td>JA3.4</td><td>JA3.2</td></tr>
+<tr><td>3 · GEO+</td><td>JR1.7</td><td>JR2.7</td><td>JR3.7</td><td>JR4.7</td></tr>
+<tr><td>4 · GEO−</td><td>JR1.6</td><td>JR2.6</td><td>JR3.6</td><td>JR4.6</td></tr>
+<tr><td>5 · АЦП</td><td>JA3.10 · V3</td><td>JA3.11 · V4</td><td>JA3.12 · V7</td><td>JA3.13 · V8</td></tr></tbody></table></div><p>Не перепутайте номера JR и J2. На самом J2 контакты 8 и 7 соответствуют GEO+ и GEO−.</p></details><div class="two" id="ext"></div></div></section>
+<section class="blk"><div class="in"><h2>Проверка перед подключением</h2><div class="two"><div><h3>Тестером, без питания</h3><ol>
+<li>Между +5 В (JT5.1) и GND (JT5.2) нет короткого замыкания.</li>
+<li>От DAC_OUT (JT5.6) до GND около 343 кОм, пока MCP4725 и провода каналов не подключены.</li>
+<li>От линии TEST+ (K1, вывод 4) до GND около 3,4 кОм.</li>
+<li>От линии TEST− (K1, вывод 7) до GND около 150 Ом.</li>
+<li>JT1.1 звонится с JT1.3, JT1.2 с JT1.4: без питания геофон идёт прямо на AD620.</li></ol></div>
+<div><h3>На стенде без ESP32, ЦАП и АЦП</h3><ol>
+<li>При выключенном питании поставьте эквивалент 270 Ом между JT1.3 и JT1.4. Сначала выставьте на JT5.3, JT5.4 и JT5.5 ноль относительно JT5.2.</li>
+<li>Подайте 5 В с ограничением тока 300 мА на JT5.1 и JT5.2. Реле молчат.</li>
+<li>Относительно JT5.2 по очереди подайте 3,3 В на JT5.3 (K1) и JT5.4 (K5). Верните каждый вход в ноль. После сборки всех каналов включаются группы K1–K4 и K5–K8 соответственно.</li>
+<li>Измерьте напряжение между выводами 1 и 10 включённого реле: нужно больше 3,75 В, обычно около 4,8 В.</li>
+<li>Выключите питание, снимите эквивалент и только после успешной проверки подключайте прибор.</li></ol></div></div>
+<h3 style="margin-top:22px">Контроль с подключёнными ЦАП и АЦП</h3>
+<p>При DAC_OUT 1,65 В и обеих включённых группах реле на входе V3 ожидается 43,37 мВ с отдельным эквивалентом 270 Ом или 43,79 мВ с катушкой 375 Ом и шунтом 1 кОм. Это расчёт установившегося сигнала. Окно прошивки 36–52 мВ. Резистор не воспроизводит движение катушки.</p>
+<h3 style="margin-top:22px">Ограничения</h3><ul class="c"><li>Автоматическая калибровка в прошивке проходит только при всех четырёх собранных каналах. С одним каналом она покажет ошибку.</li>
+<li>На ESP32-S3-DevKitC-1 v1.1 GPIO38 занят цветным светодиодом. В прошивке его не включать.</li><li>GPIO3 и GPIO46 участвуют в загрузке ESP32: не подтягивать их к питанию.</li><li>На железе схема ещё не проверялась. Соединения сверены с KiCad, выводы реле — с <a href="https://www.fcl-components.com/downloads/MICRO/fcai/relays/a.pdf#page=6">даташитом, стр. 6</a>.</li></ul></div></section>
+<script id="data">
+const P={},parts=[],W=[];
+const N={I2C1_SDA:['#087d78','SDA · GPIO2'],I2C1_SCL:['#b8386b','SCL · GPIO42'],GND:['#111','GND, земля'],V33:['#f07800','+3,3 В'],SYS_5V_SW:['#e0202b','+5 В'],COIL_AMP:['#f07800','катушки K1–K4'],COIL_GEO:['#8a4b1f','катушки K5–K8'],B1:['#8b2fc9','база Q401'],B2:['#c05be8','база Q402'],SELFTEST_SEL_AMP:['#8b2fc9','GPIO46'],SELFTEST_SEL_GEO:['#c05be8','GPIO38'],SELFTEST_POL:['#6b7a00','GPIO3'],DAC_OUT:['#00883d','выход ЦАП'],FLT_P:['#1667d9','середина делителя'],TEST_P:['#1667d9','TEST+'],FLT_N:['#00a0b8','фильтр минуса'],TEST_N:['#00a0b8','TEST−'],AMP_P:['#e6007e','AD620 S+'],AMP_N:['#ff8fc0','AD620 S−'],GEO_P:['#c49a00','геофон +'],GEO_N:['#7a8a96','геофон −'],ADC:['#3a2fd0','вход АЦП']};
+const col=n=>(N[n]||N[n.replace(/\d_/,'_')]||(/^ADC/.test(n)?N.ADC:N.TEST_P));
+function part(ref,type,val,ch,pins){parts.push({ref,type,val,ch,pins:pins.map(p=>p[0])});for(const [n,c,r] of pins)P[ref+'.'+n]=[c,r]}
+const R0=[0,17,12,7,2],JR=[0,19,15,11,7],V=[0,'V3','V4','V7','V8'],AMP=[0,'U6','U9','U12','U15'];
+for(let i=1;i<5;i++){const r=R0[i],rel=x=>[[10,x,r],[9,x+1,r],[8,x+2,r],[7,x+3,r],[6,x+4,r],[1,x,r+3],[2,x+1,r+3],[3,x+2,r+3],[4,x+3,r+3],[5,x+4,r+3]];
+ part('K'+i,'rel','A-5W-K',i,rel(2));part('K'+(i+4),'rel','A-5W-K',i,rel(9));
+ part('R'+(410+i),'res','10к 1%',i,[[1,16,r],[2,20,r]]);part('R'+(414+i),'res','100к',i,[[1,16,r+3],[2,20,r+3]]);
+ part('JT'+i,'pad','',i,[1,2,3,4,5,6].slice(0,i==1?6:5).map(n=>[n,23+n,JR[i]]))}
+for(let i=0;i<5;i++){const a=23+2*i,b=31-2*i;
+ part('R401_'+(i+1),'res','34к',0,i%2?[[1,5,a],[2,1,a]]:[[1,1,a],[2,5,a]]);
+ part('R402_'+(i+1),'res','34к',0,i%2?[[1,11,b],[2,7,b]]:[[1,7,b],[2,11,b]]);
+ part('R403_'+(i+1),'res','34к',0,[[1,17,a],[2,13,a]]);part('R403_'+(i+6),'res','34к',0,[[1,19,a],[2,23,a]])}
+part('R404','res','100к',0,[[1,29,22],[2,25,22]]);part('R405','res','10к',0,[[1,25,24],[2,29,24]]);part('R406','res','150 Ом',0,[[1,29,26],[2,25,26]]);
+part('R407','res','1к',0,[[1,29,28],[2,25,28]]);part('R409','res','4,7к',0,[[1,25,30],[2,29,30]]);part('R408','res','1к',0,[[1,29,32],[2,25,32]]);part('R410','res','4,7к',0,[[1,25,34],[2,29,34]]);
+// три столбца: C401/D401/Q401, C405/D402/Q402, C402/C404
+part('C401','cap','100н',0,[[1,4,33],[2,2,33]]);part('C405','cap','100н',0,[[1,11,33],[2,13,33]]);part('C402','cap','100н',0,[[1,20,33],[2,22,33]]);part('C404','el','220мк',0,[[1,20,36],[2,22,36]]);
+part('D401','dio','1N4007',0,[[1,1,35],[2,5,35]]);part('D402','dio','1N4007',0,[[1,10,35],[2,14,35]]);
+part('Q401','q','SS8050D',0,[[1,2,37],[2,3,37],[3,4,37]]);part('Q402','q','SS8050D',0,[[1,11,37],[2,12,37],[3,13,37]]);
+part('JT5','pad','',0,[1,2,3,4,5,6].map(n=>[n,23+n,3]));
+const w=(s,net,pins,via=[],note='')=>W.push({s,net,pins:pins.split(' '),via,note});
+// шаг 1: земля и +5 В
+w(1,'GND','JT5.2 C404.2',[[25,4.4],[23.45,4.4],[23.45,21.6],[24.1,21.6],[24.1,36]]);w(1,'GND','C404.2 Q402.1',[[22,37.8],[11,37.8]]);w(1,'GND','Q402.1 Q401.1',[[11,37.8],[2,37.8]]);w(1,'GND','C404.2 C405.2',[[22,34.95],[15,34.95],[15,33]]);
+w(1,'GND','JT5.2 JT1.6',[[25,1.5],[30.25,1.5],[30.25,19]]);w(1,'GND','JT1.6 R409.2',[[30.25,19],[30.25,30]]);w(1,'GND','R409.2 R410.2',[[29.7,30],[29.7,34]]);w(1,'GND','R409.2 R406.2',[[29,29],[25.9,29],[25.9,26.6],[25,26.6]]);
+w(1,'GND','R406.2 R403_8.2',[[25,27]]);w(1,'GND','R403_6.2 R403_7.2 R403_8.2 R403_9.2 R403_10.2',[],'голый провод');w(1,'GND','R403_10.2 C402.2',[[23,33]]);w(1,'GND','R403_10.2 R403_5.2',[[23,32.1],[13,32.1]]);w(1,'GND','R403_1.2 R403_2.2 R403_3.2 R403_4.2 R403_5.2',[],'голый провод');w(1,'GND','R403_5.2 C401.2',[[13,32.4],[2,32.4]]);
+w(1,'SYS_5V_SW','JT5.1 C404.1',[[22.8,3],[22.8,21.9],[23.6,21.9],[23.6,34.65],[20,34.65]]);w(1,'SYS_5V_SW','C404.1 D402.2',[[18,36],[18,35]]);w(1,'SYS_5V_SW','D402.2 C405.1',[[14,33.6],[11,33.6]]);w(1,'SYS_5V_SW','D402.2 D401.2',[[14,36],[5,36]]);
+// шаг 2: реле
+w(2,'SYS_5V_SW','D401.2 K1.1',[[5,34.4],[.2,34.4],[.2,20]]);w(2,'SYS_5V_SW','K1.1 K5.1',[[2,21],[9,21]]);
+w(2,'COIL_AMP','Q401.3 D401.1',[[4,36.2],[1,36.2]]);w(2,'COIL_AMP','D401.1 K1.10',[[-.5,35],[-.5,17]]);
+w(2,'COIL_GEO','Q402.3 D402.1',[[13,36.3],[10,36.3]]);w(2,'COIL_GEO','D402.1 K5.10',[[10,34.6],[6,34.6],[6,21.7],[7.9,21.7],[7.9,17]]);
+w(2,'SELFTEST_SEL_AMP','JT5.3 R407.1',[[26,4.2],[30.7,4.2],[30.7,28]]);w(2,'B1','R407.2 R409.1');w(2,'B1','R409.1 Q401.2',[[24.55,30],[24.55,33.95],[3,33.95]]);
+w(2,'SELFTEST_SEL_GEO','JT5.4 R408.1',[[27,3.85],[31.15,3.85],[31.15,32]]);w(2,'B2','R408.2 R410.1');w(2,'B2','R410.1 Q402.2',[[25,34.35],[12,34.35]]);
+// шаг 3: делитель, плюс
+w(3,'DAC_OUT','JT5.6 R401_1.1',[[29,2.1],[22.2,2.1],[22.2,21.5],[1,21.5]]);
+for(let i=1;i<5;i++)w(3,'R401_TAP'+i,`R401_${i}.2 R401_${i+1}.1`);w(3,'FLT_P','R401_5.2 R402_1.1');w(3,'FLT_P','R401_5.2 C401.1',[[5,33]]);for(let i=1;i<5;i++)w(3,'R402_TAP'+i,`R402_${i}.2 R402_${i+1}.1`);
+w(3,'TEST_P','R402_5.2 R403_1.1',[[11,22.3],[17,22.3]]);w(3,'TEST_P','R403_1.1 R403_2.1 R403_3.1 R403_4.1 R403_5.1',[],'голый провод');w(3,'TEST_P','R403_1.1 R403_6.1');w(3,'TEST_P','R403_6.1 R403_7.1 R403_8.1 R403_9.1 R403_10.1',[],'голый провод');w(3,'TEST_P','R402_5.2 K1.4',[[11,22.1],[5,22.1]]);
+// шаг 4: минус
+w(4,'SELFTEST_POL','JT5.5 R404.1',[[28,4.8],[29.75,4.8],[29.75,22]]);w(4,'FLT_N','R404.2 R405.1');w(4,'FLT_N','R405.1 C402.1',[[21,24],[21,32.6],[20,32.6]]);w(4,'TEST_N','R405.2 R406.1');w(4,'TEST_N','R405.2 K1.7',[[29,23],[24.55,23],[24.55,21.25],[7,21.25],[7,18.6],[5,18.6]]);
+// шаги 5–8: каналы
+for(let i=1;i<5;i++){const r=R0[i],j=JR[i],s=4+i,K='K'+i,G='K'+(i+4),D='R'+(410+i),E='R'+(414+i),J='JT'+i,k='K'+(i-1),g='K'+(i+3);
+ w(s,`GEO${i}_P`,`${K}.2 ${G}.3`,[[3,r+3.65],[11,r+3.65]]);w(s,`GEO${i}_P`,`${G}.3 ${J}.3`,[[11,r+3.65],[22.5,r+3.65],[22.5,j+.7],[26,j+.7]]);
+ w(s,`GEO${i}_N`,`${K}.9 ${G}.8`,[[3,r-.7],[11,r-.7]]);w(s,`GEO${i}_N`,`${G}.8 ${E}.1`,[[11,r+1.2],[14.6,r+1.2],[14.6,r+3]]);w(s,`GEO${i}_N`,`${E}.1 ${J}.4`,[[16,r+4],[23.1,r+4],[23.1,j+1.1],[27,j+1.1]]);
+ w(s,`AMP${i}_P`,`${K}.3 ${J}.1`,[[4,r+2.3],[21.9,r+2.3],[21.9,j]]);w(s,`AMP${i}_N`,`${K}.8 ${J}.2`,[[4,r+.7],[21.55,r+.7],[21.55,j-.75],[25,j-.75]]);
+ w(s,'ADC_'+V[i],`${G}.4 ${D}.2`,[[12,r+1.7],[20,r+1.7]]);w(s,'ADC_'+V[i],`${D}.2 ${J}.5`,[[20.85,r],[20.85,j-1.2],[28,j-1.2]]);
+ w(s,'GND',`${G}.7 ${E}.2`,[[12,r-.5],[21.2,r-.5],[21.2,r+3]]);
+ if(i==1){w(s,'GND','R415.2 JT1.6',[[20,20.36],[29,20.36]]);w(s,'DAC_OUT','R401_1.1 R411.1',[[1,21.75],[15,21.75],[15,17]])}
+ else{w(s,'GND',`${g}.7 ${G}.7`,[[12,r+4.5],[14.1,r+4.5],[14.1,r-.4],[12,r-.4]]);w(s,'DAC_OUT',`R${409+i}.1 ${D}.1`,[[15,r+5],[15,r]]);
+ w(s,'SYS_5V_SW',`${k}.1 ${K}.1`,[[1,r+8],[1,r+3]]);w(s,'SYS_5V_SW',`${g}.1 ${G}.1`,[[8.2,r+8],[8.2,r+3]]);w(s,'COIL_AMP',`${k}.10 ${K}.10`,[[.3,r+5],[.3,r]]);w(s,'COIL_GEO',`${g}.10 ${G}.10`,[[7.6,r+5],[7.6,r]]);
+ w(s,'TEST_P',`${k}.4 ${K}.4`,[[5,r+8.5],[6.5,r+8.5],[6.5,r+3.5],[5,r+3.5]]);w(s,'TEST_N',`${k}.7 ${K}.7`,[[5,r+4.4],[7.1,r+4.4],[7.1,r-.5],[5,r-.5]])}}
+const EXT=[...[1,2,3,4].map(i=>({t:'Канал '+i+', геофон G'+i,n:`Сначала отпаяйте старые провода от порта ${i} к S+ и S− модуля ${AMP[i]} и снимите перемычку ${V[i]} на GND. VxGND не трогать.`,w:[
+ [`GEO${i}_P`,`JT${i}.3`,`J2, порт ${i}, контакт 8`],[`GEO${i}_N`,`JT${i}.4`,`J2, порт ${i}, контакт 7`],[`AMP${i}_P`,`JT${i}.1`,`AD620 ${AMP[i]}, S+`],[`AMP${i}_N`,`JT${i}.2`,`AD620 ${AMP[i]}, S−`],['ADC_'+V[i],`JT${i}.5`,`AD7606, ${V[i]}`],...(i==1?[['GND','JT1.6','GND аналоговой платы']]:[])]})),
+ {t:'Питание и ESP32-S3',n:'Номера GPIO ищите по надписям на плате ESP32.',w:[['SYS_5V_SW','JT5.1','+5 В после Pololu (SYS_5V_SW)'],['GND','JT5.2','общая земля у питания'],['SELFTEST_SEL_AMP','JT5.3','ESP32, GPIO46'],['SELFTEST_SEL_GEO','JT5.4','ESP32, GPIO38'],['SELFTEST_POL','JT5.5','ESP32, GPIO3'],['DAC_OUT','JT5.6','MCP4725, OUT']]},
+ {t:'Модуль ЦАП MCP4725',n:'Только 3,3 В, не 5 В. Между VCC и GND у модуля припаяйте 100 нФ (C403). Проверьте адрес 0x60. Для MCP4725A0 вывод выбора A0 соедините с GND. Подтяжки SDA и SCL только к 3,3 В. Используйте профиль pb2-split.',w:[['V33','MCP4725, VCC','ESP32, 3V3'],['GND','MCP4725, GND','ESP32, GND'],['I2C1_SDA','MCP4725, SDA','ESP32, GPIO2'],['I2C1_SCL','MCP4725, SCL','ESP32, GPIO42']]}];
+if(typeof module!=='undefined')module.exports={P,W,parts,EXT};
+</script>
+<script>{
+const $=i=>document.getElementById(i),S=22,X0=2.1,Y0=2.3,WD=33.7*S,HT=41*S;
+const ST=[['Детали','Вставьте и припаяйте детали','Начните с резисторов и диодов, затем реле, транзисторы и конденсаторы. Метка на корпусе реле слева. Для первой проверки достаточно общей части и канала 1: K1, K5, R411, R415.'],
+['Питание','Земля и +5 В','Красный +5 В, чёрный GND. Землю реле (верхние четыре провода списка) ведите отдельно от сигнальной, они встречаются в JT5.2.'],
+['Реле','Катушки и транзисторы','Q401 включает K1–K4, Q402 включает K5–K8.'],
+['TEST+','Делитель из двадцати резисторов 34 кОм','Десять резисторов подряд змейкой, ещё десять параллельно на землю. Соседние точки можно соединить обрезками ножек.'],
+['TEST−','Смещение для отрицательного сигнала','Идёт от GPIO3 через R404, R405 и R406.'],
+...[1,2,3,4].map(i=>['Канал '+i,'Канал '+i+', геофон G'+i,i==1?'После этого шага проверьте плату, прежде чем паять остальные каналы.':'Те же соединения, что в канале 1, плюс восемь проводов от предыдущего канала.'])];
+let step=0,flip=false,sel=-1,done={};
+try{const o=JSON.parse(localStorage.getItem('solder')||'{}');done=o.done||{};step=ST[o.step]?o.step:0;flip=!!o.flip}catch(e){}
+const save=()=>{try{localStorage.setItem('solder',JSON.stringify({done,step,flip}))}catch(e){}};
+const x=c=>(flip?WD-(c+X0)*S:(c+X0)*S),y=r=>(r+Y0)*S,key=q=>q.net+':'+q.pins.join('-');
+const txt=(c,r,t,s=12,a='')=>`<text x="${x(c)}" y="${y(r)+s*.35}" font-size="${s}" text-anchor="middle" ${a}>${t}</text>`;
+const nm=p=>{const [a,b]=p.split('.');if(/^K/.test(a))return a+', вывод '+b;if(/^JT/.test(a))return p;if(/^Q/.test(a))return a+', '+' EBC'[b];if(/^D/.test(a))return a+(b=='2'?', полоска':', без полоски');if(a=='C404')return a+(b=='1'?', плюс':', минус');if(/^C/.test(a))return a;return a.replace('_','.')};
+const hole=p=>P[p][0]+1+':'+(P[p][1]+1);
+function path(q){let pts=q.pins.map(p=>P[p]);if(q.via.length)pts=[pts[0],...q.via,pts[1]];pts=pts.map(p=>[x(p[0]),y(p[1])]);let d='M'+pts[0];
+ for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],c=pts[i+1];if(!c){d+='L'+b;break}const f=(u,v)=>{const l=Math.hypot(v[0]-u[0],v[1]-u[1])||1,k=Math.min(7,l/2)/l;return[u[0]+(v[0]-u[0])*k,u[1]+(v[1]-u[1])*k]};d+='L'+f(b,a)+'Q'+b+' '+f(b,c)}return d}
+function box(c1,r1,c2,r2,f,rx=4,e=''){const a=Math.min(x(c1),x(c2));return`<rect x="${a}" y="${y(r1)}" width="${Math.abs(c2-c1)*S}" height="${(r2-r1)*S}" rx="${rx}" fill="${f}" ${e}/>`}
+function draw(){const g=flip?.45:1;let s='';
+ for(let r=0;r<38;r++){for(let c=0;c<30;c++)s+=`<circle cx="${x(c)}" cy="${y(r)}" r="2.6" fill="#c9c0a4"/>`;if(r%5==4||!r)s+=txt(-1.45,r,r+1,12,'opacity=".7"')}
+ for(let c=0;c<30;c++)if(c%5==4||!c)s+=txt(c,-1.55,c+1,12,'opacity=".7"');
+ let b='',l='';for(const p of parts){const q=p.pins.map(n=>P[p.ref+'.'+n]),[a,z]=[q[0],q[q.length-1]],cs=q.map(v=>v[0]),m=Math.min(...cs),M=Math.max(...cs),r=a[1],on=!p.ch||step==0||step>=4+p.ch;let h='',t='';
+  const mid=(m+M)/2,dk='stroke="#14191b" stroke-width="1.2"';
+  if(p.type=='rel'){h=box(m-.75,r-.27,M+.75,r+3.27,'#f7f8f4',3,dk)+box(m-.55,r+.55,m-.25,r+2.45,'#14191b',1);t=txt(mid+.2,r+1.5,p.ref,16,'font-weight="700"');for(const n of p.pins){const v=P[p.ref+'.'+n];t+=txt(v[0],v[1]+(v[1]==r?.72:-.72),n,12,'font-weight="600"')}}
+  else if(p.type=='res'){h=`<path d="M${x(m)} ${y(r)}H${x(M)}" stroke="#777" stroke-width="2.5"/>`+box(m+.6,r-.42,M-.6,r+.42,p.val=='34к'?'#9ccbe8':'#e3c08f',7,dk);t=txt(mid,r,p.val=='34к'?p.ref.slice(1).replace('_','.'):p.ref+(p.val.length>4?'':''),12,'font-weight="600"')}
+  else if(p.type=='dio'){h=`<path d="M${x(m)} ${y(r)}H${x(M)}" stroke="#777" stroke-width="2.5"/>`+box(m+.9,r-.45,M-.9,r+.45,'#33383a',3)+box(M-1.35,r-.45,M-1.05,r+.45,'#fff',0);t=txt(mid-.15,r,p.ref,11,'style="fill:#fff"')}
+  else if(p.type=='cap'){h=box(m-.1,r-.42,M+.1,r+.42,'#f0a63c',9,dk);t=txt(mid,r-.75,p.ref,12,'font-weight="600"')}
+  else if(p.type=='el'){h=`<circle cx="${x(mid)}" cy="${y(r)}" r="${1.55*S}" fill="#5b7f9c" ${dk}/>`;t=txt(mid,r-.95,p.ref,12,'style="fill:#fff" font-weight="600"')+txt(m,r+.8,'+',18,'style="fill:#fff"')+txt(M,r+.8,'−',18,'style="fill:#fff"')}
+  else if(p.type=='q'){h=`<path d="M${x(m-.6)} ${y(r+.45)}H${x(M+.6)}V${y(r-.1)}Q${x(mid)} ${y(r-1.3)} ${x(m-.6)} ${y(r-.1)}Z" fill="#33383a"/>`;t=['E','B','C'].map((e,i)=>txt(m+i,r+.95,e,12,'font-weight="700"')).join('')+txt(M+1.5,r-.05,p.ref,12,'font-weight="600"')}
+  else{h=box(m-.5,r-.5,M+.5,r+.5,'#fff',4,dk);t=q.map((v,i)=>txt(v[0],v[1]-.82,p.pins[i],11)).join('')+txt(mid,r-1.5,p.ref,13,'font-weight="700"')}
+  b+=`<g opacity="${on?g:.18}">${h}</g>`;l+=`<g opacity="${on?1:.3}">${t}</g>`}
+ s+=b;for(const k in P)s+=`<circle cx="${x(P[k][0])}" cy="${y(P[k][1])}" r="5" fill="#c77a35" stroke="#6d3c12"/>`;
+ const cur=W.some((q,i)=>i==sel);
+ W.map((q,i)=>[q,i]).filter(a=>a[0].s<=step).sort((a,b)=>(a[0].s==step)-(b[0].s==step)||(a[1]==sel)-(b[1]==sel)).forEach(([q,i])=>{const d=path(q),c=col(q.net)[0],now=q.s==step;
+  s+=`<g class="w ${now?(cur&&i!=sel?'off':i==sel?'sel':''):'old'}" data-i="${now?i:''}"><path class="halo" d="${d}" stroke="#fff" stroke-opacity="${now?.85:0}" stroke-width="7.5"/><path d="${d}" stroke="${c}" stroke-width="4.5"/>${q.pins.map(p=>`<circle cx="${x(P[p][0])}" cy="${y(P[p][1])}" r="6" fill="${c}" stroke="#fff" stroke-width="1.5"/>`).join('')}</g>`});
+ $('board').setAttribute('viewBox',`0 0 ${WD} ${HT}`);$('board').innerHTML=s+`<g style="pointer-events:none;paint-order:stroke" stroke="${flip?'#e9e4d2':'none'}" stroke-width="0">${l}</g>`}
+function list(){const cur=W.map((q,i)=>[q,i]).filter(a=>a[0].s==step);$('st').textContent=ST[step][1];
+ $('sd').innerHTML='<p>'+ST[step][2]+'</p>'+(step?'':`<table><tr><th>Деталь</th><th>Где</th></tr><tr><td>Реле A-5W-K, 8 шт.</td><td>K1–K8</td></tr><tr><td>34 кОм 0,1%, 20 шт.</td><td>R401.1–R401.5, R402.1–R402.5, R403.1–R403.10</td></tr><tr><td>10 кОм 1%, 4 шт.</td><td>R411–R414</td></tr><tr><td>10 кОм</td><td>R405</td></tr><tr><td>100 кОм, 5 шт.</td><td>R404, R415–R418</td></tr><tr><td>1 кОм, 2 шт.</td><td>R407, R408</td></tr><tr><td>4,7 кОм, 2 шт.</td><td>R409, R410</td></tr><tr><td>150 Ом</td><td>R406</td></tr><tr><td>SS8050D, 2 шт.</td><td>Q401, Q402</td></tr><tr><td>1N4007, 2 шт.</td><td>D401, D402, полоска к +5 В</td></tr><tr><td>100 нФ, 3 шт.</td><td>C401, C402, C405. Четвёртый, C403, у модуля ЦАП</td></tr><tr><td>220 мкФ от 10 В</td><td>C404, плюс слева на виде сверху</td></tr></table>`);
+ $('list').innerHTML=cur.map(([q,i])=>`<li data-i="${i}" class="${i==sel?'sel':''} ${done[key(q)]?'done':''}"><input type="checkbox" id="w${i}" aria-label="Провод готов" ${done[key(q)]?'checked':''}><span class="sw" style="background:${col(q.net)[0]}"></span><span class="t">${q.pins.length>2?nm(q.pins[0])+' … '+nm(q.pins[q.pins.length-1])+', все пять':nm(q.pins[0])+' → '+nm(q.pins[1])}<small>${hole(q.pins[0])} → ${hole(q.pins[q.pins.length-1])}, ${/TAP/.test(q.net)?'делитель':col(q.net)[1]}${q.note?', '+q.note:''}</small></span></li>`).join('');
+ const n=W.filter(q=>done[key(q)]).length;$('cnt').textContent=`Готово ${n} из ${W.length} соединений`;
+ $('nav').innerHTML=ST.map((t,i)=>`<button data-s="${i}" aria-pressed="${i==step}">${t[0]}</button>`).join('');$('vb').setAttribute('aria-pressed',flip);$('vt').setAttribute('aria-pressed',!flip);$('pv').disabled=!step;$('nx').disabled=step==ST.length-1}
+const all=()=>{list();draw();save()},go=n=>{const was=step;step=n;sel=-1;if(!was&&n)flip=true;if(!n)flip=false;all()};
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.s)};$('pv').onclick=()=>go(step-1);$('nx').onclick=()=>go(step+1);
+$('vb').onclick=()=>{flip=true;all()};$('vt').onclick=()=>{flip=false;all()};
+$('list').onclick=e=>{const l=e.target.closest('li');if(!l)return;const i=+l.dataset.i;if(e.target.matches('input')){done[key(W[i])]=e.target.checked;list();save();$('w'+i)?.focus()}else{sel=sel==i?-1:i;list();draw()}};
+$('board').onclick=e=>{const g=e.target.closest('.w');if(g&&g.dataset.i){const i=+g.dataset.i;sel=sel==i?-1:i}else sel=-1;list();draw()};
+const rel=(a,b,right)=>`<svg class="rel" viewBox="0 0 400 190" role="img" aria-label="Номера выводов реле"><rect x="6" y="6" width="388" height="178" rx="8" fill="#f7f8f4" stroke="#14191b" stroke-width="2"/><rect x="${right?378:12}" y="50" width="10" height="90" fill="#14191b"/>${[a,b].map((r,j)=>r.map((n,i)=>{const X=58+i*71,Y=j?148:42,L={1:'+5 В',10:'катушка',2:'геофон +',9:'геофон −',3:'S+',8:'S−',4:'TEST+',7:'TEST−',5:'пусто',6:'пусто'}[n];return`<circle cx="${X}" cy="${Y}" r="18" fill="${n==1?'#e0202b':n==5||n==6?'#d5d8d5':'#c77a35'}"/><text x="${X}" y="${Y+6}" text-anchor="middle" font-size="17" font-weight="700" fill="${n==5||n==6?'#555':'#fff'}">${n}</text><text x="${X}" y="${j?120:78}" text-anchor="middle" font-size="12.5" fill="#14191b">${L}</text>`}).join('')).join('')}</svg>`;
+$('r1').innerHTML=rel([10,9,8,7,6],[1,2,3,4,5])+'<p class="dim">Подписи для K1–K4. У K5–K8: 3 геофон +, 8 геофон −, 4 АЦП, 7 земля, 2 и 9 пустые.</p>';$('r2').innerHTML=rel([6,7,8,9,10],[5,4,3,2,1],1)+'<p class="dim">Плату перевернули слева направо, поэтому метка справа.</p>';
+function ext(){$('ext').innerHTML=EXT.map((b,j)=>`<div><h3>${b.t}</h3><p class="dim">${b.n}</p>${b.w.map((q,i)=>{const k='ext:'+q[1];return`<label class="h ${done[k]?'done':''}"><input type="checkbox" id="e${j}_${i}" data-k="${k}" ${done[k]?'checked':''}><b>${q[1]}</b><i style="background:${col(q[0])[0]}"></i><span>${q[2]}</span></label>`}).join('')}</div>`).join('')}
+$('ext').onchange=e=>{done[e.target.dataset.k]=e.target.checked;const id=e.target.id;ext();$(id).focus();save()};
+ext();all();
+}</script></body></html>

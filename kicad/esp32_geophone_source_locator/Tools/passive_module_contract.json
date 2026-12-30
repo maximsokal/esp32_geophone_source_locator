@@ -295,7 +295,7 @@
         "R3014",
         "R4014"
       ],
-      "value": "270",
+      "value": "1k 1%",
       "footprint": "R_DIN0207_P7.62_candidate",
       "packageStatus": "candidate_unverified"
     },

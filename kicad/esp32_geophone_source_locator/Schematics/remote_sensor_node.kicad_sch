@@ -5053,7 +5053,7 @@
 				)
 			)
 		)
-		(property "Value" "270"
+		(property "Value" "1k 1%"
 			(at 257.81 121.92 90)
 			(show_name no)
 			(do_not_autoplace no)

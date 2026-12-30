@@ -98,7 +98,8 @@ def layout():
     base.wire("JA4",43,28,"ESP32_5V NRF_RED NRF_YELLOW NRF_GREEN GND SYS_5V_SW +3.3V",0,-3)
     relay = Card("selftest",80,100,(-12,4,25))
     relay.mount(LOW+HIGH)
-    relay_pins = [(str(n if sign==1 else 11-n), (n-3)*2.54,sign*3.81,.9,1.6)
+    # A-series p. 6 is bottom view. Export negates Y. Start with pin 1 at bottom left.
+    relay_pins = [(str(n if sign==-1 else 11-n), (n-3)*2.54,sign*3.81,.9,1.6)
                   for sign in (-1,1) for n in range(1,6)]
     for i,y in enumerate((38,26,12,-2)):
         relay.place(f"K{i+1}","A5WK",-29,y,relay_pins,"A-5W-K")
@@ -231,7 +232,7 @@ def board(c,cx,cy):
         "analog": [(12,55,"01   ANALOG"),(17,46,"TCA9548A"),(19,-19,"nRF54L15"),
                    (26,-32,"JA1"),(16,16,"JA2"),(-12,-62,"AD7606"),
                    *[(-36,-16+i*22.7,f"G{i+1}") for i in range(4)]],
-        "selftest": [(0,47,"02    SELFTEST    /    A-5W-K"),(-29,-10,"AMP"),(-8,-10,"GEO"),
+        "selftest": [(0,47,"02    SELFTEST    /    A-5W-K    REV B"),(-29,-10,"AMP"),(-8,-10,"GEO"),
                      (0,-33,"20 x 34k   /   0.1%"),(-19,-48,"SS8050D"),(31,-45,"220uF"),
                      *[(18,y,f"JT{i+1}") for i,y in enumerate((35,21,7,-7))]],
         "pb2": [(0,32,"03   PB2"),(0,-32,"USB-C"),(-21,0,"P1"),(21,26,"P2")],
